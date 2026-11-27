@@ -777,9 +777,21 @@ return {
     test.wait(0.2)
     save()
     check(read("nodes/start.lua"):find("tags = {"), "Add puts a tag in the list:\n" .. read("nodes/start.lua"))
+    -- an item's × is at the end of its row, and takes it out of the list
+    local itemRect = test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:thing:tags#1"]
+    local removeRect = test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:thing:tags#1:remove"]
+    check(itemRect and removeRect and removeRect.x > itemRect.x + itemRect.width - 1 and math.abs(removeRect.y - itemRect.y) < 4,
+      "a tag's × is beside its field")
+    -- after the history's time for merging changes of one property, so the removal is a change of its own
+    test.wait((test.setting("history.mergeTime") or 1) + 0.1)
+    test.click(inspected("aaaaaa:thing:tags#1:remove"))
+    test.wait(0.2)
+    save()
+    check(read("nodes/start.lua") == start, "× takes the tag out, and the list is as it was:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
     test.key("Ctrl+Z")
     save()
-    check(read("nodes/start.lua") == start, "the added tag is one change, undone")
+    check(read("nodes/start.lua") == start, "the added tag and its removal are each one change, undone")
     -- a list folds as a component does: a click on Tags' heading hides its items and Add, and another shows them (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:tags:heading", 0.2))
     test.wait(0.2)
@@ -883,20 +895,31 @@ return {
     save()
     check(read("nodes/start.lua") == start, "Escape in the Transform bar ends the pick:\n" .. read("nodes/start.lua"))
 
-    -- Add component, at the inspector's end, shows the types in folders by their names' dots, a folder at a time: onlr's folder
-    -- first, then marker, the project's script. Return opens onlr in place, Left goes back, and Down and Return add marker.
+    -- Add component, at the inspector's end, opens a search above a list of the types: the project's marker first, then each
+    -- package's under its name's heading. Typing shows only the types that hold each word, by their whole names, and Return adds
+    -- the first; Escape clears the search, then closes the list (DESIGN 13.4).
     fold("aaaaaa:thing")
+    local function inspectorRects()
+      return test.panel(panelOf(test, "onlr.inspector")).state.rects
+    end
     test.click(inspected("aaaaaa:addComponent"))
-    local top = test.popup(1).height
-    test.key("Return")
-    local inside = test.popup(1).height
-    test.key("Left")
-    test.match({ inside > top, test.popup(1).height }, { true, top }, "the folders of Add component, and back")
-    test.key("Down")
+    local rects = inspectorRects()
+    check(rects["aaaaaa:addComponent:type:marker"] and rects["aaaaaa:addComponent:group:onlr"]
+      and rects["aaaaaa:addComponent:type:onlr.sprite"], "Add component lists marker, and onlr's types under onlr")
+    test.text("cam view")
+    rects = inspectorRects()
+    check(rects["aaaaaa:addComponent:type:onlr.camera.view"] and not rects["aaaaaa:addComponent:type:marker"]
+      and not rects["aaaaaa:addComponent:group:onlr"], "the search shows the types that match, without headings")
+    test.key("Escape")
+    test.key("Escape")
+    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "Escape clears the search, then closes the list")
+    test.click(inspected("aaaaaa:addComponent"))
+    test.text("mark")
     test.key("Return")
     test.wait(0.2)
     save()
     check(read("nodes/start.lua"):find("marker = {"), "Add component adds marker:\n" .. read("nodes/start.lua"))
+    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "and closes its list")
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the added component is undone")
@@ -909,10 +932,11 @@ return {
     local function addLabels()
       test.click(inspected("aaaaaa:addComponent"))
       local labels = {}
-      for i, entry in ipairs(test.menu() or {}) do
-        labels[i] = entry.label
+      for id in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects) do
+        labels[#labels + 1] = id:match("^aaaaaa:addComponent:type:(.+)$")
       end
       test.key("Escape")
+      table.sort(labels)
       return table.concat(labels, " ")
     end
     local function offered()
@@ -1453,7 +1477,7 @@ return {
     test.key("Return")
     test.wait(0.3)
     test.match(chosen(), { "sh4d00" }, "the search chooses Shaded")
-    local values = "sh4d00:onlr.shader:passes.1.values"
+    local values = "sh4d00:onlr.shader:passes#1.values"
     local function shown(id)
       return test.panel(panelOf(test, "onlr.inspector")).state.rects[id] ~= nil
     end
