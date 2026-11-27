@@ -1506,6 +1506,54 @@ return {
       end
     end
     check(printed, "the game's print is in the console, from the source game")
+    -- At Play the node view, the node hierarchy and the inspector show the running game (DESIGN 12.6): the view draws the running
+    -- tree, a click there chooses a running node, and a drag moves it in the game alone, which Stop takes back
+    -- the node view that shows, as another may be a tab behind it
+    local viewPanel
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and not viewPanel and pcall(test.rect, panel.id) then
+        viewPanel = panel.id
+      end
+    end
+    for _ = 1, 30 do
+      if test.panel(viewPanel).title == "Running game" then
+        break
+      end
+      test.wait(0.1)
+    end
+    test.match(test.panel(viewPanel).title, "Running game", "the node view shows the running game at Play")
+    local viewRect, viewState = test.rect(viewPanel), test.panel(viewPanel).state
+    local function onView(wx, wy)
+      return viewRect.x + (wx - viewState.x) * viewState.zoom, viewRect.y + (wy - viewState.y) * viewState.zoom
+    end
+    local function greenAt(wx, wy)
+      local pixel = test.pixel(onView(wx, wy))
+      return pixel:match("^#[0-3]%x[C-F]%x[0-3]%x$") ~= nil, pixel
+    end
+    -- B is green, 32 pixels wide from its place, 120, 40
+    local seen = false
+    for _ = 1, 30 do
+      seen = greenAt(136, 56)
+      if seen then
+        break
+      end
+      test.wait(0.1)
+    end
+    check(seen, "the running game's B shows in the node view: " .. select(2, greenAt(136, 56)))
+    local fromX, fromY = onView(136, 56)
+    local toX, toY = onView(136, 136)
+    test.drag(fromX, fromY, toX, toY)
+    local moved = false
+    for _ = 1, 30 do
+      test.wait(0.1)
+      moved = greenAt(136, 136) and not greenAt(136, 56)
+      if moved then
+        break
+      end
+    end
+    check(moved, "a drag in the node view moves the running B: " .. select(2, greenAt(136, 136)))
+    check(read("nodes/start.lua"):find("posY = 40,\n      components = {\n        onlr = {\n          paint = {\n            color = {\n              0,", 1, true) ~= nil,
+      "the node file keeps B where it was")
     -- the title bar's Play button is on while the game plays
     test.match(titleParts()[6], { label = "▶", on = true }, "Play is on while the game plays")
     -- the panels, the tabs and the space around them take some of the tint while the game plays, and lose it at Stop
@@ -1518,6 +1566,9 @@ return {
     for name, color in pairs(tinted) do
       test.match(test.setting(name) ~= color, true, name .. " takes the tint while the game plays, and loses it at Stop")
     end
+    -- after Stop the node view shows its node file again
+    local shownFile = test.panel(viewPanel).state.file or ""
+    test.match(test.panel(viewPanel).title, shownFile:match("[^/]*$"), "the node view shows its node file after Stop")
 
     -- Export: the Export panel is not in the layout, and the title bar's Window menu shows it; showing it again gives the open one the
     -- focus, not a second one (DESIGN 13.2). The folder that exports are written to is typed into it

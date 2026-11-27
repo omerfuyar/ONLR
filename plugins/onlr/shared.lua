@@ -44,6 +44,7 @@ end
 function shared.setRunning(running)
   shared.running = running
   nodeview.watch(running, running and shared.runningNode and { shared.runningNode } or {})
+  nodeview.followRunning()
   ecs.event.emit("onlr.shown")
 end
 
@@ -51,6 +52,7 @@ end
 function shared.chooseRunning(n)
   shared.runningNode = n
   nodeview.watch(true, n and { n } or {})
+  nodeview.followRunning()
   ecs.event.emit("onlr.shown")
 end
 

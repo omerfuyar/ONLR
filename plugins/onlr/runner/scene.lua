@@ -1,0 +1,210 @@
+-- Drawing a tree of nodes for a node view (DESIGN 12.3, 12.4 and 12.6): the order of drawing, the nodes' bounds, and a frame of
+-- a view's place and zoom. The preview draws its views of node files with it, and the game its running tree, for a node view
+-- that shows the running game.
+---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
+
+local scene = {}
+
+-- OpenECS's images hold a pixel as blue, green, red and alpha, and LÖVE as red, green, blue and alpha.
+-- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
+-- A canvas holds colours multiplied by their alpha, as gpu's textures do, so they stay so.
+local swap
+
+-- The component of a node that draws it and all under it as a group in the node view, by its drawTreeEditor (DESIGN 6.5).
+local function groupOf(node)
+  for _, r in ipairs(node._records) do
+    if r.enabled and r.component.drawTreeEditor then
+      return r.component
+    end
+  end
+  return nil
+end
+
+---The nodes of a tree in the order of drawing: by z, and in the tree's order within one z (DESIGN 5). With groups, a node whose
+---component draws a group stands for itself and all under it, with group set; inside lists a group's own nodes from its node.
+---@param root onlr.Node
+---@param groups boolean?
+---@param inside boolean?
+function scene.ordered(root, groups, inside)
+  local list, seq = {}, 0
+  local function walk(node, z, active, first)
+    z = z + node._z
+    active = active and node._active
+    seq = seq + 1
+    local group = groups and not (inside and first) and groupOf(node) or nil
+    list[#list + 1] = { node = node, z = z, seq = seq, active = active, group = group }
+    if not group then
+      for _, child in ipairs(node._children) do
+        walk(child, z, active, false)
+      end
+    end
+  end
+  local z = 0
+  local above = root._parent
+  while inside and above do
+    z = z + above._z
+    above = above._parent
+  end
+  walk(root, z, true, true)
+  table.sort(list, function(a, b)
+    if a.z ~= b.z then
+      return a.z < b.z
+    end
+    return a.seq < b.seq
+  end)
+  return list
+end
+
+---Notes on a node what went wrong with it, once; true the first time.
+---@param node onlr.Node
+---@param message string
+function scene.mark(node, message)
+  node._errors = node._errors or {}
+  for _, known in ipairs(node._errors) do
+    if known == message then
+      return false
+    end
+  end
+  node._errors[#node._errors + 1] = message
+  return true
+end
+
+---The nodes' bounds, in each node's own space, with its place in the world and its own fields (DESIGN 12.3), in the order of
+---drawing, so the panel finds the one that draws last under the pointer.
+---@param root onlr.Node
+---@param idOf fun(node: onlr.Node): string what the editor knows a node by: its path of ids, or a running node's number
+function scene.bounds(root, idOf)
+  local nodes = {}
+  for _, entry in ipairs(scene.ordered(root)) do
+    local node = entry.node
+    local x1, y1, x2, y2
+    for _, r in ipairs(node._records) do
+      local c = r.component
+      if c.bounds then
+        local ok, x, y, w, h = pcall(c.bounds, c)
+        if ok and type(x) == "number" and type(h) == "number" then
+          x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
+          x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
+        elseif not ok then
+          scene.mark(node, tostring(x))
+        end
+      end
+    end
+    local a, b, c, d, tx, ty = node:_world()
+    nodes[#nodes + 1] = {
+      path = idOf(node),
+      name = node.name,
+      parent = node._parent and idOf(node._parent),
+      file = node._file,
+      active = entry.active,
+      place = { a, b, c, d, tx, ty },
+      rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
+      errors = node._errors,
+      posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+    }
+  end
+  return nodes
+end
+
+---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
+---(DESIGN 6.5), and gives the canvas's pixels for a frame. All of LÖVE's drawing state is saved before and restored after, so a
+---running game's own state stays as it set it.
+---@param view table x, y, zoom, width and height; it keeps its canvases
+---@param root onlr.Node?
+---@param hidden fun(node: onlr.Node): boolean a node that the user hid, which draws nothing, nor the nodes under it
+---@param chosen fun(node: onlr.Node): boolean
+---@return string? pixels nil for a view of no size
+---@return boolean failed a component failed, for the first time
+function scene.draw(view, root, hidden, chosen)
+  local w, h = view.width, view.height
+  if w < 1 or h < 1 then
+    return nil, false
+  end
+  if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
+    view.canvas = love.graphics.newCanvas(w, h)
+    view.swapped = love.graphics.newCanvas(w, h)
+  end
+  swap = swap or love.graphics.newShader([[
+    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
+      vec4 pixel = Texel(tex, texture_coords);
+      return vec4(pixel.b, pixel.g, pixel.r, pixel.a);
+    }
+  ]])
+
+  local outer = love.graphics.getStackDepth()
+  love.graphics.push("all")
+  love.graphics.reset()
+  love.graphics.setCanvas(view.canvas)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.scale(view.zoom)
+  love.graphics.translate(-view.x, -view.y)
+  local failed = false
+  local drawList
+  -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
+  local function drawEntry(entry)
+    local node = entry.node
+    local isHidden = false
+    local above = node
+    while above and not isHidden do
+      isHidden = hidden(above)
+      above = above._parent
+    end
+    if not entry.active or isHidden then
+      return
+    end
+    if entry.group then
+      -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
+      local depth = love.graphics.getStackDepth()
+      love.graphics.push("all")
+      local ok, err = pcall(entry.group.drawTreeEditor, entry.group, function()
+        drawList(scene.ordered(node, true, true))
+      end)
+      while love.graphics.getStackDepth() > depth do
+        love.graphics.pop()
+      end
+      if not ok and scene.mark(node, tostring(err)) then
+        failed = true
+      end
+      return
+    end
+    for _, r in ipairs(node._records) do
+      local c = r.component
+      if r.enabled and c.drawEditor then
+        -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
+        local depth = love.graphics.getStackDepth()
+        love.graphics.push("all")
+        love.graphics.applyTransform(node:_drawTransform())
+        local ok, err = pcall(c.drawEditor, c, chosen(node))
+        while love.graphics.getStackDepth() > depth do
+          love.graphics.pop()
+        end
+        if not ok and scene.mark(node, tostring(err)) then
+          failed = true
+        end
+      end
+    end
+  end
+  function drawList(list)
+    for _, entry in ipairs(list) do
+      drawEntry(entry)
+    end
+  end
+  drawList(root and scene.ordered(root, true) or {})
+
+  love.graphics.reset()
+  love.graphics.setCanvas(view.swapped)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setBlendMode("replace", "premultiplied")
+  love.graphics.setShader(swap)
+  love.graphics.draw(view.canvas)
+  while love.graphics.getStackDepth() > outer do
+    love.graphics.pop()
+  end
+
+  local data = view.swapped:newImageData()
+  local pixels = data:getString()
+  data:release()
+  return pixels, failed
+end
+
+return scene

@@ -5,6 +5,8 @@
 
 local part = ...
 local link = part("link")
+local scene = part("scene")
+local ordered, mark = scene.ordered, scene.mark
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
@@ -39,67 +41,13 @@ local preview = {}
 ---@type table<integer, onlr.View>
 local views = {}
 
--- OpenECS's images hold a pixel as blue, green, red and alpha, and LÖVE as red, green, blue and alpha.
--- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
--- A canvas holds colours multiplied by their alpha, as gpu's textures do, so they stay so.
-local swap
+-- A node of a view by its path of ids, which the editor knows it by.
+local function pathOf(node)
+  return node._path
+end
 
 local function send(message, block)
   link.send(message, block)
-end
-
--- The component of a node that draws it and all under it as a group in the node view, by its drawTreeEditor (DESIGN 6.5).
-local function groupOf(node)
-  for _, r in ipairs(node._records) do
-    if r.enabled and r.component.drawTreeEditor then
-      return r.component
-    end
-  end
-  return nil
-end
-
--- The nodes of a view in the order of drawing: by z, and in the tree's order within one z (DESIGN 5). With groups, a node whose
--- component draws a group stands for itself and all under it, with group set; inside lists a group's own nodes from its node.
-local function ordered(root, groups, inside)
-  local list, seq = {}, 0
-  local function walk(node, z, active, first)
-    z = z + node._z
-    active = active and node._active
-    seq = seq + 1
-    local group = groups and not (inside and first) and groupOf(node) or nil
-    list[#list + 1] = { node = node, z = z, seq = seq, active = active, group = group }
-    if not group then
-      for _, child in ipairs(node._children) do
-        walk(child, z, active, false)
-      end
-    end
-  end
-  local z = 0
-  local above = root._parent
-  while inside and above do
-    z = z + above._z
-    above = above._parent
-  end
-  walk(root, z, true, true)
-  table.sort(list, function(a, b)
-    if a.z ~= b.z then
-      return a.z < b.z
-    end
-    return a.seq < b.seq
-  end)
-  return list
-end
-
--- Notes on a node what went wrong with it, once.
-local function mark(node, message)
-  node._errors = node._errors or {}
-  for _, known in ipairs(node._errors) do
-    if known == message then
-      return false
-    end
-  end
-  node._errors[#node._errors + 1] = message
-  return true
 end
 
 -- Calls loadEditor on a node's components, in the order that they load, so one finds those that it needs ready (DESIGN 6.5).
@@ -152,132 +100,27 @@ local function loadAll()
 end
 
 -- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3).
--- The nodes are in the order of drawing, so the panel finds the one that draws last under the pointer.
 local function sendBounds(view)
   view.boundsDue = false
-  local nodes = {}
-  for _, entry in ipairs(view.root and ordered(view.root) or {}) do
-    local node = entry.node
-    local x1, y1, x2, y2
-    for _, r in ipairs(node._records) do
-      local c = r.component
-      if c.bounds then
-        local ok, x, y, w, h = pcall(c.bounds, c)
-        if ok and type(x) == "number" and type(h) == "number" then
-          x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-          x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
-        elseif not ok then
-          mark(node, tostring(x))
-        end
-      end
-    end
-    local a, b, c, d, tx, ty = node:_world()
-    nodes[#nodes + 1] = {
-      path = node._path,
-      name = node.name,
-      parent = node._parent and node._parent._path,
-      file = node._file,
-      active = entry.active,
-      place = { a, b, c, d, tx, ty },
-      rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
-      errors = node._errors,
-    }
-  end
-  send({ type = "bounds", view = view.id, nodes = nodes })
+  send({ type = "bounds", view = view.id, nodes = view.root and scene.bounds(view.root, pathOf) or {} })
 end
 
 -- Draws a view into its canvas, and sends its pixels as a frame (DESIGN 12.4).
 local function draw(view)
   view.dirty = false
-  local w, h = view.width, view.height
-  if w < 1 or h < 1 then
+  local pixels, failed = scene.draw(view, view.root, function(node)
+    return view.hidden[node._path] == true
+  end, function(node)
+    return view.chosen[node._path] == true
+  end)
+  if not pixels then
     return
   end
-  if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
-    view.canvas = love.graphics.newCanvas(w, h)
-    view.swapped = love.graphics.newCanvas(w, h)
-  end
-  swap = swap or love.graphics.newShader([[
-    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
-      vec4 pixel = Texel(tex, texture_coords);
-      return vec4(pixel.b, pixel.g, pixel.r, pixel.a);
-    }
-  ]])
-
-  love.graphics.reset()
-  love.graphics.setCanvas(view.canvas)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.scale(view.zoom)
-  love.graphics.translate(-view.x, -view.y)
-  local failed = false
-  local drawList
-  -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
-  local function drawEntry(entry)
-    local node = entry.node
-    local hidden = false
-    local above = node
-    while above and not hidden do
-      hidden = view.hidden[above._path] == true
-      above = above._parent
-    end
-    if not entry.active or hidden then
-      return
-    end
-    if entry.group then
-      -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
-      local depth = love.graphics.getStackDepth()
-      love.graphics.push("all")
-      local ok, err = pcall(entry.group.drawTreeEditor, entry.group, function()
-        drawList(ordered(node, true, true))
-      end)
-      while love.graphics.getStackDepth() > depth do
-        love.graphics.pop()
-      end
-      if not ok and mark(node, tostring(err)) then
-        failed = true
-      end
-      return
-    end
-    for _, r in ipairs(node._records) do
-      local c = r.component
-      if r.enabled and c.drawEditor then
-        -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
-        local depth = love.graphics.getStackDepth()
-        love.graphics.push("all")
-        love.graphics.applyTransform(node:_drawTransform())
-        local ok, err = pcall(c.drawEditor, c, view.chosen[node._path] == true)
-        while love.graphics.getStackDepth() > depth do
-          love.graphics.pop()
-        end
-        if not ok and mark(node, tostring(err)) then
-          failed = true
-        end
-      end
-    end
-  end
-  function drawList(list)
-    for _, entry in ipairs(list) do
-      drawEntry(entry)
-    end
-  end
-  drawList(view.root and ordered(view.root, true) or {})
-
-  love.graphics.reset()
-  love.graphics.setCanvas(view.swapped)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.setBlendMode("replace", "premultiplied")
-  love.graphics.setShader(swap)
-  love.graphics.draw(view.canvas)
-  love.graphics.reset()
-  love.graphics.setCanvas()
-
   if failed or view.boundsDue then
     sendBounds(view)
   end
-  local pixels = view.swapped:newImageData()
   view.waiting = true
-  send({ type = "frame", view = view.id, width = w, height = h, x = view.x, y = view.y, zoom = view.zoom }, pixels:getString())
-  pixels:release()
+  send({ type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, pixels)
 end
 
 -- A declaration as the editor gets it: its kind, default and options, and for a group its fields in their order.

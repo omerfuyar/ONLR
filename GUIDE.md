@@ -432,7 +432,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 
 - **Play**, F5, saves the project and runs the game from its start node. **Play this file**, F6, runs the node file that is open instead, so a level is tried without playing up to it.
 - **Pause**, F7, stops the game where it is, and **Step**, F8, runs one frame of it. **Stop** is Shift+F5.
-- While the game plays, the editor turns brown, and the node hierarchy and the inspector show the running game: choose a node there to see its values as they change, and change one to try it. What you change there is gone at Stop, so a value that you like is set again in the node file.
+- While the game plays, the editor turns brown, and the node hierarchy, the inspector and the node view show the running game: click a node in the node view, or choose it in the hierarchy, to see its values as they change, and change one to try it, or drag it with the move, turn or scale tool. The hierarchy's **Node file** shows the node file again. What you change there is gone at Stop, so a value that you like is set again in the node file.
 - The **Game** bar shows the game's frames a second, and how long a frame spends in `update` and in `draw`.
 - The console shows what the game prints with `print`. An error names its file and line, which a click opens in your code editor, the node and the component that raised it, and often a hint of what it means. The game stops at the error, and the panels show the nodes as the error left them, until Stop.
 - The node view runs your scripts' `drawEditor` and `bounds` if they have them, so a script can draw in the editor what it does not draw in the game, such as a path (DESIGN 6.5).

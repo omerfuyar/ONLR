@@ -36,6 +36,8 @@ local game
 ---The views that the node views show, by number: what the preview draws (DESIGN 12.3).
 ---@type table<integer, table>
 runners.views = {}
+---The node views that show the running game, as runners.setGameView set them.
+runners.gameViews = {}
 
 ---Why the preview is down, when it is.
 ---@type string?
@@ -361,6 +363,21 @@ function runners.setView(id, view)
   end
 end
 
+---Sets what a node view that shows the running game shows, and asks the game to draw it (DESIGN 12.6); nil closes it.
+---@param id integer the view's number
+---@param view table? its place, zoom and size, and the chosen running nodes, by their numbers as text
+function runners.setGameView(id, view)
+  if view then
+    runners.gameViews[id] = view
+    if game and game.ready then
+      send(game, { type = "view", id = id, x = view.x, y = view.y, zoom = view.zoom, width = view.width, height = view.height, chosen = view.chosen })
+    end
+  elseif runners.gameViews[id] then
+    runners.gameViews[id] = nil
+    send(game, { type = "view", id = id, closed = true })
+  end
+end
+
 ---Sends one edit of a node's own fields, such as while a drag moves it, or of its components' values (values[type][name]).
 ---@param path string the node file
 ---@param node string the node's path of ids
@@ -479,6 +496,21 @@ function fromGame.hello()
   if runners.watching then
     send(runner, runners.watching)
   end
+  for id, view in pairs(runners.gameViews) do
+    runners.setGameView(id, view)
+  end
+end
+
+-- A frame of a node view that shows the running game, and its nodes' bounds, as the preview's are (DESIGN 12.6).
+function fromGame.frame(message, block, size)
+  send(assert(game), { type = "shown", id = message.view })
+  message.live = true
+  runners.onView("frame", message, block, size)
+end
+
+function fromGame.bounds(message)
+  message.live = true
+  runners.onView("bounds", message)
 end
 
 function fromGame.tree(message)

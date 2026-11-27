@@ -44,6 +44,8 @@ What the owner wants worked on, in this order.
 
 ## Editor
 
+- **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape and Rectangle tools' handles in a view of the running game.
+
 - **The owner's reports of 2026-11-25.** To fix first:
   - **Add component's folders draw broken: to check on Wayland.** The dropdown's popup asked for every type's row, taller than the room below or above it, and only a popup drawn inside the window was kept inside it; as a popup window on Wayland it stuck out, and the compositor moved and shrank it, squeezing its rows. OpenECS keeps every popup inside its window now, and std's dropdown scrolls a list longer than its room (OpenECS DESIGN 4.6, OpenECS-std DESIGN 5). The owner checks it on their desktop.
 

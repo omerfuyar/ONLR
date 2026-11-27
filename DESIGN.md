@@ -1505,7 +1505,7 @@ end
   | Mode    | Runs                                        | Draws into                                     |
   | ------- | ------------------------------------------- | ---------------------------------------------- |
   | Preview | Views: node files drawn and not updated (12.3). | Frames for the node views (12.4).           |
-  | Game    | The game.                                   | LÖVE's own window.                             |
+  | Game    | The game.                                   | LÖVE's own window, and frames for the node views that show it (12.6). |
 
 - The preview runs while a project is open, and has no window that the user sees.
 - LÖVE starts every game by running its `conf.lua` and `main.lua`, so the preview runs them too, and the code of each script that is outside its functions when the editor asks about the script (12.5). It does not call `love.load`, nor a component's `load` or `update` (6.5). So what both the game and the node view need, such as the default filter, is in the manifest (3.2), and the engine sets it in both runners.
@@ -1534,9 +1534,9 @@ end
 | ---------------- | ------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
 | A file           | `file`                    | The preview | A node file or a graph as the editor holds it, saved or not, its text in the block: at each change in the editor or on disk, and when the preview starts, each with changes. A file that does not load goes as its text on disk, so its views go empty. The preview reads it in place of the project's file. |
 | A change         | `change`                  | The preview | One edit of a node's own fields in such a file, such as a moved node, or of its components' values, such as a dragged point. |
-| A view           | `view`                    | The preview | Which node file to draw, from where, at what size, which nodes are chosen, and which the user hid (12.3, 13.3); or, with `closed`, that the view is gone. |
+| A view           | `view`                    | The preview, and the game | Which node file to draw, from where, at what size, which nodes are chosen, and which the user hid (12.3, 13.3); or, with `closed`, that the view is gone. The game gets a view of the running game, with its place, zoom, size and chosen running nodes (12.6). |
 | A shader's view  | `shaderView`              | The preview | Which shader to draw, on which picture, at what size, for a graph panel's preview (13.9).                 |
-| Shown            | `shown`                   | The preview | The editor has taken the last frame (12.4).                                                                |
+| Shown            | `shown`                   | The preview, and the game | The editor has taken the last frame (12.4).                                                                |
 | A question       | `question`                | The preview | What a component type declares, what a shader's values are, which types of blocks there are, or a graph's built code (12.5). |
 | Reload           | `reload`                  | The preview | A file of the project that is not Lua changed, such as an image.                                           |
 | Stop             | `stop`                    | Both runners    | The runner ends.                                                                                           |
@@ -1547,8 +1547,8 @@ end
 | The engine sends | Type     | From            | For                                                            |
 | ---------------- | -------- | --------------- | -------------------------------------------------------------- |
 | Hello            | `hello`  | Both runners    | The runner has connected: its mode and the engine's version.   |
-| A frame          | `frame`  | The preview | The picture of a view, or of a shader's view (12.4).           |
-| Bounds           | `bounds` | The preview | The nodes' bounds and places, when they change (12.3).         |
+| A frame          | `frame`  | The preview, and the game | The picture of a view, or of a shader's view (12.4).           |
+| Bounds           | `bounds` | The preview, and the game | The nodes' bounds and places, when they change (12.3).         |
 | An answer        | `answer` | The preview | What a question asked, or why its file does not load (12.5).   |
 | The tree         | `tree`   | The game | The running tree's nodes, when it changes (12.6).              |
 | Values           | `values` | The game | The watched nodes' places and values (12.6).                   |
@@ -1594,12 +1594,17 @@ end
 
 ### 12.6 The running game
 
-- While the game plays, the node hierarchy and the inspector can show the running tree in place of a node file. A change made there changes the running game only, and is gone at Stop. The panels mark that they show the running game.
+- While the game plays, the node hierarchy, the inspector and the node views show the running tree in place of a node file, from Play on, until the hierarchy's Node file or Stop. A change made there changes the running game only, and is gone at Stop. The panels mark that they show the running game: the node view's title is Running game.
 - The editor asks the game for the tree. The engine sends each node's name, its children and its components' types, and sends the tree again when it changes, at most four times a second. It knows of a change by a number that the engine raises at each change of the tree, a node that joins, leaves, moves or is turned on or off, and a component that joins or leaves, and by each node's name, which is a field and raises nothing: so a tree that did not change costs a walk of its names, and is neither made nor written. A running node has no id of a file (9), so the engine gives each a number for the link.
 - For the chosen nodes, the engine sends their places and their components' values ten times a second. A reference is sent as what it names: a file as its path, and a node or a component as the node's number.
 - A value that the user changes is sent to the game, which sets it between two frames, as a script sets a field. A node's active and a component's enabled are set through their functions (7).
 - The game stops at an error, as a LÖVE game does (8.1), and in place of Unity's Pause on Error, which a game's error cannot have, it keeps answering the link while LÖVE's handler shows the error: the node hierarchy's running tree and the inspector's values show the nodes as the error left them, and a value can still be read, until Stop. The Game bar says that the game stopped at an error. Nothing runs any more, so no frame updates or draws, and Pause, Step and a changed value do nothing a game would show. LÖVE 11.5's own handler is `love.errhand`, which the runner calls; a game that sets its own `love.errorhandler` in `main.lua` replaces the runner's, and the editor gets the error from its print alone.
 - Twice a second, the game sends its frames a second, and the mean time that a frame spent in update and in draw, in milliseconds. The Game bar shows them while the game plays, so the user sees what makes a game slow. The engine's loop measures the times only when a runner runs it; the time of draw leaves out `love.graphics.present`, which waits for the screen. A game with its own `love.run` sends its frames a second alone.
+- While the game plays, the node views show the running game with the node hierarchy and the inspector, as Unity's Scene view does in Play: Play turns all three to it, and the hierarchy's Node file turns them back. The game draws its running tree for each such view as the preview draws a node file (12.3): each node by its `drawEditor`, a group by its `drawTreeEditor`, from the view's place and zoom, into a canvas of the view's size, with all of LÖVE's drawing state saved before and restored after, so the game's own state stays as it set it. It sends the nodes' bounds with each frame, as its nodes move, at most 30 frames a second, and a frame only when the editor took the last, between two of its own frames, also while it is paused. The preview's views and the game's share one runner file, `runner/scene.lua`. A running node is known by its number (above), so a click in the view chooses the running node, which the node hierarchy and the inspector show, and a drag of the move, turn or scale tool sets the running nodes' places as it goes, as the inspector sets a value; nothing goes into the history, and Stop takes it back. The limits, as they are now:
+  - One running node is chosen at a time, as in the node hierarchy.
+  - The Shape and Rectangle tools' handles, the right-click menu, Pick, dropping files, and the eye and the lock do nothing in a view of the running game; the Rectangle tool's drag moves, as the move tool does.
+  - A view of the running game costs the game a second drawing of its tree, and a read of its pixels, in each of its frames that sends one.
+  - After the game stopped at an error, the view shows its last frame, and draws no more.
 - The engine sends none of the tree and the values unless the editor asks, and an exported game holds none of it (8.1).
 - A game that sets its own `love.run` does not run the engine's loop (8.1). The game then reads the link when the game's frame ends, and Pause and Step do nothing.
 
