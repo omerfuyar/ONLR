@@ -93,7 +93,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | Transform         | The bar over the node view | The tool and its pivot, snapping and the grid (2.1).                                           |
 | Node hierarchy    | Left                    | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.   |
 | Node view         | Middle                  | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.           |
-| Inspector         | Right                   | The chosen nodes' place and components, and their values. A click on a component's heading, or on a list's, folds it. |
+| Inspector         | Right                   | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
 | Project, Export   | **Window** in the title bar | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab. |
 | Viewer            | Under the inspector     | The picture, sound or text of the file chosen in the files panel.                                |
 | Console           | Bottom                  | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor. |
@@ -141,7 +141,7 @@ This makes a small game: a square that the arrow keys move, coins that it takes,
 
 1. Open `nodes/start.lua`: double click it in the files panel, or it is open already in a new project.
 2. Right click empty space in the node view and choose **Add node here**. Rename it `Player`: press F2 in the node hierarchy, type the name and press Return.
-3. In the inspector, choose `onlr.shape` in **Add component**, at the inspector's end; the types are in folders by their names, so it is under `onlr`. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
+3. In the inspector, press **Add component**, at the inspector's end, and type `shape`: the list below the search shows only the types that hold it. Press Return to add the first, `onlr.shape`, or click it. With nothing typed, the list shows your own scripts first, then each package's types under its name, so `onlr.shape` is under `onlr`. Escape closes the list. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
 4. Add `onlr.paint`. It draws the node's shape. Choose a colour.
 
 A shape alone draws nothing in the game: it is the node's outline, which a paint draws, and which other components use too, such as a body of physics. So one value, the size, has one place, and everything that needs it reads it there.
@@ -172,7 +172,7 @@ end
 return Player
 ```
 
-3. Save the file. Choose the Player node, and choose `player` in **Add component**. The inspector shows **Speed**, 200, which you can change for this node without touching the script.
+3. Save the file. Choose the Player node, press **Add component**, and click `player`, at the list's top. The inspector shows **Speed**, 200, which you can change for this node without touching the script.
 4. Press **Play**, or F5. The game opens in its own window, and the arrow keys move the square. Close the window, or press **Stop**, to end it.
 
 `self` is the component, and `self.node` is its node. `self.speed` is the value that the inspector shows. Every node with a `player` has a component of its own, with its own speed.
@@ -375,7 +375,7 @@ A shader changes the colour of each pixel that is drawn: a flash when the player
    }
    ```
 
-2. Give the node the component `onlr.shader`. Under **Passes**, press **Add**, and drag the file onto the pass's **Shader**, or type its path. The node and all under it draw through it, in the node view as in the game.
+2. Give the node the component `onlr.shader`. Under **Passes**, press **+**, and drag the file onto the pass's **Shader**, or type its path. The node and all under it draw through it, in the node view as in the game.
 3. The inspector shows a row for each of the file's values, its `extern`s, under the pass. Change them there: the node file keeps what you set, and the others start as the file says.
 4. **Covers** says how the first pass shades. **draws** shades each thing that is drawn on its own, as a flash needs. **picture** draws the nodes into one picture first, and shades the picture, as a ripple over a whole level needs.
 
