@@ -77,6 +77,13 @@ check.run(function()
   local wanted = (shaders.time % 1) * 255
   check.ok(math.abs(red - wanted) <= 2, ("a shader's time is the engine's: red %d, wanted %.1f"):format(red, wanted))
 
+  -- a timed shader that the game drops is released by LÖVE when it is collected, while the weak table of timed shaders may still
+  -- hold it until the next collection: sending time skips it, and forgets it (DESIGN 10)
+  shaders.load("effects/clock.glsl")
+  collectgarbage("collect")
+  shaders.sendTime()
+  check.ok(true, "time is sent after a timed shader was collected")
+
   -- the values that a GLSL file declares, read from its text: time is the engine's, and not among them
   local listed = {}
   for _, value in ipairs(shaders.values(assert(love.filesystem.read("effects/tint.glsl")))) do
