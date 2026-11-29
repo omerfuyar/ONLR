@@ -79,8 +79,8 @@ cd ONLR/
 [Shuild](https://github.com/omerfuyar/shuild) helps using the program. Compile the build script and rest will be handled by it on every platform:
 
 ``` shell
-gcc shuild.c -o shuild.ignore -O3
-./shuild.ignore -h # '.\shuild.ignore -h' for windows
+gcc shuild.c -o shuild.exe -O3
+./shuild.exe -h
 ```
 
 ``` text
@@ -101,5 +101,5 @@ Flags:
 So to run the gallery sample from the OpenECS build we have:
 
 ```shell
-./shuild.ignore -e samples/gallery/ -o ../OpenECS/build/Release/bin/ # -l /path/to/love/love
+./shuild.exe -e samples/gallery/ -o ../OpenECS/build/Release/bin/ # -l /path/to/love/love
 ```
