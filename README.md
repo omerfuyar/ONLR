@@ -6,7 +6,15 @@ Libraries used in ONLR named packages. Like onlr (engine itself), bump (for box 
 
 LÖVE stays unchanged as the runtime for every exported game built with ONLR. You can export `.love` files that any LÖVE runs, or ship LÖVE together with that file as single native executable.
 
-## Using it
+## Documents
+
+- [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
+- [OVERVIEW.md](OVERVIEW.md): what ONLR is.
+- [DESIGN.md](DESIGN.md): how it is built.
+- [TODO.md](TODO.md): what is open.
+
+
+## Starting up
 
 Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages.
 
@@ -16,40 +24,82 @@ See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
 
 ## Development
 
-ONLR Uses the most recent code (dev branch) of OpenECS. So see the 
+### Dependencies
+
+See [development](https://github.com/omerfuyar/OpenECS#development) section of OpenECS and build it.
+
+ONLR needs [LÖVE 11.5](https://love2d.org) as `love`. Install it with:
+
+#### Linux
+
+##### apt
+
+``` shell
+sudo apt-get update
+sudo apt-get install love
+```
+
+##### dnf
+
+``` shell
+sudo dnf install love
+```
+
+##### pacman
+
+``` shell
+sudo pacman -S love
+```
+
+#### Windows
+
+``` shell
+winget install -e --id Love2d.Love2d
+```
 
 ### Cloning
 
+In the same folder where OpenECS is:
+
 ``` shell
 git clone --recurse-submodules https://github.com/omerfuyar/ONLR
-git clone --recurse-submodules https://github.com/omerfuyar/OpenECS
+cd ONLR/
 ```
 
-### Building
+or
 
 ``` shell
-cd OpenECS
-gcc shuild.c -o shuild.ignore -O3
-./shuild.ignore -b release
-
+git clone https://github.com/omerfuyar/ONLR
+git submodule update --init --recursive
+cd ONLR/
 ```
 
 ### Running
 
-ONLR needs [LÖVE 11.5](https://love2d.org) as `love`, and is built with [shuild](https://github.com/omerfuyar/shuild), like OpenECS. Compile the build script once:
+[Shuild](https://github.com/omerfuyar/shuild) helps using the program. Compile the build script and rest will be handled by it on every platform:
 
-``` sh
-cc shuild.c -o shuild
+``` shell
+gcc shuild.c -o shuild.ignore -O3
+./shuild.ignore -h # '.\shuild.ignore -h' for windows
 ```
 
-- `./shuild` puts the engine, and the packages that a sample uses, into every sample. After it, LÖVE runs a sample: `love samples/coinrun`.
-- `./shuild --editor samples/editor` starts the editor on a sample. The editor needs [OpenECS](https://github.com/omerfuyar/OpenECS): unpack its release into `OpenECS/` here, or name its folder with `--openecs`.
-- `./shuild --test` runs the tests. The samples are the tests. The editor's tests need a Debug build of OpenECS in `OpenECS/`, and are skipped without it.
-- `./shuild --help` lists every flag.
+``` text
+Usage: ./shuild [FLAG...]
 
-- [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
-- [OVERVIEW.md](OVERVIEW.md): what ONLR is.
-- [DESIGN.md](DESIGN.md): how it is built.
-- [TODO.md](TODO.md): what is open.
+Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun
 
-The editor is an [OpenECS](https://github.com/omerfuyar/OpenECS) tool. ONLR's license is [0BSD](LICENSE.md).
+Flags:
+  -e, --editor [PROJECT]  Then start the editor, on a project's folder if one is named
+  -t, --test [SAMPLE...]  Then run the tests of the samples named, such as coinrun, or of every sample.
+                          Prints pass or FAIL for each
+  -o, --openecs FOLDER    The folder of OpenECS's release, from this folder: OpenECS/ (the default)
+  -l, --love PROGRAM      LÖVE 11.5's executable: what the variable LOVE names, or love (the default)
+  -c, --compiler CC       The compiler that compiles this file again when it changes: gcc (the default), or clang
+  -h, --help              Show this help
+```
+
+So to run the gallery sample from the OpenECS build we have:
+
+```shell
+./shuild.ignore -e samples/gallery/ -o ../OpenECS/build/Release/bin/ # -l /path/to/love/love
+```

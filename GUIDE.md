@@ -86,20 +86,20 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game** and **Window**, hold what acts on the whole project, and its buttons ▶, || and ▶| play, pause and step the game. A panel that was closed opens again from the list of panels, under **Tools**.
 
-| Panel             | Where it starts         | What it does                                                                                     |
-| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Action            | The bar across the top, left | Undo, Redo and Save, and how many changes there are.                                        |
-| Game              | The bar across the top, right | Play, Play this file, Pause, Step and Stop; the window size to play in; while the game plays, its frames a second. |
-| Transform         | The bar over the node view | The tool and its pivot, snapping and the grid (2.1).                                           |
-| Node hierarchy    | Left                    | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.   |
-| Node view         | Middle                  | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.           |
-| Inspector         | Right                   | The chosen nodes' place and components, and their values. A click on a component's heading, or on a list's, folds it. |
-| Project, Export   | **Window** in the title bar | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab. |
-| Viewer            | Under the inspector     | The picture, sound or text of the file chosen in the files panel.                                |
-| Console           | Bottom                  | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor. |
-| Files             | A tab beside the console | The project's files: open, rename, move and delete them, and make folders, scripts and node files. |
-| History           | A tab beside the console | Everything that you did, with the files that each change changed, which a click undoes or redoes to. |
-| Search            | Ctrl+K, from anywhere   | Finds nodes, files, component types, your scripts' functions and the editor's commands.         |
+| Panel           | Where it starts               | What it does                                                                                                          |
+| --------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Action          | The bar across the top, left  | Undo, Redo and Save, and how many changes there are.                                                                  |
+| Game            | The bar across the top, right | Play, Play this file, Pause, Step and Stop; the window size to play in; while the game plays, its frames a second.    |
+| Transform       | The bar over the node view    | The tool and its pivot, snapping and the grid (2.1).                                                                  |
+| Node hierarchy  | Left                          | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                        |
+| Node view       | Middle                        | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                |
+| Inspector       | Right                         | The chosen nodes' place and components, and their values. A click on a component's heading, or on a list's, folds it. |
+| Project, Export | **Window** in the title bar   | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.      |
+| Viewer          | Under the inspector           | The picture, sound or text of the file chosen in the files panel.                                                     |
+| Console         | Bottom                        | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor. |
+| Files           | A tab beside the console      | The project's files: open, rename, move and delete them, and make folders, scripts and node files.                    |
+| History         | A tab beside the console      | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                  |
+| Search          | Ctrl+K, from anywhere         | Finds nodes, files, component types, your scripts' functions and the editor's commands.                               |
 
 A tooltip names the keys of what it shows, dimmed after its text.
 
@@ -117,13 +117,13 @@ A few things to know:
 
 The **Transform** bar, over the node view, chooses what a drag in the node view does. Each tool has a key, as in Unity, which works in the node view and in the bar:
 
-| Tool  | Key | A drag                                                                                                |
-| ----- | --- | ----------------------------------------------------------------------------------------------------- |
-| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.             |
-| Turn  | E   | Turns them, by the pointer's angle around the ring. With Ctrl, in steps of 15 degrees.                 |
-| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                        |
+| Tool  | Key | A drag                                                                                               |
+| ----- | --- | ---------------------------------------------------------------------------------------------------- |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.           |
+| Turn  | E   | Turns them, by the pointer's angle around the ring. With Ctrl, in steps of 15 degrees.               |
+| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                      |
 | Rect  | T   | Sizes one node by its corners and edges, while the edges across stay.                                |
-| Shape | Y   | Drags the corners and points of the chosen node's shape, and of any point that a script marks (4.3).  |
+| Shape | Y   | Drags the corners and points of the chosen node's shape, and of any point that a script marks (4.3). |
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, or the middle of all of them together.
 - **Snap** moves and sizes in steps of **Grid** pixels. Holding Ctrl while dragging turns snapping on or off for that drag.
@@ -264,17 +264,17 @@ Types never inherit from each other. What two types share goes in a module of `s
 
 The engine calls the functions that a type has, all of them optional (DESIGN 6.3):
 
-| Function           | When                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| `load()`           | Once, when the node enters the game, with its values set. Make here what the component holds.         |
-| `start()`          | Once, before its first `update`, when every other node has loaded. Find other nodes here.              |
-| `update(dt)`       | Each frame, with the seconds since the last one.                                                      |
-| `fixedUpdate(dt)`  | At the project's fixed rate, with the same `dt` each time: what must behave the same at any frame rate. |
-| `lateUpdate(dt)`   | Each frame, after every `update`: what follows another node.                                          |
-| `draw()`           | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.          |
-| LÖVE's callbacks   | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it. |
-| `enable()`, `disable()` | When the component starts and stops running, such as when it, or its node, is turned off.        |
-| `destroy()`        | Once, when the node is destroyed or the level is replaced.                                            |
+| Function                | When                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `load()`                | Once, when the node enters the game, with its values set. Make here what the component holds.            |
+| `start()`               | Once, before its first `update`, when every other node has loaded. Find other nodes here.                |
+| `update(dt)`            | Each frame, with the seconds since the last one.                                                         |
+| `fixedUpdate(dt)`       | At the project's fixed rate, with the same `dt` each time: what must behave the same at any frame rate.  |
+| `lateUpdate(dt)`        | Each frame, after every `update`: what follows another node.                                             |
+| `draw()`                | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.            |
+| LÖVE's callbacks        | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it. |
+| `enable()`, `disable()` | When the component starts and stops running, such as when it, or its node, is turned off.                |
+| `destroy()`             | Once, when the node is destroyed or the level is replaced.                                               |
 
 Code outside the functions runs in the editor too, when it draws the node view. So a script does its work in its functions, and the top of the file only declares.
 
@@ -282,19 +282,19 @@ Code outside the functions runs in the editor too, when it draws the node view. 
 
 A property is a value that the inspector shows and that each node sets (DESIGN 6.2). Declare it with a function of `onlr.property`, and read it as `self.name`:
 
-| Function    | The inspector shows             | The script gets                     |
-| ----------- | ------------------------------- | ----------------------------------- |
-| `bool`      | A toggle                        | `true` or `false`                   |
-| `integer`, `number` | A number, and a slider with `min` and `max` | A number              |
-| `string`    | A text field                    | A text                              |
-| `choice`    | One of its `choices`            | The chosen text                     |
-| `color`     | A colour                        | What `love.graphics.setColor` takes |
-| `image`, `sound`, `font` | A file of the project  | The LÖVE image, source or font, loaded |
-| `file`, `nodeFile` | A file, or a node file   | Its path                            |
-| `node`      | A node of the same node file    | The node                            |
-| `component` | A node of the same file with a type | That node's component            |
-| `vector`    | Two numbers                     | A table with `x` and `y`            |
-| `group`, `list` | Properties together, or rows of one kind | A table, or a list          |
+| Function                 | The inspector shows                         | The script gets                        |
+| ------------------------ | ------------------------------------------- | -------------------------------------- |
+| `bool`                   | A toggle                                    | `true` or `false`                      |
+| `integer`, `number`      | A number, and a slider with `min` and `max` | A number                               |
+| `string`                 | A text field                                | A text                                 |
+| `choice`                 | One of its `choices`                        | The chosen text                        |
+| `color`                  | A colour                                    | What `love.graphics.setColor` takes    |
+| `image`, `sound`, `font` | A file of the project                       | The LÖVE image, source or font, loaded |
+| `file`, `nodeFile`       | A file, or a node file                      | Its path                               |
+| `node`                   | A node of the same node file                | The node                               |
+| `component`              | A node of the same file with a type         | That node's component                  |
+| `vector`                 | Two numbers                                 | A table with `x` and `y`               |
+| `group`, `list`          | Properties together, or rows of one kind    | A table, or a list                     |
 
 - A file is set by dragging it from the files panel onto the property, or with the property's button. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
 - A node is set by dragging it from the node hierarchy or the node view onto the property, or with **Pick** and a click on the node. Escape, in any of ONLR's panels, ends a pick without setting anything.
@@ -312,19 +312,19 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 
 ### 4.4 Nodes and other components
 
-| To                                    | Write                                                       |
-| ------------------------------------- | ----------------------------------------------------------- |
-| Move this node                        | `self.node.posX = self.node.posX + 10`                      |
-| Read another component of the node    | `self.node.components.onlr.sprite`, `self.node.components.player` |
-| Find a node by its name               | `onlr.tree.find("Player")`                                  |
-| Find a component by its type          | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")` |
-| Make a node from a node file          | `onlr.tree.spawn("nodes/coin.lua", x, y)`                   |
-| Destroy a node                        | `node:destroy()`; ask `node:isDestroyed()` before using a node that you kept |
-| Go to another level                   | `onlr.tree.loadRoot("nodes/level2.lua")`                    |
-| Turn a node or a component off and on | `node:setActive(false)`, `component:setEnabled(false)`      |
-| Pause a node and all under it         | `node:setPaused(true)`: it still draws                      |
-| Call a function on every component of a node | `node:send("hit", 10)` calls `hit(10)` in each that has it |
-| A point of the node in the world      | `node:toWorld(0, 0)`                                        |
+| To                                           | Write                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| Move this node                               | `self.node.posX = self.node.posX + 10`                                       |
+| Read another component of the node           | `self.node.components.onlr.sprite`, `self.node.components.player`            |
+| Find a node by its name                      | `onlr.tree.find("Player")`                                                   |
+| Find a component by its type                 | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`  |
+| Make a node from a node file                 | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                    |
+| Destroy a node                               | `node:destroy()`; ask `node:isDestroyed()` before using a node that you kept |
+| Go to another level                          | `onlr.tree.loadRoot("nodes/level2.lua")`                                     |
+| Turn a node or a component off and on        | `node:setActive(false)`, `component:setEnabled(false)`                       |
+| Pause a node and all under it                | `node:setPaused(true)`: it still draws                                       |
+| Call a function on every component of a node | `node:send("hit", 10)` calls `hit(10)` in each that has it                   |
+| A point of the node in the world             | `node:toWorld(0, 0)`                                                         |
 
 Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `onlr.tree.findAllComponents("enemy")` finds them all. The whole list is in DESIGN 7.2.
 
@@ -381,12 +381,12 @@ A shader changes the colour of each pixel that is drawn: a flash when the player
 
 **Notes.** The comment at the end of a value's line tells the inspector what GLSL cannot:
 
-| Write          | For                      | The inspector shows                               |
-| -------------- | ------------------------ | ------------------------------------------------- |
-| `0 to 1`       | a number or an `int`     | a slider from 0 to 1                              |
-| `color`        | a `vec3` or a `vec4`     | a colour, which starts white                      |
-| `default 0.5`  | any value but an image   | the value it starts with; for a vector, its numbers parted by spaces: `default 1 0 0 1` |
-| `: some text`  | any value                | the text, when the pointer rests on the value's name |
+| Write         | For                    | The inspector shows                                                                     |
+| ------------- | ---------------------- | --------------------------------------------------------------------------------------- |
+| `0 to 1`      | a number or an `int`   | a slider from 0 to 1                                                                    |
+| `color`       | a `vec3` or a `vec4`   | a colour, which starts white                                                            |
+| `default 0.5` | any value but an image | the value it starts with; for a vector, its numbers parted by spaces: `default 1 0 0 1` |
+| `: some text` | any value              | the text, when the pointer rests on the value's name                                    |
 
 Part the words with commas: `// 0 to 1, default 0.5: how much of the colour`. A comment without any of the words is the value's text, so a plain comment works as it always did. Without a note, a number starts at 0, and a vector at 0 in each part.
 
@@ -406,21 +406,21 @@ A shader's `extern number time` gets the seconds that the game has run, so a sha
 
 A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). ONLR ships these:
 
-| Package     | For                                                                                  | Its components |
-| ----------- | ------------------------------------------------------------------------------------ | -------------- |
-| `anim8`     | Animations of a sprite sheet                                                         | `animation` |
-| `audio`     | LÖVE's sound, as sources and a listener on nodes                                     | `source`, `listener` |
-| `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls            | `input` |
-| `bump`      | Collision of boxes, as a platformer needs                                            | `world`, `body` |
-| `flux`      | Tweens: numbers that move to a value over time                                       | `tweens` |
-| `moonshine` | Screen effects: blur, glow, vignette, CRT and more                                   | `chain`, `effect` |
-| `particles` | LÖVE's particle systems                                                              | `emitter` |
-| `physics`   | LÖVE's physics: bodies that fall, collide, bounce, turn and join                    | `world`, `body`, `fixture`, `joint` |
-| `push`      | The game drawn at a fixed size and scaled to the window                              | `screen` |
-| `shadows`   | Lights that cast shadows                                                             | `world`, `light`, `caster` |
-| `sti`       | Tile maps made with [Tiled](https://www.mapeditor.org), and their collisions and objects | `map`, `bump`, `physics`, `objects` |
-| `suit`      | Buttons, labels, sliders and text fields inside the game                             | `button`, `label`, `slider` and others |
-| `tick`      | Timers                                                                               | `timers` |
+| Package     | For                                                                                      | Its components                         |
+| ----------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
+| `anim8`     | Animations of a sprite sheet                                                             | `animation`                            |
+| `audio`     | LÖVE's sound, as sources and a listener on nodes                                         | `source`, `listener`                   |
+| `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls               | `input`                                |
+| `bump`      | Collision of boxes, as a platformer needs                                                | `world`, `body`                        |
+| `flux`      | Tweens: numbers that move to a value over time                                           | `tweens`                               |
+| `moonshine` | Screen effects: blur, glow, vignette, CRT and more                                       | `chain`, `effect`                      |
+| `particles` | LÖVE's particle systems                                                                  | `emitter`                              |
+| `physics`   | LÖVE's physics: bodies that fall, collide, bounce, turn and join                         | `world`, `body`, `fixture`, `joint`    |
+| `push`      | The game drawn at a fixed size and scaled to the window                                  | `screen`                               |
+| `shadows`   | Lights that cast shadows                                                                 | `world`, `light`, `caster`             |
+| `sti`       | Tile maps made with [Tiled](https://www.mapeditor.org), and their collisions and objects | `map`, `bump`, `physics`, `objects`    |
+| `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
+| `tick`      | Timers                                                                                   | `timers`                               |
 
 - To add one, copy its folder from ONLR's `packages/`, beside the editor, into your project's `packages/`, such as `packages/bump/`. Its components show in **Add component** at once, named after it: `bump.body`. The editor does not yet add packages itself; Scale to the window is the one exception (6.2).
 - Each package has a sample in ONLR's repository, `samples/`, and a room in the gallery, which show it at work.
@@ -452,22 +452,22 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 
 ## 10. Keys
 
-| Key            | Where             | Does                                                    |
-| -------------- | ----------------- | ------------------------------------------------------- |
-| Ctrl+Z         | Everywhere        | Undo                                                    |
-| Ctrl+Y, Ctrl+Shift+Z | Everywhere  | Redo                                                    |
-| Ctrl+S         | Everywhere        | Save                                                    |
-| Ctrl+K         | Everywhere        | Search                                                  |
-| F5, F6         | Everywhere        | Play, Play this file                                     |
-| F7, F8, Shift+F5 | Everywhere      | Pause, Step, Stop                                        |
-| W, E, R, T, Y  | Node view, Transform | Move, Turn, Scale, Rect and Shape tools               |
-| F              | Node view, node hierarchy | Fit the node view to the chosen nodes            |
-| H, L           | Node view, node hierarchy | Hide, lock the chosen nodes in the node view             |
-| Ctrl+D         | Node view, node hierarchy | Duplicate                                               |
-| Delete         | Node view, node hierarchy | Delete                                                  |
-| Ctrl+C, Ctrl+V | Node view         | Copy, paste nodes                                        |
-| Ctrl+A         | Node view, node hierarchy | Choose every node                                        |
-| Shift+A        | Node view, node hierarchy | Choose the chosen nodes' children too                    |
-| F2             | Node hierarchy    | Rename                                                  |
-| Ctrl+F         | Node hierarchy, console | Search                                                  |
-| Ctrl, in a drag | Node view        | Snap or not; turn in steps of 15 degrees                 |
+| Key                  | Where                     | Does                                         |
+| -------------------- | ------------------------- | -------------------------------------------- |
+| Ctrl+Z               | Everywhere                | Undo                                         |
+| Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
+| Ctrl+S               | Everywhere                | Save                                         |
+| Ctrl+K               | Everywhere                | Search                                       |
+| F5, F6               | Everywhere                | Play, Play this file                         |
+| F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
+| W, E, R, T, Y        | Node view, Transform      | Move, Turn, Scale, Rect and Shape tools      |
+| F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |
+| H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
+| Ctrl+D               | Node view, node hierarchy | Duplicate                                    |
+| Delete               | Node view, node hierarchy | Delete                                       |
+| Ctrl+C, Ctrl+V       | Node view                 | Copy, paste nodes                            |
+| Ctrl+A               | Node view, node hierarchy | Choose every node                            |
+| Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
+| F2                   | Node hierarchy            | Rename                                       |
+| Ctrl+F               | Node hierarchy, console   | Search                                       |
+| Ctrl, in a drag      | Node view                 | Snap or not; turn in steps of 15 degrees     |
