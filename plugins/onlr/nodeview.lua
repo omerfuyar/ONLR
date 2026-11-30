@@ -1601,10 +1601,6 @@ functions = {
     openFile(file)
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
-  focusedFile = { sig = "string()", doc = "The node file of the node view that has the focus, or an empty text", fn = function()
-    local view = current()
-    return view and view.file or ""
-  end },
   play = { sig = "void()", doc = "Play", fn = function()
     runners.play()
   end },
