@@ -316,14 +316,6 @@ local function exportWindows()
   end)
 end
 
-local function chooseFolder()
-  ecs.dialog.show({ type = "openFolder", location = exportFolder() or project.folder() }, function(files)
-    if files and files[1] then
-      project.setSetting("exportFolder", files[1])
-    end
-  end)
-end
-
 ---An Export panel.
 ---@class onlr.editor.Export
 ---@field panel ecs.Panel
@@ -377,7 +369,6 @@ local functions = {
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
-  chooseExportFolder = { sig = "void()", doc = "Choose the folder that exports are written to", fn = chooseFolder },
 }
 
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).
