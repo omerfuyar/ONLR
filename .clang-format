@@ -1,4 +1,4 @@
-# Formatting of the tool's C code, the same as OpenECS's (OpenECS DESIGN.md, section 1.6). Agents run it through .github/scripts/check.sh.
+# Formatting of the tool's C code, the same as OpenECS's (OpenECS DESIGN.md, section 1.6). Editors apply it to shuild.c.
 BasedOnStyle: Microsoft
 Language: Cpp
 Standard: Latest

@@ -1362,7 +1362,7 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list, t = nodesOf(file, paths)
+    local list = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
       if c and c.base and not node.own then

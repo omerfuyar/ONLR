@@ -21,7 +21,6 @@ check.run(function()
   check.ok(title.text:find("^1 of %d+   Nodes and drawing"), "the bar names the first room: " .. title.text)
 
   -- Each room in turn, by the bar's button: it loads, runs, and its root has a room component with a title.
-  local seen = {}
   for i = 1, #gallery.rooms do
     if i > 1 then
       assert(tree.find("After")):send("clicked")
@@ -30,7 +29,6 @@ check.run(function()
     local root = tree.root
     check.ok(root.components.room ~= nil, gallery.rooms[i] .. " has a room component")
     check.ok(title.text:find(root.components.room.title, 1, true), "the bar names " .. gallery.rooms[i])
-    seen[root.name] = root
     check.frames(60)
 
     if root.name == "Instances" then
