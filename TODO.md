@@ -7,7 +7,6 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
-   - The console sorted by time, by source and others, the newest at the top by default (OpenECS-std's console).
    - Icons for files in the files panel, in place of a box with text (OpenECS-std's files).
    - The Search panel easier to reach: a tab beside History and the node hierarchy, or in the title bar beside the workspaces.
    - "lock only works…": the owner's message was cut off; to ask what they meant.
