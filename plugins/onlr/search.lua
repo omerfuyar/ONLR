@@ -1,5 +1,7 @@
 -- The search over everything (DESIGN 13.8): one key opens it, and it finds the project's nodes, files, component types and the
--- functions that its scripts define, and the editor's functions, as Unity's search does. Return opens what is chosen.
+-- functions that its scripts define, and the editor's functions, as Unity's search does. Return opens what is chosen. It shows in two
+-- places: the palette, a popup below the title bar's box, and the Search panel, which stays open; both show the same results, and
+-- what was opened last before anything is typed.
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -12,6 +14,8 @@ local files = require("files")
 
 local STYLES = ui.styles()
 local LIMIT = 200 -- the most results that show, so a short query in a big project stays quick
+local RECENT = 10 -- the most results that the search remembers as opened last
+local PALETTE_WIDTH, PALETTE_HEIGHT = 640, 420 -- the palette's size, in layout units
 
 ---What the search finds.
 ---@class onlr.editor.Found
@@ -20,7 +24,7 @@ local LIMIT = 200 -- the most results that show, so a short query in a big proje
 ---@field detail string where it is, which the search matches too
 ---@field open fun() what Return does
 
-local searches = {} ---@type table<ecs.Panel, onlr.editor.Search> every open search, by its panel
+local searches = {} ---@type table<ecs.Panel|ecs.Popup, onlr.editor.Search> every open search, by its panel or the palette's popup
 local index -- every item, made again when the project changes
 local target -- the panel that had the focus when the search was opened, for a command that acts on a panel
 
@@ -124,13 +128,52 @@ local function build()
   return items
 end
 
----A panel of the search.
+-- What names a result among the others, to remember it as opened: its kind, name and place.
+local function keyOf(item)
+  return item.kind .. "\n" .. item.label .. "\n" .. item.detail
+end
+
+-- The results opened last, newest first, that the project still holds; the project's editor settings remember their keys (13.3).
+local function recentItems()
+  local keys = project.setting("recentSearch")
+  if type(keys) ~= "table" or #keys == 0 then
+    return {}
+  end
+  local byKey = {}
+  for _, item in ipairs(index) do
+    byKey[keyOf(item)] = byKey[keyOf(item)] or item
+  end
+  local items = {}
+  for _, key in ipairs(keys) do
+    items[#items + 1] = byKey[key]
+  end
+  return items
+end
+
+-- Opens a result, and remembers it first among those opened last.
+local function open(item)
+  local key = keyOf(item)
+  local keys = { key }
+  local kept = project.setting("recentSearch")
+  for _, other in ipairs(type(kept) == "table" and kept or {}) do
+    if other ~= key and #keys < RECENT then
+      keys[#keys + 1] = other
+    end
+  end
+  if project.folder() ~= "" then
+    project.setSetting("recentSearch", keys)
+  end
+  item.open()
+end
+
+---A search: the Search panel, or the palette.
 ---@class onlr.editor.Search
----@field panel ecs.Panel
+---@field panel ecs.Panel the Search panel, or the palette's popup, which ui takes as a panel
 ---@field query string
 ---@field items onlr.editor.Found[] what matches the query
 ---@field selected integer the chosen result
 ---@field stale boolean? what the project holds changed since the results were found
+---@field popup ecs.Popup? the palette's popup, which a choice closes; nil for the Search panel
 local Search = {}
 Search.__index = Search
 
@@ -139,7 +182,9 @@ function Search:find()
   self.stale = false
   index = index or build()
   self.items = {}
-  if self.query ~= "" then
+  if self.query == "" then
+    self.items = recentItems()
+  else
     for _, item in ipairs(index) do
       if ui.matches(self.query, item.label .. "\n" .. item.detail .. "\n" .. item.kind) then
         self.items[#self.items + 1] = item
@@ -158,10 +203,14 @@ function Search:refresh()
   self.panel:redraw()
 end
 
+-- Opens a result; the palette closes first, so what it opens gets the focus.
 function Search:choose(i)
   local item = self.items[i]
   if item then
-    item.open()
+    if self.popup then
+      self.popup:close()
+    end
+    open(item)
   end
 end
 
@@ -203,7 +252,7 @@ function Search:view()
       end,
     }, rows)
   end
-  return ui.column({ padding = 8, gap = 6 }, {
+  return ui.column({ padding = 8, gap = 6, grow = 1 }, {
     ui.search(self.query, {
       placeholder = "Search everything",
       results = "results",
@@ -215,6 +264,8 @@ function Search:view()
         self:choose(self.selected)
       end,
     }),
+    -- before anything is typed, what was opened last
+    self.query == "" and #self.items > 0 and ui.text("Recently opened", { style = STYLES.note }) or nil,
     list,
   })
 end
@@ -225,7 +276,7 @@ for _, name in ipairs({ "onlr.opened", "onlr.closed", "onlr.changed", "onlr.type
   ecs.event.subscribe(name, function()
     index = nil
     for _, search in pairs(searches) do
-      if search.query ~= "" then
+      if search.query ~= "" or search.popup then
         search.stale = true
         search.panel:redraw()
       end
@@ -236,21 +287,36 @@ end
 function Search.create(panel)
   local self = setmetatable({ panel = panel, query = "", items = {}, selected = 1 }, Search)
   searches[panel] = self
+  self:find()
   ui.edit(panel, "search")
   return self
 end
 
-function Search:saveState()
-  -- not read back; a test reads what shows
+-- What the search shows, each result's kind, name and place, which a test reads.
+function Search:shown()
   local shown = {}
   for i, item in ipairs(self.items) do
     shown[i] = item.kind .. " " .. item.label .. " " .. item.detail
   end
-  return { query = self.query, selected = self.selected, shown = shown }
+  return shown
+end
+
+function Search:saveState()
+  -- not read back; a test reads what shows
+  return { query = self.query, selected = self.selected, shown = self:shown() }
 end
 
 function Search:destroy()
   searches[self.panel] = nil
+end
+
+-- The palette's open search, or nil.
+local function palette()
+  for _, search in pairs(searches) do
+    if search.popup then
+      return search
+    end
+  end
 end
 
 ecs.panel.registerType(ui.panelType({
@@ -264,17 +330,18 @@ ecs.panel.registerType(ui.panelType({
 
 local search = {}
 
--- Opens the search, or gives the open one the focus, with the keys in its field.
+-- Opens the Search panel, or gives the open one the focus, with the keys in its field.
 function search.open()
   local focus = ecs.layout.getFocus()
   if focus and not searches[focus] then
     target = focus
   end
-  local open = next(searches)
-  if open then
-    ecs.layout.focus(open)
-    ui.edit(open, "search")
-    return
+  for _, other in pairs(searches) do
+    if not other.popup then
+      ecs.layout.focus(other.panel)
+      ui.edit(other.panel, "search")
+      return
+    end
   end
   local panel, message = ecs.layout.open("onlr.search")
   if not panel then
@@ -282,8 +349,58 @@ function search.open()
   end
 end
 
+-- Opens the palette below the title bar's box, which runs this function, or at the top of the focused panel's window when the title bar
+-- does not show the box; with no panel to open it from, the Search panel opens. A call while it is open, such as from another plugin,
+-- closes it; the palette holds the keys while it is open, so they do not reach this function then.
+function search.palette()
+  local shown = palette()
+  if shown then
+    shown.popup:close()
+    return
+  end
+  local focus = ecs.layout.getFocus()
+  if not focus then
+    search.open()
+    return
+  end
+  target = focus
+  local anchor = focus:findTitleButton("onlr.palette")
+  if not anchor then
+    -- the middle of the window's top, from the panel's corner, in its surface pixels
+    local place = focus.place
+    anchor = { x = place.windowWidth / 2 - place.x - PALETTE_WIDTH / 2, y = -place.y, height = 0 }
+  end
+  local self = setmetatable({ query = "", items = {}, selected = 1 }, Search)
+  local popup, message = ui.popup(focus, {
+    anchor = { x = anchor.x, y = anchor.y, height = anchor.height },
+    width = PALETTE_WIDTH,
+    height = PALETTE_HEIGHT,
+    edit = "search",
+    view = function()
+      return self:view()
+    end,
+    closed = function()
+      searches[self.panel] = nil
+    end,
+  })
+  if not popup then
+    console.add(message or "The search cannot open.", "warn", nil, "onlr")
+    return
+  end
+  -- ui's functions take the popup in place of a panel (OpenECS-std DESIGN 5)
+  self.panel, self.popup = popup --[[@as ecs.Panel]], popup
+  searches[popup] = self
+  self:find()
+end
+
 search.functions = {
-  search = { sig = "void()", doc = "Search everything: nodes, files, types, functions and commands", fn = search.open },
+  search = { sig = "void()", doc = "Search everything in the Search panel, which stays open", fn = search.open },
+  palette = { sig = "void()", doc = "Search everything: nodes, files, types, functions and commands", fn = search.palette },
+  paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, and each result's kind, name and place; nil when it is closed",
+    fn = function()
+      local shown = palette()
+      return shown and { query = shown.query, shown = shown:shown() }
+    end },
 }
 
 return search

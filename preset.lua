@@ -10,10 +10,10 @@ return {
   pluginsDir = "plugins",
   -- a project's folder, or a file in it, named on the command line opens the project (DESIGN 13.2)
   open = "onlr.openPath",
-  -- the search over everything, from any panel, on Unity's key for it (DESIGN 13.8), the game's functions, which the Game bar and
+  -- the search over everything's palette, from any panel, on Unity's key for it (DESIGN 13.8), the game's functions, which the Game bar and
   -- the Game menu show, and save, which acts on the whole project; the core binds undo and redo to OpenECS-std's history (DESIGN 13.1)
   keys = {
-    ["Ctrl+K"] = "onlr.search",
+    ["Ctrl+K"] = "onlr.palette",
     ["Ctrl+S"] = "onlr.save",
     F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
   },
@@ -22,6 +22,8 @@ return {
     ["ecs.keepSession"] = true,
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
     ["console.show"] = "Info",
+    -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
+    ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field" } },
     -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
     -- Unity's File, Edit and a menu of the game; the settings and the panels put themselves under Tools
     ["ecs.titleMenus"] = {
@@ -32,7 +34,7 @@ return {
         { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
         { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },
         { "onlr.selectAll", label = "Select All" }, { "onlr.selectWithChildren", label = "Select Children" },
-        { "onlr.search", label = "Search" },
+        { "onlr.palette", label = "Search" },
       },
       {
         label = "Game",
