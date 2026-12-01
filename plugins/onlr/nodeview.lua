@@ -1,4 +1,4 @@
--- The node view (DESIGN 13.3), and the functions Play, Play This File, Pause, Step and Stop.
+-- The node view (DESIGN 13.3), and the functions Play, Play This Node, Pause, Step and Stop.
 -- A node view shows a view of a node file: the preview draws the nodes into a frame, and the panel draws over it
 -- the grid, the window's frame, the outlines of the chosen nodes and the handles of the tool (DESIGN 12.3).
 -- It draws with gpu: the frame is a texture on the graphics card, which each frame replaces, so drawing the panel copies no pixels (DESIGN 12.4).
@@ -58,6 +58,9 @@ end
 -- Whether a node of a view, or a node above it, has the mark. The answers for the view's nodes are kept, and made again
 -- when the marks or the nodes change, so a draw and a click ask each node once, not each node's parents (DESIGN 13.3).
 function View:isMarked(kind, path)
+  if self.live then
+    return false
+  end
   local set = marks(kind, self.file)
   self.marked = self.marked or {}
   local kept = self.marked[kind]
@@ -151,6 +154,13 @@ local function hiddenList(file)
 end
 
 function View:sync()
+  if self.live and self.width >= 1 then
+    runners.setGameView(self.id, {
+      x = self.x, y = self.y, zoom = self.zoom * self.scale,
+      width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
+    })
+    return
+  end
   if not self.file or self.width < 1 then
     return
   end
@@ -163,7 +173,7 @@ end
 
 function View:title()
   local file = self.file and project.file(self.file)
-  self.panel.title = self.file and self.file:match("[^/]*$") or "Node view"
+  self.panel.title = self.live and "Running game" or self.file and self.file:match("[^/]*$") or "Node view"
   self.panel.unsaved = file ~= nil and file.dirty
 end
 
@@ -180,6 +190,36 @@ function View:show(file)
   self.chosen = {}
   self:dropImage()
   self.nodes, self.byPath, self.error = {}, {}, nil
+  self:title()
+  self:sync()
+  self.panel:redraw()
+end
+
+-- Whether the node views show the running game: while it plays, with the node hierarchy and the inspector (DESIGN 12.6).
+local function live()
+  return runners.running.playing == true and require("shared").running == true
+end
+
+---Shows the running game in the view, or its node file again (DESIGN 12.6). The view keeps the file's chosen nodes for after,
+---and shows the running node that the node hierarchy chose.
+---@param on boolean
+function View:setLive(on)
+  if on == (self.live == true) then
+    return
+  end
+  if on then
+    self.fileChosen = self.chosen
+    local n = require("shared").runningNode
+    self.chosen = n and { tostring(n) } or {}
+  else
+    self.chosen = self.fileChosen or {}
+    self.fileChosen = nil
+    runners.setGameView(self.id, nil)
+  end
+  self.live = on
+  self.drag, self.press, self.point, self.keptPivot = nil, nil, nil, nil
+  self:dropImage()
+  self.frame, self.nodes, self.byPath, self.error = nil, {}, {}, nil
   self:title()
   self:sync()
   self.panel:redraw()
@@ -290,7 +330,7 @@ end
 -- What the chosen nodes are, and their places, turns and scales in the node file, to tell whether anything changed them since a
 -- turn. It reads the file, which a change writes at once, not the places that the preview sends back a frame later.
 function View:placesKey()
-  local index = project.file(self.file) and project.tree(self.file).index or {}
+  local index = self.live and self.byPath or project.file(self.file) and project.tree(self.file).index or {}
   local parts = {}
   for _, path in ipairs(self.chosen) do
     local n = index[path] or {}
@@ -595,6 +635,14 @@ function View:isChosen(path)
 end
 
 function View:choose(paths)
+  if self.live then
+    -- one running node is chosen, as in the node hierarchy, which follows it
+    local last = paths[#paths]
+    self.chosen = last and { last } or {}
+    self:sync()
+    require("shared").chooseRunning(last and tonumber(last))
+    return
+  end
   self.chosen = paths
   project.choose(self.file, paths)
 end
@@ -642,7 +690,7 @@ function View:draw(surface)
   -- The panel draws a whole picture only: the grid, the outlines and the handles from the place and zoom of the frame
   -- that it has, not from where the view wants to be, so nothing shows that the frame does not hold yet (DESIGN 12.4).
   local wantX, wantY, wantZoom = self.x, self.y, self.zoom
-  if self.file and self.image and self.frame and not self.error and not runners.down then
+  if (self.file or self.live) and self.image and self.frame and not self.error and (self.live or not runners.down) then
     self.x, self.y, self.zoom = self.frame.x, self.frame.y, self.frame.zoom
   end
 
@@ -776,8 +824,12 @@ function View:draw(surface)
     gpu.text(surface, draw.font("ui"), ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), 12, h - 22, 13, "accent")
   end
 
-  local message = self.error or runners.down
-  if not self.file then
+  if self.live then
+    gpu.text(surface, draw.font("ui"), "The running game. A change here is gone at Stop.", 12, h - 22, 13, "accent")
+  end
+
+  local message = self.error or (not self.live and runners.down) or nil
+  if not self.file and not self.live then
     message = project.folder() == "" and "No project is open." or "No node file is open."
   end
   if message then
@@ -796,7 +848,7 @@ runners.onView = function(kind, message, block, size)
   for _, view in pairs(views) do
     if kind == "down" then
       view.panel:redraw()
-    elseif view.id == message.view then
+    elseif view.id == message.view and (message.live == true) == (view.live == true) then
       if kind == "frame" then
         -- gpu copies exactly 4 bytes for each pixel from where the block lies, so a block of another size is not read.
         if not block or type(message.width) ~= "number" or type(message.height) ~= "number" or size ~= message.width * message.height * 4 then
@@ -861,16 +913,25 @@ local function snap(value, flip)
 end
 
 function View:startToolDrag(sx, sy)
-  local tree = project.tree(self.file)
+  -- in the running game, the places that the game sent with the bounds; in a node file, the file's own
+  local index = self.live and self.byPath or project.tree(self.file).index
   local nodes = {}
   for _, path in ipairs(self.chosen) do
-    local node, placed = tree.index[path], self.byPath[path]
+    local node, placed = index[path], self.byPath[path]
     -- A node whose parent is dragged too moves with it.
     local carried = false
-    local parent = node and node.parent
-    while parent do
-      carried = carried or self:isChosen(parent.path)
-      parent = parent.parent
+    if self.live then
+      local parent = placed and placed.parent and self.byPath[placed.parent]
+      while parent do
+        carried = carried or self:isChosen(parent.path)
+        parent = parent.parent and self.byPath[parent.parent]
+      end
+    else
+      local parent = node and node.parent
+      while parent do
+        carried = carried or self:isChosen(parent.path)
+        parent = parent.parent
+      end
     end
     if node and placed and not carried then
       local parentPlace = placed.parent and self.byPath[placed.parent] and self.byPath[placed.parent].place or IDENTITY
@@ -957,7 +1018,13 @@ function View:toolDrag(sx, sy, ctrl)
       fields.posX, fields.posY = n.posX + moveX, n.posY + moveY
     end
     d.fields[n.path] = fields
-    runners.change(self.file, n.path, fields)
+    if self.live then
+      for field, value in pairs(fields) do
+        runners.set({ node = tonumber(n.path), field = field, value = value })
+      end
+    else
+      runners.change(self.file, n.path, fields)
+    end
   end
 end
 
@@ -1076,6 +1143,10 @@ end
 
 -- Drops: an image makes a node with a sprite of it, and a node file an instance (DESIGN 13.3).
 function View:drop(event)
+  if self.live then
+    console.add("The node view shows the running game; drop files on it after Stop.", "warn", nil, "onlr")
+    return
+  end
   if not self.file or type(event.value) ~= "table" then
     return
   end
@@ -1201,35 +1272,35 @@ end
 
 function View:pointer(event)
   local x, y = event.x / self.scale, event.y / self.scale
-  if event.type == "pointerDown" and event.button == 3 and self.file then
+  if event.type == "pointerDown" and event.button == 3 and (self.file or self.live) then
     local top = self:hits(x, y)[1]
     if top and not self:isChosen(top) then
       self:choose({ top })
     end
-  elseif event.type == "pointerUp" and event.button == 3 and self.file and not self.drag then
+  elseif event.type == "pointerUp" and event.button == 3 and self.file and not self.drag and not self.live then
     self:menu(event, x, y)
-  elseif event.type == "pointerDown" and event.button == 1 and not event.alt and picking then
+  elseif event.type == "pointerDown" and event.button == 1 and not event.alt and picking and not self.live then
     -- a pick waits: the node under the pointer is the reference's, and a click beside the nodes ends the pick
     pick(self.file, self:hits(x, y)[1])
   elseif event.type == "pointerDown" then
     if event.button == 2 or (event.button == 1 and event.alt) then
       self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
-    elseif event.button == 1 and self.file and self:toolHandleAt(x, y) then
+    elseif event.button == 1 and self.file and not self.live and self:toolHandleAt(x, y) then
       -- a handle of the Shape or the Rectangle tool is above the nodes, and drags its point, edge or radius
       local h = assert(self:toolHandleAt(x, y))
       self.press = { x = x, y = y, found = {}, handle = h, wasChosen = true }
       self.point = h.index and h or nil
       self.panel:redraw()
-    elseif event.button == 1 and self.file and project.tool() == "shape" and self.lastDown
+    elseif event.button == 1 and self.file and not self.live and project.tool() == "shape" and self.lastDown
       and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3 and self:addPoint(x, y, event.ctrl) then
       -- a second press within 0.4 seconds, a double click, added a point
       self.lastDown = nil
-    elseif event.button == 1 and self.file and self:handleAt(x, y) then
+    elseif event.button == 1 and (self.file or self.live) and self:handleAt(x, y) then
       -- a handle of the move or scale tool is above the nodes, and drags the chosen nodes along its axis, or both
       local path, axis = self:handleAt(x, y)
       self.press = { x = x, y = y, found = { path }, axis = axis, wasChosen = true }
-    elseif event.button == 1 and self.file then
-      if project.tool() == "shape" then
+    elseif event.button == 1 and (self.file or self.live) then
+      if project.tool() == "shape" and not self.live then
         self.point = nil
         local down = { x = x, y = y }
         self.lastDown = down
@@ -1291,7 +1362,8 @@ function View:pointer(event)
     local d, press = self.drag, self.press
     self.drag, self.press = nil, nil
     if d and d.kind == "tool" then
-      if next(d.fields) then
+      -- in the running game a drag set each step already, and nothing goes into the history (DESIGN 12.6)
+      if next(d.fields) and not self.live then
         local label = d.tool == "move" and "Move" or d.tool == "turn" and "Turn" or "Scale"
         project.setFields(self.file, d.fields, label)
         if d.tool ~= "move" and pivotMode() == "selection" then
@@ -1404,7 +1476,7 @@ function View:event(event)
   local kind = event.type
   if kind == "focused" then
     focused = self
-    if self.file then
+    if self.file and not self.live then
       project.choose(self.file, self.chosen, true)
     end
   elseif kind == "shown" then
@@ -1432,6 +1504,7 @@ end
 function View:destroy()
   ui.forget(self.panel)
   runners.setView(self.id, nil)
+  runners.setGameView(self.id, nil)
   self:dropImage()
   if focused == self then
     focused = nil
@@ -1521,7 +1594,10 @@ end)
 
 ecs.event.subscribe("onlr.chosen", function(_, chosen)
   for _, view in pairs(views) do
-    if view.file == chosen.file then
+    if view.file == chosen.file and view.live then
+      -- the file's choice waits for after the running game
+      view.fileChosen = chosen.paths
+    elseif view.file == chosen.file then
       if not format.same(view.chosen, chosen.paths) then
         view.point = nil
       end
@@ -1531,6 +1607,26 @@ ecs.event.subscribe("onlr.chosen", function(_, chosen)
     end
   end
 end)
+
+-- The node views show the running game while it plays, with the node hierarchy and the inspector, and follow its chosen node
+-- (DESIGN 12.6).
+local function followRunning()
+  local on = live()
+  local n = require("shared").runningNode
+  for _, view in pairs(views) do
+    view:setLive(on)
+    if on then
+      local chosen = n and { tostring(n) } or {}
+      if not format.same(view.chosen, chosen) then
+        view.chosen = chosen
+        view:sync()
+        view.panel:redraw()
+      end
+    end
+  end
+end
+-- shared calls it when the running game or its chosen node is shown or chosen; a game that starts or ends changes the state
+ecs.event.subscribe("onlr.state", followRunning)
 
 -- A node hidden or shown again changes what each view draws; the views draw again after, at the setting (redrawOn).
 ecs.event.subscribe("onlr.settings", function(_, setting)
@@ -1602,18 +1698,22 @@ functions = {
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
-    runners.play()
+    if runners.play() then
+      require("shared").setRunning(true)
+    end
   end },
-  playFile = { sig = "void()", doc = "Play This File", fn = function()
+  playFile = { sig = "void()", doc = "Play This Node", fn = function()
     local view = current()
-    runners.play(view and view.file)
+    if runners.play(view and view.file) then
+      require("shared").setRunning(true)
+    end
   end },
   pause = { sig = "void()", doc = "Pause or resume", fn = function()
     runners.pause(not runners.running.paused)
   end },
   step = { sig = "void()", doc = "Step", fn = runners.step },
   stop = { sig = "void()", doc = "Stop", fn = runners.stop },
-  restart = { sig = "void()", doc = "Start the preview again", fn = runners.restartPreview },
+  restart = { sig = "void()", doc = "Restart the node preview", fn = runners.restartPreview },
   running = { sig = "value()", doc = "The running game: whether it plays and is paused, its tree and the watched values", fn = function()
     return runners.running
   end },
@@ -1733,4 +1833,5 @@ local part = {
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
+part.followRunning = followRunning
 return part

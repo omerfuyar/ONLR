@@ -3,6 +3,7 @@
 
 local part = ...
 local link = part("link")
+local scene = part("scene")
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
@@ -133,7 +134,62 @@ local function values()
   return list
 end
 
+-- The node views that show the running game (DESIGN 12.6), by the editor's number for each: their place, zoom, size and chosen
+-- nodes, as the preview's views have them.
+---@type table<integer, table>
+local views = {}
+-- How often a view of the running game is drawn, a second at most: a frame goes through the link each time.
+local VIEW_RATE = 30
+
+-- A running node as the editor knows it in a node view: its number, as text, as a node file's nodes are known by their paths.
+local function idOf(node)
+  return tostring(numberOf(node))
+end
+
+-- Draws a view of the running tree, and sends its nodes' bounds and its frame. The bounds go with each frame, as the game moves
+-- its nodes.
+local function drawView(view, now)
+  view.drawn = now
+  local root = onlr.tree.top
+  local pixels = scene.draw(view, root, function()
+    return false
+  end, function(node)
+    return view.chosen[idOf(node)] == true
+  end)
+  if not pixels then
+    return
+  end
+  link.send({ type = "bounds", view = view.id, nodes = root and scene.bounds(root, idOf) or {} })
+  view.waiting = true
+  link.send({ type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, pixels)
+end
+
 local handlers = {}
+
+-- A node view that shows the running game: its place, zoom, size and chosen nodes, or closed.
+function handlers.view(message)
+  if message.closed then
+    views[message.id] = nil
+    return
+  end
+  local view = views[message.id] or { id = message.id, waiting = false, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+  views[message.id] = view
+  view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
+  view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  if message.chosen then
+    view.chosen = {}
+    for _, id in ipairs(message.chosen) do
+      view.chosen[id] = true
+    end
+  end
+end
+
+-- The editor has taken the view's last frame.
+function handlers.shown(message)
+  if views[message.id] then
+    views[message.id].waiting = false
+  end
+end
 
 function handlers.stop()
   love.event.quit(0)
@@ -234,6 +290,12 @@ local function frame()
       draw = onlr.loop._running and state.drawTime * 1000 / frames or nil,
     })
     statsTime, statsFrames, state.updateTime, state.drawTime = now, 1, 0, 0
+  end
+  -- the views of the running game, each when the editor took its last frame, at most VIEW_RATE times a second
+  for _, view in pairs(views) do
+    if not view.waiting and now - view.drawn >= 1 / VIEW_RATE then
+      drawView(view, now)
+    end
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now

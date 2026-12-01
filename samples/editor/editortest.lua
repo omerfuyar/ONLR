@@ -29,6 +29,20 @@ local function panelOf(test, type)
   error("no panel " .. type)
 end
 
+-- Shows a panel that is a tab behind the panel shown, by a click on its tab, which is across pixels from the shown panel's left, and
+-- gives its rectangle.
+local function showTab(test, type, shown, across)
+  local id = panelOf(test, type)
+  local ok, rect = pcall(test.rect, id)
+  if ok then
+    return rect
+  end
+  local beside = test.rect(panelOf(test, shown))
+  test.click(beside.x + across, beside.y - 14)
+  test.wait(0.2)
+  return test.rect(id)
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -92,29 +106,62 @@ return {
     -- the editor keeps its session, so it starts again with this project, its panels and their locks, and lists it among the
     -- projects opened last (DESIGN 13.2)
     test.match(test.setting("ecs.keepSession"), true, "the editor keeps its session")
-    -- a new console shows the game's prints, which are info: OpenECS-std's console starts at Warnings (DESIGN 13.1)
-    test.match(test.setting("console.show"), "Info and up", "the console starts at Info and up")
+    -- a new console shows the game's prints, which are info: OpenECS-std's console starts at Warning, and the preset sets Info (DESIGN 12.1, 13.1)
+    test.match(test.setting("console.show"), "Info", "the console starts at Info")
     local kept = test.session().pluginState.onlr.state
     check(kept.folder and kept.folder:find("editor/$") and kept.recent[1] == kept.folder, "the session holds the project: " .. tostring(kept.folder))
-    -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, then Play, Pause and Step, which are off
-    -- while nothing plays (DESIGN 13.2)
-    local function titleParts()
-      local parts = {}
-      for _, part in ipairs(test.titleBar()) do
-        if part.kind == "menu" or part.kind == "button" then
-          parts[#parts + 1] = { kind = part.kind, label = part.label, on = part.on }
-        end
+    -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and no buttons: Play, Pause and Step
+    -- are in the Game bar (DESIGN 13.2)
+    local parts = {}
+    for _, part in ipairs(test.titleBar()) do
+      if part.kind == "menu" or part.kind == "button" then
+        parts[#parts + 1] = { kind = part.kind, label = part.label, rect = part.rect }
       end
-      return parts
     end
-    test.match(titleParts(), {
+    test.match(#parts, 5, "the title bar has its five menus and no buttons")
+    test.match(parts, {
       { kind = "menu", label = "File" }, { kind = "menu", label = "Edit" }, { kind = "menu", label = "Game" },
       { kind = "menu", label = "Window" }, { kind = "menu", label = "Tools" },
-      { kind = "button", label = "▶", on = false }, { kind = "button", label = "||", on = false }, { kind = "button", label = "▶|" },
     })
+    -- the menus' entries have short names, as Unity's: Undo and Redo, not the history's descriptions, and the Game menu's names say
+    -- what they act on
+    local function menuLabels(part)
+      test.click(part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2)
+      test.wait(0.2)
+      local labels = {}
+      for _, entry in ipairs(test.menu() or {}) do
+        labels[#labels + 1] = entry.label
+      end
+      test.key("Escape")
+      test.wait(0.2)
+      return table.concat(labels, ", ")
+    end
+    local edit, game = menuLabels(parts[2]), menuLabels(parts[3])
+    check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
+    check(game:find("Play This Node", 1, true) and game:find("Restart the Node Preview", 1, true), "the Game menu: " .. game)
     -- the preset puts the asset viewer under the inspector, in the same column
     local inspector, viewer = test.rect(panelOf(test, "onlr.inspector")), test.rect(panelOf(test, "viewer.file"))
     check(math.abs(viewer.x - inspector.x) < 2 and viewer.y > inspector.y + inspector.height - 2, "the asset viewer is under the inspector")
+    -- the Edit workspace as the owner drew it (DESIGN 13.1): the hierarchy, 290 wide, at the left; Transform and Game side by side in a
+    -- row of 40 over the node view; the files and the console under both; the inspector, the viewer and Action, 440 wide, at the right
+    do
+      local function at(type)
+        return test.rect(panelOf(test, type))
+      end
+      local function hidden(type)
+        return not pcall(test.rect, panelOf(test, type))
+      end
+      local hierarchy, transform, gameBar, view, files, action = at("onlr.hierarchy"), at("onlr.transform"), at("onlr.game"), at("onlr.view"),
+        at("files.tree"), at("onlr.action")
+      check(hierarchy.width == 290 and inspector.width == 440 and action.width == 440, "the columns' widths")
+      check(transform.height == 40 and gameBar.height == 40 and transform.y == gameBar.y and gameBar.x > transform.x + transform.width - 2,
+        "Transform and Game share a row of 40")
+      check(view.y >= transform.y + 40 and math.abs(view.x - transform.x) < 2, "the node view is under them")
+      check(files.y >= view.y + view.height and files.y >= hierarchy.y + hierarchy.height and math.abs(files.x - hierarchy.x) < 2
+        and files.x + files.width >= view.x + view.width - 2, "the files panel is under the hierarchy and the node view, across both")
+      check(hidden("console.log") and hidden("history.list"), "the console and the history are tabs behind the files and the inspector")
+      check(action.y >= viewer.y + viewer.height and math.abs(action.height - 40) <= 1, "Action is under the viewer: " .. action.height)
+    end
     -- the rest of the test clicks far down the inspector, which gets the whole column back when the viewer closes
     test.click(viewer.x + viewer.width / 2, viewer.y + viewer.height / 2)
     test.call("ecs.layout.close")
@@ -139,7 +186,8 @@ return {
 
     -- Ctrl+Z, Ctrl+Y and Ctrl+S act in the whole editor, also while a panel that is not ONLR's has the focus, as the console
     test.key("Ctrl+Y")
-    local log = test.rect(panelOf(test, "console.log"))
+    -- the console is a tab behind the files panel
+    local log = showTab(test, "console.log", "files.tree", 120)
     test.click(log.x + log.width / 2, log.y + log.height / 2)
     test.key("Ctrl+S")
     test.wait(0.2)
@@ -777,9 +825,21 @@ return {
     test.wait(0.2)
     save()
     check(read("nodes/start.lua"):find("tags = {"), "Add puts a tag in the list:\n" .. read("nodes/start.lua"))
+    -- an item's × is at the end of its row, and takes it out of the list
+    local itemRect = test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:thing:tags#1"]
+    local removeRect = test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:thing:tags#1:remove"]
+    check(itemRect and removeRect and removeRect.x > itemRect.x + itemRect.width - 1 and math.abs(removeRect.y - itemRect.y) < 4,
+      "a tag's × is beside its field")
+    -- after the history's time for merging changes of one property, so the removal is a change of its own
+    test.wait((test.setting("history.mergeTime") or 1) + 0.1)
+    test.click(inspected("aaaaaa:thing:tags#1:remove"))
+    test.wait(0.2)
+    save()
+    check(read("nodes/start.lua") == start, "× takes the tag out, and the list is as it was:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
     test.key("Ctrl+Z")
     save()
-    check(read("nodes/start.lua") == start, "the added tag is one change, undone")
+    check(read("nodes/start.lua") == start, "the added tag and its removal are each one change, undone")
     -- a list folds as a component does: a click on Tags' heading hides its items and Add, and another shows them (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:tags:heading", 0.2))
     test.wait(0.2)
@@ -883,20 +943,31 @@ return {
     save()
     check(read("nodes/start.lua") == start, "Escape in the Transform bar ends the pick:\n" .. read("nodes/start.lua"))
 
-    -- Add component, at the inspector's end, shows the types in folders by their names' dots, a folder at a time: onlr's folder
-    -- first, then marker, the project's script. Return opens onlr in place, Left goes back, and Down and Return add marker.
+    -- Add component, at the inspector's end, opens a search above a list of the types: the project's marker first, then each
+    -- package's under its name's heading. Typing shows only the types that hold each word, by their whole names, and Return adds
+    -- the first; Escape clears the search, then closes the list (DESIGN 13.4).
     fold("aaaaaa:thing")
+    local function inspectorRects()
+      return test.panel(panelOf(test, "onlr.inspector")).state.rects
+    end
     test.click(inspected("aaaaaa:addComponent"))
-    local top = test.popup(1).height
-    test.key("Return")
-    local inside = test.popup(1).height
-    test.key("Left")
-    test.match({ inside > top, test.popup(1).height }, { true, top }, "the folders of Add component, and back")
-    test.key("Down")
+    local rects = inspectorRects()
+    check(rects["aaaaaa:addComponent:type:marker"] and rects["aaaaaa:addComponent:group:onlr"]
+      and rects["aaaaaa:addComponent:type:onlr.sprite"], "Add component lists marker, and onlr's types under onlr")
+    test.text("cam view")
+    rects = inspectorRects()
+    check(rects["aaaaaa:addComponent:type:onlr.camera.view"] and not rects["aaaaaa:addComponent:type:marker"]
+      and not rects["aaaaaa:addComponent:group:onlr"], "the search shows the types that match, without headings")
+    test.key("Escape")
+    test.key("Escape")
+    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "Escape clears the search, then closes the list")
+    test.click(inspected("aaaaaa:addComponent"))
+    test.text("mark")
     test.key("Return")
     test.wait(0.2)
     save()
     check(read("nodes/start.lua"):find("marker = {"), "Add component adds marker:\n" .. read("nodes/start.lua"))
+    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "and closes its list")
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the added component is undone")
@@ -909,10 +980,11 @@ return {
     local function addLabels()
       test.click(inspected("aaaaaa:addComponent"))
       local labels = {}
-      for i, entry in ipairs(test.menu() or {}) do
-        labels[i] = entry.label
+      for id in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects) do
+        labels[#labels + 1] = id:match("^aaaaaa:addComponent:type:(.+)$")
       end
       test.key("Escape")
+      table.sort(labels)
       return table.concat(labels, " ")
     end
     local function offered()
@@ -1139,9 +1211,8 @@ return {
     save()
     check(read("nodes/start.lua") == start, "the added node is undone")
 
-    -- OpenECS-std's History panel, the third tab beside the console, lists every record: a click on its first row, before every
+    -- OpenECS-std's History panel, the tab beside the inspector, lists every record: a click on its first row, before every
     -- change, undoes them all, and Redo brings them back (DESIGN 13.6)
-    local console = test.rect(panelOf(test, "console.log"))
     save()
     local before = read("nodes/start.lua")
     local action = panelOf(test, "onlr.action")
@@ -1151,17 +1222,7 @@ return {
     local held = done()
     check(held > 0, "the history holds the test's records")
     local history = panelOf(test, "history.list")
-    local function shown()
-      local ok, rect = pcall(test.rect, history)
-      return ok and rect or nil
-    end
-    for _, across in ipairs({ 185, 200, 215, 230 }) do
-      if not shown() then
-        test.click(console.x + across, console.y - 14)
-        test.wait(0.2)
-      end
-    end
-    local list = assert(shown(), "the history's tab shows it")
+    local list = showTab(test, "history.list", "onlr.inspector", 150)
     -- the History panel shows the project's history, the default, as no panel with one of its own has had the focus (DESIGN 13.6)
     test.match(test.panel(history).state.shown, "onlr", "the History panel shows the project's history")
     local records = test.panel(history).state.records
@@ -1187,6 +1248,8 @@ return {
     press("redo")
     test.wait(0.2)
     check(done() == held, "and its Redo redoes it: " .. done())
+    -- the inspector shows again, for the rest of the test
+    showTab(test, "onlr.inspector", "history.list", 40)
 
     -- a file that goes back to what is on disk takes out every record that changed it: after a change of start.lua is saved and the
     -- file is written outside the editor, undo does not change it (DESIGN 13.6)
@@ -1212,10 +1275,8 @@ return {
     settle()
 
     -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
-    -- the files panel is a tab beside the console, which shows first
-    test.click(console.x + 125, console.y - 14)
-    test.wait(0.2)
-    local files = test.rect(panelOf(test, "files.tree"))
+    -- the files panel is the first tab beside the console, which the test showed
+    local files = showTab(test, "files.tree", "console.log", 30)
     -- nodes/ is open when the panel followed the chosen nodes to their file; otherwise a click opens it
     if not (test.panel(panelOf(test, "files.tree")).state.open or {}).nodes then
       test.click(files.x + 21, files.y + 97)
@@ -1453,7 +1514,7 @@ return {
     test.key("Return")
     test.wait(0.3)
     test.match(chosen(), { "sh4d00" }, "the search chooses Shaded")
-    local values = "sh4d00:onlr.shader:passes.1.values"
+    local values = "sh4d00:onlr.shader:passes#1.values"
     local function shown(id)
       return test.panel(panelOf(test, "onlr.inspector")).state.rects[id] ~= nil
     end
@@ -1471,13 +1532,21 @@ return {
     test.wait(0.2)
 
 
-    -- the Game bar's Window chooses the game's size for Play, such as a phone's; the manifest keeps its own
+    -- the Game bar's Window chooses the game's size for Play, such as a phone's; the manifest keeps its own. At the test's window of
+    -- 1280 by 800 the bar wraps, and its second line, with Window, is hidden under its row of 40 pixels (DESIGN 13.1), so the test
+    -- gives the bar the focus with a click on its empty end and maximizes it first (TODO.md, Tasks)
     local game = test.rect(panelOf(test, "onlr.game"))
+    test.click(game.x + game.width - 4, game.y + 4)
+    test.call("ecs.layout.maximize")
+    test.wait(0.2)
+    game = test.rect(panelOf(test, "onlr.game"))
     local dropdown = test.panel(panelOf(test, "onlr.game")).state.playSize
     test.click(game.x + dropdown.x + dropdown.width / 2, game.y + dropdown.y + dropdown.height / 2)
     test.wait(0.2)
     local list = test.popup(1)
     test.click(list.x + 40, list.y + 3.5 * list.height / 7)
+    test.wait(0.2)
+    test.call("ecs.layout.maximize")
     test.wait(0.2)
     test.click(view.x + 5, view.y + view.height - 5)
     test.wait(0.2)
@@ -1506,8 +1575,58 @@ return {
       end
     end
     check(printed, "the game's print is in the console, from the source game")
-    -- the title bar's Play button is on while the game plays
-    test.match(titleParts()[6], { label = "▶", on = true }, "Play is on while the game plays")
+    -- At Play the node view, the node hierarchy and the inspector show the running game (DESIGN 12.6): the view draws the running
+    -- tree, a click there chooses a running node, and a drag moves it in the game alone, which Stop takes back
+    -- the node view that shows, as another may be a tab behind it
+    local viewPanel
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and not viewPanel and pcall(test.rect, panel.id) then
+        viewPanel = panel.id
+      end
+    end
+    do
+      for _ = 1, 30 do
+        if test.panel(viewPanel).title == "Running game" then
+          break
+        end
+        test.wait(0.1)
+      end
+      test.match(test.panel(viewPanel).title, "Running game", "the node view shows the running game at Play")
+      local viewRect, viewState = test.rect(viewPanel), test.panel(viewPanel).state
+      local function onView(wx, wy)
+        return viewRect.x + (wx - viewState.x) * viewState.zoom, viewRect.y + (wy - viewState.y) * viewState.zoom
+      end
+      local function greenAt(wx, wy)
+        local pixel = test.pixel(onView(wx, wy))
+        return pixel:match("^#[0-3]%x[C-F]%x[0-3]%x$") ~= nil, pixel
+      end
+      -- B is green, 32 pixels wide from its place, 120, 40
+      local seen = false
+      for _ = 1, 30 do
+        seen = greenAt(136, 56)
+        if seen then
+          break
+        end
+        test.wait(0.1)
+      end
+      check(seen, "the running game's B shows in the node view: " .. select(2, greenAt(136, 56)))
+      local fromX, fromY = onView(136, 56)
+      local toX, toY = onView(136, 136)
+      test.drag(fromX, fromY, toX, toY)
+      local moved = false
+      for _ = 1, 30 do
+        test.wait(0.1)
+        moved = greenAt(136, 136) and not greenAt(136, 56)
+        if moved then
+          break
+        end
+      end
+      check(moved, "a drag in the node view moves the running B: " .. select(2, greenAt(136, 136)))
+      check(read("nodes/start.lua"):find("posY = 40,\n      components = {\n        onlr = {\n          paint = {\n            color = {\n              0,", 1, true) ~= nil,
+        "the node file keeps B where it was")
+    end
+    -- the Game menu's Play shows on while the game plays
+    test.match(test.setting("onlr.playing"), true, "Play is on while the game plays")
     -- the panels, the tabs and the space around them take some of the tint while the game plays, and lose it at Stop
     local tinted = {}
     for _, name in ipairs({ "ecs.colorPanel", "ecs.colorTabRow", "ecs.colorBackground" }) do
@@ -1517,6 +1636,49 @@ return {
     test.wait(0.5)
     for name, color in pairs(tinted) do
       test.match(test.setting(name) ~= color, true, name .. " takes the tint while the game plays, and loses it at Stop")
+    end
+    -- after Stop the node view shows its node file again
+    test.match(test.panel(viewPanel).title, (test.panel(viewPanel).state.file or ""):match("[^/]*$"), "the node view shows its node file after Stop")
+    do
+      -- onlr.love may name LÖVE in double quotes and with spaces around, as Windows' Copy as path gives it (DESIGN 15.2)
+      test.setSetting("onlr.love", '  "' .. (os.getenv("LOVE") or "love") .. '" ')
+      os.remove("played.txt")
+      test.key("F5")
+      for _ = 1, 50 do
+        test.wait(0.1)
+        if read("played.txt") ~= "" then
+          break
+        end
+      end
+      check(read("played.txt") == "Start", "the game plays with LÖVE's path in quotes")
+      test.key("Shift+F5")
+      test.wait(0.5)
+      -- a LÖVE that does not start says so in the console, with a link that opens the setting that names it (DESIGN 12.1)
+      test.setSetting("onlr.love", "/no/such/love")
+      test.key("F5")
+      test.wait(0.5)
+      -- the console's search shows that entry alone, at the top of its list: a right click chooses it, and its Go to follows its first link
+      local log = showTab(test, "console.log", "files.tree", 120)
+      test.click(log.x + 100, log.y + 18)
+      test.text("did not start")
+      test.wait(0.2)
+      test.click(log.x + log.width / 2, log.y + 110, 3)
+      test.wait(0.2)
+      local chosen = test.panel(panelOf(test, "console.log")).state.chosen or ""
+      check(chosen:find("^LÖVE did not start"), "the console says that LÖVE did not start: " .. chosen)
+      local entries = test.menu()
+      test.match(entries and entries[1], { label = "Go to", enabled = true }, "the entry has a link")
+      test.choose("Go to")
+      test.wait(0.3)
+      local settings = false
+      for _, panel in ipairs(test.panels()) do
+        settings = settings or panel.type == "settings.window"
+      end
+      check(settings, "the link opens the Settings window")
+      test.call("ecs.layout.close")
+      test.wait(0.2)
+      test.setSetting("onlr.love", nil)
+      showTab(test, "files.tree", "console.log", 30)
     end
 
     -- Export: the Export panel is not in the layout, and the title bar's Window menu shows it; showing it again gives the open one the
@@ -1709,6 +1871,19 @@ end
       "the Windows build holds the game's executable, LÖVE's libraries and its license.txt:\n" .. windows)
     os.execute("cd out && unzip -q -o Editor-windows-x86_64.zip")
     check(list("unzip -l out/Editor/Editor.exe 2>&1"):find(" main.lua\n"), "the .love file is joined to the executable's end")
+    -- onlr.windowsRuntime may name the runtime's folder in double quotes and with spaces around, as Windows' Copy as path gives
+    -- it: the export uses that folder, and downloads nothing (DESIGN 15.2)
+    os.remove("out/Editor-windows-x86_64.zip")
+    test.setSetting("onlr.windowsRuntime", '  "' .. os.getenv("XDG_DATA_HOME") .. '/onlr/runtimes/11.5/windows-x86_64/love/" ')
+    test.call("onlr.exportWindows")
+    for _ = 1, 100 do
+      test.wait(0.1)
+      if read("out/Editor-windows-x86_64.zip") ~= "" then
+        break
+      end
+    end
+    test.setSetting("onlr.windowsRuntime", nil)
+    check(list("unzip -l out/Editor-windows-x86_64.zip"):find(" Editor/love.dll\n"), "the export uses the runtime that the setting names in quotes")
 
     -- Scale to the window, in the project settings, copies the push package into the project, makes a top node and gives it a
     -- push.screen of the window's size, 320 by 240; the node file and the manifest's change are one, which Ctrl+Z takes back

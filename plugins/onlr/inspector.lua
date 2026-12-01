@@ -22,6 +22,15 @@ local copied
 -- A value that differs among the chosen nodes: its control shows empty.
 local MIXED = {}
 
+-- The colour of a card, which holds a component or the node's own fields: a shade off the panel's, lighter in a dark theme and darker
+-- in a light one, as the theme's hover is (DESIGN 13.4). ui rounds a container's background by its radius.
+local CARD = "hover"
+-- The room inside a card's edges, and between two cards.
+local CARD_PADDING, CARD_GAP = 8, 8
+
+-- The inspector of each open panel, for the panel's events.
+local byPanel = setmetatable({}, { __mode = "k" }) ---@type table<ecs.Panel, onlr.editor.Inspector>
+
 local same, copy = format.same, format.copy
 
 -- The one value that every node gives, or MIXED.
@@ -146,6 +155,7 @@ end
 ---@field scale number the surface's pixels for each layout unit, at the last draw
 ---@field lock { file: string, paths: string[] }? the nodes that it keeps showing while others are chosen
 ---@field shown ui.Element? the elements of the last draw
+---@field adding { key: string, query: string, selected: integer, search: string }? the open list of Add component, for the nodes of key
 local Inspector = {}
 Inspector.__index = Inspector
 
@@ -305,8 +315,13 @@ function Inspector:control(subject, id, decl, value, set)
   return ui.text(type(value) == "table" and "(a table)" or tostring(value), { grow = 1 })
 end
 
--- The rows of a property: one row, or for a group and a list a heading with rows under it.
-function Inspector:rows(subject, out, id, decl, value, set, title, mark)
+-- A list's small square button, × at an item's end and + below its items, alike in size and look.
+local function listButton(id, glyph, tooltip, onClick)
+  return ui.button(glyph, { id = id, width = 28, tooltip = tooltip, onClick = onClick })
+end
+
+-- The rows of a property: one row, or for a group and a list a heading with rows under it. remove, a list's item's ×, ends its row.
+function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
   local name = title or (decl.options and decl.options.label) or shared.words(decl.name or "")
   local description = decl.options and decl.options.description
   -- a heading that the declaration names shows above the property, to part a type's properties
@@ -350,7 +365,9 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark)
     else
       local list = type(value) == "table" and value or {}
       for i, item in ipairs(list) do
-        self:rows(subject, inner, id .. "." .. i, decl.item or { kind = "string" }, item, function(new)
+        -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
+        local itemId = id .. "#" .. i
+        self:rows(subject, inner, itemId, decl.item or { kind = "string" }, item, function(new)
           local whole = copy(list)
           if new == nil then
             table.remove(whole, i)
@@ -358,14 +375,13 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark)
             whole[i] = new
           end
           set(whole)
-        end, tostring(i))
-        inner[#inner + 1] = ui.row({}, { ui.space(), ui.button("Remove", { id = id .. "." .. i .. ":remove", tooltip = "Take this item out of the list", onClick = function()
+        end, tostring(i), nil, listButton(itemId .. ":remove", "\u{00D7}", "Remove", function()
           local whole = copy(list)
           table.remove(whole, i)
           set(whole)
-        end }) })
+        end))
       end
-      inner[#inner + 1] = ui.row({}, { ui.space(), ui.button("Add", { id = id .. ":add", tooltip = "Add an item to the list", onClick = function()
+      inner[#inner + 1] = ui.row({}, { ui.space(), listButton(id .. ":add", "+", "Add", function()
         local whole = copy(list)
         local item = decl.item and decl.item.default
         if item == nil then
@@ -373,18 +389,21 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark)
         end
         whole[#whole + 1] = copy(item)
         set(whole)
-      end }) })
+      end) })
     end
-    out[#out + 1] = ui.section(name, { id = id, gap = 6, tooltip = description, open = not self.folded[foldKey],
+    local section = ui.section(name, { id = id, gap = 6, grow = remove and 1 or nil, tooltip = description, open = not self.folded[foldKey],
       onToggle = function(open)
         self.folded[foldKey] = not open or nil
         self.panel:redraw()
       end }, inner)
+    -- an item that is a group or a list has its × beside its heading
+    out[#out + 1] = remove and ui.row({ gap = 6 }, { section, remove }) or section
   else
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       label(name, description),
       self:control(subject, id, decl, value, set),
-      mark,
+      mark or false,
+      remove or false,
     })
   end
 end
@@ -591,14 +610,16 @@ function Inspector:fileSubject(out)
     end
   end
 
-  out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+  -- the node's own fields are a card, as each component is
+  local own = {}
+  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
     label("Active"),
     ui.toggle(common(nodes, function(n)
       return n.active
     end) == true, { id = key .. ":active", onChange = setField("active") }),
     fieldMark("active"),
   })
-  out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
     label("Name"),
     text(key .. ":name", common(nodes, function(n)
       return n.name
@@ -613,10 +634,11 @@ function Inspector:fileSubject(out)
     if field[1] == "rot" then
       decl, value, set = inDegrees({ kind = "number" }, value, set)
     end
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+    own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
       label(field[2]), number(key .. ":" .. field[1], value, set, decl), fieldMark(field[1]),
     })
   end
+  out[#out + 1] = ui.column({ id = key .. ":own", padding = CARD_PADDING, gap = 6, background = CARD }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
   local types = {}
   for typeName in pairs(first.components) do
@@ -667,7 +689,8 @@ function Inspector:fileSubject(out)
       end
     end
 
-    -- A component is a section, which the user folds, and whose menu removes it; its first row turns it on and off.
+    -- A component is a section on a card, which the user folds, and whose menu removes it; its heading is the card's top, and its
+    -- first row turns it on and off.
     local body = {
       ui.row({ gap = 6, align = "center" }, {
         ui.toggle(valueOf("enabled", true) == true, { id = cid .. ":enabled", label = "Enabled", tooltip = "Whether the component is on", onChange = setProperty("enabled") }),
@@ -749,7 +772,7 @@ function Inspector:fileSubject(out)
         end })) --[[@as ui.Element]],
       })
     end
-    out[#out + 1] = ui.section(typeName, { id = cid, gap = 6, open = not folded,
+    out[#out + 1] = ui.section(typeName, { id = cid, gap = 6, padding = CARD_PADDING, background = CARD, open = not folded,
       onToggle = function(open)
         self.folded[typeName] = not open or nil
         self.panel:redraw()
@@ -806,14 +829,109 @@ function Inspector:fileSubject(out)
       offered[#offered + 1] = name
     end
   end
-  out[#out + 1] = ui.separator()
-  out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-    label("Add component"),
-    -- the types are in folders by their names' dots, onlr, then camera, then view, as Unity's groups; a search finds them in any folder
-    ui.dropdown(0, offered, { id = key .. ":addComponent", grow = 1, folders = ".", tooltip = "A type of the project that the nodes lack", onSelect = function(choice)
-      project.addComponent(file, paths, offered[choice])
-    end }),
+  self:addComponent(out, key, file, paths, offered)
+end
+
+-- The height of a row of the list of Add component, in layout units.
+local ADD_ROW = 24
+-- The most rows that the list of Add component shows; it scrolls to the others.
+local ADD_ROWS = 10
+
+-- Add component, at the inspector's end: a button that opens a search above a list of the types that the nodes lack (DESIGN 13.4).
+-- An empty search shows them under a heading for each first part of their names, onlr, bump, and the project's own first; a typed one
+-- shows only the types that hold each of its words, by their whole names. Up and Down choose, Return or a click adds the chosen one,
+-- and Escape clears the search, then closes the list.
+function Inspector:addComponent(out, key, file, paths, offered)
+  local id = key .. ":addComponent"
+  local adding = self.adding
+  if adding and adding.key ~= key then
+    adding, self.adding = nil, nil
+  end
+  out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component of a type that the nodes lack",
+    onClick = function()
+      self.adding = not self.adding and { key = key, query = "", selected = 1, search = id .. ":search" } or nil
+      if self.adding then
+        ui.edit(self.panel, self.adding.search)
+      end
+      self.panel:redraw()
+    end })
+  if not adding then
+    return
+  end
+  -- the types that it shows, in order, as the list's items are numbered, and the list's children: the items and their headings
+  local choices, items, rows = {}, {}, 0
+  -- a type's row, indented under its package's heading
+  local function item(name, shown, indent)
+    choices[#choices + 1] = name
+    items[#items + 1] = ui.row({ id = id .. ":type:" .. name, padding = 3 }, {
+      indent and ui.space({ width = 12, grow = 0 }) or false, ui.text(shown),
+    })
+    rows = rows + 1
+  end
+  if adding.query ~= "" then
+    for _, name in ipairs(offered) do
+      if ui.matches(adding.query, name) then
+        item(name, name)
+      end
+    end
+  else
+    -- the project's own types, which have no dot, first, then each package's under its name
+    local groups, order = {}, {}
+    for _, name in ipairs(offered) do
+      local group, rest = name:match("^([^.]+)%.(.+)$")
+      if not group then
+        item(name, name)
+      else
+        if not groups[group] then
+          groups[group] = {}
+          order[#order + 1] = group
+        end
+        local list = groups[group]
+        list[#list + 1] = { name = name, rest = rest }
+      end
+    end
+    for _, group in ipairs(order) do
+      items[#items + 1] = ui.row({ id = id .. ":group:" .. group, padding = 3, selectable = false }, { ui.text(group, { style = STYLES.heading }) })
+      rows = rows + 1
+      for _, each in ipairs(groups[group]) do
+        item(each.name, each.rest, true)
+      end
+    end
+  end
+  adding.selected = math.max(1, math.min(adding.selected, #choices))
+  local function add(i)
+    local name = choices[i]
+    if not name then
+      return false
+    end
+    self.adding = nil
+    project.addComponent(file, paths, name)
+    self.panel:redraw()
+  end
+  out[#out + 1] = ui.search(adding.query, {
+    id = adding.search, placeholder = "Search types", results = id .. ":list",
+    tooltip = "Shows the types whose name holds each word; Return adds the chosen one, Escape closes the list",
+    onChange = function(query)
+      adding.query, adding.selected = query, 1
+      self.panel:redraw()
+    end,
+    -- Return adds the chosen type, the first that matches unless Up or Down chose another; with none, the search keeps the keys
+    onSubmit = function()
+      return add(adding.selected)
+    end,
   })
+  if #choices == 0 then
+    items = { ui.text(#offered == 0 and "The nodes have every type." or "No type matches the search.", { color = "textDim", selectable = false }) }
+    rows = 1
+  end
+  out[#out + 1] = ui.list({
+    id = id .. ":list", grow = 0, height = math.min(rows, ADD_ROWS) * ADD_ROW + 4, selected = #choices > 0 and adding.selected or nil,
+    onSelect = function(i)
+      adding.selected = i
+      self.panel:redraw()
+    end,
+    onActivate = add,
+  }, items)
 end
 
 -- The running game's chosen node: a change is sent to the game, and is gone at Stop (DESIGN 12.6).
@@ -837,10 +955,12 @@ function Inspector:runningSubject(out)
     end
   end
   out[#out + 1] = ui.text(node.name or "(no name)", { style = STYLES.title })
-  out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+  -- the node's own fields and each component are cards, as a node file's are
+  local own = {}
+  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
     label("Active"), ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Whether the node runs and draws", onChange = setField("active") }),
   })
-  out[#out + 1] = ui.row({ gap = 6, align = "center" }, { label("Name"), text(key .. ":name", node.name, setField("name")) })
+  own[#own + 1] = ui.row({ gap = 6, align = "center" }, { label("Name"), text(key .. ":name", node.name, setField("name")) })
   for _, field in ipairs(FIELDS) do
     local value, set = node[field[1]], setField(field[1])
     if field[1] == "rot" then
@@ -850,8 +970,9 @@ function Inspector:runningSubject(out)
         inner(math.rad(degrees))
       end
     end
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, { label(field[2]), number(key .. ":" .. field[1], value, set) })
+    own[#own + 1] = ui.row({ gap = 6, align = "center" }, { label(field[2]), number(key .. ":" .. field[1], value, set) })
   end
+  out[#out + 1] = ui.column({ id = key .. ":own", padding = CARD_PADDING, gap = 6, background = CARD }, own)
   local types = {}
   for typeName in pairs(node.components or {}) do
     types[#types + 1] = typeName
@@ -862,8 +983,8 @@ function Inspector:runningSubject(out)
     local values = node.components[typeName]
     local info = project.typeInfo(typeName)
     local cid = key .. ":" .. typeName
-    out[#out + 1] = ui.separator()
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+    local body = {}
+    body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.text(typeName, { style = STYLES.heading, grow = 1 }),
       ui.toggle(values.enabled == true, { id = cid .. ":enabled", tooltip = "Whether the component is on", onChange = function(on)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
@@ -872,7 +993,7 @@ function Inspector:runningSubject(out)
     for _, decl in ipairs(info and info.properties or {}) do
       local value = values[decl.name]
       if VALUES[decl.kind] then
-        out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+        body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
           label(decl.options and decl.options.label or shared.words(decl.name)),
           self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new)
             nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
@@ -880,9 +1001,10 @@ function Inspector:runningSubject(out)
         })
       else
         local shown = type(value) == "table" and (value.path or "(a table)") or value == nil and "(none)" or tostring(value)
-        out[#out + 1] = ui.row({ gap = 6 }, { label(shared.words(decl.name)), ui.text(shown, { grow = 1 }) })
+        body[#body + 1] = ui.row({ gap = 6 }, { label(shared.words(decl.name)), ui.text(shown, { grow = 1 }) })
       end
     end
+    out[#out + 1] = ui.column({ id = cid, padding = CARD_PADDING, gap = 6, background = CARD }, body)
   end
 end
 
@@ -929,7 +1051,7 @@ function Inspector:view(surface)
   else
     self:fileSubject(out)
   end
-  self.shown = ui.scroll({ id = "inspector", padding = 8, gap = 6 }, out)
+  self.shown = ui.scroll({ id = "inspector", padding = 8, gap = CARD_GAP }, out)
   return self.shown
 end
 
@@ -1001,6 +1123,7 @@ end
 function Inspector.create(panel, saved, version)
   local self = setmetatable({ panel = panel, folded = {}, drops = {}, scale = 1 }, Inspector)
   shared.inspectors[panel] = true
+  byPanel[panel] = self
   if version == STATE_VERSION and type(saved) == "table" then
     self.folded = saved.folded or {}
     self.lock = type(saved.lock) == "table" and type(saved.lock.file) == "string" and type(saved.lock.paths) == "table" and saved.lock or nil
@@ -1025,7 +1148,7 @@ function Inspector:destroy()
   shared.inspectors[self.panel] = nil
 end
 
-ecs.panel.registerType(ui.panelType({
+local panelType = ui.panelType({
   name = "inspector",
   title = "Inspector",
   stateVersion = STATE_VERSION,
@@ -1039,4 +1162,26 @@ ecs.panel.registerType(ui.panelType({
   event = Inspector.event,
   saveState = Inspector.saveState,
   destroy = Inspector.destroy,
-}))
+})
+
+-- Escape in the empty search of Add component closes its list too: ui takes the key from its field, where it only stops the typing, so
+-- the panel's event looks at it before ui does. Each panel's state that ui keeps is mapped to the inspector that create made for it.
+local inspectorOf = setmetatable({}, { __mode = "k" })
+local create, event = assert(panelType.create), assert(panelType.event)
+function panelType.create(panel, saved, version)
+  local made = create(panel, saved, version)
+  inspectorOf[made] = byPanel[panel]
+  return made
+end
+function panelType.event(made, panelEvent)
+  local self = inspectorOf[made]
+  local adding = self and self.adding
+  local closes = adding and panelEvent.type == "keyDown" and panelEvent.key == "Escape" and adding.query == "" and ui.focus(self.panel) == adding.search
+  event(made, panelEvent)
+  if closes then
+    self.adding = nil
+    self.panel:redraw()
+  end
+end
+
+ecs.panel.registerType(panelType)

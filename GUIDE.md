@@ -84,22 +84,22 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 ## 2. The editor
 
-The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game** and **Window**, hold what acts on the whole project, and its buttons ▶, || and ▶| play, pause and step the game. A panel that was closed opens again from the list of panels, under **Tools**.
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game** and **Window**, hold what acts on the whole project. A panel that was closed opens again from the list of panels, under **Tools**.
 
-| Panel           | Where it starts               | What it does                                                                                                          |
-| --------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Action          | The bar across the top, left  | Undo, Redo and Save, and how many changes there are.                                                                  |
-| Game            | The bar across the top, right | Play, Play this file, Pause, Step and Stop; the window size to play in; while the game plays, its frames a second.    |
-| Transform       | The bar over the node view    | The tool and its pivot, snapping and the grid (2.1).                                                                  |
-| Node hierarchy  | Left                          | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                        |
-| Node view       | Middle                        | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                |
-| Inspector       | Right                         | The chosen nodes' place and components, and their values. A click on a component's heading, or on a list's, folds it. |
-| Project, Export | **Window** in the title bar   | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.      |
-| Viewer          | Under the inspector           | The picture, sound or text of the file chosen in the files panel.                                                     |
-| Console         | Bottom                        | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor. |
-| Files           | A tab beside the console      | The project's files: open, rename, move and delete them, and make folders, scripts and node files.                    |
-| History         | A tab beside the console      | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                  |
-| Search          | Ctrl+K, from anywhere         | Finds nodes, files, component types, your scripts' functions and the editor's commands.                               |
+| Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
+| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
+| Transform         | The bar over the node view, left  | The tool and its pivot, snapping and the grid (2.1).                                                                                                                                                                                           |
+| Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop; the window size to play in; while the game plays, its frames a second.                                                                                                                             |
+| Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
+| Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
+| Project, Export   | **Window** in the title bar       | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
+| Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
+| Action            | The bar under the viewer          | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
+| Files             | Bottom                            | The project's files: open, rename, move and delete them, and make folders, scripts and node files.                                                                                                                                             |
+| Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
+| History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
+| Search            | Ctrl+K, from anywhere             | Finds nodes, files, component types, your scripts' functions and the editor's commands.                                                                                                                                                        |
 
 A tooltip names the keys of what it shows, dimmed after its text.
 
@@ -141,7 +141,7 @@ This makes a small game: a square that the arrow keys move, coins that it takes,
 
 1. Open `nodes/start.lua`: double click it in the files panel, or it is open already in a new project.
 2. Right click empty space in the node view and choose **Add node here**. Rename it `Player`: press F2 in the node hierarchy, type the name and press Return.
-3. In the inspector, choose `onlr.shape` in **Add component**, at the inspector's end; the types are in folders by their names, so it is under `onlr`. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
+3. In the inspector, press **Add component**, at the inspector's end, and type `shape`: the list below the search shows only the types that hold it. Press Return to add the first, `onlr.shape`, or click it. With nothing typed, the list shows your own scripts first, then each package's types under its name, so `onlr.shape` is under `onlr`. Escape closes the list. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
 4. Add `onlr.paint`. It draws the node's shape. Choose a colour.
 
 A shape alone draws nothing in the game: it is the node's outline, which a paint draws, and which other components use too, such as a body of physics. So one value, the size, has one place, and everything that needs it reads it there.
@@ -172,7 +172,7 @@ end
 return Player
 ```
 
-3. Save the file. Choose the Player node, and choose `player` in **Add component**. The inspector shows **Speed**, 200, which you can change for this node without touching the script.
+3. Save the file. Choose the Player node, press **Add component**, and click `player`, at the list's top. The inspector shows **Speed**, 200, which you can change for this node without touching the script.
 4. Press **Play**, or F5. The game opens in its own window, and the arrow keys move the square. Close the window, or press **Stop**, to end it.
 
 `self` is the component, and `self.node` is its node. `self.speed` is the value that the inspector shows. Every node with a `player` has a component of its own, with its own speed.
@@ -375,7 +375,7 @@ A shader changes the colour of each pixel that is drawn: a flash when the player
    }
    ```
 
-2. Give the node the component `onlr.shader`. Under **Passes**, press **Add**, and drag the file onto the pass's **Shader**, or type its path. The node and all under it draw through it, in the node view as in the game.
+2. Give the node the component `onlr.shader`. Under **Passes**, press **+**, and drag the file onto the pass's **Shader**, or type its path. The node and all under it draw through it, in the node view as in the game.
 3. The inspector shows a row for each of the file's values, its `extern`s, under the pass. Change them there: the node file keeps what you set, and the others start as the file says.
 4. **Covers** says how the first pass shades. **draws** shades each thing that is drawn on its own, as a flash needs. **picture** draws the nodes into one picture first, and shades the picture, as a ripple over a whole level needs.
 
@@ -430,14 +430,14 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 
 ## 8. Playing and fixing
 
-- **Play**, F5, saves the project and runs the game from its start node. **Play this file**, F6, runs the node file that is open instead, so a level is tried without playing up to it.
+- **Play**, F5, saves the project and runs the game from its start node. **Play this node**, F6, runs the node file that is open instead, so a level is tried without playing up to it.
 - **Pause**, F7, stops the game where it is, and **Step**, F8, runs one frame of it. **Stop** is Shift+F5.
-- While the game plays, the editor turns brown, and the node hierarchy and the inspector show the running game: choose a node there to see its values as they change, and change one to try it. What you change there is gone at Stop, so a value that you like is set again in the node file.
+- While the game plays, the editor turns brown, and the node hierarchy, the inspector and the node view show the running game: click a node in the node view, or choose it in the hierarchy, to see its values as they change, and change one to try it, or drag it with the move, turn or scale tool. The hierarchy's **Node file** shows the node file again. What you change there is gone at Stop, so a value that you like is set again in the node file.
 - The **Game** bar shows the game's frames a second, and how long a frame spends in `update` and in `draw`.
 - The console shows what the game prints with `print`. An error names its file and line, which a click opens in your code editor, the node and the component that raised it, and often a hint of what it means. The game stops at the error, and the panels show the nodes as the error left them, until Stop.
 - The node view runs your scripts' `drawEditor` and `bounds` if they have them, so a script can draw in the editor what it does not draw in the game, such as a path (DESIGN 6.5).
 - Each entry of the console names where it comes from: **game**, **preview**, **export**, **onlr** for the editor itself, or **ecs** and OpenECS's plugins for their own lines. The checkboxes under the search hide a source's entries, or show them again, so you read the game's prints apart from the editor's warnings; each console tab keeps its own.
-- **Show**, beside the search, chooses the lowest level that shows: Errors, Warnings and up, Info and up, which shows what the game prints, or Everything, which adds OpenECS's debug lines. Each choice says how many entries it shows.
+- **Show**, beside the search, chooses the lowest level that shows: Error, Warning, Info, which shows what the game prints, or Debug, which adds OpenECS's debug lines; each shows its level and those above it. Each choice says how many entries it shows.
 - Play clears the console first. To keep what earlier games printed, turn off `onlr.clearOnPlay` in the editor's settings.
 - The console's code editor is a setting, `console.editor`, in the editor's settings.
 
@@ -458,7 +458,7 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
 | Ctrl+S               | Everywhere                | Save                                         |
 | Ctrl+K               | Everywhere                | Search                                       |
-| F5, F6               | Everywhere                | Play, Play this file                         |
+| F5, F6               | Everywhere                | Play, Play this node                         |
 | F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
 | W, E, R, T, Y        | Node view, Transform      | Move, Turn, Scale, Rect and Shape tools      |
 | F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |

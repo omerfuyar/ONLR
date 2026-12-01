@@ -214,7 +214,7 @@ local function animationView()
 end
 
 local function game()
-  -- Play This File: the node file runs as the root, under the top node.
+  -- Play This Node: the node file runs as the root, under the top node.
   local runner = editor.start("coinrun", "game", "--onlr-start=nodes/win.lua")
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "game", "the game says hello")

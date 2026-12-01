@@ -221,10 +221,19 @@ function shader.advance(dt)
   shader.time = shader.time + dt
 end
 
----Sends time to every loaded shader that has it. The loop calls it before each frame draws.
+---Sends time to every loaded shader that has it. The loop calls it before each frame draws. A shader that the game dropped is
+---released by LÖVE's finalizer when it is collected, but LuaJIT keeps a finalized key in a weak-keyed table until the next
+---collection, so pairs can still give it: it is skipped, and forgotten. The other tables are only read by a shader that is in
+---use, which is never released.
 function shader.sendTime()
   for s in pairs(timed) do
-    s:send("time", shader.time)
+    local ok, err = pcall(s.send, s, "time", shader.time)
+    if not ok then
+      if not tostring(err):find("released", 1, true) then
+        error(err, 0)
+      end
+      timed[s] = nil
+    end
   end
 end
 
