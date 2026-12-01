@@ -229,7 +229,7 @@ Recommendations from the review of 2026-11-24, by area, the most important first
 
 **Editor**
 
-- **P3 · Delete runs `gio trash` and waits, on Linux only.** `project.lua:1887` On Windows and macOS a file goes to `.onlr/trash/`, though they have a trash (DESIGN 13.7). A trash in std's `fs` (see [Tasks](#tasks), "What OpenECS-std needs"). Size: S.
+- **P3 · Delete runs `gio trash` and waits, on Linux only.** `project.lua:2040` On Windows and macOS a file goes to `.onlr/trash/`, though they have a trash (DESIGN 13.7). A trash in std's `fs` (see [Tasks](#tasks), "What OpenECS-std needs"). Size: S.
 
 **Export**
 

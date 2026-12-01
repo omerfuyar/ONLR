@@ -26,13 +26,6 @@ local names = setmetatable({}, { __mode = "k" })
 ---@type table<love.Shader, onlr.ShaderValue[]>
 local declared = setmetatable({}, { __mode = "k" })
 
----The values that a loaded shader's file declares, with their notes; an empty list for a shader that the engine did not load.
----@param s love.Shader
----@return onlr.ShaderValue[]
-function shader.declaredOf(s)
-  return declared[s] or {}
-end
-
 -- The types whose values the inspector shows (DESIGN 6.7); another type, such as a matrix, a script sends itself.
 local SHOWN = {
   float = true, number = true, int = true, bool = true, vec2 = true, vec3 = true, vec4 = true, Image = true, sampler2D = true,

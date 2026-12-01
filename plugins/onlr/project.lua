@@ -580,15 +580,6 @@ local function saveAll()
   return all
 end
 
--- Puts a file back to what is on disk.
-local function revert(path)
-  local p = assert(P)
-  dropHistory(path)
-  p.files[path] = nil
-  getFile(path)
-  emitChanged({ path }, true)
-end
-
 local function isDirty()
   for _, file in pairs(P and P.files or {}) do
     if file.dirty then
@@ -1362,7 +1353,7 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list, t = nodesOf(file, paths)
+    local list = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
       if c and c.base and not node.own then
@@ -2268,11 +2259,6 @@ local functions = {
   renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
   usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
   deleteFile = { sig = "bool(string path)", doc = "Delete a file", fn = deleteFile },
-  revert = { sig = "void(string path)", doc = "Put a data file back to what is on disk", fn = function(path)
-    if P then
-      revert(path)
-    end
-  end },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
   save = { sig = "void()", doc = "Save", fn = function()
     saveAll()
