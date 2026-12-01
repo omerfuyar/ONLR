@@ -4,16 +4,14 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 
 ## Next
 
-What the owner wants worked on, in this order.
+What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
-1. **The owner's reports of 2026-11-25.** Under [Editor](#editor), and OpenECS's TODO for what lies in OpenECS-std.
-2. **OpenECS's dev of 2026-11-24.** The editor works on it. [Tasks](#tasks), "What OpenECS's dev of 2026-11-24 gives the editor", lists what to use of it.
-3. **The review of 2026-11-24.** Its items are under [Review](#review), P1 first.
-4. **The editor's look and use.** The owner's wishes are under [Editor](#editor). The owner chose these from Unity's list: the eye and the lock (built, DESIGN 13.3), a button that picks a node for a reference (built, 13.4), a list of the history (built, 13.6), and Pause on Error, which became the game stopping at its error with its nodes kept for the editor (built, 12.6).
-5. **The Windows experiment.** The owner runs it later, and reports what it prints (see [Tasks](#tasks)). Until then, the preview on Windows is built as DESIGN 12.1 says, and not tested.
-6. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round. The camera's helpers are built too (DESIGN 10).
-7. **Linux and the `.love` file first.** Windows follows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)).
-8. **Shaders, and the graph panel for scripts and shaders.** Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9). The milestones are under [Tasks](#tasks), "Shaders and graphs". Their place in this list is the owner's to choose.
+1. **The feedback round of 2026-11-27.** Branch `feature/editor-feedback` in ONLR, OpenECS, OpenECS-std and OpenECS-examples; it lands first. What is left of the owner's reports of 2026-11-25 and of OpenECS's dev of 2026-11-24 is under [Editor](#editor) and [Tasks](#tasks).
+2. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
+3. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
+4. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.
+5. **Export and Windows.** Linux and the `.love` file first, then Windows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)). The Windows experiment waits for the owner to run it (see [Tasks](#tasks)).
+6. **The review, and the leak of a long game, last.** The owner's choice: only when something hurts. The items are under [Review](#review), P1 first, and the leak under [Tasks](#tasks).
 
 ## Engine
 
@@ -44,24 +42,32 @@ What the owner wants worked on, in this order.
 
 ## Editor
 
-- **The owner's ideas of 2026-12-01.** Not chosen or planned yet; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
-  - Icons for the Transform bar's tools: move, turn, scale and shape (needs ui's icons, OpenECS-std).
-  - A lock beside each property in the inspector, which keeps its field from changes.
-  - Unity's object picker for a reference: a list of what the property can take, besides Pick in the node view or the node hierarchy (DESIGN 13.4), which may be what the owner looked for.
-  - Toggles in the node view for what the preview plays, as Blender's overlays: shaders, animations, particles, and the gizmos.
-  - The grid's showing apart from snapping to it, both on the Transform bar.
-  - Better pivot settings: what the owner misses in Own place, Own middle and Selection (DESIGN 13.3) is to be asked.
-  - Moves along one axis by a key while dragging, as Blender's X and Y.
-  - Fewer digits after the point in number fields, and maybe fields of one width, aligned to the right, in place of fields that grow.
-  - Add component: the types' short names under their package's heading (`view` under `onlr.camera`), and the list reached without scrolling the inspector to its end.
-  - Dragging a file over the node view shows what it makes, a sprite or an instance, before the drop; and no OpenECS highlight over the panel while a file or a node is dragged onto the node view or within the node hierarchy (that part is OpenECS's).
-  - The file dialogs open at the project's folder (needs a starting folder in OpenECS's dialog).
-  - LÖVE found on Windows where winget installs it, for onlr.love's default.
-  - The inspector shows what a component needs, and refuses to remove a component that another of the node's components needs.
-  - The Rectangle tool folded into the Shape tool, whose uses are near.
-  - Descriptions and tooltips for components and their properties in the inspector, from their types.
-  - A curve editor, for animations, particles and others (with OpenECS-std's ui).
-  - In the graph panel, an input that no wire feeds shows a field of its value, as Blender's: DESIGN 13.9 plans it already.
+- **The owner's ideas of 2026-12-01.** Second in [Next](#next), in these groups and this order; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
+  - **The node view's tools:**
+    - Icons for the Transform bar's tools: move, turn, scale and shape (needs ui's icons, OpenECS-std).
+    - The grid's showing apart from snapping to it, both on the Transform bar.
+    - Moves along one axis by a key while dragging, as Blender's X and Y.
+    - Better pivot settings: what the owner misses in Own place, Own middle and Selection (DESIGN 13.3) is to be asked.
+    - Toggles in the node view for what the preview plays, as Blender's overlays: shaders, animations, particles, and the gizmos.
+    - The Rectangle tool folded into the Shape tool, whose uses are near.
+    - The bars in a narrow window: at 1280×800 the Transform bar and the Game bar, two panels side by side in one row (DESIGN 13.1), each wrap, and the row cuts off their second line. The owner keeps them apart, as two panels, and said icons alone do not solve it. The fix is to be chosen with the owner.
+  - **The inspector's fields:**
+    - Fewer digits after the point in number fields, and maybe fields of one width, aligned to the right, in place of fields that grow.
+    - A lock beside each property, which keeps its field from changes.
+    - Unity's object picker for a reference: a list of what the property can take, besides Pick in the node view or the node hierarchy (DESIGN 13.4), which may be what the owner looked for.
+    - Add component: the types' short names under their package's heading (`view` under `onlr.camera`), and the list reached without scrolling the inspector to its end.
+    - What a component needs, shown, and a component that another of the node's components needs, kept from removal.
+    - Descriptions and tooltips for components and their properties, from their types.
+    - A colour typed as hex (OpenECS-std's ui).
+    - A curve editor, for animations, particles and others (with OpenECS-std's ui).
+  - **The look and feel:**
+    - Dragging a file over the node view shows what it makes, a sprite or an instance, before the drop; and no OpenECS highlight over the panel while a file or a node is dragged onto the node view or within the node hierarchy (that part is OpenECS's).
+    - In OpenECS and OpenECS-std: the slider's and the grab's cursors, a pink theme, a clearer colour for a panel's tab, and closing a panel by snapping it to an edge.
+  - **Setup and tooling:**
+    - The file dialogs open at the project's folder (OpenECS's dialog takes a starting folder; the dialogs that pass none are to be found).
+    - LÖVE found on Windows where winget installs it, for onlr.love's default.
+    - In OpenECS: path settings that open the file browser, an uninstall that clears a tool's files, plugin search paths and a helper that builds a plugin, and shuild's `-o`.
+  - In the graph panel, an input that no wire feeds shows a field of its value, as Blender's: DESIGN 13.9 plans it already, with the graphs.
 
 - **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape and Rectangle tools' handles in a view of the running game.
 
