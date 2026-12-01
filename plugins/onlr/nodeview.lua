@@ -41,6 +41,8 @@ local View = {}
 View.__index = View
 
 local views = {} ---@type table<ecs.Panel, onlr.editor.View>
+-- the component value that the inspector drags, which the chosen node's handles show until the release (DESIGN 13.4)
+local inspected ---@type { file: string, type: string, name: string, value: any }?
 local nextId = 0
 local focused ---@type onlr.editor.View? the node view that had the focus last
 
@@ -537,6 +539,10 @@ function View:shapeHandles()
       for name, value in pairs(d.changed) do
         values[name] = value
       end
+    end
+    -- and while the inspector drags one of its values (DESIGN 13.4)
+    if inspected and inspected.file == self.file and inspected.type == typeName then
+      values[inspected.name] = inspected.value
     end
     for _, decl in ipairs(info and info.properties or {}) do
       local value = values[decl.name]
@@ -1885,4 +1891,20 @@ for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
 part.followRunning = followRunning
+
+-- The inspector's dragged value of a component's property, which the views of its file show on the chosen node's handles; nil when the
+-- drag is over (DESIGN 13.4).
+---@param file string?
+---@param typeName string?
+---@param name string?
+---@param value any
+function part.showValues(file, typeName, name, value)
+  inspected = file and { file = file, type = typeName, name = name, value = value } or nil
+  for _, view in pairs(views) do
+    if view.file == file or not file then
+      view.panel:redraw()
+    end
+  end
+end
+
 return part
