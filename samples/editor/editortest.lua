@@ -142,8 +142,8 @@ return {
     -- the preset puts the asset viewer under the inspector, in the same column
     local inspector, viewer = test.rect(panelOf(test, "onlr.inspector")), test.rect(panelOf(test, "viewer.file"))
     check(math.abs(viewer.x - inspector.x) < 2 and viewer.y > inspector.y + inspector.height - 2, "the asset viewer is under the inspector")
-    -- the Edit workspace as the owner drew it (DESIGN 13.1): the hierarchy, 290 wide, at the left; Transform and Game side by side in a
-    -- row of 40 over the node view; the files and the console under both; the inspector, the viewer and Action, 440 wide, at the right
+    -- the Edit workspace as the owner drew it (DESIGN 13.1): the hierarchy, 290 of 2000, at the left; Transform and Game side by side in a
+    -- row of 40 over the node view; the files and the console under both; the inspector, the viewer and Action, 440 of 2000, at the right
     do
       local function at(type)
         return test.rect(panelOf(test, type))
@@ -153,7 +153,10 @@ return {
       end
       local hierarchy, transform, gameBar, view, files, action = at("onlr.hierarchy"), at("onlr.transform"), at("onlr.game"), at("onlr.view"),
         at("files.tree"), at("onlr.action")
-      check(hierarchy.width == 290 and inspector.width == 440 and action.width == 440, "the columns' widths")
+      -- the columns keep the owner's proportions of 2000 across, 290, 1270 and 440, at the test's 1280
+      local across = hierarchy.width + transform.width + gameBar.width + inspector.width
+      check(math.abs(hierarchy.width / across - 0.145) < 0.01 and math.abs(inspector.width / across - 0.22) < 0.01
+        and action.width == inspector.width, "the columns' widths: " .. hierarchy.width .. ", " .. inspector.width)
       check(transform.height == 40 and gameBar.height == 40 and transform.y == gameBar.y and gameBar.x > transform.x + transform.width - 2,
         "Transform and Game share a row of 40")
       check(view.y >= transform.y + 40 and math.abs(view.x - transform.x) < 2, "the node view is under them")
@@ -400,15 +403,15 @@ return {
     check(shape.width == 64 and shape.height == 64 and shape.origin and shape.origin.x == 32 and shape.origin.y == 32,
       "the top left corner moves the origin:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
-    -- the Rectangle tool on a node whose shape is a rectangle drags the shape's edges, as the Shape tool does
-    test.call("onlr.toolRect")
+    -- the Shape tool on a node whose shape is a rectangle drags the shape's edges
+    test.call("onlr.toolShape")
     fx, fy = at(72, 56)
     tx, ty = at(104, 56)
     test.drag(fx, fy, tx, ty)
     test.wait(0.3)
     save()
     shape = shapeOf("aaaaaa")
-    check(shape.width == 64 and shape.origin == nil, "the Rectangle tool widens A's shape:\n" .. read("nodes/start.lua"))
+    check(shape.width == 64 and shape.origin == nil, "the Shape tool widens A's shape:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     test.call("onlr.toolMove")
     save()
@@ -491,13 +494,13 @@ return {
     local dropped = read("nodes/start.lua")
     check(dropped:find('name = "Coin",\n      posX = 100,\n      posY = %d+,'), "the dropped image is a node:\n" .. dropped)
     check(dropped:find('image = "images/coin.png"'), "with a sprite of the image")
-    -- the Rectangle tool scales a node without a rectangle shape by its bounds: the coin's left edge, dragged 16 to the left,
+    -- the Shape tool scales a node without a shape by its bounds: the coin's left edge, dragged 16 to the left,
     -- doubles its width, and its right edge stays (DESIGN 13.3)
     local coinY = tonumber(dropped:match('name = "Coin",\n      posX = 100,\n      posY = (%d+),'))
     x, y = at(108, coinY + 8)
     test.click(x, y)
     test.wait(0.2)
-    test.call("onlr.toolRect")
+    test.call("onlr.toolShape")
     fx, fy = at(100, coinY + 8)
     tx, ty = at(84, coinY + 8)
     test.drag(fx, fy, tx, ty)
@@ -936,7 +939,8 @@ return {
     -- Escape ends a pick in every panel of ONLR's: with the Transform bar focused, a click on A afterwards only chooses it (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:target:pick", 0.5))
     local bar = test.rect(panelOf(test, "onlr.transform"))
-    test.click(bar.x + bar.width - 10, bar.y + bar.height / 2)
+    -- its corner, past its controls, which fill its one line
+    test.click(bar.x + bar.width - 3, bar.y + 3)
     test.key("Escape")
     test.click(px, py)
     test.wait(0.2)
@@ -1034,8 +1038,12 @@ return {
 
     -- a property with when shows only while the property that it names has one of its values: a rectangle shows its width,
     -- and a circle its radius in its place (DESIGN 6.2)
-    local panelState = test.panel(panelOf(test, "onlr.inspector")).state
-    check(panelState.rects["aaaaaa:onlr.shape:width"] and not panelState.rects["aaaaaa:onlr.shape:radius"], "a rectangle shows its width only")
+    -- the inspector shows A again once the folder brought back is read, which may take a frame more
+    local panelState
+    check(waitUntil(function()
+      panelState = test.panel(panelOf(test, "onlr.inspector")).state
+      return panelState.rects["aaaaaa:onlr.shape:width"] and not panelState.rects["aaaaaa:onlr.shape:radius"]
+    end), "a rectangle shows its width only")
 
     -- the Shape tool's points (DESIGN 13.3): A becomes a polygon, whose points have handles. A double click adds a point after the
     -- last, also beside the shape, and one on the line between two points adds it between them; Delete removes the point clicked last.
@@ -1277,17 +1285,21 @@ return {
     -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
     -- the files panel is the first tab beside the console, which the test showed
     local files = showTab(test, "files.tree", "console.log", 30)
-    -- nodes/ is open when the panel followed the chosen nodes to their file; otherwise a click opens it
-    if not (test.panel(panelOf(test, "files.tree")).state.open or {}).nodes then
-      test.click(files.x + 21, files.y + 97)
+    -- the grid shows nodes/ when the panel followed the chosen nodes to their file; otherwise a click on nodes, the fourth row of the
+    -- tree of folders after the top, components and images, shows it (OpenECS-std DESIGN 29)
+    if test.panel(panelOf(test, "files.tree")).state.dir ~= "nodes/" then
+      test.click(files.x + 60, files.y + 49 + 22 * 3)
       test.wait(0.2)
     end
+    test.match(test.panel(panelOf(test, "files.tree")).state, { dir = "nodes/" }, "the files panel's grid shows nodes/")
+    -- part.lua is the second tile of the grid, which starts beside the tree, 160 wide, and its divider
+    local partX, partY = files.x + 216 + 88, files.y + 96
     -- a click on a file shows it in the inspector, and a second click soon after opens it (DESIGN 13.7)
-    test.click(files.x + 80, files.y + 139)
+    test.click(partX, partY)
     test.match(test.panel(panelOf(test, "onlr.inspector")).state, { file = "nodes/part.lua" }, "the inspector shows the clicked file")
-    test.click(files.x + 80, files.y + 139)
+    test.click(partX, partY)
     -- Rename, the entry before the last of a file's menu, shows a field with the file's name, which the new name replaces
-    test.click(files.x + 80, files.y + 139, 3)
+    test.click(partX, partY, 3)
     test.key("Up")
     test.key("Up")
     test.key("Return")
@@ -1345,7 +1357,8 @@ return {
     local function rename(name)
       test.click(x, y)
       test.wait(0.2)
-      test.click(inspector.x + 200, inspector.y + 104)
+      -- the field's left part: once the name differs from the base's, the inspector's Reset mark takes the field's right (DESIGN 13.5)
+      test.click(inspector.x + 150, inspector.y + 116)
       test.key("Ctrl+A")
       test.text(name)
       test.key("Return")
@@ -1489,7 +1502,7 @@ return {
     test.wait(0.3)
     test.match(chosen(), { "t1p000" }, "Return chooses Tip")
     -- the files panel follows: it chooses the node file of what is chosen (DESIGN 13.7)
-    test.match(test.panel(panelOf(test, "files.tree")).state, { selected = "nodes/part.lua", open = { nodes = true } }, "the files panel shows part.lua")
+    test.match(test.panel(panelOf(test, "files.tree")).state, { selected = "nodes/part.lua", dir = "nodes/" }, "the files panel shows part.lua in its grid")
     test.key("Ctrl+K")
     test.wait(0.2)
     test.key("Ctrl+A")
@@ -1532,21 +1545,21 @@ return {
     test.wait(0.2)
 
 
-    -- the Game bar's Window chooses the game's size for Play, such as a phone's; the manifest keeps its own. At the test's window of
-    -- 1280 by 800 the bar wraps, and its second line, with Window, is hidden under its row of 40 pixels (DESIGN 13.1), so the test
-    -- gives the bar the focus with a click on its empty end and maximizes it first (TODO.md, Tasks)
+    -- the Game bar's Window chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are icons, so
+    -- at the test's window of 1280 by 800 Transform and Game each fit their row of 40, Window and Grid too (DESIGN 13.1)
     local game = test.rect(panelOf(test, "onlr.game"))
-    test.click(game.x + game.width - 4, game.y + 4)
-    test.call("ecs.layout.maximize")
-    test.wait(0.2)
-    game = test.rect(panelOf(test, "onlr.game"))
     local dropdown = test.panel(panelOf(test, "onlr.game")).state.playSize
+    local grid = test.panel(panelOf(test, "onlr.transform")).state.grid
+    check(dropdown.y + dropdown.height <= game.height and grid.y + grid.height <= test.rect(panelOf(test, "onlr.transform")).height,
+      "Transform and Game each fit one line at 1280")
+    -- the Action bar's count of changes, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)
+    local action = test.panel(panelOf(test, "onlr.action")).state
+    check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height,
+      "the Action bar's count fits its line: " .. action.count .. " changes")
     test.click(game.x + dropdown.x + dropdown.width / 2, game.y + dropdown.y + dropdown.height / 2)
     test.wait(0.2)
     local list = test.popup(1)
     test.click(list.x + 40, list.y + 3.5 * list.height / 7)
-    test.wait(0.2)
-    test.call("ecs.layout.maximize")
     test.wait(0.2)
     test.click(view.x + 5, view.y + view.height - 5)
     test.wait(0.2)

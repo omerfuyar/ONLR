@@ -40,7 +40,7 @@ local history = require("history")
 ---@field last onlr.editor.Record? the record pushed last, while no undo or redo came after it
 ---@field chosen onlr.editor.Chosen
 ---@field joinable onlr.editor.Record? the change just made, which a choice that follows it in the same frame joins
----@field tool "move"|"turn"|"scale"|"rect"|"shape"
+---@field tool "move"|"turn"|"scale"|"shape"
 ---@field settings table what the editor keeps for the project in .onlr/
 ---@field space table the names that components can hold
 ---@field typeNames string[]
@@ -2204,7 +2204,7 @@ local functions = {
     return P and P.chosen or { paths = {} }
   end },
   choose = { sig = "void(string file, value paths, bool unrecorded)", doc = "Choose nodes of a node file; unrecorded keeps it out of the history, for a choice that the user did not make", fn = choose },
-  tool = { sig = "string()", doc = "The chosen tool: move, turn, scale, rect or shape", fn = function()
+  tool = { sig = "string()", doc = "The chosen tool: move, turn, scale or shape", fn = function()
     return P and P.tool or "move"
   end },
   setTool = { sig = "void(string tool)", doc = "Choose a tool", fn = function(tool)

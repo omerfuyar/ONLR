@@ -49,21 +49,24 @@ return {
         {
           split = "horizontal",
           {
-            share = 1,
+            share = 1560,
             split = "vertical",
             {
               share = 2,
               split = "horizontal",
-              { size = 290, panels = { { type = "onlr.hierarchy" } } },
+              -- the columns are shares, in the proportions that the owner drew for a window of 2000 across: 290, 1270 and 440, so a
+              -- narrower window gives the side columns less too, and the bars over the node view keep room (DESIGN 13.1)
+              { share = 290, panels = { { type = "onlr.hierarchy" } } },
               {
-                share = 1,
+                share = 1270,
                 split = "vertical",
                 -- Transform and Game are bars over the node view, where Transform's tools act and the game plays (DESIGN 13.1)
                 {
                   size = 40,
                   split = "horizontal",
-                  { share = 1, panels = { { type = "onlr.transform" } } },
-                  { share = 1, panels = { { type = "onlr.game" } } },
+                  -- Transform holds more than Game, so it takes more of the row, and each fits one line at 1280 across
+                  { share = 11, panels = { { type = "onlr.transform" } } },
+                  { share = 9, panels = { { type = "onlr.game" } } },
                 },
                 { share = 1, panels = { { type = "onlr.view" } } },
               },
@@ -71,7 +74,7 @@ return {
             { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
           },
           {
-            size = 440,
+            share = 440,
             split = "vertical",
             { share = 2, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
             { share = 1, panels = { { type = "viewer.file" } } },

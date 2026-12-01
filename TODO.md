@@ -44,13 +44,10 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 - **The owner's ideas of 2026-12-01.** Second in [Next](#next), in these groups and this order; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
   - **The node view's tools:**
-    - Icons for the Transform bar's tools: move, turn, scale and shape (needs ui's icons, OpenECS-std).
     - The grid's showing apart from snapping to it, both on the Transform bar.
     - Moves along one axis by a key while dragging, as Blender's X and Y.
     - Better pivot settings: what the owner misses in Own place, Own middle and Selection (DESIGN 13.3) is to be asked.
     - Toggles in the node view for what the preview plays, as Blender's overlays: shaders, animations, particles, and the gizmos.
-    - The Rectangle tool folded into the Shape tool, whose uses are near.
-    - The bars in a narrow window: at 1280×800 the Transform bar and the Game bar, two panels side by side in one row (DESIGN 13.1), each wrap, and the row cuts off their second line. The owner keeps them apart, as two panels, and said icons alone do not solve it. The editor's test maximizes the Game bar to reach Window. The fix is to be chosen with the owner: a bar that scrolls or folds what does not fit into a menu, shorter labels, or the row taller in a narrow window.
   - **The inspector's fields:**
     - Fewer digits after the point in number fields, and maybe fields of one width, aligned to the right, in place of fields that grow.
     - A lock beside each property, which keeps its field from changes.
@@ -62,6 +59,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
     - A curve editor, for animations, particles and others (with OpenECS-std's ui).
   - **The look and feel:**
     - Dragging a file over the node view shows what it makes, a sprite or an instance, before the drop; and no OpenECS highlight over the panel while a file or a node is dragged onto the node view or within the node hierarchy (that part is OpenECS's).
+    - The bars' grips: a bar of 40 is all within OpenECS's grip zone of its top edge (OpenECS DESIGN 6.4), so the pointer anywhere over the Action bar shows the grip, Action, over its Save button, and a press there drags the panel. Seen on 2026-12-01; to choose with the owner: locked groups for the bars, a smaller grip zone for a short panel in OpenECS, or the grip only over the bar's empty part.
     - In OpenECS and OpenECS-std: the slider's and the grab's cursors, a pink theme, a clearer colour for a panel's tab, and closing a panel by snapping it to an edge.
   - **Setup and tooling:**
     - The file dialogs open at the project's folder (OpenECS's dialog takes a starting folder; the dialogs that pass none are to be found).
@@ -69,7 +67,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
     - In OpenECS: path settings that open the file browser, an uninstall that clears a tool's files, plugin search paths and a helper that builds a plugin, and shuild's `-o`.
   - In the graph panel, an input that no wire feeds shows a field of its value, as Blender's: DESIGN 13.9 plans it already, with the graphs.
 
-- **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape and Rectangle tools' handles in a view of the running game.
+- **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape tool's handles in a view of the running game.
 
 - **The owner's reports of 2026-11-25.** To fix first:
   - **A long dropdown: to check on Wayland.** Add component's dropdown asked for every type's row, taller than the room below or above it, and only a popup drawn inside the window was kept inside it; as a popup window on Wayland it stuck out, and the compositor moved and shrank it, squeezing its rows. OpenECS keeps every popup inside its window now, and std's dropdown scrolls a list longer than its room (OpenECS DESIGN 4.6, OpenECS-std DESIGN 5). Add component is a list in the inspector now (DESIGN 13.4), so the owner checks it with another long dropdown on their desktop.
@@ -83,7 +81,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
   - Playing: values that were changed in the running game, with a way to keep them. The tint and the window's sizes are built (DESIGN 12.1).
   - The editor: a window for keys is OpenECS-std's key list now (below). The search (DESIGN 13.8) could find functions written as `X.y = function(`, and text inside files.
   - Tools of their own, each a panel: a cutter of sprite sheets into quads, a timeline for animations, a palette for tile maps.
-- **The Rectangle tool's limits** (DESIGN 13.3): sizing many chosen nodes as one rectangle; Shift to keep a node's proportions; a circle that keeps round, by its `radius`, and a text that gets a `width` to wrap at, in place of a scale.
+- **The Shape tool's limits on a node's bounds** (DESIGN 13.3): sizing many chosen nodes as one rectangle; Shift to keep a node's proportions; a circle that keeps round, by its `radius`, and a text that gets a `width` to wrap at, in place of a scale.
 - **Dragging components in the inspector.** Move Up and Move Down order them (DESIGN 13.4). Dragging a component's heading needs OpenECS-std's `ui.section` to start a drag and to tell where a drop lands among the sections, as its tree does.
 - **moonshine's order.** `moonshine.chain` applies its effects in its `order` list (DESIGN 11.11). The node's `componentOrder` (DESIGN 5) could replace it, so the user orders the effects as the inspector shows them; `order` stays while a script changes the order at run time.
 - **Graphs: what is left for later.** The graph panel, ira-scripts and ira-shaders are designed (DESIGN 6.8, 13.9). For later, after the milestones under [Tasks](#tasks):

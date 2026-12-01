@@ -487,7 +487,7 @@ end
 ---@field x number in the node's space
 ---@field y number
 ---@field values table the component's values, its defaults for those that it lacks
----@field scales boolean? the Rectangle tool's on a node's bounds, which scales the node
+---@field scales boolean? the Shape tool's on a node's bounds, which scales the node
 ---@field rect number[]? the bounds that such a handle is on, in the node's space
 
 -- The handles of the one chosen node, and its lists of points, to which a double click adds one. Nothing while more are chosen.
@@ -553,34 +553,22 @@ function View:shapeHandles()
   return handles, lists, placed, path
 end
 
--- The Shape tool's handle under a point of the panel, the last drawn first.
----@return onlr.editor.Handle?
-function View:shapeHandleAt(sx, sy)
-  local handles, _, placed = self:shapeHandles()
-  for i = #handles, 1, -1 do
-    local h = handles[i]
-    local x, y = self:toScreen(nodeToWorld(placed, h.x, h.y))
-    if math.abs(sx - x) <= POINT + 3 and math.abs(sy - y) <= POINT + 3 then
-      return h
-    end
-  end
-end
-
--- The Rectangle tool (DESIGN 13.3): handles at the corners and edges' middles of the one chosen node. A node whose onlr.shape is a
--- rectangle gets the shape's, as the Shape tool's, which change its size; any other gets its bounds', which scale the node.
----@return onlr.editor.Handle[] handles, table? placed, string? path
-function View:rectHandles()
-  local all, _, placed, path = self:shapeHandles()
+-- The Shape tool (DESIGN 13.3): the handles of the one chosen node, the last drawn first. A node whose onlr.shape is a rectangle or a
+-- circle has the shape's own, which change its size, and every property that its type marks with handles has its points; a node
+-- without a shape has handles at its bounds' corners and edges' middles too, which scale it, under its points.
+---@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
+function View:toolHandles()
+  local all, lists, placed, path = self:shapeHandles()
   if not placed then
-    return {}
+    return {}, {}
+  end
+  for _, h in ipairs(all) do
+    if h.type == "onlr.shape" then
+      return all, lists, placed, path
+    end
   end
   local handles = {}
-  for _, h in ipairs(all) do
-    if h.type == "onlr.shape" and h.edges then
-      handles[#handles + 1] = h
-    end
-  end
-  if #handles == 0 and placed.rect then
+  if placed.rect then
     local r = placed.rect
     local at = { l = r[1], r = r[1] + r[3], t = r[2], b = r[2] + r[4] }
     for _, e in ipairs({ { "l", "t" }, { "r", "t" }, { "r", "b" }, { "l", "b" }, { "l" }, { "r" }, { nil, "t" }, { nil, "b" } }) do
@@ -590,28 +578,29 @@ function View:rectHandles()
       }
     end
   end
-  return handles, placed, path
+  for _, h in ipairs(all) do
+    handles[#handles + 1] = h
+  end
+  return handles, lists, placed, path
 end
 
--- The handle of the Shape or Rectangle tool under a point of the panel.
+-- The Shape tool's handle under a point of the panel: the nearest, since a small node's handles are near each other, and of two as
+-- near, the one drawn last.
 ---@return onlr.editor.Handle?
 function View:toolHandleAt(sx, sy)
-  local tool = project.tool()
-  if tool == "shape" then
-    return self:shapeHandleAt(sx, sy)
-  elseif tool == "rect" then
-    -- the nearest, since a small node's handles are near each other
-    local handles, placed = self:rectHandles()
-    local best, distance
-    for _, h in ipairs(handles) do
-      local x, y = self:toScreen(nodeToWorld(placed, h.x, h.y))
-      local far = math.max(math.abs(sx - x), math.abs(sy - y))
-      if far <= POINT + 3 and (not distance or far < distance) then
-        best, distance = h, far
-      end
-    end
-    return best
+  if project.tool() ~= "shape" then
+    return nil
   end
+  local handles, _, placed = self:toolHandles()
+  local best, distance
+  for _, h in ipairs(handles) do
+    local x, y = self:toScreen(nodeToWorld(placed, h.x, h.y))
+    local far = math.max(math.abs(sx - x), math.abs(sy - y))
+    if far <= POINT + 3 and (not distance or far <= distance) then
+      best, distance = h, far
+    end
+  end
+  return best
 end
 
 -- Whether two handles are one: the same point, edges or radius of the same component.
@@ -784,14 +773,8 @@ function View:draw(surface)
 
   -- The Shape tool's handles: squares, filled while dragged and for the point that Delete removes. A list's points are joined in their
   -- order, so a path shows; a polygon's outline is the shape's own.
-  if tool == "shape" or tool == "rect" then
-    local handles, lists, placed
-    if tool == "shape" then
-      handles, lists, placed = self:shapeHandles()
-    else
-      handles, placed = self:rectHandles()
-      lists = {}
-    end
+  if tool == "shape" then
+    local handles, lists, placed = self:toolHandles()
     for _, list in ipairs(lists) do
       for i = 2, #list.points do
         local a, b = list.points[i - 1], list.points[i]
@@ -961,7 +944,7 @@ function View:startToolDrag(sx, sy)
     ux, uy, vx, vy = ownAxes(lead)
   end
   self.drag = {
-    kind = "tool", tool = project.tool() == "rect" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
+    kind = "tool", tool = project.tool() == "shape" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
     axes = { x = { ux, uy }, y = { vx, vy } },
   }
 end
@@ -1063,7 +1046,7 @@ local function handleValues(h, nx, ny, ctrl)
   return { [h.name] = { x = nx, y = ny } }
 end
 
--- The Rectangle tool's drag on a node's bounds: the scale and place that put the dragged edges at a point of the node's space, as it
+-- The Shape tool's drag on a node's bounds: the scale and place that put the dragged edges at a point of the node's space, as it
 -- was at the press, while the edges across stay where they were. An edge stops just before the one across from it.
 local function boundsFields(d, nx, ny, ctrl)
   local h, r = d.handle, d.handle.rect
@@ -1286,7 +1269,7 @@ function View:pointer(event)
     if event.button == 2 or (event.button == 1 and event.alt) then
       self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
     elseif event.button == 1 and self.file and not self.live and self:toolHandleAt(x, y) then
-      -- a handle of the Shape or the Rectangle tool is above the nodes, and drags its point, edge or radius
+      -- a handle of the Shape tool is above the nodes, and drags its point, edge or radius
       local h = assert(self:toolHandleAt(x, y))
       self.press = { x = x, y = y, found = {}, handle = h, wasChosen = true }
       self.point = h.index and h or nil
@@ -1321,7 +1304,7 @@ function View:pointer(event)
     local d, press = self.drag, self.press
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
       if press.handle and press.handle.scales then
-        -- the Rectangle tool on a node's bounds scales it from where the node was at the press
+        -- the Shape tool on a node's bounds scales it from where the node was at the press
         local path = self.chosen[1]
         local node, placed = project.tree(self.file).index[path], self.byPath[path]
         self.drag = {
@@ -1787,10 +1770,7 @@ functions = {
   toolScale = { sig = "void()", doc = "The scale tool", fn = function()
     project.setTool("scale")
   end },
-  toolRect = { sig = "void()", doc = "The Rectangle tool, which sizes a node by its corners and edges", fn = function()
-    project.setTool("rect")
-  end },
-  toolShape = { sig = "void()", doc = "The Shape tool, which drags a shape's corners and edges and the points of a property", fn = function()
+  toolShape = { sig = "void()", doc = "The Shape tool, which drags a shape's corners and edges, a node's bounds and the points of a property", fn = function()
     project.setTool("shape")
   end },
   pivotOwn = { sig = "void()", doc = "Turn and scale the chosen nodes each around its own place", fn = function()
@@ -1807,7 +1787,7 @@ functions = {
 for key, name in pairs({
   ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
   ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.toolTurn",
-  ["R"] = "onlr.toolScale", ["T"] = "onlr.toolRect", ["Y"] = "onlr.toolShape", ["F"] = "onlr.frame", ["H"] = "onlr.hideChosen",
+  ["R"] = "onlr.toolScale", ["T"] = "onlr.toolShape", ["F"] = "onlr.frame", ["H"] = "onlr.hideChosen",
   ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",
 }) do
   ecs.key.bind("onlr.view", key, name)
