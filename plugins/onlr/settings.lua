@@ -28,10 +28,7 @@ end
 local Settings = {}
 Settings.__index = Settings
 
-local open = {} ---@type table<ecs.Panel, true> the open Project panels
-
 function Settings.create(panel)
-  open[panel] = true
   return setmetatable({ panel = panel }, Settings)
 end
 
@@ -151,30 +148,25 @@ function Settings:view()
   return ui.scroll({ id = "settings", padding = 8, gap = 6 }, out)
 end
 
-function Settings:destroy()
-  open[self.panel] = nil
-end
-
 ecs.panel.registerType(ui.panelType({
   name = "settings",
   title = "Project",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
   create = Settings.create,
   view = Settings.view,
-  destroy = Settings.destroy,
 }))
 
 -- The editor that starts with no project shows the Project panel, which lists the projects opened last (DESIGN 13.2).
 ecs.timer.start(0, false, function()
   if project.folder() == "" then
-    shared.show("onlr.settings", open)
+    shared.show("onlr.settings")
   end
 end)
 
 return {
   functions = {
     showProjectSettings = { sig = "void()", doc = "Show the Project panel, the project's settings", fn = function()
-      shared.show("onlr.settings", open)
+      shared.show("onlr.settings")
     end },
   },
 }

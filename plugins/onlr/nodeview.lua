@@ -358,7 +358,7 @@ end
 -- the middle of each node's bounds, or the middle of the whole choice.
 local function pivotMode()
   local pivot = project.setting("pivot")
-  return (pivot == "bounds" or pivot == "selection") and pivot or "own"
+  return (pivot == "own" or pivot == "selection") and pivot or "bounds"
 end
 
 -- The one gizmo of the chosen nodes: its place in the world, and the node that leads, the one chosen last. It is at the lead's

@@ -49,7 +49,7 @@ ONLR starts as you closed it: with the project that was open, the panels where y
 
 ### 1.3 A new project
 
-1. Choose **File**, then **New Project**, in the title bar, or press **New project** in the **Project** panel, which shows when no project is open, and under **Window**, **Project Settings**.
+1. Choose **File**, then **New Project**, in the title bar, or press **New project** in the **Project** panel, which shows when no project is open, and under **Panel**, **Project Settings**.
 2. Choose an empty folder. The editor makes the project in it and opens it.
 
 The project is a folder that LÖVE runs as it is (DESIGN 3.1):
@@ -69,7 +69,7 @@ Your pictures, sounds and fonts go in any folder you like, such as `images/`. Do
 
 ### 1.4 The project's settings
 
-The **Project** panel, under **Window**, **Project Settings**, in the title bar, shows `manifest.lua` (DESIGN 3.2):
+The **Project** panel, under **Panel**, **Project Settings**, in the title bar, shows `manifest.lua` (DESIGN 3.2):
 
 - **Name** is the window's title and the name of the exports.
 - **Id** names the game to the system, such as `com.example.mygame`. LÖVE keeps the game's saved files in a folder of this name, so two games never share one. Change it before players have saved files, since a new Id starts them in an empty folder.
@@ -86,19 +86,19 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 ## 2. The editor
 
-The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game** and **Window**, hold what acts on the whole project. A panel that was closed opens again from the list of panels, under **Tools**.
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel of the editor, and gives the focus to one that is open.
 
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
-| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                          |
+| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                            |
 | Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in; while the game plays, its frames a second.                                                                                          |
 | Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
 | Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
-| Project, Export   | **Window** in the title bar       | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
+| Project, Export   | **Panel** in the title bar        | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
 | Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
 | Action            | The bar under the viewer          | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
-| Files             | Bottom                            | The project's files: a tree of the folders, and a grid of the chosen folder's files. Open, rename, move and delete them, and make folders, scripts and node files. **Folders** hides the tree.                                                 |
+| Files             | Bottom                            | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree.                                |
 | Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | Ctrl+K, from anywhere             | Finds nodes, files, component types, your scripts' functions and the editor's commands.                                                                                                                                                        |
@@ -126,8 +126,8 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 | Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
 | Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
 
-- **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, or the middle of all of them together.
-- **Snap** keeps every tool to its steps, and the number beside it is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
+- **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
+- **Snap** keeps every tool to its steps, and the number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
 - For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
 - The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy.
 - A click chooses the node under the pointer, and Shift adds to the choice. A drag from empty space chooses every node in the rectangle.
@@ -350,7 +350,7 @@ What is not under the camera, such as the score, stays where it is on the screen
 
 ### 6.2 Scaling to the window
 
-A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project panel (**Window**, **Project Settings**). The editor:
+A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project panel (**Panel**, **Project Settings**). The editor:
 
 - copies ONLR's `push` package into the project, when it lacks it;
 - makes `nodes/top.lua` the top node, when the project has none;
@@ -445,7 +445,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 
 ## 9. Export
 
-The **Export** panel, under **Window** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it:
+The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it:
 
 - **Export the .love file**: one file, which any LÖVE 11.5 runs.
 - **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.

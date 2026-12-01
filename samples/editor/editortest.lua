@@ -108,6 +108,9 @@ return {
     test.match(test.setting("ecs.keepSession"), true, "the editor keeps its session")
     -- a new console shows the game's prints, which are info: OpenECS-std's console starts at Warning, and the preset sets Info (DESIGN 12.1, 13.1)
     test.match(test.setting("console.show"), "Info", "the console starts at Info")
+    -- the pivot starts at Own middle (DESIGN 13.3); the test's places of the gizmo are of Own place, which it chooses
+    test.match(test.call("onlr.setting", "pivot"), "bounds", "the pivot starts at Own middle")
+    test.call("onlr.pivotOwn")
     local kept = test.session().pluginState.onlr.state
     check(kept.folder and kept.folder:find("editor/$") and kept.recent[1] == kept.folder, "the session holds the project: " .. tostring(kept.folder))
     -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and no buttons: Play, Pause and Step
@@ -118,10 +121,10 @@ return {
         parts[#parts + 1] = { kind = part.kind, label = part.label, rect = part.rect }
       end
     end
-    test.match(#parts, 5, "the title bar has its five menus and no buttons")
+    test.match(#parts, 6, "the title bar has its six menus and no buttons")
     test.match(parts, {
       { kind = "menu", label = "File" }, { kind = "menu", label = "Edit" }, { kind = "menu", label = "Game" },
-      { kind = "menu", label = "Window" }, { kind = "menu", label = "Tools" },
+      { kind = "menu", label = "Panel" }, { kind = "menu", label = "Window" }, { kind = "menu", label = "Tools" },
     })
     -- the menus' entries have short names, as Unity's: Undo and Redo, not the history's descriptions, and the Game menu's names say
     -- what they act on
@@ -139,6 +142,12 @@ return {
     local edit, game = menuLabels(parts[2]), menuLabels(parts[3])
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
     check(game:find("Play This Node", 1, true) and game:find("Restart the Node Preview", 1, true), "the Game menu: " .. game)
+    do
+      -- Panel lists every panel of the editor, and Window holds the layout's entries alone (DESIGN 13.2)
+      local panelMenu, window = menuLabels(parts[4]), menuLabels(parts[5])
+      check(panelMenu:find("^Node View, Node Hierarchy, Inspector") and panelMenu:find("Project Settings, Export$"), "the Panel menu: " .. panelMenu)
+      check(not window:find("Project Settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
+    end
     -- the preset puts the asset viewer under the inspector, in the same column
     local inspector, viewer = test.rect(panelOf(test, "onlr.inspector")), test.rect(panelOf(test, "viewer.file"))
     check(math.abs(viewer.x - inspector.x) < 2 and viewer.y > inspector.y + inspector.height - 2, "the asset viewer is under the inspector")
@@ -208,23 +217,25 @@ return {
     check(read("nodes/start.lua"):find("posX = 96,\n      posY = 64,"), "Ctrl snaps the drag:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save()
-    -- the grid's Y multiplier of 0.5 makes cells of 32 by 16 (DESIGN 13.3): the node view draws a line at 16 down, which a grid of
-    -- 32 has not, and none at 16 across; a drag 50 across and 14 down snaps to 96, 48, where a cell of 32 would give 64
-    local function lineAt(wx, wy)
-      return test.pixel(at(wx, wy)) ~= test.pixel(at(wx + 4, wy + 4))
+    do
+      -- the grid's Y multiplier of 0.5 makes cells of 32 by 16 (DESIGN 13.3): the node view draws a line at 16 down, which a grid of
+      -- 32 has not, and none at 16 across; a drag 50 across and 14 down snaps to 96, 48, where a cell of 32 would give 64
+      local function lineAt(wx, wy)
+        return test.pixel(at(wx, wy)) ~= test.pixel(at(wx + 4, wy + 4))
+      end
+      check(not lineAt(10, 16), "a grid of 32 draws no line at 16")
+      test.call("onlr.setSetting", "gridY", 0.5)
+      test.wait(0.2)
+      check(lineAt(10, 16) and not lineAt(16, 10), "a Y multiplier of 0.5 draws a line at 16 down only")
+      x, y = at(70, 70)
+      test.drag(x, y, x + 50, y + 14, "Ctrl")
+      test.wait(0.3)
+      save()
+      check(read("nodes/start.lua"):find("posX = 96,\n      posY = 48,"), "the move snaps to a cell of 32 by 16:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      test.call("onlr.setSetting", "gridY", 1)
     end
-    check(not lineAt(10, 16), "a grid of 32 draws no line at 16")
-    test.call("onlr.setSetting", "gridY", 0.5)
-    test.wait(0.2)
-    check(lineAt(10, 16) and not lineAt(16, 10), "a Y multiplier of 0.5 draws a line at 16 down only")
-    x, y = at(70, 70)
-    test.drag(x, y, x + 50, y + 14, "Ctrl")
-    test.wait(0.3)
-    save()
-    check(read("nodes/start.lua"):find("posX = 96,\n      posY = 48,"), "the move snaps to a cell of 32 by 16:\n" .. read("nodes/start.lua"))
-    test.key("Ctrl+Z")
-    save()
-    test.call("onlr.setSetting", "gridY", 1)
 
     -- the move tool's arrow along x moves the chosen node along x alone, though the pointer goes down too (DESIGN 13.3)
     x, y = at(80, 40)
@@ -1600,6 +1611,24 @@ return {
     local grid = test.panel(panelOf(test, "onlr.transform")).state.step
     check(dropdown.y + dropdown.height <= game.height and grid.y + grid.height <= test.rect(panelOf(test, "onlr.transform")).height,
       "Transform and Game each fit one line at 1280")
+    do
+      -- an entry of the title bar's Panel menu gives the focus to the open panel of its type, as the console behind the files panel, and
+      -- opens none twice (DESIGN 13.2)
+      local function count(type)
+        local n = 0
+        for _, panel in ipairs(test.panels()) do
+          n = n + (panel.type == type and 1 or 0)
+        end
+        return n
+      end
+      test.call("onlr.showConsole")
+      test.wait(0.2)
+      check(count("console.log") == 1 and pcall(test.rect, panelOf(test, "console.log")), "Panel's Console shows the open console")
+      test.call("onlr.showFiles")
+      test.wait(0.2)
+      check(count("files.tree") == 1 and pcall(test.rect, panelOf(test, "files.tree")), "Panel's Files shows the open files panel")
+    end
+
     -- the Action bar's count of changes, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)
     local action = test.panel(panelOf(test, "onlr.action")).state
     check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height,
@@ -1742,7 +1771,7 @@ return {
       showTab(test, "files.tree", "console.log", 30)
     end
 
-    -- Export: the Export panel is not in the layout, and the title bar's Window menu shows it; showing it again gives the open one the
+    -- Export: the Export panel is not in the layout, and the title bar's Panel menu shows it; showing it again gives the open one the
     -- focus, not a second one (DESIGN 13.2). The folder that exports are written to is typed into it
     local function count(type)
       local n = 0
@@ -1751,9 +1780,9 @@ return {
       end
       return n
     end
-    test.match({ count("onlr.export"), count("onlr.settings") }, { 0, 0 }, "Project and Export wait in the Window menu")
-    local windowMenu = test.setting("ecs.titleMenus")[4]
-    test.match({ windowMenu[1][1], windowMenu[2][1] }, { "onlr.showProjectSettings", "onlr.showExport" }, "the Window menu shows them")
+    test.match({ count("onlr.export"), count("onlr.settings") }, { 0, 0 }, "Project and Export wait in the Panel menu")
+    local panelMenu = test.setting("ecs.titleMenus")[4]
+    test.match({ panelMenu[#panelMenu - 1][1], panelMenu[#panelMenu][1] }, { "onlr.showProjectSettings", "onlr.showExport" }, "the Panel menu shows them")
     test.call("onlr.showExport")
     test.wait(0.2)
     test.call("onlr.showExport")

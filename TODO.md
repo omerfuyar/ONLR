@@ -6,7 +6,15 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
-1. **The feedback round of 2026-11-27.** Branch `feature/editor-feedback` in ONLR, OpenECS, OpenECS-std and OpenECS-examples; it lands first. What is left of the owner's reports of 2026-11-25 and of OpenECS's dev of 2026-11-24 is under [Editor](#editor) and [Tasks](#tasks).
+1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
+   - ONLR installed on the system does not show in the owner's application launcher (noctalia): the `.desktop` file that `--install` writes, and where it goes (DESIGN 15.3).
+   - A fresh start in ONLR's shuild, as OpenECS's `--fresh`, for a kept session whose layout is older than the preset's.
+   - A double click on a node in the node hierarchy frames it in the node view, as F does.
+   - The console sorted by time, by source and others, the newest at the top by default (OpenECS-std's console).
+   - The preview follows a property while it is dragged in the inspector, before the mouse is released.
+   - Icons for files in the files panel, in place of a box with text (OpenECS-std's files).
+   - The Search panel easier to reach: a tab beside History and the node hierarchy, or in the title bar beside the workspaces.
+   - "lock only works…": the owner's message was cut off; to ask what they meant.
 2. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
 3. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
 4. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.

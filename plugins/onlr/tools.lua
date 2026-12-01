@@ -18,13 +18,12 @@ local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
 local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
 
 -- Each tool's step beside Snap: the setting of the project that holds it (DESIGN 13.3).
-local GRID_STEP = { setting = "grid", default = 32, min = 1,
-  tooltip = "The grid's size in pixels, which Move and Shape snap to; the Project panel has its X and Y multipliers" }
+local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid size" }
 local STEPS = {
   move = GRID_STEP,
   shape = GRID_STEP,
-  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, tooltip = "The angle in degrees that Turn snaps to" },
-  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, tooltip = "The step that Scale snaps a scale to, such as 0.1" },
+  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, unit = "°", tooltip = "Turn step" },
+  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale step" },
 }
 
 ---Transform: the tool, the pivot, and Snap with the chosen tool's step.
@@ -50,23 +49,23 @@ function Transform:view()
     ui.selector(selected, { { ui.icon("move") }, { ui.icon("turn") }, { ui.icon("scale") }, { ui.icon("shape") } }, {
       id = "tool", keys = { "W", "E", "R", "T" },
       tooltips = {
-        "Move: a drag moves the chosen nodes",
-        "Turn: a drag turns the chosen nodes around the pivot",
-        "Scale: a drag scales the chosen nodes from the pivot",
-        "Shape: a drag on a corner or an edge sizes a node, its shape or its bounds, and a drag on a point moves it",
+        "Move",
+        "Turn",
+        "Scale",
+        "Shape: corners, edges and points",
       },
       onSelect = function(choice)
         project.setTool(TOOLS[choice])
       end,
     }),
-    ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 1, { "Own place", "Own middle", "Selection" }, {
-      id = "pivot", width = 120, tooltip = "What the chosen nodes turn and scale around, where the gizmo is: each node's own place, the middle of each node's bounds, or the middle of all of them",
+    ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 2, { "Own place", "Own middle", "Selection" }, {
+      id = "pivot", width = 120, tooltip = "Pivot: what nodes turn and scale around",
       onSelect = function(choice)
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
     ui.toggle(project.setting("snap") == true, { id = "snap", label = "Snap",
-      tooltip = "Whether a drag keeps to the chosen tool's step: the grid, an angle or a scale's step; Ctrl held in a drag flips it",
+      tooltip = "Snap to the step; Ctrl in a drag flips it",
       onChange = function(on)
         project.setSetting("snap", on)
       end }),
@@ -75,6 +74,7 @@ function Transform:view()
       onSubmit = function(value)
         project.setSetting(step.setting, value)
       end }),
+    ui.text(step.unit, { id = "unit", style = STYLES.note }),
   })
 end
 
@@ -122,17 +122,17 @@ function Game:view()
   local running = nodeview.running()
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
   return ui.row(BAR, {
-    ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play the game from its start node", keys = "F5", onClick = nodeview.play }),
-    ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node: the node file of the focused node view as the start node", keys = "F6", onClick = nodeview.playFile }),
-    ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume the game" or "Pause the game", keys = "F7", onClick = nodeview.pause }),
-    ui.button({ ui.icon("step") }, { id = "step", tooltip = "Run one frame of the paused game", keys = "F8", onClick = nodeview.step }),
-    ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop the game", keys = "Shift+F5", onClick = nodeview.stop }),
-    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window: the size of the game's window when it plays, such as a phone's, for the run only: the manifest keeps its own", onSelect = function(choice)
+    ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
+    ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
+    ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
+    ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
+    ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
+    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window size for Play", onSelect = function(choice)
       project.setSetting("playSize", runners.SIZES[choice].size)
     end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
     running.playing and running.stats and ui.text(stats(running.stats), {
-      id = "stats", style = STYLES.note, tooltip = "The game's frames a second, and the time that a frame spends in update and in draw",
+      id = "stats", style = STYLES.note, tooltip = "Frames a second; update and draw times",
     }) or false,
   })
 end
@@ -156,9 +156,9 @@ function Action:view()
   local history = project.historyState()
   local count = ("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
   return ui.row(BAR, {
-    ui.button("Undo", { id = "undo", tooltip = "Take back the last change or choice", keys = "Ctrl+Z", onClick = project.undo }),
-    ui.button("Redo", { id = "redo", tooltip = "Do again what Undo took back", keys = "Ctrl+Y", onClick = project.redo }),
-    ui.button("Save", { id = "save", tooltip = "Save every changed file", keys = "Ctrl+S", onClick = project.save }),
+    ui.button("Undo", { id = "undo", tooltip = "Undo", keys = "Ctrl+Z", onClick = project.undo }),
+    ui.button("Redo", { id = "redo", tooltip = "Redo", keys = "Ctrl+Y", onClick = project.redo }),
+    ui.button("Save", { id = "save", tooltip = "Save all", keys = "Ctrl+S", onClick = project.save }),
     -- the count takes the room left on the bar's first line, and a narrow bar cuts it with an ellipsis; its tooltip shows it whole
     -- (DESIGN 13.1)
     ui.text(count, { id = "count", style = STYLES.note, width = 0, grow = 1, tooltip = count }),
