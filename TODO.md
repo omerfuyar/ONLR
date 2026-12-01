@@ -7,9 +7,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
-   - A fresh start in ONLR's shuild, as OpenECS's `--fresh`, for a kept session whose layout is older than the preset's.
    - The console sorted by time, by source and others, the newest at the top by default (OpenECS-std's console).
-   - The preview follows a property while it is dragged in the inspector, before the mouse is released.
    - Icons for files in the files panel, in place of a box with text (OpenECS-std's files).
    - The Search panel easier to reach: a tab beside History and the node hierarchy, or in the title bar beside the workspaces.
    - "lock only works…": the owner's message was cut off; to ask what they meant.
@@ -60,6 +58,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
     - Add component: the types' short names under their package's heading (`view` under `onlr.camera`), and the list reached without scrolling the inspector to its end.
     - What a component needs, shown, and a component that another of the node's components needs, kept from removal.
     - Descriptions and tooltips for components and their properties, from their types.
+    - Escape that cancels a drag of a number or a slider, putting the value back. The owner chose on 2026-12-01 that the preview follows such a drag and that the release keeps it, with no cancel for now (DESIGN 13.4); a cancel needs OpenECS-std's `ui.number` and `ui.slider` to give it.
     - A colour typed as hex (OpenECS-std's ui).
     - A curve editor, for animations, particles and others (with OpenECS-std's ui).
   - **The look and feel:**

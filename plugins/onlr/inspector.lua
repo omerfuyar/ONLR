@@ -48,7 +48,9 @@ local function label(text, tooltip)
   return ui.text(text, { width = 110, tooltip = tooltip })
 end
 
--- A number's control: a number field, or an empty text field while the nodes differ. With a width, it keeps that width.
+-- A number's control: a number field, or an empty text field while the nodes differ. With a width, it keeps that width. A drag
+-- sideways gives set each number with live true, which the preview shows at once, and its release the one the history keeps; a typed
+-- number waits for Return (DESIGN 13.4).
 local function number(id, value, set, decl, width)
   local options = decl and decl.options or {}
   if value == MIXED or type(value) ~= "number" then
@@ -62,7 +64,14 @@ local function number(id, value, set, decl, width)
   return ui.number(value, {
     id = id, grow = width and 0 or 1, width = width, min = options.min, max = options.max, step = decl and decl.kind == "integer" and 1 or nil,
     tooltip = (options.degrees and "In degrees; a script reads radians. " or "") .. "Return takes the number; Up and Down change it",
-    onSubmit = set,
+    onChange = function(n, dragging)
+      if dragging then
+        set(n, true)
+      end
+    end,
+    onSubmit = function(n)
+      set(n)
+    end,
   })
 end
 
@@ -82,8 +91,8 @@ local function inDegrees(decl, value, set)
   if type(value) == "number" then
     value = round(math.deg(value))
   end
-  return { kind = decl.kind, name = decl.name, default = decl.default, options = options }, value, function(degrees)
-    set(math.rad(degrees))
+  return { kind = decl.kind, name = decl.name, default = decl.default, options = options }, value, function(degrees, live)
+    set(math.rad(degrees), live)
   end
 end
 
@@ -177,11 +186,18 @@ function Inspector:control(subject, id, decl, value, set)
   if kind == "bool" then
     return ui.toggle(value == true, { id = id, tooltip = "On or off", onChange = set })
   elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
-    -- A number with a range shows a slider beside its field, as Unity's Range does; the slider's release is one change.
+    -- A number with a range shows a slider beside its field, as Unity's Range does; the preview follows its drag, and its release is one
+    -- change.
     local field = number(id, value, set, decl, 64)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       ui.slider(value, { id = id .. ":slide", grow = 1, min = options.min, max = options.max, step = kind == "integer" and 1 or nil,
-        tooltip = ("From %s to %s; a drag changes it"):format(options.min, options.max), onSubmit = set }),
+        tooltip = ("From %s to %s; a drag changes it"):format(options.min, options.max), onChange = function(v, dragging)
+          if dragging then
+            set(v, true)
+          end
+        end, onSubmit = function(v)
+          set(v)
+        end }),
       field,
     })
   elseif kind == "integer" or kind == "number" then
@@ -203,13 +219,13 @@ function Inspector:control(subject, id, decl, value, set)
     local color = type(value) == "table" and value or { 1, 1, 1, 1 }
     local parts = {}
     for i = 1, 4 do
-      parts[i] = number(id .. ":" .. i, value ~= MIXED and (color[i] or 1) or MIXED, function(n)
+      parts[i] = number(id .. ":" .. i, value ~= MIXED and (color[i] or 1) or MIXED, function(n, live)
         local new = copy(color)
         for j = 1, 4 do
           new[j] = new[j] or 1
         end
         new[i] = n
-        set(new)
+        set(new, live)
       end, { kind = "number", options = { min = 0, max = 1 } })
     end
     if value ~= MIXED then
@@ -229,8 +245,8 @@ function Inspector:control(subject, id, decl, value, set)
   elseif kind == "vector" then
     local vector = type(value) == "table" and value or { x = 0, y = 0 }
     local function part(field)
-      return number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n)
-        set({ x = field == "x" and n or vector.x or 0, y = field == "y" and n or vector.y or 0 })
+      return number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
+        set({ x = field == "x" and n or vector.x or 0, y = field == "y" and n or vector.y or 0 }, live)
       end)
     end
     return ui.row({ gap = 4, grow = 1 }, { part("x"), part("y") })
@@ -281,8 +297,8 @@ function Inspector:control(subject, id, decl, value, set)
       filePath(id, value ~= MIXED and font.path or MIXED, "font", nil, function(new)
         set({ path = new ~= "" and new or nil, size = font.size or options.size or 12 })
       end, known),
-      number(id .. ":size", value ~= MIXED and (font.size or options.size or 12) or MIXED, function(n)
-        set({ path = font.path, size = n })
+      number(id .. ":size", value ~= MIXED and (font.size or options.size or 12) or MIXED, function(n, live)
+        set({ path = font.path, size = n }, live)
       end),
     })
   elseif kind == "node" or kind == "component" then
@@ -344,10 +360,10 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
         if fieldValue == nil then
           fieldValue = field.default
         end
-        local function setField(new)
+        local function setField(new, live)
           local whole = copy(group)
           whole[field.name] = new
-          set(whole)
+          set(whole, live)
         end
         if field.kind == "values" then
           -- a shader's values are those that the group's shader declares (DESIGN 6.7)
@@ -367,14 +383,14 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
       for i, item in ipairs(list) do
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. i
-        self:rows(subject, inner, itemId, decl.item or { kind = "string" }, item, function(new)
+        self:rows(subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
           if new == nil then
             table.remove(whole, i)
           else
             whole[i] = new
           end
-          set(whole)
+          set(whole, live)
         end, tostring(i), nil, listButton(itemId .. ":remove", "\u{00D7}", "Remove", function()
           local whole = copy(list)
           table.remove(whole, i)
@@ -470,31 +486,31 @@ function Inspector:shaderValues(subject, out, id, path, values, set)
     if value == nil then
       value = startOf(v)
     end
-    local function setValue(new)
+    local function setValue(new, live)
       local whole = copy(own)
       whole[v.name] = new
-      set(whole)
+      set(whole, live)
     end
     local name = shared.words(v.name)
     local control
     if decl.kind == "numbers" then
       local parts = {}
       for i = 1, decl.size do
-        parts[i] = number(id .. "." .. v.name .. ":" .. i, value ~= MIXED and type(value) == "table" and (value[i] or 0) or MIXED, function(n)
+        parts[i] = number(id .. "." .. v.name .. ":" .. i, value ~= MIXED and type(value) == "table" and (value[i] or 0) or MIXED, function(n, live)
           local list = type(value) == "table" and copy(value) or {}
           for j = 1, decl.size do
             list[j] = list[j] or 0
           end
           list[i] = n
-          setValue(list)
+          setValue(list, live)
         end)
       end
       control = ui.row({ gap = 4, grow = 1 }, parts)
     elseif decl.kind == "color" and v.type == "vec3" then
       -- a vec3's colour has no alpha: the colour's control shows it as 1, and the file keeps three numbers
       local four = type(value) == "table" and { value[1], value[2], value[3], 1 } or value
-      control = self:control(subject, id .. "." .. v.name, decl, four, function(new)
-        setValue({ new[1], new[2], new[3] })
+      control = self:control(subject, id .. "." .. v.name, decl, four, function(new, live)
+        setValue({ new[1], new[2], new[3] }, live)
       end)
     else
       control = self:control(subject, id .. "." .. v.name, decl, value, setValue)
@@ -604,9 +620,17 @@ function Inspector:fileSubject(out)
       end
     end
   end
+  -- A live value, which a drag gives, goes to the preview alone, for each chosen node; the release's goes into the file and the history
+  -- (DESIGN 13.4).
   local function setField(field)
-    return function(value)
-      project.setField(file, paths, field, value)
+    return function(value, live)
+      if live then
+        for _, path in ipairs(paths) do
+          runners.change(file, path, { [field] = value })
+        end
+      else
+        project.setField(file, paths, field, value)
+      end
     end
   end
 
@@ -665,8 +689,16 @@ function Inspector:fileSubject(out)
     local folded = self.folded[typeName]
     local cid = key .. ":" .. typeName
     local function setProperty(name)
-      return function(value)
-        project.setProperty(file, paths, typeName, name, value)
+      return function(value, live)
+        if live then
+          for _, path in ipairs(paths) do
+            runners.change(file, path, nil, { [typeName] = { [name] = value } })
+          end
+          nodeview.showValues(file, typeName, name, value)
+        else
+          nodeview.showValues(nil)
+          project.setProperty(file, paths, typeName, name, value)
+        end
       end
     end
     local function valueOf(name, default)
@@ -949,9 +981,12 @@ function Inspector:runningSubject(out)
     return
   end
   local key = "run" .. node.n
+  -- the running game takes a value at its release or Return, as before the preview followed drags (DESIGN 13.4)
   local function setField(field)
-    return function(value)
-      nodeview.set({ node = node.n, field = field, value = value })
+    return function(value, live)
+      if not live then
+        nodeview.set({ node = node.n, field = field, value = value })
+      end
     end
   end
   out[#out + 1] = ui.text(node.name or "(no name)", { style = STYLES.title })
@@ -966,8 +1001,8 @@ function Inspector:runningSubject(out)
     if field[1] == "rot" then
       value = math.floor(math.deg(value) * 1000 + 0.5) / 1000
       local inner = set
-      set = function(degrees)
-        inner(math.rad(degrees))
+      set = function(degrees, live)
+        inner(math.rad(degrees), live)
       end
     end
     own[#own + 1] = ui.row({ gap = 6, align = "center" }, { label(field[2]), number(key .. ":" .. field[1], value, set) })
@@ -995,8 +1030,10 @@ function Inspector:runningSubject(out)
       if VALUES[decl.kind] then
         body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
           label(decl.options and decl.options.label or shared.words(decl.name)),
-          self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new)
-            nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
+          self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
+            if not live then
+              nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
+            end
           end),
         })
       else

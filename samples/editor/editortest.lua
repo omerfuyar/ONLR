@@ -507,6 +507,32 @@ return {
     save()
     check(read("nodes/start.lua") == start, "one undo takes back both names:\n" .. read("nodes/start.lua"))
 
+    -- a drag sideways on a number in the inspector shows each value in the preview at once, and the file and the history get only the
+    -- release's, as one change (DESIGN 13.4): A's Position X dragged 100 units right moves its red square away before the release
+    do
+      local posX = test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:posX"]
+      check(posX ~= nil, "the inspector shows A's Position X")
+      local fieldX, fieldY = inspector.x + posX.x + posX.width / 2, inspector.y + posX.y + posX.height / 2
+      test.press(fieldX, fieldY)
+      test.move(fieldX + 50, fieldY)
+      test.move(fieldX + 100, fieldY)
+      check(waitUntil(function()
+        return test.pixel(at(56, 56)) ~= "#FF0000" and test.pixel(at(156, 56)) == "#FF0000"
+      end, 4), "the preview moves A while its Position X is dragged")
+      save()
+      check(read("nodes/start.lua") == start, "the file waits for the release:\n" .. read("nodes/start.lua"))
+      test.release(fieldX + 100, fieldY)
+      test.wait(0.2)
+      save()
+      check(read("nodes/start.lua") == start:gsub("posX = 40,", "posX = 140,", 1), "the release writes the dragged number:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one undo takes back the drag:\n" .. read("nodes/start.lua"))
+      check(waitUntil(function()
+        return test.pixel(at(56, 56)) == "#FF0000"
+      end, 4), "and the preview shows A where it was")
+    end
+
     -- a node of an instance's base is changed by a change of the instance
     x, y = at(208, 112)
     test.drag(x, y, x + 10, y + 20)
