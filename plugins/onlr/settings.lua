@@ -1,5 +1,5 @@
--- The project settings panel: the fields of the project's manifest (DESIGN 3.2). With no project open,
--- it offers New Project, Open Project and the projects opened last (DESIGN 13.2).
+-- The project settings panel: the fields of the project's manifest (DESIGN 3.2), and under Editor the editor's settings of the
+-- project (DESIGN 13.2). With no project open, it offers New Project, Open Project and the projects opened last (DESIGN 13.2).
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -8,6 +8,15 @@ local shared = require("shared")
 
 local STYLES = ui.styles()
 local FILTERS = { "linear", "nearest" }
+-- The editor's numbers of the project under Editor, kept in .onlr/editor.lua (DESIGN 13.3).
+local EDITOR = {
+  { setting = "grid", title = "Grid", default = 32, min = 1, tooltip = "The grid's size in pixels, which Move and Shape snap to" },
+  { setting = "gridX", title = "X multiplier", default = 1, min = 0.01, step = 0.01, tooltip = "The grid's cell is its size times this across" },
+  { setting = "gridY", title = "Y multiplier", default = 1, min = 0.01, step = 0.01,
+    tooltip = "The grid's cell is its size times this down: 0.5 makes a grid of 32 into cells of 32 by 16" },
+  { setting = "turnStep", title = "Turn step", default = 15, min = 1, step = 1, tooltip = "The angle in degrees that Turn snaps to" },
+  { setting = "scaleStep", title = "Scale step", default = 0.1, min = 0.01, step = 0.01, tooltip = "The step that Scale snaps a scale to" },
+}
 
 local function label(text)
   return ui.text(text, { width = 110 })
@@ -119,6 +128,25 @@ function Settings:view()
       end }),
     })
     number("fixedRate", "Fixed rate", manifest.fixedRate or 60, 1)
+    -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
+    -- 13.3).
+    out[#out + 1] = ui.text("Editor", { style = STYLES.heading })
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      label("Snap"),
+      ui.toggle(project.setting("snap") == true, { id = "editor.snap", tooltip = "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it",
+        onChange = function(on)
+          project.setSetting("snap", on)
+        end }),
+    })
+    for _, each in ipairs(EDITOR) do
+      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+        label(each.title),
+        ui.number(project.setting(each.setting) or each.default, { id = "editor." .. each.setting, grow = 1, min = each.min, step = each.step,
+          tooltip = each.tooltip, onSubmit = function(new)
+            project.setSetting(each.setting, new)
+          end }),
+      })
+    end
   end
   return ui.scroll({ id = "settings", padding = 8, gap = 6 }, out)
 end

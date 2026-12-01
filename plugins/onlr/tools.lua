@@ -17,7 +17,17 @@ local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
 -- game's functions are icons, so Transform and Game each fit one line in OpenECS's default window (DESIGN 13.1).
 local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
 
----Transform: the tool, the pivot, snapping and the grid.
+-- Each tool's step beside Snap: the setting of the project that holds it (DESIGN 13.3).
+local GRID_STEP = { setting = "grid", default = 32, min = 1,
+  tooltip = "The grid's size in pixels, which Move and Shape snap to; the Project panel has its X and Y multipliers" }
+local STEPS = {
+  move = GRID_STEP,
+  shape = GRID_STEP,
+  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, tooltip = "The angle in degrees that Turn snaps to" },
+  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, tooltip = "The step that Scale snaps a scale to, such as 0.1" },
+}
+
+---Transform: the tool, the pivot, and Snap with the chosen tool's step.
 ---@class onlr.editor.Transform
 ---@field panel ecs.Panel
 local Transform = {}
@@ -28,6 +38,7 @@ function Transform.create(panel)
 end
 
 function Transform:view()
+  local step = STEPS[project.tool()] or STEPS.move
   local selected = 1
   for i, tool in ipairs(TOOLS) do
     if tool == project.tool() then
@@ -54,19 +65,22 @@ function Transform:view()
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
-    ui.toggle(project.setting("snap") == true, { id = "snap", label = "Snap", tooltip = "Whether moved nodes keep to the grid; Ctrl held in a drag flips it", onChange = function(on)
-      project.setSetting("snap", on)
-    end }),
-    ui.text("Grid", {}),
-    ui.number(project.setting("grid") or 32, { id = "grid", width = 56, min = 1, tooltip = "The grid's size", onSubmit = function(value)
-      project.setSetting("grid", value)
-    end }),
+    ui.toggle(project.setting("snap") == true, { id = "snap", label = "Snap",
+      tooltip = "Whether a drag keeps to the chosen tool's step: the grid, an angle or a scale's step; Ctrl held in a drag flips it",
+      onChange = function(on)
+        project.setSetting("snap", on)
+      end }),
+    -- the chosen tool's step, which Snap keeps to (DESIGN 13.3)
+    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment, tooltip = step.tooltip,
+      onSubmit = function(value)
+        project.setSetting(step.setting, value)
+      end }),
   })
 end
 
 function Transform:saveState()
-  -- not read back; a test checks that the grid's field, the bar's last control, fits its line
-  return { grid = ui.rect(self.panel, "grid") }
+  -- not read back; a test checks that the step's field, the bar's last control, fits its line
+  return { step = ui.rect(self.panel, "step") }
 end
 
 -- The game's count: frames a second, and the time of update and draw, which a game with its own love.run does not send.

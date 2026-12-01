@@ -46,6 +46,21 @@ local focused ---@type onlr.editor.View? the node view that had the focus last
 
 local NO_MARKS = {}
 
+-- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips, as in Unity (DESIGN 13.3).
+local function snapping(flip)
+  local on = project.setting("snap") == true
+  if flip then
+    return not on
+  end
+  return on
+end
+
+-- The grid's cell along an axis, "x" or "y": its size times that axis's multiplier (DESIGN 13.3).
+local function cell(axis)
+  local size = (project.setting("grid") or 32) * (project.setting(axis == "y" and "gridY" or "gridX") or 1)
+  return size > 0 and size or 32
+end
+
 -- The eye and the lock (DESIGN 13.3): the nodes of a node file that the user hid in the node view, or locked against being chosen
 -- there, kept in the project's settings by the file and the node's path. A mark holds for the nodes under the node too.
 ---@param kind "hidden"|"locked"
@@ -683,16 +698,15 @@ function View:draw(surface)
     self.x, self.y, self.zoom = self.frame.x, self.frame.y, self.frame.zoom
   end
 
-  -- The grid, when its lines are far enough apart to be told from each other.
-  local grid = project.setting("grid") or 32
-  local step = grid * self.zoom
-  if step >= 8 then
-    local fx = (-self.x * self.zoom) % step
-    for x = fx, w, step do
+  -- The grid, at the cell where nodes snap, on each axis whose lines are far enough apart to be told from each other (DESIGN 13.3).
+  local stepX, stepY = cell("x") * self.zoom, cell("y") * self.zoom
+  if stepX >= 8 then
+    for x = (-self.x * self.zoom) % stepX, w, stepX do
       gpu.fill(surface, x, 0, 1, h, "tab")
     end
-    local fy = (-self.y * self.zoom) % step
-    for y = fy, h, step do
+  end
+  if stepY >= 8 then
+    for y = (-self.y * self.zoom) % stepY, h, stepY do
       gpu.fill(surface, 0, y, w, 1, "tab")
     end
   end
@@ -882,17 +896,22 @@ end
 
 -- Dragging the chosen nodes with the tool
 
--- Snaps a value to the grid while snapping is on. Ctrl held in a drag flips it, as in Unity.
-local function snap(value, flip)
-  local on = project.setting("snap") == true
-  if flip then
-    on = not on
-  end
-  if on then
-    local grid = project.setting("grid") or 32
-    return math.floor(value / grid + 0.5) * grid
+-- Snaps a value along an axis, "x" when left out, to the grid's cell while the drag snaps.
+local function snap(value, flip, axis)
+  if snapping(flip) then
+    local size = cell(axis)
+    return math.floor(value / size + 0.5) * size
   end
   return value
+end
+
+-- A value on the nearest step, which is never 0, so a scale that snaps never flattens its node.
+local function onStep(value, step)
+  local snapped = math.floor(value / step + 0.5) * step
+  if snapped == 0 then
+    return value < 0 and -step or step
+  end
+  return snapped
 end
 
 function View:startToolDrag(sx, sy)
@@ -943,25 +962,48 @@ function View:startToolDrag(sx, sy)
   if lead then
     ux, uy, vx, vy = ownAxes(lead)
   end
+  -- the leading node, whose angle or scale lands on a step when the drag snaps; the others follow by the same amount
+  local leading = nodes[1]
+  for _, n in ipairs(nodes) do
+    if lead and n.path == lead.path then
+      leading = n
+    end
+  end
   self.drag = {
     kind = "tool", tool = project.tool() == "shape" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
-    axes = { x = { ux, uy }, y = { vx, vy } },
+    axes = { x = { ux, uy }, y = { vx, vy } }, lead = leading,
   }
 end
-
-local TURN_STEP = math.pi / 12
 
 function View:toolDrag(sx, sy, ctrl)
   local d = self.drag --[[@as table]]
   local wx, wy = self:toWorld(sx, sy)
   local cx, cy = d.centerX, d.centerY
   local angle = math.atan2(wy - cy, wx - cx) - math.atan2(d.startY - cy, d.startX - cx)
-  -- With Ctrl, a turn goes in steps of 15 degrees.
-  if ctrl then
-    angle = math.floor(angle / TURN_STEP + 0.5) * TURN_STEP
-  end
   local from = math.sqrt((d.startX - cx) ^ 2 + (d.startY - cy) ^ 2)
   local factor = from > 0 and math.sqrt((wx - cx) ^ 2 + (wy - cy) ^ 2) / from or 1
+  -- a grip scales along the leading node's axis alone, by how far the pointer goes along it from the gizmo
+  local u = (d.axis == "x" or d.axis == "y") and d.axes[d.axis]
+  if u then
+    local along = (d.startX - cx) * u[1] + (d.startY - cy) * u[2]
+    factor = math.abs(along) > 1e-9 and ((wx - cx) * u[1] + (wy - cy) * u[2]) / along or 1
+  end
+  -- Snapping puts the leading node's angle, or its scale, on a step, and the others turn or scale by the same amount (DESIGN 13.3).
+  local lead = d.lead
+  if lead and snapping(ctrl) then
+    if d.tool == "turn" then
+      local step = math.rad(project.setting("turnStep") or 15)
+      if step > 0 then
+        angle = math.floor((lead.rot + angle) / step + 0.5) * step - lead.rot
+      end
+    elseif d.tool == "scale" then
+      local step = project.setting("scaleStep") or 0.1
+      local scale = d.axis == "y" and lead.sclY or lead.sclX
+      if step > 0 and scale ~= 0 then
+        factor = onStep(scale * factor, step) / scale
+      end
+    end
+  end
   for _, n in ipairs(d.nodes) do
     local fields = {}
     local p = n.parentPlace
@@ -975,16 +1017,12 @@ function View:toolDrag(sx, sy, ctrl)
       local cos, sin = math.cos(angle), math.sin(angle)
       toX, toY = offX * cos - offY * sin - offX, offX * sin + offY * cos - offY
       fields.rot = n.rot + angle
-    elseif d.axis == "x" or d.axis == "y" then
-      -- a grip scales along the leading node's axis alone, by how far the pointer goes along it from the gizmo; each node scales its
-      -- own x or y by that amount
-      local u = d.axes[d.axis]
-      local from = (d.startX - cx) * u[1] + (d.startY - cy) * u[2]
-      local f = math.abs(from) > 1e-9 and ((wx - cx) * u[1] + (wy - cy) * u[2]) / from or 1
+    elseif u then
+      -- each node scales its own x or y by the grip's amount
       local along = offX * u[1] + offY * u[2]
-      toX, toY = (f - 1) * along * u[1], (f - 1) * along * u[2]
-      fields.sclX = d.axis == "x" and n.sclX * f or n.sclX
-      fields.sclY = d.axis == "y" and n.sclY * f or n.sclY
+      toX, toY = (factor - 1) * along * u[1], (factor - 1) * along * u[2]
+      fields.sclX = d.axis == "x" and n.sclX * factor or n.sclX
+      fields.sclY = d.axis == "y" and n.sclY * factor or n.sclY
     else
       toX, toY = offX * factor - offX, offY * factor - offY
       fields.sclX, fields.sclY = n.sclX * factor, n.sclY * factor
@@ -993,10 +1031,10 @@ function View:toolDrag(sx, sy, ctrl)
     local moveX, moveY = worldToNode(linear, toX, toY)
     if d.tool == "move" and d.axis then
       -- with a handle, only what moves snaps, so a node moved along one axis keeps its place on the other
-      fields.posX = moveX ~= 0 and snap(n.posX + moveX, ctrl) or n.posX
-      fields.posY = moveY ~= 0 and snap(n.posY + moveY, ctrl) or n.posY
+      fields.posX = moveX ~= 0 and snap(n.posX + moveX, ctrl, "x") or n.posX
+      fields.posY = moveY ~= 0 and snap(n.posY + moveY, ctrl, "y") or n.posY
     elseif d.tool == "move" then
-      fields.posX, fields.posY = snap(n.posX + moveX, ctrl), snap(n.posY + moveY, ctrl)
+      fields.posX, fields.posY = snap(n.posX + moveX, ctrl, "x"), snap(n.posY + moveY, ctrl, "y")
     elseif offX ~= 0 or offY ~= 0 then
       fields.posX, fields.posY = n.posX + moveX, n.posY + moveY
     end
@@ -1012,15 +1050,15 @@ function View:toolDrag(sx, sy, ctrl)
 end
 
 -- The Shape tool's drag: the values that a handle moved to a point of its node's space gives its component. A point snaps to the grid
--- in the node's space, and a radius in steps of the grid; a rectangle's edge stops at the edge across from it.
+-- cell in the node's space, and a radius in steps of the cell's width; a rectangle's edge stops at the edge across from it.
 ---@param h onlr.editor.Handle
 local function handleValues(h, nx, ny, ctrl)
   local v = h.values
   local origin = type(v.origin) == "table" and v.origin or { x = 0, y = 0 }
   if h.radius then
-    return { radius = snap(math.sqrt((nx + origin.x) ^ 2 + (ny + origin.y) ^ 2), ctrl) }
+    return { radius = snap(math.sqrt((nx + origin.x) ^ 2 + (ny + origin.y) ^ 2), ctrl, "x") }
   end
-  nx, ny = snap(nx, ctrl), snap(ny, ctrl)
+  nx, ny = snap(nx, ctrl, "x"), snap(ny, ctrl, "y")
   if h.edges then
     local l, t = -origin.x, -origin.y
     local r, b = l + (v.width or 0), t + (v.height or 0)
@@ -1060,9 +1098,9 @@ local function boundsFields(d, nx, ny, ctrl)
   end
   if h.edges.y and r[4] > 0 then
     if h.edges.y == "b" then
-      ky, ay = math.max(snap(ny, ctrl) - r[2], r[4] / 100) / r[4], r[2]
+      ky, ay = math.max(snap(ny, ctrl, "y") - r[2], r[4] / 100) / r[4], r[2]
     else
-      ky, ay = math.max(r[2] + r[4] - snap(ny, ctrl), r[4] / 100) / r[4], r[2] + r[4]
+      ky, ay = math.max(r[2] + r[4] - snap(ny, ctrl, "y"), r[4] / 100) / r[4], r[2] + r[4]
     end
   end
   -- the edge across, at ax and ay, stays: the place moves by what the new scale would move it, turned by the node's angle
@@ -1098,7 +1136,7 @@ function View:addPoint(sx, sy, ctrl)
   for i, point in ipairs(list.points) do
     points[i] = { x = point.x, y = point.y }
   end
-  table.insert(points, at, { x = snap(nx, ctrl), y = snap(ny, ctrl) })
+  table.insert(points, at, { x = snap(nx, ctrl, "x"), y = snap(ny, ctrl, "y") })
   project.setValues(self.file, { path }, list.type, { [list.name] = points }, "Add a point")
   self.point = { type = list.type, name = list.name, index = at }
   return true
@@ -1140,7 +1178,7 @@ function View:drop(event)
   local first = self.byPath[tree.first.path]
   local wx, wy = self:toWorld(event.x / self.scale, event.y / self.scale)
   local x, y = worldToNode(first and first.place or IDENTITY, wx, wy)
-  x, y = snap(math.floor(x + 0.5)), snap(math.floor(y + 0.5))
+  x, y = snap(math.floor(x + 0.5), false, "x"), snap(math.floor(y + 0.5), false, "y")
   local made = {}
   for _, path in ipairs(event.value) do
     -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
@@ -1217,7 +1255,7 @@ function View:menu(event, x, y)
     local top = self.file and project.tree(self.file).first
     local first = top and self.byPath[top.path]
     local nx, ny = worldToNode(first and first.place or IDENTITY, wx, wy)
-    nx, ny = snap(math.floor(nx + 0.5)), snap(math.floor(ny + 0.5))
+    nx, ny = snap(math.floor(nx + 0.5), false, "x"), snap(math.floor(ny + 0.5), false, "y")
     ui.menu(self.panel, event.x, event.y, {
       { label = "Add node here", enabled = top ~= nil, onClick = function()
         ---@cast top -?
