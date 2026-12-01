@@ -443,6 +443,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 - The node view runs your scripts' `drawEditor` and `bounds` if they have them, so a script can draw in the editor what it does not draw in the game, such as a path (DESIGN 6.5).
 - Each entry of the console names where it comes from: **game**, **preview**, **export**, **onlr** for the editor itself, or **ecs** and OpenECS's plugins for their own lines. The checkboxes under the search hide a source's entries, or show them again, so you read the game's prints apart from the editor's warnings; each console tab keeps its own.
 - **Show**, beside the search, chooses the lowest level that shows: Error, Warning, Info, which shows what the game prints, or Debug, which adds OpenECS's debug lines; each shows its level and those above it. Each choice says how many entries it shows.
+- The newest entry is at the top of the console. **Sort**, beside **Show**, orders them the oldest first, by level, the errors first, or by where they come from. While you read further down, new entries do not move what you read; back at the top, you see them come. Each console tab keeps its own order, and the setting `console.sort` is the one a new console starts with.
 - Play clears the console first. To keep what earlier games printed, turn off `onlr.clearOnPlay` in the editor's settings.
 - The console's code editor is a setting, `console.editor`, in the editor's settings.
 
