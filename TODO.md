@@ -8,7 +8,6 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
    - A fresh start in ONLR's shuild, as OpenECS's `--fresh`, for a kept session whose layout is older than the preset's.
-   - A double click on a node in the node hierarchy frames it in the node view, as F does.
    - The console sorted by time, by source and others, the newest at the top by default (OpenECS-std's console).
    - The preview follows a property while it is dragged in the inspector, before the mouse is released.
    - Icons for files in the files panel, in place of a box with text (OpenECS-std's files).
@@ -218,7 +217,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
   - fs: moving a file to the system's trash, for the files panel.
   - video: Ogg Theora, which LÖVE plays, for later (see [Editor](#editor)).
   - ui: what the graph panel needs, milestone 5 of "Shaders and graphs" below.
-  - ui: a field and a number field that tell when they lose the keys, so the inspector takes a typed value without Return; a click twice on a tree's node, apart from one click, so the files panel need not time a second click itself (DESIGN 13.7).
+  - ui: a field and a number field that tell when they lose the keys, so the inspector takes a typed value without Return. The files panel's grid still times a second click on a tile itself, as its tiles are no list of ui's (OpenECS-std DESIGN 29).
   - The tool's menu: entries that a plugin gives while it runs, for the projects opened last (DESIGN 13.2).
   - The core: a panel hears where dragged data is over it, so the node hierarchy shows a line where a dragged node will land. While data is dragged, the core gives no panel the pointer's moves (OpenECS DESIGN 7.9).
   - The test's `dropFiles` gives a node view a place 26 units above the pointer's, the height of a tab row then. Checked in `samples/editor/editortest.lua`, which drops an image at y 150 and gets 124. A tab row is 24 units now: check it again once the test runs on OpenECS's dev.
@@ -248,6 +247,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 - **The tests on Windows.** `shuild.c` runs them on Linux only: they need SDL's offscreen driver, and set variables as a POSIX shell does.
 - **A warning when a popup opens.** On the owner's computer, a dropdown logs "[ecs] The GPU cannot present to a window (The GPU API doesn't support transparent windows)". It is OpenECS's, not ONLR's: its popups ask for a transparent window.
 - **The next release.** It waits for OpenECS's next release, which holds the standard plugins' `files.reveal` and what OpenECS's `dev` of 2026-11-24 gave the editor (DESIGN 17). Then `.github/workflows/release.yml` and `README.md` name it.
+- **Pick lists open at one click.** Every tree and list follows one rule since 2026-12-01 (OpenECS-std DESIGN 5): a click chooses, a double click or Return goes to it. Lists of choices that do one thing keep opening at one click: the launcher, the panel list, the plugin list, Add component and the search. To ask the owner whether they should follow the rule too.
 - **ONLR's icon is a placeholder.** `plugins/onlr/icon.png`, three linked nodes on a dark square, made on 2026-12-01 so the launcher shows ONLR with an icon (DESIGN 15.3). The owner may replace it.
 - **The archive on Windows is not tested.** `ONLR.cmd`, the LÖVE in `love/` that the runners find, and `--install`'s shortcut were made on Linux. `ONLR.cmd` shows a console for a moment; a small program in its place, or OpenECS starting a preset beside its executable, would not.
 - **The Linux runtime has no address.** DESIGN 15.2 downloads it from ONLR, which hosts the contents of LÖVE's AppImage as a `.tar.gz`. Nothing hosts it yet, so `plugins/onlr/runtimes.lua` has no address and no hash for it. Until then a Linux build uses the LÖVE that runs the preview and the game, when it is an unpacked AppImage, or the folder that `onlr.linuxRuntime` names. The AppImage's own SHA-256 hash is `65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00`.

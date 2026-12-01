@@ -23,7 +23,6 @@ local STATE_VERSION = 1
 ---@field seenRunning table<integer, true> the running game's nodes shown once, which open the first time
 ---@field search string? the search's text
 ---@field renaming { file: string, path: string, text: string }? the node whose name the field above the tree asks for
----@field clicked string? the node clicked last, for a second click within 0.4 seconds
 ---@field rows table? the kept rows: the tree's nodes, the shown ones' paths, and what they were made from
 local Hierarchy = {}
 Hierarchy.__index = Hierarchy
@@ -400,22 +399,6 @@ function Hierarchy:select(file, paths, id, how, between)
   end
 end
 
--- A second click on a node within 0.4 seconds, a double click, opens or closes it, as the files panel's does.
-function Hierarchy:activate(id)
-  if self.clicked == id then
-    self.clicked = nil
-    if not self.search then
-      self:setOpen(id, not self.open[id])
-    end
-    return
-  end
-  self.clicked = id
-  ecs.timer.start(0.4, false, function()
-    if self.clicked == id then
-      self.clicked = nil
-    end
-  end)
-end
 
 -- The tree of the node file, of which only the rows in view are built.
 function Hierarchy:fileTree(file, children)
@@ -468,8 +451,9 @@ function Hierarchy:fileTree(file, children)
         self:setOpen(id, open)
       end
     end,
-    onActivate = function(id)
-      self:activate(id)
+    -- as in every tree (OpenECS-std DESIGN 5): a double click on a node, or Return, frames it in the node view, as F does (DESIGN 13.3)
+    onOpen = function()
+      nodeview.frame()
     end,
     onMenu = function(id, x, y)
       self:menu(file, id, x, y)
@@ -508,6 +492,10 @@ function Hierarchy:view()
       onSelect = shared.chooseRunning,
       onToggle = function(id, open)
         self.openRunning[id] = open or nil
+      end,
+      -- a double click, or Return, frames the running node, as in the node file's tree
+      onOpen = function()
+        nodeview.frame()
       end,
     })
   elseif not file then

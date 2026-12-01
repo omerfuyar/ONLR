@@ -687,15 +687,14 @@ return {
     save()
     check(read("nodes/start.lua") == start, "Duplicate copies a chosen node's chosen children with it, not again:\n" .. read("nodes/start.lua"))
 
-    -- a double click on a node opens it, and another closes it: Part shows Tip under it
+    -- as in every tree (OpenECS-std DESIGN 5), Right opens the chosen node and Left closes it: Part shows Tip under it
     rx, ry = row(4)
     test.click(rx, ry)
-    test.click(rx, ry)
-    test.match(test.panel(panelOf(test, "onlr.hierarchy")).state.open, { p4rt01 = true }, "a double click opens Part")
+    test.key("Right")
+    test.match(test.panel(panelOf(test, "onlr.hierarchy")).state.open, { p4rt01 = true }, "Right opens Part")
+    test.key("Left")
+    check(not test.panel(panelOf(test, "onlr.hierarchy")).state.open.p4rt01, "Left closes it")
     test.wait(0.5)
-    test.click(rx, ry)
-    test.click(rx, ry)
-    check(not test.panel(panelOf(test, "onlr.hierarchy")).state.open.p4rt01, "another double click closes it")
 
     -- H hides the chosen node in the node view, and L locks it there: a click in the view chooses neither. The marks are the
     -- project's settings, not the node file's, and H and L again take them off (DESIGN 13.3, 13.4)
@@ -1070,10 +1069,13 @@ return {
     -- a folder that is moved away and made again with other files in it, before the editor reads the changes, as git can do when it
     -- changes branches: the editor reads the files that the new folder holds, so the node that part.lua gains shows in its instance, and
     -- the old folder brought back takes it away again (DESIGN 13.6). The editor runs only while the test waits, so it sees all at once.
+    -- its clicks on A are apart, so no two make a double click, which would frame A (OpenECS-std DESIGN 5)
     local function instanceHasNew()
+      test.wait(0.45)
       test.click(row(2))
       test.key("Ctrl+A")
       local all = chosen()
+      test.wait(0.45)
       test.click(row(2))
       return has(all, "p4rt01/n3w000") == true
     end
@@ -1535,6 +1537,25 @@ return {
     test.wait(0.5)
     fitted = test.panel(panelOf(test, "onlr.view")).state
     check(fitted.x ~= onA.x or fitted.y ~= onA.y, "F in the node hierarchy frames B: " .. tostring(fitted.x) .. ", " .. tostring(fitted.y))
+    -- a double click on a node in the node hierarchy frames it, as F does, gliding there (DESIGN 13.3): A again, then Return frames B
+    local function near(to)
+      local now = test.panel(panelOf(test, "onlr.view")).state
+      return math.abs(now.x - to.x) < 0.01 and math.abs(now.y - to.y) < 0.01
+    end
+    local onB = { x = fitted.x, y = fitted.y }
+    test.wait(0.5)
+    rx, ry = row(2)
+    test.click(rx, ry)
+    test.click(rx, ry)
+    check(not near(onA), "the double click's frame glides, so it is not there at once")
+    test.wait(0.5)
+    check(near(onA), "a double click in the node hierarchy frames A")
+    test.wait(0.5)
+    rx, ry = row(3)
+    test.click(rx, ry)
+    test.key("Return")
+    test.wait(0.5)
+    check(near(onB), "Return in the node hierarchy frames B")
     test.click(at(56, 56))
 
     -- Open Base, the last entry of an instance's menu in the node hierarchy, opens its base in a node view
