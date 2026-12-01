@@ -35,7 +35,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field error string? why the view shows no nodes
 ---@field drag table? what the pointer drags
 ---@field lastClick table? where the last click was, and which node it chose
----@field lastDown table? where the Shape tool's last press was, for 0.4 seconds, so a second one there is a double click
+---@field lastDown table? where the Shape tool's last press was, so a second one there, which the system counts as a double click, adds a point
 ---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
 local View = {}
 View.__index = View
@@ -1349,8 +1349,8 @@ function View:pointer(event)
       self.point = h.index and h or nil
       self.panel:redraw()
     elseif event.button == 1 and self.file and not self.live and project.tool() == "shape" and self.lastDown
-      and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3 and self:addPoint(x, y, event.ctrl) then
-      -- a second press within 0.4 seconds, a double click, added a point
+      and (event.clicks or 1) >= 2 and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3 and self:addPoint(x, y, event.ctrl) then
+      -- a second press there, which the system counts as a double click (OpenECS DESIGN 8), added a point
       self.lastDown = nil
     elseif event.button == 1 and (self.file or self.live) and self:handleAt(x, y) then
       -- a handle of the move or scale tool is above the nodes, and drags the chosen nodes along its axis, or both
@@ -1359,13 +1359,7 @@ function View:pointer(event)
     elseif event.button == 1 and (self.file or self.live) then
       if project.tool() == "shape" and not self.live then
         self.point = nil
-        local down = { x = x, y = y }
-        self.lastDown = down
-        ecs.timer.start(0.4, false, function()
-          if self.lastDown == down then
-            self.lastDown = nil
-          end
-        end)
+        self.lastDown = { x = x, y = y }
       end
       local found = self:hits(x, y)
       local top = found[1]

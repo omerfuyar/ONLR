@@ -1097,11 +1097,11 @@ return {
     -- the old folder brought back takes it away again (DESIGN 13.6). The editor runs only while the test waits, so it sees all at once.
     -- its clicks on A are apart, so no two make a double click, which would frame A (OpenECS-std DESIGN 5)
     local function instanceHasNew()
-      test.wait(0.45)
+      test.wait(0.6)
       test.click(row(2))
       test.key("Ctrl+A")
       local all = chosen()
-      test.wait(0.45)
+      test.wait(0.6)
       test.click(row(2))
       return has(all, "p4rt01/n3w000") == true
     end
