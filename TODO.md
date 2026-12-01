@@ -44,6 +44,25 @@ What the owner wants worked on, in this order.
 
 ## Editor
 
+- **The owner's ideas of 2026-12-01.** Not chosen or planned yet; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
+  - Icons for the Transform bar's tools: move, turn, scale and shape (needs ui's icons, OpenECS-std).
+  - A lock beside each property in the inspector, which keeps its field from changes.
+  - Unity's object picker for a reference: a list of what the property can take, besides Pick in the node view or the node hierarchy (DESIGN 13.4), which may be what the owner looked for.
+  - Toggles in the node view for what the preview plays, as Blender's overlays: shaders, animations, particles, and the gizmos.
+  - The grid's showing apart from snapping to it, both on the Transform bar.
+  - Better pivot settings: what the owner misses in Own place, Own middle and Selection (DESIGN 13.3) is to be asked.
+  - Moves along one axis by a key while dragging, as Blender's X and Y.
+  - Fewer digits after the point in number fields, and maybe fields of one width, aligned to the right, in place of fields that grow.
+  - Add component: the types' short names under their package's heading (`view` under `onlr.camera`), and the list reached without scrolling the inspector to its end.
+  - Dragging a file over the node view shows what it makes, a sprite or an instance, before the drop; and no OpenECS highlight over the panel while a file or a node is dragged onto the node view or within the node hierarchy (that part is OpenECS's).
+  - The file dialogs open at the project's folder (needs a starting folder in OpenECS's dialog).
+  - LÖVE found on Windows where winget installs it, for onlr.love's default.
+  - The inspector shows what a component needs, and refuses to remove a component that another of the node's components needs.
+  - The Rectangle tool folded into the Shape tool, whose uses are near.
+  - Descriptions and tooltips for components and their properties in the inspector, from their types.
+  - A curve editor, for animations, particles and others (with OpenECS-std's ui).
+  - In the graph panel, an input that no wire feeds shows a field of its value, as Blender's: DESIGN 13.9 plans it already.
+
 - **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape and Rectangle tools' handles in a view of the running game.
 
 - **The owner's reports of 2026-11-25.** To fix first:
@@ -153,6 +172,8 @@ What the owner wants worked on, in this order.
 - **LÖVE 12.0.** It is not released. It changes the default font, removes functions that 11 deprecated, and builds on SDL3. When it is released: which versions a project may name, and whether the engine serves both.
 
 ## Tasks
+
+- **A leak and a preview that stops, while a game plays long.** The owner's report of 2026-12-01: the gallery's room 6 (physics), left playing, took memory until the computer could not be used, and the preview stopped answering after a while, again soon after each restart. Set aside by the owner. Measured on 2026-12-01, two minutes, in OpenECS's Release: alone, the room's process grows about 3.5 MB a minute, with the physics world's bodies and contacts steady; from the editor, offscreen and under a headless Sway with real windows, the editor, the game and the preview stay within a few MB, and the preview answers. So it was not seen here: next, the owner's own measure in their window, longer, with the node view showing the running game (DESIGN 12.6, new in the same days), whose frames are the most that crosses the link. The repeated warning of `console.show` that the owner saw is OpenECS's, fixed there.
 
 - **Adding packages in the editor.** DESIGN 11.2 says that the editor copies a package into a project when the user adds it, offers a newer version, and deletes it when the user removes it. Only Scale to the window copies one, `push` (DESIGN 11.10); the user's guide, [GUIDE.md](GUIDE.md) 7, tells the user to copy a package's folder by hand. Open: where the list of packages shows, such as a panel of its own or a section of the project settings.
 - **The preview's hidden window on Windows is not tested.** `plugins/onlr/runner/preview.lua` hides LÖVE's window with `SDL_HideWindow` through LuaJIT's FFI, as DESIGN 12.1 says. It was written on Linux, where the offscreen driver is used, and never run on Windows.
