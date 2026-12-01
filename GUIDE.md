@@ -41,6 +41,8 @@ The editor is where you arrange nodes, give them components, and set their value
 
 Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR`, or `ONLR.cmd` on Windows. LÖVE 11.5 is inside, so nothing else is installed. Its `GUIDE.md` is this guide as it was at that release: follow that one, since a release may lack what this guide shows.
 
+To start ONLR from your system's launcher, as any program, run `ONLR --install` once; `ONLR --uninstall` removes it. Run it again after moving ONLR's folder, since the launcher's entry names it by its full path.
+
 `ONLR gallery` opens the gallery: a project of rooms, each of which shows one thing that ONLR does. Play it, and open its node files to see how each room is made. Page Up and Page Down go from room to room.
 
 To work on ONLR itself, or to run it from its repository, see [README.md](README.md).

@@ -90,6 +90,8 @@ Puts the engine and the packages into every sample, as a project holds them, so 
 
 Flags:
   -e, --editor [PROJECT]  Then start the editor, on a project's folder if one is named
+  -i, --install           Add the editor to the system's launcher, with this repository's OpenECS and preset
+  -u, --uninstall         Remove it from the system's launcher
   -t, --test [SAMPLE...]  Then run the tests of the samples named, such as coinrun, or of every sample.
                           Prints pass or FAIL for each
   -o, --openecs FOLDER    The folder of OpenECS's release, from this folder: OpenECS/ (the default)
@@ -102,4 +104,10 @@ So to run the gallery sample from the OpenECS build we have:
 
 ```shell
 ./shuild.exe -e samples/gallery/ -o ../OpenECS/build/Release/bin/ # -l /path/to/love/love
+```
+
+To start ONLR from the system's launcher, as any program, add it once; run it again after moving the repository, since the launcher's entry names it by its full path:
+
+```shell
+./shuild.exe -i
 ```

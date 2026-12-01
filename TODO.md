@@ -7,7 +7,6 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
-   - ONLR installed on the system does not show in the owner's application launcher (noctalia): the `.desktop` file that `--install` writes, and where it goes (DESIGN 15.3).
    - A fresh start in ONLR's shuild, as OpenECS's `--fresh`, for a kept session whose layout is older than the preset's.
    - A double click on a node in the node hierarchy frames it in the node view, as F does.
    - The console sorted by time, by source and others, the newest at the top by default (OpenECS-std's console).
@@ -66,7 +65,11 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
     - A curve editor, for animations, particles and others (with OpenECS-std's ui).
   - **The look and feel:**
     - Dragging a file over the node view shows what it makes, a sprite or an instance, before the drop; and no OpenECS highlight over the panel while a file or a node is dragged onto the node view or within the node hierarchy (that part is OpenECS's).
-    - The bars' grips: a bar of 40 is all within OpenECS's grip zone of its top edge (OpenECS DESIGN 6.4), so the pointer anywhere over the Action bar shows the grip, Action, over its Save button, and a press there drags the panel. Seen on 2026-12-01; to choose with the owner: locked groups for the bars, a smaller grip zone for a short panel in OpenECS, or the grip only over the bar's empty part.
+    - The bars' grips: a bar of 40 is all within OpenECS's grip zone of its top edge (OpenECS DESIGN 6.4), so the pointer anywhere over the Action bar shows the grip, Action, over its Save button, and a press there drags the panel. Seen on 2026-12-01. Set aside by the owner on 2026-12-01; the options, for OpenECS's core:
+      - **The panel chooses where its grip goes**, the owner's idea and the favourite: the top edge as today, top left, top right, or none, where only the panel's menu moves it. Open: whether a corner grip shows all the time as a small handle (⠿), or only near that corner; and who chooses, the panel from C and Lua (`ECSPanel_SetGrip`, `panel:setGrip("topRight")`), the preset, or both. A bar keeps that corner free of controls.
+      - **The grip only over the panel's empty part:** a panel tells the core whether the pointer is over something of its own (`ECSPanel_SetPointerBusy`, `panel:setPointerBusy`), and OpenECS-std's ui sets it for every panel of ui from the element under the pointer. Nothing is chosen by hand, but a narrow, full bar leaves little room to grab.
+      - **Locked groups for the bars:** no change to OpenECS, but the bars cannot be dragged.
+      - **A smaller grip zone for a short panel:** the controls near a panel's top edge are still covered.
     - In OpenECS and OpenECS-std: the slider's and the grab's cursors, a pink theme, a clearer colour for a panel's tab, and closing a panel by snapping it to an edge.
   - **Setup and tooling:**
     - The file dialogs open at the project's folder (OpenECS's dialog takes a starting folder; the dialogs that pass none are to be found).
@@ -245,6 +248,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 - **The tests on Windows.** `shuild.c` runs them on Linux only: they need SDL's offscreen driver, and set variables as a POSIX shell does.
 - **A warning when a popup opens.** On the owner's computer, a dropdown logs "[ecs] The GPU cannot present to a window (The GPU API doesn't support transparent windows)". It is OpenECS's, not ONLR's: its popups ask for a transparent window.
 - **The next release.** It waits for OpenECS's next release, which holds the standard plugins' `files.reveal` and what OpenECS's `dev` of 2026-11-24 gave the editor (DESIGN 17). Then `.github/workflows/release.yml` and `README.md` name it.
+- **ONLR's icon is a placeholder.** `plugins/onlr/icon.png`, three linked nodes on a dark square, made on 2026-12-01 so the launcher shows ONLR with an icon (DESIGN 15.3). The owner may replace it.
 - **The archive on Windows is not tested.** `ONLR.cmd`, the LÖVE in `love/` that the runners find, and `--install`'s shortcut were made on Linux. `ONLR.cmd` shows a console for a moment; a small program in its place, or OpenECS starting a preset beside its executable, would not.
 - **The Linux runtime has no address.** DESIGN 15.2 downloads it from ONLR, which hosts the contents of LÖVE's AppImage as a `.tar.gz`. Nothing hosts it yet, so `plugins/onlr/runtimes.lua` has no address and no hash for it. Until then a Linux build uses the LÖVE that runs the preview and the game, when it is an unpacked AppImage, or the folder that `onlr.linuxRuntime` names. The AppImage's own SHA-256 hash is `65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00`.
 - **Export on Windows is not tested.** The user's data folder there, `%APPDATA%`, and a Linux build made on Windows, which cannot find LÖVE's AppImage.
