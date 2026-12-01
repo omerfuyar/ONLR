@@ -1236,15 +1236,45 @@ function View:fit()
     return
   end
   local w, h = maxX - minX, maxY - minY
+  local zoom = self.zoom
   if w > 0 or h > 0 then
     -- A margin of a fifth of the view on each side.
-    local zoom = math.min(self.width / math.max(w, 1e-3), self.height / math.max(h, 1e-3)) * 0.6
-    self.zoom = math.max(0.05, math.min(32, zoom))
+    zoom = math.max(0.05, math.min(32, math.min(self.width / math.max(w, 1e-3), self.height / math.max(h, 1e-3)) * 0.6))
   end
-  self.x = (minX + maxX) / 2 - self.width / 2 / self.zoom
-  self.y = (minY + maxY) / 2 - self.height / 2 / self.zoom
-  self:sync()
-  self.panel:redraw()
+  self:glideTo((minX + maxX) / 2, (minY + maxY) / 2, zoom)
+end
+
+-- The glide of a frame (DESIGN 13.3): GLIDE_STEPS steps of GLIDE_STEP seconds, a quarter of a second, easing out.
+local GLIDE_STEP, GLIDE_STEPS = 1 / 60, 15
+
+-- Moves the view's middle to a point of the world at a zoom over a quarter of a second, so the user sees where it went from; the zoom
+-- changes by the same factor at each step, and the middle in a straight line. A press, a drag or the wheel stops it where it is.
+function View:glideTo(cx, cy, zoom)
+  self:stopGlide()
+  local fromX, fromY = self.x + self.width / 2 / self.zoom, self.y + self.height / 2 / self.zoom
+  local fromZoom, step = self.zoom, 0
+  local function place(t)
+    local e = 1 - (1 - t) ^ 3
+    self.zoom = fromZoom * (zoom / fromZoom) ^ e
+    self.x = fromX + (cx - fromX) * e - self.width / 2 / self.zoom
+    self.y = fromY + (cy - fromY) * e - self.height / 2 / self.zoom
+    self:sync()
+    self.panel:redraw()
+  end
+  self.glide = ecs.timer.start(GLIDE_STEP, true, function()
+    step = step + 1
+    place(step / GLIDE_STEPS)
+    if step >= GLIDE_STEPS then
+      self:stopGlide()
+    end
+  end)
+end
+
+function View:stopGlide()
+  if self.glide then
+    self.glide:stop()
+    self.glide = nil
+  end
 end
 
 function View:menu(event, x, y)
@@ -1507,6 +1537,9 @@ function View:event(event)
   elseif kind == "drop" then
     self:drop(event)
   elseif kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp" or kind == "wheel" then
+    if kind == "pointerDown" or kind == "wheel" then
+      self:stopGlide()
+    end
     self:pointer(event)
   end
 end

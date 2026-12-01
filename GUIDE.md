@@ -110,7 +110,7 @@ A tooltip names the keys of what it shows, dimmed after its text.
 A few things to know:
 
 - **Choosing** is shared. A node chosen in the node hierarchy is chosen in the node view and shown in the inspector, and the other way round.
-- **A double click** on a node file, in the files panel, opens it in the node view. A double click on a script opens it in your code editor.
+- **Lists and trees** work alike everywhere: a click chooses, a double click or Return goes to it, and a tree's arrow, or Right and Left, opens or closes. A double click on a node in the node hierarchy frames it in the node view; on a folder in the files panel's tree it shows the folder in the grid; on a node file it opens it in the node view, and on a script in your code editor; on a console message it goes to the file and line that it names.
 - **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash.
 - **Save** with Ctrl+S. Play saves first.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
@@ -131,7 +131,7 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
 - **Snap** keeps every tool to its steps, and the number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
 - For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
-- The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy.
+- The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy, and so does a double click on a node there, or Return; the view glides there.
 - A click chooses the node under the pointer, and Shift adds to the choice. A drag from empty space chooses every node in the rectangle.
 - **H** hides the chosen nodes in the node view, and **L** locks them, so a click there does not choose them, as a background that you do not want to move by mistake. Each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone: a closed eye or a shut lock shows the mark. The game still shows them.
 
