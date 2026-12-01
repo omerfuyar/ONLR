@@ -80,6 +80,8 @@ The **Project** panel, under **Window**, **Project Settings**, in the title bar,
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
 - **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
 
+Under **Editor** are the editor's settings of this project, which the game never sees: **Snap**, the **Grid** size, **X multiplier** and **Y multiplier** of the grid, which make a cell such as 32 by 16, **Turn step** in degrees and **Scale step** (2.1).
+
 LÖVE draws a game at its own pixels from the window's top left. So a larger window, or a full screen, shows empty space around the game. **Scale to the window**, under Resizable and Fullscreen, scales the game to the window instead (6.2).
 
 ## 2. The editor
@@ -89,7 +91,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
-| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, and its pivot, snapping and the grid (2.1).                                                                                                                                                       |
+| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                          |
 | Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in; while the game plays, its frames a second.                                                                                          |
 | Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
 | Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
@@ -120,12 +122,13 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 | Tool  | Key | A drag                                                                                                                                               |
 | ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.                                                           |
-| Turn  | E   | Turns them, by the pointer's angle around the ring. With Ctrl, in steps of 15 degrees.                                                               |
+| Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
 | Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
 | Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, or the middle of all of them together.
-- **Snap** moves and sizes in steps of **Grid** pixels. Holding Ctrl while dragging turns snapping on or off for that drag.
+- **Snap** keeps every tool to its steps, and the number beside it is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
+- For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
 - The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy.
 - A click chooses the node under the pointer, and Shift adds to the choice. A drag from empty space chooses every node in the rectangle.
 - **H** hides the chosen nodes in the node view, and **L** locks them, so a click there does not choose them, as a background that you do not want to move by mistake. Each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone: a closed eye or a shut lock shows the mark. The game still shows them.
@@ -469,4 +472,4 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
 | F2                   | Node hierarchy            | Rename                                       |
 | Ctrl+F               | Node hierarchy, console   | Search                                       |
-| Ctrl, in a drag      | Node view                 | Snap or not; turn in steps of 15 degrees     |
+| Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |

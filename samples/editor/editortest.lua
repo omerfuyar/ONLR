@@ -208,6 +208,23 @@ return {
     check(read("nodes/start.lua"):find("posX = 96,\n      posY = 64,"), "Ctrl snaps the drag:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save()
+    -- the grid's Y multiplier of 0.5 makes cells of 32 by 16 (DESIGN 13.3): the node view draws a line at 16 down, which a grid of
+    -- 32 has not, and none at 16 across; a drag 50 across and 14 down snaps to 96, 48, where a cell of 32 would give 64
+    local function lineAt(wx, wy)
+      return test.pixel(at(wx, wy)) ~= test.pixel(at(wx + 4, wy + 4))
+    end
+    check(not lineAt(10, 16), "a grid of 32 draws no line at 16")
+    test.call("onlr.setSetting", "gridY", 0.5)
+    test.wait(0.2)
+    check(lineAt(10, 16) and not lineAt(16, 10), "a Y multiplier of 0.5 draws a line at 16 down only")
+    x, y = at(70, 70)
+    test.drag(x, y, x + 50, y + 14, "Ctrl")
+    test.wait(0.3)
+    save()
+    check(read("nodes/start.lua"):find("posX = 96,\n      posY = 48,"), "the move snaps to a cell of 32 by 16:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    save()
+    test.call("onlr.setSetting", "gridY", 1)
 
     -- the move tool's arrow along x moves the chosen node along x alone, though the pointer goes down too (DESIGN 13.3)
     x, y = at(80, 40)
@@ -338,6 +355,25 @@ return {
     test.click(x, y)
     test.click(bx, by, nil, "Shift")
     test.call("onlr.pivotOwn")
+    -- with Snap on, a turn puts the leading node's angle on the turn's step, which the Transform bar's field holds while Turn is
+    -- chosen: at 40 degrees, an eighth, 45, turns B, which leads, and A to 40 (DESIGN 13.3)
+    test.call("onlr.setSetting", "snap", true)
+    local transform = test.rect(panelOf(test, "onlr.transform"))
+    local field = test.panel(panelOf(test, "onlr.transform")).state.step
+    test.click(transform.x + field.x + field.width / 2, transform.y + field.y + field.height / 2)
+    test.key("Ctrl+A")
+    test.text("40")
+    test.key("Return")
+    test.wait(0.2)
+    check(test.call("onlr.setting", "turnStep") == 40 and test.call("onlr.setting", "grid") == 32, "the bar's field sets the turn's step")
+    eighth(120, 40)
+    save()
+    _, _, ar = place("aaaaaa")
+    _, _, pr = place("bbbbbb")
+    check(nearly(ar, math.rad(40)) and nearly(pr, math.rad(40)), "the turn snaps to 40 degrees:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    save()
+    test.call("onlr.setSetting", "snap", false)
 
     -- the scale tool's grips scale one axis alone, along the leading node's own x and y: the gizmo is at B's place, its x grip
     -- 60 to the right and its y grip 60 below. A drag along a grip from 50 to 100 from the gizmo doubles that axis of both nodes.
@@ -359,6 +395,18 @@ return {
     local bsx, bsy = scales("bbbbbb")
     check(near(asx, 2) and near(asy, 1) and near(bsx, 2) and near(bsy, 1), "the x grip scales x alone:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
+    -- with Snap on and a scale's step of 0.25, a drag to 1.8 puts B's Scale X, which leads, on 1.75, and A's too (DESIGN 13.3)
+    test.call("onlr.setSetting", "snap", true)
+    test.call("onlr.setSetting", "scaleStep", 0.25)
+    tx, ty = at(210, 46)
+    test.drag(fx, fy, tx, ty)
+    test.wait(0.3)
+    save()
+    asx = scales("aaaaaa")
+    bsx = scales("bbbbbb")
+    check(nearly(asx, 1.75) and nearly(bsx, 1.75), "the scale snaps to 1.75:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    test.call("onlr.setSetting", "snap", false)
     fx, fy = at(120, 90)
     tx, ty = at(126, 140)
     test.drag(fx, fy, tx, ty)
@@ -1549,7 +1597,7 @@ return {
     -- at the test's window of 1280 by 800 Transform and Game each fit their row of 40, Window and Grid too (DESIGN 13.1)
     local game = test.rect(panelOf(test, "onlr.game"))
     local dropdown = test.panel(panelOf(test, "onlr.game")).state.playSize
-    local grid = test.panel(panelOf(test, "onlr.transform")).state.grid
+    local grid = test.panel(panelOf(test, "onlr.transform")).state.step
     check(dropdown.y + dropdown.height <= game.height and grid.y + grid.height <= test.rect(panelOf(test, "onlr.transform")).height,
       "Transform and Game each fit one line at 1280")
     -- the Action bar's count of changes, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)

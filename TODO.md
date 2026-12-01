@@ -44,10 +44,9 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 - **The owner's ideas of 2026-12-01.** Second in [Next](#next), in these groups and this order; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
   - **The node view's tools:**
-    - The grid's showing apart from snapping to it, both on the Transform bar.
     - Moves along one axis by a key while dragging, as Blender's X and Y.
     - Better pivot settings: what the owner misses in Own place, Own middle and Selection (DESIGN 13.3) is to be asked.
-    - Toggles in the node view for what the preview plays, as Blender's overlays: shaders, animations, particles, and the gizmos.
+    - Toggles in the node view for what the preview plays, as Blender's overlays: the grid, shaders, animations, particles, and the gizmos. The owner chose on 2026-12-01 that showing the grid goes here, apart from snapping, which stays on the Transform bar (DESIGN 13.3).
   - **The inspector's fields:**
     - Fewer digits after the point in number fields, and maybe fields of one width, aligned to the right, in place of fields that grow.
     - A lock beside each property, which keeps its field from changes.
