@@ -89,14 +89,14 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
-| Transform         | The bar over the node view, left  | The tool and its pivot, snapping and the grid (2.1).                                                                                                                                                                                           |
-| Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop; the window size to play in; while the game plays, its frames a second.                                                                                                                             |
+| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, and its pivot, snapping and the grid (2.1).                                                                                                                                                       |
+| Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in; while the game plays, its frames a second.                                                                                          |
 | Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
 | Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
 | Project, Export   | **Window** in the title bar       | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
 | Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
 | Action            | The bar under the viewer          | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
-| Files             | Bottom                            | The project's files: open, rename, move and delete them, and make folders, scripts and node files.                                                                                                                                             |
+| Files             | Bottom                            | The project's files: a tree of the folders, and a grid of the chosen folder's files. Open, rename, move and delete them, and make folders, scripts and node files. **Folders** hides the tree.                                                 |
 | Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | Ctrl+K, from anywhere             | Finds nodes, files, component types, your scripts' functions and the editor's commands.                                                                                                                                                        |
@@ -115,15 +115,14 @@ A few things to know:
 
 ### 2.1 The node view's tools
 
-The **Transform** bar, over the node view, chooses what a drag in the node view does. Each tool has a key, as in Unity, which works in the node view and in the bar:
+The **Transform** bar, over the node view, chooses what a drag in the node view does. Each tool is an icon, whose tooltip names it, and has a key, as in Unity, which works in the node view and in the bar:
 
-| Tool  | Key | A drag                                                                                               |
-| ----- | --- | ---------------------------------------------------------------------------------------------------- |
-| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.           |
-| Turn  | E   | Turns them, by the pointer's angle around the ring. With Ctrl, in steps of 15 degrees.               |
-| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                      |
-| Rect  | T   | Sizes one node by its corners and edges, while the edges across stay.                                |
-| Shape | Y   | Drags the corners and points of the chosen node's shape, and of any point that a script marks (4.3). |
+| Tool  | Key | A drag                                                                                                                                               |
+| ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.                                                           |
+| Turn  | E   | Turns them, by the pointer's angle around the ring. With Ctrl, in steps of 15 degrees.                                                               |
+| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
+| Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, or the middle of all of them together.
 - **Snap** moves and sizes in steps of **Grid** pixels. Holding Ctrl while dragging turns snapping on or off for that drag.
@@ -356,7 +355,7 @@ A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's siz
 
 Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). A camera under the screen names the game's size in its **Width** and **Height**.
 
-**Window**, in the **Game** bar, plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
+The dropdown at the end of the **Game** bar, **Manifest** at first, plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
 
 ### 6.3 Shaders
 
@@ -460,7 +459,7 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+K               | Everywhere                | Search                                       |
 | F5, F6               | Everywhere                | Play, Play this node                         |
 | F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
-| W, E, R, T, Y        | Node view, Transform      | Move, Turn, Scale, Rect and Shape tools      |
+| W, E, R, T           | Node view, Transform      | Move, Turn, Scale and Shape tools            |
 | F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |
 | H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
 | Ctrl+D               | Node view, node hierarchy | Duplicate                                    |

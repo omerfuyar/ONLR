@@ -78,16 +78,17 @@ ecs.setting.declare({
   default = "#9C6B3C",
 })
 
--- The sizes of the game's window that Play offers (DESIGN 12.1): the manifest's own, then others, as a phone's. The project's
+-- The sizes of the game's window that Play offers (DESIGN 12.1): the manifest's own, then others, as a phone's, each led by its
+-- size, which the Game bar's narrow dropdown shows first (DESIGN 13.1). The project's
 -- setting playSize keeps the chosen size as "WIDTHxHEIGHT".
 runners.SIZES = {
-  { label = "As the manifest" },
-  { label = "1920 × 1080", size = "1920x1080" },
-  { label = "1280 × 720", size = "1280x720" },
-  { label = "Phone 360 × 800", size = "360x800" },
-  { label = "Phone 390 × 844", size = "390x844" },
-  { label = "Phone 800 × 360", size = "800x360" },
-  { label = "Tablet 768 × 1024", size = "768x1024" },
+  { label = "Manifest" },
+  { label = "1920×1080", size = "1920x1080" },
+  { label = "1280×720", size = "1280x720" },
+  { label = "360×800 phone", size = "360x800" },
+  { label = "390×844 phone", size = "390x844" },
+  { label = "800×360 phone", size = "800x360" },
+  { label = "768×1024 tablet", size = "768x1024" },
 }
 
 -- While a game plays, the frames around the panels take the tint, for this run only, through OpenECS's run layer of settings: the

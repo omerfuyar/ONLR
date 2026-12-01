@@ -9,11 +9,12 @@ local nodeview = require("nodeview")
 local runners = require("runners")
 
 local STYLES = ui.styles()
-local TOOLS = { "move", "turn", "scale", "rect", "shape" }
+local TOOLS = { "move", "turn", "scale", "shape" }
 -- The pivots, as the project keeps them (DESIGN 13.3).
 local PIVOTS = { "own", "bounds", "selection" }
 local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
--- A bar is one row that wraps, so a narrow panel takes the rest to the next line and every control stays visible.
+-- A bar is one row that wraps, so a narrow panel takes the rest to the next line and every control stays visible. The tools and the
+-- game's functions are icons, so Transform and Game each fit one line in OpenECS's default window (DESIGN 13.1).
 local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
 
 ---Transform: the tool, the pivot, snapping and the grid.
@@ -34,15 +35,21 @@ function Transform:view()
     end
   end
   return ui.row(BAR, {
-    ui.selector(selected, { "Move", "Turn", "Scale", "Rect", "Shape" }, {
-      id = "tool", keys = "W, E, R, T, Y",
-      tooltip = "What a drag on a node does. Rect sizes a node by its corners and edges; Shape drags a shape's corners and edges and the points of a property",
+    -- each tool is its icon, and its tooltip names it, what it does and its key (DESIGN 13.1)
+    ui.selector(selected, { { ui.icon("move") }, { ui.icon("turn") }, { ui.icon("scale") }, { ui.icon("shape") } }, {
+      id = "tool", keys = { "W", "E", "R", "T" },
+      tooltips = {
+        "Move: a drag moves the chosen nodes",
+        "Turn: a drag turns the chosen nodes around the pivot",
+        "Scale: a drag scales the chosen nodes from the pivot",
+        "Shape: a drag on a corner or an edge sizes a node, its shape or its bounds, and a drag on a point moves it",
+      },
       onSelect = function(choice)
         project.setTool(TOOLS[choice])
       end,
     }),
     ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 1, { "Own place", "Own middle", "Selection" }, {
-      id = "pivot", width = 130, tooltip = "What the chosen nodes turn and scale around, where the gizmo is: each node's own place, the middle of each node's bounds, or the middle of all of them",
+      id = "pivot", width = 120, tooltip = "What the chosen nodes turn and scale around, where the gizmo is: each node's own place, the middle of each node's bounds, or the middle of all of them",
       onSelect = function(choice)
         project.setSetting("pivot", PIVOTS[choice])
       end,
@@ -51,10 +58,15 @@ function Transform:view()
       project.setSetting("snap", on)
     end }),
     ui.text("Grid", {}),
-    ui.number(project.setting("grid") or 32, { id = "grid", width = 70, min = 1, tooltip = "The grid's size", onSubmit = function(value)
+    ui.number(project.setting("grid") or 32, { id = "grid", width = 56, min = 1, tooltip = "The grid's size", onSubmit = function(value)
       project.setSetting("grid", value)
     end }),
   })
+end
+
+function Transform:saveState()
+  -- not read back; a test checks that the grid's field, the bar's last control, fits its line
+  return { grid = ui.rect(self.panel, "grid") }
 end
 
 -- The game's count: frames a second, and the time of update and draw, which a game with its own love.run does not send.
@@ -96,13 +108,12 @@ function Game:view()
   local running = nodeview.running()
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
   return ui.row(BAR, {
-    ui.button("Play", { id = "play", tooltip = "Play the game from its start node", keys = "F5", onClick = nodeview.play }),
-    ui.button("Play this node", { id = "playFile", tooltip = "Play the node file of the focused node view as the start node", keys = "F6", onClick = nodeview.playFile }),
-    ui.button(running.paused and "Resume" or "Pause", { id = "pause", tooltip = "Pause or resume the game", keys = "F7", onClick = nodeview.pause }),
-    ui.button("Step", { id = "step", tooltip = "Run one frame of the paused game", keys = "F8", onClick = nodeview.step }),
-    ui.button("Stop", { id = "stop", tooltip = "Stop the game", keys = "Shift+F5", onClick = nodeview.stop }),
-    ui.text("Window", {}),
-    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 170, tooltip = "The size of the game's window when it plays, such as a phone's, for the run only: the manifest keeps its own", onSelect = function(choice)
+    ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play the game from its start node", keys = "F5", onClick = nodeview.play }),
+    ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node: the node file of the focused node view as the start node", keys = "F6", onClick = nodeview.playFile }),
+    ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume the game" or "Pause the game", keys = "F7", onClick = nodeview.pause }),
+    ui.button({ ui.icon("step") }, { id = "step", tooltip = "Run one frame of the paused game", keys = "F8", onClick = nodeview.step }),
+    ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop the game", keys = "Shift+F5", onClick = nodeview.stop }),
+    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window: the size of the game's window when it plays, such as a phone's, for the run only: the manifest keeps its own", onSelect = function(choice)
       project.setSetting("playSize", runners.SIZES[choice].size)
     end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
@@ -129,18 +140,27 @@ end
 
 function Action:view()
   local history = project.historyState()
+  local count = ("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
   return ui.row(BAR, {
     ui.button("Undo", { id = "undo", tooltip = "Take back the last change or choice", keys = "Ctrl+Z", onClick = project.undo }),
     ui.button("Redo", { id = "redo", tooltip = "Do again what Undo took back", keys = "Ctrl+Y", onClick = project.redo }),
     ui.button("Save", { id = "save", tooltip = "Save every changed file", keys = "Ctrl+S", onClick = project.save }),
-    ui.text(("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or ""), { id = "count", style = STYLES.note }),
+    -- the count takes the room left on the bar's first line, and a narrow bar cuts it with an ellipsis; its tooltip shows it whole
+    -- (DESIGN 13.1)
+    ui.text(count, { id = "count", style = STYLES.note, width = 0, grow = 1, tooltip = count }),
   })
 end
 
 function Action:saveState()
   -- not read back; a test reads the history's place and finds the buttons here
   local history = project.historyState()
-  return { position = history.position, count = history.count, undo = ui.rect(self.panel, "undo"), redo = ui.rect(self.panel, "redo") }
+  return {
+    position = history.position,
+    count = history.count,
+    undo = ui.rect(self.panel, "undo"),
+    redo = ui.rect(self.panel, "redo"),
+    countRect = ui.rect(self.panel, "count"),
+  }
 end
 
 -- Each bar redraws at the events that change what it shows (DESIGN 13.1); the history says history.changed after each push, undo,
@@ -149,7 +169,7 @@ ecs.panel.registerType(ui.panelType({
   name = "transform",
   title = "Transform",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.tool", "onlr.settings" },
-  create = Transform.create, view = Transform.view,
+  create = Transform.create, view = Transform.view, saveState = Transform.saveState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "game",
