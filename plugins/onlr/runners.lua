@@ -124,10 +124,10 @@ local function mix(base, tint, amount)
   return ("#%02X%02X%02X"):format(out[1], out[2], out[3])
 end
 
--- Whether a game plays, and whether it is paused: settings that the editor sets for the run only, so the title bar shows its Play
--- and Pause buttons on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
-ecs.setting.declare({ name = "playing", type = "bool", default = false, description = "Whether a game plays; the editor sets it, for the title bar's Play button" })
-ecs.setting.declare({ name = "paused", type = "bool", default = false, description = "Whether the game is paused; the editor sets it, for the title bar's Pause button" })
+-- Whether a game plays, and whether it is paused: settings that the editor sets for the run only, so the Game menu shows its Play
+-- and Pause entries on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
+ecs.setting.declare({ name = "playing", type = "bool", default = false, description = "Whether a game plays; the editor sets it, for the Game menu's Play" })
+ecs.setting.declare({ name = "paused", type = "bool", default = false, description = "Whether the game is paused; the editor sets it, for the Game menu's Pause" })
 
 ecs.event.subscribe("onlr.state", function()
   local playing = runners.running.playing == true
@@ -147,7 +147,7 @@ end)
 ecs.setting.declare({
   name = "clearOnPlay",
   type = "bool",
-  description = "Whether Play and Play This File clear the console first, so it shows the new game's output alone",
+  description = "Whether Play and Play This Node clear the console first, so it shows the new game's output alone",
   default = true,
 })
 
@@ -197,7 +197,8 @@ local function start(mode, startPath)
   local started
   started, err = process.start(command, folder, environment)
   if not started then
-    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error", nil, mode)
+    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error",
+      runtimes.settingLink("onlr.love"), mode)
     return nil
   end
   ---@type onlr.editor.Runner
@@ -421,7 +422,9 @@ local function previewEnded(why)
   strikes = strikes + 1
   if strikes >= 2 then
     blocked = true
-    console.add("The preview stopped twice in a row. It starts again when asked: Start the preview again.", "error", nil, "preview")
+    console.add("The preview stopped twice in a row. It starts again when asked: Restart the Node Preview, in the Game menu.", "error", {
+      { text = "Restart the node preview", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
+    }, "preview")
   end
   runners.onView("down", { message = why })
   ecs.event.emit("onlr.state")
@@ -541,7 +544,7 @@ function fromGame.error(message)
 end
 
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).
----@param startPath string? for Play This File, the node file to run as the first root
+---@param startPath string? for Play This Node, the node file to run as the first root
 ---@return boolean started
 function runners.play(startPath)
   if project.folder() == "" or not project.saveAll() then

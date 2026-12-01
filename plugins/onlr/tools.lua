@@ -82,7 +82,7 @@ local function sizeIndex()
   return 1
 end
 
----Game: Play, Play This File, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
+---Game: Play, Play This Node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
 ---@class onlr.editor.Game
 ---@field panel ecs.Panel
 local Game = {}
@@ -97,7 +97,7 @@ function Game:view()
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
   return ui.row(BAR, {
     ui.button("Play", { id = "play", tooltip = "Play the game from its start node", keys = "F5", onClick = nodeview.play }),
-    ui.button("Play this file", { id = "playFile", tooltip = "Play the focused node file as the start node", keys = "F6", onClick = nodeview.playFile }),
+    ui.button("Play this node", { id = "playFile", tooltip = "Play the node file of the focused node view as the start node", keys = "F6", onClick = nodeview.playFile }),
     ui.button(running.paused and "Resume" or "Pause", { id = "pause", tooltip = "Pause or resume the game", keys = "F7", onClick = nodeview.pause }),
     ui.button("Step", { id = "step", tooltip = "Run one frame of the paused game", keys = "F8", onClick = nodeview.step }),
     ui.button("Stop", { id = "stop", tooltip = "Stop the game", keys = "Shift+F5", onClick = nodeview.stop }),

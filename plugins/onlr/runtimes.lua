@@ -71,12 +71,37 @@ local isWindows = package.config:sub(1, 1) == "\\"
 -- AppImage's libraries, and love.exe on Windows.
 local ownLove = ecs.plugin.folder .. "../../love/" .. (isWindows and "love.exe" or "AppRun")
 
+---A path that a setting names, without the spaces around it and one pair of double quotes around it, as Windows' Copy as path
+---gives it, such as "C:\Program Files\LOVE\love.exe" with its quotes; nil when it names none (DESIGN 15.2).
+---@param name string the setting, such as "onlr.love"
+---@return string?
+function runtimes.settingPath(name)
+  local path = ecs.setting.get(name)
+  if type(path) ~= "string" then
+    return nil
+  end
+  path = path:match("^%s*(.-)%s*$")
+  path = path:match('^"(.*)"$') or path
+  return path ~= "" and path or nil
+end
+
+---A console link that opens the Settings window at a setting, for a message that names it (DESIGN 12.1), through OpenECS-std's
+---settings.show.
+---@param name string the setting, such as "onlr.love"
+---@return {text: string, tooltip: string, onClick: fun()}[]
+function runtimes.settingLink(name)
+  return { { text = "Open the setting " .. name, tooltip = "Open the Settings window at " .. name, onClick = function()
+    -- through ecs.service, since require("settings") finds the plugin's own settings.lua
+    ecs.service.get("settings.show")(name)
+  end } }
+end
+
 ---The LÖVE that runs the preview and the game (DESIGN 15.2): the one that the setting onlr.love names, or else the
 ---variable LOVE, or else the one of ONLR's archive, or else love, as the system finds it.
 ---@return string
 function runtimes.love()
-  local path = ecs.setting.get("onlr.love")
-  if type(path) == "string" and path ~= "" then
+  local path = runtimes.settingPath("onlr.love")
+  if path then
     return path
   end
   path = os.getenv("LOVE")
@@ -150,7 +175,7 @@ local function unpack(archive, body, folder)
 end
 
 -- The downloads under way, by platform, with the functions that wait for each.
----@type table<string, fun(folder: string?, message: string?)[]>
+---@type table<string, fun(folder: string?, message: string?, setting: string?)[]>
 local waiting = {}
 
 local function isRuntime(folder, platform)
@@ -175,11 +200,13 @@ end
 
 ---Finds a platform's runtime, and downloads it when it is missing.
 ---@param platform "linux-x86_64"|"windows-x86_64"
----@param done fun(folder: string?, message: string?) gets the runtime's folder, ending with a slash, or nil and why there is none
+---@param done fun(folder: string?, message: string?, setting: string?) gets the runtime's folder, ending with a slash, or nil, why
+---there is none, and the setting that the message names, if any
 function runtimes.get(platform, done)
   local name = platform:match("^%a+")
-  local set = ecs.setting.get("onlr." .. name .. "Runtime")
-  if type(set) == "string" and set ~= "" then
+  local setting = "onlr." .. name .. "Runtime"
+  local set = runtimes.settingPath(setting)
+  if set then
     set = set:gsub("\\", "/")
     if set:sub(-1) ~= "/" then
       set = set .. "/"
@@ -187,7 +214,7 @@ function runtimes.get(platform, done)
     if isRuntime(set, platform) then
       return done(set)
     end
-    return done(nil, ("The setting onlr.%sRuntime names %s, which holds no LÖVE."):format(name, set))
+    return done(nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set), setting)
   end
   local all, message = known()
   if not all then
@@ -208,8 +235,8 @@ function runtimes.get(platform, done)
     end
   end
   if not entry.url or not entry.file then
-    return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting onlr.%sRuntime names a folder to use."):format(
-      platform, name))
+    return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
+      platform, setting), setting)
   end
   -- A second export while the runtime downloads waits for the same download.
   if waiting[platform] then
