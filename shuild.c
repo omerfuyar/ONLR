@@ -18,6 +18,7 @@ static struct
         const char *love;     // LÖVE's executable
         const char *compiler; // compiles this file again when it changes
         bool editor;          // start the editor
+        const char *desktop;  // --install or --uninstall, which OpenECS is run with to add the editor to the system's launcher or to remove it, or NULL
         const char *project;  // the project's folder that the editor opens, or NULL
         bool test;            // run the samples' tests
         char **testedSamples; // the samples whose tests run, as the command line names them, or none for every sample
@@ -46,6 +47,7 @@ static void PrintUsage(void);
 static void PutPackages(const char *path, SHUFileType type, void *data);
 static void RunTests(void);
 static void RunEditor(void);
+static void RunDesktop(void);
 
 int main(int argc, char **argv)
 {
@@ -74,6 +76,11 @@ int main(int argc, char **argv)
         RunTests();
     }
 
+    if (CONFIG.FLAGS.desktop != NULL)
+    {
+        RunDesktop();
+    }
+
     if (CONFIG.FLAGS.editor)
     {
         RunEditor();
@@ -88,6 +95,8 @@ static void PrintUsage(void)
            "Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun\n\n"
            "Flags:\n"
            "  -e, --editor [PROJECT]  Then start the editor, on a project's folder if one is named\n"
+           "  -i, --install           Add the editor to the system's launcher, with this repository's OpenECS and preset\n"
+           "  -u, --uninstall         Remove it from the system's launcher\n"
            "  -t, --test [SAMPLE...]  Then run the tests of the samples named, such as coinrun, or of every sample.\n"
            "                          Prints pass or FAIL for each\n"
            "  -o, --openecs FOLDER    The folder of OpenECS's release, from this folder: OpenECS/ (the default)\n"
@@ -147,6 +156,10 @@ static void ReadArguments(int argc, char **argv)
             {
                 CONFIG.FLAGS.project = argv[++i];
             }
+        }
+        else if (!strcmp(flag, "-i") || !strcmp(flag, "--install") || !strcmp(flag, "-u") || !strcmp(flag, "--uninstall"))
+        {
+            CONFIG.FLAGS.desktop = flag[1] == 'i' || flag[2] == 'i' ? "--install" : "--uninstall";
         }
         else if (!strcmp(flag, "-t") || !strcmp(flag, "--test"))
         {
@@ -266,6 +279,21 @@ static void RunEditor(void)
     // cmd, which runs the command on Windows, takes away its first and last quotes when it has more than two, so the command gets a pair of its own
     const char *wrap = SHUM_HOST_WINDOWS ? "\"" : "";
     SHU_UtilRun("%s\"%s\" --preset \"%s\"%s%s", wrap, openecs, SHU_UtilGetPath("preset.lua"), project, wrap);
+}
+
+/// @brief Adds the editor to the system's launcher, or removes it: OpenECS's --install and --uninstall with ONLR's preset (DESIGN 15.3,
+/// OpenECS DESIGN 13.9). The entry names this repository's OpenECS and preset by their full paths, so moving the repository needs it again.
+static void RunDesktop(void)
+{
+    const char *openecs = OpenECS();
+
+    if (openecs == NULL)
+    {
+        SHU_UtilFail("OpenECS's release is not in " SHUM_LOG_PATH("%s") "; unpack it there, or name its folder with " SHUM_LOG_COMMAND("-o") ".", CONFIG.FLAGS.openecs);
+    }
+
+    const char *wrap = SHUM_HOST_WINDOWS ? "\"" : "";
+    SHU_UtilRun("%s\"%s\" --preset \"%s\" %s%s", wrap, openecs, SHU_UtilGetPath("preset.lua"), CONFIG.FLAGS.desktop, wrap);
 }
 
 static bool IsTested(const char *name)
