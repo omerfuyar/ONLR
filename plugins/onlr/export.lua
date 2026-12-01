@@ -11,7 +11,6 @@ local runtimes = require("runtimes")
 
 local STYLES = ui.styles()
 
-local open = {} ---@type table<ecs.Panel, true> the open Export panels
 local status = "" -- what the last export did
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
@@ -324,7 +323,6 @@ local Export = {}
 Export.__index = Export
 
 function Export.create(panel)
-  open[panel] = true
   return setmetatable({ panel = panel }, Export)
 end
 
@@ -348,22 +346,17 @@ function Export:view()
   return ui.column({ padding = 8, gap = 8 }, children)
 end
 
-function Export:destroy()
-  open[self.panel] = nil
-end
-
 ecs.panel.registerType(ui.panelType({
   name = "export",
   title = "Export",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.settings", "onlr.exported" },
   create = Export.create,
   view = Export.view,
-  destroy = Export.destroy,
 }))
 
 local functions = {
   showExport = { sig = "void()", doc = "Show the Export panel", fn = function()
-    shared.show("onlr.export", open)
+    shared.show("onlr.export")
   end },
   exportLove = { sig = "void()", doc = "Export the .love file", fn = function()
     exportLove()

@@ -24,9 +24,9 @@ shared.inspectors = {} ---@type table<ecs.Panel, true> the open inspectors, besi
 ---Gives the focus to an open panel of a set, or opens one of the type, for an entry of the title bar's menus that shows a panel
 ---(DESIGN 13.2).
 ---@param typeName string
----@param open table<ecs.Panel, any> the open panels of the type
-function shared.show(typeName, open)
-  local panel = next(open)
+function shared.show(typeName)
+  -- one in the current workspace first (OpenECS DESIGN 8.4)
+  local panel = ecs.layout.findByType(typeName)
   if panel then
     ecs.layout.focus(panel)
     return
@@ -94,6 +94,27 @@ function shared.words(name)
     return a .. " " .. b:lower()
   end):gsub("_", " ")
   return text:sub(1, 1):upper() .. text:sub(2)
+end
+
+-- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one, or opens
+-- one beside an inspector. The menu's labels are the preset's.
+local PANELS = {
+  showNodeView = { "onlr.view", "the node view" },
+  showHierarchy = { "onlr.hierarchy", "the node hierarchy" },
+  showInspector = { "onlr.inspector", "the inspector" },
+  showTransform = { "onlr.transform", "the Transform bar" },
+  showGame = { "onlr.game", "the Game bar" },
+  showAction = { "onlr.action", "the Action bar" },
+  showFiles = { "files.tree", "the files panel" },
+  showConsole = { "console.log", "the console" },
+  showViewer = { "viewer.file", "the asset viewer" },
+  showHistory = { "history.list", "the History panel" },
+}
+shared.functions = {}
+for name, panel in pairs(PANELS) do
+  shared.functions[name] = { sig = "void()", doc = "Show " .. panel[2], fn = function()
+    shared.show(panel[1])
+  end }
 end
 
 return shared

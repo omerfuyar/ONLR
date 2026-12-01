@@ -39,7 +39,16 @@ return {
         { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play This Node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
         "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the Node Preview" },
       },
-      { label = "Window", { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" }, "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
+      -- every panel of the editor: an entry gives the focus to the open one, or opens one (DESIGN 13.2)
+      {
+        label = "Panel",
+        { "onlr.showNodeView", label = "Node View" }, { "onlr.showHierarchy", label = "Node Hierarchy" },
+        { "onlr.showInspector", label = "Inspector" }, { "onlr.showTransform", label = "Transform" }, { "onlr.showGame", label = "Game" },
+        { "onlr.showAction", label = "Action" }, { "onlr.showFiles", label = "Files" }, { "onlr.showConsole", label = "Console" },
+        { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.search", label = "Search" },
+        { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
+      },
+      { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
     },
   },
   workspaces = {
