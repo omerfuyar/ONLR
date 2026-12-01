@@ -137,7 +137,7 @@ The editor is an OpenECS tool, so its panels can be arranged, grouped as tabs an
 - The inspector lists a component's properties in the order its script declares them. Adding a component offers the engine's, those of the project's packages, and the project's scripts.
 - The editor never runs the game's code. LÖVE does, and tells the editor what it needs, such as the properties a script declares.
 - In the node view nothing moves: the engine draws the nodes and does not update them.
-- Play saves the project, then runs the game from its start node, in LÖVE's own window, and Play This File runs the node file in focus as the root. Pause stops the game, and Step runs one frame of it. Stop ends it, and so does closing the window. The console, the errors and their links to files work while it runs.
+- Play saves the project, then runs the game from its start node, in LÖVE's own window, and Play This Node runs the node file in focus as the root. Pause stops the game, and Step runs one frame of it. Stop ends it, and so does closing the window. The console, the errors and their links to files work while it runs.
 - While the game plays, the node hierarchy and the inspector show its running nodes. A value changed there changes the game until it stops, and never a file.
 - Each panel comes from a plugin, and none is built into the editor. Panels that need nothing of ONLR, such as the files panel, the asset viewer and the console, are made for any OpenECS tool, and are part of OpenECS's standard plugins. ONLR's own panels are built from the same generic parts.
 - A game that fails, or never returns, does not stop the editor.

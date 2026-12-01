@@ -11,7 +11,7 @@ return {
   -- a project's folder, or a file in it, named on the command line opens the project (DESIGN 13.2)
   open = "onlr.openPath",
   -- the search over everything, from any panel, on Unity's key for it (DESIGN 13.8), the game's functions, which the Game bar and
-  -- the title bar show, and save, which acts on the whole project; the core binds undo and redo to OpenECS-std's history (DESIGN 13.1)
+  -- the Game menu show, and save, which acts on the whole project; the core binds undo and redo to OpenECS-std's history (DESIGN 13.1)
   keys = {
     ["Ctrl+K"] = "onlr.search",
     ["Ctrl+S"] = "onlr.save",
@@ -21,14 +21,14 @@ return {
     -- the editor starts as it was closed: the project, the panels and their locks, and the projects opened last (DESIGN 13.2)
     ["ecs.keepSession"] = true,
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
-    ["console.show"] = "Info and up",
+    ["console.show"] = "Info",
     -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
     -- Unity's File, Edit and a menu of the game; the settings and the panels put themselves under Tools
     ["ecs.titleMenus"] = {
       { label = "File", "onlr.newProject", "onlr.openProject", "onlr.save", { "ecs.app.quit", label = "Quit" } },
       {
         label = "Edit",
-        "history.undo", "history.redo",
+        { "history.undo", label = "Undo" }, { "history.redo", label = "Redo" },
         { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
         { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },
         { "onlr.selectAll", label = "Select All" }, { "onlr.selectWithChildren", label = "Select Children" },
@@ -36,16 +36,10 @@ return {
       },
       {
         label = "Game",
-        { "onlr.play", setting = "onlr.playing" }, "onlr.playFile", { "onlr.pause", label = "Pause", setting = "onlr.paused" },
-        "onlr.step", "onlr.stop", { "onlr.restart", label = "Start the Preview Again" },
+        { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play This Node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
+        "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the Node Preview" },
       },
       { label = "Window", { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" }, "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
-    },
-    -- Play, Pause and Step on the title bar too, as Unity's above its view; the Game bar keeps its own
-    ["ecs.titleButtons"] = {
-      { "onlr.play", label = "▶", setting = "onlr.playing" },
-      { "onlr.pause", label = "||", setting = "onlr.paused" },
-      { "onlr.step", label = "▶|" },
     },
   },
   workspaces = {
@@ -53,40 +47,36 @@ return {
       name = "Edit",
       windows = {
         {
-          split = "vertical",
-          -- Action and Game are bars across the top, so their row has the editor's width; Transform is a bar over the node view, where its
-          -- tools act (DESIGN 13.1)
-          {
-            size = 40,
-            split = "horizontal",
-            { share = 1, panels = { { type = "onlr.action" } } },
-            { share = 2, panels = { { type = "onlr.game" } } },
-          },
+          split = "horizontal",
           {
             share = 1,
-            split = "horizontal",
+            split = "vertical",
             {
-              share = 1,
-              split = "vertical",
+              share = 2,
+              split = "horizontal",
+              { size = 290, panels = { { type = "onlr.hierarchy" } } },
               {
-                share = 3,
-                split = "horizontal",
-                { size = 300, panels = { { type = "onlr.hierarchy" } } },
+                share = 1,
+                split = "vertical",
+                -- Transform and Game are bars over the node view, where Transform's tools act and the game plays (DESIGN 13.1)
                 {
-                  share = 1,
-                  split = "vertical",
-                  { size = 40, panels = { { type = "onlr.transform" } } },
-                  { share = 1, panels = { { type = "onlr.view" } } },
+                  size = 40,
+                  split = "horizontal",
+                  { share = 1, panels = { { type = "onlr.transform" } } },
+                  { share = 1, panels = { { type = "onlr.game" } } },
                 },
+                { share = 1, panels = { { type = "onlr.view" } } },
               },
-              { share = 2, panels = { { type = "console.log" }, { type = "files.tree" }, { type = "history.list" } } },
             },
-            {
-              size = 340,
-              split = "vertical",
-              { share = 3, panels = { { type = "onlr.inspector" } } },
-              { share = 1, panels = { { type = "viewer.file" } } },
-            },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
+          },
+          {
+            size = 440,
+            split = "vertical",
+            { share = 2, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
+            { share = 1, panels = { { type = "viewer.file" } } },
+            -- Action, the history's buttons and Save, under the inspector and the history, whose changes it acts on
+            { size = 40, panels = { { type = "onlr.action" } } },
           },
         },
       },
