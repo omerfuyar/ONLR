@@ -7,7 +7,6 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
-   - The Search panel easier to reach: a tab beside History and the node hierarchy, or in the title bar beside the workspaces.
    - "lock only works…": the owner's message was cut off; to ask what they meant.
 2. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
 3. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".

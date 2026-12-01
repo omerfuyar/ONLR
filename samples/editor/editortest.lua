@@ -113,18 +113,19 @@ return {
     test.call("onlr.pivotOwn")
     local kept = test.session().pluginState.onlr.state
     check(kept.folder and kept.folder:find("editor/$") and kept.recent[1] == kept.folder, "the session holds the project: " .. tostring(kept.folder))
-    -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and no buttons: Play, Pause and Step
-    -- are in the Game bar (DESIGN 13.2)
+    -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and one button, the search's box at the
+    -- right: Play, Pause and Step are in the Game bar (DESIGN 13.2, 13.8)
     local parts = {}
     for _, part in ipairs(test.titleBar()) do
       if part.kind == "menu" or part.kind == "button" then
         parts[#parts + 1] = { kind = part.kind, label = part.label, rect = part.rect }
       end
     end
-    test.match(#parts, 6, "the title bar has its six menus and no buttons")
+    test.match(#parts, 7, "the title bar has its six menus and the search's box")
     test.match(parts, {
       { kind = "menu", label = "File" }, { kind = "menu", label = "Edit" }, { kind = "menu", label = "Game" },
       { kind = "menu", label = "Panel" }, { kind = "menu", label = "Window" }, { kind = "menu", label = "Tools" },
+      { kind = "button", label = "Search everything" },
     })
     -- the menus' entries have short names, as Unity's: Undo and Redo, not the history's descriptions, and the Game menu's names say
     -- what they act on
@@ -1610,27 +1611,60 @@ return {
     end
     check(opened, "Open Base opens part.lua")
 
-    -- Ctrl+K opens the search over everything (DESIGN 13.8): "tip" finds part.lua's node Tip first, and Return opens its file and
-    -- chooses it; "marker:load" finds the function that the marker script defines, at its line
+    -- Ctrl+K opens the search over everything in the palette (DESIGN 13.8): "tip" finds part.lua's node Tip first, and Return opens
+    -- its file, chooses it and closes the palette; "marker:load" finds the function that the marker script defines, at its line
     test.key("Ctrl+K")
     test.wait(0.2)
     test.text("tip")
     test.wait(0.2)
-    local found = test.panel(panelOf(test, "onlr.search")).state.shown
+    local found = test.call("onlr.paletteShown").shown
     check(found[1] == "Node Tip nodes/part.lua", "the search finds Tip: " .. tostring(found[1]))
     test.key("Return")
     test.wait(0.3)
     test.match(chosen(), { "t1p000" }, "Return chooses Tip")
+    check(test.call("onlr.paletteShown") == nil, "Return closes the palette")
     -- the files panel follows: it chooses the node file of what is chosen (DESIGN 13.7)
     test.match(test.panel(panelOf(test, "files.tree")).state, { selected = "nodes/part.lua", dir = "nodes/" }, "the files panel shows part.lua in its grid")
+    -- the title bar's box at its right, before the window's buttons, shows the keys; a click opens the palette below it, empty, with
+    -- what was opened last, and Escape closes it
+    do
+      local items = test.titleBar()
+      local box, boxAt, minimize
+      for i, item in ipairs(items) do
+        if item.look == "field" then
+          box, boxAt = item, i
+        elseif item.label == "minimize" then
+          minimize = i
+        end
+      end
+      test.match({ box and box.label, box and box.keys, box and box.side }, { "Search everything", "Ctrl+K", "right" }, "the title bar's search box")
+      check(boxAt and minimize and boxAt < minimize, "the search box is before the window's buttons")
+      test.click(box.rect.x + box.rect.width / 2, box.rect.y + box.rect.height / 2)
+      test.wait(0.2)
+      local palette = test.popup(1)
+      check(palette.y >= box.rect.y + box.rect.height - 1, "the palette opens below the box")
+      test.match(test.call("onlr.paletteShown"), { query = "", shown = { "Node Tip nodes/part.lua" } }, "the empty palette shows what was opened last")
+      test.key("Escape")
+      test.wait(0.2)
+      check(test.call("onlr.paletteShown") == nil, "Escape closes the palette")
+      -- without the title bar, the palette opens at the middle of the window's top
+      test.setSetting("ecs.titleBar", false)
+      test.wait(0.3)
+      test.key("Ctrl+K")
+      test.wait(0.2)
+      palette = test.popup(1)
+      check(palette.y < 2 and math.abs(palette.x + palette.width / 2 - 640) < 2, ("the palette at the window's top: %s, %s"):format(palette.x, palette.y))
+      test.key("Escape")
+      test.setSetting("ecs.titleBar", nil)
+      test.wait(0.3)
+    end
     test.key("Ctrl+K")
     test.wait(0.2)
-    test.key("Ctrl+A")
     test.text("marker:load")
     test.wait(0.2)
-    found = test.panel(panelOf(test, "onlr.search")).state.shown
+    found = test.call("onlr.paletteShown").shown
     check(found[1] == "Function Marker:load components/marker.lua:6", "the search finds the function: " .. tostring(found[1]))
-    test.call("ecs.layout.close")
+    test.key("Escape")
     test.wait(0.2)
     test.click(view.x + 5, view.y + view.height - 5)
     test.wait(0.2)
@@ -1641,7 +1675,6 @@ return {
     local shaded = read("nodes/shaded.lua")
     test.key("Ctrl+K")
     test.wait(0.2)
-    test.key("Ctrl+A")
     test.text("shaded")
     test.wait(0.2)
     test.key("Return")
@@ -1661,6 +1694,11 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/shaded.lua") == shaded, "and its undo takes it out")
+    -- Panel's Search opens the Search panel, which stays open, and shows what was opened last too, the newest first
+    test.call("onlr.search")
+    test.wait(0.2)
+    found = test.panel(panelOf(test, "onlr.search")).state.shown
+    test.match({ found[1], found[2] }, { "Node Shaded nodes/shaded.lua", "Node Tip nodes/part.lua" }, "the Search panel shows what was opened last")
     test.call("ecs.layout.close")
     test.wait(0.2)
 
