@@ -77,12 +77,19 @@ files.setHandlers({
       return project.newScript(path)
     end },
   },
-  -- The grid's icons tell a node file and a component's script from other Lua files; images show as small pictures.
-  icon = function(path)
-    if path:match("^nodes/.+%.lua$") then
-      return { label = "NODE", color = "accent" }
+  -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
+  -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
+  icon = function(path, folder)
+    if folder then
+      return path:match("^packages/[^/]+$") and { icon = "folderPackage", color = "accent" } or nil
+    elseif path:match("^nodes/.+%.lua$") then
+      return { icon = "fileNode", color = "accent" }
     elseif path:match("^components/.+%.lua$") then
-      return { label = "LUA", color = "#98c379" }
+      return { icon = "fileCode", color = "#98c379" }
+    elseif path:match("%.glsl$") then
+      return { icon = "fileShader", color = "#c678dd" }
+    elseif path == "manifest.lua" then
+      return { icon = "fileSettings" }
     end
   end,
   rename = project.renameFile,

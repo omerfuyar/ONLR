@@ -1372,6 +1372,20 @@ return {
     -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
     -- the files panel is the first tab beside the console, which the test showed
     local files = showTab(test, "files.tree", "console.log", 30)
+    -- the grid's tiles show pictures of their kinds: ONLR's for the manifest, a shader and a package, and the files panel's for the rest
+    -- (DESIGN 13.7)
+    do
+      local function icons(path)
+        test.call("files.reveal", path)
+        test.wait(0.2)
+        return test.panel(panelOf(test, "files.tree")).state.icons or {}
+      end
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
+        "the top folder's pictures")
+      test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
+      test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
+      test.match(icons("nodes/part.lua"), { ["nodes/part.lua"] = "fileNode" }, "a node file")
+    end
     -- the grid shows nodes/ when the panel followed the chosen nodes to their file; otherwise a click on nodes, the fourth row of the
     -- tree of folders after the top, components and images, shows it (OpenECS-std DESIGN 29)
     if test.panel(panelOf(test, "files.tree")).state.dir ~= "nodes/" then

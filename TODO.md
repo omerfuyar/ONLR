@@ -7,7 +7,6 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 What the owner wants worked on, in this order, as the owner set it on 2026-12-01.
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
-   - Icons for files in the files panel, in place of a box with text (OpenECS-std's files).
    - The Search panel easier to reach: a tab beside History and the node hierarchy, or in the title bar beside the workspaces.
    - "lock only works…": the owner's message was cut off; to ask what they meant.
 2. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
@@ -67,6 +66,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
       - **The grip only over the panel's empty part:** a panel tells the core whether the pointer is over something of its own (`ECSPanel_SetPointerBusy`, `panel:setPointerBusy`), and OpenECS-std's ui sets it for every panel of ui from the element under the pointer. Nothing is chosen by hand, but a narrow, full bar leaves little room to grab.
       - **Locked groups for the bars:** no change to OpenECS, but the bars cannot be dragged.
       - **A smaller grip zone for a short panel:** the controls near a panel's top edge are still covered.
+    - Pictures of folders in the files panel's tree, open or closed with the folder, as the grid's are (OpenECS-std's files). Set aside by the owner on 2026-12-02, when the grid got its pictures (DESIGN 13.7).
     - In OpenECS and OpenECS-std: the slider's and the grab's cursors, a pink theme, a clearer colour for a panel's tab, and closing a panel by snapping it to an edge.
   - **Setup and tooling:**
     - The file dialogs open at the project's folder (OpenECS's dialog takes a starting folder; the dialogs that pass none are to be found).
