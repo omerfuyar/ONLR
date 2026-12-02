@@ -112,7 +112,7 @@ return {
           height = 0,
           rotation = 0,
           visible = true,
-          properties = { node = "nodes/parts/flag.lua" },
+          properties = { node = "nodes/parts/flag.lua", ["onlr.paint.color"] = "#ffffcc33" },
         },
       },
     },

@@ -1,5 +1,5 @@
 -- STI: a map made with Tiled, drawn by two nodes, its ground and its top, with a coin between them. The ground's tiles that Tiled
--- marks collidable are fixtures of Box2D, which a ball falls onto, and the map's object Goal becomes a flag.
+-- marks collidable are fixtures of Box2D, which a ball falls onto, and the map's object Goal becomes a flag, whose pole's colour the object sets.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +7,7 @@ return {
   name = "Tile map",
   components = {
     room = {
-      about = "sti.map draws a Tiled map's layers, the coin between them. sti.physics makes its collidable tiles fixtures, sti.objects its Goal a flag.",
+      about = "sti.map draws a Tiled map's layers, the coin between them. sti.physics makes its collidable tiles fixtures, sti.objects its Goal a flag, whose gold pole is a property of the object in Tiled.",
       title = "Tile maps from Tiled (STI)",
     },
   },

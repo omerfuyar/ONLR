@@ -39,9 +39,15 @@ check.run(function()
   local wx, wy = component:toWorld(2, 2)
   check.equal(wx * 1000 + wy, 32024, "a tile's corner in the world")
 
-  -- Layers by name, with the objects of an object layer.
-  local spawn = map.layers.spawns.objects[1]
-  check.equal(spawn.name, "player", "an object layer's objects")
+  -- Layers by name, with the objects of an object layer, which STI sorts by their y.
+  local function object(objects, name)
+    for _, o in ipairs(objects) do
+      if o.name == name then
+        return o
+      end
+    end
+  end
+  local spawn = assert(object(map.layers.spawns.objects, "player"), "an object layer's objects")
   check.equal(spawn.x * 100 + spawn.y, 824, "with their places in the map")
 
   -- Drawing: red at the top, the blue tile in the middle row, nothing where there is no tile, and the hidden object
@@ -102,7 +108,30 @@ check.run(function()
   check.equal(flag:getParent(), node, "under the map's node")
   check.equal({ flag.posX, flag.posY }, { 40, 24 }, "at the object's place in the map")
   check.ok(math.abs(flag.rot - math.pi / 2) < 1e-9, "turned as the object")
-  check.equal(#node.components.sti.objects:getNodes(), 1, "an object that names no node file stays an object")
+  check.equal(#node.components.sti.objects:getNodes(), 2, "an object that names no node file stays an object")
+
+  -- A rectangle sizes the instance's rectangle shape, and the object's properties set its components' properties.
+  local door = assert(onlr.tree.find("Door"), "the object Door is a node")
+  local shape, zone = assert(door.components.onlr.shape), door.components.zone
+  check.equal({ door.posX, door.posY, shape.width, shape.height }, { 8, 0, 24, 8 }, "the rectangle's place and size")
+  check.equal({ zone.worth, zone.open, zone.offset.x, zone.offset.y }, { 5, true, 3, 0 }, "a number, a boolean and a vector's x")
+  check.equal(zone.tint, { 1, 0, 0, 128 / 255 }, "a colour, as Tiled writes it with its alpha first")
+  check.equal(zone.label, "door", "a class of Tiled names its members' properties")
+  check.equal(zone.worthAtStart, 5, "start finds the object's values")
+
+  -- A property that names nothing of the instance, or of another kind, is an error that names the object.
+  local function wrong(name, value, text, what)
+    local other = onlr.tree.newNode("Wrong", node)
+    other:addComponent("sti.map", { map = "maps/level.lua" })
+    object(other.components.sti.map:get().layers.spawns.objects, "Door").properties[name] = value
+    check.fails(function()
+      other:addComponent("sti.objects")
+    end, text, what)
+    other:destroy()
+  end
+  wrong("coin.worth", 1, "the object Door's property coin.worth names no component of Door", "a component that the instance lacks")
+  wrong("zone.speed", 1, "the object Door's property zone.speed names no property", "a property that the type lacks")
+  wrong("zone.worth", "many", "zone.worth is a string, and the property a number", "a value of another kind")
 
   -- The node view loads its own map, once.
   love.graphics.push("all")
