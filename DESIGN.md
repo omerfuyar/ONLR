@@ -1213,7 +1213,8 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
   - a friction joint slows the bodies' sliding and turning against each other, up to `maxForce` and `maxTorque`, as a top-down game's floor slows what is on it;
   - a motor joint pushes the other body towards where it was when joined, by `maxForce`, `maxTorque` and `correction`, as a platform that a script moves with LÖVE's `setLinearOffset`;
   - a pulley hangs its node's place and the other body's `otherAnchor` from `groundAnchor` and `otherGroundAnchor`, points of the world given in their nodes' spaces, by one rope, with a `ratio`.
-  `other` and `collide` are for all. A joint is made when both bodies run, and ends when either stops, as Box2D ends a joint whose body is destroyed; it is made again when that body starts again. `get()` gives the joint of love.physics.
+  - a mouse joint pulls the other body, by the point where the joint's node was when joined, towards where its node is now, on a spring of `springFrequency` and `springDamping`, up to `maxForce`, as a hand that drags it: a heavier body needs more force. Its node needs no body of its own, and a script moves it, such as to the mouse, which the joint follows before each step. So a game drags what the player clicks by turning on a node with a mouse joint, naming the body in `other`, and moving the node with the pointer, as the gallery's physics room does.
+  `other` is for all, and `collide` for all but the mouse joint. A joint is made when both bodies run, and ends when either stops, as Box2D ends a joint whose body is destroyed; it is made again when that body starts again. `get()` gives the joint of love.physics.
 - Before each step, each body sets what a script changed since the last one, so a script changes physics as it changes any other field:
   - a body's properties, such as `type` or `gravityScale`, and a fixture's, such as `friction`, with LÖVE's setters;
   - a fixture whose node moved, turned or scaled under its body, as an animation might move it, or whose shape changed, such as a resized box, is made again, since Box2D's shapes do not change;
@@ -1223,7 +1224,7 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
   - A body checks each fixture and joint before each step, also when nothing changed: it compares the values that they are made from with those of the last check, kept in a list, and sets only the properties that differ, with setters that each type makes once. So a step makes almost no garbage, and costs a little for each body.
   - A joint's `otherAnchor` and `otherGroundAnchor` are taken in the other body's node's space when the joint is made. A node under the other body that moves does not move them.
   - `meter` is LÖVE's one setting for every world, set when a world is made. A script that changes it afterwards changes nothing, as Box2D's bodies were sized by the old one.
-  - Box2D's mouse and gear joints have no component: a mouse joint holds one body to a point, which a script makes with LÖVE's `newMouseJoint`, and a gear joint joins two other joints.
+  - Box2D's gear joint, which joins two other joints, has no component.
 
 ### 11.5 Animations of a sprite sheet
 

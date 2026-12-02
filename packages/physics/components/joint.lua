@@ -14,20 +14,24 @@
 --   moves with setLinearOffset.
 -- - pulley: its node's place and a point of the other body hang from two points of the world, by one rope, as a lift and its
 --   weight.
+-- - mouse: the other body is pulled, by the point where the joint's node was when joined, towards where its node is now, on a
+--   spring, as a hand that drags it. Its node needs no body: a script moves the node, such as to the mouse.
 -- Before each step, a joint whose node moved under its body, or whose kind, bodies or anchors changed, is made again; a value
 -- that tunes it, such as a motor's speed, is set (DESIGN 11.4).
 local onlr = require("onlr")
 local find = require("physics.find")
 
 ---@class physics.joint : onlr.Component
----@field owner physics.body? the body of its node or above it
+---@field owner physics.body? the body of its node or above it; none for a mouse joint
+---@field private held physics.body? the other body, while it runs
+---@field private mouse boolean? it was a mouse joint when it started
 ---@field joint love.Joint?
 ---@field private seen any[]? what it was made from, at the last check
 ---@field private applied table<string, any> the values that tune it, as they were last set
 local Joint = {}
 
-Joint.kind = onlr.property.choice("hinge", { choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley" } })
-Joint.other = onlr.property.component("physics.body", { description = "The body that it joins to its own" })
+Joint.kind = onlr.property.choice("hinge", { choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" } })
+Joint.other = onlr.property.component("physics.body", { description = "The body that it joins to its own, or that a mouse joint drags" })
 Joint.collide = onlr.property.bool(false, { description = "Its two bodies still collide with each other" })
 Joint.otherAnchor = onlr.property.vector(0, 0, {
   when = { kind = { "distance", "rope", "pulley" } },
@@ -43,10 +47,10 @@ Joint.motorTorque = onlr.property.number(1000, { min = 0, when = { kind = { "hin
 Joint.motorForce = onlr.property.number(1000, { min = 0, when = { kind = "prismatic" }, description = "How hard the motor slides" })
 Joint.frequency = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "How fast it springs, in times a second: 0 is a stick" })
 Joint.damping = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "How fast the spring calms down: 1 does not swing past" })
-Joint.springFrequency = onlr.property.number(2, { min = 0.01, when = { kind = "wheel" }, description = "How fast the wheel's spring springs, in times a second: more is stiffer" })
-Joint.springDamping = onlr.property.number(0.7, { min = 0, when = { kind = "wheel" }, description = "How fast the wheel's spring calms down: 1 does not swing past" })
+Joint.springFrequency = onlr.property.number(2, { min = 0.01, when = { kind = { "wheel", "mouse" } }, description = "How fast the spring springs, in times a second: more is stiffer" })
+Joint.springDamping = onlr.property.number(0.7, { min = 0, when = { kind = { "wheel", "mouse" } }, description = "How fast the spring calms down: 1 does not swing past" })
 Joint.length = onlr.property.number(0, { min = 0, when = { kind = "rope" }, description = "The longest it gets, in pixels: 0 is as far as they were when joined" })
-Joint.maxForce = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor" } }, description = "The most force with which it slows or pushes" })
+Joint.maxForce = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor", "mouse" } }, description = "The most force with which it slows, pushes or pulls" })
 Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor" } }, description = "The most torque with which it slows or turns" })
 Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "How much of the way back it pushes in each step" })
 Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Where its own side of the rope hangs from, in its node's space" })
@@ -54,25 +58,38 @@ Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulle
 Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "How much more its own side moves than the other: 2 is a block and tackle" })
 
 function Joint:enable()
-  self.owner = find.bodyOf(self.node)
-  if not self.owner then
+  -- a mouse joint holds one body, the other, and its node needs none
+  self.mouse = self.kind == "mouse"
+  self.owner = not self.mouse and find.bodyOf(self.node) or nil
+  if not self.owner and not self.mouse then
     error(("physics.joint on %s has no physics.body on its node or above it"):format(self.node.name), 0)
   end
   if not self.other or self.other == self.owner then
     error(("physics.joint on %s names no other body to join"):format(self.node.name), 0)
   end
-  self.owner:_hold(self)
+  self.held = self.other
+  if self.owner then
+    self.owner:_hold(self)
+  end
   self.other:_hold(self)
   self:_join()
 end
 
 function Joint:disable()
   self:_unjoin()
-  if self.owner then
-    self.owner:_release(self)
-    self.other:_release(self)
-    self.owner = nil
+  if self.held then
+    if self.owner then
+      self.owner:_release(self)
+    end
+    self.held:_release(self)
+    self.owner, self.held = nil, nil
   end
+end
+
+-- Not called by scripts: the body that steps the joint, which calls _sync before each step: its own, or a mouse joint's other.
+---@return physics.body?
+function Joint:_stepper()
+  return self.owner or self.held
 end
 
 ---The joint of love.physics, for all that LÖVE's own functions do; nil while either body does not run.
@@ -105,6 +122,8 @@ function Joint:_make(a, b, x, y)
     return love.physics.newFrictionJoint(a, b, x, y, self.collide)
   elseif kind == "motor" then
     return love.physics.newMotorJoint(a, b, self.correction, self.collide)
+  elseif kind == "mouse" then
+    return love.physics.newMouseJoint(b, x, y)
   end
   local bx, by = other:toWorld(self.otherAnchor.x, self.otherAnchor.y)
   if kind == "distance" then
@@ -164,13 +183,23 @@ local TUNING = {
     maxTorque = function(j, v) j:setMaxTorque(v) end,
     correction = function(j, v) j:setCorrectionFactor(v) end,
   },
+  mouse = {
+    maxForce = function(j, v) j:setMaxForce(v) end,
+    springFrequency = function(j, v) j:setFrequency(math.max(v, 0.01)) end,
+    springDamping = function(j, v) j:setDampingRatio(v) end,
+  },
   weld = {},
   pulley = {},
 }
 
 -- Sets the values that tune the joint and differ from those set last.
 function Joint:_apply()
-  find.apply(self.applied, self, TUNING[self.kind], assert(self.joint))
+  local joint = assert(self.joint)
+  find.apply(self.applied, self, TUNING[self.kind], joint)
+  if self.kind == "mouse" then
+    -- a mouse joint pulls towards where its node is, which a script moves
+    (joint --[[@as love.MouseJoint]]):setTarget(self.node:toWorld(0, 0))
+  end
 end
 
 -- Whether what the joint is made from changed since the last check, which then keeps it (find.start): its kind, its bodies, its
@@ -192,14 +221,20 @@ function Joint:_changed()
   find.note(h.y)
   find.note(self.ratio)
   find.note(self.kind == "rope" and self.length > 0)
-  find.place(self.node, self.owner.node)
+  if self.owner then
+    find.place(self.node, self.owner.node)
+  end
   return find.finish()
 end
 
 -- Not called by scripts: the body calls it before each step. A joint whose key changed is made again, which Box2D needs for
 -- its anchors; else what a script changed in the values that tune it is set.
 function Joint:_sync()
-  if self:_changed() then
+  if (self.kind == "mouse") ~= self.mouse or self.other ~= self.held then
+    -- a joint that becomes a mouse joint, or stops being one, or that names another body, holds other bodies
+    self:disable()
+    self:enable()
+  elseif self:_changed() then
     self:_unjoin()
     self:_join()
   elseif self.joint then
@@ -209,12 +244,12 @@ end
 
 -- Not called by scripts: the bodies call them when they start and stop.
 function Joint:_join()
-  if self.joint or not (self.owner and self.owner.b and self.other.b) then
+  if self.joint or not ((self.owner and self.owner.b or self.mouse) and self.held and self.held.b) then
     return
   end
   local ax, ay = self.node:toWorld(0, 0)
   self:_changed()
-  self.joint = self:_make(self.owner.b, self.other.b, ax, ay)
+  self.joint = self:_make(self.owner and self.owner.b, self.held.b, ax, ay)
   self.applied = {}
   self:_apply()
 end

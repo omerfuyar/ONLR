@@ -163,6 +163,25 @@ check.run(function()
   near(assert(slider:get() --[[@as love.PrismaticJoint]]):getMotorSpeed(), 40, "its motor's new speed is set")
   check.ok(slider.other.node.posY > 55, "and slides the other body along the axis: " .. slider.other.node.posY)
 
+  -- A mouse joint: its node needs no body, and pulls the other body, by where it grabbed it, towards where its node is.
+  local dragged = tree.newNode("Dragged")
+  dragged.posX, dragged.posY = 7000, 0
+  dragged:addComponent("onlr.shape", { kind = "circle", radius = 5 })
+  local draggedBody = dragged:addComponent("physics.body", { gravityScale = 0 })
+  dragged:addComponent("physics.fixture")
+  local hand = tree.newNode("Hand")
+  hand.posX, hand.posY = 7000, 0
+  local grab = hand:addComponent("physics.joint", { kind = "mouse", other = draggedBody, maxForce = 100000 })
+  check.frames(1)
+  check.equal(grab:get() and grab:get():getType(), "mouse", "a mouse joint, on a node with no body")
+  hand.posX, hand.posY = 7100, 40
+  check.frames(90)
+  near(dragged.posX, 7100, "the other body is pulled to where its node is")
+  near(dragged.posY, 40, "on both axes")
+  hand:destroy()
+  check.frames(1)
+  check.equal(#draggedBody.joints, 0, "a mouse joint that ends lets the body go")
+
   -- A joint's node that moves under its body makes the joint again, at its new place.
   local pin = tree.newNode("Pin", holder)
   local swing = tree.newNode("Swinging")
