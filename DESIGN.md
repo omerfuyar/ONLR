@@ -1274,6 +1274,7 @@ end
 
 `particles` wraps LÖVE's particle systems, as `physics` wraps `love.physics` (11.4): it holds no library. Its one type, `particles.emitter`, is a system at its node. Its properties are the system's settings, named as LÖVE's setters name them, so `emissionRate` is `setEmissionRate` and LÖVE's wiki explains each: the `image` of a particle (a small white circle without one), `bufferSize`, `insertMode`, `emissionRate`, `emitterLifetime`, `particleLifetime`, `emissionArea`, `direction`, `spread`, `speed`, the accelerations, `linearDamping`, `sizes`, `sizeVariation`, `colors`, `rotation`, `spin`, `spinVariation` and `relativeRotation`. A setting that LÖVE takes as two numbers, a least and a most, is a group of `min` and `max`.
 
+- A particle may go through the frames of a sprite sheet over its life, from the first at its birth to the last at its end, as LÖVE's `setQuads` does. The image is cut by a grid as `anim8.animation`'s is (11.5), with its words: `frameWidth` and `frameHeight`, 0 for the whole image, and the `columns` and `rows` that it takes, such as `"1-4"`, `"4-1"` backwards, or empty for all, row by row. Each frame shows for an equal part of the particle's life, so there is no duration. A range that the image lacks is an error.
 - `space` says where the particles live. In `world`, a particle stays where it was emitted, as smoke does: the system follows its node, and turns its `direction` with the node. In `local`, the particles move, turn and scale with their node, as a ring around a player does.
 - With `autoPlay` it emits from its start, as a sound plays with its own (11.12). A script calls `play()`, `stop()`, `emit(count)` and `reset()`; `emit` works also on a stopped emitter, as an explosion needs. The function is `play`, not LÖVE's `start`, which the engine calls at a component's start (6.4).
 - When it stops emitting, at the end of its `emitterLifetime` or at `stop`, and its last particle dies, its node is told `particlesEnd()` (11.3), once until it emits again. A node that plays an explosion destroys itself there.
@@ -1285,7 +1286,7 @@ end
   - A node that is turned off draws nothing, and its particles stand still until it is on again.
   - The node view's picture moves only while its node is chosen, and is drawn at the node also for a `world` emitter, so moving the node moves the particles that it emitted.
   - A system takes up to 8 sizes and 8 colours, as LÖVE does; more is an error.
-  - Particles from a sprite sheet, LÖVE's `setQuads`, and the image's `offset` have no property: a script sets them on `get()`.
+  - The image's `offset`, which a particle turns around, has no property: a script sets it on `get()`. LÖVE turns a particle around the middle of its image, or of its frame.
 
 ### 11.7 Tile maps
 

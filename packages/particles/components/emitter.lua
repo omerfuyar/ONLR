@@ -52,6 +52,14 @@ Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)
 Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
 Emitter.relativeRotation = onlr.property.bool(false, { description = "A particle turns to the way it moves" })
 
+-- The frames of a sprite sheet, cut by a grid as anim8.animation's is (DESIGN 11.5): a particle goes through them over its life.
+Emitter.frameWidth = onlr.property.integer(0, {
+  min = 0, heading = "Frames", description = "A frame's width, in the image's pixels: 0 is the whole image, one frame",
+})
+Emitter.frameHeight = onlr.property.integer(0, { min = 0, description = "A frame's height, in the image's pixels: 0 is the whole image" })
+Emitter.columns = onlr.property.string("", { description = "The columns of the grid that it takes: 3, 1-4, or 4-1 backwards. Empty is every column" })
+Emitter.rows = onlr.property.string("", { description = "The rows of the grid that it takes. Empty is every row. The frames go row by row" })
+
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot
 local function dotImage()
@@ -64,6 +72,40 @@ local function dotImage()
     dot = love.graphics.newImage(data)
   end
   return dot
+end
+
+-- A range of the grid as a first, a last and a step: "3", "1-4", "4-1", or empty, which is 1 to count.
+local function span(text, count, what)
+  local trimmed = text:gsub("%s", "")
+  if trimmed == "" then
+    return 1, count, 1
+  end
+  local first, last = trimmed:match("^(%d+)%-(%d+)$")
+  first, last = tonumber(first or trimmed), tonumber(last or trimmed)
+  if not first or not last or first < 1 or last < 1 or first > count or last > count then
+    error(("particles.emitter: its %s %s are not between 1 and %d"):format(what, text, count), 0)
+  end
+  return first, last, first <= last and 1 or -1
+end
+
+-- The frames of the image, cut by the grid, row by row, as LÖVE's quads: none without a frame's size.
+---@param self particles.emitter
+local function framesOf(self)
+  local frames = {}
+  if self.frameWidth == 0 or self.frameHeight == 0 then
+    return frames
+  end
+  local image = self.image or dotImage()
+  local iw, ih = image:getDimensions()
+  local c1, c2, cs = span(self.columns, math.floor(iw / self.frameWidth), "columns")
+  local r1, r2, rs = span(self.rows, math.floor(ih / self.frameHeight), "rows")
+  for row = r1, r2, rs do
+    for column = c1, c2, cs do
+      frames[#frames + 1] = love.graphics.newQuad((column - 1) * self.frameWidth, (row - 1) * self.frameHeight,
+        self.frameWidth, self.frameHeight, iw, ih)
+    end
+  end
+  return frames
 end
 
 -- Sets a system's settings from the properties.
@@ -105,13 +147,14 @@ local function settle(self, system)
   system:setSpin(self.spin.min, self.spin.max)
   system:setSpinVariation(self.spinVariation)
   system:setRelativeRotation(self.relativeRotation)
+  system:setQuads(framesOf(self))
 end
 
 -- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
 local SET_FROM = {
   "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
   "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "sizes", "sizeVariation",
-  "colors", "rotation", "spin", "spinVariation", "relativeRotation",
+  "colors", "rotation", "spin", "spinVariation", "relativeRotation", "frameWidth", "frameHeight", "columns", "rows",
 }
 
 -- A copy of a property's value, to tell later whether a script changed it.
