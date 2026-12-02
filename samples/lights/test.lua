@@ -110,6 +110,15 @@ check.run(function()
   bright(80, 115, "the light grows with the camera's zoom")
   dark(136, 60, "and so does the wall's shadow")
 
+  -- A camera that turns turns the light with the world: around the lamp, a camera turned a quarter clockwise shows the
+  -- world turned the other way, so the wall's shadow, to the lamp's right in the world, is above it in the window, and to
+  -- its right is lit.
+  view.posX, view.posY, view.zoom, view.rot = 30, 30, 1, math.pi / 2
+  check.frames(1)
+  dark(80, 30, "the shadow turns with the camera")
+  bright(100, 60, "and leaves where it was")
+  view.rot = 0
+
   -- The world darkens its own nodes only (DESIGN 11.3): a red mark drawn before it, where no light reaches, stays red, and
   -- what draws after it, its own ground turned off, shows through where the world draws nothing.
   view.posX, view.posY, view.zoom = 80, 60, 1

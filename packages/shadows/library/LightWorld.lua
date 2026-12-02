@@ -225,6 +225,12 @@ function LightWorld:TrackBody(Body)
 	return Transform
 end
 
+--- @description Returns the composed world canvas, for a caller that draws it with a transform of its own.
+--- @return love.Canvas canvas The world's light canvas.
+function LightWorld:GetCanvas() -- ONLR: added, so a camera that turns can draw the light turned (packages/shadows/components/world.lua)
+	return self.Canvas
+end
+
 --- @description Draws the composed world canvas at the origin.
 --- @return nil
 function LightWorld:Draw()
