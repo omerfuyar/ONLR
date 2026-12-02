@@ -6,7 +6,6 @@ local onlr = require("onlr")
 ---@class audio.listener : onlr.Component
 local Listener = {}
 
-Listener.volume = onlr.property.number(1, { min = 0, max = 1, description = "The volume of every sound, as love.audio.setVolume" })
 Listener.distanceModel = onlr.property.choice("inverseclamped", {
   choices = { "none", "inverse", "inverseclamped", "linear", "linearclamped", "exponent", "exponentclamped" },
   description = "How sounds fade with distance, as love.audio.setDistanceModel. linearclamped is at its volume to reference, and silent at max",
@@ -26,7 +25,6 @@ local function placeOf(self)
 end
 
 local function apply(self)
-  love.audio.setVolume(self.volume)
   love.audio.setDistanceModel(self.distanceModel --[[@as love.DistanceModel]])
   local x, y = placeOf(self)
   love.audio.setPosition(x, y, 0)

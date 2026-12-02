@@ -2,12 +2,14 @@
 -- play from the node's place. Its sound is decoded whole when it loads, for short sounds such as a jump or a coin, or
 -- streamed as it plays, for music and other long sounds.
 local onlr = require("onlr")
+local mix = require("audio.mix")
 
 ---@class audio.source : onlr.Component
 ---@field sound love.Source?
 ---@field autoPlay boolean
 ---@field looping boolean
 ---@field volume number
+---@field kind string
 ---@field pitch number
 ---@field positional boolean
 ---@field attenuation {reference: number, max: number}
@@ -25,6 +27,9 @@ Source.sound = onlr.property.sound({
 Source.autoPlay = onlr.property.bool(false, { description = "It plays from its start. Without, a script calls play" })
 Source.looping = onlr.property.bool(false, { description = "It plays again from the start when it ends" })
 Source.volume = onlr.property.number(1, { min = 0, max = 1 })
+Source.kind = onlr.property.string("", {
+  description = "The kind of sound in the audio.mixer, such as music or effects, whose volume it takes too. Empty: its own volume only",
+})
 Source.pitch = onlr.property.number(1, { min = 0.01, description = "1 is as the file is; 2 is an octave higher, and faster" })
 Source.positional = onlr.property.bool(false, {
   heading = "Place",
@@ -41,10 +46,20 @@ local function where(self)
   return ("audio.source on %s"):format(self.node.name)
 end
 
+-- Its volume, times its kind's in the mixer that runs.
+---@param self audio.source
+local function volumeOf(self)
+  local mixer = mix.mixer
+  if self.kind == "" or not mixer then
+    return self.volume
+  end
+  return self.volume * mixer:volumeOf(self.kind, where(self))
+end
+
 -- Gives a source the properties that a script may change while it plays.
 ---@param self audio.source
 local function settle(self, source)
-  source:setVolume(self.volume)
+  source:setVolume(volumeOf(self))
   source:setPitch(self.pitch)
   if self.positional then
     source:setAttenuationDistances(self.attenuation.reference, self.attenuation.max)
@@ -58,12 +73,9 @@ local function place(self, source)
   source:setPosition(x, y, 0)
 end
 
-function Source:load()
-  self.copies = {}
-  local source = self.sound
-  if not source then
-    return
-  end
+-- Gives a source its place, or none: a sound with a place must be mono.
+---@param self audio.source
+local function situate(self, source)
   if source:getChannelCount() > 1 then
     if self.positional then
       error(("%s: a sound with a place has one channel, and this one has %d. Save it as mono"):format(where(self), source:getChannelCount()), 0)
@@ -77,10 +89,20 @@ function Source:load()
       source:setPosition(0, 0, 0)
     end
   end
+end
+
+function Source:load()
+  self.copies = {}
+  local source = self.sound
+  if not source then
+    return
+  end
+  situate(self, source)
   source:setLooping(self.looping)
   settle(self, source)
   self.applied = {
-    volume = self.volume,
+    positional = self.positional,
+    volume = volumeOf(self),
     pitch = self.pitch,
     looping = self.looping,
     reference = self.attenuation.reference,
@@ -133,20 +155,32 @@ function Source:update()
   if not source or not a then
     return
   end
-  if a.volume ~= self.volume or a.pitch ~= self.pitch or a.reference ~= self.attenuation.reference
+  for i = #self.copies, 1, -1 do
+    if not self.copies[i]:isPlaying() then
+      table.remove(self.copies, i)
+    end
+  end
+  if a.positional ~= self.positional then
+    situate(self, source)
+    for _, copy in ipairs(self.copies) do
+      situate(self, copy)
+    end
+    a.positional = self.positional
+    a.volume = nil
+  end
+  local volume = volumeOf(self)
+  if a.volume ~= volume or a.pitch ~= self.pitch or a.reference ~= self.attenuation.reference
     or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff then
     settle(self, source)
-    a.volume, a.pitch, a.rolloff = self.volume, self.pitch, self.rolloff
+    for _, copy in ipairs(self.copies) do
+      settle(self, copy)
+    end
+    a.volume, a.pitch, a.rolloff = volume, self.pitch, self.rolloff
     a.reference, a.max = self.attenuation.reference, self.attenuation.max
   end
   if a.looping ~= self.looping then
     source:setLooping(self.looping)
     a.looping = self.looping
-  end
-  for i = #self.copies, 1, -1 do
-    if not self.copies[i]:isPlaying() then
-      table.remove(self.copies, i)
-    end
   end
   if self.positional then
     place(self, source)

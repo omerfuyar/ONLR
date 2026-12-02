@@ -5,7 +5,7 @@ return {
   format = 1,
   name = "audio",
   description = "LÖVE's sound, as sources and a listener on nodes",
-  version = "0.1.0",
+  version = "0.2.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/source.lua is audio.source.
 }
