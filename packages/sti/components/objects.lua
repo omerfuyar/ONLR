@@ -144,6 +144,17 @@ function Objects:load()
   end
 end
 
+-- The map's node was told that a script loaded another map: the old map's instances go, and the new map's objects
+-- become nodes.
+function Objects:mapLoaded()
+  for _, node in ipairs(self.spawned) do
+    if not node:isDestroyed() then
+      node:destroy()
+    end
+  end
+  self:load()
+end
+
 -- Not called by the engine: scripts call it. The nodes that the objects became, in the order of the layers and their objects.
 ---@return onlr.Node[]
 function Objects:getNodes()
