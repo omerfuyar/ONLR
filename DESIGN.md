@@ -1407,10 +1407,10 @@ end
 - The chain draws into canvases of the size of what it draws into: the window, or push's canvas under a `push.screen` that has one (11.10). It draws its nodes with the drawing's place, as a camera above it set it, and its result with none, so they are not moved twice.
 - The chain's effects show only in the game: it has no `drawTreeEditor` (6.5).
 - `get()` gives moonshine's chain, made when it first draws.
+- The effects measure with the size of what the chain draws into: the window, or the screen's canvas under a `push.screen` with `canvas` (11.10), so a glow's or a blur's reach is in the game's pixels at any scale. Some of moonshine's effects measure with `love.graphics.getWidth`, and `glow` makes a canvas of the window's size, so while moonshine makes and runs its effects, and only then, the chain gives those functions its size; the group's nodes, drawn between, see the window's. A new size makes the chain anew.
 - moonshine's `fog` effect is not shipped: its file names no licence, and it was translated from another's code. The rest are MIT, or in the public domain, as each file says.
 - The limits, as they are now:
   - moonshine clears its canvas to LÖVE's background colour before it draws the group. So a chain covers what drew before it in the window, such as the nodes before its node: a chain belongs on the top node, the root, or the node of all that it should cover.
-  - Some effects measure with the window's size, `love.graphics.getWidth()`, and not with the chain's: the blurs, `glow`, `chromasep` and `filmgrain`. Under a `push.screen` with a canvas, their sizes are of the window's pixels, and `glow` keeps a canvas of the window's size.
   - A colour of an effect is the inspector's colour without its alpha.
   - Each frame the chain compares every parameter with what it sent. `fastgaussianblur` and `glow` make their shaders anew when theirs change, so a tween of them is slow.
 

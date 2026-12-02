@@ -23,6 +23,9 @@ local function color(x, y)
   return ("%d %d %d"):format(rgb(x, y))
 end
 
+-- LÖVE's own, before any chain draws.
+local getWidth = love.graphics.getWidth
+
 check.run(function()
   local scene = assert(onlr.tree.find("Scene"))
   local moon = scene.components.moonshine
@@ -57,6 +60,29 @@ check.run(function()
   check.ok(r2 < g2, ("desaturated, then graded by name after it: the red is less, %d %d"):format(r2, g2))
   moon.effect.desaturate.strength = 0
   moon.chain.order = {}
+
+  -- The effects measure with the size of what the chain draws into, such as push's canvas, and not with the window's;
+  -- the group's nodes still see the window's. A new size makes the chain anew.
+  local moonshine = require("moonshine")
+  local real = moonshine.effects.desaturate
+  local made
+  moonshine.effects.desaturate = function(m)
+    made = { love.graphics.getWidth(), love.graphics.getHeight(), love.graphics.newCanvas():getWidth() }
+    return real(m)
+  end
+  local seen
+  local target = love.graphics.newCanvas(64, 32)
+  love.graphics.push("all")
+  love.graphics.setCanvas(target)
+  moon.chain:drawTree(function()
+    seen = love.graphics.getWidth()
+  end)
+  love.graphics.pop()
+  moonshine.effects.desaturate = real
+  local windowWidth = love.graphics.getWidth()
+  check.equal(made, { 64, 32, 64 }, "an effect is made at the size of the canvas that the chain draws into")
+  check.equal(seen, windowWidth, "the group's nodes measure the window")
+  check.ok(windowWidth ~= 64 and love.graphics.getWidth == getWidth, "and the window's functions are back")
 
   -- An effect removed: the chain is made again without it.
   local built = moon.chain:get()
