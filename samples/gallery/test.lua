@@ -91,6 +91,38 @@ check.run(function()
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
       local say = tree.find("Button").components.suit
       check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+    elseif root.name == "Together" then
+      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
+      -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
+      local getPosition, isDown = love.mouse.getPosition, love.mouse.isDown
+      local mouse = { x = 0, y = 0, down = false }
+      love.mouse.getPosition = function()
+        return mouse.x * 1.5, mouse.y * 1.5
+      end
+      love.mouse.isDown = function()
+        return mouse.down
+      end
+      local function click(x, y)
+        mouse.x, mouse.y = x, y
+        check.frames(2)
+        mouse.down = true
+        check.frames(2)
+        mouse.down = false
+        check.frames(2)
+      end
+      click(160, 295)
+      check.equal(tree.find("Press").components.tally.clicks, 1, "a button under every group takes the click where it shows")
+      click(160, 250)
+      check.equal(tree.find("Press").components.tally.clicks, 1, "and not beside it")
+      love.mouse.getPosition, love.mouse.isDown = getPosition, isDown
+      -- onlr.shader grays its node in the world of light: its box is grey
+      local shot
+      love.graphics.captureScreenshot(function(data)
+        shot = data
+      end)
+      check.frames(2)
+      local r, g, b = assert(shot):getPixel(240 * 1.5, 200 * 1.5)
+      check.ok(math.abs(r - g) < 0.01 and math.abs(g - b) < 0.01, ("the green box is grey under onlr.shader: %.2f %.2f %.2f"):format(r, g, b))
     elseif root.name == "Shaders" then
       check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
       check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
