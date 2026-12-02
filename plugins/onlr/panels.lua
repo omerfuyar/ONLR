@@ -1,5 +1,5 @@
 -- The panels of ONLR's own, apart from the node view (DESIGN 13.1): the node hierarchy, the inspector, the tools' bars,
--- the project settings and the search. Each shows the project that project.lua holds, and changes it through its functions.
+-- the project settings, the search and the graph panel. Each shows the project that project.lua holds, and changes it through its functions.
 
 local ecs = require("ecs")
 local project = require("project")
@@ -8,6 +8,7 @@ local nodeview = require("nodeview")
 local files = require("files")
 local viewer = require("viewer")
 local shared = require("shared")
+local graph = require("graph")
 
 require("hierarchy")
 require("inspector")
@@ -46,11 +47,13 @@ files.setHandlers({
     viewer.show(project.folder() .. path)
     shared.chooseFile(path)
   end,
-  -- A double click opens it: a node file in a node view, a script or a GLSL file in the user's code editor, and any other file in
-  -- the asset viewer.
+  -- A double click opens it: a node file in a node view, a graph in a graph panel, a script or a GLSL file in the user's code
+  -- editor, and any other file in the asset viewer.
   open = function(path)
     if path:match("^nodes/.+%.lua$") then
       nodeview.openFile(path)
+    elseif project.graphKind(path) then
+      graph.openFile(path)
     elseif path:match("%.lua$") or path:match("%.glsl$") then
       console.open(path, 1)
     else
@@ -76,6 +79,13 @@ files.setHandlers({
       end
       return project.newScript(path)
     end },
+    -- a graph in its kind's folder, which opens in a graph panel (DESIGN 13.9)
+    { label = "Ira-Script", make = function(path)
+      return graph.newFile("ira-scripts", path)
+    end },
+    { label = "Ira-Shader", make = function(path)
+      return graph.newFile("ira-shaders", path)
+    end },
   },
   -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
   -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
@@ -86,8 +96,10 @@ files.setHandlers({
       return { icon = "fileNode", color = "accent" }
     elseif path:match("^components/.+%.lua$") then
       return { icon = "fileCode", color = "#98c379" }
-    elseif path:match("%.glsl$") then
+    elseif path:match("%.glsl$") or path:match("^ira%-shaders/.+%.lua$") then
       return { icon = "fileShader", color = "#c678dd" }
+    elseif path:match("^ira%-scripts/.+%.lua$") then
+      return { icon = "fileCode", color = "#56b6c2" }
     elseif path == "manifest.lua" then
       return { icon = "fileSettings" }
     end

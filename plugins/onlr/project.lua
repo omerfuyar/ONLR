@@ -12,7 +12,7 @@ local history = require("history")
 ---A data file of the project, as the editor holds it.
 ---@class onlr.editor.File
 ---@field path string its path in the project, such as "nodes/level.lua"
----@field kind "node"|"manifest"
+---@field kind "node"|"manifest"|"graph"
 ---@field data table? its table. Nil when the file does not load
 ---@field error string? why it does not load
 ---@field disk string? the file's text on disk, as the editor last read or wrote it
@@ -47,6 +47,7 @@ local history = require("history")
 ---@field typeFiles table<string, string>
 ---@field types table<string, table> what the preview answered of each type
 ---@field shaders table<string, table> what the preview answered of each shader, by its path (DESIGN 12.5)
+---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
 ---@field watch fs.watch? the watch of the project's folder and the folders in it
@@ -59,7 +60,7 @@ local recent = {} ---@type string[] the folders of the projects opened last
 
 ecs.event.declare("opened", "A project opened")
 ecs.event.declare("closed", "The project closed")
-ecs.event.declare("changed", "Node files changed, by an edit, an undo or a redo")
+ecs.event.declare("changed", "Node files or graphs changed, by an edit, an undo or a redo")
 ecs.event.declare("chosen", "The chosen nodes changed")
 ecs.event.declare("tool", "The node view's tool changed")
 ecs.event.declare("types", "The project's component types changed")
@@ -154,6 +155,20 @@ local function isNodeFile(path)
   return path:match("^nodes/.+%.lua$") ~= nil
 end
 
+-- A graph's kind by its folder (DESIGN 6.8): "script" in ira-scripts/, "shader" in ira-shaders/, or nil for another file.
+local function graphKind(path)
+  if path:match("^ira%-scripts/.+%.lua$") then
+    return "script"
+  elseif path:match("^ira%-shaders/.+%.lua$") then
+    return "shader"
+  end
+end
+
+-- The files that the editor reads, writes and keeps a history of: the manifest, the node files and the graphs (DESIGN 4, 13.6).
+local function isEditorsFile(path)
+  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil
+end
+
 -- Every file under a folder of the project, apart from what starts with a dot.
 local function walk(dir, visit, folders)
   for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
@@ -213,7 +228,7 @@ local function fixIds(file)
 end
 
 local function readFile(path)
-  local kind = path == "manifest.lua" and "manifest" or "node"
+  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or "node"
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
   local text = format.readFile(absolute(path))
@@ -244,7 +259,7 @@ local function getFile(path)
     return nil
   end
   local file = P.files[path]
-  if not file and (isNodeFile(path) or path == "manifest.lua") then
+  if not file and isEditorsFile(path) then
     file = readFile(path)
     P.files[path] = file
   end
@@ -636,7 +651,7 @@ local function diskChanged()
     local info = fs.info(absolute(path))
     if info and info.type == "folder" then
       code = code or path:match("^components") ~= nil or path:match("^packages") ~= nil
-    elseif isNodeFile(path) or path == "manifest.lua" then
+    elseif isEditorsFile(path) then
       local file = p.files[path]
       local text = format.readFile(absolute(path))
       if not text then
@@ -1789,6 +1804,26 @@ local function newNodeFile(path, base)
   return true
 end
 
+-- Makes a graph, empty but for an ira-shader's output block, when the preview has told of its type (DESIGN 13.9).
+local function newGraph(path)
+  local kind = graphKind(path)
+  if not kind then
+    return false, "A graph is a Lua file in ira-scripts/ or ira-shaders/."
+  elseif fs.info(absolute(path)) then
+    return false, path .. " is there already."
+  end
+  local data = { format = format.FORMAT, properties = {}, blocks = {} }
+  local types = assert(P).blockTypes
+  if kind == "shader" and types and types["output.color"] then
+    data.blocks[1] = { id = format.newId({}), type = "output.color", x = 480, y = 0 }
+  end
+  fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
+  format.writeFile(absolute(path), format.write(data, "graph"))
+  getFile(path)
+  emitChanged({ path }, true)
+  return true
+end
+
 -- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): the push package, copied from ONLR's
 -- own when the project lacks it, and a push.screen of the window's size on the top node, which is made when there is none.
 ---@return boolean done
@@ -2203,6 +2238,17 @@ local functions = {
   end },
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
+  newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
+  graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
+  blockTypes = { sig = "value()", doc = "What the preview answered of the types of blocks, by their names, or nil until it answers", fn = function()
+    return P and P.blockTypes
+  end },
+  setBlockTypes = { sig = "void(value types)", doc = "Keep what the preview answered of the types of blocks; nil forgets it", fn = function(types)
+    if P then
+      P.blockTypes = types
+      ecs.event.emit("onlr.types")
+    end
+  end },
   renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
   usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
@@ -2258,6 +2304,8 @@ ecs.plugin.register({
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).
 ---@type table<string, any>
 local part = { functions = functions }
+-- One change of the history, for a part that edits a file of its own kind, as the graph panel does its graph (DESIGN 13.6, 13.9).
+part.edit = edit
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

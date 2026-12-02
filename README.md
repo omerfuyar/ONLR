@@ -86,18 +86,18 @@ gcc shuild.c -o shuild.exe -O3
 ``` text
 Usage: ./shuild [FLAG...]
 
-Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun
-
 Flags:
-  -e, --editor [PROJECT]  Then start the editor, on a project's folder if one is named
-  -i, --install           Add the editor to the system's launcher, with this repository's OpenECS and preset
-  -u, --uninstall         Remove it from the system's launcher
-  -t, --test [SAMPLE...]  Then run the tests of the samples named, such as coinrun, or of every sample.
-                          Prints pass or FAIL for each
-  -o, --openecs FOLDER    The folder of OpenECS's release, from this folder: OpenECS/ (the default)
-  -l, --love PROGRAM      LÖVE 11.5's executable: what the variable LOVE names, or love (the default)
-  -c, --compiler CC       The compiler that compiles this file again when it changes: gcc (the default), or clang
-  -h, --help              Show this help
+  -e, --editor [PROJECT...]  Then start the editor, on a project's folder if one is named
+  -i, --install              Add the editor to the system's launcher, with this repository's OpenECS and preset
+  -u, --uninstall            Remove it from the system's launcher
+  -t, --test [SAMPLE...]     Then run the tests of the samples named, such as coinrun, or of every sample.
+                             Prints pass or FAIL for each
+  -o, --openecs FOLDER       The folder of OpenECS's release, from this folder: OpenECS/ (the default)
+  -l, --love PROGRAM         LÖVE 11.5's executable: what the variable LOVE names, or love (the default)
+  -c, --compiler CC          The compiler that compiles this file again when it changes: gcc (the default), or clang
+  -h, --help                 Show this help
+
+Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun
 ```
 
 So to run the gallery sample from the OpenECS build we have:

@@ -446,6 +446,10 @@ function fromPreview.hello(message)
   for _, name in ipairs(project.typeNames()) do
     ask(name)
   end
+  -- the types of blocks, which the project's engine gives, so they are asked again with each start, as its engine may have changed
+  -- (DESIGN 12.5)
+  send(runner, { type = "question", blocks = true })
+  runner.owed.blocks = true
   -- what an earlier preview answered of the shaders is asked again, when the inspector shows them
   project.forgetShaders()
   ecs.event.emit("onlr.state")
@@ -479,6 +483,16 @@ function fromPreview.shaderAnswer(message)
     console.add(message.warning, "warn", nil, "preview")
   end
   project.setShaderInfo(message.path, { values = message.values or {}, error = message.error, warning = message.warning })
+end
+
+-- The types of blocks that the graph panel offers (DESIGN 6.8, 12.5), kept by their names, such as math.add.
+function fromPreview.blocksAnswer(message)
+  assert(preview).owed.blocks = nil
+  local types = {}
+  for key, t in pairs(message.types or {}) do
+    types[type(key) == "string" and key or t.name] = t
+  end
+  project.setBlockTypes(types)
 end
 
 function fromPreview.error(message)

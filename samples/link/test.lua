@@ -99,6 +99,27 @@ local function preview()
   answer = assert(runner.expect("answer"))
   check.ok(answer.error and answer.error:find("no component type nothing", 1, true), "why a type does not load")
 
+  -- The types of blocks, and a graph's built code from the text that the editor holds, with each line's block (DESIGN 6.8).
+  runner.send({ type = "question", blocks = true })
+  local blocks = assert(runner.expect("blocksAnswer"), "no types of blocks")
+  check.equal(blocks.types["math.add"] and blocks.types["math.add"].label, "Add", "the types of blocks, by their full names")
+  local function graphText(second)
+    return ([[return { format = 1, blocks = {
+      { id = "aaaaaa", type = "math.add", x = 0, y = 0, values = { a = 1, b = 2 } },
+      { id = "bbbbbb", type = "%s", x = 0, y = 0, inputs = { %s = "aaaaaa.result" } } } }]]):format(second[1], second[2])
+  end
+  runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.multiply", "a" }))
+  local built = assert(runner.expect("buildAnswer"), "no built code")
+  check.equal({ built.path, built.code, built.lines, built.error },
+    { "ira-scripts/sum.lua", "local add_aaaaaa = 1 + 2\nlocal multiply_bbbbbb = add_aaaaaa * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
+  -- a number into not, which takes a toggle
+  runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.not", "value" }))
+  built = assert(runner.expect("buildAnswer"))
+  check.equal(built.error and built.error.block, "bbbbbb", "a graph that cannot be built names its block")
+  runner.send({ type = "question", build = "ira-scripts/gone.lua" })
+  built = assert(runner.expect("buildAnswer"))
+  check.ok(built.error and built.error.message:find("no such file", 1, true), "a graph's file that is not there")
+
   -- Reload: a file that is not Lua changed, so the views are made and drawn again.
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "reload", path = "images/player.png" })

@@ -17,15 +17,13 @@ static struct
         const char *openecs;  // the folder of OpenECS's release
         const char *love;     // LÖVE's executable
         const char *compiler; // compiles this file again when it changes
-        bool editor;          // start the editor
-        const char *desktop;  // --install or --uninstall, which OpenECS is run with to add the editor to the system's launcher or to remove it, or NULL
-        const char *project;  // the project's folder that the editor opens, or NULL
-        bool test;            // run the samples' tests
-        char **testedSamples; // the samples whose tests run, as the command line names them, or none for every sample
-        int testedSampleCount;
-        bool help;                     // print the help, and do nothing
-        const char *badArgument;       // the first argument that cannot be read
-        const char *badArgumentReason; // and why
+        SHUFlagList editor;   // start the editor, on the project's folder it names, if any
+        const char *project;  // that folder, or NULL
+        bool install;         // add the editor to the system's launcher
+        bool uninstall;       // remove it from the system's launcher
+        const char *desktop;  // --install or --uninstall, which OpenECS is run with for those, or NULL
+        SHUFlagList tests;    // run the tests of the samples it names, or of every sample
+        bool help;            // print the help, and do nothing
     } FLAGS;
 
     // the samples' tests that ran, those that failed, and whether the editor's tests were left out
@@ -37,13 +35,26 @@ static struct
     } TESTS;
 } CONFIG = {.FLAGS = {.openecs = "OpenECS/", .compiler = SHUM_HOST_WINDOWS || SHUM_HOST_MACOS ? "clang" : "gcc"}};
 
+// the flags, which shuild reads and prints the help of, as OpenECS's shuild.c does
+static const SHUFlag FLAGS[] = {
+    SHU_FLAG_LIST("-e", "--editor", "PROJECT", &CONFIG.FLAGS.editor, "Then start the editor, on a project's folder if one is named"),
+    SHU_FLAG_SWITCH("-i", "--install", &CONFIG.FLAGS.install, "Add the editor to the system's launcher, with this repository's OpenECS and preset"),
+    SHU_FLAG_SWITCH("-u", "--uninstall", &CONFIG.FLAGS.uninstall, "Remove it from the system's launcher"),
+    SHU_FLAG_LIST("-t", "--test", "SAMPLE", &CONFIG.FLAGS.tests,
+                  "Then run the tests of the samples named, such as coinrun, or of every sample.\n"
+                  "Prints pass or FAIL for each"),
+    SHU_FLAG_STRING("-o", "--openecs", "FOLDER", &CONFIG.FLAGS.openecs, "The folder of OpenECS's release, from this folder: OpenECS/ (the default)"),
+    SHU_FLAG_STRING("-l", "--love", "PROGRAM", &CONFIG.FLAGS.love, "LÖVE 11.5's executable: what the variable LOVE names, or love (the default)"),
+    SHU_FLAG_STRING("-c", "--compiler", "CC", &CONFIG.FLAGS.compiler, "The compiler that compiles this file again when it changes: gcc (the default), or clang"),
+    SHU_FLAG_SWITCH("-h", "--help", &CONFIG.FLAGS.help, "Show this help"),
+};
+
 /// @brief The packages that a sample holds beside the engine, by the sample's name.
 static const char *const SAMPLE_PACKAGES[][2] = {{"coinrun", "bump"}, {"physics", "physics"}, {"animation", "anim8"}, {"particles", "particles"}, {"tilemap", "sti"}, {"tilemap", "bump"}, {"tilemap", "physics"}, {"tweens", "flux"}, {"tweens", "tick"}, {"input", "baton"}, {"screen", "push"}, {"effects", "moonshine"}, {"audio", "audio"}, {"interface", "suit"}, {"interface", "push"}, {"lights", "shadows"}, {"gallery", "bump"}, {"gallery", "physics"}, {"gallery", "anim8"}, {"gallery", "particles"}, {"gallery", "sti"}, {"gallery", "flux"}, {"gallery", "tick"}, {"gallery", "baton"}, {"gallery", "push"}, {"gallery", "moonshine"}, {"gallery", "audio"}, {"gallery", "suit"}, {"gallery", "shadows"}};
 
 #pragma endregion Setup
 
-static void ReadArguments(int argc, char **argv);
-static void PrintUsage(void);
+static void CheckArguments(void);
 static void PutPackages(const char *path, SHUFileType type, void *data);
 static void RunTests(void);
 static void RunEditor(void);
@@ -51,27 +62,26 @@ static void RunDesktop(void);
 
 int main(int argc, char **argv)
 {
-    ReadArguments(argc, argv);
+    SHU_FlagsRead(FLAGS, argc, argv);
     SHU_CompilerConfigureTry(CONFIG.FLAGS.compiler);
 
     // a changed shuild.c is compiled again and run with the same arguments, so a bad argument is reported after it, by the new program
     SHU_UtilAutomate(argc, argv);
 
-    if (CONFIG.FLAGS.badArgument != NULL)
-    {
-        PrintUsage();
-        SHU_UtilFail("%s: " SHUM_LOG_VALUE("%s"), CONFIG.FLAGS.badArgumentReason, CONFIG.FLAGS.badArgument);
-    }
-
+    // what the help says of the script, after its flags
     if (CONFIG.FLAGS.help)
     {
-        PrintUsage();
+        SHU_FlagsPrintHelp(FLAGS);
+        printf("\nPuts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: " SHUM_LOG_COMMAND("love samples/coinrun") "\n");
         return 0;
     }
 
+    SHU_FlagsCheck(FLAGS);
+    CheckArguments();
+
     SHU_UtilListDirectory("samples/", false, PutPackages, NULL);
 
-    if (CONFIG.FLAGS.test)
+    if (CONFIG.FLAGS.tests.given)
     {
         RunTests();
     }
@@ -81,38 +91,12 @@ int main(int argc, char **argv)
         RunDesktop();
     }
 
-    if (CONFIG.FLAGS.editor)
+    if (CONFIG.FLAGS.editor.given)
     {
         RunEditor();
     }
 
     return 0;
-}
-
-static void PrintUsage(void)
-{
-    printf("Usage: ./shuild [FLAG...]\n\n"
-           "Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun\n\n"
-           "Flags:\n"
-           "  -e, --editor [PROJECT]  Then start the editor, on a project's folder if one is named\n"
-           "  -i, --install           Add the editor to the system's launcher, with this repository's OpenECS and preset\n"
-           "  -u, --uninstall         Remove it from the system's launcher\n"
-           "  -t, --test [SAMPLE...]  Then run the tests of the samples named, such as coinrun, or of every sample.\n"
-           "                          Prints pass or FAIL for each\n"
-           "  -o, --openecs FOLDER    The folder of OpenECS's release, from this folder: OpenECS/ (the default)\n"
-           "  -l, --love PROGRAM      LÖVE 11.5's executable: what the variable LOVE names, or love (the default)\n"
-           "  -c, --compiler CC       The compiler that compiles this file again when it changes: gcc (the default), or clang\n"
-           "  -h, --help              Show this help\n");
-}
-
-/// @brief Notes the first argument that cannot be read. main reports it, after shuild.c is compiled again if it changed.
-static void NoteBadArgument(const char *reason, const char *argument)
-{
-    if (CONFIG.FLAGS.badArgument == NULL)
-    {
-        CONFIG.FLAGS.badArgumentReason = reason;
-        CONFIG.FLAGS.badArgument = argument;
-    }
 }
 
 /// @brief Gives a folder's path with a slash at its end, as the paths that are joined to it need.
@@ -121,73 +105,34 @@ static const char *AsFolder(const char *folder)
     return folder[0] != '\0' && folder[strlen(folder) - 1] == '/' ? folder : SHU_UtilFormat("%s/", folder);
 }
 
-/// @brief Reads every flag into CONFIG.
-static void ReadArguments(int argc, char **argv)
+/// @brief Checks what the flags cannot check alone, and fills what they leave: the editor's one project, the launcher's flag, the samples that -t names,
+/// OpenECS's folder and LÖVE.
+static void CheckArguments(void)
 {
-    for (int i = 1; i < argc; i++)
+    if (CONFIG.FLAGS.editor.count > 1)
     {
-        const char *flag = argv[i];
-        bool hasNext = i + 1 < argc && argv[i + 1][0] != '-';
-        bool takesValue = !strcmp(flag, "-o") || !strcmp(flag, "--openecs") || !strcmp(flag, "-l") || !strcmp(flag, "--love") || !strcmp(flag, "-c") || !strcmp(flag, "--compiler");
+        SHU_UtilFail("The editor opens one project, not also " SHUM_LOG_VALUE("%s"), CONFIG.FLAGS.editor.values[1]);
+    }
 
-        if (takesValue && i + 1 == argc)
-        {
-            NoteBadArgument("A value is missing after the flag", flag);
-            return;
-        }
+    CONFIG.FLAGS.project = CONFIG.FLAGS.editor.count == 1 ? CONFIG.FLAGS.editor.values[0] : NULL;
 
-        if (!strcmp(flag, "-o") || !strcmp(flag, "--openecs"))
-        {
-            CONFIG.FLAGS.openecs = AsFolder(argv[++i]);
-        }
-        else if (!strcmp(flag, "-l") || !strcmp(flag, "--love"))
-        {
-            CONFIG.FLAGS.love = argv[++i];
-        }
-        else if (!strcmp(flag, "-c") || !strcmp(flag, "--compiler"))
-        {
-            CONFIG.FLAGS.compiler = argv[++i];
-        }
-        else if (!strcmp(flag, "-e") || !strcmp(flag, "--editor"))
-        {
-            CONFIG.FLAGS.editor = true;
+    if (CONFIG.FLAGS.install && CONFIG.FLAGS.uninstall)
+    {
+        SHU_UtilFail(SHUM_LOG_COMMAND("--install") " and " SHUM_LOG_COMMAND("--uninstall") " cannot run together.");
+    }
 
-            if (hasNext)
-            {
-                CONFIG.FLAGS.project = argv[++i];
-            }
-        }
-        else if (!strcmp(flag, "-i") || !strcmp(flag, "--install") || !strcmp(flag, "-u") || !strcmp(flag, "--uninstall"))
-        {
-            CONFIG.FLAGS.desktop = flag[1] == 'i' || flag[2] == 'i' ? "--install" : "--uninstall";
-        }
-        else if (!strcmp(flag, "-t") || !strcmp(flag, "--test"))
-        {
-            CONFIG.FLAGS.test = true;
-            CONFIG.FLAGS.testedSamples = &argv[i + 1];
+    CONFIG.FLAGS.desktop = CONFIG.FLAGS.install ? "--install" : CONFIG.FLAGS.uninstall ? "--uninstall"
+                                                                                       : NULL;
 
-            while (i + 1 < argc && argv[i + 1][0] != '-')
-            {
-                i++;
-                CONFIG.FLAGS.testedSampleCount++;
-
-                if (SHU_UtilFileExists(SHU_UtilFormat("samples/%s/", argv[i])) != SHUFileType_Directory)
-                {
-                    NoteBadArgument("No sample is named", argv[i]);
-                    return;
-                }
-            }
-        }
-        else if (!strcmp(flag, "-h") || !strcmp(flag, "--help"))
+    for (int i = 0; i < CONFIG.FLAGS.tests.count; i++)
+    {
+        if (SHU_UtilFileExists(SHU_UtilFormat("samples/%s/", CONFIG.FLAGS.tests.values[i])) != SHUFileType_Directory)
         {
-            CONFIG.FLAGS.help = true;
-        }
-        else
-        {
-            NoteBadArgument(flag[0] == '-' ? "Unknown flag" : "Unknown argument", flag);
-            return;
+            SHU_UtilFail("No sample is named: " SHUM_LOG_VALUE("%s"), CONFIG.FLAGS.tests.values[i]);
         }
     }
+
+    CONFIG.FLAGS.openecs = AsFolder(CONFIG.FLAGS.openecs);
 
     if (CONFIG.FLAGS.love == NULL)
     {
@@ -298,15 +243,15 @@ static void RunDesktop(void)
 
 static bool IsTested(const char *name)
 {
-    for (int i = 0; i < CONFIG.FLAGS.testedSampleCount; i++)
+    for (int i = 0; i < CONFIG.FLAGS.tests.count; i++)
     {
-        if (!strcmp(CONFIG.FLAGS.testedSamples[i], name))
+        if (!strcmp(CONFIG.FLAGS.tests.values[i], name))
         {
             return true;
         }
     }
 
-    return CONFIG.FLAGS.testedSampleCount == 0;
+    return CONFIG.FLAGS.tests.count == 0;
 }
 
 /// @brief Prints the end of a failed test's log, without what OpenAL Soft says of the missing sound device.

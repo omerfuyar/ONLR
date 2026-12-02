@@ -19,10 +19,11 @@ local function check(condition, message)
   end
 end
 
--- The id of the panel of a type.
-local function panelOf(test, type)
+-- The id of the panel of a type, in a workspace: the Scene's when none is named, as the Script's and the Shader's have files
+-- panels, consoles and Action bars too (DESIGN 13.1).
+local function panelOf(test, type, workspace)
   for _, panel in ipairs(test.panels()) do
-    if panel.type == type then
+    if panel.type == type and panel.workspace == (workspace or 1) then
       return panel.id
     end
   end
@@ -41,6 +42,105 @@ local function showTab(test, type, shown, across)
   test.click(beside.x + across, beside.y - 14)
   test.wait(0.2)
   return test.rect(id)
+end
+
+-- A graph (DESIGN 6.8, 13.9), a function of its own, as the test's run holds as many locals as Lua allows.
+local function graphTest(test)
+  local function save()
+    test.key("Ctrl+S")
+    test.wait()
+  end
+  local function waitUntil(condition, seconds)
+    for _ = 1, (seconds or 10) / 0.05 do
+      if condition() then
+        return true
+      end
+      test.wait(0.05)
+    end
+    return condition() and true or false
+  end
+  -- a graph (DESIGN 6.8, 13.9): New Ira-Script makes it and shows it in the Script workspace's graph panel, whose list adds blocks;
+  -- a drag from a pin to a pin wires them, a field sets a value, and each change is undone as one
+  test.call("onlr.newGraph", "ira-scripts/sum.lua")
+  test.call("onlr.openGraph", "ira-scripts/sum.lua")
+  local graphPanel = panelOf(test, "onlr.graph", 2)
+  check(waitUntil(function()
+    return test.panel(graphPanel).state.file == "ira-scripts/sum.lua"
+  end, 4), "the Script workspace's graph panel shows the new graph")
+  local shownWorkspace
+  for _, item in ipairs(test.titleBar()) do
+    if item.kind == "workspace" then
+      shownWorkspace = item.label or item.text
+    end
+  end
+  check(shownWorkspace == nil or tostring(shownWorkspace):find("Script", 1, true), "the Script workspace shows: " .. tostring(shownWorkspace))
+  check(read("ira-scripts/sum.lua"):find("format = 1", 1, true), "the graph's file is written:\n" .. read("ira-scripts/sum.lua"))
+  local board = test.rect(graphPanel)
+  local function rects()
+    return test.panel(graphPanel).state.rects or {}
+  end
+  -- a right click on the board opens the list of blocks; the search finds Add, and Return adds it at the click
+  local function addBlock(name, x, y)
+    local before = {}
+    for id in pairs(rects()) do
+      before[id] = true
+    end
+    test.click(board.x + x, board.y + y, 3)
+    check(waitUntil(function()
+      return test.panel(graphPanel).state.adding
+    end, 4), "a right click opens the list of blocks")
+    test.text(name)
+    test.wait(0.1)
+    test.key("Return")
+    local made
+    check(waitUntil(function()
+      for id in pairs(rects()) do
+        if not before[id] and id:match("^[^:]+:out:result$") then
+          made = id:match("^[^:]+")
+        end
+      end
+      return made ~= nil
+    end, 4), "the list adds " .. name)
+    return made
+  end
+  local first = addBlock("Add", 320, 80)
+  local second = addBlock("Add", 600, 160)
+  local function centre(id)
+    local r = rects()[id]
+    check(r, "the board shows " .. id)
+    return board.x + r.x + r.width / 2, board.y + r.y + r.height / 2
+  end
+  local fromX, fromY = centre(first .. ":out:result")
+  local toX, toY = centre(second .. ":in:a")
+  test.drag(fromX, fromY, toX, toY)
+  test.wait(0.2)
+  save()
+  local text = read("ira-scripts/sum.lua")
+  check(text:find('a = "' .. first .. '.result"', 1, true), "a drag from a pin to a pin wires them:\n" .. text)
+  -- the second Add's b has no wire, so it shows a field
+  local field = rects()[second .. ":value:b"]
+  check(field, "an input without a wire shows a field")
+  test.click(board.x + field.x + field.width / 2, board.y + field.y + field.height / 2)
+  test.wait(0.1)
+  test.key("Ctrl+A")
+  test.text("5")
+  test.key("Return")
+  test.wait(0.2)
+  save()
+  text = read("ira-scripts/sum.lua")
+  check(text:find("b = 5", 1, true), "the field sets the block's value:\n" .. text)
+  test.screenshot("graph-wired.png")
+  test.key("Ctrl+Z")
+  save()
+  text = read("ira-scripts/sum.lua")
+  check(not text:find("b = 5", 1, true) and text:find('a = "' .. first .. '.result"', 1, true), "Ctrl+Z takes back the value only:\n" .. text)
+  test.key("Ctrl+Z")
+  save()
+  check(not read("ira-scripts/sum.lua"):find(".result", 1, true), "and again, the wire")
+  test.screenshot("graph.png")
+  os.remove("ira-scripts/sum.lua")
+  test.call("ecs.workspace.switch1")
+  test.wait(0.2)
 end
 
 return {
@@ -1717,7 +1817,8 @@ return {
       local function count(type)
         local n = 0
         for _, panel in ipairs(test.panels()) do
-          n = n + (panel.type == type and 1 or 0)
+          -- in the Scene, which shows; the Script and Shader workspaces have their own (DESIGN 13.1)
+          n = n + ((panel.type == type and panel.workspace == 1) and 1 or 0)
         end
         return n
       end
@@ -2132,6 +2233,8 @@ end
     string.upper = upper
     writePart(partBefore)
     check(not spoiled, "a node file changes nothing of the editor's string")
+
+    graphTest(test)
 
     -- no panel failed
     for _, panel in ipairs(test.panels()) do

@@ -14,7 +14,7 @@ This guide shows how to make a game with ONLR, step by step. It is written for s
 1. Starting
 2. The editor
 3. A first game
-4. Scripts
+4. Scripts and graphs
 5. Node files and instances
 6. The camera, the window and shaders
 7. Packages
@@ -68,6 +68,8 @@ mygame/
 ```
 
 Your pictures, sounds and fonts go in any folder you like, such as `images/`. Do not change `packages/onlr/`: it is the engine, and the editor replaces it when it updates the engine.
+
+The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **3**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, and **Shader**, where you make ira-shaders (4.5). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project.
 
 ### 1.4 The project's settings
 
@@ -257,7 +259,7 @@ return Hud
 
 `self.node.components.onlr.text` is the node's text component, by its type's name. So one component reads and changes another's values, as `text` here.
 
-## 4. Scripts
+## 4. Scripts and graphs
 
 ### 4.1 A component type
 
@@ -332,6 +334,20 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | A point of the node in the world             | `node:toWorld(0, 0)`                                                         |
 
 Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `onlr.tree.findAllComponents("enemy")` finds them all. The whole list is in DESIGN 7.2.
+
+### 4.5 Graphs
+
+A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is. A graph does not run in the game yet: the blocks that start a script and the shader's output come later, and the maths and the properties are there to try.
+
+1. In the files panel, **New**, then **Ira-Script** or **Ira-Shader**, and give it a name. It goes into `ira-scripts/` or `ira-shaders/`, and opens in a graph panel in the **Script** or **Shader** workspace, which the editor shows. A double click on a graph opens it again; **Alt+W**, then **1**, goes back to the **Scene**.
+2. A right click on the board opens the list of blocks. Type to search, then Return, or click one: it is added where you clicked. Each block's title has its family's colour, such as green for maths.
+3. Drag from a pin to a pin to wire them. A dot is a value, in its kind's colour: green for a number, red for a toggle, yellow for a vector, purple for a colour. A block such as **Add** works on any kind: its grey pins take the kind of the wires into it, so it adds numbers, or vectors. A pin that cannot take the wire does not light up.
+4. Drop a wire on empty space, and the list shows only the blocks that can take it; the one you choose is added and wired.
+5. An input without a wire shows a field: type its value there.
+6. A right click on a pin takes its wires off.
+7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
+
+Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V and Ctrl+D work on blocks, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
 
 ## 5. Node files and instances
 
@@ -464,14 +480,16 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
 | Ctrl+S               | Everywhere                | Save                                         |
 | Ctrl+K               | Everywhere                | Search                                       |
+| Alt+W, then 1 to 3   | Everywhere                | Show the Scene, Script or Shader workspace   |
 | F5, F6               | Everywhere                | Play, Play this node                         |
 | F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
 | W, E, R, T           | Node view, Transform      | Move, Turn, Scale and Shape tools            |
 | F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |
+| F                    | Graph panel               | Fit the view to the chosen blocks            |
 | H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
-| Ctrl+D               | Node view, node hierarchy | Duplicate                                    |
-| Delete               | Node view, node hierarchy | Delete                                       |
-| Ctrl+C, Ctrl+V       | Node view                 | Copy, paste nodes                            |
+| Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                       |
+| Delete               | Node view, node hierarchy, graph panel | Delete                          |
+| Ctrl+C, Ctrl+V       | Node view, graph panel    | Copy, paste nodes or blocks                  |
 | Ctrl+A               | Node view, node hierarchy | Choose every node                            |
 | Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
 | F2                   | Node hierarchy            | Rename                                       |
