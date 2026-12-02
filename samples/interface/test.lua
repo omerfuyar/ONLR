@@ -159,6 +159,39 @@ check.run(function()
   over:destroy()
   check.frames(1)
 
+  -- A text field cuts its text to its box where it shows: on a node scaled twice, its long text shows inside the box,
+  -- and not past its right edge.
+  local big = tree.newNode("Big")
+  big.posX, big.posY, big.sclX, big.sclY = 10, 120, 2, 2
+  big:addComponent("suit.input", { text = "WWWWWWWWWWWWWWWW", width = 40, height = 14 })
+  check.frames(2)
+  local shot
+  love.graphics.captureScreenshot(function(data)
+    shot = data
+  end)
+  check.frames(2)
+  local inside, past = 0, 0
+  for x = 20, 85 do
+    for y = 125, 145 do
+      local r, g, b = assert(shot):getPixel(x, y)
+      if r + g + b > 2 then
+        inside = inside + 1
+      end
+    end
+  end
+  for x = 95, 140 do
+    for y = 120, 148 do
+      local r, g, b = shot:getPixel(x, y)
+      if r + g + b > 0.1 then
+        past = past + 1
+      end
+    end
+  end
+  check.ok(inside > 0, "the scaled field's text shows inside its box")
+  check.equal(past, 0, "and nothing of it past its box")
+  big:destroy()
+  check.frames(1)
+
   -- The node view draws a widget with no pointer over it, and knows its rectangle.
   love.graphics.push("all")
   button:drawEditor(false)
