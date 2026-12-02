@@ -1,5 +1,5 @@
 -- Checks the baton package (DESIGN 11.9): controls bound to keys, a pair read as a stick, pressed for one frame,
--- released, binding again with apply, a joystick that is not there, and the errors of a source or a pair that is wrong.
+-- released, binding again when a script changes the controls, a joystick that is not there, and the errors of a source or a pair that is wrong.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -53,27 +53,28 @@ check.run(function()
   check.equal(walker.jumps, 2, "a second press is a second jump")
   held.space = nil
 
-  -- apply binds the controls again: jump is now the key j.
+  -- A script that changes the controls binds them again in the next frame: jump is now the key j.
   input.controls[5].sources = "key:j"
-  input:apply()
   held.space = true
   check.frames(1)
-  check.equal(input:down("jump"), false, "space no longer jumps after apply")
+  check.equal(input:down("jump"), false, "space no longer jumps")
   held.space, held.j = nil, true
   check.frames(1)
   check.equal(input:down("jump"), true, "j does")
   held.j = nil
 
-  -- A source of no kind, and a pair of a control that is not there, are errors when the input loads.
+  -- A source of no kind, and a pair of a control that is not there, are errors when the controls are bound.
+  local kept = input.controls
   input.controls = { { name = "fire", sources = "keys:f" } }
   check.fails(function()
-    input:apply()
+    input:update()
   end, "a source keys:f", "a source of no kind is an error")
   input.controls = { { name = "left", sources = "key:left" } }
   check.fails(function()
-    input:apply()
+    input:update()
   end, "names right for right", "a pair of a missing control is an error")
   check.fails(function()
     input:get("fly")
   end, "No control with name", "asking for a control that is not there is an error")
+  input.controls = kept
 end)

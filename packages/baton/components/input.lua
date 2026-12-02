@@ -7,6 +7,7 @@ local baton = require("baton")
 
 ---@class baton.input : onlr.Component
 ---@field private player baton.Player?
+---@field private made table? the properties that the player was made from, to tell whether a script changed one
 local Input = {}
 
 Input.controls = onlr.property.list(onlr.property.group({
@@ -65,15 +66,63 @@ local function joystickOf(index)
   return love.joystick.getJoysticks()[index]
 end
 
+-- The properties that the player is made from: a script that changes one binds the controls again (DESIGN 11.9).
+local MADE_FROM = { "controls", "pairs", "deadzone", "squareDeadzone", "joystick" }
+
+-- A copy of a property's value, to tell later whether a script changed it.
+local function copy(value)
+  if type(value) ~= "table" then
+    return value
+  end
+  local result = {}
+  for k, v in pairs(value) do
+    result[k] = copy(v)
+  end
+  return result
+end
+
+-- Whether a value is as its copy: it makes no garbage, as it runs each frame.
+local function same(value, kept)
+  if type(value) ~= "table" or type(kept) ~= "table" then
+    return value == kept
+  end
+  for k, v in pairs(value) do
+    if not same(v, kept[k]) then
+      return false
+    end
+  end
+  for k in pairs(kept) do
+    if value[k] == nil then
+      return false
+    end
+  end
+  return true
+end
+
 function Input:load()
   local c = config(self)
   c.joystick = joystickOf(self.joystick)
   self.player = baton.new(c)
+  self.made = self.made or {}
+  for _, name in ipairs(MADE_FROM) do
+    self.made[name] = copy(self[name])
+  end
+end
+
+-- Binds the controls again when a script changed a property since, as a game's menu of keys does:
+-- input.controls[1].sources = "key:j". The controls start up again, as at the start.
+function Input:_fresh()
+  for _, name in ipairs(MADE_FROM) do
+    if not same(self[name], self.made[name]) then
+      return self:load()
+    end
+  end
 end
 
 -- Reads the controls once each frame. A script that reads them in its update gets this frame's, when the input
 -- updates before it: on the script's node, where needs puts it first (6.6), or on a node above.
 function Input:update()
+  self:_fresh()
   self.player:update()
 end
 
@@ -86,15 +135,7 @@ function Input:joystickremoved()
   self.player.config.joystick = joystickOf(self.joystick)
 end
 
--- Not called by the engine: scripts call these.
-
--- Binds the controls again from the properties, after a script changed them, as a game's menu of keys does:
--- input.controls[1].sources = "key:j"; input:apply(). The controls start up again, as at the start.
-function Input:apply()
-  self:load()
-end
-
--- The rest are baton's own, on the player.
+-- Not called by the engine: scripts call these. They are baton's own, on the player.
 
 -- A control's value from 0 to 1, or a pair's x and y from -1 to 1.
 ---@param name string

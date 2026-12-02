@@ -1366,7 +1366,7 @@ end
 - `get(name)` gives a control's value from 0 to 1, or a pair's x and y from -1 to 1, and `getRaw(name)` the same before the deadzone takes its part off. `down`, `pressed` and `released` say whether it is held, went down this frame, or went up this frame. `getActiveDevice()` says whether the keyboard and the mouse or the joystick was used last, for a game that shows "press Enter" or "press A".
 - The input reads its sources in its `update`. A script that reads it in its own `update` gets this frame's controls when the input updates first: on the script's node, which `needs` gives (6.6), or on a node above.
 - A joystick that is connected or taken out reaches the component as LÖVE's events, `joystickadded` and `joystickremoved` (6.3), and it takes the joystick that its number names again.
-- `apply()` binds the controls again from the properties, after a script changed them, as a game's menu of keys does. The controls start again, as none were down.
+- A script that changes the controls, the pairs, the deadzone or the joystick, as a game's menu of keys does with `input.controls[1].sources = "key:j"`, binds them again: the input compares them with what it bound, each frame before it reads the controls, without making garbage. The controls start again, as none were down. A source or a pair that is wrong is an error then, as when the input loads.
 - A source of no kind, and a pair that names no control, are errors that name them when the input loads, as baton itself does not check them. A control that is not there is baton's error when a script asks for it.
 - `getJoystick()` gives the joystick that is the player's, or nil, and `getPlayer()` baton's player.
 - The limits, as they are now:
