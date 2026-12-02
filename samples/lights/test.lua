@@ -110,6 +110,21 @@ check.run(function()
   bright(80, 115, "the light grows with the camera's zoom")
   dark(136, 60, "and so does the wall's shadow")
 
+  -- The world darkens its own nodes only (DESIGN 11.3): a red mark drawn before it, where no light reaches, stays red, and
+  -- what draws after it, its own ground turned off, shows through where the world draws nothing.
+  view.posX, view.posY, view.zoom = 80, 60, 1
+  assert(tree.find("Ground")):setActive(false)
+  local mark = tree.newNode("Mark")
+  mark:setParent(tree.root, 1)
+  mark.posX, mark.posY = 130, 100
+  mark:addComponent("onlr.shape", { width = 30, height = 20 })
+  mark:addComponent("onlr.paint", { color = { 1, 0, 0, 1 } })
+  check.frames(1)
+  check.equal({ rgb(145, 110) }, { 255, 0, 0 }, "what drew before the world is not darkened")
+  mark:destroy()
+  assert(tree.find("Ground")):setActive(true)
+  check.frames(1)
+
   -- While the top node loads, there is no root to add a world to: a caster or a light that finds none above it says so
   -- (DESIGN 11.14).
   local early = tree.newNode("Early", tree.top)

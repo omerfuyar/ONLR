@@ -7,6 +7,7 @@ require("shadows") -- the library, which makes its modules ready to require
 local LightWorld = require("shadows.LightWorld")
 
 ---@class shadows.world : onlr.Component
+---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld
 ---@field private members table[] its lights and casters, which it moves to their nodes before it draws
 ---@field private width number?
@@ -50,12 +51,12 @@ end
 ---@param draw fun()
 function World:drawTree(draw)
   local lit = self:_world()
-  local canvas = love.graphics.getCanvas()
-  local w, h
-  if canvas then
-    w, h = canvas:getDimensions()
+  local target = love.graphics.getCanvas()
+  local w, h, dpi
+  if target then
+    w, h, dpi = target:getWidth(), target:getHeight(), target:getDPIScale()
   else
-    w, h = love.graphics.getDimensions()
+    w, h, dpi = love.graphics.getWidth(), love.graphics.getHeight(), love.graphics.getDPIScale()
   end
 
   -- Where the world's points are in what it draws into, as a camera above it put them: Shädows takes a place and a
@@ -77,10 +78,27 @@ function World:drawTree(draw)
   lit:Update()
   love.graphics.pop()
 
+  -- The light darkens the world's own nodes only, not what drew before its node (DESIGN 11.3): the nodes draw into a
+  -- picture of their own, cleared to transparent, with the drawing's place; the light is multiplied into the picture, which
+  -- leaves its transparent pixels transparent; and the picture draws where the nodes would have.
+  local picture = self.picture
+  if not picture or picture:getWidth() ~= w or picture:getHeight() ~= h or picture:getDPIScale() ~= dpi then
+    picture = love.graphics.newCanvas(w, h, { dpiscale = dpi })
+    self.picture = picture
+  end
+  love.graphics.push("all")
+  love.graphics.setCanvas({ picture, stencil = true })
+  love.graphics.clear(0, 0, 0, 0)
   draw()
+  lit:Draw()
+  love.graphics.pop()
 
   love.graphics.push("all")
-  lit:Draw()
+  love.graphics.origin()
+  love.graphics.setColor(1, 1, 1, 1)
+  -- the picture holds colours multiplied by their alpha, as a canvas does
+  love.graphics.setBlendMode("alpha", "premultiplied")
+  love.graphics.draw(picture, 0, 0)
   love.graphics.pop()
 end
 

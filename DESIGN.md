@@ -1488,13 +1488,14 @@ end
 
 | Type                    | Is                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `shadows.world`         | A group (5): it draws its node and all under it, then the light over them.                |
+| `shadows.world`         | A group (5): it draws its node and all under it, darkened but where the lights reach.     |
 | `shadows.light`         | A light at its node: `radius`, `color`, the `arc` that it lights around its node's way, an angle (6.2), and soft edges, `blur` and `sizeRadius`. |
 | `shadows.caster`        | Its node's `onlr.shape` blocks light and casts shadows (10): a rectangle, a circle or a convex polygon. A line casts nothing. |
 
 - A light and a caster belong to the nearest `shadows.world` on their node or above it, as a physics fixture belongs to the nearest body (11.4). Without one, a world is added to the root, as a body of physics or of bump adds its world (11.3); a world on the root darkens all of the game. While the top node loads there is no root, so a light or a caster of the top node without a world on its node or above it is an error that says so (11.3). So a level puts the world on the node of all that it lights, and a world's lights light only its own casters.
 - Lights and casters follow their nodes: a light takes its node's place and its angle, which turns a beam, and a caster its node's place, angle and scale. Before the world draws, each is given its node's place in the world, and a caster's shadow is moved only when its outline moved in the world, since Shädows makes the shadows of the lights that reach a moved shape again. The caster reads the outline's points from the shape's values and compares them in the world with those that it gave last, in one list that it keeps, so a caster that did not move makes no garbage.
 - A value that a script or a tween changes, such as a light's `color` that flickers or its `radius`, shows in the same frame.
+- The world darkens its own nodes only, and not what drew before its node (11.3): its nodes draw into a picture of their own, cleared to transparent, the light is multiplied into the picture, and the picture draws where the nodes would have. So a sky drawn before the level's world stays bright, and a score drawn after it is not darkened. The picture costs one canvas of the size of what the world draws into, and one more drawing of it each frame.
 - The world draws the light where the drawing is, as `moonshine.chain` does (11.11): a camera above it moves and zooms the light with the world (10). Its canvas is of the size of what it draws into, the window or push's canvas under a `push.screen` that has one (11.10).
 - A caster reads its node's `onlr.shape` before each draw, so a shape that a script resizes casts its new shadow, and one whose `kind` changes casts a shadow of the new kind.
 - A node that is turned off takes its light or its caster out of the world, and turning it on puts it back (6.4).
@@ -1503,7 +1504,6 @@ end
 - The node view shows a light's reach, or its beam, and the shape's outline (10). The light itself shows only in the game, as the world has no `drawTreeEditor` (6.5).
 - The limits, as they are now:
   - Shädows takes a camera's place and zoom, not its angle: under a camera that turns, the light does not turn with the world.
-  - The light's canvas is multiplied over all that is in what the world draws into, also what drew before the world's node. So the world belongs on a node that draws first, such as the level's root, and what draws after it, such as a score, is not darkened.
   - A light's `radius` does not grow with its node's scale.
   - Soft edges, `blur`, which is on by default, cost each frame in proportion to the light's area. On a weak GPU they are what costs: drawn in software, as the checks draw, the gallery's room of two lights of radius 260 and 420 takes 90 ms a frame with them and 9 without, where every other room takes about 1.5. A game for phones turns `blur` off on its large lights.
   - Each caster is a body of Shädows' own. Shädows' bodies of many shapes, its heights, its images, normal maps and height maps, its rooms and its stars have no component: a script makes them on `get()`.
