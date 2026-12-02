@@ -149,4 +149,18 @@ check.run(function()
     early:destroy()
   end
   check.frames(1)
+
+  -- A script that changes map loads the other map, and its tiles and objects are made again from it.
+  local boxes = #node.components.sti.bump:getBoxes()
+  component.map = "maps/small.lua"
+  check.frames(1)
+  check.equal(component:get().width, 2, "the other map is loaded")
+  check.ok(#node.components.sti.bump:getBoxes() < boxes, "its boxes are bump's: " .. #node.components.sti.bump:getBoxes())
+  local body = assert(node.components.sti.physics:getBody())
+  check.equal(#body:getFixtures(), #node.components.sti.bump:getBoxes(), "and its fixtures are Box2D's")
+  check.equal(onlr.tree.find("Goal"), nil, "the old map's objects go")
+  check.equal(onlr.tree.find("Door"), nil, "all of them")
+  local pole = assert(onlr.tree.find("Pole"), "and the new map's objects are nodes")
+  check.equal({ pole.posX, pole.posY }, { 4, 0 }, "at their places")
+  check.equal(#node.components.sti.objects:getNodes(), 1, "which the objects give")
 end)

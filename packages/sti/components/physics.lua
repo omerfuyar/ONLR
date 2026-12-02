@@ -80,4 +80,10 @@ function Physics:getBody()
   return self.b
 end
 
+-- The map's node was told that a script loaded another map: the tiles are made again from it.
+function Physics:mapLoaded()
+  self:disable()
+  self:enable()
+end
+
 return Physics

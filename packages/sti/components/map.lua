@@ -6,6 +6,7 @@ local sti = require("sti")
 
 ---@class sti.map : onlr.Component
 ---@field private loaded sti.Map?
+---@field private loadedPath string? the map that loaded is, to tell whether a script changed map
 ---@field private shown sti.Map? the node view's map
 local TileMap = {}
 
@@ -55,10 +56,21 @@ end
 
 function TileMap:load()
   self.loaded = load(self.map)
+  self.loadedPath = self.map
+end
+
+-- Loads the map again when a script changed map, and tells its node mapLoaded(map), so sti.bump, sti.physics and
+-- sti.objects make its tiles and objects again (DESIGN 11.7).
+function TileMap:_fresh()
+  if self.map ~= self.loadedPath then
+    self:load()
+    self.node:send("mapLoaded", self.loaded)
+  end
 end
 
 -- Moves animated tiles on, and updates the layers that a script added.
 function TileMap:update(dt)
+  self:_fresh()
   if self.loaded then
     self.loaded:update(dt)
   end
@@ -101,6 +113,7 @@ end
 -- STI's map, for all of STI's own functions on it, such as getTileProperties and setLayerTile.
 ---@return sti.Map?
 function TileMap:get()
+  self:_fresh()
   return self.loaded
 end
 
@@ -109,6 +122,7 @@ end
 ---@param y number
 ---@return integer column, integer row
 function TileMap:toTile(x, y)
+  self:_fresh()
   local map = assert(self.loaded, "sti.map: no map is loaded")
   local lx, ly = self.node:toLocal(x, y)
   local column, row = map:convertPixelToTile(lx, ly)
@@ -120,6 +134,7 @@ end
 ---@param row integer
 ---@return number x, number y
 function TileMap:toWorld(column, row)
+  self:_fresh()
   local map = assert(self.loaded, "sti.map: no map is loaded")
   return self.node:toWorld(map:convertTileToPixel(column - 1, row - 1))
 end

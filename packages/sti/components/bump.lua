@@ -62,4 +62,10 @@ function Bump:getBoxes()
   return self.boxes
 end
 
+-- The map's node was told that a script loaded another map: the tiles are made again from it.
+function Bump:mapLoaded()
+  self:disable()
+  self:enable()
+end
+
 return Bump
