@@ -1214,7 +1214,7 @@ function View:drop(event)
 end
 
 -- The menu of a right click (DESIGN 13.3): about the chosen nodes when the click was on one, which it chose when it was not chosen,
--- or else about the point. ui.menu takes a place in the units of ui's layout, which on a panel that ui does not draw are its pixels.
+-- or else about the point. The core opens it at the pointer (OpenECS DESIGN 6.8).
 local functions
 -- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen, as Unity's F does.
 -- A lone node without bounds is centred at the zoom the view has.
@@ -1292,7 +1292,7 @@ function View:menu(event, x, y)
     local first = top and self.byPath[top.path]
     local nx, ny = worldToNode(first and first.place or IDENTITY, wx, wy)
     nx, ny = snap(math.floor(nx + 0.5), false, "x"), snap(math.floor(ny + 0.5), false, "y")
-    ui.menu(self.panel, event.x, event.y, {
+    self.panel:openMenu({
       { label = "Add node here", enabled = top ~= nil, onClick = function()
         ---@cast top -?
         local id = project.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
@@ -1308,7 +1308,7 @@ function View:menu(event, x, y)
     })
     return
   end
-  ui.menu(self.panel, event.x, event.y, {
+  self.panel:openMenu({
     { label = "Duplicate", keys = "Ctrl+D", onClick = functions.duplicateChosen.fn },
     { label = "Delete", keys = "Delete", onClick = functions.deleteChosen.fn },
     { line = true },
