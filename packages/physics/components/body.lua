@@ -156,7 +156,7 @@ function Body:_push()
     fixture:_sync()
   end
   for _, joint in ipairs(self.joints) do
-    if joint.owner == self then
+    if joint:_stepper() == self then
       joint:_sync()
     end
   end

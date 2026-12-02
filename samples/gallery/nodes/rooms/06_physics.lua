@@ -1,5 +1,5 @@
 -- love.physics: crates that fall and bounce, a click drops another, a pendulum on a hinge, and a cart whose wheels' joints
--- spring and drive it.
+-- spring and drive it. The right button drags a body: the room's drag turns on its hand, whose mouse joint pulls the body.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -9,8 +9,11 @@ return {
     physics = {
       world = {},
     },
+    drag = {
+      hand = "h4nd06",
+    },
     room = {
-      about = "physics.world, bodies, shapes, a hinge, and a cart whose wheel joints spring and drive. A click drops a crate.",
+      about = "physics.world, bodies, shapes, a hinge, and a cart whose wheel joints spring and drive. A click drops a crate; the right button drags a body by a mouse joint.",
       title = "Physics (love.physics)",
     },
     spawner = {
@@ -18,6 +21,16 @@ return {
     },
   },
   children = {
+    {
+      id = "h4nd06",
+      name = "Hand",
+      active = false,
+      components = {
+        physics = {
+          joint = { kind = "mouse", maxForce = 20000 },
+        },
+      },
+    },
     {
       id = "gr0nd6",
       name = "Ground",
