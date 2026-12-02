@@ -18,5 +18,6 @@ OpenECS's review skill (`../OpenECS/.claude/skills/review/SKILL.md`) holds the m
 | Documents | OVERVIEW, DESIGN, GUIDE, README, hints and descriptions | all |
 
 - Prove speed with the measure skill, and what a user sees with the verify skill's screenshots.
+- In the packages, check each against what every package does, DESIGN 11.3, and how it adapts its library, 11.2: a rule that a package breaks is a finding, as is a workaround such as a replaced function of LÖVE's or a library's undocumented field.
 - The editor stands on OpenECS: read OpenECS's and OpenECS-std's DESIGN where it relies on them, and note what their newest features would make simpler.
 - A finding is a line of TODO.md's `## Review`, under its area, P1 first: P1 a bug or a design flaw that grows with each feature, P2 worth doing before ONLR's first release, P3 when the code is touched; each with its lines, which way to fix it, and its Size.

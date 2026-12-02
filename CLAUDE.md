@@ -50,6 +50,7 @@ The plan is done, and the implementation has started. Build it in small mileston
   - Ask first when the change is a matter of taste for other tools, such as a new look or a default; note it in TODO.md, Tasks, until the owner answers.
 - The user of ONLR knows LÖVE, or learns it. Keep LÖVE's names and ways, so what they know stays true. They never see OpenECS's internals.
 - Before recommending a library for the engine, check LÖVE first, as OpenECS's file says of SDL. Dependencies stay few (OVERVIEW 9).
+- The packages wrap third-party libraries, and must work together as one. Before changing a package, read DESIGN 11.2 and 11.3, which say what every package does and how a library is adapted, and study the library and LÖVE until the best way is clear. Adapt a library through its public functions and the ways it offers to be extended, else ONLR's marked copy; never a workaround, such as replacing one of LÖVE's functions, reading a library's undocumented fields, or a value hardcoded for one case. A change that breaks a rule fixes the package, not the rule.
 
 **Working with the owner**
 
@@ -72,6 +73,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Before each push, run `.github/scripts/test.sh` for the samples that the change touches, such as `.github/scripts/test.sh coinrun`, and with no names before a pull request. It needs LÖVE 11.5 as `love`, or where `LOVE` names it, and EGL. The editor's tests need OpenECS too, built in Debug and laid out as a release in `OpenECS/`, with its `include/`, as the checks lay it out; without it they are skipped, and the Lua check does not know the `ecs` module.
 - The scripts print only problems. Read the logs in `build/tests/` only when a test fails.
 - Look at what you changed, in the editor or in a game, offscreen, before you report it as done: a test that passes does not show that a change can be seen or used. The verify skill says how.
+- A change to a package that draws is looked at in the gallery's rooms that use it, and in the room Together, beside the same rooms on `dev`: a sample alone does not have the gallery's `push.screen`.
 - ONLR runs on OpenECS's `dev`: lay out `OpenECS/` from `../OpenECS/build/Debug/bin` after building it, and use what `dev` holds. Nothing waits for an OpenECS release.
 - Check documents by reading them: links, section numbers and cross-references.
 
