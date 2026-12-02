@@ -1639,6 +1639,7 @@ return {
       end
       test.match({ box and box.label, box and box.keys, box and box.side }, { "Search everything", "Ctrl+K", "right" }, "the title bar's search box")
       check(boxAt and minimize and boxAt < minimize, "the search box is before the window's buttons")
+      check(math.abs(box.rect.width - 260) < 0.5, "the preset makes the box 260 wide: " .. box.rect.width)
       test.click(box.rect.x + box.rect.width / 2, box.rect.y + box.rect.height / 2)
       test.wait(0.2)
       local palette = test.popup(1)

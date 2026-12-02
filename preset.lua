@@ -23,7 +23,7 @@ return {
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
     ["console.show"] = "Info",
     -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
-    ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field" } },
+    ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field", width = 260 } },
     -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
     -- Unity's File, Edit and a menu of the game; the settings and the panels put themselves under Tools
     ["ecs.titleMenus"] = {
