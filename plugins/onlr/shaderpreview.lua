@@ -20,7 +20,7 @@ local FOOT = 36
 ---@field image string? the picture that the shader draws on, a path of the project; the checker when nil
 ---@field paused boolean time stands still
 ---@field time number the seconds of time that the last frame was drawn at
----@field picture ecs.Handle? the last frame, an image of draw
+---@field picture draw.image? the last frame
 ---@field problem string? why the shader does not build
 ---@field asked string? what it asked of the preview last
 ---@field scale number
