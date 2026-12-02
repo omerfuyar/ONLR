@@ -119,6 +119,25 @@ check.run(function()
   bright(100, 60, "and leaves where it was")
   view.rot = 0
 
+  -- A scissor of the window around the world, as push.screen sets without a canvas, does not cut the light, which
+  -- Shädows draws into a canvas of its own, larger than the window, where LÖVE puts a scissor of the window at other
+  -- rows: the lamp at 30, 30, drawn at the top of a picture of the window's size, is in rows that it would cut, and is lit.
+  view.posX, view.posY, view.zoom = 80, 60, 1
+  local world = assert(tree.find("Lit")).components.shadows.world
+  local picture = love.graphics.newCanvas(160, 120)
+  love.graphics.push("all")
+  love.graphics.setCanvas(picture)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setScissor(0, 0, 160, 120)
+  love.graphics.translate(50, -25)
+  world:drawTree(function()
+    love.graphics.rectangle("fill", -500, -500, 1000, 1000)
+  end)
+  love.graphics.pop()
+  local r = picture:newImageData():getPixel(80, 8)
+  check.ok(r > 0.5, ("a scissor around the world does not cut its light: %.2f"):format(r))
+  check.frames(1)
+
   -- The world darkens its own nodes only (DESIGN 11.3): a red mark drawn before it, where no light reaches, stays red, and
   -- what draws after it, its own ground turned off, shows through where the world draws nothing.
   view.posX, view.posY, view.zoom = 80, 60, 1

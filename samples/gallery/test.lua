@@ -123,6 +123,10 @@ check.run(function()
       check.frames(2)
       local r, g, b = assert(shot):getPixel(240 * 1.5, 200 * 1.5)
       check.ok(math.abs(r - g) < 0.01 and math.abs(g - b) < 0.01, ("the green box is grey under onlr.shader: %.2f %.2f %.2f"):format(r, g, b))
+      -- the sky, drawn before the world of light, keeps its colour: a group changes only its own nodes
+      r, g, b = shot:getPixel(30 * 1.5, 330 * 1.5)
+      check.ok(math.abs(r - 0.2) < 0.01 and math.abs(g - 0.4) < 0.01 and math.abs(b - 0.9) < 0.01,
+        ("the sky is not darkened by the world of light after it: %.2f %.2f %.2f"):format(r, g, b))
     elseif root.name == "Shaders" then
       check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
       check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
