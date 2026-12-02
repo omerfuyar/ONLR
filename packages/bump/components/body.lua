@@ -2,10 +2,12 @@
 -- It is written as a script is. It does what a game with bump does by hand:
 -- it adds its box to bump's world, moves it, and removes it.
 -- Its box is its node's onlr.shape, a rectangle, which it reads each time it uses it: the node's outline is the one that paints
--- and collides, so the user sizes it once. bump's boxes do not turn, so the node's angle and scale do not reach the box.
+-- and collides, so the user sizes it once. The node's scale sizes the box. bump's boxes do not turn, so a turned node's box
+-- is the straight rectangle around its turned shape, and the game is told so once (DESIGN 11.3).
 local onlr = require("onlr")
 
 ---@class bump.body : onlr.Component
+---@field private warned boolean? the game was told that its node is turned
 local Body = {}
 
 Body.needs = { "onlr.shape" }
@@ -27,24 +29,37 @@ function Body:load()
   self.world = world:get()
 end
 
--- The box from the node's place, as the shape's rectangle gives it: its corner and its size. A shape of another kind is an error
--- that names the node, as bump has boxes only. It reads the shape's values as its outline() does, without the outline's
--- tables, as update calls it at each frame.
+-- The box in the world: the straight rectangle around the node's shape, scaled and turned as the node is, and where its corner
+-- is from the node's place. A shape of another kind is an error that names the node, as bump has boxes only. It reads the
+-- shape's values as its outline() does, without the outline's tables, as update calls it at each frame.
 function Body:_box()
-  local shape = self.node.components.onlr.shape --[[@as onlr.shape]]
+  local node = self.node
+  local shape = node.components.onlr.shape --[[@as onlr.shape]]
   if shape.kind ~= "rectangle" then
-    error(("bump.body on %s takes a rectangle, and its onlr.shape is a %s"):format(self.node.name, shape.kind), 0)
+    error(("bump.body on %s takes a rectangle, and its onlr.shape is a %s"):format(node.name, shape.kind), 0)
   end
-  local origin = shape.origin
-  return -origin.x, -origin.y, shape.width, shape.height
+  local left, top = -shape.origin.x, -shape.origin.y
+  local right, bottom = left + shape.width, top + shape.height
+  local ax, ay = node:toWorld(left, top)
+  local bx, by = node:toWorld(right, top)
+  local cx, cy = node:toWorld(left, bottom)
+  local dx, dy = node:toWorld(right, bottom)
+  local x1, y1 = math.min(ax, bx, cx, dx), math.min(ay, by, cy, dy)
+  local x2, y2 = math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
+  -- turned when a side of the shape is not straight in the world
+  if not self.warned and (math.abs(ay - by) > 1e-6 or math.abs(ax - cx) > 1e-6) then
+    self.warned = true
+    print(("bump.body on %s: the node is turned, and bump's boxes do not turn, so it collides as the straight rectangle around its shape"):format(node.name))
+  end
+  local nx, ny = node:toWorld(0, 0)
+  return x1, y1, x2 - x1, y2 - y1, x1 - nx, y1 - ny
 end
 
 -- Each time the body starts to run: after load, and when it or its node is turned on again.
 function Body:enable()
-  local ox, oy, w, h = self:_box()
-  self.x, self.y = self.node:toWorld(ox, oy)
-  self.w, self.h = w, h
-  self.world:add(self, self.x, self.y, w, h)
+  local x, y, w, h = self:_box()
+  self.x, self.y, self.w, self.h = x, y, w, h
+  self.world:add(self, x, y, w, h)
 end
 
 -- Each time the body stops running, and before it is destroyed.
@@ -63,7 +78,7 @@ local function meet(_, other)
 end
 
 function Body:move(x, y)
-  local ox, oy = self:_box()
+  local _, _, _, _, ox, oy = self:_box()
   local hits
   self.x, self.y, hits = self.world:move(self, x + ox, y + oy, meet)
   self.node:setWorldPosition(self.x - ox, self.y - oy)
@@ -82,8 +97,7 @@ end
 -- The node's place and its shape are the truth, and bump's box is a copy.
 -- When a script sets the node's place or the shape's size itself, tell bump.
 function Body:update()
-  local ox, oy, w, h = self:_box()
-  local x, y = self.node:toWorld(ox, oy)
+  local x, y, w, h = self:_box()
   if x ~= self.x or y ~= self.y or w ~= self.w or h ~= self.h then
     self.x, self.y, self.w, self.h = x, y, w, h
     self.world:update(self, x, y, w, h)
