@@ -86,7 +86,7 @@ function Settings:view()
       end
       out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
         label(title),
-        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onSelect = function(choice)
+        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onChange = function(choice)
           local path = choices[choice]
           project.setManifest(field, path ~= "(none)" and path or nil)
         end }),
@@ -120,7 +120,7 @@ function Settings:view()
     local filter = manifest.defaultFilter == "nearest" and 2 or 1
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       label("Default filter"),
-      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onSelect = function(choice)
+      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onChange = function(choice)
         project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
       end }),
     })

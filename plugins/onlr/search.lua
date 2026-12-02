@@ -246,7 +246,7 @@ function Search:view()
       onSelect = function(i)
         self.selected = i
       end,
-      onActivate = function(i)
+      onClick = function(i)
         self:choose(i)
       end,
     }, rows)
