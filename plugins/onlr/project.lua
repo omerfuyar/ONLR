@@ -87,13 +87,7 @@ local KIND_FOLDERS = {
 }
 
 local function contents(path)
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local text = file:read("a")
-  file:close()
-  return text
+  return (fs.read(path))
 end
 
 -- A path's place in the project, from its folder: a path in the project as it is, and a file from outside it copied in,
@@ -146,9 +140,6 @@ local function bringIn(path)
     ("%s is outside the project, and a game reads only its own folder. Copy it into the project as %s?"):format(path, to), { "Copy", "Cancel" })
   if answer ~= 1 then
     return nil
-  end
-  if dir ~= "" then
-    fs.makeFolder(absolute(dir))
   end
   local ok, why = fs.copy(path, absolute(to))
   if not ok then
@@ -746,26 +737,13 @@ end
 
 -- Opening and closing
 
+-- fs copies a folder with all in it, and removes one (OpenECS-std DESIGN 10)
 local function copyFolder(from, to)
-  fs.makeFolder(to)
-  for _, entry in ipairs(fs.list(from, "") or {}) do
-    if entry.type == "folder" then
-      copyFolder(from .. "/" .. entry.name, to .. "/" .. entry.name)
-    else
-      fs.copy(from .. "/" .. entry.name, to .. "/" .. entry.name)
-    end
-  end
+  return fs.copy(from, to)
 end
 
 local function removeFolder(path)
-  for _, entry in ipairs(fs.list(path, "") or {}) do
-    if entry.type == "folder" then
-      removeFolder(path .. "/" .. entry.name)
-    else
-      fs.remove(path .. "/" .. entry.name)
-    end
-  end
-  fs.remove(path)
+  return fs.remove(path)
 end
 
 -- The folder that the editor was started in. fs reads a relative path from the executable's folder, so the editor
@@ -1958,11 +1936,8 @@ local function renameFile(from, to)
   if not saveAll() then
     return false, "The project is not saved."
   end
-  local folder = to:match("^(.*)/[^/]*$")
-  if folder then
-    fs.makeFolder(absolute(folder))
-  end
-  local ok, err = os.rename(absolute(from), absolute(to))
+  -- fs makes the folders above the new path
+  local ok, err = fs.move(absolute(from), absolute(to))
   if not ok then
     return false, err
   end
@@ -2023,35 +1998,6 @@ local function usersOf(path)
   end
   table.sort(users)
   return users
-end
-
----Deletes a file: it goes to the system's trash, or else to .onlr/trash/ in the project.
----@return boolean ok
-local function deleteFile(path)
-  local p = assert(P)
-  local _, code = process.run({ "gio", "trash", absolute(path) }, "", {}, "")
-  if code ~= 0 then
-    fs.makeFolder(absolute(".onlr"))
-    fs.makeFolder(absolute(".onlr/trash"))
-    local name = path:gsub("/", "_")
-    if not os.rename(absolute(path), absolute(".onlr/trash/" .. os.time() .. "_" .. name)) then
-      return false
-    end
-  end
-  local gone = {}
-  for other in pairs(p.files) do
-    if other == path or other:sub(1, #path + 1) == path .. "/" then
-      gone[#gone + 1] = other
-    end
-  end
-  for _, other in ipairs(gone) do
-    dropHistory(other)
-    p.files[other] = nil
-  end
-  p.nodeFiles = nil
-  gone[#gone + 1] = path
-  emitChanged(gone, true)
-  return true
 end
 
 -- The functions
@@ -2259,7 +2205,6 @@ local functions = {
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
   renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
   usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
-  deleteFile = { sig = "bool(string path)", doc = "Delete a file", fn = deleteFile },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
   save = { sig = "void()", doc = "Save", fn = function()
     saveAll()

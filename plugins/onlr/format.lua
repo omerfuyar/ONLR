@@ -1,6 +1,8 @@
 -- Reading and writing data files (DESIGN 4): the manifest and the node files.
 -- A file is read by running it in a sandbox, and written in one way only, so the same table always gives the same text.
 
+local fs = require("fs")
+
 local format = {}
 
 -- The engine's reading of data files, from ONLR's engine beside the plugin, so a file loads in the editor as in the game.
@@ -331,35 +333,17 @@ end
 ---@param path string
 ---@return string? text
 function format.readFile(path)
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local text = file:read("a")
-  file:close()
-  return text
+  return (fs.read(path))
 end
 
----Writes a whole file: beside the old one, then renamed over it, so it is never left half-written (DESIGN 4.2).
+---Writes a whole file with fs, which writes beside the old one and renames over it, so it is never left half-written (DESIGN 4.2).
 ---@param path string
 ---@param text string
 ---@return boolean ok
 ---@return string? message
 function format.writeFile(path, text)
-  local temp = path .. ".new"
-  local file, err = io.open(temp, "wb")
-  if not file then
-    return false, err
-  end
-  file:write(text)
-  file:close()
-  local ok, message = os.rename(temp, path)
-  if not ok then
-    -- Windows does not rename over a file
-    os.remove(path)
-    ok, message = os.rename(temp, path)
-  end
-  return ok and true or false, message
+  local ok, message = fs.write(path, text)
+  return ok == true, message
 end
 
 return format

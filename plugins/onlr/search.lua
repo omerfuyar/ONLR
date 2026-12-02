@@ -57,12 +57,12 @@ end
 
 -- The functions that a script defines, `function Player:jump(` and `local function step(`, with their lines.
 local function functionsOf(path, out)
-  local file = io.open(project.folder() .. path, "r")
-  if not file then
+  local whole = fs.read(project.folder() .. path)
+  if not whole then
     return
   end
   local line = 0
-  for text in file:lines() do
+  for text in (whole .. "\n"):gmatch("([^\r\n]*)\r?\n") do
     line = line + 1
     local name = text:match("^%s*function%s+([%w_.:]+)%s*%(") or text:match("^%s*local%s+function%s+([%w_]+)%s*%(")
     if name then
@@ -73,7 +73,6 @@ local function functionsOf(path, out)
       end }
     end
   end
-  file:close()
 end
 
 local function build()
