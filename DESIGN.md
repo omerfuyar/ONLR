@@ -1809,7 +1809,7 @@ ONLR's own panels and functions are one plugin, `onlr`, whose names all start wi
 ```
 
 - A graph panel shows one graph (6.8), as a node view shows one node file. Many can be open, each a panel of its own. The graph's folder says its kind, so one panel type serves both: an ira-script's blocks in `ira-scripts/`, and an ira-shader's, with a preview, in `ira-shaders/`.
-- It draws on a GPU surface, with ui's element of blocks and wires (OpenECS-std DESIGN 5), so moving the view and zooming stay smooth. A block is ui's elements: its title, its pins, and a field of ui for each input that no wire feeds, such as a number field, a toggle or a colour.
+- It draws on a GPU surface, with ui's board (OpenECS-std DESIGN 5, Boards), so moving the view and zooming stay smooth: the panel keeps the blocks' places, the wires and the chosen blocks, and ui gives it the moves, the choices and the dropped wires. A block is ui's elements: its title, its pins, and a field of ui for each input that no wire feeds, such as a number field, a toggle or a colour.
 - A pin shows its kind: a flow pin is a triangle, and a value pin a dot, in a colour for each kind of value. A wire has its output's colour.
 - A right click on empty space opens the list of blocks, under a heading for each of their families, below a search, as Add Component's list does (13.4), and adds the chosen one at the pointer. A wire dragged from a pin and dropped on empty space opens the same list with only the blocks that it can join, and joins the new one.
 - A drag from a pin to a pin joins them, when their kinds can meet. A wire to an input that has one replaces it, as a flow output's does. A right click on a pin, or Alt with a click on it, takes its wires off.
