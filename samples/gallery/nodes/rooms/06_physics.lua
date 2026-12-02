@@ -1,5 +1,5 @@
 -- love.physics: crates that fall and bounce, a click drops another, a pendulum on a hinge, and a cart whose wheels' joints
--- spring and drive it. The right button drags a body: the room's drag turns on its hand, whose mouse joint pulls the body.
+-- spring and drive it. A tween moves a kinematic lift, which carries a box. The right button drags a body: the room's drag turns on its hand, whose mouse joint pulls the body.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -13,7 +13,7 @@ return {
       hand = "h4nd06",
     },
     room = {
-      about = "physics.world, bodies, shapes, a hinge, and a cart whose wheel joints spring and drive. A click drops a crate; the right button drags a body by a mouse joint.",
+      about = "physics.world, bodies, shapes, a hinge, and a cart whose wheel joints spring and drive. A click drops a crate; the right button drags a body by a mouse joint. A tween lifts a kinematic platform, which carries its box.",
       title = "Physics (love.physics)",
     },
     spawner = {
@@ -21,6 +21,39 @@ return {
     },
   },
   children = {
+    {
+      id = "l1ft06",
+      name = "Lift",
+      posX = 500,
+      posY = 300,
+      components = {
+        bouncer = { ease = "sineinout", time = 2, to = { x = 0, y = -110 } },
+        onlr = {
+          paint = { color = { 0.5, 0.7, 0.9, 1 } },
+          shape = { height = 8, width = 80 },
+        },
+        physics = {
+          body = { type = "kinematic" },
+          fixture = { friction = 0.8 },
+        },
+      },
+    },
+    {
+      id = "r1d3r6",
+      name = "Rider",
+      posX = 530,
+      posY = 280,
+      components = {
+        onlr = {
+          paint = { color = { 0.9, 0.75, 0.3, 1 } },
+          shape = { height = 18, width = 18 },
+        },
+        physics = {
+          body = {},
+          fixture = { friction = 0.8 },
+        },
+      },
+    },
     {
       id = "h4nd06",
       name = "Hand",
