@@ -74,9 +74,10 @@ function Settings:view()
     local files = project.nodeFiles()
     local function nodeFile(field, title, none)
       local choices, selected = {}, 0
+      -- "(none)" is chosen only when the field is empty, so a file that is gone shows nothing chosen, and "(none)" clears it
       if none then
         choices[1] = "(none)"
-        selected = 1
+        selected = manifest[field] == nil and 1 or 0
       end
       for _, path in ipairs(files) do
         choices[#choices + 1] = path
