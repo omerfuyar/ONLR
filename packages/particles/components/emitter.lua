@@ -8,6 +8,7 @@ local onlr = require("onlr")
 ---@field private ended boolean? its node was told particlesEnd, and is not told again until it emits again
 ---@field private shown love.ParticleSystem? the node view's picture
 ---@field private undo love.Transform? the inverse of its node's place, kept to draw a world system
+---@field private made table? the properties that the system was set from, to tell whether a script changed one
 local Emitter = {}
 
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
@@ -106,6 +107,51 @@ local function settle(self, system)
   system:setRelativeRotation(self.relativeRotation)
 end
 
+-- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
+local SET_FROM = {
+  "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
+  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "sizes", "sizeVariation",
+  "colors", "rotation", "spin", "spinVariation", "relativeRotation",
+}
+
+-- A copy of a property's value, to tell later whether a script changed it.
+local function copy(value)
+  if type(value) ~= "table" then
+    return value
+  end
+  local result = {}
+  for k, v in pairs(value) do
+    result[k] = copy(v)
+  end
+  return result
+end
+
+-- Whether a value is as its copy: it makes no garbage, as it runs each frame.
+local function same(value, kept)
+  if type(value) ~= "table" or type(kept) ~= "table" then
+    return value == kept
+  end
+  for k, v in pairs(value) do
+    if not same(v, kept[k]) then
+      return false
+    end
+  end
+  for k in pairs(kept) do
+    if value[k] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+-- Keeps what the system was set from.
+function Emitter:_keep()
+  self.made = self.made or {}
+  for _, name in ipairs(SET_FROM) do
+    self.made[name] = copy(self[name])
+  end
+end
+
 local function newSystem(self)
   local system = love.graphics.newParticleSystem(self.image or dotImage(), self.bufferSize)
   settle(self, system)
@@ -134,6 +180,7 @@ end
 
 function Emitter:load()
   self.system = newSystem(self)
+  self:_keep()
   if self.space == "world" then
     self:_follow(true)
   end
@@ -145,19 +192,34 @@ function Emitter:load()
   end
 end
 
--- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
-
--- Sets the system's settings again from the properties, after a script changed them: emitter.emissionRate = 50.
--- The particles that live keep what they had.
-function Emitter:apply()
-  settle(self, assert(self.system))
-  if self.space == "world" then
-    self:_follow(true)
+-- Sets the system's settings again when a script changed a property since: emitter.emissionRate = 50. The particles that
+-- live keep what they had.
+function Emitter:_fresh()
+  local made = self.made
+  if not made then
+    return
+  end
+  for _, name in ipairs(SET_FROM) do
+    if not same(self[name], made[name]) then
+      local system = assert(self.system)
+      system:setTexture(self.image or dotImage())
+      settle(self, system)
+      self:_keep()
+      if self.space == "world" then
+        self:_follow(true)
+      else
+        system:setPosition(0, 0)
+      end
+      return
+    end
   end
 end
 
+-- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
+
 -- Emits for emitterLifetime from now. It is not named start, which the engine calls at a component's start (6.4). Its node is told particlesEnd() when that ends and the last particle dies.
 function Emitter:play()
+  self:_fresh()
   self.ended = false
   assert(self.system):start()
 end
@@ -172,6 +234,7 @@ end
 function Emitter:emit(count)
   self.ended = false
   local system = assert(self.system)
+  self:_fresh()
   if self.space == "world" then
     self:_follow(true)
   end
@@ -207,6 +270,7 @@ function Emitter:update(dt)
   if not system then
     return
   end
+  self:_fresh()
   if self.space == "world" then
     self:_follow(false)
   end

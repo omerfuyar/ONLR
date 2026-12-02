@@ -1267,9 +1267,9 @@ end
 - With `autoPlay` it emits from its start, as a sound plays with its own (11.12). A script calls `play()`, `stop()`, `emit(count)` and `reset()`; `emit` works also on a stopped emitter, as an explosion needs. The function is `play`, not LÖVE's `start`, which the engine calls at a component's start (6.4).
 - When it stops emitting, at the end of its `emitterLifetime` or at `stop`, and its last particle dies, its node is told `particlesEnd()` (11.3), once until it emits again. A node that plays an explosion destroys itself there.
 - `getCount()` gives the particles that live, and `get()` LÖVE's system, for all of LÖVE's own functions on it, such as `setQuads`.
+- A script that changes a property, such as `emitter.emissionRate = 50`, a group's field or a list's colour, changes the system: the emitter compares its properties with what it set the system from, each frame and at `play` and `emit`, without making garbage, and sets them all again when one differs. The particles that live keep what they had. `autoPlay` is read only when the emitter loads.
 - The node view shows the system after it has run for a particle's lifetime, at most 5 seconds, made once and kept until a value changes (6.5). While its node is chosen, the picture goes on emitting, through `updateEditor` (6.5). It also draws a cross at the node and the emission area.
 - The limits, as they are now:
-  - The properties are read when the emitter loads. A script that changes one afterwards calls `apply()`, which sets them all again; the particles that live keep what they had.
   - In `world`, the node's scale does not size the particles, and its turn turns only the `direction`, not the emission area.
   - A node that is turned off draws nothing, and its particles stand still until it is on again.
   - The node view's picture moves only while its node is chosen, and is drawn at the node also for a `world` emitter, so moving the node moves the particles that it emitted.

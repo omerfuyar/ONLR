@@ -33,14 +33,24 @@ check.run(function()
   near((system:getPosition()), 60, "and follows it")
   near(system:getDirection(), -1.5708 + 0.5, "its direction turns with the node")
 
-  -- apply takes the properties that a script changed.
+  -- A property that a script changes reaches the system in the next frame, a group's field and a list too.
   emitter.emissionRate = 0
-  emitter:apply()
   check.frames(70)
-  check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing, after apply")
+  check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing")
+  emitter.speed.max = 150
+  emitter.colors[#emitter.colors + 1] = { 1, 0, 0, 1 }
+  check.frames(1)
+  check.equal(select(2, system:getSpeed()), 150, "a group's field that a script changes")
+  local colors = { system:getColors() }
+  check.equal(#colors, #emitter.colors, "and a colour that it adds")
+  check.equal(colors[#colors], { 1, 0, 0, 1 }, "at the end of the list")
+  local image = love.graphics.newImage(love.image.newImageData(4, 4))
+  emitter.image = image
+  check.frames(1)
+  check.equal(system:getTexture(), image, "and an image")
   emitter.sizes = { 1, 1, 1, 1, 1, 1, 1, 1, 1 }
   check.fails(function()
-    emitter:apply()
+    emitter:update(0)
   end, "up to 8 sizes", "9 sizes are an error")
   emitter.sizes = {}
 
