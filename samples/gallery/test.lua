@@ -89,6 +89,8 @@ check.run(function()
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")
       tree.find("Field"):send("submitted", "Hi")
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
+      local say = tree.find("Button").components.suit
+      check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
     elseif root.name == "Shaders" then
       check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
       check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
