@@ -182,6 +182,28 @@ check.run(function()
   check.frames(1)
   check.equal(#draggedBody.joints, 0, "a mouse joint that ends lets the body go")
 
+  -- A kinematic body follows its node, which a script or a tween moves, and carries what stands on it.
+  local platform = tree.newNode("Platform")
+  platform.posX, platform.posY = 9000, 100
+  platform:addComponent("onlr.shape", { width = 120, height = 10 })
+  platform:addComponent("physics.body", { type = "kinematic" })
+  platform:addComponent("physics.fixture", { friction = 1 })
+  local rider = tree.newNode("Rider")
+  rider.posX, rider.posY = 9050, 85
+  rider:addComponent("onlr.shape", { width = 10, height = 10 })
+  rider:addComponent("physics.body")
+  rider:addComponent("physics.fixture", { friction = 1 })
+  check.frames(60)
+  local riderX, riderY = rider.posX, rider.posY
+  for _ = 1, 60 do
+    platform.posX = platform.posX + 1
+    check.frames(1)
+  end
+  check.equal(platform.posX, 9060, "a kinematic body's node stays where it is moved")
+  near(platform.components.physics.body:get():getX(), 9060, "and the body follows it")
+  check.ok(rider.posX - riderX > 50, "and carries what stands on it: " .. (rider.posX - riderX))
+  near(rider.posY, riderY, "which stays on it")
+
   -- A joint's node that moves under its body makes the joint again, at its new place.
   local pin = tree.newNode("Pin", holder)
   local swing = tree.newNode("Swinging")
