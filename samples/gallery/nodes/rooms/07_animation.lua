@@ -6,7 +6,7 @@ return {
   name = "Animation",
   components = {
     room = {
-      about = "anim8.animation sets its sprite's quad from a sheet's frames. A click plays jump once, then roll again.",
+      about = "anim8.animation sets its sprite's quad from a sheet's frames. A click plays jump once, then roll again. The slow ball's jump holds its last frame longer: a run of its own.",
       title = "Animation of a sprite sheet (anim8)",
     },
   },
@@ -22,8 +22,8 @@ return {
         anim8 = {
           animation = {
             animations = {
-              { columns = "1-4", duration = 0.1, loop = true, name = "roll", rows = "1" },
-              { columns = "1-3", duration = 0.12, loop = false, name = "jump", rows = "2" },
+              { name = "roll", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.1 } } },
+              { name = "jump", loop = false, frames = { { columns = "1-3", rows = "2", duration = 0.12 } } },
             },
             frameHeight = 16,
             frameWidth = 16,
@@ -46,8 +46,12 @@ return {
         anim8 = {
           animation = {
             animations = {
-              { columns = "1-4", duration = 0.3, loop = true, name = "roll", rows = "1" },
-              { columns = "1-3", duration = 0.3, loop = false, name = "jump", rows = "2" },
+              { name = "roll", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.3 } } },
+              {
+                name = "jump",
+                loop = false,
+                frames = { { columns = "1-2", rows = "2", duration = 0.1 }, { columns = "3", rows = "2", duration = 0.6 } },
+              },
             },
             frameHeight = 16,
             frameWidth = 16,

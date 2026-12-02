@@ -1233,7 +1233,7 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `frameWidth`, `frameHeight` | A frame's size, in the image's pixels.                                                             |
 | `left`, `top`, `border`   | Where the first frame starts, and the space between frames, as `anim8.newGrid` takes them.           |
-| `animations`              | A list of animations, each a `name`, its `columns` and `rows` of the grid, such as `"1-4"` and `"1"`, the `duration` of each frame in seconds, and whether it `loop`s. |
+| `animations`              | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds. |
 | `first`                   | The animation that plays first. Empty, the first of the list plays.                                  |
 
 ``` lua
@@ -1250,15 +1250,14 @@ end
 
 - `play(name)` plays an animation from its first frame. The one that plays already goes on, so a script may call `play` each frame; `play(name, true)` starts it again. A name that is not in the list is an error.
 - An animation that does not loop stops on its last frame, and its node is told `animationEnd(name)` (11.3). `isPlaying()` says whether one plays; `pause()` and `resume()` hold its frame and go on.
-- A range read backwards plays backwards: `"4-1"`. The frames are taken row by row, as anim8 takes them.
+- An animation plays its runs one after another. So a frame that shows longer, such as a punch's hit, is a run of its own with its own `duration`, and an animation that goes on in the next row of the sheet is two runs: `"7-8"` of row `"1"`, then `"1-4"` of row `"2"`.
+- A range read backwards plays backwards: `"4-1"`. A run's frames are taken row by row, as anim8 takes them.
+- A script that changes the sprite's image or a property, a run's `duration` too, changes what plays: the component compares them with what it made the animations from, each frame and when a script calls it, without making garbage, and makes them again when one differs. The animation that plays goes on at its frame, or, when it is gone, the first plays. A change of `first` alone makes nothing again.
+- Two animations of one name are an error, and so is an animation with no runs.
 - `get(name)` gives anim8's animation, the current one without a name, for all of anim8's own functions on it, such as `gotoFrame`.
 - The limits, as they are now:
   - The node view shows the first frame of the animation that plays first, through `loadEditor` (6.5), and plays it while its node is chosen, through `updateEditor`; one that does not loop starts again at its end there, and tells no node. A sprite without an image shows nothing, and a range that the grid lacks marks the node.
-  - The grid is cut, and the animations made, when the component loads. A script that changes the sprite's image or a property afterwards changes nothing that plays.
-  - Each frame of an animation shows for the same `duration`. anim8 takes a duration for each frame, and a script makes such an animation with anim8 itself.
-  - An animation takes one range of columns and one of rows. anim8 takes several, such as the end of one row and the start of the next.
   - The animation moves on in `update`, by the time of each frame of the game.
-  - Two animations of one name: the later one is played.
 
 ### 11.6 Particles
 
