@@ -51,6 +51,7 @@ check.run(function()
       check.frames(30)
       check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the map's ground: " .. y .. ", " .. ball.posY)
       check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the map's object Goal is a flag")
+      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "the object's property of Tiled colours the pole")
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)
