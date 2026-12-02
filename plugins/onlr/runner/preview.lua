@@ -13,6 +13,7 @@ local life = require("onlr.library.life")
 local build = require("onlr.library.build")
 local component = require("onlr.library.component")
 local shaders = require("onlr.library.shader")
+local graph = require("onlr.library.graph")
 
 local preview = {}
 
@@ -189,6 +190,30 @@ local function answerShader(path)
   send(out)
 end
 
+-- A graph's built code (DESIGN 6.8, 12.5), which the editor asks for when the user copies it (DESIGN 13.9): from the text that the
+-- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
+-- the error, which names the block that it is about, when there is one.
+local function answerBuild(path, kind, block)
+  local out = { type = "buildAnswer", path = path }
+  local ok, g = pcall(function()
+    if block and block ~= "" then
+      return data.run(block, path)
+    end
+    return (graph.read(path))
+  end)
+  if not ok then
+    out.error = { message = tostring(g) }
+  else
+    local code, lines = graph.build(g, kind or graph.kind(path) or "script")
+    if code then
+      out.code, out.lines = code, lines
+    else
+      out.error = lines
+    end
+  end
+  send(out)
+end
+
 local FIELDS = { name = true, posX = true, posY = true, rot = true, sclX = true, sclY = true }
 
 local handlers = {}
@@ -280,8 +305,13 @@ function handlers.shown(message)
   end
 end
 
-function handlers.question(message)
-  if message.shader then
+function handlers.question(message, block)
+  if message.blocks then
+    -- the types of blocks, which the graph panel offers (DESIGN 6.8, 12.5)
+    send({ type = "blocksAnswer", types = graph.types() })
+  elseif message.build then
+    answerBuild(message.build, message.kind, block)
+  elseif message.shader then
     answerShader(message.shader)
   else
     answer(message.name)

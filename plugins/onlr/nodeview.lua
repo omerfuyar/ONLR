@@ -1719,6 +1719,27 @@ local function onChosen(fn)
   end
 end
 
+-- Delete, Copy, Paste and Duplicate act on the graph whose panel has the focus, on the same keys and menu entries (DESIGN 13.9): gives
+-- whether one did. The graph panel is required here, as it requires this file.
+local function graphFocused(action)
+  local graph = require("graph").focused()
+  if graph then
+    graph[action](graph)
+    return true
+  end
+  return false
+end
+
+-- onChosen, but for the graph that has the focus.
+local function onGraph(action, fn)
+  local nodes = onChosen(fn)
+  return function()
+    if not graphFocused(action) then
+      nodes()
+    end
+  end
+end
+
 local function say(_, message)
   if message then
     console.add(message, "warn", nil, "onlr")
@@ -1776,6 +1797,9 @@ functions = {
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
   view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
   deleteChosen = { sig = "void()", doc = "Delete the chosen nodes; with the Shape tool, the point clicked last", fn = function()
+    if graphFocused("deleteChosen") then
+      return
+    end
     local view = current()
     if view and project.tool() == "shape" and view.point and view:removePoint() then
       return
@@ -1784,14 +1808,17 @@ functions = {
       say(project.deleteNodes(file, paths))
     end)()
   end },
-  duplicateChosen = { sig = "void()", doc = "Duplicate the chosen nodes", fn = onChosen(function(file, paths)
+  duplicateChosen = { sig = "void()", doc = "Duplicate the chosen nodes", fn = onGraph("duplicateChosen", function(file, paths)
     local made = project.duplicate(file, paths)
     if #made > 0 then
       project.choose(file, made)
     end
   end) },
-  copyChosen = { sig = "void()", doc = "Copy the chosen nodes", fn = onChosen(project.copyNodes) },
+  copyChosen = { sig = "void()", doc = "Copy the chosen nodes", fn = onGraph("copyChosen", project.copyNodes) },
   pasteChosen = { sig = "void()", doc = "Paste the copied nodes", fn = function()
+    if graphFocused("paste") then
+      return
+    end
     local chosen = project.chosen()
     if chosen.file then
       local made = project.paste(chosen.file, chosen.paths[1] or "")
@@ -1885,6 +1912,13 @@ for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
 part.followRunning = followRunning
+
+---A node view's panel, the focused one's first, beside which a graph panel opens (DESIGN 13.9); nil when none is open.
+---@return ecs.Panel?
+function part.panel()
+  local view = focused and views[focused.panel] and focused or select(2, next(views))
+  return view and view.panel
+end
 
 -- The inspector's dragged value of a component's property, which the views of its file show on the chosen node's handles; nil when the
 -- drag is over (DESIGN 13.4).

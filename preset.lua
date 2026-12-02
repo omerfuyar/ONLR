@@ -53,9 +53,11 @@ return {
       { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
     },
   },
+  -- a workspace for each kind of editing, as Blender's are: a file opens in the workspace of its kind, and a future tool, as a tile
+  -- map's, adds its own when it comes, so the menu holds only what can be used and leaves room for the user's (DESIGN 13.1)
   workspaces = {
     {
-      name = "Edit",
+      name = "Scene",
       windows = {
         {
           split = "horizontal",
@@ -91,6 +93,48 @@ return {
             { share = 1, panels = { { type = "viewer.file" } } },
             -- Action, the history's buttons and Save, under the inspector and the history, whose changes it acts on
             { size = 40, panels = { { type = "onlr.action" } } },
+          },
+        },
+      },
+    },
+    -- Script: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action (DESIGN 13.9)
+    {
+      name = "Script",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 290,
+            split = "vertical",
+            { share = 1, panels = { { type = "files.tree" } } },
+            { size = 40, panels = { { type = "onlr.action" } } },
+          },
+          {
+            share = 1710,
+            split = "vertical",
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
+            { share = 1, panels = { { type = "console.log" } } },
+          },
+        },
+      },
+    },
+    -- Shader: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action (DESIGN 13.9)
+    {
+      name = "Shader",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 290,
+            split = "vertical",
+            { share = 1, panels = { { type = "files.tree" } } },
+            { size = 40, panels = { { type = "onlr.action" } } },
+          },
+          {
+            share = 1710,
+            split = "vertical",
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
+            { share = 1, panels = { { type = "console.log" } } },
           },
         },
       },

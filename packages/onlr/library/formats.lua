@@ -85,3 +85,27 @@
 ---@field version string the library's own version, or its last commit when it names none
 ---@field source string where it comes from
 ---@field license string its licence
+
+---A graph's file: an ira-script in ira-scripts/, or an ira-shader in ira-shaders/ (DESIGN 6.8).
+---@class onlr.Graph
+---@field format integer
+---@field properties? onlr.GraphProperty[] in the order that the inspector shows them
+---@field needs? string[] an ira-script's: the types that its components need on their node
+---@field blocks onlr.GraphBlock[] in the order of their ids
+
+---A property of a graph: one of an ira-script's type, or a value of an ira-shader (DESIGN 6.2, 6.7).
+---@class onlr.GraphProperty
+---@field name string
+---@field kind string a kind of DESIGN 6.2, such as "number"; an ira-shader's are bool, integer, number, vector, color and image
+---@field default? any
+---@field options? table the property's options, such as min and max
+
+---A block of a graph (DESIGN 6.8).
+---@class onlr.GraphBlock
+---@field id string unique in its file
+---@field type string its type's full name, such as "math.add"
+---@field x number its place in the graph panel
+---@field y number
+---@field inputs? table<string, string> its inputs that a wire feeds: by the input's name, the block and the output that feeds it, "c4k8wd.result"
+---@field flow? table<string, string> its flow outputs that a wire leads on: by the output's name, the block that runs next
+---@field values? table<string, any> the values of its inputs that no wire feeds, and what the block names, such as a property's name

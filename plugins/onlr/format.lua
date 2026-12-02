@@ -1,4 +1,4 @@
--- Reading and writing data files (DESIGN 4): the manifest and the node files.
+-- Reading and writing data files (DESIGN 4): the manifest, the node files and the graphs (DESIGN 6.8).
 -- A file is read by running it in a sandbox, and written in one way only, so the same table always gives the same text.
 
 local fs = require("fs")
@@ -17,6 +17,10 @@ local NODE = { "format", "id", "instance", "name", "posX", "posY", "rot", "sclX"
 local MANIFEST_FIRST = { "format", "name", "id", "gameVersion", "loveVersion", "startNode", "topNode", "window" }
 local MANIFEST_LAST = { "defaultFilter", "fixedRate", "exclude" }
 local INSTANCE = { "base", "changes" }
+-- The order of a graph's fields, of its properties' and of its blocks' (DESIGN 6.8).
+local GRAPH = { "format", "properties", "needs", "blocks" }
+local GRAPH_PROPERTY = { "name", "kind", "default", "options" }
+local BLOCK = { "id", "type", "x", "y", "inputs", "flow", "values" }
 
 ---A node's fields that a change of an instance may replace, with their defaults (DESIGN 5).
 ---@type table<string, any>
@@ -98,6 +102,7 @@ local function set(list)
   return s
 end
 local NODE_SET, INSTANCE_SET = set(NODE), set(INSTANCE)
+local GRAPH_SET, GRAPH_PROPERTY_SET, BLOCK_SET = set(GRAPH), set(GRAPH_PROPERTY), set(BLOCK)
 local MANIFEST_SET = set(MANIFEST_FIRST)
 for _, key in ipairs(MANIFEST_LAST) do
   MANIFEST_SET[key] = true
@@ -166,7 +171,8 @@ local INDENTS = setmetatable({}, {
   end,
 })
 
--- Writes a value. kind tells the order of a table's fields: "node", "instance", "changes", "children", "manifest" or nil.
+-- Writes a value. kind tells the order of a table's fields: "node", "instance", "changes", "children", "manifest", "graph", a list of
+-- "properties" or "blocks", or nil.
 local function write(out, value, depth, kind)
   local t = type(value)
   if t == "number" then
@@ -182,8 +188,8 @@ local function write(out, value, depth, kind)
   else
     local inner = INDENTS[depth + 1]
     out:put("{\n")
-    if kind == "children" or not kind and isList(value) then
-      local sub = kind == "children" and "node" or nil
+    if kind == "children" or kind == "properties" or kind == "blocks" or not kind and isList(value) then
+      local sub = kind == "children" and "node" or kind == "properties" and "property" or kind == "blocks" and "block" or nil
       for _, item in ipairs(value) do
         out:put(inner)
         write(out, item, depth + 1, sub)
@@ -197,6 +203,12 @@ local function write(out, value, depth, kind)
         keys = ordered(value, MANIFEST_FIRST, MANIFEST_LAST, MANIFEST_SET)
       elseif kind == "instance" then
         keys = ordered(value, INSTANCE, NONE, INSTANCE_SET)
+      elseif kind == "graph" then
+        keys = ordered(value, GRAPH, NONE, GRAPH_SET)
+      elseif kind == "property" then
+        keys = ordered(value, GRAPH_PROPERTY, NONE, GRAPH_PROPERTY_SET)
+      elseif kind == "block" then
+        keys = ordered(value, BLOCK, NONE, BLOCK_SET)
       else
         keys = ordered(value, NONE, NONE, NONE)
       end
@@ -218,6 +230,8 @@ local function write(out, value, depth, kind)
           sub = key == "changes" and "changes" or nil
         elseif kind == "changes" then
           sub = "node"
+        elseif kind == "graph" then
+          sub = (key == "properties" or key == "blocks") and key or nil
         end
         local item = value[key]
         write(out, item, depth + 1, type(item) == "table" and sub or nil)
@@ -232,7 +246,8 @@ local out = buffer.new()
 
 ---The text that the editor writes for a data file's table (DESIGN 4.2).
 ---@param t table the table that the file returns
----@param kind "node"|"manifest"|"data" a node file, the project's manifest, or another table, whose fields are in the order of their names
+---@param kind "node"|"manifest"|"graph"|"data" a node file, the project's manifest, a graph, or another table, whose fields are in the order of
+---their names
 ---@return string
 function format.write(t, kind)
   out:reset()
@@ -240,6 +255,8 @@ function format.write(t, kind)
     out:put("---@type onlr.NodeFile\n")
   elseif kind == "manifest" then
     out:put("---@type onlr.Project\n")
+  elseif kind == "graph" then
+    out:put("---@type onlr.Graph\n")
   end
   out:put("return ")
   local ok, err = pcall(write, out, t, 0, kind ~= "data" and kind or nil)
@@ -268,7 +285,7 @@ end
 ---The ends of lines are not compared.
 ---@param text string the file's text
 ---@param t table the table that it returns
----@param kind "node"|"manifest"|"data"
+---@param kind "node"|"manifest"|"graph"|"data"
 ---@return boolean
 function format.handwritten(text, t, kind)
   return text:gsub("\r\n", "\n") ~= format.write(t, kind)
