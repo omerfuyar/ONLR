@@ -8,11 +8,12 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
    - "lock only works…": the owner's message was cut off; to ask what they meant.
-2. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
-3. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
-4. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.
-5. **Export and Windows.** Linux and the `.love` file first, then Windows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)). The Windows experiment waits for the owner to run it (see [Tasks](#tasks)).
-6. **The review, and the leak of a long game, last.** The owner's choice: only when something hurts. The items are under [Review](#review), P1 first, and the leak under [Tasks](#tasks).
+2. **OpenECS and OpenECS-std made generic: the audit of 2026-12-02.** The owner's rule: no limits that make no sense, no logic for one tool or plugin, no two features doing nearly the same job. The decisions and the order are under [OpenECS and OpenECS-std](#openecs-and-openecs-std): the files panel's delete bug first, then the duplicates, then the logic for one use, then the timings. Each round is planned with the owner before it is built, as the rest of Next.
+3. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
+4. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
+5. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.
+6. **Export and Windows.** Linux and the `.love` file first, then Windows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)). The Windows experiment waits for the owner to run it (see [Tasks](#tasks)).
+7. **The review, and the leak of a long game, last.** The owner's choice: only when something hurts. The items are under [Review](#review), P1 first, and the leak under [Tasks](#tasks).
 
 ## Engine
 
@@ -180,6 +181,28 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 ## LÖVE
 
 - **LÖVE 12.0.** It is not released. It changes the default font, removes functions that 11 deprecated, and builds on SDL3. When it is released: which versions a project may name, and whether the engine serves both.
+
+## OpenECS and OpenECS-std
+
+An audit of the core, ui and the other standard plugins, on 2026-12-02, found logic for one use, limits that make no sense, and features that repeat each other. The owner decided on 2026-12-02, in this order:
+
+1. **The files panel's delete.** Deleting a non-empty folder does nothing and says nothing: `files` calls `fs.remove`, which removes only empty folders, and ignores its result. ONLR gives its own delete, so it is not hit; any other tool is. Fixed by fs's new functions (below): Delete moves to the system's trash.
+2. **The duplicates.**
+   - **fs gets the full set**: `read`, `write`, `move`, `copy` with folders, `remove` with folders, and `trash`, the system's trash, from Lua and C. `files`, `viewer` and `console` then use fs only, never `io` or `os`, and `files` stops copying and normalising paths itself.
+   - **One popup and menu base, the core's menus too.** ui's dropdown, menu and colour picker become views of `ui.popup`, so all scroll, search, show icons and spans in rows, have disabled rows and submenus alike; ui.popup's limits go first (no tooltips, no drags in a popup). The core exports one function to show a menu of entries, which its own panel, title and workspace menus use too, so a plugin's menu and the core's look and work the same.
+   - **ui's callbacks by meaning**: `onChange(value)` for every control that holds a value (toggle, selector, tabs, dropdown, slider, number, colour, key), `onSelect` only for the items of a list, table or tree, `onClick` for anything pressed, list items included, and `onSubmit` for Return. Lua's `onClick` on a row and C's `clickable` become one. Every C macro gives whether its value changed, and `UI_SUBMITTED` reads Return. Every plugin, std's panels and ONLR, changes in the same round.
+   - Still to plan, from the audit: "open the panel, or focus the open one" copied in seven std plugins (`ecs.layout.openOrFocus`); one per-element list of props in ui in place of four; `enabled = false` on every element; the table as a list; dropdown choices as selector's (labels, tooltips, keys); C gaps in ui (no `UI_GRAPH`, single selection); names across std (free, close, size, surface first, status and error, reveal and open); draw and gpu's differences; loaders' `decode(bytes)`; `files.setFolder` and `console.setFolder`; layout actions that take a panel and a list of open panels; the two meanings of `ecs.layout.close` and `ecs.session.save`; badge colours that do not follow the theme; console's choice settings that keep labels; saved states that hold test data.
+3. **Logic for one use.**
+   - **Menus and title buttons are registered, not settings.** The core gets an API to add entries to named menus and title buttons, from Lua and C, each with optional state functions: `enabled(panel)`, `label(panel)` and `checked(panel)`; the core's own functions use the same path, so the core no longer special-cases its function names (restart, reopen, Maximize or Restore, Lock or Unlock). The settings `ecs.titleMenus` and `ecs.titleButtons` go, and the preset holds no menus: a tool's own plugin registers them, as ONLR's `onlr` would its File, Edit, Game and Panel menus and its search box.
+   - **Plugins bind keys for the whole tool**: `ECSKey_Bind` with no scope binds the plugin's own function everywhere, below the preset and the user's settings. history binds Ctrl+Z itself, and the core's settings stop naming std's plugins.
+   - **ui's icons are registered**: `ui.registerIcon(name, draw)`, from Lua and C, an icon being a function that draws in a square. ui keeps a small generic set; the tool registers the rest, as ONLR its player's, its tools' and its files' icons.
+   - **Loaders say what they read**: image, audio, gltf, video, syntax and markdown each give their formats, and fs keeps a registry of kinds that a tool extends, as ONLR with node files and shaders; files and viewer ask it, and keep no tables.
+   - Still to plan: the panel menu as fixed C code; Tools and the workspaces' menu as fixed parts of the title bar; theme colours only for `ecs.color*`; ui's Ctrl+F wired to the first search; ui's fixed English; keys' sections by function names; syntax's built-in grammars and its ui spans; the OS openers in files and console (`process.openPath`, `reveal`); console's VS Code default.
+4. **Timings and looks**: one core setting each, read by the core and every standard plugin, so tooltips and drags behave alike: `ecs.tooltipDelay`, `ecs.tooltipTime`, and the existing `ecs.dragThreshold` and `ui.wheelStep` (ui's number drag of 3, files' 8 and the dropdown's 3 rows go). Still to plan: the share of a newly opened panel, panel types' minimum sizes, tree and table styles, settings' min, max and step.
+
+Kept as they are, by the owner's choice:
+- **At most 10 workspaces**, with `ecs.workspace.switch1..10` and `ecs.layout.moveToWorkspace1..10`: not changed.
+- **The limits of round 1, for a time they are needed**: the core's menu depth 4, log queue 512, profile of 240 passes and 50 functions, 3 plugin folders and fixed buffers of names in the definitions; ui's `UI_PANEL_TYPES` 16 (which needs a data pointer on a panel type), `UI_DEPTH` 32 and its style text caps; console's 2000 entries; viewer's 2000 lines, 1 MiB and zoom 16; markdown's depth 64; sqlite's and net's buffers; image's JPG quality 90; history's and web's global limits.
 
 ## Tasks
 
