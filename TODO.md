@@ -8,7 +8,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 1. **The owner's requests of 2026-12-01, after the Panel menu.** Each is planned with the owner before it is built:
    - "lock only works…": the owner's message was cut off; to ask what they meant.
-2. **OpenECS and OpenECS-std made generic: the audit of 2026-12-02.** The owner's rule: no limits that make no sense, no logic for one tool or plugin, no two features doing nearly the same job. The decisions and the order are under [OpenECS and OpenECS-std](#openecs-and-openecs-std): the files panel's delete bug first, then the duplicates, then the logic for one use, then the timings. Each round is planned with the owner before it is built, as the rest of Next.
+2. **OpenECS and OpenECS-std made generic: the audit of 2026-12-02.** The owner's rule: no limits that make no sense, no logic for one tool or plugin, no two features doing nearly the same job. The decisions and the order are under [OpenECS and OpenECS-std](#openecs-and-openecs-std): the duplicates first, then the logic for one use, then the timings. The first round, fs's full set and the files panel's delete into the trash, is built (OpenECS-std DESIGN 10, 29). Each round is planned with the owner before it is built, as the rest of Next.
 3. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6).
 4. **Shaders, and the graph panel for scripts and shaders.** Milestone 5 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
 5. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.
@@ -192,19 +192,17 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 An audit of the core, ui and the other standard plugins, on 2026-12-02, found logic for one use, limits that make no sense, and features that repeat each other. The owner decided on 2026-12-02, in this order:
 
-1. **The files panel's delete.** Deleting a non-empty folder does nothing and says nothing: `files` calls `fs.remove`, which removes only empty folders, and ignores its result. ONLR gives its own delete, so it is not hit; any other tool is. Fixed by fs's new functions (below): Delete moves to the system's trash.
-2. **The duplicates.**
-   - **fs gets the full set**: `read`, `write`, `move`, `copy` with folders, `remove` with folders, and `trash`, the system's trash, from Lua and C. `files`, `viewer` and `console` then use fs only, never `io` or `os`, and `files` stops copying and normalising paths itself.
+1. **The duplicates.**
    - **One popup and menu base, the core's menus too.** ui's dropdown, menu and colour picker become views of `ui.popup`, so all scroll, search, show icons and spans in rows, have disabled rows and submenus alike; ui.popup's limits go first (no tooltips, no drags in a popup). The core exports one function to show a menu of entries, which its own panel, title and workspace menus use too, so a plugin's menu and the core's look and work the same.
    - **ui's callbacks by meaning**: `onChange(value)` for every control that holds a value (toggle, selector, tabs, dropdown, slider, number, colour, key), `onSelect` only for the items of a list, table or tree, `onClick` for anything pressed, list items included, and `onSubmit` for Return. Lua's `onClick` on a row and C's `clickable` become one. Every C macro gives whether its value changed, and `UI_SUBMITTED` reads Return. Every plugin, std's panels and ONLR, changes in the same round.
    - Still to plan, from the audit: "open the panel, or focus the open one" copied in seven std plugins (`ecs.layout.openOrFocus`); one per-element list of props in ui in place of four; `enabled = false` on every element; the table as a list; dropdown choices as selector's (labels, tooltips, keys); C gaps in ui (no `UI_GRAPH`, single selection); names across std (free, close, size, surface first, status and error, reveal and open); draw and gpu's differences; loaders' `decode(bytes)`; `files.setFolder` and `console.setFolder`; layout actions that take a panel and a list of open panels; the two meanings of `ecs.layout.close` and `ecs.session.save`; badge colours that do not follow the theme; console's choice settings that keep labels; saved states that hold test data.
-3. **Logic for one use.**
+2. **Logic for one use.**
    - **Menus and title buttons are registered, not settings.** The core gets an API to add entries to named menus and title buttons, from Lua and C, each with optional state functions: `enabled(panel)`, `label(panel)` and `checked(panel)`; the core's own functions use the same path, so the core no longer special-cases its function names (restart, reopen, Maximize or Restore, Lock or Unlock). The settings `ecs.titleMenus` and `ecs.titleButtons` go, and the preset holds no menus: a tool's own plugin registers them, as ONLR's `onlr` would its File, Edit, Game and Panel menus and its search box.
    - **Plugins bind keys for the whole tool**: `ECSKey_Bind` with no scope binds the plugin's own function everywhere, below the preset and the user's settings. history binds Ctrl+Z itself, and the core's settings stop naming std's plugins.
    - **ui's icons are registered**: `ui.registerIcon(name, draw)`, from Lua and C, an icon being a function that draws in a square. ui keeps a small generic set; the tool registers the rest, as ONLR its player's, its tools' and its files' icons.
    - **Loaders say what they read**: image, audio, gltf, video, syntax and markdown each give their formats, and fs keeps a registry of kinds that a tool extends, as ONLR with node files and shaders; files and viewer ask it, and keep no tables.
    - Still to plan: the panel menu as fixed C code; Tools and the workspaces' menu as fixed parts of the title bar; theme colours only for `ecs.color*`; ui's Ctrl+F wired to the first search; ui's fixed English; keys' sections by function names; syntax's built-in grammars and its ui spans; the OS openers in files and console (`process.openPath`, `reveal`); console's VS Code default.
-4. **Timings and looks**: one core setting each, read by the core and every standard plugin, so tooltips and drags behave alike: `ecs.tooltipDelay`, `ecs.tooltipTime`, and the existing `ecs.dragThreshold` and `ui.wheelStep` (ui's number drag of 3, files' 8 and the dropdown's 3 rows go). Still to plan: the share of a newly opened panel, panel types' minimum sizes, tree and table styles, settings' min, max and step.
+3. **Timings and looks**: one core setting each, read by the core and every standard plugin, so tooltips and drags behave alike: `ecs.tooltipDelay`, `ecs.tooltipTime`, and the existing `ecs.dragThreshold` and `ui.wheelStep` (ui's number drag of 3, files' 8 and the dropdown's 3 rows go). Still to plan: the share of a newly opened panel, panel types' minimum sizes, tree and table styles, settings' min, max and step.
 
 Kept as they are, by the owner's choice:
 - **At most 10 workspaces**, with `ecs.workspace.switch1..10` and `ecs.layout.moveToWorkspace1..10`: not changed.
@@ -240,7 +238,6 @@ Kept as they are, by the owner's choice:
   - Still open from OpenECS's updates of 2026-11-15 to 18: the console's double click goes to a file and line, so the game's errors and `print`s name the project's file from the project's folder, `components/player.lua:12:` (DESIGN 12.2), to check with a stack's lines; the key list shows ONLR's functions by their names, so each name says what it does to a user; `ui.graph` could show the running game's frame times, sent through the link, for later.
 - **What OpenECS-std needs.** The editor needs these of the standard plugins, which do not have them yet. ONLR's work makes them there, as CLAUDE.md says, when that is better than working around them:
   - fs: a file's permissions. Until it tells them, the Linux build marks as programs LÖVE's launcher, the files of `bin/` and the libraries.
-  - fs: moving a file to the system's trash, for the files panel.
   - video: Ogg Theora, which LÖVE plays, for later (see [Editor](#editor)).
   - ui: what the graph panel needs, milestone 5 of "Shaders and graphs" below.
   - ui: a field and a number field that tell when they lose the keys, so the inspector takes a typed value without Return. The files panel's grid still times a second click on a tile itself, as its tiles are no list of ui's (OpenECS-std DESIGN 29).
@@ -292,7 +289,6 @@ Recommendations from the review of 2026-11-24, by area, the most important first
 
 **Editor**
 
-- **P3 · Delete runs `gio trash` and waits, on Linux only.** `project.lua:2040` On Windows and macOS a file goes to `.onlr/trash/`, though they have a trash (DESIGN 13.7). A trash in std's `fs` (see [Tasks](#tasks), "What OpenECS-std needs"). Size: S.
 
 **Export**
 

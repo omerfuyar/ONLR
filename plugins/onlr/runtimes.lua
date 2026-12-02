@@ -38,12 +38,10 @@ local function known()
   if not path or path == "" then
     return runtimes.KNOWN
   end
-  local file = io.open(path, "rb")
-  if not file then
+  local text = fs.read(path)
+  if not text then
     return nil, "The variable ONLR_RUNTIMES names " .. path .. ", which cannot be read."
   end
-  local text = file:read("a")
-  file:close()
   local chunk, err = load(text, "@" .. path, "t", {})
   local ok, result = false, err
   if chunk then
@@ -125,15 +123,8 @@ local function dataFolder()
   return base .. "/onlr/runtimes/" .. runtimes.VERSION .. "/"
 end
 
--- Removes a folder and everything in it.
+-- Removes a folder and everything in it, as fs does.
 local function removeAll(path)
-  for _, entry in ipairs(fs.list(path, "") or {}) do
-    if entry.type == "folder" then
-      removeAll(path .. entry.name .. "/")
-    else
-      fs.remove(path .. entry.name)
-    end
-  end
   fs.remove(path)
 end
 
@@ -159,16 +150,10 @@ local function unpack(archive, body, folder)
     if entry.name:sub(-1) == "/" then
       fs.makeFolder(folder .. entry.name)
     else
-      local dir = entry.name:match("^(.*/)")
-      if dir then
-        fs.makeFolder(folder .. dir)
-      end
-      local file = io.open(folder .. entry.name, "wb")
-      if not file then
+      -- fs makes the folders above the file
+      if not fs.write(folder .. entry.name, entry.data or "") then
         return false, "it could not write " .. entry.name
       end
-      file:write(entry.data or "")
-      file:close()
     end
   end
   return true
@@ -269,21 +254,18 @@ function runtimes.get(platform, done)
     removeAll(kept)
     fs.makeFolder(unpacking)
     local archive = folder .. entry.file
-    local file = io.open(archive, "wb")
-    if not file then
+    if not fs.write(archive, body) then
       return finish(nil, "The runtime could not be written to " .. archive)
     end
-    file:write(body)
-    file:close()
     local ok, why = unpack(archive, body, unpacking)
-    os.remove(archive)
+    fs.remove(archive)
     local inside = unpacking .. (entry.inside or "")
     if ok and not isRuntime(inside, platform) then
       ok, why = false, "it holds no LÖVE"
     end
     if ok then
-      local renamed, err = os.rename(inside, kept)
-      ok, why = renamed == true, err
+      local moved, err = fs.move(inside, kept)
+      ok, why = moved == true, err
     end
     removeAll(unpacking)
     if not ok then

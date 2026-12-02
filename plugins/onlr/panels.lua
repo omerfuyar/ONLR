@@ -93,7 +93,6 @@ files.setHandlers({
     end
   end,
   rename = project.renameFile,
-  delete = project.deleteFile,
   deleteNote = function(path)
     local users = project.usersOf(path)
     if #users > 0 then

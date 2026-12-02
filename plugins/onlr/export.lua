@@ -23,23 +23,11 @@ local function say(text, isError, setting)
 end
 
 local function read(path)
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local data = file:read("a")
-  file:close()
-  return data
+  return (fs.read(path))
 end
 
 local function write(path, data)
-  local file = io.open(path, "wb")
-  if not file then
-    return false
-  end
-  file:write(data)
-  file:close()
-  return true
+  return fs.write(path, data) == true
 end
 
 -- The parts of a path between its slashes.
