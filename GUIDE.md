@@ -414,7 +414,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | Package     | For                                                                                      | Its components                         |
 | ----------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
 | `anim8`     | Animations of a sprite sheet                                                             | `animation`                            |
-| `audio`     | LÖVE's sound, as sources and a listener on nodes                                         | `source`, `listener`                   |
+| `audio`     | LÖVE's sound, as sources and a listener on nodes, and a mixer of the volumes by kind     | `source`, `listener`, `mixer`          |
 | `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls               | `input`                                |
 | `bump`      | Collision of boxes, as a platformer needs                                                | `world`, `body`                        |
 | `flux`      | Tweens: numbers that move to a value over time                                           | `tweens`                               |

@@ -1,11 +1,26 @@
--- The audio package's sample: the ears at the window's middle; music that streams and loops, a source with stream on; a beep that a script
--- plays; and a hum to the right that plays from its node's place.
+-- The audio package's sample: a mixer of the kinds music and effects; the ears at the window's middle; music that streams and
+-- loops, a source with stream on; a beep, an effect, that a script plays; and a hum to the right that plays from its node's place.
 ---@type onlr.NodeFile
 return {
   format = 1,
   id = "au0d00",
   name = "Start",
   children = {
+    {
+      id = "m1x000",
+      name = "Mixer",
+      components = {
+        audio = {
+          mixer = {
+            kinds = {
+              { name = "music", volume = 0.5 },
+              { name = "effects", volume = 1 },
+            },
+            master = 0.5,
+          },
+        },
+      },
+    },
     {
       id = "e4rs00",
       name = "Ears",
@@ -15,7 +30,6 @@ return {
         audio = {
           listener = {
             distanceModel = "linearclamped",
-            volume = 0.5,
           },
         },
       },
@@ -27,6 +41,7 @@ return {
         audio = {
           source = {
             autoPlay = true,
+            kind = "music",
             looping = true,
             sound = { path = "sounds/song.wav", stream = true },
             volume = 0.4,
@@ -40,6 +55,7 @@ return {
       components = {
         audio = {
           source = {
+            kind = "effects",
             sound = "sounds/beep.wav",
           },
         },

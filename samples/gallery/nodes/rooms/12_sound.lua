@@ -6,7 +6,7 @@ return {
   name = "Sound",
   components = {
     room = {
-      about = "audio.source, decoded whole or streamed, and audio.listener. The hum slides past the listener, from the left to the right.",
+      about = "audio.source, decoded whole or streamed, and audio.listener. The hum slides past the listener, from the left to the right. The slider sets the music's kind in the top node's audio.mixer.",
       title = "Sound (love.audio)",
     },
   },
@@ -33,7 +33,7 @@ return {
       posY = 80,
       components = {
         audio = {
-          source = { sound = "sounds/beep.wav" },
+          source = { kind = "effects", sound = "sounds/beep.wav" },
         },
         player = { sound = "b33p12" },
         suit = {
@@ -48,6 +48,7 @@ return {
         audio = {
           source = {
             autoPlay = true,
+            kind = "music",
             looping = true,
             sound = { path = "sounds/song.wav", stream = true },
             volume = 0.3,
@@ -68,6 +69,18 @@ return {
       },
     },
     {
+      id = "v0lum2",
+      name = "Music volume",
+      posX = 220,
+      posY = 136,
+      components = {
+        suit = {
+          slider = { value = 1, width = 160, height = 16 },
+        },
+        volume = { kind = "music" },
+      },
+    },
+    {
       id = "h0m012",
       name = "Hum",
       posX = 120,
@@ -77,6 +90,7 @@ return {
           source = {
             attenuation = { max = 500, reference = 60 },
             autoPlay = true,
+            kind = "effects",
             looping = true,
             positional = true,
             sound = "sounds/hum.wav",
