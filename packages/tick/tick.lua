@@ -35,6 +35,13 @@ function Group:recur(fn, seconds) end
 ---@param dt number
 function Group:update(dt) end
 
+---Stops every timer. ONLR's tick: safe in a timer's own function, as is an event's stop.
+function Group:stop() end
+
+---The timers that wait. ONLR's tick.
+---@return integer
+function Group:count() end
+
 ---@class tick : tick.Group
 local tick = {}
 

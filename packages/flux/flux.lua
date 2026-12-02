@@ -57,6 +57,15 @@ function Group:to(obj, time, vars) end
 ---@param dt number
 function Group:update(dt) end
 
+---Stops the tweens of a table, or every tween without one, where they are, without calling oncomplete. ONLR's flux: safe
+---in a tween's own function, as is a tween's stop.
+---@param obj? table
+function Group:stop(obj) end
+
+---The tweens that run or wait for their delay. ONLR's flux.
+---@return integer
+function Group:count() end
+
 ---Puts a tween into the group. A group that held it still holds it, and moves it too.
 ---@param tween flux.Tween
 ---@return flux.Tween

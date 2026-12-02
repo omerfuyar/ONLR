@@ -33,21 +33,15 @@ function Timers:recur(fn, seconds)
   return self.group:recur(fn, seconds)
 end
 
--- Stops every timer of the node. It is safe in a timer's own function: the timers are not taken out of the group that
--- may be updating, which tick's own stop does by moving another into their place, but left there with nothing to do.
-local function nothing() end
+-- Stops every timer of the node. It is safe in a timer's own function, as ONLR's tick takes out what stops while it
+-- updates after its walk.
 function Timers:stop()
-  for i = 1, #self.group do
-    local e = self.group[i]
-    e.fn, e.recur, e.timer = nothing, false, math.huge
-  end
-  self.group = tick.group()
+  self.group:stop()
 end
 
 -- The timers that wait.
----@return integer
 function Timers:count()
-  return #self.group
+  return self.group:count()
 end
 
 return Timers

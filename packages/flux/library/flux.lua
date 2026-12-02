@@ -145,9 +145,11 @@ end
 
 
 function flux:update(deltatime)
+  self._walking = true -- ONLR: a tween that stops during the walk is taken out after it (flux:remove)
   for i = #self, 1, -1 do
     local t = self[i]
-    if t._delay > 0 then
+    if t._stopped then -- ONLR: stopped during this walk
+    elseif t._delay > 0 then
       t._delay = t._delay - deltatime
     else
       if not t.inited then
@@ -166,10 +168,23 @@ function flux:update(deltatime)
       end
       if t._onupdate then t._onupdate() end
       if p >= 1 then
-        flux.remove(self, i)
+        flux.remove(self, t) -- ONLR: was flux.remove(self, i), which the walk now takes out after it
         if t._oncomplete then t._oncomplete() end
       end
     end
+  end
+  -- ONLR: the walk is over: the tweens that stopped during it are taken out, and the others keep their order
+  self._walking = nil
+  local n = 0
+  for i = 1, #self do
+    local t = self[i]
+    if not t._stopped then
+      n = n + 1
+      self[n] = t
+    end
+  end
+  for i = #self, n + 1, -1 do
+    self[i] = nil
   end
 end
 
@@ -196,6 +211,19 @@ end
 
 
 function flux:remove(x)
+  -- ONLR: while update walks the tweens, one that stops is only marked, and the walk takes it out after it: taking it out
+  -- now, by moving the last tween into its place, would update a tween twice or skip one
+  if self._walking then
+    local t = type(x) == "number" and self[x] or x
+    local of = t and self[t.obj]
+    if of and of[t] and not t._stopped then
+      t._stopped = true
+      of[t] = nil
+      if not next(of) then self[t.obj] = nil end
+      return t
+    end
+    return nil
+  end
   if type(x) == "number" then
     -- Remove from object table, destroy table if it is empty
     local obj = self[x].obj
@@ -210,6 +238,28 @@ function flux:remove(x)
       return flux.remove(self, i)
     end
   end
+end
+
+
+-- ONLR: added. Stops the tweens of a table, or every tween without one, as tween:stop does each: safe in a tween's own
+-- function.
+function flux:stop(obj)
+  for i = #self, 1, -1 do
+    local t = self[i]
+    if t and not t._stopped and (obj == nil or t.obj == obj) then
+      flux.remove(self, t)
+    end
+  end
+end
+
+
+-- ONLR: added. The tweens that run or wait for their delay.
+function flux:count()
+  local n = 0
+  for i = 1, #self do
+    if not self[i]._stopped then n = n + 1 end
+  end
+  return n
 end
 
 
