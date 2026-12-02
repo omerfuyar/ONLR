@@ -54,8 +54,9 @@ check.run(function()
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)
-      local _, name = tree.find("Ball").components.anim8.animation:get()
-      check.ok(name == "jump" or name == nil, "a click plays jump")
+      check.equal(tree.find("Ball").components.anim8.animation.current, "jump", "a click plays jump")
+      local slow = assert(tree.find("Slow ball").components.anim8.animation:get("jump"))
+      check.equal(slow.durations, { 0.1, 0.1, 0.6 }, "the slow ball's jump holds its last frame, a run of its own")
     elseif root.name == "Particles" then
       check.ok(tree.find("Fountain").components.particles.emitter:getCount() > 0, "the fountain sprays")
       press(400, 150)
