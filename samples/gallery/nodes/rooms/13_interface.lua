@@ -1,4 +1,5 @@
--- SUIT: a button, a checkbox, a slider and a text field, which tell their nodes, and a script that shows it.
+-- SUIT: a button, a checkbox, a slider and a text field, which tell their nodes, and a script that shows it. The button
+-- has a theme of its own.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -6,7 +7,7 @@ return {
   name = "Interface",
   components = {
     room = {
-      about = "suit's widgets on nodes: each tells its node of a click or a change, and relay passes it to the shown node.",
+      about = "suit's widgets on nodes: each tells its node of a click or a change, and relay passes it to the shown node. A suit.theme on the button's node gives it colours of its own.",
       title = "An interface inside the game (SUIT)",
     },
   },
@@ -70,6 +71,11 @@ return {
         relay = { call = "say", to = "sh0wn3" },
         suit = {
           button = { height = 28, text = "Say nothing", width = 200 },
+          theme = {
+            active = { bg = { 0.9, 0.9, 0.3, 1 }, fg = { 0.1, 0.1, 0.1, 1 } },
+            hovered = { bg = { 0.75, 0.45, 0.9, 1 }, fg = { 1, 1, 1, 1 } },
+            normal = { bg = { 0.5, 0.25, 0.65, 1 }, fg = { 1, 1, 1, 1 } },
+          },
         },
       },
     },

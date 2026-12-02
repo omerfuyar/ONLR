@@ -1,5 +1,5 @@
--- The suit package's sample: a menu of a button, a checkbox, a slider and a text field at the window's pixels, and a
--- coin that is a button in a world that a camera shows twice as large.
+-- The suit package's sample: a menu of a button, a checkbox, a slider and a text field at the window's pixels; a theme
+-- of red over a Quit button; and a coin that is a button in a world that a camera shows twice as large.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -51,6 +51,32 @@ return {
         probe = {},
         suit = {
           input = { text = "ab", width = 100, height = 20 },
+        },
+      },
+    },
+    {
+      id = "d4ng3r",
+      name = "Danger",
+      posX = 120,
+      posY = 10,
+      components = {
+        suit = {
+          theme = {
+            hovered = { bg = { 1, 0.4, 0.4, 1 }, fg = { 1, 1, 1, 1 } },
+            normal = { bg = { 0.8, 0, 0, 1 }, fg = { 1, 1, 1, 1 } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "qu1t00",
+          name = "Quit",
+          components = {
+            probe = {},
+            suit = {
+              button = { height = 20, text = "Quit", width = 60 },
+            },
+          },
         },
       },
     },

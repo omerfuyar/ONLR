@@ -14,6 +14,9 @@ widget.core = core
 local ended = true
 -- The game's push.screen, which turns the window's pointer into the game's, found when the frame ends.
 local screen
+-- The widget drawn last under the pointer, in the frame before, which alone takes the pointer, as it shows on top; and the
+-- one that this frame's drawing found so far (DESIGN 11.13).
+local top, drawnTop
 
 ---@class suit.widget : onlr.Component
 ---@field font love.Font?
@@ -29,12 +32,31 @@ local screen
 ---@field _draw fun(self: suit.widget, ...) draws what SUIT would have drawn
 local Widget = {}
 
+-- The suit.theme of a widget's node: the nearest above it that runs, its own node's first, or nil for the game's theme.
+---@param node onlr.Node
+---@return suit.theme?
+local function themeOf(node)
+  local n = node ---@type onlr.Node?
+  while n do
+    local own = rawget(n.components, "suit")
+    local theme = own and rawget(own, "theme")
+    if theme and theme:isEnabled() then
+      return theme
+    end
+    n = n:getParent()
+  end
+end
+
 -- Asks SUIT for the widget on a SUIT, with the pointer at x, y in the node's space, and keeps what it would draw.
 ---@param self suit.widget
 local function ask(self, on, x, y, down)
   on:updateMouse(x, y, down)
   local drawn
   local opt = { id = self, font = self.font, align = self.align ~= "" and self.align or nil, valign = self.valign }
+  local theme = themeOf(self.node)
+  if theme then
+    opt.color, opt.cornerRadius = theme:_colors(), theme.cornerRadius
+  end
   opt.draw = function(...)
     drawn = { n = select("#", ...), ... }
   end
@@ -68,11 +90,17 @@ local function pointer(self)
 end
 
 function Widget:update()
+  if ended then
+    -- the first widget of the frame: the one on top is what the last frame's drawing found
+    top, drawnTop = drawnTop, nil
+  end
   ended = false
   local x, y = math.huge, math.huge
   local s = self.space
   local px, py = pointer(self)
-  if s and px and py then
+  -- a widget under another that shows on top takes no pointer
+  local covered = top ~= nil and top ~= self and not top.node:isDestroyed()
+  if s and px and py and not covered then
     x, y = s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
   end
   self.result = ask(self, core, x, y)
@@ -131,8 +159,18 @@ function Widget:draw()
   local ox, oy = love.graphics.inverseTransformPoint(0, 0)
   local xx, xy = love.graphics.inverseTransformPoint(1, 0)
   local yx, yy = love.graphics.inverseTransformPoint(0, 1)
-  self.space = { ox, oy, xx - ox, xy - oy, yx - ox, yy - oy }
+  local s = { ox, oy, xx - ox, xy - oy, yx - ox, yy - oy }
+  self.space = s
   local d = self.drawn
+  local px, py = pointer(self)
+  if d and px and py then
+    -- drawn after those before it, a widget under the pointer is on top of them
+    local x, y = s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
+    local rx, ry, rw, rh = self:_rectangle(unpack(d, 1, d.n))
+    if x >= rx and y >= ry and x <= rx + rw and y <= ry + rh then
+      drawnTop = self
+    end
+  end
   if d then
     love.graphics.push("all")
     show(self, d)

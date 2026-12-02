@@ -1462,15 +1462,15 @@ end
 - The game has one SUIT, which every widget asks, in the tree's order. SUIT ends its frame once a frame, after every widget asked: it reads the mouse's button then, and forgets the keys.
 - A widget draws in its node's `draw`, where SUIT would have drawn it from `love.draw`. So it draws in the node's order of drawing, with its node's place, and a camera above it moves and zooms it as it does any node (10). A menu is drawn at the window's pixels by putting it where no camera holds it. A widget's text draws at the size that the drawing shows it, as `onlr.text`'s does (10): the widget draws through SUIT's theme at the inverse of the drawing's scale, with the font at that size.
 - The pointer is taken in the widget's own space: when it draws, the widget keeps how its node's space lies in the drawing, and turns the pointer into it in the next update. Under a `push.screen` with a canvas (11.10), the pointer is first turned into the game's, by the screen's `toGame`; without one, the drawing that the widget kept holds push's scale already. So a widget under a camera, a turned node or a scaled game is clicked where it shows.
-- The look is SUIT's theme, `suit.theme`, which every widget shares: a script sets its colours, `require("suit").theme.color.hovered.bg = { 1, 0.5, 0 }`, or its `cornerRadius`.
+- The look is SUIT's theme, which every widget shares: a script sets its colours, `require("suit").theme.color.hovered.bg = { 1, 0.5, 0 }`, or its `cornerRadius`. A `suit.theme` component gives the widgets on its node and every node under it colours of their own: `normal`, `hovered` and `active`, each a `bg` and an `fg`, and a `cornerRadius`, with SUIT's theme's as defaults. A widget takes the nearest theme above it that runs, its own node's first. So a red Quit button has a theme on its node, and a whole pause menu shares one on its parent.
+- Of two widgets under the pointer, the one drawn on top, the later in the order of drawing (5), takes it, and those under it see no pointer: so a popup over a menu is clicked, and not the menu's button under it. A label is a widget too, so a label drawn over a button takes its clicks.
 - The node view draws a widget as it is with no pointer over it, by a SUIT of its own, and its rectangle is what it draws.
 - The limits, as they are now:
-  - Of two widgets under the pointer, the one first in the tree's order takes it, as SUIT gives the pointer to the first that asks, though the one drawn later shows on top.
-  - The pointer is turned with what the widget drew in the frame before: a node that moved this frame is clicked where it was.
+  - The pointer is turned with what the widget drew in the frame before: a node that moved this frame is clicked where it was, and the widget on top is the one that was on top in the frame before.
   - A text field cuts its text to its box with a scissor, which LÖVE keeps straight: in a turned node it cuts to the box's straight bounds.
   - A widget that its node's `setPaused` pauses still draws, as it was, and takes no pointer.
   - SUIT's keyboard reads one key and one text a frame. A held Backspace repeats only when the game turns LÖVE's key repeat on, `love.keyboard.setKeyRepeat(true)`.
-  - The theme is one for the game; a widget has no colours of its own. SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
+  - SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
 
 ### 11.14 Light and shadows
 
