@@ -1,6 +1,7 @@
 -- Checks shaders (DESIGN 6.7, 10): onlr.shader draws each draw of its nodes through its shader, or its nodes as one picture,
 -- with the values that the node file and a script give; components that name one file share its shader; the engine's time;
--- a draw that leaves its shader set is set back; an image among the values; and the error of a shader that does not compile.
+-- a draw that leaves its shader set is set back; an image among the values; the error of a shader that does not compile; and an
+-- ira-shader, which gives the pixels of the GLSL file that does the same, and whose error names its block.
 -- The test draws the tree into a canvas and reads its pixels.
 local check = require("check")
 local onlr = require("onlr")
@@ -109,6 +110,53 @@ check.run(function()
   check.ok(sp.description == "how fast it moves" and sp.min == nil, "a note of no word of its own is a description")
   check.ok(w.default == nil and table.concat(shaders.start(w), " ") == "0 0", "a default of the wrong size is passed over")
   check.equal(#shaders.values(assert(love.filesystem.read("effects/clock.glsl"))), 0, "time is not a value of the user's")
+
+  -- an ira-shader (DESIGN 6.8): the graph of tint.glsl, drawn on the same square with the same values, gives its pixels, to a
+  -- 255th, as GLSL's mix of a colour and the file's mix of its rgb may round apart
+  local function rgb(read, x, y)
+    local r, g, b = read(x, y):match("^(%d+) (%d+) (%d+)$")
+    return { tonumber(r), tonumber(g), tonumber(b) }
+  end
+  local function near(a, b, what)
+    check.ok(math.abs(a[1] - b[1]) <= 1 and math.abs(a[2] - b[2]) <= 1 and math.abs(a[3] - b[3]) <= 1,
+      ("%s: %s against %s"):format(what, table.concat(a, " "), table.concat(b, " ")))
+  end
+  at = draw()
+  near(rgb(at, 18, 98), { 255, 223, 191 }, "the GLSL file mixes a quarter of the colour")
+  near(rgb(at, 48, 98), rgb(at, 18, 98), "the ira-shader gives the GLSL file's pixels")
+  near(rgb(at, 78, 98), { 128, 128, 255 }, "an ira-shader's values that a node does not set start at its properties' defaults")
+  local graphed = assert(tree.find("Graph tint")).components.onlr.shader.passes[1]
+  check.equal(graphed.shader, assert(tree.find("Graph defaulted")).components.onlr.shader.passes[1].shader,
+    "two components that name one ira-shader share its shader")
+  graphed.values.amount = 1
+  near(rgb(draw(), 48, 98), { 255, 128, 0 }, "a value that a script sets reaches the ira-shader")
+  graphed.values.amount = 0.25
+
+  -- its values are its properties, with their options, as a GLSL file's are its externs with their notes
+  local read = shaders.read("ira-shaders/tint.lua")
+  check.equal(read.error, nil, "the ira-shader builds")
+  local amount, tint = unpack(read.values)
+  check.ok(amount and amount.name == "amount" and amount.type == "number" and amount.min == 0 and amount.max == 1
+    and amount.default == 0.5 and amount.description == "how much of the colour", "a number property is a value with its options")
+  check.ok(tint and tint.type == "vec4" and tint.color and table.concat(tint.default, " ") == "0 0 1 1", "a colour property is a colour")
+  check.equal(#read.values, 2, "and nothing else: time is the engine's")
+
+  -- time: the graph of clock.glsl is as red as the part of a second that the game has run
+  local timedRed = rgb(draw(), 108, 98)[1]
+  local timedWanted = (shaders.time % 1) * 255
+  check.ok(math.abs(timedRed - timedWanted) <= 2, ("an ira-shader's time is the engine's: red %d, wanted %.1f"):format(timedRed, timedWanted))
+
+  -- an error of LÖVE's in an ira-shader's GLSL names the block of its line
+  check.equal({ shaders.message("ira-shaders/wave.lua", "Line 5: ERROR: 'x' : undeclared identifier", { [5] = "s1n000" }) },
+    { "ira-shaders/wave.lua: block s1n000: undeclared identifier", "s1n000" }, "a line of an ira-shader names its block")
+  check.equal(shaders.read("ira-scripts/door.lua").error, "ira-scripts/door.lua: an ira-script is a component type, not a shader",
+    "an ira-script is no shader")
+
+  -- an ira-shader that cannot be built is an error that names its file and its block, and the node and the property
+  check.fails(function()
+    tree.spawn("nodes/brokengraph.lua")
+  end, "nodes/brokengraph.lua, node Broken graph, property passes[1].shader: ira-shaders/broken.lua: block g0n300: the graph has no property gone",
+    "an ira-shader that cannot be built")
 
   -- a shader that does not compile is an error that names its file and line, and the node and the property that name it
   check.fails(function()

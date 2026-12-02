@@ -148,7 +148,7 @@ end
 
 ---A loaded file, by its kind, and the key under which it is held.
 ---kind is "image", "font", "sound", "shader" or "node". A sound is the source that each component clones,
----a font is a path and a size, a shader is a GLSL file, compiled (DESIGN 6.7), and a node file is its table.
+---a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), and a node file is its table.
 ---@param kind "image"|"font"|"sound"|"shader"|"node"
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams

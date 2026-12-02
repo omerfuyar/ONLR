@@ -134,6 +134,13 @@ check.run(function()
     elseif root.name == "Shaders" then
       check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
       check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
+    elseif root.name == "Ira-shaders" then
+      local pass = assert(tree.find("Hero")).components.onlr.shader.passes[1]
+      check.ok(pass.shader ~= nil, "a node draws through an ira-shader")
+      press(100, 100)
+      check.equal(pass.values.amount, 0, "a click sets the ira-shader's value")
+      press(100, 100)
+      check.equal(pass.values.amount, 0.8, "and sets it back")
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

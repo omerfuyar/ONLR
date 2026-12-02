@@ -21,6 +21,8 @@ local wires = {}
 ---@field outputs onlr.BlockPin[] its value outputs, in order
 ---@field accepts string[]? the kinds that its any pins take; every kind of the graph when left out
 ---@field property boolean? the block names one of the graph's properties, in its values' name, whose kind its "property" pins have
+---@field result boolean? the block is the graph's result, as an ira-shader's output: a graph has one, and wires.check names a second
+---@field declares string? an ira-shader's: a declaration outside effect that its code needs, once, as time's extern
 ---@field flowIn boolean? a flow leads into it; an ira-script's only
 ---@field flowOuts string[]? its flow outputs' names, in order; an ira-script's only
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
@@ -484,7 +486,8 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
 end
 
 ---Every problem of a graph that keeps it from being built (DESIGN 6.8), each naming its block: a type that is not known, or
----that the graph's kind does not offer, a property that a block names and the graph lacks, a wire from a block or an output
+---that the graph's kind does not offer, a second block of a type that is the graph's result, as an ira-shader's output, a
+---property that a block names and the graph lacks, a wire from a block or an output
 ---that is not there, one whose kinds cannot meet, a loop of wires, and a flow wire that cannot join.
 ---@param graph onlr.Graph
 ---@param types table<string, onlr.BlockType>
@@ -496,6 +499,7 @@ function wires.check(graph, types, graphKind)
     problems[#problems + 1] = { block = id, message = message }
   end
   local byId = index(graph)
+  local result
   for _, block in ipairs(graph.blocks or {}) do
     local t = types[block.type]
     if type(block.id) ~= "string" then
@@ -504,9 +508,13 @@ function wires.check(graph, types, graphKind)
       say(block.id, "no type of block " .. tostring(block.type))
     elseif not contains(t.graphs, graphKind) then
       say(block.id, ("%s is not a block of an ira-%s"):format(block.type, graphKind))
+    elseif t.result and result then
+      say(block.id, ("an ira-%s has one %s block, and %s is another"):format(graphKind, t.label, block.id))
     elseif t.property and not propertyOf(graph, block) then
-      say(block.id, "the graph has no property " .. tostring(block.values and block.values.name))
+      local name = block.values and block.values.name
+      say(block.id, name and ("the graph has no property " .. tostring(name)) or (t.label or block.type) .. " names no property")
     end
+    result = result or (t and t.result and block.id)
   end
   if problems[1] then
     return problems

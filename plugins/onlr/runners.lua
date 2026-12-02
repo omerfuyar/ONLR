@@ -64,6 +64,20 @@ runners.running = { playing = false, paused = false, tree = nil, values = nil }
 ---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)
 runners.onView = function() end
 
+---The pictures of ira-shaders that the editor asked of the preview, by their numbers (DESIGN 13.9): the Preview panel's and the graph
+---panels' blocks'.
+---@type table<integer, table>
+runners.shaderViews = {}
+
+local shaderNumber = 0
+
+---A number for a new picture of an ira-shader.
+---@return integer
+function runners.newShaderView()
+  shaderNumber = shaderNumber + 1
+  return shaderNumber
+end
+
 ecs.event.declare("state", "A runner started, ended, paused or went on")
 -- What the running game sent, an event for each, so a panel redraws only on what it shows: the node hierarchy on the tree, and not on
 -- the watched values, which come ten times a second, or on the frames a second
@@ -281,7 +295,7 @@ local function oweFrames(path)
   preview.since = clock
 end
 
--- Sends the node files that the editor holds otherwise than the preview does (DESIGN 12.2): those of paths, which changed in the
+-- Sends the node files and the graphs that the editor holds otherwise than the preview does (DESIGN 12.2): those of paths, which changed in the
 -- editor or on disk, or every node file with changes, when the preview starts. A file's text is the one that its last change wrote,
 -- or the one on disk when it does not load, so the preview fails on it too and empties its views (DESIGN 4.2).
 local function sendFiles(paths)
@@ -289,9 +303,19 @@ local function sendFiles(paths)
     return
   end
   local sent = false
-  for _, path in ipairs(paths or project.nodeFiles()) do
+  local all = paths
+  if not all then
+    all = {}
+    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph") }) do
+      for _, path in ipairs(list) do
+        all[#all + 1] = path
+      end
+    end
+  end
+  for _, path in ipairs(all) do
     local file = project.file(path)
-    local text = file and file.kind == "node" and (file.text or file.disk)
+    -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
+    local text = file and (file.kind == "node" or file.kind == "graph") and (file.text or file.disk)
     if text and preview.sent[path] ~= text and (paths or file.dirty) then
       preview.sent[path] = text
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
@@ -322,6 +346,22 @@ function runners.askShader(path)
     preview.owed[key] = true
     preview.since = clock
   end
+end
+
+local builds = {} ---@type table<string, fun(answer: table)>
+
+---Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua Script, the whole of it (DESIGN 13.9).
+---done gets the answer: its code and lines, or its error. A preview that does not run gives an error at once.
+---@param path string
+---@param done fun(answer: table)
+function runners.askBuild(path, done)
+  runners.ensurePreview()
+  if not (preview and preview.ready) then
+    done({ error = { message = "The node preview is not running: Restart the Node Preview, in the Game menu." } })
+    return
+  end
+  builds[path] = done
+  send(preview, { type = "question", build = path, whole = true })
 end
 
 ---Starts the preview, when a project is open and none runs.
@@ -362,6 +402,29 @@ function runners.setView(id, view)
   elseif runners.views[id] then
     runners.views[id] = nil
     send(preview, { type = "view", id = id, closed = true })
+  end
+end
+
+---Sets a picture of an ira-shader that the preview draws (DESIGN 13.9), and asks for it; nil closes it.
+---@param id integer the picture's number
+---@param view table? its kind, "shader" or "blocks", its graph's path, its picture's path, its size, whether time stands still,
+---and the blocks to draw; and listen, which gets each of its messages: "frame", with its block and size as onView's, or "error"
+---@param listen fun(type: string, message: table, block: ffi.cdata*?, size: integer?)?
+function runners.setShaderView(id, view, listen)
+  if view then
+    view.listen = listen or view.listen
+    runners.shaderViews[id] = view
+    if preview and preview.ready then
+      send(preview, {
+        type = "shaderView", id = id, kind = view.kind, path = view.path, image = view.image, width = view.width,
+        height = view.height, paused = view.paused, time = view.time, blocks = view.blocks,
+      })
+    end
+  elseif runners.shaderViews[id] then
+    runners.shaderViews[id] = nil
+    if preview and preview.ready then
+      send(preview, { type = "shaderView", id = id, closed = true })
+    end
   end
 end
 
@@ -443,6 +506,9 @@ function fromPreview.hello(message)
   for id in pairs(runners.views) do
     sendView(id)
   end
+  for id, view in pairs(runners.shaderViews) do
+    runners.setShaderView(id, view)
+  end
   for _, name in ipairs(project.typeNames()) do
     ask(name)
   end
@@ -464,6 +530,24 @@ function fromPreview.frame(message, block, size)
   runners.onView("frame", message, block, size)
 end
 
+-- A picture of an ira-shader (DESIGN 13.9), which the preview may draw again as soon as the editor took it.
+function fromPreview.shaderFrame(message, block, size)
+  strikes = 0
+  send(assert(preview), { type = "shaderShown", id = message.id })
+  local view = runners.shaderViews[message.id]
+  if view and view.listen then
+    view.listen("frame", message, block, size)
+  end
+end
+
+-- An ira-shader that does not build or compile, with the block that its error names; or none, when it builds again.
+function fromPreview.shaderError(message)
+  local view = runners.shaderViews[message.id]
+  if view and view.listen then
+    view.listen("error", message)
+  end
+end
+
 function fromPreview.bounds(message)
   runners.onView("bounds", message)
 end
@@ -483,6 +567,15 @@ function fromPreview.shaderAnswer(message)
     console.add(message.warning, "warn", nil, "preview")
   end
   project.setShaderInfo(message.path, { values = message.values or {}, error = message.error, warning = message.warning })
+end
+
+-- A graph's built code, which the editor asked for (DESIGN 12.5).
+function fromPreview.buildAnswer(message)
+  local done = builds[message.path]
+  builds[message.path] = nil
+  if done then
+    done(message)
+  end
 end
 
 -- The types of blocks that the graph panel offers (DESIGN 6.8, 12.5), kept by their names, such as math.add.

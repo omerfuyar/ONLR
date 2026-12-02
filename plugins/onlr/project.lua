@@ -2130,6 +2130,16 @@ local functions = {
       t[last] = value
     end, mergeKey("manifest.lua", {}, field))
   end },
+  heldFiles = { sig = "value(string kind)", doc = "The paths of the files of a kind that the editor holds, such as graph, in order", fn = function(kind)
+    local list = {}
+    for path, file in pairs(P and P.files or {}) do
+      if file.kind == kind then
+        list[#list + 1] = path
+      end
+    end
+    table.sort(list)
+    return list
+  end },
   nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = function()
     if not P then
       return {}

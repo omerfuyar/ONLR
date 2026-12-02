@@ -143,6 +143,126 @@ local function graphTest(test)
   test.wait(0.2)
 end
 
+
+-- An ira-shader (DESIGN 13.9): the Shader workspace's graph panel starts with its Output, the Preview panel draws it, each block shows
+-- a picture of its value, a block that names no property is red, and Copy as GLSL writes the whole shader.
+local function shaderTest(test)
+  local function save()
+    test.key("Ctrl+S")
+    test.wait()
+  end
+  local function waitUntil(condition, seconds)
+    for _ = 1, (seconds or 10) / 0.05 do
+      if condition() then
+        return true
+      end
+      test.wait(0.05)
+    end
+    return condition() and true or false
+  end
+  test.call("onlr.newGraph", "ira-shaders/glow.lua")
+  test.call("onlr.openGraph", "ira-shaders/glow.lua")
+  local graphPanel, previewPanel = panelOf(test, "onlr.graph", 3), panelOf(test, "onlr.preview", 3)
+  local function state()
+    return test.panel(graphPanel).state
+  end
+  check(waitUntil(function()
+    return state().file == "ira-shaders/glow.lua"
+  end, 4), "the Shader workspace's graph panel shows the new ira-shader")
+  check(read("ira-shaders/glow.lua"):find('type = "output.color"', 1, true), "a new ira-shader has its Output:\n" .. read("ira-shaders/glow.lua"))
+  check(waitUntil(function()
+    return test.panel(previewPanel).state.shown == true
+  end, 8), "the Preview panel shows the shader")
+  check(waitUntil(function()
+    return (state().pictures or 0) >= 1
+  end, 8), "the Output block shows its picture")
+  local board = test.rect(graphPanel)
+  local function rects()
+    return state().rects or {}
+  end
+  local output
+  for id in pairs(rects()) do
+    output = output or id:match("^([^:]+):in:color$")
+  end
+  check(output, "the Output block has its colour's pin")
+  -- the list adds Image, whose colour is wired into the Output's
+  local before = {}
+  for id in pairs(rects()) do
+    before[id] = true
+  end
+  test.click(board.x + 300, board.y + 80, 3)
+  check(waitUntil(function()
+    return state().adding
+  end, 4), "a right click opens the list of blocks")
+  test.text("Image")
+  test.wait(0.1)
+  test.key("Return")
+  local image
+  check(waitUntil(function()
+    for id in pairs(rects()) do
+      if not before[id] and id:match(":out:color$") then
+        image = id:match("^[^:]+")
+      end
+    end
+    return image ~= nil
+  end, 4), "the list adds Image")
+  local function centre(id)
+    local r = rects()[id]
+    check(r, "the board shows " .. id)
+    return board.x + r.x + r.width / 2, board.y + r.y + r.height / 2
+  end
+  local fromX, fromY = centre(image .. ":out:color")
+  local toX, toY = centre(output .. ":in:color")
+  test.drag(fromX, fromY, toX, toY)
+  test.wait(0.2)
+  save()
+  check(read("ira-shaders/glow.lua"):find('color = "' .. image .. '.color"', 1, true), "Image's colour feeds the Output:\n" .. read("ira-shaders/glow.lua"))
+  check(waitUntil(function()
+    return (state().pictures or 0) >= 2
+  end, 8), "Image shows its picture too")
+  -- a Get that names no property: the graph does not build, the block is red, and the Preview panel says why
+  for id in pairs(rects()) do
+    before[id] = true
+  end
+  -- below the blocks, which their pictures make tall
+  test.click(board.x + 300, board.y + board.height - 60, 3)
+  check(waitUntil(function()
+    return state().adding
+  end, 4), "the list opens again")
+  test.text("Get")
+  test.wait(0.1)
+  test.key("Return")
+  check(waitUntil(function()
+    return state().problem ~= nil and state().problem ~= ""
+  end, 8), "a Get that names no property is red: " .. tostring(state().problem))
+  check(waitUntil(function()
+    return test.panel(previewPanel).state.problem ~= nil
+  end, 8), "the Preview panel says why")
+  test.screenshot("shader-error.png")
+  test.key("Ctrl+Z")
+  check(waitUntil(function()
+    return state().problem == nil and test.panel(previewPanel).state.problem == nil
+  end, 8), "Ctrl+Z takes the Get away, and the graph builds again")
+  test.screenshot("shader.png")
+  -- Copy as GLSL writes the whole shader where the save dialog says
+  local copy = rects().copyGlsl
+  check(copy, "an ira-shader's panel has Copy as GLSL")
+  test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
+  check(waitUntil(function()
+    return test.fileDialog() ~= nil
+  end, 8), "Copy as GLSL asks where to write")
+  local target = test.fileDialog().location
+  check(tostring(target):find("ira%-shaders/glow%.glsl$"), "the dialog starts at a .glsl beside the graph: " .. tostring(target))
+  test.fileDialog({ target })
+  check(waitUntil(function()
+    return read(target):find("vec4 effect", 1, true) ~= nil
+  end, 4), "Copy as GLSL writes the whole shader:\n" .. read(target))
+  os.remove(target)
+  os.remove("ira-shaders/glow.lua")
+  test.call("ecs.workspace.switch1")
+  test.wait(0.2)
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -2235,6 +2355,7 @@ end
     check(not spoiled, "a node file changes nothing of the editor's string")
 
     graphTest(test)
+    shaderTest(test)
 
     -- no panel failed
     for _, panel in ipairs(test.panels()) do

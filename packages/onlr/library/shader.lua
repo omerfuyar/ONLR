@@ -1,5 +1,8 @@
--- Shaders (DESIGN 6.7): loading a GLSL file, reading its values from its text, sending values, and time.
--- data.load("shader", path) loads a file once, and the components that name it share it.
+-- Shaders (DESIGN 6.7): loading a GLSL file or an ira-shader, reading its values from its text, sending values, and time.
+-- data.load("shader", path) loads a file once, and the components that name it share it. An ira-shader is the GLSL that
+-- graph.glsl builds from its graph (DESIGN 6.8), whose externs' notes give its properties as values.
+
+local graph = require("onlr.library.graph")
 
 ---A value of a shader, as its text declares it, with what the note at the end of its line says (DESIGN 6.7).
 ---@class onlr.ShaderValue
@@ -175,39 +178,75 @@ function shader.declared(text)
   return list
 end
 
----LÖVE's message, "Line 5: ERROR: '' : syntax error ...", as the file's own: "effects/flash.glsl:5: syntax error ...".
+---LÖVE's message, "Line 5: ERROR: '' : syntax error ...", as the file's own: "effects/flash.glsl:5: syntax error ...". For an
+---ira-shader, given the lines that graph.glsl gave, the line's block: "ira-shaders/wave.lua: block c4k8wd: ...", and the block.
 ---@param path string
 ---@param err any
----@return string
-function shader.message(path, err)
+---@param lines table<integer, string>? an ira-shader's lines' blocks
+---@return string message
+---@return string? block
+function shader.message(path, err, lines)
   err = tostring(err)
   local line, text = err:match("Line (%d+): ERROR: '[^']*' :%s*([^\n]*)")
   if not line then
     line, text = err:match("Line (%d+):%s*([^\n]*)")
   end
-  if line then
+  if line and lines then
+    local block = graph.blockOf(lines, tonumber(line) --[[@as integer]])
+    return graph.message(path, { block = block, message = text }), block
+  elseif line then
     return ("%s:%s: %s"):format(path, line, text)
   end
   return ("%s: %s"):format(path, (err:gsub("\n+$", "")))
 end
 
----Compiles a GLSL file of the project, in LÖVE's own form. An ira-shader is not built yet.
+---What a shader's file gives (DESIGN 6.7): its GLSL, and for an ira-shader each line's block; its values; or the error of a
+---file that is missing, or of a graph that cannot be built, which names its block. An ira-shader's values are its properties
+---even when its blocks do not build, so the inspector still shows them. A GLSL file's text is read from the disk; a graph is
+---read as data files are, so the preview reads the editor's copy of it (data.texts).
 ---@param path string
----@return love.Shader
-function shader.load(path)
-  if path:match("^ira%-shaders/") then
-    error(path .. ": an ira-shader cannot be drawn yet; name a GLSL file", 0)
+---@return {text: string?, lines: table<integer, string>?, values: onlr.ShaderValue[], error: string?, block: string?}
+function shader.read(path)
+  local kind = graph.kind(path)
+  if kind == "script" then
+    return { values = {}, error = path .. ": an ira-script is a component type, not a shader" }
+  elseif kind == "shader" then
+    local ok, g = pcall(graph.read, path)
+    if not ok then
+      return { values = {}, error = tostring(g) }
+    end
+    local source, lines = graph.glsl(g)
+    local out = { values = shader.values(graph.externs(g)) }
+    if source then
+      out.text, out.lines = source, lines
+    else
+      ---@cast lines onlr.GraphError
+      out.error, out.block = graph.message(path, lines), lines.block
+    end
+    return out
   end
   local text = love.filesystem.read(path)
   if not text then
-    error(path .. ": no such file", 0)
+    return { values = {}, error = path .. ": no such file" }
   end
-  local ok, made = pcall(love.graphics.newShader, text)
+  return { text = text, values = shader.values(text) }
+end
+
+---Compiles a shader of the project: a GLSL file, in LÖVE's own form, or an ira-shader, built from its graph (DESIGN 6.8). An
+---error names the file and its line, or the graph's file and its block.
+---@param path string
+---@return love.Shader
+function shader.load(path)
+  local read = shader.read(path)
+  if read.error then
+    error(read.error, 0)
+  end
+  local ok, made = pcall(love.graphics.newShader, read.text)
   if not ok then
-    error(shader.message(path, made), 0)
+    error((shader.message(path, made, read.lines)), 0)
   end
   names[made] = {}
-  declared[made] = shader.values(text)
+  declared[made] = read.values
   if made:hasUniform("time") then
     timed[made] = true
     made:send("time", shader.time)

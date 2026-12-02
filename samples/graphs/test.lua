@@ -1,7 +1,7 @@
 -- Checks graphs (DESIGN 6.8): the types of blocks, the kinds of a graph's pins and the wires that can join them (wires.lua),
 -- and the code that graph.build gives, line by line, with the block of each line. An ira-script's code runs with the
--- component as self, and an ira-shader's compiles in LÖVE, also as GLSL ES, which a phone runs. A graph that cannot be built
--- names its block.
+-- component as self, and an ira-shader's compiles in LÖVE, also as GLSL ES, which a phone runs: its lines, its whole shader
+-- (graph.glsl) and each block's picture (graph.blockGlsl). A graph that cannot be built names its block.
 local check = require("check")
 local graph = require("onlr.library.graph")
 local wires = require("onlr.library.wires")
@@ -36,6 +36,11 @@ check.run(function()
   check.equal(types["math.random"].graphs, { "script" }, "random is an ira-script's only")
   check.ok(types["property.get"].property, "property.get names a property")
   check.ok(types["property.get"].order < add.order, "the property family comes before math in the list")
+  check.ok(types["input.uv"].order < types["property.get"].order, "the input family comes first")
+  check.ok(types["output.color"].order > types["math.combine"].order, "and the output family last")
+  check.ok(types["output.color"].result, "an ira-shader's output is its result")
+  check.equal(types["input.time"].declares, "extern number time;", "time declares the engine's extern")
+  check.equal(types["math.mix"].graphs, { "shader" }, "GLSL's functions are an ira-shader's only")
 
   local sum, kind = graph.read("ira-scripts/sum.lua")
   check.equal(kind, "script", "a graph in ira-scripts/ is an ira-script")
@@ -177,4 +182,119 @@ check.run(function()
   check.ok(compiled, "the built GLSL compiles: " .. tostring(message))
   local phone, why2 = love.graphics.validateShader(true, text)
   check.ok(phone, "and as GLSL ES: " .. tostring(why2))
+  -- shaders compile, also as GLSL ES, which a phone runs
+  local function compiles(source, what)
+    local done, err = pcall(love.graphics.newShader, source)
+    check.ok(done, what .. " compiles: " .. tostring(err) .. "\n" .. tostring(source))
+    local es, esWhy = love.graphics.validateShader(true, source)
+    check.ok(es, what .. " compiles as GLSL ES: " .. tostring(esWhy))
+  end
+
+  -- the whole shader: an extern for each property with its note, and effect, which returns the Output block's colour
+  local glowing = copy(glow)
+  glowing.blocks[#glowing.blocks + 1] = { id = "0utput", type = "output.color", x = 720, y = 0, inputs = { color = "cl4mp0.result" } }
+  local source, sourceLines = graph.glsl(glowing)
+  check.equal(source, table.concat({
+    "extern number strength; // default 0.5",
+    "extern vec4 tint; // color, default 1 0.5 0 1",
+    "",
+    "vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {",
+    "  vec4 get_t1nt00 = tint;",
+    "  float get_str3n0 = strength;",
+    "  vec4 multiply_mu1t00 = get_t1nt00 * vec4(get_str3n0);",
+    "  vec4 clamp_cl4mp0 = clamp(multiply_mu1t00, vec4(0.0), vec4(1.0));",
+    "  return clamp_cl4mp0;",
+    "}",
+    "",
+  }, "\n"), "graph.glsl gives the whole shader")
+  check.equal(sourceLines, { [5] = "t1nt00", [6] = "str3n0", [7] = "mu1t00", [8] = "cl4mp0", [9] = "0utput" },
+    "each line's block, none for the wrapper's")
+  compiles(source, "the whole shader")
+  check.equal(graph.blockGlsl(glowing, "0utput"), source, "the Output block's picture is the whole shader")
+  local nothing, problem = graph.glsl(glow)
+  check.ok(nothing == nil and problem.message:find("Output", 1, true), "an ira-shader without an Output block does not build")
+  local twice = copy(glowing)
+  twice.blocks[#twice.blocks + 1] = { id = "0utpu2", type = "output.color", x = 720, y = 120 }
+  nothing, problem = graph.glsl(twice)
+  check.equal(problem and problem.block, "0utpu2", "a second Output block is an error that names it: " .. tostring(problem and problem.message))
+
+  -- a block's picture: only what it needs, its value as a colour, as Shader Graph shows it
+  local picture = graph.blockGlsl(glowing, "str3n0")
+  check.ok(picture and picture:find("return vec4(vec3(get_str3n0), 1.0);", 1, true), "a number shows grey: " .. tostring(picture))
+  check.ok(picture and not picture:find("get_t1nt00", 1, true), "a block's picture holds only the blocks that it needs")
+  compiles(picture, "a block's picture")
+  check.equal(graph.blockGlsl(glowing, "cl4mp0"):match("return ([^;]*);"), "clamp_cl4mp0", "a colour shows itself")
+
+  -- a property that cannot be an extern: a name of effect's, and an integer's extern and note
+  local named = copy(glowing)
+  named.properties[#named.properties + 1] = { name = "color", kind = "number" }
+  nothing, problem = graph.glsl(named)
+  check.ok(nothing == nil and problem.message:find("color", 1, true), "a property named as effect's argument does not build")
+  named.properties[#named.properties] = { name = "steps", kind = "integer", default = 4, options = { min = 1, max = 8 } }
+  source = graph.glsl(named)
+  check.ok(source and source:find("extern int steps; // 1 to 8, default 4\n", 1, true), "an integer is an int, with its range")
+  compiles(source, "a shader with an int")
+
+  -- the new blocks: what LÖVE gives, GLSL's functions, split and combine
+  local wave = {
+    format = 1,
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "m1x000.result" } },
+      { id = "c0mb1n", type = "math.combine", x = 0, y = 0, inputs = { x = "st3p00.result", y = "sm00th.result", z = "c0s000.result" } },
+      { id = "c0s000", type = "math.cos", x = 0, y = 0, inputs = { value = "fr4ct0.result" } },
+      { id = "fr4ct0", type = "math.fract", x = 0, y = 0, inputs = { value = "s1n000.result" } },
+      { id = "im4g30", type = "input.image", x = 0, y = 0 },
+      { id = "l3ngth", type = "math.length", x = 0, y = 0, inputs = { value = "uv0000.uv" } },
+      { id = "m1x000", type = "math.mix", x = 0, y = 0, inputs = { a = "im4g30.color", b = "c0mb1n.xyzw", t = "sp1it0.y" } },
+      { id = "s1n000", type = "math.sin", x = 0, y = 0, inputs = { value = "t1me00.seconds" } },
+      { id = "sc4een", type = "input.screen", x = 0, y = 0 },
+      { id = "sm00th", type = "math.smoothstep", x = 0, y = 0, inputs = { value = "l3ngth.result" } },
+      { id = "sp1it0", type = "math.split", x = 0, y = 0, inputs = { value = "uv0000.uv" } },
+      { id = "sp1it1", type = "math.split", x = 0, y = 0, inputs = { value = "sc4een.position" } },
+      { id = "st3p00", type = "math.step", x = 0, y = 0, inputs = { value = "sp1it0.x" } },
+      { id = "t1me00", type = "input.time", x = 0, y = 0 },
+      { id = "uv0000", type = "input.uv", x = 0, y = 0 },
+    },
+  }
+  check.equal(wires.check(wave, types, "shader"), {}, "the new blocks wire together")
+  check.equal(wires.kinds(wave, types, "shader").m1x000.any, "color", "mix of colours by a number mixes colours")
+  source = graph.glsl(wave)
+  for _, line in ipairs({
+    "extern number time;\n",
+    "  vec4 image_im4g30 = Texel(tex, uv);\n",
+    "  vec2 uv_uv0000 = uv;\n",
+    "  float split_sp1it0_x = uv_uv0000.x;\n",
+    "  float split_sp1it0_z = 0.0;\n",
+    "  float step_st3p00 = step(0.5, split_sp1it0_x);\n",
+    "  float length_l3ngth = length(uv_uv0000);\n",
+    "  float smoothstep_sm00th = smoothstep(0.0, 1.0, length_l3ngth);\n",
+    "  float sin_s1n000 = sin(time_t1me00);\n",
+    "  float cos_c0s000 = cos(fract_fr4ct0);\n",
+    "  vec4 combine_c0mb1n_xyzw = vec4(step_st3p00, smoothstep_sm00th, cos_c0s000, 1.0);\n",
+    "  vec3 combine_c0mb1n_xyz = vec3(step_st3p00, smoothstep_sm00th, cos_c0s000);\n",
+    "  vec4 mix_m1x000 = mix(image_im4g30, combine_c0mb1n_xyzw, vec4(split_sp1it0_y));\n",
+    "  return mix_m1x000;\n",
+  }) do
+    check.ok(source and source:find(line, 1, true), "the built GLSL holds " .. line .. tostring(source))
+  end
+  check.ok(source and not source:find("sc4een", 1, true), "a block that the output does not need is not built")
+  compiles(source, "the new blocks' shader")
+  picture = graph.blockGlsl(wave, "sp1it1", "y")
+  check.ok(picture and picture:find("return vec4(vec3(split_sp1it1_y), 1.0);", 1, true), "a named output's picture")
+  check.ok(picture and not picture:find("time", 1, true), "declares no time when it needs none")
+  check.ok(picture and picture:find("float split_sp1it1_y = screen_sc4een.y;", 1, true), "screen is LÖVE's screen")
+  compiles(picture, "a split's picture")
+  check.equal(graph.blockGlsl(wave, "uv0000"):match("return ([^;]*);"), "vec4(uv_uv0000, 0.0, 1.0)", "a vector shows red and green")
+  check.equal(graph.blockGlsl(wave, "c0mb1n", "xyz"):match("return ([^;]*);"), "vec4(combine_c0mb1n_xyz, 1.0)",
+    "a vector of three shows as red, green and blue")
+  compiles(graph.blockGlsl(wave, "c0mb1n", "xyz"), "a combine's picture")
+
+  -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
+  local half = copy(wave)
+  half.blocks[#half.blocks + 1] = { id = "z0ne00", type = "property.get", x = 0, y = 0, values = { name = "gone" } }
+  nothing, problem = graph.glsl(half)
+  check.equal(problem and problem.block, "z0ne00", "a graph that cannot be built names its block")
+  check.ok(graph.blockGlsl(half, "uv0000"), "a block's picture builds when what it needs does")
+  check.equal(graph.message("ira-shaders/wave.lua", problem), "ira-shaders/wave.lua: block z0ne00: the graph has no property gone",
+    "an error's text names the file and the block")
 end)

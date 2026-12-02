@@ -10,6 +10,15 @@ local scene = {}
 -- A canvas holds colours multiplied by their alpha, as gpu's textures do, so they stay so.
 local swap
 
+local function swapShader()
+  return love.graphics.newShader([[
+    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
+      vec4 pixel = Texel(tex, texture_coords);
+      return vec4(pixel.b, pixel.g, pixel.r, pixel.a);
+    }
+  ]])
+end
+
 -- The component of a node that draws it and all under it as a group in the node view, by its drawTreeEditor (DESIGN 6.5).
 local function groupOf(node)
   for _, r in ipairs(node._records) do
@@ -124,12 +133,7 @@ function scene.draw(view, root, hidden, chosen)
     view.canvas = love.graphics.newCanvas(w, h)
     view.swapped = love.graphics.newCanvas(w, h)
   end
-  swap = swap or love.graphics.newShader([[
-    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
-      vec4 pixel = Texel(tex, texture_coords);
-      return vec4(pixel.b, pixel.g, pixel.r, pixel.a);
-    }
-  ]])
+  swap = swap or swapShader()
 
   local outer = love.graphics.getStackDepth()
   love.graphics.push("all")
@@ -205,6 +209,27 @@ function scene.draw(view, root, hidden, chosen)
   local pixels = data:getString()
   data:release()
   return pixels, failed
+end
+
+---The pixels of a canvas as a frame holds them, blue, green, red and alpha, for a picture that is not a view of nodes, such as an
+---ira-shader's (DESIGN 12.4, 13.9). into is a canvas of the same size that it keeps.
+---@param canvas love.Canvas
+---@param into love.Canvas
+---@return string pixels
+function scene.pixels(canvas, into)
+  swap = swap or swapShader()
+  love.graphics.push("all")
+  love.graphics.reset()
+  love.graphics.setCanvas(into)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setBlendMode("replace", "premultiplied")
+  love.graphics.setShader(swap)
+  love.graphics.draw(canvas)
+  love.graphics.pop()
+  local data = into:newImageData()
+  local pixels = data:getString()
+  data:release()
+  return pixels
 end
 
 return scene

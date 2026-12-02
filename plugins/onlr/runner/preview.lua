@@ -6,6 +6,7 @@
 local part = ...
 local link = part("link")
 local scene = part("scene")
+local shaderview = part("shaderview")
 local ordered, mark = scene.ordered, scene.mark
 
 local data = require("onlr.library.data")
@@ -165,26 +166,24 @@ local function answer(name)
   })
 end
 
--- What the editor asks of a shader (DESIGN 6.7, 12.5): the values that its text declares, with their notes; the error of a
--- shader that does not compile; and a warning when it fails as GLSL ES, which a phone runs, or asks for GLSL 3.
+-- What the editor asks of a shader (DESIGN 6.7, 12.5): the values that a GLSL file's text declares, with their notes, or an
+-- ira-shader's properties; the error of a shader that does not compile, or of a graph that cannot be built, with the block that
+-- it names; and a warning when it fails as GLSL ES, which a phone runs, or asks for GLSL 3.
 local function answerShader(path)
-  local out = { type = "shaderAnswer", path = path, values = {} }
-  local text = love.filesystem.read(path)
-  if not text then
-    out.error = path .. ": no such file"
-    send(out)
-    return
-  end
-  out.values = shaders.values(text)
-  local ok, err = pcall(love.graphics.newShader, text)
-  if not ok then
-    out.error = shaders.message(path, err)
-  else
-    local phone, why = love.graphics.validateShader(true, text)
-    if not phone then
-      out.warning = shaders.message(path, why) .. " (as GLSL ES, which a phone runs; it works on a computer)"
-    elseif text:find("#pragma%s+language%s+glsl3") then
-      out.warning = path .. ": asks for GLSL 3, which a phone without OpenGL ES 3 cannot run"
+  local read = shaders.read(path)
+  local out = { type = "shaderAnswer", path = path, values = read.values, error = read.error, block = read.block }
+  local text = read.text
+  if text then
+    local ok, err = pcall(love.graphics.newShader, text)
+    if not ok then
+      out.error, out.block = shaders.message(path, err, read.lines)
+    else
+      local phone, why = love.graphics.validateShader(true, text)
+      if not phone then
+        out.warning = shaders.message(path, why, read.lines) .. " (as GLSL ES, which a phone runs; it works on a computer)"
+      elseif text:find("#pragma%s+language%s+glsl3") then
+        out.warning = path .. ": asks for GLSL 3, which a phone without OpenGL ES 3 cannot run"
+      end
     end
   end
   send(out)
@@ -193,7 +192,8 @@ end
 -- A graph's built code (DESIGN 6.8, 12.5), which the editor asks for when the user copies it (DESIGN 13.9): from the text that the
 -- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
 -- the error, which names the block that it is about, when there is one.
-local function answerBuild(path, kind, block)
+-- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect.
+local function answerBuild(path, kind, block, whole)
   local out = { type = "buildAnswer", path = path }
   local ok, g = pcall(function()
     if block and block ~= "" then
@@ -204,7 +204,13 @@ local function answerBuild(path, kind, block)
   if not ok then
     out.error = { message = tostring(g) }
   else
-    local code, lines = graph.build(g, kind or graph.kind(path) or "script")
+    kind = kind or graph.kind(path) or "script"
+    local code, lines
+    if whole and kind == "shader" then
+      code, lines = graph.glsl(g)
+    else
+      code, lines = graph.build(g, kind)
+    end
     if code then
       out.code, out.lines = code, lines
     else
@@ -223,6 +229,14 @@ local handlers = {}
 function handlers.file(message, block)
   data.texts[message.path] = block
   data.forget(message.path)
+  -- a graph's text: its pictures, and the node views whose nodes draw with it as an ira-shader (DESIGN 13.9)
+  if graph.kind(message.path) then
+    shaderview.changed(message.path)
+    if graph.kind(message.path) == "shader" then
+      loadAll()
+    end
+    return
+  end
   for _, view in pairs(views) do
     if not view.root or view.files[message.path] then
       load(view)
@@ -298,6 +312,10 @@ function handlers.view(message)
   view.dirty = true
 end
 
+-- A picture of an ira-shader, for the Preview panel or a graph panel's blocks, and the editor's taking of its frame (DESIGN 13.9).
+handlers.shaderView = shaderview.view
+handlers.shaderShown = shaderview.shown
+
 -- The editor has taken the view's last frame.
 function handlers.shown(message)
   if views[message.id] then
@@ -310,7 +328,7 @@ function handlers.question(message, block)
     -- the types of blocks, which the graph panel offers (DESIGN 6.8, 12.5)
     send({ type = "blocksAnswer", types = graph.types() })
   elseif message.build then
-    answerBuild(message.build, message.kind, block)
+    answerBuild(message.build, message.kind, block, message.whole)
   elseif message.shader then
     answerShader(message.shader)
   else
@@ -321,6 +339,7 @@ end
 -- A file of the project that is not Lua changed, such as an image.
 function handlers.reload(message)
   data.forget(message.path)
+  shaderview.changed(message.path)
   loadAll()
 end
 
@@ -392,6 +411,8 @@ local function run()
         sendBounds(view)
       end
     end
+    local drew, timed = shaderview.step(love.timer.getTime())
+    busy, moving = busy or drew, moving or timed
     if not busy then
       link.wait(moving and 1 / MOVES / 2 or 0.05)
     end

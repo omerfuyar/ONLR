@@ -45,8 +45,9 @@ local function operator(name, label, op, default, accepts)
   }
 end
 
--- A type that calls a function of Lua's math and of GLSL by the same name, on each number.
-local function call(name, label, inputs)
+-- A type that calls a function of Lua's math and of GLSL by the same name, on each number. graphs, when given, limits it to
+-- those kinds of graph, as GLSL's mix, which Lua's math lacks, is an ira-shader's only.
+local function call(name, label, inputs, graphs)
   local names, pins = {}, {}
   for i, input in ipairs(inputs) do
     names[i] = input[1]
@@ -55,7 +56,7 @@ local function call(name, label, inputs)
   return {
     name = name,
     label = label,
-    graphs = { "script", "shader" },
+    graphs = graphs or { "script", "shader" },
     inputs = pins,
     outputs = { { name = "result", kind = "any" } },
     accepts = { "integer", "number", "vector", "vector3", "color" },
@@ -93,6 +94,12 @@ local function logic(name, label, op)
 end
 
 local NUMBERS = { "integer", "number", "vector", "vector3", "color" }
+
+local SHADER = { "shader" }
+
+-- The numbers of an ira-shader's vector, by their names, as GLSL's swizzles name them: a colour's r is its x.
+local PARTS = { "x", "y", "z", "w" }
+local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 ---@type onlr.BlockType[]
 return {
@@ -153,6 +160,75 @@ return {
     -- LÖVE's generator, which love.math.setRandomSeed seeds, as a script's love.math.random
     build = function(ctx)
       return ("%s + love.math.random() * (%s - %s)"):format(ctx.inputs.min, ctx.inputs.max, ctx.inputs.min)
+    end,
+  },
+  -- GLSL's functions, which work on each number: an ira-shader's only
+  call("mix", "Mix", { { "a", 0 }, { "b", 1 }, { "t", 0.5 } }, SHADER),
+  call("step", "Step", { { "edge", 0.5 }, { "value", 0 } }, SHADER),
+  call("smoothstep", "Smoothstep", { { "low", 0 }, { "high", 1 }, { "value", 0 } }, SHADER),
+  call("sin", "Sin", { { "value", 0 } }, SHADER),
+  call("cos", "Cos", { { "value", 0 } }, SHADER),
+  call("fract", "Fract", { { "value", 0 } }, SHADER),
+  {
+    name = "length",
+    label = "Length",
+    graphs = SHADER,
+    inputs = { { name = "value", kind = "any", default = 0 } },
+    outputs = { { name = "result", kind = "number" } },
+    accepts = { "number", "vector", "vector3", "color" },
+    build = function(ctx)
+      return "length(" .. ctx.inputs.value .. ")"
+    end,
+  },
+  -- a vector or a colour into its numbers, named as GLSL's swizzles are: a colour's r is x; a number that it lacks is 0
+  {
+    name = "split",
+    label = "Split",
+    graphs = SHADER,
+    inputs = { { name = "value", kind = "any", default = 0 } },
+    outputs = {
+      { name = "x", kind = "number" },
+      { name = "y", kind = "number" },
+      { name = "z", kind = "number" },
+      { name = "w", kind = "number" },
+    },
+    accepts = { "number", "vector", "vector3", "color" },
+    build = function(ctx)
+      local size = SIZES[ctx.any] or 1
+      local out = {}
+      for i, part in ipairs(PARTS) do
+        if size == 1 then
+          out[part] = i == 1 and ctx.inputs.value or "0.0"
+        else
+          out[part] = i <= size and ctx.inputs.value .. "." .. part or "0.0"
+        end
+      end
+      return out
+    end,
+  },
+  -- numbers into a colour, a vector of three and a vector, as Shader Graph's Combine gives RGBA, RGB and RG
+  {
+    name = "combine",
+    label = "Combine",
+    graphs = SHADER,
+    inputs = {
+      { name = "x", kind = "number", default = 0 },
+      { name = "y", kind = "number", default = 0 },
+      { name = "z", kind = "number", default = 0 },
+      { name = "w", kind = "number", default = 1 },
+    },
+    outputs = {
+      { name = "xyzw", kind = "color" },
+      { name = "xyz", kind = "vector3" },
+      { name = "xy", kind = "vector" },
+    },
+    build = function(ctx)
+      local i = ctx.inputs
+      return {
+        xyzw = ("vec4(%s, %s, %s, %s)"):format(i.x, i.y, i.z, i.w),
+        xyz = ("vec3(%s, %s, %s)"):format(i.x, i.y, i.z),
+        xy = ("vec2(%s, %s)"):format(i.x, i.y),
+      }
     end,
   },
 }
