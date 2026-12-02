@@ -93,7 +93,7 @@ end
 ---@field file string? the graph's path
 ---@field kind "script"|"shader" the kind of graph it shows, or of its workspace while it shows none
 ---@field pictureView integer? the number of its blocks' pictures at the preview, while it shows an ira-shader
----@field pictures table<string, draw.image> the blocks' pictures, by the blocks' ids
+---@field pictures table<string, ecs.Handle> the blocks' pictures, by the blocks' ids
 ---@field width number the panel's size, in layout units
 ---@field height number
 ---@field asked string? what it asked of the preview last, so it asks again only when that changes
