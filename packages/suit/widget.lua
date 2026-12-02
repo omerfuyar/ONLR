@@ -6,8 +6,15 @@ local suit = require("suit")
 
 local widget = {}
 
+-- SUIT keeps what a widget draws until its own draw, from love.draw. The widgets draw themselves at their nodes, so
+-- ONLR's SUITs draw what a widget registers at once, through SUIT's registerDraw, into the widget's own draw (below).
+local function now(_, f, ...)
+  f(...)
+end
+
 -- The game's one SUIT. Its theme is the library's, so suit.theme changes it.
 local core = suit.new(suit.theme)
+core.registerDraw = now
 widget.core = core
 
 -- SUIT's frame ends once a frame, after every widget asked: it reads the mouse's button and forgets the keys.
@@ -61,11 +68,6 @@ local function ask(self, on, x, y, down)
     drawn = { n = select("#", ...), ... }
   end
   local result = self:_ask(on, opt)
-  -- SUIT keeps what to draw for its own draw; the widget draws itself, so it takes it from SUIT's queue.
-  for i = 1, on.draw_queue.n do
-    on.draw_queue[i]()
-  end
-  on.draw_queue.n = 0
   self.drawn = drawn
   return result
 end
@@ -180,6 +182,7 @@ end
 
 -- The node view draws the widget as it is with no pointer over it, by a SUIT of its own.
 local still = suit.new(suit.theme)
+still.registerDraw = now
 
 function Widget:drawEditor()
   ask(self, still, math.huge, math.huge, false)

@@ -115,7 +115,10 @@ function theme.Input(input, opt, x,y,w,h)
 
 	-- set scissors
 	local sx, sy, sw, sh = love.graphics.getScissor()
-	love.graphics.setScissor(x-1,y,w+2,h)
+	-- ONLR: the scissor takes the drawing's pixels, so the field's box is turned into them, for a field drawn moved or scaled
+	local ax, ay = love.graphics.transformPoint(x-1, y)
+	local bx, by = love.graphics.transformPoint(x+w+1, y+h)
+	love.graphics.intersectScissor(math.min(ax, bx), math.min(ay, by), math.abs(bx - ax), math.abs(by - ay))
 	x = x - input.text_draw_offset
 
 	-- text

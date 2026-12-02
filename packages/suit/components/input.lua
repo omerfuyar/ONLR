@@ -32,25 +32,8 @@ function Input:_answer(result)
   end
 end
 
--- The theme cuts the text to the field with a scissor, which LÖVE takes in the drawing's pixels and not in the node's
--- space. So while it draws, a scissor is turned into the rectangle that the node's space puts it in.
-local setScissor = love.graphics.setScissor
-local function scissor(x, y, w, h)
-  if not x then
-    return setScissor()
-  end
-  local ax, ay = love.graphics.transformPoint(x, y)
-  local bx, by = love.graphics.transformPoint(x + w, y + h)
-  setScissor(math.min(ax, bx), math.min(ay, by), math.abs(bx - ax), math.abs(by - ay))
-end
-
 function Input:_draw(...)
-  love.graphics.setScissor = scissor
-  local ok, err = pcall(widget.core.theme.Input, ...)
-  love.graphics.setScissor = setScissor
-  if not ok then
-    error(err, 0)
-  end
+  widget.core.theme.Input(...)
 end
 
 -- Gives it the keyboard, as a click on it does. It is not named focus, which is LÖVE's event of the window's focus.

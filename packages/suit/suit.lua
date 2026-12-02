@@ -26,7 +26,6 @@ local Theme = {}
 ---@field hovered any the id of the widget under the pointer
 ---@field active any the id of the widget that the pointer holds
 ---@field keyboardFocus any the id of the widget that the keyboard types into
----@field draw_queue {n: integer, [integer]: fun()} what SUIT draws at its draw
 local Core = {}
 
 ---@param x number
@@ -36,6 +35,11 @@ function Core:updateMouse(x, y, down) end
 
 ---Ends a frame: reads the mouse's button and forgets the keys. A game that uses SUIT alone does it in suit.draw.
 function Core:enterFrame() end
+
+---Keeps a function to call with its arguments at SUIT's draw; a widget gives it what to draw. ONLR's SUITs draw at once.
+---@param f fun(...)
+---@param ... any
+function Core:registerDraw(f, ...) end
 
 ---@param id any
 ---@return "normal"|"hovered"|"active"|"hit"
