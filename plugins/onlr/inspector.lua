@@ -135,7 +135,8 @@ local PATTERNS = {
   sound = "wav;ogg;oga;ogv;mp3;flac;abc;mod;s3m;xm;it",
   font = "ttf;otf;fnt",
   nodeFile = "lua",
-  shader = "glsl",
+  -- a GLSL file, or an ira-shader, a graph in ira-shaders/ (DESIGN 6.7)
+  shader = "glsl;lua",
 }
 
 -- A path that the dialog gave or the user typed, from the project's folder. A game reads only its own folder (DESIGN 3.1),

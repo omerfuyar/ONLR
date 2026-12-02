@@ -252,8 +252,9 @@ function property.font(options)
   return declare("font", nil, options)
 end
 
----A shader of the project: a GLSL file, in LÖVE's own form (DESIGN 6.7). The component gets a LÖVE shader, which every component
----that names the file shares; a script that draws through it calls love.graphics.setShader and shader:send itself.
+---A shader of the project: a GLSL file, in LÖVE's own form, or an ira-shader (DESIGN 6.7, 6.8). The component gets a LÖVE
+---shader, which every component that names the file shares; a script that draws through it calls love.graphics.setShader and
+---shader:send itself.
 ---@param options? onlr.PropertyOptions
 ---@return love.Shader?
 function property.shader(options)

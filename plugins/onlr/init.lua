@@ -1,5 +1,5 @@
 -- ONLR's editor plugin (DESIGN 13.1). Each part is a file of its own: project.lua holds the open project, nodeview.lua
--- the node view and Play, graph.lua the graph panel, runners.lua and link.lua the runners and the link, panels.lua the other
+-- the node view and Play, graph.lua the graph panel, shaderpreview.lua the Preview panel of ira-shaders, runners.lua and link.lua the runners and the link, panels.lua the other
 -- panels, and export.lua export. runner/ holds the runner's files, which the engine loads when the editor starts LÖVE (DESIGN 12.1).
 
 local ecs = require("ecs")
@@ -15,3 +15,5 @@ end
 ecs.service.register(functions)
 
 require("panels")
+-- the Preview panel of ira-shaders (DESIGN 13.9)
+require("shaderpreview")

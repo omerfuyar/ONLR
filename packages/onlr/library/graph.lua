@@ -9,7 +9,7 @@ local wires = require("onlr.library.wires")
 local graph = {}
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "property", "math" }
+local FAMILIES = { "input", "property", "math", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -192,28 +192,30 @@ local function convert(code, from, to, graphKind)
   return ("vec3(%s, 0.0)"):format(code)
 end
 
--- The blocks that give values, each after those that feed it, else in the graph's order.
-local function ordered(g, byId, types)
+-- The blocks that give values, each after those that feed it, else in the graph's order: every block of the graph, or only
+-- those that the given blocks need, themselves among them.
+local function ordered(g, byId, types, roots)
   local out, seen = {}, {}
   local function visit(block)
     if seen[block.id] then
       return
     end
     seen[block.id] = true
-    for _, pin in ipairs(types[block.type].inputs or {}) do
+    local t = types[block.type]
+    for _, pin in ipairs(t and t.inputs or {}) do
       local id = wires.parse(block.inputs and block.inputs[pin.name])
       if id and byId[id] then
         visit(byId[id])
       end
     end
-    if types[block.type].outputs and types[block.type].outputs[1] then
+    if t and t.outputs and t.outputs[1] then
       out[#out + 1] = block
     end
   end
-  for _, block in ipairs(g.blocks or {}) do
+  for _, block in ipairs(roots or g.blocks or {}) do
     visit(block)
   end
-  return out
+  return out, seen
 end
 
 local function pinOf(pins, name)
@@ -233,67 +235,75 @@ local function localName(block, t, output)
   return name
 end
 
+-- A pin's kind, a block's any pins being numbers while no wire decides them, as their fields are (DESIGN 6.8).
+local function pinKind(kinds, id, kind)
+  if kind == "any" then
+    kind = kinds[id].any
+  end
+  return kind == "any" and "number" or kind
+end
+
+-- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, converted to the
+-- input's kind, else from its value or its type's default as a literal.
+local function context(g, byId, types, kinds, graphKind, block)
+  local t = types[block.type]
+  local k = kinds[block.id]
+  local values = block.values or {}
+  local inputs, fed = {}, {}
+  for _, pin in ipairs(t.inputs or {}) do
+    local want = pinKind(kinds, block.id, k.inputs[pin.name])
+    local id, output = wires.parse(block.inputs and block.inputs[pin.name])
+    if id then
+      local from = byId[id]
+      local ft = types[from.type]
+      fed[pin.name] = localName(from, ft, output)
+      inputs[pin.name] = convert(fed[pin.name], pinKind(kinds, id, kinds[id].outputs[output]), want, graphKind)
+    else
+      local value = values[pin.name]
+      if value == nil then
+        value = pin.default
+      end
+      inputs[pin.name] = literal(value, want, graphKind)
+    end
+  end
+  local property
+  if t.property then
+    for _, p in ipairs(g.properties or {}) do
+      if p.name == values.name then
+        property = p
+      end
+    end
+  end
+  local any = pinKind(kinds, block.id, "any")
+  -- the code of one number of an ira-script's vector or colour: a field of the local that feeds it, or the number itself
+  local function part(name, i)
+    if fed[name] then
+      return fed[name] .. (any == "vector" and (i == 1 and ".x" or ".y") or ("[%d]"):format(i))
+    end
+    local value = values[name]
+    if value == nil then
+      value = pinOf(t.inputs, name).default
+    end
+    return luaNumber(numbersOf(value, any == "vector" and 2 or 4)[i])
+  end
+  ---@type onlr.BlockBuild
+  return { inputs = inputs, any = any, graph = graphKind, values = values, property = property, part = part }
+end
+
 -- Adds the lines of the given blocks' values to a list, in their order. A flow's function, as an event's, will take the lines
 -- of the values that it needs this way.
 local function valueLines(g, byId, types, kinds, graphKind, blocks, out)
-  -- a pin's kind, a block's any pins being numbers while no wire decides them, as their fields are (DESIGN 6.8)
-  local function pinKind(id, kind)
-    if kind == "any" then
-      kind = kinds[id].any
-    end
-    return kind == "any" and "number" or kind
-  end
   for _, block in ipairs(blocks) do
     out.block = block.id
     local t = types[block.type]
     local k = kinds[block.id]
-    local values = block.values or {}
-    local inputs, fed = {}, {}
-    for _, pin in ipairs(t.inputs or {}) do
-      local want = pinKind(block.id, k.inputs[pin.name])
-      local id, output = wires.parse(block.inputs and block.inputs[pin.name])
-      if id then
-        local from = byId[id]
-        local ft = types[from.type]
-        fed[pin.name] = localName(from, ft, output)
-        inputs[pin.name] = convert(fed[pin.name], pinKind(id, kinds[id].outputs[output]), want, graphKind)
-      else
-        local value = values[pin.name]
-        if value == nil then
-          value = pin.default
-        end
-        inputs[pin.name] = literal(value, want, graphKind)
-      end
-    end
-    local property
-    if t.property then
-      for _, p in ipairs(g.properties or {}) do
-        if p.name == values.name then
-          property = p
-        end
-      end
-    end
-    local any = pinKind(block.id, "any")
-    -- the code of one number of an ira-script's vector or colour: a field of the local that feeds it, or the number itself
-    local function part(name, i)
-      if fed[name] then
-        return fed[name] .. (any == "vector" and (i == 1 and ".x" or ".y") or ("[%d]"):format(i))
-      end
-      local value = values[name]
-      if value == nil then
-        value = pinOf(t.inputs, name).default
-      end
-      return luaNumber(numbersOf(value, any == "vector" and 2 or 4)[i])
-    end
-    ---@type onlr.BlockBuild
-    local ctx = { inputs = inputs, any = any, graph = graphKind, values = values, property = property, part = part }
-    local built = assert(t.build, "a type of block has no build")(ctx)
+    local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block))
     for _, pin in ipairs(t.outputs) do
       local code = type(built) == "table" and built[pin.name] or built
       local name = localName(block, t, pin.name)
       local line
       if graphKind == "shader" then
-        line = ("%s %s = %s;"):format(GLSL[pinKind(block.id, k.outputs[pin.name])] or "float", name, code)
+        line = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
       else
         line = ("local %s = %s"):format(name, code)
       end
@@ -333,8 +343,237 @@ function graph.build(g, graphKind)
   return table.concat(out.code, "\n"), out.lines
 end
 
+-- GLSL's type of each kind of an ira-shader's properties (DESIGN 6.7, 6.8): a whole number is an int, which property.get makes
+-- a float, as the pins' numbers are.
+local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", color = "vec4", image = "Image" }
+
+-- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
+local RESERVED = {}
+for word in ([[color tex uv screen time effect extern number Image Texel attribute const uniform varying break continue do
+  for while if else in out inout float int void bool true false lowp mediump highp precision invariant discard return mat2
+  mat3 mat4 vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 sampler2D samplerCube struct]]):gmatch("%S+") do
+  RESERVED[word] = true
+end
+
+-- A number of a note, without an exponent, as shader.lua reads notes.
+local function noteNumber(n)
+  local text = ("%.6f"):format(tonumber(n) or 0):gsub("0+$", ""):gsub("%.$", "")
+  return text == "-0" and "0" or text
+end
+
+-- The note at the end of a property's extern (DESIGN 6.7): its colour, its range, its default and its description, so a
+-- shader's values read from the built GLSL are the graph's properties, as from a GLSL file's text.
+local function noteOf(p)
+  local options = type(p.options) == "table" and p.options or {}
+  local words = {}
+  if p.kind == "color" then
+    words[#words + 1] = "color"
+  end
+  if (p.kind == "number" or p.kind == "integer") and tonumber(options.min) and tonumber(options.max) then
+    words[#words + 1] = noteNumber(options.min) .. " to " .. noteNumber(options.max)
+  end
+  if p.kind == "bool" then
+    words[#words + 1] = "default " .. tostring(p.default == true)
+  elseif p.kind ~= "image" then
+    local size = SIZES[p.kind == "integer" and "number" or p.kind]
+    local numbers = numbersOf(p.default == nil and p.kind == "color" and 1 or p.default or 0, size)
+    for i, n in ipairs(numbers) do
+      numbers[i] = noteNumber(n)
+    end
+    words[#words + 1] = "default " .. table.concat(numbers, " ")
+  end
+  local description = type(options.description) == "string" and options.description:gsub("%s+", " ") or nil
+  local note = table.concat(words, ", ")
+  if description and description ~= "" then
+    note = note == "" and description or note .. ": " .. description
+  end
+  return note
+end
+
+-- The externs of an ira-shader's properties, each with its note, and the first property that cannot be one.
+local function externs(g)
+  local out, problem = {}, nil
+  for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
+    local name, glslType = p.name, EXTERNS[p.kind]
+    if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") or RESERVED[name] or name:match("^gl_")
+      or name:match("^love_") or name:find("__", 1, true) then
+      problem = problem or { message = ("the property %s cannot be a name of GLSL: rename it"):format(tostring(name)) }
+    elseif not glslType then
+      problem = problem or { message = ("the property %s is a %s, which an ira-shader cannot have"):format(name, tostring(p.kind)) }
+    else
+      local note = noteOf(p)
+      out[#out + 1] = ("extern %s %s;%s"):format(glslType, name, note ~= "" and " // " .. note or "")
+    end
+  end
+  return out, problem
+end
+
+-- A value of a kind as a colour, as Unity's Shader Graph previews it (DESIGN 13.9): a number grey, a vector's x red and y
+-- green, a vector of three as red, green and blue, and a colour itself.
+local function asColor(code, kind)
+  if kind == "number" then
+    return ("vec4(vec3(%s), 1.0)"):format(code)
+  elseif kind == "vector" then
+    return ("vec4(%s, 0.0, 1.0)"):format(code)
+  elseif kind == "vector3" then
+    return ("vec4(%s, 1.0)"):format(code)
+  elseif kind == "color" then
+    return code
+  elseif kind == "bool" then
+    return ("vec4(vec3(%s ? 1.0 : 0.0), 1.0)"):format(code)
+  end
+  error(("a value of the kind %s has no picture"):format(tostring(kind)), 0)
+end
+
+local function indexOf(g)
+  local byId = {}
+  for _, block in ipairs(g.blocks) do
+    if type(block.id) == "string" then
+      byId[block.id] = block
+    end
+  end
+  return byId
+end
+
+-- A whole pixel shader of LÖVE's that returns a block's value (DESIGN 6.8): the result block's input, or a block's output as a
+-- colour. Only the blocks that it needs are built; every property is an extern, and a type's declaration, as time's, is
+-- declared once when a block that it needs has it.
+local function shaderOf(g, types, root, output)
+  local head, problem = externs(g)
+  if problem then
+    return nil, problem
+  end
+  local byId = indexOf(g)
+  local kinds = wires.kinds(g, types, "shader")
+  local blocks, needed = ordered(g, byId, types, { root })
+  local out = { code = {}, lines = {} }
+  local ok, err = pcall(function()
+    valueLines(g, byId, types, kinds, "shader", blocks, out)
+    out.block = root.id
+    local t = types[root.type]
+    local result
+    if output then
+      result = asColor(localName(root, t, output), pinKind(kinds, root.id, kinds[root.id].outputs[output]))
+    else
+      result = t.build(context(g, byId, types, kinds, "shader", root))
+    end
+    out.code[#out.code + 1] = "return " .. result .. ";"
+    out.lines[#out.lines + 1] = root.id
+  end)
+  if not ok then
+    return nil, { block = out.block, message = tostring(err) }
+  end
+  local text, lines = {}, {}
+  local function add(line, block)
+    text[#text + 1] = line
+    lines[#text] = block
+  end
+  for _, line in ipairs(head) do
+    add(line)
+  end
+  local declared = {}
+  for _, block in ipairs(g.blocks) do
+    local declares = needed[block.id] and types[block.type].declares
+    if declares and not declared[declares] then
+      declared[declares] = true
+      add(declares)
+    end
+  end
+  if text[1] then
+    add("")
+  end
+  add("vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {")
+  for i, line in ipairs(out.code) do
+    add("  " .. line, out.lines[i])
+  end
+  add("}")
+  return table.concat(text, "\n") .. "\n", lines
+end
+
+---Builds an ira-shader's whole GLSL (DESIGN 6.7, 6.8): a pixel shader of LÖVE's, GLSL ES 1.00 on a phone, with an extern for
+---each property, its note giving the inspector its range, colour, default and description, extern number time when a time
+---block is used, and effect, whose lines are those of the blocks that the Output block needs, then the return of its colour.
+---A graph that cannot be built, has no Output block, or a property that cannot be an extern, gives nil and the problem.
+---@param g onlr.Graph
+---@return string? source
+---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the wrapper's lines; or the problem
+function graph.glsl(g)
+  local types = load()
+  if type(g) ~= "table" or type(g.blocks) ~= "table" then
+    return nil, { message = "a graph has a list of blocks" }
+  end
+  local problems = wires.check(g, types, "shader")
+  if problems[1] then
+    return nil, problems[1]
+  end
+  for _, block in ipairs(g.blocks) do
+    if types[block.type].result then
+      return shaderOf(g, types, block, nil)
+    end
+  end
+  return nil, { message = "an ira-shader needs an Output block, whose colour it gives" }
+end
+
+---Builds a shader that gives one block's value as its colour (DESIGN 6.8, 13.9): a number grey, a vector's x red and y green, a
+---vector of three as red, green and blue, and a colour itself, as Unity's Shader Graph previews it. It holds only the blocks
+---that this one needs, and fails only on their problems. A block without outputs, the Output block, gives the whole shader.
+---@param g onlr.Graph
+---@param id string the block's id
+---@param output string? the output's name: its first when nil
+---@return string? source
+---@return table<integer, string>|onlr.GraphError lines each line's block, as graph.glsl's; or the problem
+function graph.blockGlsl(g, id, output)
+  local types = load()
+  if type(g) ~= "table" or type(g.blocks) ~= "table" then
+    return nil, { message = "a graph has a list of blocks" }
+  end
+  local byId = indexOf(g)
+  local block = byId[id]
+  if not block then
+    return nil, { message = "no block " .. tostring(id) }
+  end
+  local t = types[block.type]
+  if not t then
+    return nil, { block = id, message = "no type of block " .. tostring(block.type) }
+  end
+  local _, needed = ordered(g, byId, types, { block })
+  for _, problem in ipairs(wires.check(g, types, "shader")) do
+    if not problem.block or needed[problem.block] then
+      return nil, problem
+    end
+  end
+  if not t.outputs[1] then
+    return shaderOf(g, types, block, nil)
+  end
+  output = output or t.outputs[1].name
+  if not pinOf(t.outputs, output) then
+    return nil, { block = id, message = ("%s has no output %s"):format(t.label, tostring(output)) }
+  end
+  return shaderOf(g, types, block, output)
+end
+
+---The externs of an ira-shader's properties, each a line with its note (DESIGN 6.7), as graph.glsl declares them: the text that
+---shader.values reads an ira-shader's values from. A property that cannot be an extern is left out, and graph.glsl names it.
+---@param g onlr.Graph
+---@return string
+function graph.externs(g)
+  return table.concat((externs(type(g) == "table" and g or {})), "\n")
+end
+
+---A graph's problem as an error's text, naming the file and the block (DESIGN 6.8): "ira-shaders/wave.lua: block c4k8wd: ...",
+---as a GLSL file's error names its file and line.
+---@param path string
+---@param problem onlr.GraphError
+---@return string
+function graph.message(path, problem)
+  if problem.block then
+    return ("%s: block %s: %s"):format(path, problem.block, problem.message)
+  end
+  return ("%s: %s"):format(path, problem.message)
+end
+
 ---The block that a line of a graph's built code came from (DESIGN 6.8), so an error names it.
----@param lines string[] what graph.build gave with the code
+---@param lines table<integer, string> what graph.build, graph.glsl or graph.blockGlsl gave with the code
 ---@param line integer the line's number, from 1
 ---@return string? id
 function graph.blockOf(lines, line)

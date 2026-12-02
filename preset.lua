@@ -47,7 +47,7 @@ return {
         { "onlr.showNodeView", label = "Node View" }, { "onlr.showHierarchy", label = "Node Hierarchy" },
         { "onlr.showInspector", label = "Inspector" }, { "onlr.showTransform", label = "Transform" }, { "onlr.showGame", label = "Game" },
         { "onlr.showAction", label = "Action" }, { "onlr.showFiles", label = "Files" }, { "onlr.showConsole", label = "Console" },
-        { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.search", label = "Search" },
+        { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.showPreview", label = "Preview" }, { "onlr.search", label = "Search" },
         { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
       },
       { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
@@ -133,7 +133,13 @@ return {
           {
             share = 1710,
             split = "vertical",
-            { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
+            -- the Preview panel at the graph's right, the shader on a picture (DESIGN 13.9)
+            {
+              share = 3,
+              split = "horizontal",
+              { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
+              { share = 1, panels = { { type = "onlr.preview" } } },
+            },
             { share = 1, panels = { { type = "console.log" } } },
           },
         },

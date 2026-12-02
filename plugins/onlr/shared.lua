@@ -109,6 +109,7 @@ local PANELS = {
   showConsole = { "console.log", "the console" },
   showViewer = { "viewer.file", "the asset viewer" },
   showHistory = { "history.list", "the History panel" },
+  showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
 }
 shared.functions = {}
 for name, panel in pairs(PANELS) do

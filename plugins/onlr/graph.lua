@@ -8,6 +8,11 @@ local ui = require("ui")
 local project = require("project")
 local format = require("format")
 local nodeview = require("nodeview")
+local runners = require("runners")
+local draw = require("draw")
+local ffi = require("ffi")
+local buffer = require("string.buffer")
+local console = require("console")
 
 -- Which kinds a graph's pins have and which wires can join: the engine's own file, which the editor runs as the game does, so the
 -- two never disagree (DESIGN 6.8).
@@ -50,6 +55,9 @@ local PROPERTY_KINDS = {
 -- The width of the properties' list, in layout units.
 local LIST_WIDTH = 220
 
+-- The size of a block's picture of an ira-shader, in layout units (DESIGN 13.9).
+local PICTURE = 64
+
 local function isLight()
   local panel = tostring(ecs.setting.get("ecs.colorPanel") or "#000000")
   local r, g, b = panel:match("^#(%x%x)(%x%x)(%x%x)")
@@ -84,6 +92,13 @@ end
 ---@field panel ecs.Panel
 ---@field file string? the graph's path
 ---@field kind "script"|"shader" the kind of graph it shows, or of its workspace while it shows none
+---@field pictureView integer? the number of its blocks' pictures at the preview, while it shows an ira-shader
+---@field pictures table<string, draw.image> the blocks' pictures, by the blocks' ids
+---@field width number the panel's size, in layout units
+---@field height number
+---@field asked string? what it asked of the preview last, so it asks again only when that changes
+---@field folded table<string, true> the blocks whose pictures are folded
+---@field problem { block: string?, message: string }? why its ira-shader does not build
 ---@field chosen table<string, true> the chosen blocks, by their ids
 ---@field scale number the surface's pixels for each layout unit
 ---@field adding table? the open list of blocks: its popup, search, place and the pin that a dropped wire came from
@@ -109,11 +124,14 @@ local function graphOf(path)
 end
 
 function Graph.create(panel, saved)
-  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script" }, Graph)
+  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {} }, Graph)
   if type(saved) == "table" then
     -- a panel without a graph keeps the kind of its workspace, as the preset gives it (DESIGN 13.1)
     if saved.kind == "script" or saved.kind == "shader" then
       self.kind = saved.kind
+    end
+    for _, id in ipairs(type(saved.folded) == "table" and saved.folded or {}) do
+      self.folded[id] = true
     end
     if type(saved.file) == "string" and project.graphKind(saved.file) then
       self.file = saved.file
@@ -646,7 +664,30 @@ function Graph:blockElement(data, kind, types, kinds, block)
   for _, output in ipairs(t.outputs or {}) do
     rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "out", output)
   end
-  return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type, color = familyColor(t.family) }, rows)
+  -- an ira-shader's block shows a picture of its value, which its arrow folds (DESIGN 13.9)
+  if kind == "shader" then
+    local folded = self.folded[block.id]
+    local picture = not folded and self.pictures[block.id]
+    if picture then
+      rows[#rows + 1] = ui.image(picture, { id = block.id .. ":picture", width = PICTURE, height = PICTURE })
+    elseif not folded then
+      rows[#rows + 1] = ui.space({ id = block.id .. ":picture", width = PICTURE, height = PICTURE })
+    end
+    -- a small arrow under the picture, as Shader Graph's
+    rows[#rows + 1] = ui.row({ stretch = true }, {
+      ui.space({ grow = 1 }),
+      ui.button(folded and "▸" or "▾", { id = block.id .. ":fold", tooltip = folded and "Show the picture of its value" or "Fold its picture",
+        onClick = function()
+          self.folded[block.id] = not folded or nil
+          self.panel:redraw()
+        end }),
+      ui.space({ grow = 1 }),
+    })
+  end
+  -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
+  local problem = self.problem and self.problem.block == block.id and self.problem.message
+  return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type,
+    color = problem and "error" or familyColor(t.family), tooltip = problem or nil }, rows)
 end
 
 -- The wires of the board, each at its end that takes one, in its output's colour.
@@ -866,13 +907,143 @@ function Graph:propertiesList(data, kind)
     onClick = function()
       self:addProperty()
     end })
+  if kind == "shader" then
+    rows[#rows + 1] = ui.separator()
+    rows[#rows + 1] = ui.button("Copy as GLSL", { id = "copyGlsl", stretch = true,
+      tooltip = "Write the shader's built code into a GLSL file of your own; the graph stays as it is",
+      onClick = function()
+        self:copyAsGlsl()
+      end })
+  end
   return ui.scroll({ id = "properties", width = LIST_WIDTH, grow = 0, padding = 8, gap = 6 }, rows)
+end
+
+---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
+---graph unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
+function Graph:copyAsGlsl()
+  local path = self.file
+  if not path or self.kind ~= "shader" then
+    return
+  end
+  runners.askBuild(path, function(answer)
+    if not answer.code then
+      local problem = answer.error or {}
+      self.problem = { block = problem.block, message = tostring(problem.message) }
+      console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
+      self.panel:redraw()
+      return
+    end
+    local code = answer.code
+    ecs.dialog.show({ type = "saveFile", filters = { { name = "GLSL", pattern = "glsl" } },
+      location = project.folder() .. path:gsub("%.lua$", ".glsl") }, function(files)
+      local target = files and files[1]
+      if not target then
+        return
+      end
+      if not target:match("%.glsl$") then
+        target = target .. ".glsl"
+      end
+      local out = io.open(target, "wb")
+      if not out then
+        console.add("Copy as GLSL cannot write " .. target, "error", nil, "onlr")
+        return
+      end
+      out:write("// Copied from " .. path .. " by Copy as GLSL: this file is yours now, and the graph does not change it\n", code, "\n")
+      out:close()
+      console.add("Wrote " .. target, "info", nil, "onlr")
+    end)
+  end)
+end
+
+-- Lets go of the blocks' pictures, and of the preview's view of them.
+function Graph:dropPictures()
+  for id, picture in pairs(self.pictures) do
+    draw.freeImage(picture)
+    self.pictures[id] = nil
+  end
+  if self.pictureView then
+    runners.setShaderView(self.pictureView, nil)
+    self.pictureView, self.asked = nil, nil
+  end
+end
+
+-- What the preview says of the blocks' pictures: a frame of them, one under another in the order asked, or the graph's error.
+function Graph:onPictures(kind, message, block, size)
+  if kind == "error" then
+    self.problem = message.message and { block = message.block, message = message.message } or nil
+    self.panel:redraw()
+    return
+  end
+  local ids, w, h = message.blocks or {}, message.width, message.height
+  if not block or #ids == 0 or type(w) ~= "number" or type(h) ~= "number" or size ~= w * h * 4 then
+    return
+  end
+  local each = h / #ids
+  local bytes = w * each * 4
+  local from = ffi.cast("uint8_t*", block)
+  local keep = {}
+  for i, id in ipairs(ids) do
+    local sb = buffer.new()
+    sb:set(from + (i - 1) * bytes, bytes)
+    local picture = self.pictures[id]
+    local pw, ph = 0, 0
+    if picture then
+      pw, ph = draw.imageSize(picture)
+    end
+    if picture and pw == w and ph == each then
+      draw.setImagePixels(picture, sb)
+    else
+      if picture then
+        draw.freeImage(picture)
+      end
+      self.pictures[id] = draw.newImage(w, each, sb)
+    end
+    keep[id] = true
+  end
+  for id, picture in pairs(self.pictures) do
+    if not keep[id] then
+      draw.freeImage(picture)
+      self.pictures[id] = nil
+    end
+  end
+  self.panel:redraw()
+end
+
+-- Asks the preview for the pictures of an ira-shader's blocks that the view shows and that are not folded, at the surface's
+-- pixels, when they differ from what it asked last (DESIGN 13.9). A block that the board does not show yet is asked too.
+function Graph:askPictures(data, kind, types)
+  if kind ~= "shader" then
+    self:dropPictures()
+    return
+  end
+  local width, height = self.width or 0, self.height or 0
+  local list = {}
+  for _, block in ipairs(data.blocks or {}) do
+    local r = ui.rect(self.panel, block.id)
+    local shown = not r or (r.x < width and r.y < height and r.x + r.width > 0 and r.y + r.height > 0)
+    if types[block.type] and not self.folded[block.id] and shown then
+      list[#list + 1] = block.id
+    end
+  end
+  local size = math.floor(PICTURE * self.scale + 0.5)
+  local key = self.file .. "|" .. size .. "|" .. table.concat(list, ",")
+  if key == self.asked then
+    return
+  end
+  self.asked = key
+  self.pictureView = self.pictureView or runners.newShaderView()
+  runners.setShaderView(self.pictureView, { kind = "blocks", path = self.file, width = size, height = size, blocks = list },
+    function(what, message, block, bytes)
+      self:onPictures(what, message, block, bytes)
+    end)
 end
 
 function Graph:view(surface)
   self.scale = surface.scale
+  self.width, self.height = surface.width / surface.scale, surface.height / surface.scale
   local data, kind, types, why = self:graph()
   if not data then
+    self:dropPictures()
     return ui.column({ id = "root", grow = 1, padding = 16 }, { ui.text(why or "", { color = "textDim", wrap = true }) })
   end
   ---@cast kind string
@@ -956,13 +1127,19 @@ function Graph:view(surface)
       end,
     }, blocks),
   })
+  ---@cast kind string
+  self:askPictures(data, kind, types)
   return self.shown
 end
 
 function Graph:event(event)
   if event.type == "focused" then
     focused = self
-    lastOf[self.kind] = self
+    if lastOf[self.kind] ~= self then
+      lastOf[self.kind] = self
+      -- the Preview panel shows the ira-shader of the graph panel that had the focus last (DESIGN 13.9)
+      ecs.event.emit("onlr.shaderGraph")
+    end
   elseif event.type == "unfocused" then
     if focused == self then
       focused = nil
@@ -981,6 +1158,10 @@ end
 ---Shows a graph, or none.
 ---@param path string?
 function Graph:show(path)
+  if path ~= self.file then
+    self:dropPictures()
+    self.problem = nil
+  end
   self.file = path
   self.kind = path and project.graphKind(path) or self.kind
   self.chosen = {}
@@ -1016,7 +1197,18 @@ function Graph:saveState()
   end
   table.sort(chosen)
   -- the file is read back; the rest is a test's
-  return { file = self.file, kind = self.kind, chosen = chosen, rects = self:rects(), adding = self.adding ~= nil }
+  local folded = {}
+  for id in pairs(self.folded) do
+    folded[#folded + 1] = id
+  end
+  table.sort(folded)
+  local pictures = 0
+  for _ in pairs(self.pictures) do
+    pictures = pictures + 1
+  end
+  -- the file, the kind and the folded pictures are read back; the rest is a test's
+  return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, pictures = pictures,
+    problem = self.problem and (self.problem.block or "") or nil, rects = self:rects(), adding = self.adding ~= nil }
 end
 
 function Graph:save()
@@ -1027,6 +1219,7 @@ function Graph:save()
 end
 
 function Graph:destroy()
+  self:dropPictures()
   ui.forget(self.panel)
   if self.adding and self.adding.popup then
     self.adding.popup:close()
@@ -1061,6 +1254,23 @@ for key, name in pairs({ ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.du
 end
 
 local part = {}
+
+ecs.event.declare("shaderGraph", "The graph panel of an ira-shader that had the focus last changed, which the Preview panel follows")
+
+---The ira-shader of the graph panel of its kind that had the focus last, else of any graph panel that shows one, which the Preview
+---panel shows (DESIGN 13.9).
+---@return string? path
+function part.lastShader()
+  local last = lastOf.shader
+  if last and last.file and last.kind == "shader" then
+    return last.file
+  end
+  for _, g in pairs(graphs) do
+    if g.file and g.kind == "shader" then
+      return g.file
+    end
+  end
+end
 -- The plugin's functions of the graph panel, which init.lua registers as the other parts' (DESIGN 13.1).
 part.functions = {
   openGraph = { sig = "void(string path)", doc = "Open a graph in a graph panel", fn = function(path)

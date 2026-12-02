@@ -19,7 +19,7 @@ Shader.covers = onlr.property.choice("draws", {
 })
 -- Each pass's values by their names, as { amount = 0.5 }; a script sets one as shader.passes[1].values.amount = 1.
 Shader.passes = onlr.property.list(onlr.property.group({
-  shader = onlr.property.shader({ description = "A GLSL file, in LÖVE's own form" }),
+  shader = onlr.property.shader({ description = "A GLSL file, in LÖVE's own form, or an ira-shader" }),
   values = onlr.property.values({ description = "The shader's values" }),
 }), { description = "The shaders, in the order that they shade" })
 

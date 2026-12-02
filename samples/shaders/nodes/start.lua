@@ -1,5 +1,6 @@
 -- The shaders sample (DESIGN 6.7, 10): squares side by side, each drawn through a shader as its node says. Every square is
--- white without one. The window has no camera, so a node's place is the window's pixels.
+-- white without one. The row at 90 draws ira-shaders beside the GLSL file that does the same (DESIGN 6.8). The window has no
+-- camera, so a node's place is the window's pixels.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -261,6 +262,118 @@ return {
           shape = {
             height = 16,
             width = 16,
+          },
+        },
+      },
+    },
+    {
+      id = "gl5l00",
+      name = "GLSL tint",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "effects/tint.glsl", values = { amount = 0.25, tint = { 1, 0.5, 0, 1 } } } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqgl5l",
+          name = "GLSL tint square",
+          posX = 10,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 16,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "gr4ph0",
+      name = "Graph tint",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "ira-shaders/tint.lua", values = { amount = 0.25, tint = { 1, 0.5, 0, 1 } } } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqgr4p",
+          name = "Graph tint square",
+          posX = 40,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 16,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "grd3f0",
+      name = "Graph defaulted",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "ira-shaders/tint.lua" } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqgrd3",
+          name = "Graph defaulted square",
+          posX = 70,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 16,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "grc10k",
+      name = "Graph clock",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "ira-shaders/clock.lua" } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqgrc1",
+          name = "Graph clock square",
+          posX = 100,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 16,
+              },
+            },
           },
         },
       },

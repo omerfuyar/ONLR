@@ -337,7 +337,7 @@ Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `
 
 ### 4.5 Graphs
 
-A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is. A graph does not run in the game yet: the blocks that start a script and the shader's output come later, and the maths and the properties are there to try.
+A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is, which `onlr.shader` takes (6.3). An ira-script does not run in the game yet: the blocks that start a script come later.
 
 1. In the files panel, **New**, then **Ira-Script** or **Ira-Shader**, and give it a name. It goes into `ira-scripts/` or `ira-shaders/`, and opens in a graph panel in the **Script** or **Shader** workspace, which the editor shows. A double click on a graph opens it again; **Alt+W**, then **1**, goes back to the **Scene**.
 2. A right click on the board opens the list of blocks. Type to search, then Return, or click one: it is added where you clicked. Each block's title has its family's colour, such as green for maths.
@@ -348,6 +348,13 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
 Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V and Ctrl+D work on blocks, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+
+An ira-shader shows what it does as you wire it, before you save:
+
+- The **Preview** panel, at the graph's right in the **Shader** workspace, draws the shader on a checker. Its button below chooses an image of your project instead, **Checker** goes back, and the pause button holds time still, for a shader that moves.
+- Each block shows a small picture of its value: a number in grey, from black at 0 to white at 1, a vector in red and green, and a colour as itself. Its arrow folds the picture away.
+- A graph that cannot be built keeps its last picture, dimmed, with the error under it, and the block that the error names turns red: point at it for the error.
+- **Copy as GLSL**, under the properties, writes the shader as a GLSL file of your own, which you then change in your code editor. The graph stays as it is.
 
 ## 5. Node files and instances
 
@@ -422,6 +429,8 @@ self.node.components.onlr.shader.passes[1].values.amount = 1
 An image's path among the values, such as `"images/noise.png"`, gives that image.
 
 A shader's `extern number time` gets the seconds that the game has run, so a shader moves without a script; in the node view it moves while its node is chosen. A shader that does not compile stops the game with its file and its line, as an error of a script does, and the inspector shows the error above the values. One that a phone could not run works on your computer: the console and the inspector warn of it. The gallery's room Shaders shows a flash, a gray, and a banner that bends and grays in two passes.
+
+**An ira-shader.** A shader made of blocks in the graph panel (4.5), in `ira-shaders/`, is used as a `.glsl` file is: drag it onto a pass's **Shader**. Its properties are its values in the inspector, with their defaults and ranges, and a script sets them by their names, as above. Wire what LÖVE gives, from the **Input** blocks, **Image**, **UV**, **Color**, **Screen** and **Time**, through the maths, into the one **Output** block, whose colour is what the shader draws: Image times Color into Output draws as without a shader. **Split** takes a vector or a colour apart into its numbers, `x` to `w`, a colour's red being `x`, and **Combine** puts numbers together. A shape has no image across it, so a graph that shades a shape by its place uses **Screen**, not **UV**. A graph that cannot be built stops the game with its file and the block that is wrong, such as `ira-shaders/bands.lua: block c4k8wd: the graph has no property gone`. The gallery's room Ira-shaders shows moving bands on a sprite and a disc, which a click turns off and on.
 
 ## 7. Packages
 
