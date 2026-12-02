@@ -28,27 +28,16 @@ function Tweens:to(obj, time, vars)
 end
 
 -- Stops the tweens of a table, or every tween of the node without one. They stay where they are, and call no
--- oncomplete. It is safe in a tween's own function: the stopped tweens are not taken out of the group that may be
--- updating, which flux's own stop does by moving another into their place, but left there with nothing to do, and the
--- others go on in a new group.
+-- oncomplete. It is safe in a tween's own function, as ONLR's flux takes out what stops while it updates after its walk.
 ---@param obj? table
 function Tweens:stop(obj)
-  local old, group = self.group, flux.group()
-  for i = 1, #old do
-    local t = old[i]
-    if obj == nil or t.obj == obj then
-      t._delay, t._onstart, t._onupdate, t._oncomplete = math.huge, nil, nil, nil
-    else
-      group:add(t)
-    end
-  end
-  self.group = group
+  self.group:stop(obj)
 end
 
 -- The tweens that move, or wait for their delay.
 ---@return integer
 function Tweens:count()
-  return #self.group
+  return self.group:count()
 end
 
 return Tweens

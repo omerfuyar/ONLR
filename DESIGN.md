@@ -1339,12 +1339,11 @@ end
 - The group is the node's, not the game's. So a node's tweens and timers stop with it: they wait while it is turned off or paused (6.4), and end when it is destroyed, and none calls a function of a node that is gone. A game that wants tweens of its own, beside the tree, uses the libraries as they are: `require("flux")`.
 - `tweens:to(obj, time, vars)` is flux's own: it moves any table's numbers, the node's `posX` as a sprite's `color[4]`, and returns flux's tween, whose functions chain: `ease`, `delay`, `onstart`, `onupdate`, `oncomplete` and `after`. A tween of a value that another tween moves takes it over.
 - `timers:delay(fn, seconds)` and `timers:recur(fn, seconds)` are tick's own, and return tick's event: `:stop()` on it ends one timer, and `:after(fn, seconds)` chains another.
-- `stop()` ends every tween or timer of the node; `tweens:stop(obj)` ends those of one table. A stopped tween stays where it is, and calls no `oncomplete`. It is safe to call in a tween's or a timer's own function: flux's and tick's own `stop` take one out of their list by moving the last into its place while the list is walked, which can skip one or break the walk when many stop at once, so the components leave the stopped ones in place with nothing to do, and go on in a new group.
+- `stop()` ends every tween or timer of the node; `tweens:stop(obj)` ends those of one table. A stopped tween stays where it is, and calls no `oncomplete`. It is safe to call in a tween's or a timer's own function, as is flux's `stop` of one tween and tick's of one event: the packages ship ONLR's copies of flux and tick (11.2), which, while a group updates, only mark what stops and take it out after the walk, where the libraries took it out at once by moving another into its place, which updated one twice or broke the walk. `library/ONLR.md` of each says how to change a newer version the same way.
 - `count()` gives the tweens or the timers that wait or run.
 - The limits, as they are now:
   - A tween or a timer moves on in `update`, by the time of each frame, never in `fixedUpdate`. A tween of a physics body's node fights the body's own motion (11.4).
   - A tween ends with the node of its component, not with the table that it moves. A tween of another node that is destroyed goes on moving numbers that nothing reads, until it ends.
-  - flux's `stop` and tick's `stop` on one tween or one event are the libraries' own, with the problem above when many stop in one walk; the components' `stop` has none.
   - The node view shows nothing of them: it runs no `update` (6.5).
 
 ### 11.9 Input actions
