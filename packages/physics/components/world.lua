@@ -98,7 +98,7 @@ function World:fixedUpdate(dt)
   -- contacts that came between two steps, such as when a body was taken out
   tell(self.contacts)
   for _, body in ipairs(self.bodies) do
-    body:_push()
+    body:_push(dt)
   end
   self.world:update(dt)
   for _, body in ipairs(self.bodies) do

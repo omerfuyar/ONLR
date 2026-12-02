@@ -18,7 +18,7 @@ local Body = {}
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
-  description = "dynamic falls and is pushed; static never moves by itself; kinematic moves by its velocity alone",
+  description = "dynamic falls and is pushed, and moves its node; static and kinematic follow their node, and kinematic carries what stands on it",
 })
 Body.fixedRotation = onlr.property.bool(false, { description = "It does not turn" })
 Body.bullet = onlr.property.bool(false, { description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
@@ -141,17 +141,32 @@ function Body:_apply()
   find.apply(self.applied, self, SETTERS, assert(self.b))
 end
 
--- Before each step: when a script moved or turned the node, the body goes there; what a script changed in the body's
--- properties, in its fixtures and in its joints is set (DESIGN 11.4).
-function Body:_push()
+-- The angle from a to b, the short way round.
+local function turn(a, b)
+  return (b - a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Before each step: a kinematic body takes the speed that brings it to its node's place and angle in the step, so a
+-- tween or an animation that moves its node moves it, and it carries what stands on it (DESIGN 11.3). Another body
+-- goes to its node at once when a script moved or turned the node. What a script changed in the body's properties, in
+-- its fixtures and in its joints is set (DESIGN 11.4).
+---@param dt number the step's time
+function Body:_push(dt)
+  -- first, so a script's change of the type counts in this step
+  self:_apply()
   local x, y, angle = place(self.node)
-  if x ~= self.x or y ~= self.y or angle ~= self.angle then
+  if self.type == "kinematic" then
+    local b = assert(self.b)
+    local bx, by = b:getPosition()
+    b:setLinearVelocity((x - bx) / dt, (y - by) / dt)
+    b:setAngularVelocity(turn(b:getAngle(), angle) / dt)
+    self.x, self.y, self.angle = x, y, angle
+  elseif x ~= self.x or y ~= self.y or angle ~= self.angle then
     self.b:setPosition(x, y)
     self.b:setAngle(angle)
     self.b:setAwake(true)
     self.x, self.y, self.angle = x, y, angle
   end
-  self:_apply()
   for _, fixture in ipairs(self.fixtures) do
     fixture:_sync()
   end
@@ -162,9 +177,10 @@ function Body:_push()
   end
 end
 
--- After each step: the node takes the place and the angle that Box2D gave the body.
+-- After each step: the node of a dynamic body takes the place and the angle that Box2D gave the body. The node of a static
+-- or a kinematic body is where the body follows it to.
 function Body:_pull()
-  if self.type == "static" then
+  if self.type ~= "dynamic" then
     return
   end
   local x, y = self.b:getPosition()
