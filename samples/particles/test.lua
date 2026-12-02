@@ -96,4 +96,27 @@ check.run(function()
   bang:drawEditor(false)
   love.graphics.pop()
   check.ok(bang.shown:getCount() > 0, "the node view shows particles of an emitter that a script starts")
+
+  -- Frames of a sprite sheet, cut by a grid as anim8.animation's is: a particle goes through them over its life, and
+  -- LÖVE turns it around the middle of its frame.
+  local sheet = assert(tree.find("Fountain")).components.particles.emitter
+  sheet.image = love.graphics.newImage(love.image.newImageData(48, 16))
+  sheet.frameWidth, sheet.frameHeight = 16, 16
+  check.frames(1)
+  local system = assert(sheet:get())
+  local quads = system:getQuads()
+  check.equal(#quads, 3, "a sheet of three frames in a row gives three")
+  check.equal({ system:getOffset() }, { 8, 8 }, "and turns each particle around its frame's middle")
+  sheet.columns = "3-2"
+  check.frames(1)
+  quads = system:getQuads()
+  check.equal({ #quads, (quads[1]:getViewport()) }, { 2, 32 }, "a range read backwards starts at its last column")
+  sheet.frameWidth, sheet.columns = 0, ""
+  check.frames(1)
+  check.equal(#system:getQuads(), 0, "a frame's width of 0 is the whole image")
+  sheet.frameWidth, sheet.rows = 16, "2"
+  check.fails(function()
+    sheet:update(0)
+  end, "its rows 2 are not between 1 and 1", "a row that the image lacks")
+  sheet.frameWidth, sheet.rows = 0, ""
 end)

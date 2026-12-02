@@ -74,6 +74,7 @@ check.run(function()
       check.equal(slow.durations, { 0.1, 0.1, 0.6 }, "the slow ball's jump holds its last frame, a run of its own")
     elseif root.name == "Particles" then
       check.ok(tree.find("Fountain").components.particles.emitter:getCount() > 0, "the fountain sprays")
+      check.equal(#tree.find("Rolling balls").components.particles.emitter:get():getQuads(), 4, "particles go through a sheet's frames")
       press(400, 150)
       check.ok(tree.find("Burst") ~= nil, "a click makes a burst")
       check.frames(80)

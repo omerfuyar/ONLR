@@ -5,7 +5,7 @@ return {
   format = 1,
   name = "particles",
   description = "LÖVE's particle systems, as an emitter on a node",
-  version = "0.2.0",
+  version = "0.3.0",
   license = "0BSD",
   -- Its component type is the file of components/: components/emitter.lua is particles.emitter.
 }
