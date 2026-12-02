@@ -74,9 +74,10 @@ function Settings:view()
     local files = project.nodeFiles()
     local function nodeFile(field, title, none)
       local choices, selected = {}, 0
+      -- "(none)" is chosen only when the field is empty, so a file that is gone shows nothing chosen, and "(none)" clears it
       if none then
         choices[1] = "(none)"
-        selected = 1
+        selected = manifest[field] == nil and 1 or 0
       end
       for _, path in ipairs(files) do
         choices[#choices + 1] = path
@@ -86,7 +87,7 @@ function Settings:view()
       end
       out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
         label(title),
-        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onSelect = function(choice)
+        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onChange = function(choice)
           local path = choices[choice]
           project.setManifest(field, path ~= "(none)" and path or nil)
         end }),
@@ -120,7 +121,7 @@ function Settings:view()
     local filter = manifest.defaultFilter == "nearest" and 2 or 1
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       label("Default filter"),
-      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onSelect = function(choice)
+      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onChange = function(choice)
         project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
       end }),
     })

@@ -54,13 +54,13 @@ function Transform:view()
         "Scale",
         "Shape: corners, edges and points",
       },
-      onSelect = function(choice)
+      onChange = function(choice)
         project.setTool(TOOLS[choice])
       end,
     }),
     ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 2, { "Own place", "Own middle", "Selection" }, {
       id = "pivot", width = 120, tooltip = "Pivot: what nodes turn and scale around",
-      onSelect = function(choice)
+      onChange = function(choice)
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
@@ -127,7 +127,7 @@ function Game:view()
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
     ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
     ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
-    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window size for Play", onSelect = function(choice)
+    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window size for Play", onChange = function(choice)
       project.setSetting("playSize", runners.SIZES[choice].size)
     end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),

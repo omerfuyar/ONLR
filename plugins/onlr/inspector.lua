@@ -212,7 +212,7 @@ function Inspector:control(subject, id, decl, value, set)
         selected = i
       end
     end
-    return ui.dropdown(selected, choices, { id = id, grow = 1, tooltip = "One of the choices that the property declares", onSelect = function(choice)
+    return ui.dropdown(selected, choices, { id = id, grow = 1, tooltip = "One of the choices that the property declares", onChange = function(choice)
       set(choices[choice])
     end })
   elseif kind == "color" then
@@ -408,7 +408,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
       end) })
     end
     local section = ui.section(name, { id = id, gap = 6, grow = remove and 1 or nil, tooltip = description, open = not self.folded[foldKey],
-      onToggle = function(open)
+      onChange = function(open)
         self.folded[foldKey] = not open or nil
         self.panel:redraw()
       end }, inner)
@@ -736,7 +736,7 @@ function Inspector:fileSubject(out)
       local names = project.typeNames()
       body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
         label("Give values to"),
-        ui.dropdown(0, names, { id = cid .. ":give", grow = 1, tooltip = "Give the values to a type of the project", onSelect = function(choice)
+        ui.dropdown(0, names, { id = cid .. ":give", grow = 1, tooltip = "Give the values to a type of the project", onChange = function(choice)
           project.giveValues(file, paths, typeName, names[choice])
         end }),
       })
@@ -799,13 +799,13 @@ function Inspector:fileSubject(out)
       body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
         label(name),
         ui.text(shown, { grow = 1, color = info and info.properties and "error" or nil }),
-        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, tooltip = "Give the value to a property", onSelect = function(choice)
+        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, tooltip = "Give the value to a property", onChange = function(choice)
           project.giveValues(file, paths, typeName, typeName, name, targets[choice])
         end })) --[[@as ui.Element]],
       })
     end
     out[#out + 1] = ui.section(typeName, { id = cid, gap = 6, padding = CARD_PADDING, background = CARD, open = not folded,
-      onToggle = function(open)
+      onChange = function(open)
         self.folded[typeName] = not open or nil
         self.panel:redraw()
       end,
@@ -962,7 +962,7 @@ function Inspector:addComponent(out, key, file, paths, offered)
       adding.selected = i
       self.panel:redraw()
     end,
-    onActivate = add,
+    onClick = add,
   }, items)
 end
 
