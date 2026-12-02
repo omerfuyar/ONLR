@@ -293,7 +293,7 @@ function Hierarchy:menu(file, id, x, y)
     end
   end
   if not node then
-    ui.menu(self.panel, x, y, {
+    self.panel:openMenu({
       { label = "Add node", onClick = function() add(first.path) end },
       { line = true },
       { label = "New variant", onClick = function()
@@ -316,7 +316,7 @@ function Hierarchy:menu(file, id, x, y)
       at = i
     end
   end
-  ui.menu(self.panel, x, y, {
+  self.panel:openMenu({
     { label = "Add child", enabled = one, onClick = function() add(id) end },
     { label = "Rename", keys = "F2", enabled = one, onClick = function() self:rename(file, id) end },
     { label = "Duplicate", keys = "Ctrl+D", enabled = not isFirst, onClick = function()

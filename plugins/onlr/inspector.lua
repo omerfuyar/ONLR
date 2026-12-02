@@ -811,7 +811,7 @@ function Inspector:fileSubject(out)
       end,
       onMenu = function(x, y)
         local script = project.typeFile(typeName)
-        ui.menu(self.panel, x, y, {
+        self.panel:openMenu({
           -- the type's script opens in the code editor, as the console's links do (DESIGN 13.4)
           { label = "Open script", enabled = script ~= "", onClick = function()
             console.open(script, 1)
