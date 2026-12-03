@@ -162,8 +162,10 @@ check.run(function()
       check.equal(lamp.components.lamp.echoes, 0, "a Delay waits its second after the click")
       check.frames(25)
       check.equal(lamp.components.lamp.echoes, 1, "then goes on")
-      check.ok(tree.find("Count").components.onlr.text.text:find("Lamp of room 17 echoed 1, in room 17.", 1, true),
+      check.ok(tree.find("Count").components.onlr.text.text:find("Lamp of room 17 echoed 1, in room 17, and rolled ", 1, true),
         "which the plain script shows, under the title that Replace made and the room that Match found")
+      local spot = lamp.components.lamp.spot
+      check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random and an Expression rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

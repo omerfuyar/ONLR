@@ -10,7 +10,7 @@ local wires = require("onlr.library.wires")
 local graph = {}
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "event", "flow", "input", "property", "node", "math", "text", "debug", "output" }
+local FAMILIES = { "event", "flow", "input", "property", "node", "math", "text", "call", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -243,7 +243,9 @@ local function localName(block, t, output)
   if t.event then
     return output
   end
-  local name = t.name:match("[^%.]+$") .. "_" .. block.id
+  -- a call's local is its function's name: noise_c4k8wd (DESIGN 6.8)
+  local base = t.call and type(t.call.label) == "string" and t.call.label:match("([%a_][%w_]*)$") or t.name:match("[^%.]+$")
+  local name = base .. "_" .. block.id
   if #t.outputs > 1 then
     name = name .. "_" .. output
   end
@@ -311,6 +313,7 @@ local function context(g, byId, types, kinds, graphKind, block)
   ---@type onlr.BlockBuild
   return {
     inputs = inputs, any = any, graph = graphKind, id = block.id, values = values, property = property, part = part, fed = isFed,
+    call = t.call,
     leads = leads, isName = wires.isName,
     output = function(name)
       return localName(block, t, name)
@@ -539,6 +542,10 @@ local function scriptOf(g, types, name, add)
       end
       local wrap = values[1] ~= nil and follows(last)
       local inner = wrap and depth + 1 or depth
+      -- the locals that a flow block gives the blocks after it, as a call's outputs, declared before the values that it takes
+      if built.declares and built.declares[1] then
+        add(indent(depth) .. "local " .. table.concat(built.declares, ", "), id)
+      end
       if wrap then
         add(indent(depth) .. "do", id)
       end

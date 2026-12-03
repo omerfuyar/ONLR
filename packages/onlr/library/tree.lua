@@ -103,6 +103,7 @@ end
 ---Gives the tree's first node of that name, in the tree's order.
 ---@param name string
 ---@return onlr.Node?
+---@pure
 function tree.find(name)
   local found
   walk(tree.top, function(node)
@@ -117,6 +118,7 @@ end
 ---Gives a list of the tree's nodes of that name, in the tree's order.
 ---@param name string
 ---@return onlr.Node[]
+---@pure
 function tree.findAll(name)
   local found = {}
   walk(tree.top, function(node)
@@ -131,6 +133,7 @@ end
 ---@generic T
 ---@param type `T` a type's name, dots and all: "bump.world"
 ---@return T?
+---@pure
 function tree.findComponent(type)
   local found
   walk(tree.top, function(node)
@@ -145,6 +148,7 @@ end
 ---@generic T
 ---@param type `T`
 ---@return T[]
+---@pure
 function tree.findAllComponents(type)
   local found = {}
   walk(tree.top, function(node)

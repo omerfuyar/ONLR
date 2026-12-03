@@ -6,7 +6,7 @@ return {
   name = "Ira-scripts",
   components = {
     room = {
-      about = "An ira-script is a graph of blocks that the engine builds into a script. Spinner turns its node at its speed, and turns each child by its index; a click sets its speed the other way. A plain script beside it reads its count. Lamp grows and shrinks each half second, by an Every, and a click echoes a second later, by a Delay, which the count shows. At its start, Match finds its room in its title, and Replace writes the title with a capital, which the count shows too.",
+      about = "An ira-script is a graph of blocks that the engine builds into a script. Spinner turns its node at its speed, and turns each child by its index; a click sets its speed the other way. A plain script beside it reads its count. Lamp grows and shrinks each half second, by an Every, and a click echoes a second later, by a Delay, which the count shows. At its start, Match finds its room in its title, and Replace writes the title with a capital, and a call of LÖVE's love.math.random, through an Expression, rolls a die, which the count shows too.",
       title = "Ira-scripts (graphs)",
     },
   },

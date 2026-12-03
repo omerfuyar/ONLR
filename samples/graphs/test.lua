@@ -403,6 +403,62 @@ check.run(function()
   blockOf(wrong, "r3pl4c").values.pattern = "[a"
   check.equal(wires.check(wrong, types, "script")[1].block, "r3pl4c", "a wrong pattern names its block")
 
+  -- calls (DESIGN 6.8): annotations.lua reads a module's annotations into calls, and a call's block keeps its call
+  local annotations = require("onlr.library.annotations")
+  local classes, aliases = {}, {}
+  local mathsText = assert(love.filesystem.read("shared/maths.lua"))
+  annotations.scan(mathsText, classes, aliases)
+  local read = annotations.read(mathsText, { module = 'require("shared.maths")', place = { "My code", "shared/maths" },
+    classes = classes, aliases = aliases })
+  check.equal(#read, 2, "a module's functions, without its own, which start with _")
+  local lerp, remember = read[1].call, read[2].call
+  check.equal({ lerp.code, lerp.pure, #lerp.inputs, lerp.outputs[1].name }, { 'require("shared.maths").lerp', true, 3, "value" },
+    "---@pure makes a value block, with the params as inputs and the return as output")
+  check.equal({ remember.pure, remember.outputs[1].kind }, { nil, "integer" }, "a call is a flow block by default")
+  check.equal(read[1].place, { "My code", "shared/maths" }, "in its place")
+  local loveText = "---@class love.Source: love.Object\nlocal Source = {}\n---@alias love.Mode\n---|'a'\n---|'b'\n\n"
+    .. "---@param mode? love.Mode\n---@return boolean success\nfunction Source:play(mode) end\n"
+    .. "---@return number x, number y\nfunction love.mouse.getPosition() end\n"
+  annotations.scan(loveText, classes, aliases)
+  read = annotations.read(loveText, { place = { "LÖVE", "audio" }, classes = classes, aliases = aliases, love = true })
+  local play, position = read[1], read[2]
+  check.equal({ play.call.label, play.call.method, play.call.inputs[1].kind, play.call.inputs[2].choices, play.call.inputs[2].optional,
+    play.place[3] }, { "Source:play", true, "love.Source", { "a", "b" }, true, "Source" },
+    "a method: its object first, of its class's kind; an alias of texts gives choices")
+  check.equal({ position.call.pure, #position.call.outputs, position.call.outputs[2].name }, { true, 2, "y" },
+    "LÖVE's get functions are value blocks, with each value of their return")
+  check.ok(wires.meet("image", "love.Drawable", "script") and not wires.meet("love.Source", "love.Drawable", "script"),
+    "an image joins a love.Drawable, and a Source does not")
+  check.ok(wires.meet("value", "number", "script") and wires.meet("node", "value", "script"), "a value of no kind joins any pin")
+
+  local calls = {
+    format = 1,
+    properties = { { name = "at", kind = "number", default = 0 }, { name = "count", kind = "integer", default = 0 } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "r3memb" } },
+      { id = "l3rp00", type = "call.function", x = 0, y = 0, call = lerp, values = { a = 10, b = 20, t = 0.5 } },
+      { id = "r3memb", type = "call.function", x = 0, y = 0, call = remember, inputs = { value = "l3rp00.value" },
+        flow = { out = "s3tat0" } },
+      { id = "s3tat0", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "l3rp00.value" },
+        flow = { out = "s3tc00" } },
+      { id = "s3tc00", type = "property.set", x = 0, y = 0, values = { name = "count" }, inputs = { value = "r3memb.count" } },
+    },
+  }
+  check.equal(wires.check(calls, types, "script"), {}, "a graph of calls")
+  local callsLua = assert(graph.lua(calls, "caller"))
+  check.ok(callsLua:find('remember_r3memb = require("shared.maths").remember(lerp_l3rp00)', 1, true),
+    "a flow call's output is a local of its function's name " .. callsLua)
+  local Caller = assert(load(callsLua, "caller"))()
+  self = { at = 0, count = 0 }
+  Caller.update(self, 0)
+  Caller.update(self, 0)
+  check.equal({ self.at, self.count }, { 15, 2 }, "the calls run, the flow call once each time its flow does")
+  local wrongCall = copy(calls)
+  blockOf(wrongCall, "l3rp00").call.code = "os.exit(1) or print"
+  check.equal(wires.check(wrongCall, types, "script")[1],
+    { block = "l3rp00", message = "Call: the block names no function that a graph can call" }, "a call's code is only a function's path")
+  check.ok(not types["call.function"].graphs[2], "an ira-shader has no calls")
+
   -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
   local half = copy(wave)
   half.blocks[#half.blocks + 1] = { id = "z0ne00", type = "property.get", x = 0, y = 0, values = { name = "gone" } }

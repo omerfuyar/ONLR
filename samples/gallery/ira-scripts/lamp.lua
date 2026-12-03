@@ -19,6 +19,10 @@ return {
       kind = "string",
       name = "room",
     },
+    {
+      kind = "number",
+      name = "spot",
+    },
   },
   blocks = {
     {
@@ -68,6 +72,18 @@ return {
       },
       values = {
         b = 1,
+      },
+    },
+    {
+      id = "ex0001",
+      type = "math.expression",
+      x = 880,
+      y = 900,
+      inputs = {
+        r = "rn0000.number",
+      },
+      values = {
+        expression = "floor(r * 6) + 1",
       },
     },
     {
@@ -137,6 +153,24 @@ return {
       },
     },
     {
+      id = "rn0000",
+      type = "call.function",
+      x = 660,
+      y = 900,
+      call = {
+        code = "love.math.random",
+        inputs = {},
+        label = "random",
+        outputs = {
+          {
+            kind = "number",
+            name = "number",
+          },
+        },
+        pure = true,
+      },
+    },
+    {
       id = "rp0000",
       type = "text.replace",
       x = 220,
@@ -177,6 +211,18 @@ return {
       },
     },
     {
+      id = "sp0000",
+      type = "property.set",
+      x = 1320,
+      y = 780,
+      inputs = {
+        value = "ex0001.result",
+      },
+      values = {
+        name = "spot",
+      },
+    },
+    {
       id = "st0000",
       type = "event.start",
       x = 0,
@@ -205,6 +251,9 @@ return {
       type = "property.set",
       x = 880,
       y = 780,
+      flow = {
+        out = "sp0000",
+      },
       inputs = {
         value = "rp0000.text",
       },

@@ -8,6 +8,7 @@ local ui = require("ui")
 local project = require("project")
 local format = require("format")
 local nodeview = require("nodeview")
+local calls = require("calls")
 local runners = require("runners")
 local draw = require("draw")
 local ffi = require("ffi")
@@ -37,6 +38,8 @@ local FAMILIES = {
   input = { "#8A5A2B", "#F0CDA8" },
   output = { "#6B4A8A", "#D6C2EC" },
   debug = { "#8A7A2B", "#EDE2A6" },
+  text = { "#8A3B6E", "#EDB4D9" },
+  call = { "#3B4A8A", "#B9C3EE" },
 }
 local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
 
@@ -232,8 +235,10 @@ function Graph:change(label, fn, merge)
 end
 
 -- A new block of a type at a place of the board, with its inputs' defaults as its values; gives its id.
-local function newBlock(data, typeName, t, x, y)
+local function newBlock(data, typeName, t, x, y, call)
   local block = { id = format.newId(idsOf(data)), type = typeName, x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+  -- a call's block keeps its call, its function and its pins, so the engine builds it without annotations (DESIGN 6.8)
+  block.call = call and format.copy(call) or nil
   -- its inputs' defaults, and its options', the values that no pin carries, as Get Place's name (DESIGN 6.8)
   for _, list in ipairs({ t and t.inputs or {}, t and t.options or {} }) do
     for _, input in ipairs(list) do
@@ -564,8 +569,19 @@ local function unhex(text)
 end
 
 -- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour.
-local function valueField(id, kind, value, set, width)
-  if kind == "bool" then
+local function valueField(id, kind, value, set, width, choices)
+  if type(choices) == "table" then
+    -- a call's text of an alias, as love.FilterMode's: a dropdown of its texts, and an empty one for a value that may be left out
+    local selected = 0
+    for i, choice in ipairs(choices) do
+      if choice == value then
+        selected = i
+      end
+    end
+    return ui.dropdown(selected, choices, { id = id, width = width or 96, placeholder = "(none)", onChange = function(i)
+      set(choices[i])
+    end })
+  elseif kind == "bool" then
     return ui.toggle(value == true, { id = id, onChange = set })
   elseif kind == "string" then
     return ui.field(tostring(value or ""), { id = id, width = width or 96, onSubmit = set })
@@ -587,7 +603,8 @@ local function valueField(id, kind, value, set, width)
     return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, onChange = function(text)
       set(unhex(text))
     end })
-  elseif kind == "image" or kind == "node" then
+  elseif kind ~= "number" and kind ~= "integer" then
+    -- an image, a node, an object of a class or a call's value of no kind: only a wire gives it
     return nil
   end
   return ui.number(tonumber(value) or 0, { id = id, width = width or 64, step = kind == "integer" and 1 or nil, onSubmit = set })
@@ -670,7 +687,7 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
             b.values[pin.name] = value
           end
         end, block.id .. "." .. pin.name)
-      end) or nil
+      end, nil, pin.choices) or nil
     -- a node that no wire gives is the component's own (DESIGN 6.8)
     if not wired and not field and pinKind == "node" then
       field = ui.text("its own", { color = "textDim" })
@@ -832,124 +849,277 @@ function Graph:panelPoint(x, y)
   return (x - x0) / zx, (y - y0) / zy
 end
 
--- The list of blocks (DESIGN 13.9): a search above the types that the graph's kind offers, under a heading for each family; with a
--- wire dropped on empty space, only the types that it can join. The chosen one is added at the place, and joined to the wire's pin.
+-- What the list of blocks offers (DESIGN 13.9): each type that the graph's kind offers, and in an ira-script each call of the
+-- annotations (calls.lua), as a call's block, with its place in the submenus. Each is { name, t, call, place }.
+function Graph:offers(kind, types)
+  local list = {}
+  for name, t in pairs(types) do
+    local fits = false
+    for _, g in ipairs(t.graphs or {}) do
+      fits = fits or g == kind
+    end
+    if fits and t.listed ~= false then
+      list[#list + 1] = { name = name, t = t, label = t.label or name }
+    end
+  end
+  local callType = types["call.function"]
+  if kind == "script" and callType then
+    local ok, entries = pcall(calls.entries)
+    for _, entry in ipairs(ok and entries or {}) do
+      list[#list + 1] = { name = "call.function", t = callType, call = entry.call, place = entry.place, label = entry.call.label }
+    end
+  end
+  return list
+end
+
+-- Adds a block of an offer at a place of the board, joined to the pin that a dropped wire came from, through the new block's pin
+-- given, as ":in:value"; refuses, with why, a second block of an event (DESIGN 6.8).
+function Graph:addOffer(data, kind, types, offer, bx, by, fromPin, pin)
+  local can, why = canAdd(data, kind, types, offer.name)
+  if not can then
+    console.add(("%s cannot be added: %s"):format(offer.label, tostring(why)), "warn", nil, "onlr")
+    return
+  end
+  local made
+  self:change("Add Block", function(d)
+    made = newBlock(d, offer.name, offer.t, bx, by, offer.call)
+    if fromPin and pin and pin ~= "" then
+      join(d, fromPin, made.id .. pin)
+    end
+  end)
+  if made then
+    self:choose({ made.id })
+  end
+end
+
+-- The list of blocks, as a right click opens it on empty space (DESIGN 13.9): one of the core's menus, as a panel's tab has, with
+-- Search first, a submenu for each family of blocks, and in an ira-script Calls, whose submenus are where each comes from,
+-- Calls › LÖVE › audio › Source.
 function Graph:openList(px, py, bx, by, fromPin)
   local data, kind, types = self:graph()
   if not data then
     return
   end
+  ---@cast types table
+  if fromPin then
+    return self:openSearch(px, py, bx, by, fromPin)
+  end
+  local offers = self:offers(kind, types)
+  table.sort(offers, function(a, b)
+    if (a.t.order or 0) ~= (b.t.order or 0) then
+      return (a.t.order or 0) < (b.t.order or 0)
+    end
+    return a.label:lower() < b.label:lower()
+  end)
+  local function entryOf(offer)
+    return { label = offer.label, onClick = function()
+      self:addOffer(assert(data), kind, types, offer, bx, by)
+    end }
+  end
+  local entries = {
+    { label = "Search…", tooltip = "A search of every block and call", onClick = function()
+      self:openSearch(px, py, bx, by)
+    end },
+    { line = true },
+  }
+  local families, callsMenu = {}, nil
+  for _, offer in ipairs(offers) do
+    if offer.call then
+      -- the calls' submenus, by their places, in the order that they first come; each submenu's calls after its own submenus
+      callsMenu = callsMenu or { label = "Calls", entries = {}, menus = {} }
+      local at = callsMenu
+      for _, part in ipairs(offer.place) do
+        if not at.menus[part] then
+          at.menus[part] = { label = part, entries = {}, menus = {}, calls = {} }
+          at.entries[#at.entries + 1] = at.menus[part]
+        end
+        at = at.menus[part]
+      end
+      at.calls[#at.calls + 1] = entryOf(offer)
+    else
+      local family = offer.t.family or "other"
+      if not families[family] then
+        families[family] = { label = family:sub(1, 1):upper() .. family:sub(2), entries = {} }
+        entries[#entries + 1] = families[family]
+      end
+      local list = families[family].entries
+      list[#list + 1] = entryOf(offer)
+    end
+  end
+  -- a submenu holds its submenus, then its calls; the core's menu reads only label and entries
+  local function finish(menu)
+    for _, sub in ipairs(menu.entries) do
+      finish(sub)
+    end
+    table.sort(menu.entries, function(a, b)
+      return a.label:lower() < b.label:lower()
+    end)
+    table.sort(menu.calls or {}, function(a, b)
+      return a.label:lower() < b.label:lower()
+    end)
+    if menu.calls and menu.calls[1] and menu.entries[1] then
+      menu.entries[#menu.entries + 1] = { line = true }
+    end
+    for _, call in ipairs(menu.calls or {}) do
+      menu.entries[#menu.entries + 1] = call
+    end
+    menu.menus, menu.calls = nil, nil
+  end
+  if callsMenu then
+    finish(callsMenu)
+    entries[#entries + 1] = { line = true }
+    entries[#entries + 1] = callsMenu
+  end
+  self.panel:openMenu(entries)
+end
+
+-- The pin of a new block of an offer that a dropped wire's pin can join, as ":in:value", "" for no wire, or nil when none can. A
+-- type is tried on a copy of the graph that holds the block; a call, of which there are many, by its pins' kinds alone, as
+-- wires.meet weighs them, and the join itself checks the rest.
+local function pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
+  if not fromPin then
+    return ""
+  end
+  if offer.call then
+    local id, side, name = parsePin(fromPin)
+    local k = kinds[id] or { inputs = {}, outputs = {} }
+    local call = offer.call
+    if side == "out" then
+      for _, input in ipairs(call.inputs) do
+        if wires.meet(k.outputs[name] or "any", input.kind, kind) then
+          return ":in:" .. input.name
+        end
+      end
+    elseif side == "in" then
+      for _, output in ipairs(call.outputs) do
+        if wires.meet(output.kind, k.inputs[name] or "any", kind) then
+          return ":out:" .. output.name
+        end
+      end
+    elseif side == "flow" then
+      return not call.pure and ":flowIn" or nil
+    elseif side == "flowIn" then
+      return not call.pure and ":flow:out" or nil
+    end
+    return nil
+  end
+  local copy = format.copy(data)
+  local made = newBlock(copy, offer.name, offer.t, bx, by)
+  local t = wires.typeOf({ [offer.name] = offer.t }, made) --[[@as onlr.BlockType]]
+  local sides = {}
+  for _, input in ipairs(t.inputs or {}) do
+    sides[#sides + 1] = pinId(made.id, "in", input.name)
+  end
+  for _, output in ipairs(t.outputs or {}) do
+    sides[#sides + 1] = pinId(made.id, "out", output.name)
+  end
+  if t.flowIn then
+    sides[#sides + 1] = pinId(made.id, "flowIn")
+  end
+  for _, out in ipairs(t.flowOuts or {}) do
+    sides[#sides + 1] = pinId(made.id, "flow", out)
+  end
+  for _, candidate in ipairs(sides) do
+    if canJoin(copy, kind, types, fromPin, candidate) then
+      return (candidate:gsub("^[^:]+", ""))
+    end
+  end
+end
+
+-- The search of blocks (DESIGN 13.9): a field above one flat list of the types and the calls that match it, each with its place
+-- in grey after it, as `Play   LÖVE › audio › Source`; with a wire dropped on empty space, only those that it can join. The
+-- chosen one is added at the place, and joined to the wire's pin.
+function Graph:openSearch(px, py, bx, by, fromPin)
+  local data, kind, types = self:graph()
+  if not data then
+    return
+  end
+  ---@cast types table
   if self.adding and self.adding.popup then
     self.adding.popup:close()
   end
-  ---@cast types table
   local adding = { query = "", selected = 1, x = bx, y = by, from = fromPin, search = "blocks:search" }
   self.adding = adding
-  -- the types that it offers, by family, and for a wire the pin of the new block that it joins
+  local all = self:offers(kind, types)
+  local kinds = fromPin and pinKinds(data, kind, types) or {}
+  -- what a wire can join is weighed once, and the search only filters it
+  local fitting = {}
+  for _, offer in ipairs(all) do
+    local pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
+    if pin then
+      offer.pin = pin
+      offer.shownPlace = offer.place and table.concat(offer.place, " › ") or offer.name
+      fitting[#fitting + 1] = offer
+    end
+  end
   local function offered()
+    local query = adding.query:lower()
     local list = {}
-    for name, t in pairs(types) do
-      local fits = false
-      for _, g in ipairs(t.graphs or {}) do
-        fits = fits or g == kind
-      end
-      if fits and (adding.query == "" or ui.matches(adding.query, (t.label or name) .. " " .. name)) then
-        -- for a wire, the new block's first pin that it can join, tried on a copy of the graph that holds the block; "" for none needed
-        local pin = not fromPin and "" or nil
-        if fromPin then
-          local copy = format.copy(assert(data))
-          local made = newBlock(copy, name, t, bx, by)
-          local t = wires.typeOf({ [name] = t }, made) --[[@as onlr.BlockType]]
-          local sides = {}
-          for _, input in ipairs(t.inputs or {}) do
-            sides[#sides + 1] = pinId(made.id, "in", input.name)
-          end
-          for _, output in ipairs(t.outputs or {}) do
-            sides[#sides + 1] = pinId(made.id, "out", output.name)
-          end
-          if t.flowIn then
-            sides[#sides + 1] = pinId(made.id, "flowIn")
-          end
-          for _, out in ipairs(t.flowOuts or {}) do
-            sides[#sides + 1] = pinId(made.id, "flow", out)
-          end
-          for _, candidate in ipairs(sides) do
-            if not pin and (canJoin(copy, kind, types, fromPin, candidate)) then
-              pin = candidate:gsub("^[^:]+", "")
-            end
-          end
-        end
-        if pin then
-          list[#list + 1] = { name = name, t = t, pin = pin }
-        end
+    for _, offer in ipairs(fitting) do
+      -- the calls show only for a search or a wire, as there are hundreds
+      if (query == "" and (not offer.call or fromPin)) or (query ~= "" and ui.matches(adding.query, offer.label .. " " .. offer.shownPlace)) then
+        list[#list + 1] = offer
       end
     end
     -- a search shows first the blocks whose label starts with it, so Update comes before Fixed Update
-    local query = adding.query:lower()
-    local function leads(entry)
-      return query ~= "" and tostring(entry.t.label or entry.name):lower():sub(1, #query) == query
+    local function leads(offer)
+      return query ~= "" and offer.label:lower():sub(1, #query) == query
     end
     table.sort(list, function(a, b)
       if leads(a) ~= leads(b) then
         return leads(a)
       end
+      if (a.call ~= nil) ~= (b.call ~= nil) then
+        return b.call ~= nil
+      end
       -- the engine's order: its families, then each family's types as its file lists them (DESIGN 6.8)
       if (a.t.order or 0) ~= (b.t.order or 0) then
         return (a.t.order or 0) < (b.t.order or 0)
       end
-      return a.name < b.name
+      if a.label ~= b.label then
+        return a.label < b.label
+      end
+      return a.shownPlace < b.shownPlace
     end)
     return list
   end
-  local function add(entry)
-    if not entry then
+  local function add(offer)
+    if not offer then
       return false
     end
-    -- a second block of an event is refused, with why (DESIGN 6.8)
-    local can, why = canAdd(assert(data), kind, types, entry.name)
-    if not can then
-      console.add(("%s cannot be added: %s"):format(entry.t.label or entry.name, tostring(why)), "warn", nil, "onlr")
-      if adding.popup then
-        adding.popup:close()
-      end
-      return true
-    end
-    local made
-    self:change("Add Block", function(d)
-      made = newBlock(d, entry.name, entry.t, adding.x, adding.y)
-      if fromPin and entry.pin ~= "" then
-        join(d, fromPin, made.id .. entry.pin)
-      end
-    end)
     if adding.popup then
       adding.popup:close()
     end
-    if made then
-      self:choose({ made.id })
-    end
+    self:addOffer(assert(data), kind, types, offer, adding.x, adding.y, fromPin, offer.pin)
     return true
   end
   local popup = ui.popup(self.panel, {
     anchor = { x = px * self.scale, y = py * self.scale, height = 0 },
-    width = 260,
-    height = 320,
+    width = 340,
+    height = 360,
     edit = adding.search,
     view = function()
       local list = offered()
       local items, choices, family = {}, {}, nil
-      for _, entry in ipairs(list) do
-        if adding.query == "" and entry.t.family ~= family then
-          family = entry.t.family
+      for i, offer in ipairs(list) do
+        if i > 200 then
+          items[#items + 1] = ui.text(("%d more: type more of a name"):format(#list - 200), { color = "textDim", selectable = false })
+          choices[#items] = false
+          break
+        end
+        local heading = offer.call and "calls" or offer.t.family
+        if adding.query == "" and heading ~= family then
+          family = heading
           items[#items + 1] = ui.row({ id = "blocks:family:" .. tostring(family), padding = 3, selectable = false }, {
             ui.text(tostring(family), { style = STYLES.heading }),
           })
           choices[#items] = false
         end
-        items[#items + 1] = ui.row({ id = "blocks:type:" .. entry.name, padding = 3 }, {
-          ui.space({ width = 10, grow = 0 }), ui.text(entry.t.label or entry.name), ui.space({ grow = 1 }),
-          ui.text(entry.name, { color = "textDim" }),
+        items[#items + 1] = ui.row({ id = "blocks:type:" .. offer.label .. ":" .. offer.shownPlace, padding = 3 }, {
+          ui.space({ width = 10, grow = 0 }), ui.text(offer.label), ui.space({ grow = 1 }),
+          ui.text(offer.shownPlace, { color = "textDim" }),
         })
-        choices[#items] = entry
+        choices[#items] = offer
       end
       local first
       for i = 1, #items do
@@ -965,7 +1135,7 @@ function Graph:openList(px, py, bx, by, fromPin)
       end
       return ui.column({ padding = 6, gap = 6, grow = 1 }, {
         ui.search(adding.query, {
-          id = adding.search, placeholder = "Search blocks", results = "blocks:list",
+          id = adding.search, placeholder = "Search blocks and calls", results = "blocks:list",
           onChange = function(query)
             adding.query, adding.selected = query, 1
           end,
@@ -1415,6 +1585,14 @@ function Graph:event(event)
     if focused == self then
       focused = nil
     end
+  elseif event.type == "keyDown" and event.key == "A" and event.shift and not event.ctrl and not event.alt then
+    -- Shift+A opens the search of blocks and calls, whose block goes to the middle of the view, as Blender's Add (DESIGN 13.9)
+    local px, py = (self.width or 0) / 2, (self.height or 0) / 2
+    local bx, by = ui.boardPoint(self.panel, "board", px, py)
+    if bx then
+      self:openSearch(px, py, bx, by)
+    end
+    return true
   elseif event.type == "keyDown" and event.key == "F" and not event.ctrl and not event.alt then
     -- F fits the view to the chosen blocks, or to every block when none is chosen (DESIGN 13.9)
     local ids = {}

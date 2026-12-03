@@ -230,6 +230,7 @@ end
 
 ---Whether the node runs: it and every node above it are active.
 ---@return boolean
+---@pure
 function Node:isActive()
   return self._activeIn
 end
@@ -252,6 +253,7 @@ end
 
 ---Whether the node, or a node above it, is paused.
 ---@return boolean
+---@pure
 function Node:isPaused()
   return self._pausedIn
 end
@@ -271,6 +273,7 @@ end
 
 ---The node's order in drawing, added to its parent's.
 ---@return number
+---@pure
 function Node:getZ()
   return self._z
 end
@@ -288,12 +291,14 @@ end
 
 ---The node's parent: nil for the top node.
 ---@return onlr.Node?
+---@pure
 function Node:getParent()
   return self._parent
 end
 
 ---The node's children, in their order. The list is the engine's own: read it, do not change it.
 ---@return onlr.Node[]
+---@pure
 function Node:getChildren()
   return self._children
 end
@@ -370,6 +375,7 @@ end
 ---Whether node:destroy() was called on the node or on one above it,
 ---so a component that holds the node knows that it is gone.
 ---@return boolean
+---@pure
 function Node:isDestroyed()
   return self._destroyed
 end
@@ -435,6 +441,7 @@ end
 ---@param x? number 0 when left out
 ---@param y? number 0 when left out
 ---@return number x, number y
+---@pure
 function Node:toWorld(x, y)
   world(self)
   x, y = x or 0, y or 0
@@ -445,6 +452,7 @@ end
 ---@param x number
 ---@param y number
 ---@return number x, number y
+---@pure
 function Node:toLocal(x, y)
   world(self)
   local a, b, c, d = self._a, self._b, self._c, self._d

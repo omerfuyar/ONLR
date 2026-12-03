@@ -30,8 +30,10 @@ local wires = {}
 ---@field scope string? the flow output whose blocks its value outputs reach: an event's out, a For Each Child's do (DESIGN 6.8)
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
----@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name
----@field pinsOf {option: string, rule: "expression"|"captures"|"pattern"}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
+---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
+---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
+---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers
+---@field call onlr.Call? a call's block's type's call, which wires.typeOf gives (blocks/call.lua)
 ---@field problem string? what wires.typeOf gives a type whose option gives no pins, such as a pattern that is wrong
 ---@field tick? fun(ctx: onlr.BlockBuild): onlr.FlowLine[] a type that waits across frames, as a Delay or an Every: the lines that the type's update runs for it each frame, before the Update block's flow (DESIGN 6.8)
 
@@ -57,6 +59,7 @@ local wires = {}
 ---@field property table? the property that the block names, from the graph's properties
 ---@field part fun(name: string, i: integer): string in an ira-script, the code of an input's i-th number: a vector's x or y, or a colour's place
 ---@field fed table<string, boolean> the inputs that a wire feeds, by their names
+---@field call onlr.Call? a call's: its function and its pins, which the block keeps (blocks/call.lua)
 ---@field leads table<string, boolean> a flow block's: its flow outputs that lead on to a block
 ---@field output fun(name: string): string the local of one of the block's outputs, as a For Each Child names its child
 ---@field field fun(code: string, name: string): string the Lua of a field of a table's code: self.speed, or self["a name"]
@@ -78,6 +81,66 @@ local wires = {}
 wires.KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color", "image", "node" },
   shader = { "number", "vector", "vector3", "color" },
+}
+
+-- LÖVE 11.5's classes that come from others, with each class that they come from, from LÖVE's definitions (DESIGN 4.3, 6.8),
+-- which wires.meet reads: a call's pin of love.Drawable takes an image. An image is the kind image, as a property's is.
+wires.CLASSES = {
+  ["love.BezierCurve"] = { "love.Object" },
+  ["love.Body"] = { "love.Object" },
+  ["love.ByteData"] = { "love.Object", "love.Data" },
+  ["love.Canvas"] = { "love.Texture", "love.Drawable", "love.Object" },
+  ["love.ChainShape"] = { "love.Shape", "love.Object" },
+  ["love.Channel"] = { "love.Object" },
+  ["love.CircleShape"] = { "love.Shape", "love.Object" },
+  ["love.CompressedData"] = { "love.Data", "love.Object" },
+  ["love.CompressedImageData"] = { "love.Data", "love.Object" },
+  ["love.Contact"] = { "love.Object" },
+  ["love.Cursor"] = { "love.Object" },
+  ["love.Data"] = { "love.Object" },
+  ["love.Decoder"] = { "love.Object" },
+  ["love.DistanceJoint"] = { "love.Joint", "love.Object" },
+  ["love.Drawable"] = { "love.Object" },
+  ["love.DroppedFile"] = { "love.File", "love.Object" },
+  ["love.EdgeShape"] = { "love.Shape", "love.Object" },
+  ["love.FileData"] = { "love.Data", "love.Object" },
+  ["love.File"] = { "love.Object" },
+  ["love.Fixture"] = { "love.Object" },
+  ["love.Font"] = { "love.Object" },
+  ["love.FrictionJoint"] = { "love.Joint", "love.Object" },
+  ["love.GearJoint"] = { "love.Joint", "love.Object" },
+  ["love.GlyphData"] = { "love.Data", "love.Object" },
+  ["love.ImageData"] = { "love.Data", "love.Object" },
+  image = { "love.Texture", "love.Drawable", "love.Object" },
+  ["love.Joint"] = { "love.Object" },
+  ["love.Joystick"] = { "love.Object" },
+  ["love.Mesh"] = { "love.Drawable", "love.Object" },
+  ["love.MotorJoint"] = { "love.Joint", "love.Object" },
+  ["love.MouseJoint"] = { "love.Joint", "love.Object" },
+  ["love.ParticleSystem"] = { "love.Drawable", "love.Object" },
+  ["love.PolygonShape"] = { "love.Shape", "love.Object" },
+  ["love.PrismaticJoint"] = { "love.Joint", "love.Object" },
+  ["love.PulleyJoint"] = { "love.Joint", "love.Object" },
+  ["love.Quad"] = { "love.Object" },
+  ["love.RandomGenerator"] = { "love.Object" },
+  ["love.Rasterizer"] = { "love.Object" },
+  ["love.RecordingDevice"] = { "love.Object" },
+  ["love.RevoluteJoint"] = { "love.Joint", "love.Object" },
+  ["love.RopeJoint"] = { "love.Joint", "love.Object" },
+  ["love.Shader"] = { "love.Object" },
+  ["love.Shape"] = { "love.Object" },
+  ["love.SoundData"] = { "love.Data", "love.Object" },
+  ["love.Source"] = { "love.Object" },
+  ["love.SpriteBatch"] = { "love.Drawable", "love.Object" },
+  ["love.Text"] = { "love.Drawable", "love.Object" },
+  ["love.Texture"] = { "love.Drawable", "love.Object" },
+  ["love.Thread"] = { "love.Object" },
+  ["love.Transform"] = { "love.Object" },
+  ["love.Video"] = { "love.Drawable", "love.Object" },
+  ["love.VideoStream"] = { "love.Object" },
+  ["love.WeldJoint"] = { "love.Joint", "love.Object" },
+  ["love.WheelJoint"] = { "love.Joint", "love.Object" },
+  ["love.World"] = { "love.Object" },
 }
 
 -- The kinds that meet in an ira-shader, by their numbers: a number and the vectors of any size (DESIGN 6.8).
@@ -155,6 +218,16 @@ function wires.meet(from, to, graphKind)
   end
   if from == to or (from == "integer" and to == "number") then
     return true
+  end
+  -- a call's value of no kind of a graph's, such as a table, joins any pin, as Lua takes it (DESIGN 6.8)
+  if from == "value" or to == "value" then
+    return true
+  end
+  -- an object joins a pin of a class that its own class comes from: an image a love.Drawable
+  for _, class in ipairs(wires.CLASSES[from] or {}) do
+    if class == to then
+      return true
+    end
   end
   return graphKind == "shader" and SIZES[from] ~= nil and SIZES[to] ~= nil
 end
@@ -588,6 +661,85 @@ end
 -- and a match's captures. Weak, so the types that graph.types copies go with their graphs.
 local derived = setmetatable({}, { __mode = "k" })
 
+-- What a call's code may be: a path of names, or a module's function, so a graph's file never builds other Lua (DESIGN 6.8).
+local CODE = { "^[%a_][%w_]*$", "^[%a_][%w_%.]*[%w_]$", '^require%("[%w_%./]+"%)%.[%a_][%w_]*$' }
+
+---Whether a call's code is one that a graph may build (DESIGN 6.8): love.audio.play, play for a method, or
+---require("shared.maths").lerp.
+---@param code any
+---@return boolean
+function wires.isCode(code)
+  if type(code) ~= "string" then
+    return false
+  end
+  for _, pattern in ipairs(CODE) do
+    if code:match(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
+-- A call's block's type (DESIGN 6.8): its call's pins and label, a flow block, or a value block for a pure call; a call
+-- that is wrong, such as code that is no function's path, gives no pins and is the block's problem.
+local calls = setmetatable({}, { __mode = "k" })
+
+local function callType(t, call)
+  local cache = calls[t] or {}
+  calls[t] = cache
+  local parts = {}
+  local function key(value)
+    if type(value) == "table" then
+      local names = {}
+      for k in pairs(value) do
+        names[#names + 1] = tostring(k)
+      end
+      table.sort(names)
+      parts[#parts + 1] = "{"
+      for _, k in ipairs(names) do
+        parts[#parts + 1] = k .. "="
+        key(value[k] ~= nil and value[k] or value[tonumber(k)])
+      end
+      parts[#parts + 1] = "}"
+    else
+      parts[#parts + 1] = tostring(value) .. ";"
+    end
+  end
+  key(call)
+  local k = table.concat(parts)
+  if cache[k] then
+    return cache[k]
+  end
+  local d = {}
+  for name, v in pairs(t) do
+    d[name] = v
+  end
+  d.inputs, d.outputs = {}, {}
+  if type(call) ~= "table" or not wires.isCode(call.code) or type(call.inputs) ~= "table"
+    or type(call.outputs) ~= "table" then
+    d.problem = "the block names no function that a graph can call"
+  else
+    d.label = type(call.label) == "string" and call.label or call.code
+    for _, side in ipairs({ "inputs", "outputs" }) do
+      for _, pin in ipairs(call[side]) do
+        if type(pin) == "table" and wires.isName(pin.name) and type(pin.kind) == "string" then
+          d[side][#d[side] + 1] = { name = pin.name, kind = pin.kind, choices = pin.choices, optional = pin.optional,
+            default = not pin.optional and ((pin.kind == "number" or pin.kind == "integer") and 0
+              or type(pin.choices) == "table" and pin.choices[1]) or nil }
+        else
+          d.problem = "a pin of the call has no name or kind"
+        end
+      end
+    end
+    if call.pure and d.outputs[1] then
+      d.flowIn, d.flowOuts, d.scope = nil, nil, nil
+    end
+  end
+  d.call = call
+  cache[k] = d
+  return d
+end
+
 ---A block's type, with the pins that its values give it (DESIGN 6.8). Most types' pins are fixed, and this is the type
 ---itself. A type whose pinsOf names one of its options reads that option: an expression's names are its inputs, and a
 ---match's captures its outputs, before its own. Such a type also says, as problem, why its option gives no pins.
@@ -600,6 +752,9 @@ function wires.typeOf(types, block)
     return t --[[@as onlr.BlockType]]
   end
   ---@cast block table
+  if t.pinsOf.rule == "call" then
+    return callType(t, block.call)
+  end
   local text = block.values and block.values[t.pinsOf.option]
   if text == nil then
     for _, option in ipairs(t.options or {}) do

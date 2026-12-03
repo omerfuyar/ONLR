@@ -1,0 +1,64 @@
+-- The call family (DESIGN 6.8): a block that calls a function of LÖVE's, the engine's or the project's, which the list
+-- offers from their annotations (annotations.lua). The block keeps its call, its code and its pins, in its file, so the
+-- engine builds it without reading annotations. A call is a flow block, which runs where its flow puts it and whose outputs
+-- reach the blocks after it; a pure call, such as love.math.noise, is a value block, as Add is.
+
+-- The Lua of a call: its code and its arguments, a method's first input being its object. A parameter that may be left out
+-- and has no wire and no value is nil, and nils at the end are left out, as LÖVE counts its arguments.
+local function callCode(ctx, call)
+  local args = {}
+  for i, pin in ipairs(call.inputs) do
+    local value = ctx.values[pin.name]
+    if pin.optional and not ctx.fed[pin.name] and (value == nil or value == "") then
+      args[i] = "nil"
+    else
+      args[i] = ctx.inputs[pin.name]
+    end
+  end
+  while args[#args] == "nil" do
+    args[#args] = nil
+  end
+  if call.method then
+    local object = table.remove(args, 1) or "nil"
+    return ("%s:%s(%s)"):format(object, call.code, table.concat(args, ", "))
+  end
+  return ("%s(%s)"):format(call.code, table.concat(args, ", "))
+end
+
+---@type onlr.BlockType[]
+return {
+  {
+    name = "function",
+    label = "Call",
+    graphs = { "script" },
+    -- the list offers each call of the annotations in its place, not this type, whose pins are the call's (wires.typeOf)
+    listed = false,
+    pinsOf = { rule = "call" },
+    inputs = {},
+    outputs = {},
+    flowIn = true,
+    flowOuts = { "out" },
+    scope = "out",
+    ---@param ctx onlr.BlockBuild
+    build = function(ctx)
+      local call = ctx.call --[[@as onlr.Call]]
+      local code = callCode(ctx, call)
+      if call.pure then
+        if #call.outputs == 1 then
+          return code
+        end
+        local out = {}
+        for i, pin in ipairs(call.outputs) do
+          out[pin.name] = ("(select(%d, %s))"):format(i, code)
+        end
+        return out
+      end
+      local names = {}
+      for i, pin in ipairs(call.outputs) do
+        names[i] = ctx.output(pin.name)
+      end
+      -- its outputs are declared before the values that it takes, which a do holds, so the blocks after it reach them
+      return { names[1] and ("%s = %s"):format(table.concat(names, ", "), code) or code, { flow = "out" }, declares = names }
+    end,
+  },
+}
