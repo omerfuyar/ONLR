@@ -106,8 +106,9 @@ esac
 # ONLR's own files, laid out as the repository holds them, so the plugin finds the engine and the definitions where it
 # looks for them (DESIGN.md, section 13.1)
 cp -r plugins packages preset.lua LICENSE.md "$out/"
-# The guide as it is at this release, with the documents that it links to (DESIGN.md, section 17)
-cp GUIDE.md OVERVIEW.md DESIGN.md "$out/"
+# The repository's README and guide as they are at this release; they link to the other documents on GitHub (DESIGN.md,
+# section 17)
+cp README.md GUIDE.md "$out/"
 mkdir -p "$out/dependencies/love2d"
 cp -r dependencies/love2d/library "$out/dependencies/love2d/"
 cp dependencies/love2d/LICENSE* "$out/dependencies/love2d/" 2> /dev/null || true
@@ -117,7 +118,7 @@ cp -r samples/gallery "$out/gallery"
 rm -f "$out/gallery/test.lua" "$out/gallery/packages/check.lua"
 rm -rf "$out/gallery/.onlr"
 
-# The program that starts the editor, and what to read first
+# The program that starts the editor
 case "$platform" in
 linux-x86_64)
     cat > "$out/ONLR" << 'EOF'
@@ -127,29 +128,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 exec "$here/OpenECS/OpenECS" --preset "$here/preset.lua" "$@"
 EOF
     chmod +x "$out/ONLR"
-    start="./ONLR gallery"
-    install="./ONLR --install"
     ;;
 windows-x86_64)
     printf '@rem Starts ONLR'"'"'s editor. A project'"'"'s folder named after it opens the project: ONLR.cmd gallery\r\n@start "" "%%~dp0OpenECS\\OpenECS.exe" --preset "%%~dp0preset.lua" %%*\r\n' > "$out/ONLR.cmd"
-    start="ONLR.cmd gallery"
-    install="ONLR.cmd --install"
     ;;
 esac
-
-cat > "$out/README.md" << EOF
-# ONLR $version
-
-ONLR is an editor and an engine for 2D games that run on LÖVE. This archive holds all it needs: OpenECS $openecs, the editor's
-base, in \`OpenECS/\`, and LÖVE 11.5 in \`love/\`, which runs your game. Nothing is installed.
-
-- Start the editor with \`ONLR\`. To open the gallery, a project that shows what ONLR does: \`$start\`.
-- \`$install\` adds ONLR to your system's list of programs; \`--uninstall\` removes it.
-- Your projects can be anywhere. A new project gets the engine, \`packages/onlr/\`, from this folder.
-- \`GUIDE.md\` shows how to make a game with this release, step by step.
-
-More: https://github.com/omerfuyar/ONLR
-EOF
 
 case "$platform" in
 linux-x86_64) tar -czf "dist/$name.tar.gz" -C "$work" "$name" ;;

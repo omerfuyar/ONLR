@@ -314,7 +314,8 @@ function View:choosePicked(follow, file)
   self.panel:redraw()
 end
 
--- The dropdown of a view's title: Follow Scene, then every node file of the project, the shown one checked (DESIGN 13.9).
+-- The dropdown of a view's title: Follow Scene, then the node files that use the ira-script of the graph panel that had the focus
+-- last, the shown one checked (DESIGN 13.9). graph.lua requires this file, so it is required when the dropdown opens.
 function View:openPicker()
   local entries = {
     { label = "Follow Scene", checked = self.follow == true, tooltip = "Show the node file that the Scene's node view shows; Play plays the game",
@@ -322,12 +323,24 @@ function View:openPicker()
         self:choosePicked(true, nil)
       end },
     { line = true },
-    { label = "Node files", heading = true },
   }
-  for _, path in ipairs(project.nodeFiles() or {}) do
-    entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
-      self:choosePicked(false, path)
-    end }
+  local graphFile = require("graph").lastGraph("script")
+  if not graphFile then
+    entries[#entries + 1] = { label = "Node files", heading = true }
+    entries[#entries + 1] = { label = "No ira-script is open", enabled = false, tooltip = "Open an ira-script to choose a node file that uses it" }
+  else
+    local name = graphFile:match("([^/]+)%.lua$") or graphFile
+    entries[#entries + 1] = { label = "Node files that use " .. name, heading = true }
+    local users = project.nodeFilesUsing(graphFile)
+    for _, path in ipairs(users) do
+      entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
+        self:choosePicked(false, path)
+      end }
+    end
+    if not users[1] then
+      entries[#entries + 1] = { label = "No node file uses " .. name, enabled = false,
+        tooltip = "Add " .. name .. " to a node as a component, in the Scene's inspector, to try it here" }
+    end
   end
   self.panel:openMenu(entries)
 end

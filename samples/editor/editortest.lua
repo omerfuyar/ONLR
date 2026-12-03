@@ -316,7 +316,10 @@ local function scriptTest(test)
   for _, entry in ipairs(test.menu() or {}) do
     labels[#labels + 1] = entry.label
   end
-  check(labels[1] == "Follow Scene" and table.concat(labels, ","):find("nodes/doortest.lua", 1, true), "its dropdown: " .. table.concat(labels, ", "))
+  -- it offers only the node files whose nodes use the ira-script shown, door, which start.lua's do not
+  local listed = table.concat(labels, ",")
+  check(labels[1] == "Follow Scene" and listed:find("nodes/doortest.lua", 1, true) and not listed:find("nodes/start.lua", 1, true),
+    "its dropdown: " .. table.concat(labels, ", "))
   test.choose("nodes/doortest.lua")
   test.wait(0.3)
   test.match(test.panel(viewPanel).state, { follow = false, file = "nodes/doortest.lua" }, "the dropdown chooses a node file of its own")
@@ -605,7 +608,7 @@ return {
     local inspector, viewer = test.rect(panelOf(test, "onlr.inspector")), test.rect(panelOf(test, "viewer.file"))
     check(math.abs(viewer.x - inspector.x) < 2 and viewer.y > inspector.y + inspector.height - 2, "the asset viewer is under the inspector")
     -- the Edit workspace as the owner drew it (DESIGN 13.1): the hierarchy, 290 of 2000, at the left; Transform and Game side by side in a
-    -- row of 40 over the node view; the files and the console under both; the inspector, the viewer and Action, 440 of 2000, at the right
+    -- row of 40 over the node view; the files and the console under both; Action, the inspector and the viewer, 440 of 2000, at the right
     do
       local function at(type)
         return test.rect(panelOf(test, type))
@@ -625,7 +628,7 @@ return {
       check(files.y >= view.y + view.height and files.y >= hierarchy.y + hierarchy.height and math.abs(files.x - hierarchy.x) < 2
         and files.x + files.width >= view.x + view.width - 2, "the files panel is under the hierarchy and the node view, across both")
       check(hidden("console.log") and hidden("history.list"), "the console and the history are tabs behind the files and the inspector")
-      check(action.y >= viewer.y + viewer.height and math.abs(action.height - 40) <= 1, "Action is under the viewer: " .. action.height)
+      check(action.y + action.height <= inspector.y + 1 and math.abs(action.height - 40) <= 1, "Action is over the inspector: " .. action.height)
     end
     -- the rest of the test clicks far down the inspector, which gets the whole column back when the viewer closes
     test.click(viewer.x + viewer.width / 2, viewer.y + viewer.height / 2)

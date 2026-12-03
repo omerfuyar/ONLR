@@ -9,14 +9,16 @@ LÖVE stays unchanged as the runtime for every exported game built with ONLR. Yo
 ## Documents
 
 - [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
-- [OVERVIEW.md](OVERVIEW.md): what ONLR is.
-- [DESIGN.md](DESIGN.md): how it is built.
-- [TODO.md](TODO.md): what is open.
+- [OVERVIEW.md](https://github.com/omerfuyar/ONLR/blob/dev/OVERVIEW.md): what ONLR is.
+- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md): how it is built.
+- [TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/TODO.md): what is open.
 
 
 ## Starting up
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages.
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages. A release's archive holds this file and [GUIDE.md](GUIDE.md) as they are at that release.
+
+`ONLR --install` adds ONLR to your system's list of programs; `ONLR --uninstall` removes it.
 
 See `ONLR gallery` for an example project that shows what ONLR does. Presented as different scenes.
 

@@ -98,7 +98,7 @@ end
 
 function Preview:view(surface)
   self.scale = surface.scale
-  local path = graph.lastShader()
+  local path = graph.lastGraph("shader")
   if not path then
     if self.asked then
       runners.setShaderView(self.id, nil)

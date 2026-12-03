@@ -2003,6 +2003,62 @@ local function renameFile(from, to)
   return true
 end
 
+-- The paths of the project's node files, in order.
+---@return string[]
+local function nodeFiles()
+  if not P then
+    return {}
+  end
+  -- kept until the watcher sees a file under nodes/ come or go, or the editor makes or renames one
+  if P.nodeFiles then
+    return P.nodeFiles
+  end
+  local list = {}
+  walk("nodes", function(path)
+    if isNodeFile(path) then
+      list[#list + 1] = path
+    end
+  end)
+  table.sort(list)
+  P.nodeFiles = list
+  return list
+end
+
+-- The node files whose nodes use a graph, which the Script workspace's node view offers (DESIGN 13.9): an ira-script as a component,
+-- an ira-shader by its path in a value, as onlr.shader's passes name it. A node of an instance counts, so a level that holds a door
+-- uses the door's ira-script; each node file is read, as the list of node files is.
+---@param path string
+---@return string[]
+local function nodeFilesUsing(path)
+  local typeName = path:match("^ira%-scripts/(.+)%.lua$")
+  typeName = typeName and typeName:gsub("/", ".")
+  local function names(value)
+    if value == path then
+      return true
+    elseif type(value) == "table" then
+      for _, v in pairs(value) do
+        if names(v) then
+          return true
+        end
+      end
+    end
+    return false
+  end
+  local list = {}
+  for _, file in ipairs(nodeFiles()) do
+    local uses = false
+    for _, node in ipairs(tree(file).order or {}) do
+      for name, component in pairs(node.components) do
+        uses = uses or name == typeName or names(component.values)
+      end
+    end
+    if uses then
+      list[#list + 1] = file
+    end
+  end
+  return list
+end
+
 ---The node files that name a file, for the question before it is deleted.
 ---@return string[]
 local function usersOf(path)
@@ -2141,23 +2197,9 @@ local functions = {
     table.sort(list)
     return list
   end },
-  nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = function()
-    if not P then
-      return {}
-    end
-    -- kept until the watcher sees a file under nodes/ come or go, or the editor makes or renames one
-    if P.nodeFiles then
-      return P.nodeFiles
-    end
-    local list = {}
-    walk("nodes", function(path)
-      if isNodeFile(path) then
-        list[#list + 1] = path
-      end
-    end)
-    table.sort(list)
-    P.nodeFiles = list
-    return list
+  nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = nodeFiles },
+  nodeFilesUsing = { sig = "value(string path)", doc = "The node files whose nodes use a graph: an ira-script as their component, an ira-shader by its path in a value", fn = function(path)
+    return P and nodeFilesUsing(path) or {}
   end },
   tree = { sig = "value(string path)", doc = "The nodes of a node file, with its instances' nodes", fn = function(path)
     return P and tree(path)

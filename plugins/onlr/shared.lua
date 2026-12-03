@@ -25,14 +25,21 @@ shared.inspectors = {} ---@type table<ecs.Panel, true> the open inspectors, besi
 ---(DESIGN 13.2).
 ---@param typeName string
 function shared.show(typeName)
-  -- one in the current workspace first (OpenECS DESIGN 8.4)
+  -- the one in the current workspace; one in another workspace is left there, and one opens here (DESIGN 13.2)
+  local here = ecs.workspace.getCurrent()
   local panel = ecs.layout.findByType(typeName)
-  if panel then
+  if panel and panel.workspace == here then
     ecs.layout.focus(panel)
     return
   end
-  -- as a tab beside an inspector, where the project's details are; beside the focused panel when no inspector is open
-  local beside = next(shared.inspectors)
+  -- as a tab beside an inspector of this workspace, where the project's details are; else beside the focused panel
+  local beside
+  for inspector in pairs(shared.inspectors) do
+    if inspector.workspace == here then
+      beside = inspector
+      break
+    end
+  end
   local made, message = ecs.layout.open(typeName, nil, beside, beside and "center" or nil)
   if not made then
     require("console").add(message or (typeName .. " cannot open."), "warn", nil, "onlr")
@@ -96,8 +103,8 @@ function shared.words(name)
   return text:sub(1, 1):upper() .. text:sub(2)
 end
 
--- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one, or opens
--- one beside an inspector. The menu's labels are the preset's.
+-- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one of the
+-- shown workspace, or opens one there, beside its inspector. The menu's labels are the preset's.
 local PANELS = {
   showNodeView = { "onlr.view", "the node view" },
   showHierarchy = { "onlr.hierarchy", "the node hierarchy" },

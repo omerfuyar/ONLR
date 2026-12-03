@@ -1719,16 +1719,18 @@ local part = {}
 
 ecs.event.declare("shaderGraph", "The graph panel of an ira-shader that had the focus last changed, which the Preview panel follows")
 
----The ira-shader of the graph panel of its kind that had the focus last, else of any graph panel that shows one, which the Preview
----panel shows (DESIGN 13.9).
+---The graph of a kind that the graph panel of the kind that had the focus last shows, else that of any graph panel of the kind
+---that shows one: the ira-shader that the Preview panel shows, and the ira-script whose node files the Script workspace's node view
+---offers (DESIGN 13.9).
+---@param kind "script"|"shader"
 ---@return string? path
-function part.lastShader()
-  local last = lastOf.shader
-  if last and last.file and last.kind == "shader" then
+function part.lastGraph(kind)
+  local last = lastOf[kind]
+  if last and last.file and last.kind == kind then
     return last.file
   end
   for _, g in pairs(graphs) do
-    if g.file and g.kind == "shader" then
+    if g.file and g.kind == kind then
       return g.file
     end
   end

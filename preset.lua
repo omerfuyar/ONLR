@@ -89,73 +89,69 @@ return {
           {
             share = 440,
             split = "vertical",
+            -- Action, the history's buttons and Save, on top of the inspector and the history, whose changes it acts on, as in the
+            -- Script and Shader workspaces
+            { size = 40, panels = { { type = "onlr.action" } } },
             { share = 2, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
             { share = 1, panels = { { type = "viewer.file" } } },
-            -- Action, the history's buttons and Save, under the inspector and the history, whose changes it acts on
-            { size = 40, panels = { { type = "onlr.action" } } },
           },
         },
       },
     },
-    -- Script: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action, and at
-    -- its right a node view under the Game bar, where a change of a block is played and watched (DESIGN 13.9)
+    -- Script: the graph panel at the left, over the files where the graphs are and the console where their errors show; at its
+    -- right, as the owner drew it on 2026-12-03, Action, the inspector of the chosen nodes, and a node view over its Game bar, where a
+    -- change of a block is played and watched (DESIGN 13.9)
     {
       name = "Script",
       windows = {
         {
           split = "horizontal",
           {
-            share = 290,
+            share = 1560,
             split = "vertical",
-            -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of its version (OpenECS-std DESIGN 29)
-            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/" }, stateVersion = 2 } } },
-            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
+            -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of
+            -- its version (OpenECS-std DESIGN 29)
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/" }, stateVersion = 2 }, { type = "console.log" } },
+            },
           },
           {
-            share = 1710,
+            share = 440,
             split = "vertical",
-            {
-              share = 3,
-              split = "horizontal",
-              { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
-              {
-                share = 2,
-                split = "vertical",
-                { size = 40, panels = { { type = "onlr.game" } } },
-                -- its title's dropdown chooses Follow Scene, the Scene's node file, at first, or a node file of its own, which the
-                -- Game bar's Play plays alone (DESIGN 13.9)
-                { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
-              },
-            },
-            { share = 1, panels = { { type = "console.log" } } },
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            -- its title's dropdown chooses the node file that it shows, of those that use the graph (DESIGN 13.9), and the Game bar
+            -- under it plays that one alone
+            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { size = 40, panels = { { type = "onlr.game" } } },
           },
         },
       },
     },
-    -- Shader: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action (DESIGN 13.9)
+    -- Shader: as Script, with the Preview panel, the shader on a picture, in place of the node view and its Game bar (DESIGN 13.9)
     {
       name = "Shader",
       windows = {
         {
           split = "horizontal",
           {
-            share = 290,
+            share = 1560,
             split = "vertical",
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
             -- the tree of folders is off, and the files start in ira-shaders/, as in the Script workspace
-            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/" }, stateVersion = 2 } } },
-            { size = 40, panels = { { type = "onlr.action" } } },
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/" }, stateVersion = 2 }, { type = "console.log" } },
+            },
           },
           {
-            share = 1710,
+            share = 440,
             split = "vertical",
-            -- the Preview panel at the graph's right, the shader on a picture (DESIGN 13.9)
-            {
-              share = 3,
-              split = "horizontal",
-              { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
-              { share = 1, panels = { { type = "onlr.preview" } } },
-            },
-            { share = 1, panels = { { type = "console.log" } } },
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            { share = 1, panels = { { type = "onlr.preview" } } },
           },
         },
       },
