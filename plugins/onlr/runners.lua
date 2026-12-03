@@ -212,8 +212,7 @@ local function start(mode, startPath)
   local started
   started, err = process.start(command, folder, environment)
   if not started then
-    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error",
-      runtimes.settingLink("onlr.love"), mode)
+    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error", nil, mode)
     return nil
   end
   ---@type onlr.editor.Runner
