@@ -116,8 +116,20 @@ return {
       x = 0,
       y = 140,
       values = {
-        name = "calls",
         type = "watch",
+      },
+    },
+    {
+      id = "gw0000",
+      type = "property.get",
+      x = 0,
+      y = 560,
+      inputs = {
+        component = "gc0000.component",
+      },
+      values = {
+        kind = "integer",
+        name = "calls",
       },
     },
     {
@@ -156,6 +168,7 @@ return {
         out = "sp0000",
       },
       values = {
+        arguments = "value",
         name = "ping",
       },
     },
@@ -224,7 +237,7 @@ return {
       x = 960,
       y = 280,
       inputs = {
-        value = "gc0000.value",
+        value = "gw0000.value",
       },
       values = {
         name = "fromScript",
@@ -246,9 +259,10 @@ return {
       x = 0,
       y = 420,
       inputs = {
-        value = "kp0000.key",
+        key = "kp0000.key",
       },
       values = {
+        arguments = "key",
         name = "pressed",
       },
     },

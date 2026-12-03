@@ -173,6 +173,8 @@ local function literal(value, kind, graphKind)
   end
   if kind == "node" then
     return "self.node" -- a node that no wire gives is the component's own (DESIGN 6.8)
+  elseif kind == "onlr.Component" then
+    return "self" -- and so is a component, as the property family's Get and Set read (DESIGN 6.8)
   end
   return "nil" -- an image, which only a wire gives
 end
@@ -313,7 +315,7 @@ local function context(g, byId, types, kinds, graphKind, block)
   ---@type onlr.BlockBuild
   return {
     inputs = inputs, any = any, graph = graphKind, id = block.id, values = values, property = property, part = part, fed = isFed,
-    call = t.call,
+    call = t.call, form = t.form, arguments = t.arguments,
     leads = leads, isName = wires.isName,
     output = function(name)
       return localName(block, t, name)
@@ -366,7 +368,7 @@ end
 ---@return string? code the code's text, its lines parted by "\n"
 ---@return string[]|onlr.GraphError lines for each line, the id of the block that it came from; or the problem
 function graph.build(g, graphKind)
-  local types = load()
+  local types = wires.typesFor(load(), graphKind)
   if type(g) ~= "table" or type(g.blocks) ~= "table" then
     return nil, { message = "a graph has a list of blocks" }
   end
@@ -667,7 +669,7 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the type's own lines; or the problem
 function graph.lua(g, name)
-  local types = load()
+  local types = wires.typesFor(load(), "script")
   if type(g) ~= "table" or type(g.blocks) ~= "table" then
     return nil, { message = "a graph has a list of blocks" }
   end
@@ -882,6 +884,20 @@ local function shaderOf(g, types, root, output)
       add(declares)
     end
   end
+  -- the GLSL files of shared/ whose functions the blocks call, each once, before effect (DESIGN 6.8)
+  for _, block in ipairs(g.blocks) do
+    local file = needed[block.id] and wires.typeOf(types, block).include
+    if file and not declared[file] then
+      declared[file] = true
+      local code = love and love.filesystem and love.filesystem.read(file)
+      if not code then
+        return nil, { block = block.id, message = ("%s is not there, whose function the block calls"):format(file) }
+      end
+      for line in (code:gsub("\r", "") .. "\n"):gmatch("([^\n]*)\n") do
+        add(line, block.id)
+      end
+    end
+  end
   if text[1] then
     add("")
   end
@@ -901,7 +917,7 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the wrapper's lines; or the problem
 function graph.glsl(g)
-  local types = load()
+  local types = wires.typesFor(load(), "shader")
   if type(g) ~= "table" or type(g.blocks) ~= "table" then
     return nil, { message = "a graph has a list of blocks" }
   end
@@ -926,7 +942,7 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines each line's block, as graph.glsl's; or the problem
 function graph.blockGlsl(g, id, output)
-  local types = load()
+  local types = wires.typesFor(load(), "shader")
   if type(g) ~= "table" or type(g.blocks) ~= "table" then
     return nil, { message = "a graph has a list of blocks" }
   end

@@ -403,6 +403,81 @@ check.run(function()
   blockOf(wrong, "r3pl4c").values.pattern = "[a"
   check.equal(wires.check(wrong, types, "script")[1].block, "r3pl4c", "a wrong pattern names its block")
 
+  -- Find, where a pattern is, and For Each Match, which runs its do for each match with its captures (DESIGN 6.8)
+  local finds = {
+    format = 1,
+    properties = { { name = "said", kind = "string", default = "" }, { name = "at", kind = "integer", default = 0 },
+      { name = "sum", kind = "number", default = 0 }, { name = "words", kind = "string", default = "" } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3q000" } },
+      { id = "s3q000", type = "flow.sequence", x = 0, y = 0, flow = { then1 = "s3ts00", then2 = "f0r3ch", then3 = "f0rw0r" } },
+      { id = "f1nd00", type = "text.find", x = 0, y = 0, values = { pattern = "(%a+)=(%d+)", text = "go x=42 now" } },
+      { id = "s3ts00", type = "property.set", x = 0, y = 0, values = { name = "said" }, inputs = { value = "f1nd00.capture1" },
+        flow = { out = "s3ta00" } },
+      { id = "s3ta00", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "f1nd00.first" } },
+      { id = "f0r3ch", type = "text.forEachMatch", x = 0, y = 0, values = { pattern = "(%d+)", text = "1 2 3 4" },
+        flow = { ["do"] = "s3tsum" } },
+      { id = "t0num0", type = "math.expression", x = 0, y = 0, values = { expression = "sum + floor(n * i)" },
+        inputs = { sum = "g3tsum.value", n = "t0n000.result", i = "f0r3ch.index" } },
+      { id = "g3tsum", type = "property.get", x = 0, y = 0, values = { name = "sum" } },
+      { id = "t0n000", type = "call.function", x = 0, y = 0, call = { code = "tonumber", label = "tonumber", pure = true,
+        inputs = { { name = "text", kind = "string" } }, outputs = { { name = "result", kind = "number" } } },
+        inputs = { text = "f0r3ch.capture1" } },
+      { id = "s3tsum", type = "property.set", x = 0, y = 0, values = { name = "sum" }, inputs = { value = "t0num0.result" } },
+      { id = "f0rw0r", type = "text.forEachMatch", x = 0, y = 0, values = { pattern = "%a+", text = "ab cd" },
+        flow = { ["do"] = "s3tw00" } },
+      { id = "j01n00", type = "text.replace", x = 0, y = 0, values = { pattern = "$", replacement = "-" },
+        inputs = { text = "f0rw0r.match" } },
+      { id = "s3tw00", type = "property.set", x = 0, y = 0, values = { name = "words" }, inputs = { value = "j01n00.text" } },
+    },
+  }
+  check.equal(wires.check(finds, types, "script"), {}, "Find and For Each Match")
+  local findsLua = assert(graph.lua(finds, "finds"))
+  local Finds = assert(load(findsLua, "finds"))()
+  self = { said = "", at = 0, sum = 0, words = "" }
+  Finds.update(self, 0)
+  check.equal({ self.said, self.at, self.sum, self.words }, { "x", 4, 1 + 4 + 9 + 16, "cd-" },
+    "Find gives the captures and the place; For Each Match runs for each match, its whole match without captures\n" .. findsLua)
+  local leaks = copy(finds)
+  blockOf(leaks, "s3ta00").inputs = { value = "f0r3ch.index" }
+  check.equal(wires.check(leaks, types, "script")[1].message,
+    "index is given by For Each Match, and Update runs apart from it", "its values reach only its do")
+
+  -- Message and Send with several arguments, the events of every callback, and the node's name and the tree's root
+  local talk = {
+    format = 1,
+    properties = { { name = "got", kind = "string", default = "" }, { name = "drawn", kind = "bool", default = false } },
+    blocks = {
+      { id = "m3ss00", type = "event.message", x = 0, y = 0, values = { name = "contact", arguments = "other, nx, ny" },
+        flow = { out = "s3nd00" } },
+      { id = "s3nd00", type = "node.send", x = 0, y = 0, values = { name = "hit", arguments = "who, amount, why" },
+        inputs = { node = "m3ss00.other", amount = "m3ss00.ny" }, flow = { out = "s3tn00" } },
+      { id = "n4me00", type = "node.getName", x = 0, y = 0, inputs = { node = "m3ss00.other" } },
+      { id = "s3tn00", type = "property.set", x = 0, y = 0, values = { name = "got" }, inputs = { value = "n4me00.name" } },
+      { id = "dr4w00", type = "event.draw", x = 0, y = 0, flow = { out = "s3td00" } },
+      { id = "s3td00", type = "property.set", x = 0, y = 0, values = { name = "drawn", value = true } },
+      { id = "wh33l0", type = "event.wheelmoved", x = 0, y = 0 },
+    },
+  }
+  check.equal(wires.check(talk, types, "script"), {}, "Message's and Send's arguments, Draw")
+  local talkLua = assert(graph.lua(talk, "talk"))
+  check.ok(talkLua:find("function Talk:contact(other, nx, ny)", 1, true) and talkLua:find('other:send("hit", nil, ny)', 1, true)
+    and talkLua:find("function Talk:draw()", 1, true), "as a script writes them\n" .. talkLua)
+  local Talk = assert(load(talkLua, "talk"))()
+  local sent
+  self = { got = "" }
+  Talk.contact(self, { name = "Box", send = function(_, ...)
+    sent = { ... }
+  end }, 0, -1)
+  check.equal({ self.got, sent }, { "Box", { "hit", nil, -1 } }, "the arguments reach the blocks")
+  local twice = copy(talk)
+  blockOf(twice, "m3ss00").values.arguments = "a, a"
+  check.equal(wires.check(twice, types, "script")[1].block, "m3ss00", "an argument named twice is the block's problem")
+  check.equal(types["event.keypressed"].group, "Keyboard", "an event is in its submenu")
+  check.ok(types["node.root"] and types["node.top"] and types["node.setName"], "the tree's root and top, and a node's name")
+  check.equal(#wires.typesFor(types, "shader")["property.get"].inputs, 0, "an ira-shader's Get has no component")
+  check.equal(wires.typesFor(types, "script")["property.get"].inputs[1].name, "component", "an ira-script's has")
+
   -- calls (DESIGN 6.8): annotations.lua reads a module's annotations into calls, and a call's block keeps its call
   local annotations = require("onlr.library.annotations")
   local classes, aliases = {}, {}
@@ -457,7 +532,112 @@ check.run(function()
   blockOf(wrongCall, "l3rp00").call.code = "os.exit(1) or print"
   check.equal(wires.check(wrongCall, types, "script")[1],
     { block = "l3rp00", message = "Call: the block names no function that a graph can call" }, "a call's code is only a function's path")
-  check.ok(not types["call.function"].graphs[2], "an ira-shader has no calls")
+
+  -- an ira-script's calls are Lua's, and an ira-shader's the GLSL functions of shared/, whose file the shader holds once
+  local glslRead = annotations.glsl(assert(love.filesystem.read("shared/waves.glsl")),
+    { file = "shared/waves.glsl", place = { "My code", "shared/waves" } })
+  check.equal(#glslRead, 2, "a GLSL file's documented functions, without its own")
+  local waveCall, shadeCall = glslRead[1].call, glslRead[2].call
+  check.equal({ waveCall.code, waveCall.file, waveCall.pure, waveCall.inputs[2].name, shadeCall.inputs[1].kind,
+    shadeCall.outputs[1].kind }, { "wave", "shared/waves.glsl", true, "count", "color", "color" },
+    "GLSL's types give the pins, each a value block")
+  local shaded = {
+    format = 1,
+    properties = {},
+    blocks = {
+      { id = "uv0000", type = "input.uv", x = 0, y = 0 },
+      { id = "w4ve00", type = "call.function", x = 0, y = 0, call = waveCall, inputs = { x = "uv0000.uv" }, values = { count = 3 } },
+      { id = "w4ve01", type = "call.function", x = 0, y = 0, call = waveCall, inputs = { x = "w4ve00.result" } },
+      { id = "sh4de0", type = "call.function", x = 0, y = 0, call = shadeCall, values = { c = { 1, 0.5, 0, 1 } },
+        inputs = { amount = "w4ve01.result" } },
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "sh4de0.result" } },
+    },
+  }
+  check.equal(wires.check(shaded, types, "shader"), {}, "an ira-shader of GLSL calls")
+  local shadedGlsl = assert(graph.glsl(shaded))
+  local _, holds = shadedGlsl:gsub("float wave%(", "")
+  check.equal(holds, 1, "the shader holds the file once\n" .. shadedGlsl)
+  check.ok(shadedGlsl:find("wave(uv_uv0000.x, 3.0)", 1, true), "a call of a GLSL function, a vector's first number as a float\n"
+    .. shadedGlsl)
+  check.ok(pcall(love.graphics.newShader, shadedGlsl), "and it compiles")
+  check.equal(wires.check(shaded, types, "script")[1].block, "uv0000", "an ira-shader's blocks are no ira-script's")
+  local luaInShader = copy(shaded)
+  blockOf(luaInShader, "w4ve00").call = lerp
+  check.equal(wires.check(luaInShader, types, "shader")[1].message, "lerp: an ira-shader calls the GLSL functions of shared/",
+    "an ira-shader does not call Lua")
+  local wrongFile = copy(shaded)
+  blockOf(wrongFile, "w4ve00").call.file = "../secret.glsl"
+  check.equal(wires.check(wrongFile, types, "shader")[1].block, "w4ve00", "a call's file is only a GLSL file of shared/")
+
+  -- ---@overload: one block whose dropdown chooses a form, and whose pins follow it
+  local randomText = "---Generates a number.\n---@overload fun(max: number):number\n---@overload fun(min: number, max: number):number\n"
+    .. "---@return number number\nfunction love.math.random() end\n"
+  local random = annotations.read(randomText, { place = { "LÖVE", "math" }, classes = classes, aliases = aliases, love = true })[1].call
+  check.equal({ #random.forms, random.forms[1].label, random.forms[3].label, random.forms[3].inputs[2].name, random.pure },
+    { 3, "random()", "random(min, max)", "max", true }, "each form its own pins, the function's own first")
+  local randomBlock = { id = "r4nd00", type = "call.function", x = 0, y = 0, call = random }
+  local randomType = wires.typeOf(types, randomBlock)
+  check.equal({ #randomType.inputs, randomType.options[1].choices }, { 0, { "random()", "random(max)", "random(min, max)" } },
+    "without a form chosen, the first; its option form is a dropdown of them")
+  randomBlock.values = { form = "random(min, max)", min = 5, max = 6 }
+  check.equal(#wires.typeOf(types, randomBlock).inputs, 2, "the chosen form's pins")
+  local rolls = {
+    format = 1,
+    properties = { { name = "rolled", kind = "number", default = 0 } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3t000" } },
+      randomBlock,
+      { id = "s3t000", type = "property.set", x = 0, y = 0, values = { name = "rolled" }, inputs = { value = "r4nd00.number" } },
+    },
+  }
+  check.equal(wires.check(rolls, types, "script"), {}, "a call of a chosen form")
+  local rollsLua = assert(graph.lua(rolls, "rolls"))
+  check.ok(rollsLua:find("love.math.random(5, 6)", 1, true), "builds with the form's arguments\n" .. rollsLua)
+  randomBlock.values.form = "random(a, b, c)"
+  check.equal(wires.check(rolls, types, "script")[1].block, "r4nd00", "a form that the function lacks is the block's problem")
+
+  -- a class of the project's own takes its subclasses, as LÖVE's do; a class's field of a fun is a method
+  local actorsText = "---@class Actor\n---@class Enemy : Actor\n---@field hit fun(self: Enemy, damage: number): boolean what it\n\n"
+    .. "local actors = {}\n---Makes an enemy.\n---@return Enemy enemy\nfunction actors.enemy() end\n"
+    .. "---Moves an actor.\n---@param actor Actor\nfunction actors.move(actor) end\n"
+    .. "function actors.hidden() end\nreturn actors\n"
+  annotations.scan(actorsText, classes, aliases)
+  read = annotations.read(actorsText, { module = 'require("shared.actors")', place = { "My code", "shared/actors" },
+    classes = classes, aliases = aliases, documented = true })
+  check.equal(#read, 3, "a field's method, and the documented functions alone")
+  check.equal({ read[1].call.label, read[1].call.inputs[2].kind, read[1].call.outputs[1].kind }, { "Enemy:hit", "number", "bool" },
+    "---@field hit fun(self: Enemy, ...) is a method of Enemy")
+  check.equal(read[2].call.outputs[1].parents, { "Actor" }, "an Enemy output knows that it comes from Actor")
+  check.ok(wires.meet("Enemy", "Actor", "script", read[2].call.outputs[1].parents) and not wires.meet("Actor", "Enemy", "script"),
+    "so it joins an Actor, and an Actor no Enemy")
+
+  -- a component type's methods, called on its component, which Get Component gives, as door:open() in a script
+  local bodyText = "---@class bump.body : onlr.Component\nlocal Body = {}\n---Moves it.\n---@param x number\n---@param y number\n"
+    .. "function Body:move(x, y) end\nfunction Body:update(dt) end\n---Its own.\nfunction Body:load() end\nreturn Body\n"
+  read = annotations.read(bodyText, { place = { "Packages", "bump", "body" }, classes = classes, aliases = aliases,
+    documented = true, class = "bump.body", skip = { load = true, update = true } })
+  check.equal(#read, 1, "a type's documented methods, but the engine's functions")
+  local move = read[1].call
+  check.equal({ move.label, move.code, move.inputs[1].kind, read[1].place }, { "body:move", "move", "bump.body",
+    { "Packages", "bump", "body" } }, "its object is of the type's class, in the type's own place")
+  local mover = {
+    format = 1,
+    properties = {},
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "m0ve00" } },
+      { id = "g3tc00", type = "node.getComponent", x = 0, y = 0, values = { type = "bump.body" } },
+      { id = "m0ve00", type = "call.function", x = 0, y = 0, call = move, inputs = { body = "g3tc00.component" },
+        values = { x = 1, y = 2 } },
+    },
+  }
+  check.equal(wires.check(mover, types, "script"), {}, "Get Component gives a method's object")
+  local moverLua = assert(graph.lua(mover, "mover"))
+  check.ok(moverLua:find("local getComponent_g3tc00 = self.node.components.bump.body", 1, true)
+    and moverLua:find("getComponent_g3tc00:move(1, 2)", 1, true), "as a script calls it\n" .. moverLua)
+  blockOf(mover, "g3tc00").values.type = "door"
+  check.ok(wires.check(mover, types, "script")[1], "a component of another type does not join it")
+  check.equal(wires.check({ format = 1, properties = {}, blocks = { { id = "g3tc00", type = "node.getComponent", x = 0, y = 0,
+    values = { type = "a..b" } } } }, types, "script")[1].block, "g3tc00", "a type's name that is no name is the block's problem")
 
   -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
   local half = copy(wave)

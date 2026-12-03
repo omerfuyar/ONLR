@@ -71,15 +71,34 @@ return {
     },
     {
       id = "ex0000",
-      type = "math.expression",
+      type = "call.function",
       x = 240,
       y = 360,
+      call = {
+        code = "bands",
+        file = "shared/bands.glsl",
+        inputs = {
+          {
+            kind = "number",
+            name = "y",
+          },
+          {
+            kind = "number",
+            name = "t",
+          },
+        },
+        label = "bands",
+        outputs = {
+          {
+            kind = "number",
+            name = "result",
+          },
+        },
+        pure = true,
+      },
       inputs = {
         t = "t1me00.seconds",
         y = "sp1sc0.y",
-      },
-      values = {
-        expression = "sin(y * 10 - t * 4)",
       },
     },
     {

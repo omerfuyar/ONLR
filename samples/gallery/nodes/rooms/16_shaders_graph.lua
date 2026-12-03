@@ -6,7 +6,7 @@ return {
   name = "Ira-shaders",
   components = {
     room = {
-      about = "An ira-shader is a graph of blocks that builds GLSL when the game loads it. Bands mixes a colour in, in bands that move with time down each thing, a sprite or a shape, as uv crosses both; its properties are values in the inspector. A click turns the hero's bands off and on.",
+      about = "An ira-shader is a graph of blocks that builds GLSL when the game loads it. Bands mixes a colour in, in bands that move with time down each thing, a sprite or a shape, as uv crosses both, which a GLSL function of the gallery's shared/bands.glsl gives; its properties are values in the inspector. A click turns the hero's bands off and on.",
       title = "Ira-shaders (graphs)",
     },
   },
