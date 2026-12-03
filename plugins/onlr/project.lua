@@ -320,26 +320,31 @@ end
 local function scanTypes()
   local p = assert(P)
   local space, names, files = {}, {}, {}
-  local function scan(dir, into, prefix)
+  -- graphs: an ira-script's folder, read into the same names as components/, as the engine reads it (DESIGN 6.1, 6.8): files only,
+  -- and a name that a script already has stays the script's, which the engine refuses with an error
+  local function scan(dir, into, prefix, graphs)
     for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
       local name = entry.name:match("^(.*)%.lua$")
       if entry.type == "file" and name and format.isName(name) then
-        into[name] = true
-        names[#names + 1] = prefix .. name
-        files[prefix .. name] = dir .. "/" .. entry.name
+        if into[name] == nil then
+          into[name] = true
+          names[#names + 1] = prefix .. name
+          files[prefix .. name] = dir .. "/" .. entry.name
+        end
       elseif entry.type == "folder" and format.isName(entry.name) then
-        if fs.info(absolute(dir .. "/" .. entry.name .. "/init.lua")) then
+        if not graphs and fs.info(absolute(dir .. "/" .. entry.name .. "/init.lua")) then
           into[entry.name] = true
           names[#names + 1] = prefix .. entry.name
           files[prefix .. entry.name] = dir .. "/" .. entry.name .. "/init.lua"
-        elseif into[entry.name] == nil then
-          into[entry.name] = {}
-          scan(dir .. "/" .. entry.name, into[entry.name], prefix .. entry.name .. ".")
+        elseif into[entry.name] == nil or type(into[entry.name]) == "table" then
+          into[entry.name] = into[entry.name] or {}
+          scan(dir .. "/" .. entry.name, into[entry.name], prefix .. entry.name .. ".", graphs)
         end
       end
     end
   end
   scan("components", space, "")
+  scan("ira-scripts", space, "", true)
   for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
     if entry.type == "folder" and format.isName(entry.name) and fs.info(absolute("packages/" .. entry.name .. "/components")) then
       if space[entry.name] == nil then
@@ -609,7 +614,8 @@ local SETTINGS = { grid = 32, gridX = 1, gridY = 1, pivot = "bounds", snap = fal
 local function readSettings()
   local p = assert(P)
   p.settings = format.copy(SETTINGS)
-  local text = format.readFile(absolute(".onlr/editor.lua"))
+  -- a project that the editor has not kept anything of has no such file, which is no problem, so fs is not asked to read it and warn
+  local text = fs.info(absolute(".onlr/editor.lua")) and format.readFile(absolute(".onlr/editor.lua"))
   local data = text and format.read(text, ".onlr/editor.lua")
   for key, value in pairs(data or {}) do
     p.settings[key] = value
@@ -1383,7 +1389,7 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list = nodesOf(file, paths)
+    local list, whole = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
       local needing = neededBy(node, typeName)
@@ -1405,8 +1411,8 @@ local function removeComponent(file, paths, typeName)
           t.componentOrder = #kept > 0 and kept or nil
         end
         prune(node)
-        -- The properties that name the component are cleared (DESIGN 13.6).
-        resolve.values(t, source, function(values, name, decl)
+        -- The properties of the file that name the component are cleared (DESIGN 13.6).
+        resolve.values(whole, source, function(values, name, decl)
           eachReference(values, name, decl or {}, function(container, key, value, d)
             if d and d.kind == "component" and d.type == typeName and value == node.path then
               clear(container, key)

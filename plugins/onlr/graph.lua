@@ -914,7 +914,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
     -- a small arrow under the picture, as Shader Graph's
     rows[#rows + 1] = ui.row({ stretch = true }, {
       ui.space({ grow = 1 }),
-      ui.button(folded and "▸" or "▾", { id = block.id .. ":fold", tooltip = folded and "Show the picture of its value" or "Fold its picture",
+      ui.button(folded and "▾" or "▴", { id = block.id .. ":fold", tooltip = folded and "Show the picture of its value" or "Fold its picture",
         onClick = function()
           self.folded[block.id] = not folded or nil
           self.panel:redraw()
