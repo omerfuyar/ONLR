@@ -54,6 +54,30 @@ check.run(function()
   check.equal(at(113, 14), "255 255 255", "picture moves what its nodes drew")
   check.equal(at(102, 14), "0 0 0", "and leaves where they were")
 
+  -- a shape's UV goes from 0 to 1 across its bounds, as a sprite's does, so a shader by uv looks the same on both (DESIGN 10):
+  -- uv.glsl's red is uv's x, and its green uv's y
+  local function uvAt(x, y)
+    local r, g = at(x, y):match("^(%d+) (%d+)")
+    return tonumber(r) / 255, tonumber(g) / 255
+  end
+  local function uvNear(x, y, u, v, what)
+    local r, g = uvAt(x, y)
+    check.ok(math.abs(r - u) < 0.02 and math.abs(g - v) < 0.02, ("%s: uv %.2f %.2f, not %.2f %.2f"):format(what, r, g, u, v))
+  end
+  -- a pixel's uv is its middle's place across the bounds, left, top, width and height
+  local function across(x, y, left, top, width, height, what)
+    uvNear(x, y, (x + 0.5 - left) / width, (y + 0.5 - top) / height, what)
+  end
+  across(231, 151, 230, 150, 40, 40, "a square's uv starts at 0 0 at its top left")
+  across(268, 151, 230, 150, 40, 40, "and goes to 1 across")
+  across(250, 188, 230, 150, 40, 40, "and down")
+  across(271, 200, 270, 180, 40, 40, "a circle's uv goes across its bounds")
+  across(308, 200, 270, 180, 40, 40, "to its right")
+  across(290, 181, 270, 180, 40, 40, "and down from its top")
+  across(231, 201, 230, 200, 40, 30, "a polygon's uv goes across its bounds")
+  across(260, 201, 230, 200, 40, 30, "to its right")
+  across(231, 226, 230, 200, 40, 30, "and down")
+
   -- a draw that sets a shader and does not set it back shades nothing after it
   check.equal(at(193, 14), "0 0 255", "a script draws through its own shader")
   check.equal(at(212, 18), "255 255 255", "the node drawn after it is not shaded: the engine set the shader back")

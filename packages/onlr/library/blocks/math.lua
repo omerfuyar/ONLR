@@ -114,10 +114,14 @@ return {
   {
     name = "equal",
     label = "Equal",
-    graphs = { "script" },
+    graphs = { "script", "shader" },
     inputs = { { name = "a", kind = "any", default = 0 }, { name = "b", kind = "any", default = 0 } },
     outputs = { { name = "result", kind = "bool" } },
     build = function(ctx)
+      if ctx.graph == "shader" then
+        -- a number, 1 or 0, as an ira-shader's toggles are; vectors are equal when each of their numbers is
+        return ("float(%s == %s)"):format(ctx.inputs.a, ctx.inputs.b)
+      end
       local count = COUNTS[ctx.any]
       if not count then
         return ctx.inputs.a .. " == " .. ctx.inputs.b
@@ -132,10 +136,13 @@ return {
   {
     name = "less",
     label = "Less",
-    graphs = { "script" },
+    graphs = { "script", "shader" },
     inputs = { { name = "a", kind = "number", default = 0 }, { name = "b", kind = "number", default = 0 } },
     outputs = { { name = "result", kind = "bool" } },
     build = function(ctx)
+      if ctx.graph == "shader" then
+        return ("float(%s < %s)"):format(ctx.inputs.a, ctx.inputs.b)
+      end
       return ctx.inputs.a .. " < " .. ctx.inputs.b
     end,
   },

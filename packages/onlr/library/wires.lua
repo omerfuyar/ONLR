@@ -214,7 +214,9 @@ local function resolve(graph, byId, types, graphKind)
       local propKind = property and propertyKind(property.kind, graphKind) or "none"
       for _, list in ipairs({ { t.inputs, k.inputs }, { t.outputs, k.outputs } }) do
         for _, pin in ipairs(list[1] or {}) do
-          list[2][pin.name] = pin.kind == "property" and propKind or pin.kind
+          local kind = pin.kind == "property" and propKind or pin.kind
+          -- an ira-shader has no bool: a toggle is a number, 1 or 0, as GLSL's step gives (DESIGN 6.8)
+          list[2][pin.name] = kind == "bool" and graphKind == "shader" and "number" or kind
         end
       end
       kinds[block.id] = k
