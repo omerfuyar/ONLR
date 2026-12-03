@@ -23,8 +23,8 @@ return {
     {
       id = "ad0000",
       type = "math.add",
-      x = 0,
-      y = 0,
+      x = 440,
+      y = 180,
       inputs = {
         a = "gr0000.value",
         b = "mu0000.result",
@@ -33,8 +33,8 @@ return {
     {
       id = "af0000",
       type = "math.add",
-      x = 240,
-      y = 0,
+      x = 660,
+      y = 700,
       inputs = {
         a = "gf0000.value",
       },
@@ -45,7 +45,7 @@ return {
     {
       id = "cr0000",
       type = "node.set",
-      x = 480,
+      x = 1100,
       y = 0,
       inputs = {
         node = "fe0000.child",
@@ -58,7 +58,7 @@ return {
     {
       id = "fe0000",
       type = "flow.forEach",
-      x = 720,
+      x = 880,
       y = 0,
       flow = {
         ["do"] = "cr0000",
@@ -67,8 +67,8 @@ return {
     {
       id = "gf0000",
       type = "property.get",
-      x = 960,
-      y = 0,
+      x = 440,
+      y = 840,
       values = {
         name = "flips",
       },
@@ -76,8 +76,17 @@ return {
     {
       id = "gr0000",
       type = "node.get",
-      x = 0,
-      y = 140,
+      x = 220,
+      y = 180,
+      values = {
+        name = "rot",
+      },
+    },
+    {
+      id = "gr0001",
+      type = "node.get",
+      x = 660,
+      y = 200,
       values = {
         name = "rot",
       },
@@ -85,8 +94,17 @@ return {
     {
       id = "gs0000",
       type = "property.get",
-      x = 240,
-      y = 140,
+      x = 0,
+      y = 320,
+      values = {
+        name = "speed",
+      },
+    },
+    {
+      id = "gs0001",
+      type = "property.get",
+      x = 0,
+      y = 700,
       values = {
         name = "speed",
       },
@@ -94,8 +112,8 @@ return {
     {
       id = "mp0000",
       type = "event.mousepressed",
-      x = 480,
-      y = 140,
+      x = 0,
+      y = 520,
       flow = {
         out = "sv0000",
       },
@@ -103,8 +121,8 @@ return {
     {
       id = "mu0000",
       type = "math.multiply",
-      x = 720,
-      y = 140,
+      x = 220,
+      y = 320,
       inputs = {
         a = "gs0000.value",
         b = "up0000.dt",
@@ -113,20 +131,20 @@ return {
     {
       id = "mu0001",
       type = "math.multiply",
-      x = 960,
-      y = 140,
+      x = 880,
+      y = 200,
       inputs = {
-        a = "gr0000.value",
+        a = "gr0001.value",
         b = "fe0000.index",
       },
     },
     {
       id = "ng0000",
       type = "math.multiply",
-      x = 0,
-      y = 280,
+      x = 220,
+      y = 700,
       inputs = {
-        a = "gs0000.value",
+        a = "gs0001.value",
       },
       values = {
         b = -1,
@@ -135,8 +153,8 @@ return {
     {
       id = "sf0000",
       type = "property.set",
-      x = 240,
-      y = 280,
+      x = 660,
+      y = 520,
       inputs = {
         value = "af0000.result",
       },
@@ -147,8 +165,8 @@ return {
     {
       id = "sq0000",
       type = "flow.sequence",
-      x = 480,
-      y = 280,
+      x = 220,
+      y = 0,
       flow = {
         then1 = "sr0000",
         then2 = "fe0000",
@@ -157,8 +175,8 @@ return {
     {
       id = "sr0000",
       type = "node.set",
-      x = 720,
-      y = 280,
+      x = 660,
+      y = 0,
       inputs = {
         value = "ad0000.result",
       },
@@ -169,8 +187,8 @@ return {
     {
       id = "sv0000",
       type = "property.set",
-      x = 960,
-      y = 280,
+      x = 440,
+      y = 520,
       inputs = {
         value = "ng0000.result",
       },
@@ -185,7 +203,7 @@ return {
       id = "up0000",
       type = "event.update",
       x = 0,
-      y = 420,
+      y = 0,
       flow = {
         out = "sq0000",
       },

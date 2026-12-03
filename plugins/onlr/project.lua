@@ -960,7 +960,8 @@ local function new(folder)
     .. '  "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],\n'
     .. '  "workspace.library": [".onlr"],\n'
     .. '  "diagnostics.disable": ["different-requires"]\n}\n')
-  for _, dir in ipairs({ "components", "shared", "nodes", "packages", ".onlr" }) do
+  -- ira-scripts/ and ira-shaders/ are there for the Script and Shader workspaces' files panels, which start in them (DESIGN 13.1)
+  for _, dir in ipairs({ "components", "shared", "nodes", "ira-scripts", "ira-shaders", "packages", ".onlr" }) do
     fs.makeFolder(folder .. dir)
   end
   write("nodes/start.lua", format.write({ format = format.FORMAT, id = format.newId({}), name = "Start" }, "node"))

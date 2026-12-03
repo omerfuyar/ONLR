@@ -13,6 +13,7 @@ local draw = require("draw")
 local ffi = require("ffi")
 local buffer = require("string.buffer")
 local console = require("console")
+local fs = require("fs")
 
 -- Which kinds a graph's pins have and which wires can join: the engine's own file, which the editor runs as the game does, so the
 -- two never disagree (DESIGN 6.8).
@@ -1009,9 +1010,14 @@ function Graph:propertiesList(data, kind)
       end })
   else
     rows[#rows + 1] = ui.button("Copy as Lua Script", { id = "copyLua", stretch = true,
-      tooltip = "Write the graph's built code into a script of your own in components/; the graph stays as it is",
+      tooltip = "Write the graph's built code into a script of your own, <name>_generated.lua in components/; the graph stays as it is",
       onClick = function()
         self:copyAsLua()
+      end })
+    rows[#rows + 1] = ui.button("Convert to Script", { id = "convertLua", stretch = true,
+      tooltip = "Replace the graph with a script of the same name in components/, which its nodes then use; the graph goes to the trash",
+      onClick = function()
+        self:convertToScript()
       end })
   end
   return ui.scroll({ id = "properties", width = LIST_WIDTH, grow = 0, padding = 8, gap = 6 }, rows)
@@ -1054,9 +1060,8 @@ function Graph:copyAsGlsl()
   end)
 end
 
----Copy as Lua Script (DESIGN 13.9): asks the preview for the ira-script's built Lua, then for a file's name, a script of the graph's
----name in components/ unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
-function Graph:copyAsLua()
+-- Asks the preview for an ira-script's built Lua, and gives it to done; a graph that cannot be built is marked, and said in the console.
+function Graph:builtLua(done)
   local path = self.file
   if not path or self.kind ~= "script" then
     return
@@ -1069,9 +1074,23 @@ function Graph:copyAsLua()
       self.panel:redraw()
       return
     end
-    local code = answer.code
+    done(answer.code)
+  end)
+end
+
+---Copy as Lua Script (DESIGN 13.9): asks for a file's name, components/<name>_generated.lua unless the user chooses another, and writes
+---the ira-script's built Lua there, which the user then owns. The graph stays as it is. A name that the graph's type has is refused, as
+---a script and an ira-script of one name stop the project loading (DESIGN 6.1): Convert to Script replaces the graph instead.
+function Graph:copyAsLua()
+  local path = self.file
+  if not path then
+    return
+  end
+  self:builtLua(function(code)
+    local name = path:match("([^/]*)%.lua$")
+    local folder = project.folder()
     ecs.dialog.show({ type = "saveFile", filters = { { name = "Lua", pattern = "lua" } },
-      location = project.folder() .. "components/" .. path:match("[^/]*$") }, function(files)
+      location = folder .. "components/" .. name .. "_generated.lua" }, function(files)
       local target = files and files[1]
       if not target then
         return
@@ -1079,15 +1098,67 @@ function Graph:copyAsLua()
       if not target:match("%.lua$") then
         target = target .. ".lua"
       end
+      local relative = target:sub(1, #folder) == folder and target:sub(#folder + 1) or nil
+      if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
+        console.add(("Copy as Lua Script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to Script, which replaces the graph"):format(relative, path, name), "warning", nil, "onlr")
+        return
+      end
       local out = io.open(target, "wb")
       if not out then
         console.add("Copy as Lua Script cannot write " .. target, "error", nil, "onlr")
         return
       end
-      out:write("-- Copied from " .. path .. " by Copy as Lua Script: this file is yours now, and the graph does not change it\n", code, "\n")
+      out:write("-- Copied from ", path, " by Copy as Lua Script: this file is yours now, and the graph does not change it.\n",
+        "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
+        code, "\n")
       out:close()
       console.add("Wrote " .. target, "info", nil, "onlr")
     end)
+  end)
+end
+
+---Convert to Script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<name>.lua, a script of the graph's
+---type's name, so the nodes that use the graph use the script, and moves the graph to the system's trash, so a mistake can be undone
+---there. It refuses when that script is there already.
+function Graph:convertToScript()
+  local path = self.file
+  if not path or self.kind ~= "script" then
+    return
+  end
+  local name = path:match("([^/]*)%.lua$")
+  local relative = "components/" .. name .. ".lua"
+  local folder = project.folder()
+  if fs.info(folder .. relative) then
+    console.add(("Convert to Script does not replace %s: %s is there already"):format(path, relative), "warning", nil, "onlr")
+    return
+  end
+  local answer = ecs.dialog.showMessage("Convert to Script",
+    ("Replace the ira-script %s with the script %s? Its nodes then use the script, and the graph goes to the trash."):format(path, relative),
+    { "Convert", "Cancel" })
+  if answer ~= 1 then
+    return
+  end
+  self:builtLua(function(code)
+    local out = io.open(folder .. relative, "wb")
+    if not out then
+      console.add("Convert to Script cannot write " .. relative, "error", nil, "onlr")
+      return
+    end
+    out:write("-- Converted from the ira-script ", path, " by Convert to Script.\n", code, "\n")
+    out:close()
+    -- the graph is saved first, so the editor holds no change of a file that is gone
+    project.saveFile(path)
+    local ok, why = fs.trash(folder .. path)
+    if not ok then
+      console.add(("Wrote %s, but %s could not go to the trash: %s. Delete it, as a script and an ira-script of one name stop the project loading"):format(relative, path, tostring(why)), "error", nil, "onlr")
+      return
+    end
+    for _, other in pairs(graphs) do
+      if other.file == path then
+        other:show(nil)
+      end
+    end
+    console.add(("Converted %s into %s"):format(path, relative), "info", nil, "onlr")
   end)
 end
 
