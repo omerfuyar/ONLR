@@ -2072,9 +2072,8 @@ end
 -- The node files whose nodes use a graph, which the Script workspace's node view offers (DESIGN 13.9): an ira-script as a component,
 -- an ira-shader by its path in a value, as onlr.shader's passes name it. A node of an instance counts, so a level that holds a door
 -- uses the door's ira-script; each node file is read, as the list of node files is.
----@param path string
----@return string[]
-local function nodeFilesUsing(path)
+-- Whether a node uses a graph: an ira-script as its component, an ira-shader by its path in a value.
+local function usesGraph(node, path)
   local typeName = path:match("^ira%-scripts/(.+)%.lua$")
   typeName = typeName and typeName:gsub("/", ".")
   local function names(value)
@@ -2089,19 +2088,57 @@ local function nodeFilesUsing(path)
     end
     return false
   end
+  for name, component in pairs(node.components) do
+    if name == typeName or names(component.values) then
+      return true
+    end
+  end
+  return false
+end
+
+---@param path string
+---@return string[]
+local function nodeFilesUsing(path)
   local list = {}
   for _, file in ipairs(nodeFiles()) do
-    local uses = false
     for _, node in ipairs(tree(file).order or {}) do
-      for name, component in pairs(node.components) do
-        uses = uses or name == typeName or names(component.values)
+      if usesGraph(node, path) then
+        list[#list + 1] = file
+        break
       end
-    end
-    if uses then
-      list[#list + 1] = file
     end
   end
   return list
+end
+
+-- The node that holds a graph, which the inspector and the views go to when the graph is edited (DESIGN 13.9): one of the chosen nodes
+-- when one uses it, else the first node of the chosen file that does, else of the first node file that does.
+---@param path string
+---@return string? file
+---@return string? node its path
+local function holderOf(path)
+  local chosen = assert(P).chosen
+  if chosen.file and getFile(chosen.file) then
+    local t = tree(chosen.file)
+    for _, nodePath in ipairs(chosen.paths) do
+      if t.index[nodePath] and usesGraph(t.index[nodePath], path) then
+        return chosen.file, nodePath
+      end
+    end
+  end
+  local files = nodeFilesUsing(path)
+  for i, name in ipairs(files) do
+    if name == chosen.file then
+      table.insert(files, 1, table.remove(files, i))
+    end
+  end
+  for _, name in ipairs(files) do
+    for _, node in ipairs(tree(name).order or {}) do
+      if usesGraph(node, path) then
+        return name, node.path
+      end
+    end
+  end
 end
 
 ---The node files that name a file, for the question before it is deleted.
@@ -2243,6 +2280,10 @@ local functions = {
     return list
   end },
   nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = nodeFiles },
+  holderOf = { sig = "value(string path)", doc = "The node file and the node that hold a graph, or nil", fn = function(path)
+    local name, node = holderOf(path)
+    return name and { file = name, node = node } or nil
+  end },
   nodeFilesUsing = { sig = "value(string path)", doc = "The node files whose nodes use a graph: an ira-script as their component, an ira-shader by its path in a value", fn = function(path)
     return P and nodeFilesUsing(path) or {}
   end },

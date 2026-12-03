@@ -465,6 +465,19 @@ function Graph:duplicateChosen()
   self:choose(made or {})
 end
 
+---Chooses every block of the graph, as Select All does in the node view (DESIGN 13.9).
+function Graph:selectAll()
+  local data = self:graph()
+  local ids = {}
+  for _, block in ipairs(data and data.blocks or {}) do
+    ids[#ids + 1] = block.id
+  end
+  self:choose(ids)
+end
+
+---Select Children has nothing to add in a graph, whose blocks have no children: the chosen blocks stay.
+function Graph:selectWithChildren() end
+
 function Graph:choose(ids)
   self.chosen = {}
   for _, id in ipairs(ids) do
@@ -1579,6 +1592,7 @@ function Graph:event(event)
       lastOf[self.kind] = self
       -- the Preview panel shows the ira-shader of the graph panel that had the focus last (DESIGN 13.9)
       ecs.event.emit("onlr.shaderGraph")
+      self:goToHolder()
     end
   elseif event.type == "unfocused" then
     if focused == self then
@@ -1603,9 +1617,19 @@ function Graph:event(event)
   end
 end
 
+-- The inspector and the Script workspace's node view go to a node that holds the graph, so its values and what it does show beside it
+-- (DESIGN 13.9); a graph that no node holds leaves them where they are.
+function Graph:goToHolder()
+  local holder = self.file and project.holderOf(self.file)
+  if holder then
+    nodeview.showHolder(holder.file, holder.node)
+  end
+end
+
 ---Shows a graph, or none.
 ---@param path string?
 function Graph:show(path)
+  local other = path ~= self.file
   if path ~= self.file then
     self:dropPictures()
     self.problem = nil
@@ -1618,6 +1642,9 @@ function Graph:show(path)
   if path then
     ui.fit(self.panel, "board", nil)
     self:refreshCalls()
+    if other then
+      self:goToHolder()
+    end
   end
 end
 
@@ -1706,9 +1733,11 @@ ecs.panel.registerType({
   destroy = Graph.destroy,
 })
 
--- Delete, Copy, Paste and Duplicate are the node view's functions, on their keys, which act on the graph whose panel has the focus
+-- Delete, Copy, Paste, Duplicate and Select All are the node view's functions, on their keys, which act on the graph whose panel has
+-- the focus, from the menu Edit too; Shift+A is the graph's list of blocks, and Select Children, from the menu, keeps the choice
 -- (DESIGN 13.9).
-for key, name in pairs({ ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen", ["Ctrl+V"] = "onlr.pasteChosen" }) do
+for key, name in pairs({ ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
+  ["Ctrl+V"] = "onlr.pasteChosen", ["Ctrl+A"] = "onlr.selectAll" }) do
   ecs.key.bind("onlr.graph", key, name)
 end
 
