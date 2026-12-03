@@ -1,7 +1,7 @@
--- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row of the screen is
--- the sine of the row and of time, smoothed from 0 to 1, times amount, which mixes the colour in. The row is the screen's, not
--- uv's, since a shape has no image for uv to cross. The drawn alpha is kept, through
--- split and combine, so a sprite's clear pixels stay clear.
+-- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row is the sine of
+-- uv's y and of time, smoothed from 0 to 1, times amount, which mixes the colour in. uv goes across a sprite and a shape alike,
+-- so the bands follow each, as it moves and scales. The drawn alpha is kept, through split and combine, so a sprite's clear
+-- pixels stay clear.
 ---@type onlr.Graph
 return {
   format = 1,
@@ -105,7 +105,7 @@ return {
         a = "sp1sc0.y",
       },
       values = {
-        b = 0.08,
+        b = 10,
       },
     },
     {
@@ -128,12 +128,6 @@ return {
       inputs = {
         value = "sub000.result",
       },
-    },
-    {
-      id = "sc4een",
-      type = "input.screen",
-      x = 0,
-      y = 240,
     },
     {
       id = "sm00th",
@@ -172,7 +166,7 @@ return {
       x = 0,
       y = 360,
       inputs = {
-        value = "sc4een.position",
+        value = "uv0000.uv",
       },
     },
     {
@@ -199,6 +193,12 @@ return {
       values = {
         name = "tint",
       },
+    },
+    {
+      id = "uv0000",
+      type = "input.uv",
+      x = 0,
+      y = 240,
     },
   },
 }

@@ -160,8 +160,10 @@ check.run(function()
   blockOf(broken, "sp33d0").values.name = "gone"
   nothing, problem = graph.build(broken, "script")
   check.equal(problem and problem.block, "sp33d0", "a property that the graph lacks names its block")
-  nothing, problem = graph.build(sum, "shader")
-  check.equal(problem and problem.block, "eq0004", "a block that an ira-shader does not offer names its block")
+  broken = copy(sum)
+  broken.blocks[#broken.blocks + 1] = { id = "n0t000", type = "math.not", x = 0, y = 0 }
+  nothing, problem = graph.build(broken, "shader")
+  check.equal(problem and problem.block, "n0t000", "a block that an ira-shader does not offer names its block")
 
   -- an ira-shader: a colour times a number, which a shader's sizes meet, clamped; its code compiles, also as GLSL ES
   local glow, shaderKind = graph.read("ira-shaders/glow.lua")
@@ -288,6 +290,32 @@ check.run(function()
   check.equal(graph.blockGlsl(wave, "c0mb1n", "xyz"):match("return ([^;]*);"), "vec4(combine_c0mb1n_xyz, 1.0)",
     "a vector of three shows as red, green and blue")
   compiles(graph.blockGlsl(wave, "c0mb1n", "xyz"), "a combine's picture")
+
+  -- Equal and Less give a number, 1 or 0, in an ira-shader, as step does, so a mix or a multiply takes it (DESIGN 6.8)
+  local compare = {
+    format = 1,
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "m1x001.result" } },
+      { id = "eq0000", type = "math.equal", x = 0, y = 0, inputs = { a = "uv0000.uv" }, values = { b = 0.5 } },
+      { id = "ls0000", type = "math.less", x = 0, y = 0, inputs = { a = "sp1it0.x" }, values = { b = 0.5 } },
+      { id = "m1x001", type = "math.multiply", x = 0, y = 0, inputs = { a = "ls0000.result", b = "eq0000.result" } },
+      { id = "sp1it0", type = "math.split", x = 0, y = 0, inputs = { value = "uv0000.uv" } },
+      { id = "uv0000", type = "input.uv", x = 0, y = 0 },
+    },
+  }
+  check.equal(wires.check(compare, types, "shader"), {}, "Equal and Less are an ira-shader's blocks too")
+  local compareKinds = wires.kinds(compare, types, "shader")
+  check.equal({ compareKinds.ls0000.outputs.result, compareKinds.eq0000.outputs.result }, { "number", "number" },
+    "whose results are numbers")
+  source = graph.glsl(compare)
+  for _, line in ipairs({
+    "  float equal_eq0000 = float(uv_uv0000 == vec2(0.5));\n",
+    "  float less_ls0000 = float(split_sp1it0_x < 0.5);\n",
+  }) do
+    check.ok(source and source:find(line, 1, true), "the built GLSL holds " .. line .. tostring(source))
+  end
+  compiles(source, "Equal's and Less's shader")
+  check.equal(wires.kinds(compare, types, "script").ls0000.outputs.result, "bool", "in an ira-script they give a toggle")
 
   -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
   local half = copy(wave)

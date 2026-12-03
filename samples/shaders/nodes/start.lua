@@ -378,5 +378,63 @@ return {
         },
       },
     },
+    {
+      id = "uv0000",
+      name = "By UV",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "effects/uv.glsl" } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "uv0001",
+          name = "UV square",
+          posX = 230,
+          posY = 150,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 40,
+                width = 40,
+              },
+            },
+          },
+        },
+        {
+          id = "uv0002",
+          name = "UV circle",
+          posX = 290,
+          posY = 200,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                kind = "circle",
+                radius = 20,
+              },
+            },
+          },
+        },
+        {
+          id = "uv0003",
+          name = "UV triangle",
+          posX = 230,
+          posY = 200,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                kind = "polygon",
+                points = { { x = 0, y = 0 }, { x = 40, y = 0 }, { x = 0, y = 30 } },
+              },
+            },
+          },
+        },
+      },
+    },
   },
 }

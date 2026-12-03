@@ -6,7 +6,7 @@ return {
   name = "Ira-scripts",
   components = {
     room = {
-      about = "An ira-script is a graph of blocks that the engine builds into a script. Spinner turns its node at its speed, and turns each child by its index; a click sets its speed the other way. A plain script beside it reads its count.",
+      about = "An ira-script is a graph of blocks that the engine builds into a script. Spinner turns its node at its speed, and turns each child by its index; a click sets its speed the other way. A plain script beside it reads its count. Lamp grows and shrinks each half second, by an Every, and a click echoes a second later, by a Delay, which the count shows.",
       title = "Ira-scripts (graphs)",
     },
   },
@@ -60,12 +60,25 @@ return {
       },
     },
     {
+      id = "l4mp00",
+      name = "Lamp",
+      posX = 540,
+      posY = 190,
+      components = {
+        lamp = {},
+        onlr = {
+          paint = { color = { 1, 0.9, 0.45, 1 } },
+          shape = { kind = "circle", radius = 18 },
+        },
+      },
+    },
+    {
       id = "fl1ps0",
       name = "Count",
       posX = 40,
       posY = 320,
       components = {
-        flips = { spinner = "sp1nn0" },
+        flips = { lamp = "l4mp00", spinner = "sp1nn0" },
         onlr = {
           text = { color = { 0.6, 0.85, 1, 1 }, width = 560 },
         },

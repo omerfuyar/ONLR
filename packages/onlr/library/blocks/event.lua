@@ -2,7 +2,7 @@
 -- starts a flow, with what the engine gives the function as its outputs. graph.lua builds each as the type's function of its
 -- name, whose arguments are its outputs, and the flow that its output out leads on to as the function's body. A graph holds
 -- one block of each event (wires.check), and a value that one gives reaches only the blocks of its own flow (its scope).
--- every, which starts a flow each so many seconds, comes with milestone 9.
+-- every is a function of none: it starts its flow from the type's update, each so many seconds, and a graph holds many.
 
 -- A type of an event: the function's name, its label, its arguments in order, and those of them that are outputs, by kind.
 -- A touch's id, which no kind of pin carries, is an argument and no output.
@@ -62,5 +62,32 @@ return {
     outputs = { { name = "value", kind = "any" } },
     flowOuts = { "out" },
     scope = "out",
+  },
+  -- starts its flow each so many seconds of its component's update, so it waits while its node is paused or the component is
+  -- off: no function of its own, but a tick, the lines that the type's update runs for it each frame, before the Update
+  -- block's flow. It runs at most once a frame, keeping what is left over, but never more than one wait, so a long frame
+  -- makes it run again in the next, not many times at once. A graph holds many, each its own count (DESIGN 6.8).
+  {
+    name = "every",
+    label = "Every",
+    graphs = { "script" },
+    event = "every",
+    arguments = {},
+    inputs = { { name = "seconds", kind = "number", default = 1 } },
+    outputs = {},
+    flowOuts = { "out" },
+    scope = "out",
+    ---@param ctx onlr.BlockBuild
+    tick = function(ctx)
+      local field = "self._every_" .. ctx.id
+      local seconds = ctx.inputs.seconds
+      return {
+        ("%s = (%s or 0) + dt"):format(field, field),
+        ("if %s >= %s then"):format(field, seconds),
+        ("  %s = math.min(%s - %s, %s)"):format(field, field, seconds, seconds),
+        { flow = "out", depth = 1 },
+        "end",
+      }
+    end,
   },
 }

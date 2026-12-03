@@ -28,6 +28,20 @@ return {
       },
     },
     {
+      id = "t1mer0",
+      name = "Timer",
+      components = {
+        timers = {},
+      },
+    },
+    {
+      id = "t1mer1",
+      name = "Paused",
+      components = {
+        timers = {},
+      },
+    },
+    {
       id = "l0n3ly",
       name = "Lonely",
       components = {
