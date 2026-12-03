@@ -57,7 +57,13 @@ local history = require("history")
 ---@type onlr.editor.Project?
 local P
 
-local recent = {} ---@type string[] the folders of the projects opened last
+-- The folders of the projects opened last, newest first: the tool's own, in its data folder, which every version shares, so a restart in a
+-- project's session, which holds that project's state alone, keeps them (DESIGN 13.2).
+-- A project's own session, in its .onlr/ (DESIGN 13.2).
+local SESSION_FILE = ".onlr/session.lua"
+
+local RECENT_FILE = ecs.path.data() and (ecs.path.data() .. "recent.lua")
+local recent = {} ---@type string[]
 
 ecs.event.declare("opened", "A project opened")
 ecs.event.declare("closed", "The project closed")
@@ -323,7 +329,9 @@ local function scanTypes()
   -- graphs: an ira-script's folder, read into the same names as components/, as the engine reads it (DESIGN 6.1, 6.8): files only,
   -- and a name that a script already has stays the script's, which the engine refuses with an error
   local function scan(dir, into, prefix, graphs)
-    for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
+    -- a project need not have the folder, as one without graphs has no ira-scripts/, so fs is not asked to list it and warn
+    local listed = fs.info(absolute(dir)) and fs.list(absolute(dir), "") or {}
+    for _, entry in ipairs(listed) do
       local name = entry.name:match("^(.*)%.lua$")
       if entry.type == "file" and name and format.isName(name) then
         if into[name] == nil then
@@ -852,7 +860,10 @@ local function addLove(folder)
   end
 end
 
-local function open(folder)
+---Opens the project that holds a file or a folder.
+---@param folder string
+---@param restoring boolean? true while the editor restores its own session, whose layout is the project's already
+local function open(folder, restoring)
   folder = whole(folder)
   local info = fs.info(folder)
   if info and info.type ~= "folder" then
@@ -872,8 +883,29 @@ local function open(folder)
     at = up
   end
   folder = at
+
+  -- The project that is left keeps its layout and what the editor remembers of it, in its own session, written while it is still open, so
+  -- the session names it (DESIGN 13.2).
+  local leaving = P and P.folder ~= folder and P.folder
+  if leaving then
+    local saved, message = ecs.session.save(leaving .. SESSION_FILE)
+    if not saved then
+      say(message or "The project's session is not saved.")
+    end
+  end
   if not close() then
     return false
+  end
+
+  -- A project that kept a session opens in it: the editor starts again there, about a second, and that session opens the project. Only a
+  -- project opened while the editor restores its own session opens in the layout it has; so does one without a session, and one whose session
+  -- does not open, such as in a test, which cannot start again.
+  if not restoring and fs.info(folder .. SESSION_FILE) then
+    local opened, message = ecs.session.open(folder .. SESSION_FILE)
+    if opened then
+      return true
+    end
+    ecs.log.info((message or "The project's session is not opened") .. ", so the project opens in this layout.")
   end
 
   -- The editor works on a project that holds its own version of the engine (DESIGN 3.3).
@@ -916,6 +948,9 @@ local function open(folder)
   end
   table.insert(recent, 1, folder)
   recent[9] = nil
+  if RECENT_FILE then
+    format.writeFile(RECENT_FILE, format.write({ format = format.FORMAT, folders = recent }, "data"))
+  end
   ecs.event.emit("onlr.opened", { folder = folder })
   return true
 end
@@ -2430,17 +2465,21 @@ local functions = {
   end },
 }
 
+-- The projects opened last, as the tool's data folder keeps them; a file that cannot be read, or that another editor writes now, gives none.
+if RECENT_FILE and fs.info(RECENT_FILE) then
+  local kept = format.read(format.readFile(RECENT_FILE) or "", RECENT_FILE)
+  recent = type(kept) == "table" and type(kept.folders) == "table" and kept.folders or {}
+end
+
+-- A session, the tool's own or a project's, names the project that was open, which opens again in its layout (DESIGN 13.2).
 ecs.plugin.register({
-  stateVersion = 1,
+  stateVersion = 2,
   saveState = function()
-    return { recent = recent, folder = P and P.folder }
+    return { folder = P and P.folder }
   end,
   restoreState = function(saved, version)
-    if version == 1 and type(saved) == "table" then
-      recent = saved.recent or {}
-      if saved.folder and fs.info(saved.folder .. "manifest.lua") then
-        open(saved.folder)
-      end
+    if version == 2 and type(saved) == "table" and saved.folder and fs.info(saved.folder .. "manifest.lua") then
+      open(saved.folder, true)
     end
   end,
 })

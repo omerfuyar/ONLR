@@ -47,7 +47,9 @@ To start ONLR from your system's launcher, as any program, run `ONLR --install` 
 
 To work on ONLR itself, or to run it from its repository, see [README.md](https://github.com/omerfuyar/ONLR/blob/dev/README.md).
 
-ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` starts from ONLR's own layout instead, as a new version of ONLR may bring a changed one.
+ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` starts from ONLR's own layout instead.
+
+Each project keeps its own layout, in its `.onlr/session.lua`. When you open another project, ONLR keeps the layout of the one you leave, and starts again in the other's, which takes about a second; a project opened for the first time keeps the layout you have. A new version of ONLR starts with its own layout, and asks once whether to keep your settings. **Window › Add to launcher** puts ONLR in your system's application menu, and **Remove from launcher** takes it out.
 
 ### 1.3 A new project
 
@@ -502,7 +504,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it:
 
 - **Export the .love file**: one file, which any LÖVE 11.5 runs.
-- **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.
+- **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time, and keeps it for every version of ONLR. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.
 
 Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
 

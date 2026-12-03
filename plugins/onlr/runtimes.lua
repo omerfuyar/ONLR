@@ -112,15 +112,10 @@ function runtimes.love()
   return "love"
 end
 
--- The folder where the runtimes are kept: the user's data folder.
+-- The folder where the runtimes are kept: runtimes/ in the tool's data folder, which every version of the editor shares, so a new version does
+-- not download them again (OpenECS DESIGN 16); or one in the program's folder when there is no data folder.
 local function dataFolder()
-  local base
-  if isWindows then
-    base = (os.getenv("APPDATA") or "."):gsub("\\", "/")
-  else
-    base = os.getenv("XDG_DATA_HOME") or ((os.getenv("HOME") or ".") .. "/.local/share")
-  end
-  return base .. "/onlr/runtimes/" .. runtimes.VERSION .. "/"
+  return (ecs.path.data() or "./") .. "runtimes/" .. runtimes.VERSION .. "/"
 end
 
 -- Removes a folder and everything in it, as fs does.
