@@ -1,7 +1,10 @@
--- Component types (DESIGN 6.1): finding a type's file by its name, loading it, and reading its properties and needs.
+-- Component types (DESIGN 6.1): finding a type's file by its name, loading it, and reading its properties and needs. A type is
+-- a script in components/, an ira-script in ira-scripts/, which graph.lua builds into a script's Lua (DESIGN 6.8), or a
+-- package's.
 -- And a node's components: the table components, which holds them by their types' names, and the order they run in.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
+local graph = require("onlr.library.graph")
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
 
@@ -94,7 +97,9 @@ local function newSpace(path, package)
   return { names = {}, path = path, owner = package }
 end
 
-local function scan(dir, space)
+-- Reads a folder's types into a space. The project's ira-scripts/ is read into the same spaces as its components/ (graphs),
+-- so a script and an ira-script of one name are refused (DESIGN 6.1).
+local function scan(dir, space, graphs)
   for _, item in ipairs(love.filesystem.getDirectoryItems(dir)) do
     local full = dir .. "/" .. item
     local info = love.filesystem.getInfo(full)
@@ -102,18 +107,22 @@ local function scan(dir, space)
     if info and info.type == "file" and name and component.isName(name) then
       if type(space.names[name]) == "table" then
         space.names[name] = ("both %s.lua and the folder %s/ are in %s"):format(name, name, dir)
-      else
+      elseif graphs and space.names[name] == true then
+        space.names[name] = ("a script and an ira-script cannot have one name: %s%s"):format(space.path, name)
+      elseif space.names[name] == nil then
         space.names[name] = true
       end
     elseif info and info.type == "directory" and component.isName(item) then
-      if love.filesystem.getInfo(full .. "/init.lua", "file") then
+      if love.filesystem.getInfo(full .. "/init.lua", "file") and not graphs then
         space.names[item] = true
       elseif space.names[item] == true then
         space.names[item] = ("both %s.lua and the folder %s/ are in %s"):format(item, item, dir)
       elseif space.names[item] == nil then
         local inner = newSpace(space.path .. item .. ".", space.owner)
         space.names[item] = inner
-        scan(full, inner)
+        scan(full, inner, graphs)
+      elseif type(space.names[item]) == "table" then
+        scan(full, space.names[item], graphs)
       end
     end
   end
@@ -128,6 +137,9 @@ function component.space()
   root = newSpace("")
   if love.filesystem.getInfo("components", "directory") then
     scan("components", root)
+  end
+  if love.filesystem.getInfo("ira-scripts", "directory") then
+    scan("ira-scripts", root, true)
   end
   for _, package in ipairs(love.filesystem.getDirectoryItems("packages")) do
     local dir = "packages/" .. package .. "/components"
@@ -206,7 +218,7 @@ local function know(name)
   space.names[parts[#parts]] = true
 end
 
--- Finds a type's file: in the project's components/ first, then in a package's (DESIGN 6.1).
+-- Finds a type's file: in the project's components/ and ira-scripts/ first, then in a package's (DESIGN 6.1).
 local function find(name)
   local parts = split(name)
   for _, part in ipairs(parts) do
@@ -233,12 +245,19 @@ local function find(name)
     candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua" }
   else
     local rest = table.concat(parts, "/")
-    candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua" }
+    candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua", "ira-scripts/" .. rest .. ".lua" }
   end
+  local found
   for _, file in ipairs(candidates) do
     if love.filesystem.getInfo(file, "file") then
-      return file
+      if found and graph.kind(file) == "script" then
+        error(("a script and an ira-script cannot have one name: %s"):format(name), 0)
+      end
+      found = found or file
     end
+  end
+  if found then
+    return found
   end
   error(("no component type %s"):format(name), 0)
 end
@@ -277,8 +296,14 @@ function component.type(name)
     error(("the types %s need each other in a circle"):format(name), 0)
   end
   local file = find(name)
-  local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
-  local ok, t = pcall(require, module)
+  local ok, t
+  if graph.kind(file) == "script" then
+    -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
+    ok, t = pcall(graph.loadScript, file, name)
+  else
+    local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
+    ok, t = pcall(require, module)
+  end
   if not ok then
     error(t, 0)
   end

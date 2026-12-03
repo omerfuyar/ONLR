@@ -17,7 +17,7 @@ check.run(function()
   local gallery = assert(tree.findComponent("gallery"))
   local title = assert(tree.find("Title")).components.suit.label
   check.frames(2)
-  check.ok(#gallery.rooms >= 16, "the gallery finds its rooms: " .. #gallery.rooms)
+  check.ok(#gallery.rooms >= 19, "the gallery finds its rooms: " .. #gallery.rooms)
   check.ok(title.text:find("^1 of %d+   Nodes and drawing"), "the bar names the first room: " .. title.text)
 
   -- Each room in turn, by the bar's button: it loads, runs, and its root has a room component with a title.
@@ -141,6 +141,16 @@ check.run(function()
       check.equal(pass.values.amount, 0, "a click sets the ira-shader's value")
       press(100, 100)
       check.equal(pass.values.amount, 0.8, "and sets it back")
+    elseif root.name == "Ira-scripts" then
+      local spinner = assert(tree.find("Spinner"))
+      local component = spinner.components.spinner
+      check.ok(spinner.rot > 0, "an ira-script turns its node: " .. spinner.rot)
+      check.ok(math.abs(tree.find("Third").rot - spinner.rot * 3) < 1e-6, "and each child by its index")
+      press(100, 100)
+      check.equal(component.speed, -0.8, "a click turns it the other way")
+      check.equal(component.flips, 1, "and counts")
+      check.frames(1)
+      check.ok(tree.find("Count").components.onlr.text.text:find("1 so far", 1, true), "which a plain script shows")
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

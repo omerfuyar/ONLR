@@ -1,6 +1,7 @@
 -- Graphs (DESIGN 6.8): reading a graph, building its code, and naming the block of a line of it. The types of blocks are the
 -- families' files in blocks/, and wires.lua says which kinds the pins have and which wires can join. The built code is a line
--- for each block that gives values, a local named after the block, after the lines of the blocks that feed it.
+-- for each block that gives values, a local named after the block, after the lines of the blocks that feed it. An ira-script
+-- is built into a component type's Lua (graph.lua), which the engine loads as a script's (graph.loadScript, DESIGN 6.1).
 -- No function here uses LÖVE while this file loads: conf.lua loads the engine before LÖVE's other modules.
 
 local data = require("onlr.library.data")
@@ -9,7 +10,7 @@ local wires = require("onlr.library.wires")
 local graph = {}
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "input", "property", "math", "output" }
+local FAMILIES = { "event", "flow", "input", "property", "node", "math", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -170,7 +171,10 @@ local function literal(value, kind, graphKind)
     end
     return "{ " .. table.concat(n, ", ") .. " }"
   end
-  return "nil" -- an image or a node, which only a wire gives
+  if kind == "node" then
+    return "self.node" -- a node that no wire gives is the component's own (DESIGN 6.8)
+  end
+  return "nil" -- an image, which only a wire gives
 end
 
 -- The GLSL that gives a value of one kind as another: a number repeated into each, the first numbers of a longer vector, or
@@ -192,28 +196,35 @@ local function convert(code, from, to, graphKind)
   return ("vec3(%s, 0.0)"):format(code)
 end
 
+-- Whether a type runs in a flow, as an event, a branch or a set do: its values are made where the flow runs it, not as lines of
+-- their own.
+local function flows(t)
+  return t ~= nil and (t.flowIn == true or t.flowOuts ~= nil)
+end
+
 -- The blocks that give values, each after those that feed it, else in the graph's order: every block of the graph, or only
--- those that the given blocks need, themselves among them.
+-- those that the given blocks need, themselves among them. A block that runs in a flow is none of them, and what feeds it is
+-- reached only from it as a given block: an ira-script builds those before each flow block that needs them (DESIGN 6.8).
 local function ordered(g, byId, types, roots)
   local out, seen = {}, {}
-  local function visit(block)
-    if seen[block.id] then
+  local function visit(block, root)
+    local t = types[block.type]
+    if seen[block.id] or (flows(t) and not root) then
       return
     end
     seen[block.id] = true
-    local t = types[block.type]
     for _, pin in ipairs(t and t.inputs or {}) do
       local id = wires.parse(block.inputs and block.inputs[pin.name])
       if id and byId[id] then
-        visit(byId[id])
+        visit(byId[id], false)
       end
     end
-    if t and t.outputs and t.outputs[1] then
+    if t and not flows(t) and t.outputs and t.outputs[1] then
       out[#out + 1] = block
     end
   end
   for _, block in ipairs(roots or g.blocks or {}) do
-    visit(block)
+    visit(block, roots ~= nil)
   end
   return out, seen
 end
@@ -226,8 +237,12 @@ local function pinOf(pins, name)
   end
 end
 
--- The local of a block's output: its type's own name and its id, and the output's name when it has more than one.
+-- The local of a block's output: its type's own name and its id, and the output's name when it has more than one. An event's
+-- output is its function's argument of that name (DESIGN 6.8).
 local function localName(block, t, output)
+  if t.event then
+    return output
+  end
   local name = t.name:match("[^%.]+$") .. "_" .. block.id
   if #t.outputs > 1 then
     name = name .. "_" .. output
@@ -275,6 +290,13 @@ local function context(g, byId, types, kinds, graphKind, block)
     end
   end
   local any = pinKind(kinds, block.id, "any")
+  local leads, isFed = {}, {}
+  for name, to in pairs(block.flow or {}) do
+    leads[name] = byId[to] ~= nil
+  end
+  for name in pairs(fed) do
+    isFed[name] = true
+  end
   -- the code of one number of an ira-script's vector or colour: a field of the local that feeds it, or the number itself
   local function part(name, i)
     if fed[name] then
@@ -287,26 +309,44 @@ local function context(g, byId, types, kinds, graphKind, block)
     return luaNumber(numbersOf(value, any == "vector" and 2 or 4)[i])
   end
   ---@type onlr.BlockBuild
-  return { inputs = inputs, any = any, graph = graphKind, values = values, property = property, part = part }
+  return {
+    inputs = inputs, any = any, graph = graphKind, values = values, property = property, part = part, fed = isFed,
+    leads = leads, isName = wires.isName,
+    output = function(name)
+      return localName(block, t, name)
+    end,
+    field = function(code, name)
+      if wires.isName(name) then
+        return code .. "." .. name
+      end
+      return ("%s[%q]"):format(code, tostring(name))
+    end,
+  }
 end
 
--- Adds the lines of the given blocks' values to a list, in their order. A flow's function, as an event's, will take the lines
--- of the values that it needs this way.
+-- The lines of a block's values: one for each of its outputs, a local of Lua or of GLSL.
+local function valueCode(g, byId, types, kinds, graphKind, block)
+  local t = types[block.type]
+  local k = kinds[block.id]
+  local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block))
+  local out = {}
+  for _, pin in ipairs(t.outputs) do
+    local code = type(built) == "table" and built[pin.name] or built
+    local name = localName(block, t, pin.name)
+    if graphKind == "shader" then
+      out[#out + 1] = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
+    else
+      out[#out + 1] = ("local %s = %s"):format(name, code)
+    end
+  end
+  return out
+end
+
+-- Adds the lines of the given blocks' values to a list, in their order.
 local function valueLines(g, byId, types, kinds, graphKind, blocks, out)
   for _, block in ipairs(blocks) do
     out.block = block.id
-    local t = types[block.type]
-    local k = kinds[block.id]
-    local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block))
-    for _, pin in ipairs(t.outputs) do
-      local code = type(built) == "table" and built[pin.name] or built
-      local name = localName(block, t, pin.name)
-      local line
-      if graphKind == "shader" then
-        line = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
-      else
-        line = ("local %s = %s"):format(name, code)
-      end
+    for _, line in ipairs(valueCode(g, byId, types, kinds, graphKind, block)) do
       out.code[#out.code + 1] = line
       out.lines[#out.lines + 1] = block.id
     end
@@ -314,7 +354,8 @@ local function valueLines(g, byId, types, kinds, graphKind, blocks, out)
 end
 
 ---Builds a graph's code (DESIGN 6.8): for an ira-script, Lua whose lines read the component as self; for an ira-shader, the
----lines of GLSL's effect function. A block that gives values is a line of its own, `local add_c4k8wd = get_k7p1fe + 2`, after
+---lines of GLSL's effect function. Only the blocks that give values are built, every one of them: an ira-script's whole
+---component type is graph.lua's. A block that gives values is a line of its own, `local add_c4k8wd = get_k7p1fe + 2`, after
 ---the lines of the blocks that feed it; an input that no wire feeds takes its block's value, else its type's default. A graph
 ---that cannot be built gives nil and its first problem (wires.check), which names its block.
 ---@param g onlr.Graph
@@ -341,6 +382,329 @@ function graph.build(g, graphKind)
     return nil, { block = out.block, message = tostring(err) }
   end
   return table.concat(out.code, "\n"), out.lines
+end
+
+-- The blocks of a graph by their ids.
+local function indexOf(g)
+  local byId = {}
+  for _, block in ipairs(g.blocks) do
+    if type(block.id) == "string" then
+      byId[block.id] = block
+    end
+  end
+  return byId
+end
+
+-- An ira-script (DESIGN 6.8): a component type's Lua, as a script's file is (DESIGN 6.1).
+
+-- A plain value as Lua writes it: a number, a text, a toggle, or a table with its keys in order, a list's first.
+local function luaValue(value)
+  local kind = type(value)
+  if kind == "number" then
+    return luaNumber(value)
+  elseif kind == "string" then
+    return ("%q"):format(value)
+  elseif kind == "boolean" or kind == "nil" then
+    return tostring(value)
+  elseif kind ~= "table" then
+    error(("a property's value cannot be a %s"):format(kind), 0)
+  end
+  local parts, count = {}, #value
+  for i = 1, count do
+    parts[#parts + 1] = luaValue(value[i])
+  end
+  local keys = {}
+  for k in pairs(value) do
+    if not (type(k) == "number" and k >= 1 and k <= count and k == math.floor(k)) then
+      keys[#keys + 1] = k
+    end
+  end
+  table.sort(keys, function(a, b)
+    return tostring(a) < tostring(b)
+  end)
+  for _, k in ipairs(keys) do
+    local key = wires.isName(k) and k or "[" .. luaValue(k) .. "]"
+    parts[#parts + 1] = key .. " = " .. luaValue(value[k])
+  end
+  if not parts[1] then
+    return "{}"
+  end
+  return "{ " .. table.concat(parts, ", ") .. " }"
+end
+
+-- The kinds of property that take a default first, with the one that a property left without one has (DESIGN 6.2).
+local DEFAULTS = { bool = false, integer = 0, number = 0, string = "" }
+-- The kinds that take their options only.
+local OPTIONS_ONLY = { image = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true }
+
+-- The declaration of a graph's property, as a script declares it: onlr.property.number(3, { min = 0 }) (DESIGN 6.2).
+local function declaration(p)
+  local kind, default = p.kind, p.default
+  local options = type(p.options) == "table" and next(p.options) ~= nil and luaValue(p.options) or nil
+  local args = {}
+  if DEFAULTS[kind] ~= nil then
+    if default == nil then
+      default = DEFAULTS[kind]
+    end
+    args[1] = luaValue(default)
+  elseif kind == "choice" then
+    local choices = type(p.options) == "table" and p.options.choices or {}
+    args[1] = luaValue(default == nil and choices[1] or default)
+  elseif kind == "color" then
+    args[1] = luaValue(default == nil and { 1, 1, 1, 1 } or default)
+  elseif kind == "vector" then
+    local v = type(default) == "table" and default or {}
+    args[1], args[2] = luaNumber(tonumber(v.x or v[1]) or 0), luaNumber(tonumber(v.y or v[2]) or 0)
+  elseif not OPTIONS_ONLY[kind] then
+    error(("the property %s is a %s, which an ira-script cannot have"):format(tostring(p.name), tostring(kind)), 0)
+  end
+  if options then
+    args[#args + 1] = options
+  end
+  return ("onlr.property.%s(%s)"):format(kind, table.concat(args, ", "))
+end
+
+local function indent(depth)
+  return ("  "):rep(depth)
+end
+
+-- The Lua of an ira-script's component type, its lines added by add(line, block) with the block of each.
+local function scriptOf(g, types, name, add)
+  local byId = indexOf(g)
+  local kinds = wires.kinds(g, types, "script")
+  local short = name and tostring(name):match("([^%.]+)$") or "script"
+  local T = wires.isName(short) and short:sub(1, 1):upper() .. short:sub(2) or "Script"
+  if T == "onlr" or T == "Onlr" then
+    T = "Script"
+  end
+  local current -- the block being built, which an error names
+  local ok, err = pcall(function()
+    add('local onlr = require("onlr")')
+    add("")
+    if name then
+      add(("---@class %s : onlr.Component"):format(name))
+    end
+    add(("local %s = {}"):format(T))
+    local head = false
+    for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
+      if not head then
+        add("")
+        head = true
+      end
+      if type(p.name) ~= "string" or p.name == "" then
+        error("a property has no name", 0)
+      end
+      local field = wires.isName(p.name) and T .. "." .. p.name or ("%s[%q]"):format(T, p.name)
+      add(("%s = %s"):format(field, declaration(p)))
+    end
+    if type(g.needs) == "table" and g.needs[1] then
+      local needs = {}
+      for i, need in ipairs(g.needs) do
+        needs[i] = ("%q"):format(tostring(need))
+      end
+      if not head then
+        add("")
+      end
+      add(("%s.needs = { %s }"):format(T, table.concat(needs, ", ")))
+    end
+
+    -- the blocks that a flow leads on to: its values first, then its own lines, with the flows of its outputs in their
+    -- places; tail says whether code follows in the same scope, so a block whose values would stay there to its end keeps
+    -- them in a do block of their own, and a long flow holds no more locals than Lua allows
+    local function emit(id, depth, tail)
+      local block = byId[id]
+      local t = types[block.type]
+      local values = ordered(g, byId, types, { block })
+      current = id
+      local built = t.build(context(g, byId, types, kinds, "script", block))
+      local last = 0
+      for i, item in ipairs(built) do
+        if type(item) == "string" then
+          last = i
+        end
+      end
+      local function leads(item)
+        local to = block.flow and block.flow[item.flow]
+        return to and byId[to] and to or nil
+      end
+      local function follows(i)
+        for j = i + 1, #built do
+          local item = built[j]
+          if type(item) == "string" or ((item.depth or 0) == 0 and leads(item)) then
+            return true
+          end
+        end
+        return tail
+      end
+      local wrap = values[1] ~= nil and follows(last)
+      local inner = wrap and depth + 1 or depth
+      if wrap then
+        add(indent(depth) .. "do", id)
+      end
+      for _, v in ipairs(values) do
+        current = v.id
+        for _, line in ipairs(valueCode(g, byId, types, kinds, "script", v)) do
+          add(indent(inner) .. line, v.id)
+        end
+      end
+      for i, item in ipairs(built) do
+        if i == last + 1 and wrap then
+          add(indent(depth) .. "end", id)
+        end
+        local base = i <= last and inner or depth
+        if type(item) == "string" then
+          add(indent(base) .. item, id)
+        else
+          local to = leads(item)
+          if to then
+            emit(to, base + (item.depth or 0), (item.depth or 0) == 0 and follows(i))
+          end
+        end
+        current = id
+      end
+      if wrap and last == #built then
+        add(indent(depth) .. "end", id)
+      end
+    end
+
+    -- each event that leads on to a block is a function of the type, in the order of the list of blocks, a message's by
+    -- its name
+    local events = {}
+    for _, block in ipairs(g.blocks) do
+      local t = types[block.type]
+      if t.event and block.flow and byId[block.flow.out] then
+        events[#events + 1] = block
+      end
+    end
+    table.sort(events, function(a, b)
+      local ta, tb = types[a.type], types[b.type]
+      if ta.order ~= tb.order then
+        return ta.order < tb.order
+      end
+      return tostring(a.values and a.values.name) < tostring(b.values and b.values.name)
+    end)
+    local named = {}
+    for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
+      named[p.name] = true
+    end
+    for _, event in ipairs(events) do
+      current = event.id
+      local t = types[event.type]
+      local fn = t.event == "message" and event.values.name or t.event
+      if named[fn] then
+        error(("the property %s has the name of the function that the block is"):format(fn), 0)
+      end
+      add("")
+      add(("function %s:%s(%s)"):format(T, fn, table.concat(t.arguments or {}, ", ")), event.id)
+      emit(event.flow.out, 1, false)
+      add("end", event.id)
+    end
+    add("")
+    add("return " .. T)
+  end)
+  if not ok then
+    return { block = current, message = tostring(err) }
+  end
+end
+
+---Builds an ira-script's whole Lua (DESIGN 6.8): a component type, as a script's file is (DESIGN 6.1), which the engine loads
+---(graph.loadScript) and Copy as Lua Script writes. Its properties are the type's, declared with onlr.property, and its needs;
+---each event that leads on to a block is the type's function of its name, whose arguments are the event's outputs, and whose
+---lines are the blocks of its flow, in the order that they run: before each flow block, the lines of the values that it needs,
+---each time, so a Get after a Set reads the new value. The code reads the component as self. A graph that cannot be built
+---gives nil and the problem, which names its block.
+---@param g onlr.Graph
+---@param name string? the type's name, such as "door" or "enemies.bat", which names its table and its annotation
+---@return string? source
+---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the type's own lines; or the problem
+function graph.lua(g, name)
+  local types = load()
+  if type(g) ~= "table" or type(g.blocks) ~= "table" then
+    return nil, { message = "a graph has a list of blocks" }
+  end
+  local problems = wires.check(g, types, "script")
+  if problems[1] then
+    return nil, problems[1]
+  end
+  local text, lines = {}, {}
+  local problem = scriptOf(g, types, name, function(line, block)
+    text[#text + 1] = line
+    lines[#text] = block
+  end)
+  if problem then
+    return nil, problem
+  end
+  return table.concat(text, "\n") .. "\n", lines
+end
+
+-- The lines' blocks of each ira-script that the engine loaded, by its path.
+---@type table<string, table<integer, string>>
+local scripts = {}
+
+---Loads an ira-script as a component type (DESIGN 6.1, 6.8): builds its Lua once, with Lua's load, named after the graph's
+---file, so an error in it names the file and the line, whose block graph.blockAt gives. A graph that cannot be built is an
+---error that names its file and its block.
+---@param path string such as "ira-scripts/door.lua"
+---@param name string the type's name, such as "door"
+---@return table type what the type's Lua returns, as a script's file does
+function graph.loadScript(path, name)
+  local g = graph.read(path)
+  local source, lines = graph.lua(g, name)
+  if not source then
+    ---@cast lines onlr.GraphError
+    error(graph.message(path, lines), 0)
+  end
+  ---@cast lines table<integer, string>
+  scripts[path] = lines
+  local chunk, err = loadstring(source, "@" .. path)
+  if not chunk then
+    error(graph.explain(tostring(err)), 0)
+  end
+  local ok, t = pcall(chunk)
+  if not ok then
+    error(graph.explain(tostring(t)), 0)
+  end
+  return t
+end
+
+---The block of a line of a loaded ira-script's Lua, or nil.
+---@param path string the graph's file, as an error names it
+---@param line integer
+---@return string? id
+function graph.blockAt(path, line)
+  return scripts[path] and scripts[path][line]
+end
+
+---The graph's file and block that an error names (DESIGN 6.8, 12.2): the first place in its text, a message or a stack, that is
+---a line of a loaded ira-script, "ira-scripts/door.lua:12:", which names its block; or a graph that cannot be built,
+---"ira-scripts/door.lua: block c4k8wd: ...". Nil when it names none.
+---@param text string
+---@return string? path
+---@return string? block
+function graph.errorBlock(text)
+  text = tostring(text)
+  for path, line in text:gmatch("(ira%-[%w]+s/[^:\n]-%.lua):(%d+):") do
+    local block = graph.blockAt(path, tonumber(line) --[[@as integer]])
+    if block then
+      return path, block
+    end
+  end
+  local path, block = text:match("(ira%-[%w]+s/[^:\n]-%.lua): block ([%w_]+):")
+  return path, block
+end
+
+---An error's message whose first place, a line of a loaded ira-script, names the graph's file and the block instead:
+---"ira-scripts/door.lua:12: attempt to ..." is "ira-scripts/door.lua: block c4k8wd: attempt to ...". Another is as it is.
+---@param message string
+---@return string
+function graph.explain(message)
+  message = tostring(message)
+  local path, line, rest = message:match("^(ira%-scripts/[^:\n]-%.lua):(%d+): (.*)$")
+  local block = path and graph.blockAt(path, tonumber(line) --[[@as integer]])
+  if block then
+    return graph.message(path, { block = block, message = rest })
+  end
+  return message
 end
 
 -- GLSL's type of each kind of an ira-shader's properties (DESIGN 6.7, 6.8): a whole number is an int, which property.get makes
@@ -423,16 +787,6 @@ local function asColor(code, kind)
     return ("vec4(vec3(%s ? 1.0 : 0.0), 1.0)"):format(code)
   end
   error(("a value of the kind %s has no picture"):format(tostring(kind)), 0)
-end
-
-local function indexOf(g)
-  local byId = {}
-  for _, block in ipairs(g.blocks) do
-    if type(block.id) == "string" then
-      byId[block.id] = block
-    end
-  end
-  return byId
 end
 
 -- A whole pixel shader of LÖVE's that returns a block's value (DESIGN 6.8): the result block's input, or a block's output as a

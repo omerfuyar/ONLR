@@ -226,15 +226,26 @@ end
 -- Adds an error of the game or the preview, its source in the console, with its stack and a hint when the error is one that the hints know (DESIGN 13.1).
 -- An error that a component raised names it and its node; when a node file wrote the node, the name is a link, and a click
 -- opens the file and chooses the node.
-local function sayError(from, text, stack, source)
+-- An error that names a block of a graph, as an ira-script's does, marks the block red, and its link opens the graph with the block
+-- chosen (DESIGN 6.8, 13.9).
+local function sayError(from, text, stack, source, graphFile, block)
   local links
+  if type(graphFile) == "string" and project.graphKind(graphFile) then
+    local graph = require("graph")
+    graph.showError(graphFile, type(block) == "string" and block or nil, text)
+    links = { { text = type(block) == "string" and ("Block " .. block .. " of " .. graphFile) or graphFile,
+      tooltip = "Open the graph, with the block that the error names chosen", onClick = function()
+        graph.showError(graphFile, type(block) == "string" and block or nil, text, true)
+      end } }
+  end
   if type(source) == "table" then
     local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
     if source.file and source.id then
-      links = { { text = name, tooltip = "Choose the node whose component raised the error", onClick = function()
+      links = links or {}
+      links[#links + 1] = { text = name, tooltip = "Choose the node whose component raised the error", onClick = function()
         require("nodeview").openFile(source.file)
         project.choose(source.file, { source.id })
-      end } }
+      end }
     else
       text = text .. "\nIn " .. name .. ", which code made."
     end
@@ -590,7 +601,7 @@ end
 
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError("preview", where .. tostring(message.message), nil, message.source)
+  sayError("preview", where .. tostring(message.message), nil, message.source, message.graph or message.file, message.block)
   if message.view then
     assert(preview).owed[message.view] = nil
     runners.onView("error", message)
@@ -648,7 +659,7 @@ end
 
 function fromGame.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError("game", where .. tostring(message.message), message.stack, message.source)
+  sayError("game", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
 end
 
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).

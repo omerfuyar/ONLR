@@ -1,0 +1,38 @@
+---@type onlr.NodeFile
+return {
+  format = 1,
+  id = "st4rt0",
+  name = "Start",
+  children = {
+    {
+      id = "d00r00",
+      name = "Door",
+      components = {
+        door = {
+          speed = 4,
+        },
+      },
+      children = {
+        {
+          id = "ch1ld1",
+          name = "A",
+        },
+        {
+          id = "ch1ld2",
+          name = "B",
+        },
+        {
+          id = "ch1ld3",
+          name = "C",
+        },
+      },
+    },
+    {
+      id = "l0n3ly",
+      name = "Lonely",
+      components = {
+        broken = {},
+      },
+    },
+  },
+}

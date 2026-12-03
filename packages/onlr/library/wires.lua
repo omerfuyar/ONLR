@@ -25,8 +25,24 @@ local wires = {}
 ---@field declares string? an ira-shader's: a declaration outside effect that its code needs, once, as time's extern
 ---@field flowIn boolean? a flow leads into it; an ira-script's only
 ---@field flowOuts string[]? its flow outputs' names, in order; an ira-script's only
+---@field event string? an event's: the function of the component type that it is, such as "update", or "message" for one whose values' name names it
+---@field arguments string[]? an event's: the function's arguments, in order; those that are outputs have their names
+---@field scope string? the flow output whose blocks its value outputs reach: an event's out, a For Each Child's do (DESIGN 6.8)
+---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name
+
+---A value that a block names and that is no pin, such as Get Place's part of the place: the block shows a text field, or a
+---dropdown of its choices (DESIGN 6.8).
+---@class onlr.BlockOption
+---@field name string its name in the block's values
+---@field kind "string"? a text that the user types
+---@field choices string[]? the texts to choose from, in a dropdown
+---@field default any what a new block's value holds
+
+---A line of a flow block's build: a Lua statement, or the place of the blocks that one of its flow outputs leads on to, depth
+---levels deeper than the block (DESIGN 6.8).
+---@alias onlr.FlowLine string|{flow: string, depth: integer?}
 
 ---What a type's build gets (DESIGN 6.8).
 ---@class onlr.BlockBuild
@@ -36,6 +52,11 @@ local wires = {}
 ---@field values table the block's values, such as the name of the property that it names
 ---@field property table? the property that the block names, from the graph's properties
 ---@field part fun(name: string, i: integer): string in an ira-script, the code of an input's i-th number: a vector's x or y, or a colour's place
+---@field fed table<string, boolean> the inputs that a wire feeds, by their names
+---@field leads table<string, boolean> a flow block's: its flow outputs that lead on to a block
+---@field output fun(name: string): string the local of one of the block's outputs, as a For Each Child names its child
+---@field field fun(code: string, name: string): string the Lua of a field of a table's code: self.speed, or self["a name"]
+---@field isName fun(text: string): boolean whether a text is a name in Lua
 
 ---The kinds of one block's pins, as its wires decide them.
 ---@class onlr.BlockKinds
@@ -398,10 +419,208 @@ local function feeds(byId, from, to, seen)
   return false
 end
 
+-- Flow (DESIGN 6.8): an ira-script's events start flows, and each block's flow outputs lead on to the blocks that run next.
+
+local KEYWORDS = {}
+for word in ([[and break do else elseif end false for function goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do
+  KEYWORDS[word] = true
+end
+
+---Whether a text is a name in Lua, as a property's, a message's and each part of a type's name are (DESIGN 6.1).
+---@param text any
+---@return boolean
+function wires.isName(text)
+  return type(text) == "string" and text:match("^[%a_][%w_]*$") ~= nil and not KEYWORDS[text]
+end
+
+-- Whether a type runs in a flow: a flow leads into it, or on from it, as an event's and a branch's.
+local function flows(t)
+  return t ~= nil and (t.flowIn == true or t.flowOuts ~= nil)
+end
+
+-- The function that an event's block is, which a graph has one block of: its event, or a message's name; nil for a block of
+-- another type, and for a message that names none yet.
+local function eventOf(t, values)
+  if not t or not t.event then
+    return nil
+  elseif t.event == "message" then
+    local name = values and values.name
+    return type(name) == "string" and name ~= "" and name or nil
+  end
+  return t.event
+end
+
+-- What a block is called in a message: its type's label, and a message's name.
+local function labelOf(t, block)
+  if t.event == "message" and eventOf(t, block.values) then
+    return ("%s %s"):format(t.label, block.values.name)
+  end
+  return t.label or block.type
+end
+
+-- The blocks that a flow reaches from a block's flow outputs, each with the tag given, never going along the flow output skip
+-- of the block skipId. A block already in out is not walked again.
+local function reach(byId, fromId, out, tag, skipId, skip)
+  local stack = { fromId }
+  while stack[1] do
+    local id = table.remove(stack)
+    local block = byId[id]
+    local names = {}
+    for name in pairs(block and block.flow or {}) do
+      names[#names + 1] = name
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      local to = block.flow[name]
+      if not (id == skipId and name == skip) and byId[to] and out[to] == nil then
+        out[to] = tag
+        stack[#stack + 1] = to
+      end
+    end
+  end
+  return out
+end
+
+-- Whether a flow from a block reaches another, or is that block.
+local function flowReaches(byId, fromId, toId)
+  return fromId == toId or reach(byId, fromId, {}, true)[toId] ~= nil
+end
+
+-- The problems of the values that flows carry (DESIGN 6.8): a value that a block gives with its flow, as an event's key or a
+-- For Each Child's child, reaches only the blocks that its scope's flow runs. A flow block that needs such a value, through its
+-- inputs and the blocks without flow that feed them, and that an event's flow runs apart from that scope, is a problem: each
+-- names the flow block, and has a key of the block, the giver and its output.
+local function scopeProblems(graph, byId, types)
+  local events = {}
+  for _, block in ipairs(graph.blocks or {}) do
+    local t = types[block.type]
+    if t and t.event and type(block.id) == "string" then
+      events[#events + 1] = block
+    end
+  end
+  local cache = {}
+  -- the blocks that the events' flows run apart from a giver's scope, each tagged with the first event that runs it
+  local function apartFrom(giver)
+    if not cache[giver.id] then
+      local scope = types[giver.type].scope
+      local apart = {}
+      for _, event in ipairs(events) do
+        if event ~= giver then
+          reach(byId, event.id, apart, event.id, giver.id, scope)
+        end
+      end
+      cache[giver.id] = apart
+    end
+    return cache[giver.id]
+  end
+  local problems = {}
+  for _, x in ipairs(graph.blocks or {}) do
+    local xt = types[x.type]
+    if xt and xt.flowIn and type(x.id) == "string" then
+      local seen, given = {}, {}
+      local function walk(block)
+        for _, pin in ipairs(types[block.type].inputs or {}) do
+          local id, out = wires.parse(block.inputs and block.inputs[pin.name])
+          local from = id and byId[id]
+          local ft = from and types[from.type]
+          -- a wire from nothing is its own problem
+          if id and out and ft and ft.scope and not given[id .. "." .. out] then
+            given[id .. "." .. out] = true
+            local runner = apartFrom(from)[x.id]
+            if runner then
+              problems[#problems + 1] = {
+                block = x.id,
+                key = x.id .. " " .. id .. "." .. out,
+                message = ("%s is given by %s, and %s runs apart from it"):format(out, labelOf(ft, from),
+                  labelOf(types[byId[runner].type], byId[runner])),
+              }
+            end
+          elseif id and ft and not ft.scope and not flows(ft) and not seen[id] then
+            seen[id] = true
+            walk(from)
+          end
+        end
+      end
+      walk(x)
+    end
+  end
+  return problems
+end
+
+-- The first problem of the values that flows carry that a changed graph has and the graph had not, or nil.
+local function newScopeProblem(graph, byId, trial, trialById, types)
+  local before = {}
+  for _, p in ipairs(scopeProblems(graph, byId, types)) do
+    before[p.key] = true
+  end
+  for _, p in ipairs(scopeProblems(trial, trialById, types)) do
+    if not before[p.key] then
+      return p.message
+    end
+  end
+end
+
+-- A copy of a graph whose one block is replaced by a copy that change changes: the graph as it would be with a new wire.
+local function withChanged(graph, target, change)
+  local trial = { properties = graph.properties, needs = graph.needs, blocks = {} }
+  local changed
+  for i, block in ipairs(graph.blocks or {}) do
+    if block == target then
+      changed = {}
+      for k, v in pairs(block) do
+        changed[k] = v
+      end
+      changed.inputs, changed.flow = {}, {}
+      for k, v in pairs(block.inputs or {}) do
+        changed.inputs[k] = v
+      end
+      for k, v in pairs(block.flow or {}) do
+        changed.flow[k] = v
+      end
+      change(changed)
+      trial.blocks[i] = changed
+    else
+      trial.blocks[i] = block
+    end
+  end
+  return trial, changed
+end
+
+---Says whether a block of a type can be added to a graph, and why not (DESIGN 6.8): a type that the graph's kind offers, and
+---an event that the graph has no block of yet, as an ira-script holds one block of each event: two jobs at one event are two
+---outputs of a Sequence after it. A Message is weighed by the name in its values, and one that names none yet is added.
+---@param graph onlr.Graph
+---@param types table<string, onlr.BlockType>
+---@param graphKind "script"|"shader"
+---@param typeName string the type's full name, such as "event.update"
+---@param values table? the new block's values, such as a Message's name
+---@return boolean ok
+---@return string? why what the editor shows when it refuses the block
+function wires.canAdd(graph, types, graphKind, typeName, values)
+  local t = types[typeName]
+  if not t then
+    return false, "no type of block " .. tostring(typeName)
+  elseif not contains(t.graphs, graphKind) then
+    return false, ("%s is not a block of an ira-%s"):format(typeName, graphKind)
+  end
+  local event = eventOf(t, values)
+  for _, block in ipairs(graph.blocks or {}) do
+    local bt = types[block.type]
+    if event and eventOf(bt, block.values) == event then
+      return false, ("an ira-script has one %s block: a Sequence after it runs two jobs"):format(labelOf(bt, block))
+    elseif t.result and bt and bt.result then
+      return false, ("an ira-%s has one %s block"):format(graphKind, t.label)
+    end
+  end
+  return true
+end
+
 ---Says whether a wire can join an output to an input, and why not (DESIGN 6.8, 13.9), as the graph would be with it: a wire to
 ---an input that has one replaces it. A value wire joins pins whose kinds meet (wires.meet), an any pin to a kind that its
 ---block may take, and leaves every other wire joinable, makes no loop, and does not join a block to itself. A flow wire, whose
----input is nil, joins a flow output of an ira-script's block to a block that a flow leads into.
+---input is nil, joins a flow output of an ira-script's block to a block that a flow leads into, and makes no loop of flow.
+---In an ira-script neither leaves a value that a flow gives reaching a block that another flow runs apart from it:
+---"key is given by Key Pressed, and Update runs apart from it" (DESIGN 6.8).
 ---@param graph onlr.Graph
 ---@param types table<string, onlr.BlockType>
 ---@param graphKind "script"|"shader"
@@ -429,6 +648,17 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
       return false, ("%s has no flow output %s"):format(ft.label, tostring(output))
     elseif not tt.flowIn then
       return false, ("no flow leads into %s"):format(tt.label)
+    elseif from.flow and from.flow[output] == toId then
+      return true -- the wire is there
+    elseif flowReaches(byId, toId, fromId) then
+      return false, "the flow would make a loop"
+    end
+    local trial = withChanged(graph, from, function(changed)
+      changed.flow[output] = toId
+    end)
+    local why = newScopeProblem(graph, byId, trial, index(trial), types)
+    if why then
+      return false, why
     end
     return true
   end
@@ -445,24 +675,9 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
 
   -- the graph as it would be: the same blocks, but the input's new wire
   local before = resolve(graph, byId, types, graphKind)
-  local trial = { properties = graph.properties, blocks = {} }
-  local joined
-  for i, block in ipairs(graph.blocks or {}) do
-    if block == to then
-      joined = {}
-      for k, v in pairs(block) do
-        joined[k] = v
-      end
-      joined.inputs = {}
-      for k, v in pairs(block.inputs or {}) do
-        joined.inputs[k] = v
-      end
-      joined.inputs[input] = fromId .. "." .. output
-      trial.blocks[i] = joined
-    else
-      trial.blocks[i] = block
-    end
-  end
+  local trial, joined = withChanged(graph, to, function(changed)
+    changed.inputs[input] = fromId .. "." .. output
+  end)
   local trialById = index(trial)
   local after = resolve(trial, trialById, types, graphKind)
   local why = wireProblem(trial, trialById, types, graphKind, after, joined, input)
@@ -482,13 +697,21 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
       end
     end
   end
+  -- a value that a flow gives reaches only the blocks of its scope
+  if graphKind == "script" then
+    local why2 = newScopeProblem(graph, byId, trial, trialById, types)
+    if why2 then
+      return false, why2
+    end
+  end
   return true
 end
 
 ---Every problem of a graph that keeps it from being built (DESIGN 6.8), each naming its block: a type that is not known, or
 ---that the graph's kind does not offer, a second block of a type that is the graph's result, as an ira-shader's output, a
----property that a block names and the graph lacks, a wire from a block or an output
----that is not there, one whose kinds cannot meet, a loop of wires, and a flow wire that cannot join.
+---second block of an event, a Message that names no function, a property that a block names and the graph lacks, a wire from
+---a block or an output that is not there, one whose kinds cannot meet, a loop of wires, a flow wire that cannot join, a loop
+---of flow, and a value that a flow gives that reaches a block run apart from it.
 ---@param graph onlr.Graph
 ---@param types table<string, onlr.BlockType>
 ---@param graphKind "script"|"shader"
@@ -500,8 +723,10 @@ function wires.check(graph, types, graphKind)
   end
   local byId = index(graph)
   local result
+  local events = {}
   for _, block in ipairs(graph.blocks or {}) do
     local t = types[block.type]
+    local event = eventOf(t, block.values)
     if type(block.id) ~= "string" then
       say(nil, "a block has no id")
     elseif not t then
@@ -510,11 +735,19 @@ function wires.check(graph, types, graphKind)
       say(block.id, ("%s is not a block of an ira-%s"):format(block.type, graphKind))
     elseif t.result and result then
       say(block.id, ("an ira-%s has one %s block, and %s is another"):format(graphKind, t.label, block.id))
+    elseif t.event == "message" and not wires.isName(block.values and block.values.name) then
+      say(block.id, ("%s names no function: the name that node:send sends, a name in Lua"):format(t.label))
+    elseif event and events[event] then
+      say(block.id, ("an ira-script has one %s block, and %s is another"):format(labelOf(types[events[event].type],
+        events[event]), block.id))
     elseif t.property and not propertyOf(graph, block) then
       local name = block.values and block.values.name
       say(block.id, name and ("the graph has no property " .. tostring(name)) or (t.label or block.type) .. " names no property")
     end
     result = result or (t and t.result and block.id)
+    if event and not events[event] then
+      events[event] = block
+    end
   end
   if problems[1] then
     return problems
@@ -571,6 +804,22 @@ function wires.check(graph, types, graphKind)
         break
       end
     end
+  end
+  if problems[1] or graphKind ~= "script" then
+    return problems
+  end
+
+  -- a loop of flow: a block that the flow from it runs again
+  for _, block in ipairs(graph.blocks) do
+    if reach(byId, block.id, {}, true)[block.id] then
+      say(block.id, "a loop of flow: the flow from the block runs it again")
+      return problems
+    end
+  end
+
+  -- a value that a flow gives reaches only the blocks of its scope
+  for _, problem in ipairs(scopeProblems(graph, byId, types)) do
+    say(problem.block, problem.message)
   end
   return problems
 end
