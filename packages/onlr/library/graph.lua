@@ -10,7 +10,7 @@ local wires = require("onlr.library.wires")
 local graph = {}
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "event", "flow", "input", "property", "node", "math", "debug", "output" }
+local FAMILIES = { "event", "flow", "input", "property", "node", "math", "text", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -208,7 +208,7 @@ end
 local function ordered(g, byId, types, roots)
   local out, seen = {}, {}
   local function visit(block, root)
-    local t = types[block.type]
+    local t = wires.typeOf(types, block)
     if seen[block.id] or (flows(t) and not root) then
       return
     end
@@ -261,7 +261,7 @@ end
 -- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, converted to the
 -- input's kind, else from its value or its type's default as a literal.
 local function context(g, byId, types, kinds, graphKind, block)
-  local t = types[block.type]
+  local t = wires.typeOf(types, block)
   local k = kinds[block.id]
   local values = block.values or {}
   local inputs, fed = {}, {}
@@ -270,7 +270,7 @@ local function context(g, byId, types, kinds, graphKind, block)
     local id, output = wires.parse(block.inputs and block.inputs[pin.name])
     if id then
       local from = byId[id]
-      local ft = types[from.type]
+      local ft = wires.typeOf(types, from)
       fed[pin.name] = localName(from, ft, output)
       inputs[pin.name] = convert(fed[pin.name], pinKind(kinds, id, kinds[id].outputs[output]), want, graphKind)
     else
@@ -326,7 +326,7 @@ end
 
 -- The lines of a block's values: one for each of its outputs, a local of Lua or of GLSL.
 local function valueCode(g, byId, types, kinds, graphKind, block)
-  local t = types[block.type]
+  local t = wires.typeOf(types, block)
   local k = kinds[block.id]
   local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block))
   local out = {}
@@ -514,7 +514,7 @@ local function scriptOf(g, types, name, add)
     -- how names the function of the block's type that gives its lines: its build, or its tick in the type's update
     local function emit(id, depth, tail, how)
       local block = byId[id]
-      local t = types[block.type]
+      local t = wires.typeOf(types, block)
       local values = ordered(g, byId, types, { block })
       current = id
       local built = t[how or "build"](context(g, byId, types, kinds, "script", block))
@@ -577,7 +577,7 @@ local function scriptOf(g, types, name, add)
       end
     end
     for _, block in ipairs(g.blocks) do
-      local t = types[block.type]
+      local t = wires.typeOf(types, block)
       local leads = false
       for _, to in pairs(block.flow or {}) do
         leads = leads or byId[to] ~= nil
@@ -590,7 +590,7 @@ local function scriptOf(g, types, name, add)
       end
     end
     for _, event in ipairs(events) do
-      if ticks[1] and types[event.type].event == "message" and event.values.name == "update" then
+      if ticks[1] and wires.typeOf(types, event).event == "message" and event.values.name == "update" then
         current = event.id
         error("a Message named update is the type's update, which its Delay and Every count their seconds in", 0)
       end
@@ -600,14 +600,14 @@ local function scriptOf(g, types, name, add)
       events[#events + 1] = update
     end
     table.sort(ticks, function(a, b)
-      local ta, tb = types[a.type], types[b.type]
+      local ta, tb = wires.typeOf(types, a), wires.typeOf(types, b)
       if ta.order ~= tb.order then
         return ta.order < tb.order
       end
       return a.id < b.id
     end)
     table.sort(events, function(a, b)
-      local ta, tb = types[a.type], types[b.type]
+      local ta, tb = wires.typeOf(types, a), wires.typeOf(types, b)
       if ta.order ~= tb.order then
         return ta.order < tb.order
       end
@@ -619,7 +619,7 @@ local function scriptOf(g, types, name, add)
     end
     for _, event in ipairs(events) do
       current = event.id
-      local t = types[event.type]
+      local t = wires.typeOf(types, event)
       local fn = t.event == "message" and event.values.name or t.event
       if named[fn] then
         error(("the property %s has the name of the function that the block is"):format(fn), 0)
@@ -846,7 +846,7 @@ local function shaderOf(g, types, root, output)
   local ok, err = pcall(function()
     valueLines(g, byId, types, kinds, "shader", blocks, out)
     out.block = root.id
-    local t = types[root.type]
+    local t = wires.typeOf(types, root)
     local result
     if output then
       result = asColor(localName(root, t, output), pinKind(kinds, root.id, kinds[root.id].outputs[output]))
@@ -869,7 +869,7 @@ local function shaderOf(g, types, root, output)
   end
   local declared = {}
   for _, block in ipairs(g.blocks) do
-    local declares = needed[block.id] and types[block.type].declares
+    local declares = needed[block.id] and wires.typeOf(types, block).declares
     if declares and not declared[declares] then
       declared[declares] = true
       add(declares)
@@ -903,7 +903,7 @@ function graph.glsl(g)
     return nil, problems[1]
   end
   for _, block in ipairs(g.blocks) do
-    if types[block.type].result then
+    if wires.typeOf(types, block).result then
       return shaderOf(g, types, block, nil)
     end
   end
@@ -928,7 +928,7 @@ function graph.blockGlsl(g, id, output)
   if not block then
     return nil, { message = "no block " .. tostring(id) }
   end
-  local t = types[block.type]
+  local t = wires.typeOf(types, block)
   if not t then
     return nil, { block = id, message = "no type of block " .. tostring(block.type) }
   end

@@ -317,6 +317,92 @@ check.run(function()
   compiles(source, "Equal's and Less's shader")
   check.equal(wires.kinds(compare, types, "script").ls0000.outputs.result, "bool", "in an ira-script they give a toggle")
 
+  -- an expression's names are its inputs, and a call is maths: Lua's math in an ira-script, GLSL's in an ira-shader (DESIGN 6.8)
+  local tokens, names = wires.expression("a * 2 + sin(t) - pi")
+  check.equal(names, { "a", "t" }, "an expression's names are its inputs, in order; a call and pi are none")
+  check.ok(tokens, "an expression reads")
+  check.equal(select(2, wires.expression("a + (b")), "a ( is not closed", "a bracket left open")
+  check.equal(select(2, wires.expression("a and b")), "and is a word of Lua, and an expression holds only maths",
+    "an expression holds no words of Lua")
+  check.equal(wires.expressionProblem("mix(a, b, 0.5)", "script"), "mix is not a function of Lua's math",
+    "an ira-script calls Lua's math only")
+  check.equal(wires.expressionProblem("a % 2", "shader"), "GLSL has no %: an ira-shader's expression writes mod(a, b)",
+    "GLSL has no %")
+  check.equal(wires.expressionProblem("mix(a, b, 0.5)", "shader"), nil, "an ira-shader calls GLSL's functions")
+  local expression = {
+    format = 1,
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "c0mb1n.xyzw" } },
+      { id = "c0mb1n", type = "math.combine", x = 0, y = 0, inputs = { x = "ex0000.result", y = "ex0000.result" } },
+      { id = "ex0000", type = "math.expression", x = 0, y = 0, inputs = { t = "t1me00.seconds" },
+        values = { expression = "abs(sin(t * 2 + pi)) * a", a = 1 } },
+      { id = "t1me00", type = "input.time", x = 0, y = 0 },
+    },
+  }
+  check.equal(wires.check(expression, types, "shader"), {}, "an expression is an ira-shader's block")
+  check.equal(wires.typeOf(types, blockOf(expression, "ex0000")).inputs[2].name, "a", "whose names are its pins")
+  source = graph.glsl(expression)
+  check.ok(source and source:find("float expression_ex0000 = abs(sin((time_t1me00) * 2.0 + 3.14159265358979)) * (1.0);", 1,
+    true), "an expression's GLSL: whole numbers as floats, pi as a number " .. tostring(source))
+  compiles(source, "an expression's shader")
+  local bad = copy(expression)
+  blockOf(bad, "ex0000").values.expression = "t % 2"
+  check.equal(wires.check(bad, types, "shader")[1], { block = "ex0000", message = "Expression: GLSL has no %: an ira-shader's expression writes mod(a, b)" },
+    "a wrong expression names its block")
+
+  -- in an ira-script it runs on each number of a vector, with Lua's math
+  local script = {
+    format = 1,
+    properties = { { name = "at", kind = "vector", default = { x = 0, y = 0 } } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3t000" } },
+      { id = "g3t000", type = "property.get", x = 0, y = 0, values = { name = "at" } },
+      { id = "ex0001", type = "math.expression", x = 0, y = 0, inputs = { v = "g3t000.value" },
+        values = { expression = "max(v, 1) * 2 ^ 2" } },
+      { id = "s3t000", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "ex0001.result" } },
+    },
+  }
+  check.equal(wires.check(script, types, "script"), {}, "an expression is an ira-script's block")
+  local lua = graph.lua(script, "mover")
+  check.ok(lua and lua:find("local expression_ex0001 = { x = math.max((get_g3t000.x), 1) * 2 ^ 2, y = math.max((get_g3t000.y), 1) * 2 ^ 2 }", 1, true),
+    "on each number, with math. " .. tostring(lua))
+  local Mover = assert(load(assert(lua), "mover"))()
+  local self = { at = { x = 3, y = -1 } }
+  Mover.update(self, 0)
+  check.equal(self.at, { x = 12, y = 4 }, "the expression runs")
+
+  -- the text family: Match's captures are its outputs, and Replace gives the new text and the count (DESIGN 6.8)
+  check.equal(wires.captures("(%a+)%s+(%d+)()[(]"), { "string", "string", "number" }, "a pattern's captures; () is a place")
+  check.equal(select(2, wires.captures("(%a+")), "a ( in the pattern is not closed", "a pattern that is wrong")
+  local text = {
+    format = 1,
+    properties = { { name = "said", kind = "string", default = "" }, { name = "count", kind = "integer", default = 0 } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3t001" } },
+      { id = "m4tch0", type = "text.match", x = 0, y = 0, values = { pattern = "(%a+)%s+(%d+)", text = "coins 42" } },
+      { id = "r3pl4c", type = "text.replace", x = 0, y = 0, values = { pattern = "o", text = "coins" },
+        inputs = { replacement = "m4tch0.capture2" } },
+      { id = "s3t001", type = "property.set", x = 0, y = 0, values = { name = "said" }, inputs = { value = "r3pl4c.text" },
+        flow = { out = "s3t002" } },
+      { id = "s3t002", type = "property.set", x = 0, y = 0, values = { name = "count" }, inputs = { value = "r3pl4c.count" } },
+    },
+  }
+  check.equal(wires.check(text, types, "script"), {}, "Match and Replace are an ira-script's blocks")
+  check.equal(wires.kinds(text, types, "script").m4tch0.outputs,
+    { capture1 = "string", capture2 = "string", found = "bool" }, "a capture is an output of a text")
+  local shaderProblems = {}
+  for _, problem in ipairs(wires.check(text, types, "shader")) do
+    shaderProblems[problem.block] = problem.message
+  end
+  check.equal(shaderProblems.m4tch0, "text.match is not a block of an ira-shader", "an ira-shader has no texts")
+  local Texts = assert(load(assert(graph.lua(text, "texts")), "texts"))()
+  self = { said = "", count = 0 }
+  Texts.update(self, 0)
+  check.equal({ self.said, self.count }, { "c42ins", 1 }, "Replace puts a capture in place of each match")
+  local wrong = copy(text)
+  blockOf(wrong, "r3pl4c").values.pattern = "[a"
+  check.equal(wires.check(wrong, types, "script")[1].block, "r3pl4c", "a wrong pattern names its block")
+
   -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
   local half = copy(wave)
   half.blocks[#half.blocks + 1] = { id = "z0ne00", type = "property.get", x = 0, y = 0, values = { name = "gone" } }

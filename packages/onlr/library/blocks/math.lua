@@ -3,6 +3,8 @@
 -- kind that the block's pins have, so a build never converts: in an ira-script a vector is a table of x and y and a colour a
 -- list of four, and in an ira-shader both are GLSL's vectors, whose operators and functions work on each number.
 
+local wires = require("onlr.library.wires")
+
 -- How many numbers each kind of an ira-script's that has several holds: a vector's x and y, and a colour's four.
 local COUNTS = { vector = 2, color = 4 }
 
@@ -93,6 +95,30 @@ local function logic(name, label, op)
   }
 end
 
+-- An expression's code (DESIGN 6.8): its tokens again, each input's name replaced by code(name), in brackets, a call of Lua's
+-- math under math., pi as a number, and in an ira-shader each whole number as a float, as GLSL's numbers are.
+local EXPRESSION = "a * 2 + b"
+
+local function expressionCode(tokens, graphKind, code)
+  local out = {}
+  for _, token in ipairs(tokens) do
+    local text = token.text
+    if token.kind == "name" then
+      text = wires.CONSTANTS[text] and (graphKind == "script" and "math.pi" or wires.CONSTANTS[text]) or "(" .. code(text) .. ")"
+    elseif token.kind == "call" and graphKind == "script" then
+      text = "math." .. text
+    elseif token.kind == "number" and graphKind == "shader" and not text:find("[%.eE]") then
+      text = text .. ".0"
+    elseif text == "," then
+      text = ", "
+    elseif token.kind == "symbol" and text ~= "(" and text ~= ")" then
+      text = " " .. text .. " "
+    end
+    out[#out + 1] = text
+  end
+  return (table.concat(out):gsub("  +", " "):gsub("^ ", ""):gsub("%( ", "("))
+end
+
 local NUMBERS = { "integer", "number", "vector", "vector3", "color" }
 
 local SHADER = { "shader" }
@@ -144,6 +170,36 @@ return {
         return ("float(%s < %s)"):format(ctx.inputs.a, ctx.inputs.b)
       end
       return ctx.inputs.a .. " < " .. ctx.inputs.b
+    end,
+  },
+  -- one line of maths, whose names are its inputs (DESIGN 6.8): in an ira-script it runs on each number of a vector or a colour
+  {
+    name = "expression",
+    label = "Expression",
+    graphs = { "script", "shader" },
+    options = { { name = "expression", kind = "string", default = EXPRESSION } },
+    pinsOf = { option = "expression", rule = "expression" },
+    inputs = {},
+    outputs = { { name = "result", kind = "any" } },
+    accepts = NUMBERS,
+    build = function(ctx)
+      local tokens, names = wires.expression(ctx.values.expression or EXPRESSION)
+      tokens = assert(tokens, names)
+      ---@cast names string[]
+      if ctx.graph == "shader" then
+        return expressionCode(tokens, "shader", function(name)
+          return ctx.inputs[name]
+        end)
+      end
+      return each(ctx, names, function(...)
+        local args, codes = { ... }, {}
+        for i, name in ipairs(names) do
+          codes[name] = args[i]
+        end
+        return expressionCode(tokens, "script", function(name)
+          return codes[name]
+        end)
+      end)
     end,
   },
   logic("and", "And", "and"),

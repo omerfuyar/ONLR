@@ -243,6 +243,15 @@ local function newBlock(data, typeName, t, x, y)
       end
     end
   end
+  -- a type whose option gives its pins, as an expression's names its inputs: their defaults too
+  if t and t.pinsOf then
+    for _, input in ipairs(wires.typeOf({ [typeName] = t }, block).inputs or {}) do
+      if input.default ~= nil and (block.values or {})[input.name] == nil then
+        block.values = block.values or {}
+        block.values[input.name] = format.copy(input.default)
+      end
+    end
+  end
   data.blocks[#data.blocks + 1] = block
   sortBlocks(data)
   return block
@@ -673,7 +682,7 @@ end
 
 -- A block of the board: its title in its family's colour, the flow into it, its inputs with their fields, and its outputs.
 function Graph:blockElement(data, kind, types, kinds, block)
-  local t = types[block.type]
+  local t = wires.typeOf(types, block)
   local rows = {}
   if not t then
     rows[1] = ui.text("The engine has no type " .. tostring(block.type) .. ".", { color = "error", wrap = true, width = 160 })
@@ -694,6 +703,31 @@ function Graph:blockElement(data, kind, types, kinds, block)
         if b then
           b.values = b.values or {}
           b.values[option.name] = new
+          -- an option that gives the block's pins, as an expression's text: the wires and values of pins that it no longer
+          -- gives go, on the block and on the blocks that its outputs fed (DESIGN 13.9)
+          if t.pinsOf then
+            local now = wires.typeOf(types, b)
+            local has = { inputs = {}, outputs = {}, options = {} }
+            for _, side in ipairs({ "inputs", "outputs", "options" }) do
+              for _, pin in ipairs(now[side] or {}) do
+                has[side][pin.name] = true
+              end
+            end
+            for name in pairs(b.inputs or {}) do
+              b.inputs[name] = has.inputs[name] and b.inputs[name] or nil
+            end
+            for name in pairs(b.values) do
+              b.values[name] = (has.inputs[name] or has.options[name]) and b.values[name] or nil
+            end
+            for _, other in ipairs(d.blocks or {}) do
+              for name, ref in pairs(other.inputs or {}) do
+                local from, output = wires.parse(ref)
+                if from == b.id and not has.outputs[output] then
+                  other.inputs[name] = nil
+                end
+              end
+            end
+          end
         end
       end, block.id .. "." .. option.name)
     end
@@ -710,7 +744,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
         set(option.choices[i])
       end })
     else
-      control = valueField(id, option.kind or "string", value, set, 120)
+      control = valueField(id, option.kind or "string", value, set, t.pinsOf and 180 or 120)
     end
     rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, { ui.text(option.name, { color = "textDim" }), control or false })
   end
@@ -825,6 +859,7 @@ function Graph:openList(px, py, bx, by, fromPin)
         if fromPin then
           local copy = format.copy(assert(data))
           local made = newBlock(copy, name, t, bx, by)
+          local t = wires.typeOf({ [name] = t }, made) --[[@as onlr.BlockType]]
           local sides = {}
           for _, input in ipairs(t.inputs or {}) do
             sides[#sides + 1] = pinId(made.id, "in", input.name)

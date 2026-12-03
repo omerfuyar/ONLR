@@ -10,6 +10,15 @@ return {
       kind = "integer",
       name = "echoes",
     },
+    {
+      default = "lamp of room 17",
+      kind = "string",
+      name = "title",
+    },
+    {
+      kind = "string",
+      name = "room",
+    },
   },
   blocks = {
     {
@@ -89,6 +98,15 @@ return {
       },
     },
     {
+      id = "gt0000",
+      type = "property.get",
+      x = 0,
+      y = 900,
+      values = {
+        name = "title",
+      },
+    },
+    {
       id = "mp0000",
       type = "event.mousepressed",
       x = 0,
@@ -98,12 +116,37 @@ return {
       },
     },
     {
+      id = "mt0000",
+      type = "text.match",
+      x = 220,
+      y = 900,
+      inputs = {
+        text = "gt0000.value",
+      },
+      values = {
+        pattern = "room (%d+)",
+      },
+    },
+    {
       id = "nt0000",
       type = "math.not",
       x = 220,
       y = 160,
       inputs = {
         value = "gl0000.value",
+      },
+    },
+    {
+      id = "rp0000",
+      type = "text.replace",
+      x = 220,
+      y = 1100,
+      inputs = {
+        text = "gt0000.value",
+      },
+      values = {
+        pattern = "^lamp",
+        replacement = "Lamp",
       },
     },
     {
@@ -131,6 +174,42 @@ return {
       },
       values = {
         name = "lit",
+      },
+    },
+    {
+      id = "st0000",
+      type = "event.start",
+      x = 0,
+      y = 780,
+      flow = {
+        out = "st0001",
+      },
+    },
+    {
+      id = "st0001",
+      type = "property.set",
+      x = 660,
+      y = 780,
+      flow = {
+        out = "st0002",
+      },
+      inputs = {
+        value = "mt0000.capture1",
+      },
+      values = {
+        name = "room",
+      },
+    },
+    {
+      id = "st0002",
+      type = "property.set",
+      x = 880,
+      y = 780,
+      inputs = {
+        value = "rp0000.text",
+      },
+      values = {
+        name = "title",
       },
     },
     {
