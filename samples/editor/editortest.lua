@@ -86,6 +86,9 @@ local function graphTest(test)
       before[id] = true
     end
     test.click(board.x + x, board.y + y, 3)
+    test.wait(0.2)
+    -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
+    test.choose("Search…")
     check(waitUntil(function()
       return test.panel(graphPanel).state.adding
     end, 4), "a right click opens the list of blocks")
@@ -191,6 +194,9 @@ local function scriptTest(test)
       before[id] = true
     end
     test.click(board.x + x, board.y + y, 3)
+    test.wait(0.2)
+    -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
+    test.choose("Search…")
     check(waitUntil(function()
       return state().adding
     end, 4), "a right click on empty board opens the list of blocks")
@@ -411,6 +417,9 @@ local function shaderTest(test)
     before[id] = true
   end
   test.click(board.x + 300, board.y + 80, 3)
+  test.wait(0.2)
+  -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
+  test.choose("Search…")
   check(waitUntil(function()
     return state().adding
   end, 4), "a right click opens the list of blocks")
@@ -446,6 +455,9 @@ local function shaderTest(test)
   end
   -- below the blocks, which their pictures make tall
   test.click(board.x + 300, board.y + board.height - 60, 3)
+  test.wait(0.2)
+  -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
+  test.choose("Search…")
   check(waitUntil(function()
     return state().adding
   end, 4), "the list opens again")

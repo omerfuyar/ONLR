@@ -317,6 +317,148 @@ check.run(function()
   compiles(source, "Equal's and Less's shader")
   check.equal(wires.kinds(compare, types, "script").ls0000.outputs.result, "bool", "in an ira-script they give a toggle")
 
+  -- an expression's names are its inputs, and a call is maths: Lua's math in an ira-script, GLSL's in an ira-shader (DESIGN 6.8)
+  local tokens, names = wires.expression("a * 2 + sin(t) - pi")
+  check.equal(names, { "a", "t" }, "an expression's names are its inputs, in order; a call and pi are none")
+  check.ok(tokens, "an expression reads")
+  check.equal(select(2, wires.expression("a + (b")), "a ( is not closed", "a bracket left open")
+  check.equal(select(2, wires.expression("a and b")), "and is a word of Lua, and an expression holds only maths",
+    "an expression holds no words of Lua")
+  check.equal(wires.expressionProblem("mix(a, b, 0.5)", "script"), "mix is not a function of Lua's math",
+    "an ira-script calls Lua's math only")
+  check.equal(wires.expressionProblem("a % 2", "shader"), "GLSL has no %: an ira-shader's expression writes mod(a, b)",
+    "GLSL has no %")
+  check.equal(wires.expressionProblem("mix(a, b, 0.5)", "shader"), nil, "an ira-shader calls GLSL's functions")
+  local expression = {
+    format = 1,
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "c0mb1n.xyzw" } },
+      { id = "c0mb1n", type = "math.combine", x = 0, y = 0, inputs = { x = "ex0000.result", y = "ex0000.result" } },
+      { id = "ex0000", type = "math.expression", x = 0, y = 0, inputs = { t = "t1me00.seconds" },
+        values = { expression = "abs(sin(t * 2 + pi)) * a", a = 1 } },
+      { id = "t1me00", type = "input.time", x = 0, y = 0 },
+    },
+  }
+  check.equal(wires.check(expression, types, "shader"), {}, "an expression is an ira-shader's block")
+  check.equal(wires.typeOf(types, blockOf(expression, "ex0000")).inputs[2].name, "a", "whose names are its pins")
+  source = graph.glsl(expression)
+  check.ok(source and source:find("float expression_ex0000 = abs(sin((time_t1me00) * 2.0 + 3.14159265358979)) * (1.0);", 1,
+    true), "an expression's GLSL: whole numbers as floats, pi as a number " .. tostring(source))
+  compiles(source, "an expression's shader")
+  local bad = copy(expression)
+  blockOf(bad, "ex0000").values.expression = "t % 2"
+  check.equal(wires.check(bad, types, "shader")[1], { block = "ex0000", message = "Expression: GLSL has no %: an ira-shader's expression writes mod(a, b)" },
+    "a wrong expression names its block")
+
+  -- in an ira-script it runs on each number of a vector, with Lua's math
+  local script = {
+    format = 1,
+    properties = { { name = "at", kind = "vector", default = { x = 0, y = 0 } } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3t000" } },
+      { id = "g3t000", type = "property.get", x = 0, y = 0, values = { name = "at" } },
+      { id = "ex0001", type = "math.expression", x = 0, y = 0, inputs = { v = "g3t000.value" },
+        values = { expression = "max(v, 1) * 2 ^ 2" } },
+      { id = "s3t000", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "ex0001.result" } },
+    },
+  }
+  check.equal(wires.check(script, types, "script"), {}, "an expression is an ira-script's block")
+  local lua = graph.lua(script, "mover")
+  check.ok(lua and lua:find("local expression_ex0001 = { x = math.max((get_g3t000.x), 1) * 2 ^ 2, y = math.max((get_g3t000.y), 1) * 2 ^ 2 }", 1, true),
+    "on each number, with math. " .. tostring(lua))
+  local Mover = assert(load(assert(lua), "mover"))()
+  local self = { at = { x = 3, y = -1 } }
+  Mover.update(self, 0)
+  check.equal(self.at, { x = 12, y = 4 }, "the expression runs")
+
+  -- the text family: Match's captures are its outputs, and Replace gives the new text and the count (DESIGN 6.8)
+  check.equal(wires.captures("(%a+)%s+(%d+)()[(]"), { "string", "string", "number" }, "a pattern's captures; () is a place")
+  check.equal(select(2, wires.captures("(%a+")), "a ( in the pattern is not closed", "a pattern that is wrong")
+  local text = {
+    format = 1,
+    properties = { { name = "said", kind = "string", default = "" }, { name = "count", kind = "integer", default = 0 } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3t001" } },
+      { id = "m4tch0", type = "text.match", x = 0, y = 0, values = { pattern = "(%a+)%s+(%d+)", text = "coins 42" } },
+      { id = "r3pl4c", type = "text.replace", x = 0, y = 0, values = { pattern = "o", text = "coins" },
+        inputs = { replacement = "m4tch0.capture2" } },
+      { id = "s3t001", type = "property.set", x = 0, y = 0, values = { name = "said" }, inputs = { value = "r3pl4c.text" },
+        flow = { out = "s3t002" } },
+      { id = "s3t002", type = "property.set", x = 0, y = 0, values = { name = "count" }, inputs = { value = "r3pl4c.count" } },
+    },
+  }
+  check.equal(wires.check(text, types, "script"), {}, "Match and Replace are an ira-script's blocks")
+  check.equal(wires.kinds(text, types, "script").m4tch0.outputs,
+    { capture1 = "string", capture2 = "string", found = "bool" }, "a capture is an output of a text")
+  local shaderProblems = {}
+  for _, problem in ipairs(wires.check(text, types, "shader")) do
+    shaderProblems[problem.block] = problem.message
+  end
+  check.equal(shaderProblems.m4tch0, "text.match is not a block of an ira-shader", "an ira-shader has no texts")
+  local Texts = assert(load(assert(graph.lua(text, "texts")), "texts"))()
+  self = { said = "", count = 0 }
+  Texts.update(self, 0)
+  check.equal({ self.said, self.count }, { "c42ins", 1 }, "Replace puts a capture in place of each match")
+  local wrong = copy(text)
+  blockOf(wrong, "r3pl4c").values.pattern = "[a"
+  check.equal(wires.check(wrong, types, "script")[1].block, "r3pl4c", "a wrong pattern names its block")
+
+  -- calls (DESIGN 6.8): annotations.lua reads a module's annotations into calls, and a call's block keeps its call
+  local annotations = require("onlr.library.annotations")
+  local classes, aliases = {}, {}
+  local mathsText = assert(love.filesystem.read("shared/maths.lua"))
+  annotations.scan(mathsText, classes, aliases)
+  local read = annotations.read(mathsText, { module = 'require("shared.maths")', place = { "My code", "shared/maths" },
+    classes = classes, aliases = aliases })
+  check.equal(#read, 2, "a module's functions, without its own, which start with _")
+  local lerp, remember = read[1].call, read[2].call
+  check.equal({ lerp.code, lerp.pure, #lerp.inputs, lerp.outputs[1].name }, { 'require("shared.maths").lerp', true, 3, "value" },
+    "---@pure makes a value block, with the params as inputs and the return as output")
+  check.equal({ remember.pure, remember.outputs[1].kind }, { nil, "integer" }, "a call is a flow block by default")
+  check.equal(read[1].place, { "My code", "shared/maths" }, "in its place")
+  local loveText = "---@class love.Source: love.Object\nlocal Source = {}\n---@alias love.Mode\n---|'a'\n---|'b'\n\n"
+    .. "---@param mode? love.Mode\n---@return boolean success\nfunction Source:play(mode) end\n"
+    .. "---@return number x, number y\nfunction love.mouse.getPosition() end\n"
+  annotations.scan(loveText, classes, aliases)
+  read = annotations.read(loveText, { place = { "LÖVE", "audio" }, classes = classes, aliases = aliases, love = true })
+  local play, position = read[1], read[2]
+  check.equal({ play.call.label, play.call.method, play.call.inputs[1].kind, play.call.inputs[2].choices, play.call.inputs[2].optional,
+    play.place[3] }, { "Source:play", true, "love.Source", { "a", "b" }, true, "Source" },
+    "a method: its object first, of its class's kind; an alias of texts gives choices")
+  check.equal({ position.call.pure, #position.call.outputs, position.call.outputs[2].name }, { true, 2, "y" },
+    "LÖVE's get functions are value blocks, with each value of their return")
+  check.ok(wires.meet("image", "love.Drawable", "script") and not wires.meet("love.Source", "love.Drawable", "script"),
+    "an image joins a love.Drawable, and a Source does not")
+  check.ok(wires.meet("value", "number", "script") and wires.meet("node", "value", "script"), "a value of no kind joins any pin")
+
+  local calls = {
+    format = 1,
+    properties = { { name = "at", kind = "number", default = 0 }, { name = "count", kind = "integer", default = 0 } },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "r3memb" } },
+      { id = "l3rp00", type = "call.function", x = 0, y = 0, call = lerp, values = { a = 10, b = 20, t = 0.5 } },
+      { id = "r3memb", type = "call.function", x = 0, y = 0, call = remember, inputs = { value = "l3rp00.value" },
+        flow = { out = "s3tat0" } },
+      { id = "s3tat0", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "l3rp00.value" },
+        flow = { out = "s3tc00" } },
+      { id = "s3tc00", type = "property.set", x = 0, y = 0, values = { name = "count" }, inputs = { value = "r3memb.count" } },
+    },
+  }
+  check.equal(wires.check(calls, types, "script"), {}, "a graph of calls")
+  local callsLua = assert(graph.lua(calls, "caller"))
+  check.ok(callsLua:find('remember_r3memb = require("shared.maths").remember(lerp_l3rp00)', 1, true),
+    "a flow call's output is a local of its function's name " .. callsLua)
+  local Caller = assert(load(callsLua, "caller"))()
+  self = { at = 0, count = 0 }
+  Caller.update(self, 0)
+  Caller.update(self, 0)
+  check.equal({ self.at, self.count }, { 15, 2 }, "the calls run, the flow call once each time its flow does")
+  local wrongCall = copy(calls)
+  blockOf(wrongCall, "l3rp00").call.code = "os.exit(1) or print"
+  check.equal(wires.check(wrongCall, types, "script")[1],
+    { block = "l3rp00", message = "Call: the block names no function that a graph can call" }, "a call's code is only a function's path")
+  check.ok(not types["call.function"].graphs[2], "an ira-shader has no calls")
+
   -- a problem elsewhere keeps the whole shader from building, but not a block's picture that does not need its block
   local half = copy(wave)
   half.blocks[#half.blocks + 1] = { id = "z0ne00", type = "property.get", x = 0, y = 0, values = { name = "gone" } }

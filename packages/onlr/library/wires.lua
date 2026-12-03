@@ -30,7 +30,11 @@ local wires = {}
 ---@field scope string? the flow output whose blocks its value outputs reach: an event's out, a For Each Child's do (DESIGN 6.8)
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
----@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name
+---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
+---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
+---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers
+---@field call onlr.Call? a call's block's type's call, which wires.typeOf gives (blocks/call.lua)
+---@field problem string? what wires.typeOf gives a type whose option gives no pins, such as a pattern that is wrong
 ---@field tick? fun(ctx: onlr.BlockBuild): onlr.FlowLine[] a type that waits across frames, as a Delay or an Every: the lines that the type's update runs for it each frame, before the Update block's flow (DESIGN 6.8)
 
 ---A value that a block names and that is no pin, such as Get Place's part of the place: the block shows a text field, or a
@@ -55,6 +59,7 @@ local wires = {}
 ---@field property table? the property that the block names, from the graph's properties
 ---@field part fun(name: string, i: integer): string in an ira-script, the code of an input's i-th number: a vector's x or y, or a colour's place
 ---@field fed table<string, boolean> the inputs that a wire feeds, by their names
+---@field call onlr.Call? a call's: its function and its pins, which the block keeps (blocks/call.lua)
 ---@field leads table<string, boolean> a flow block's: its flow outputs that lead on to a block
 ---@field output fun(name: string): string the local of one of the block's outputs, as a For Each Child names its child
 ---@field field fun(code: string, name: string): string the Lua of a field of a table's code: self.speed, or self["a name"]
@@ -76,6 +81,66 @@ local wires = {}
 wires.KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color", "image", "node" },
   shader = { "number", "vector", "vector3", "color" },
+}
+
+-- LÖVE 11.5's classes that come from others, with each class that they come from, from LÖVE's definitions (DESIGN 4.3, 6.8),
+-- which wires.meet reads: a call's pin of love.Drawable takes an image. An image is the kind image, as a property's is.
+wires.CLASSES = {
+  ["love.BezierCurve"] = { "love.Object" },
+  ["love.Body"] = { "love.Object" },
+  ["love.ByteData"] = { "love.Object", "love.Data" },
+  ["love.Canvas"] = { "love.Texture", "love.Drawable", "love.Object" },
+  ["love.ChainShape"] = { "love.Shape", "love.Object" },
+  ["love.Channel"] = { "love.Object" },
+  ["love.CircleShape"] = { "love.Shape", "love.Object" },
+  ["love.CompressedData"] = { "love.Data", "love.Object" },
+  ["love.CompressedImageData"] = { "love.Data", "love.Object" },
+  ["love.Contact"] = { "love.Object" },
+  ["love.Cursor"] = { "love.Object" },
+  ["love.Data"] = { "love.Object" },
+  ["love.Decoder"] = { "love.Object" },
+  ["love.DistanceJoint"] = { "love.Joint", "love.Object" },
+  ["love.Drawable"] = { "love.Object" },
+  ["love.DroppedFile"] = { "love.File", "love.Object" },
+  ["love.EdgeShape"] = { "love.Shape", "love.Object" },
+  ["love.FileData"] = { "love.Data", "love.Object" },
+  ["love.File"] = { "love.Object" },
+  ["love.Fixture"] = { "love.Object" },
+  ["love.Font"] = { "love.Object" },
+  ["love.FrictionJoint"] = { "love.Joint", "love.Object" },
+  ["love.GearJoint"] = { "love.Joint", "love.Object" },
+  ["love.GlyphData"] = { "love.Data", "love.Object" },
+  ["love.ImageData"] = { "love.Data", "love.Object" },
+  image = { "love.Texture", "love.Drawable", "love.Object" },
+  ["love.Joint"] = { "love.Object" },
+  ["love.Joystick"] = { "love.Object" },
+  ["love.Mesh"] = { "love.Drawable", "love.Object" },
+  ["love.MotorJoint"] = { "love.Joint", "love.Object" },
+  ["love.MouseJoint"] = { "love.Joint", "love.Object" },
+  ["love.ParticleSystem"] = { "love.Drawable", "love.Object" },
+  ["love.PolygonShape"] = { "love.Shape", "love.Object" },
+  ["love.PrismaticJoint"] = { "love.Joint", "love.Object" },
+  ["love.PulleyJoint"] = { "love.Joint", "love.Object" },
+  ["love.Quad"] = { "love.Object" },
+  ["love.RandomGenerator"] = { "love.Object" },
+  ["love.Rasterizer"] = { "love.Object" },
+  ["love.RecordingDevice"] = { "love.Object" },
+  ["love.RevoluteJoint"] = { "love.Joint", "love.Object" },
+  ["love.RopeJoint"] = { "love.Joint", "love.Object" },
+  ["love.Shader"] = { "love.Object" },
+  ["love.Shape"] = { "love.Object" },
+  ["love.SoundData"] = { "love.Data", "love.Object" },
+  ["love.Source"] = { "love.Object" },
+  ["love.SpriteBatch"] = { "love.Drawable", "love.Object" },
+  ["love.Text"] = { "love.Drawable", "love.Object" },
+  ["love.Texture"] = { "love.Drawable", "love.Object" },
+  ["love.Thread"] = { "love.Object" },
+  ["love.Transform"] = { "love.Object" },
+  ["love.Video"] = { "love.Drawable", "love.Object" },
+  ["love.VideoStream"] = { "love.Object" },
+  ["love.WeldJoint"] = { "love.Joint", "love.Object" },
+  ["love.WheelJoint"] = { "love.Joint", "love.Object" },
+  ["love.World"] = { "love.Object" },
 }
 
 -- The kinds that meet in an ira-shader, by their numbers: a number and the vectors of any size (DESIGN 6.8).
@@ -154,6 +219,16 @@ function wires.meet(from, to, graphKind)
   if from == to or (from == "integer" and to == "number") then
     return true
   end
+  -- a call's value of no kind of a graph's, such as a table, joins any pin, as Lua takes it (DESIGN 6.8)
+  if from == "value" or to == "value" then
+    return true
+  end
+  -- an object joins a pin of a class that its own class comes from: an image a love.Drawable
+  for _, class in ipairs(wires.CLASSES[from] or {}) do
+    if class == to then
+      return true
+    end
+  end
   return graphKind == "shader" and SIZES[from] ~= nil and SIZES[to] ~= nil
 end
 
@@ -207,7 +282,7 @@ local function resolve(graph, byId, types, graphKind)
   local kinds = {}
   local open = {} -- the blocks whose any pins no wire has decided yet, in the graph's order
   for _, block in ipairs(graph.blocks or {}) do
-    local t = types[block.type]
+    local t = wires.typeOf(types, block)
     if t and type(block.id) == "string" then
       local k = { any = "any", inputs = {}, outputs = {} }
       local property = t.property and propertyOf(graph, block)
@@ -259,7 +334,7 @@ local function resolve(graph, byId, types, graphKind)
   local function backward(block, t)
     local allowed = accepted(t, graphKind)
     for _, other in ipairs(graph.blocks or {}) do
-      local ot = types[other.type]
+      local ot = wires.typeOf(types, other)
       for _, pin in ipairs(ot and ot.inputs or {}) do
         local id, name = wires.parse(other.inputs and other.inputs[pin.name])
         local out = id == block.id and pinOf(t.outputs, name)
@@ -295,7 +370,7 @@ local function resolve(graph, byId, types, graphKind)
     local changed = false
     for _, block in ipairs(open) do
       if kinds[block.id].any == "any" then
-        local kind = forward(block, types[block.type])
+        local kind = forward(block, wires.typeOf(types, block))
         if kind then
           settle(block, kind)
           changed = true
@@ -305,7 +380,7 @@ local function resolve(graph, byId, types, graphKind)
     if not changed then
       for _, block in ipairs(open) do
         if kinds[block.id].any == "any" then
-          local kind = backward(block, types[block.type])
+          local kind = backward(block, wires.typeOf(types, block))
           if kind then
             settle(block, kind)
             changed = true
@@ -344,7 +419,7 @@ end
 function wires.allowed(graph, types, graphKind, id, kinds)
   kinds = kinds or wires.kinds(graph, types, graphKind)
   local block = index(graph)[id]
-  local t = block and types[block.type]
+  local t = block and wires.typeOf(types, block)
   if not t then
     return {}
   end
@@ -375,14 +450,14 @@ end
 
 -- Why the wire into a block's input cannot join, or nil when it can: its kinds are from resolve.
 local function wireProblem(graph, byId, types, graphKind, kinds, block, pinName)
-  local t = types[block.type]
+  local t = wires.typeOf(types, block)
   local ref = block.inputs[pinName]
   local id, out = wires.parse(ref)
   local from = id and byId[id]
   if not from then
     return ("input %s: no block %s feeds it"):format(pinName, tostring(id or ref))
   end
-  local ft = types[from.type]
+  local ft = wires.typeOf(types, from)
   if not ft then
     return nil -- the feeding block's own problem
   end
@@ -435,6 +510,301 @@ end
 ---@return boolean
 function wires.isName(text)
   return type(text) == "string" and text:match("^[%a_][%w_]*$") ~= nil and not KEYWORDS[text]
+end
+
+-- The functions that an expression may call (DESIGN 6.8): Lua's math in an ira-script, without math., and GLSL's built-in
+-- functions of numbers and vectors in an ira-shader. A name followed by ( is a call; any other name is an input.
+local CALLS = {
+  script = {
+    "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "cosh", "deg", "exp", "floor", "fmod", "log", "log10", "max", "min",
+    "pow", "rad", "sin", "sinh", "sqrt", "tan", "tanh",
+  },
+  shader = {
+    "radians", "degrees", "sin", "cos", "tan", "asin", "acos", "atan", "pow", "exp", "log", "exp2", "log2", "sqrt",
+    "inversesqrt", "abs", "sign", "floor", "ceil", "fract", "mod", "min", "max", "clamp", "mix", "step", "smoothstep",
+    "length", "distance", "dot", "cross", "normalize", "reflect", "refract", "faceforward",
+  },
+}
+for kind, list in pairs(CALLS) do
+  local set = {}
+  for _, name in ipairs(list) do
+    set[name] = true
+  end
+  CALLS[kind] = set
+end
+
+-- The names that an expression knows without an input: pi, in both kinds of graph.
+wires.CONSTANTS = { pi = "3.14159265358979" }
+
+---Reads an expression into its tokens (DESIGN 6.8): each a table of its kind, "name", "call", "number" or "symbol", and its
+---text; and the names of its inputs, in the order that they first come. Nil and why, for a text that is no expression.
+---@param text any
+---@return {kind: string, text: string}[]? tokens
+---@return string[]|string inputs the names of its inputs; else why the text is no expression
+function wires.expression(text)
+  if type(text) ~= "string" or not text:find("%S") then
+    return nil, "the expression is empty"
+  end
+  local tokens, inputs, seen = {}, {}, {}
+  local at, depth = 1, 0
+  while at <= #text do
+    local space = text:match("^%s+", at)
+    local name = text:match("^[%a_][%w_]*", at)
+    local number = text:match("^%d+%.?%d*[eE][%+%-]?%d+", at) or text:match("^%d+%.?%d*", at) or text:match("^%.%d+", at)
+    if space then
+      at = at + #space
+    elseif name then
+      if KEYWORDS[name] then
+        return nil, ("%s is a word of Lua, and an expression holds only maths"):format(name)
+      end
+      local call = text:match("^%s*%(", at + #name) ~= nil
+      tokens[#tokens + 1] = { kind = call and "call" or "name", text = name }
+      if not call and not wires.CONSTANTS[name] and not seen[name] then
+        seen[name] = true
+        inputs[#inputs + 1] = name
+      end
+      at = at + #name
+    elseif number then
+      tokens[#tokens + 1] = { kind = "number", text = number }
+      at = at + #number
+    else
+      local symbol = text:sub(at, at)
+      if not ("+-*/%^(),"):find(symbol, 1, true) then
+        return nil, ("%q is not a sign of maths: an expression holds numbers, names, + - * / %% ^, calls and brackets")
+          :format(symbol)
+      end
+      depth = depth + (symbol == "(" and 1 or symbol == ")" and -1 or 0)
+      if depth < 0 then
+        return nil, "a ) closes no ("
+      end
+      tokens[#tokens + 1] = { kind = "symbol", text = symbol }
+      at = at + 1
+    end
+  end
+  if depth > 0 then
+    return nil, "a ( is not closed"
+  end
+  return tokens, inputs
+end
+
+---What is wrong with an expression in a kind of graph, or nil (DESIGN 6.8): a call of a function that the kind lacks, and in
+---an ira-shader % and ^, which GLSL writes as mod and pow.
+---@param text any
+---@param graphKind "script"|"shader"
+---@return string?
+function wires.expressionProblem(text, graphKind)
+  local tokens, why = wires.expression(text)
+  if not tokens then
+    return why --[[@as string]]
+  end
+  for _, token in ipairs(tokens) do
+    if token.kind == "call" and not CALLS[graphKind][token.text] then
+      return ("%s is not a function of %s"):format(token.text, graphKind == "shader" and "GLSL" or "Lua's math")
+    elseif graphKind == "shader" and (token.text == "%" or token.text == "^") then
+      return ("GLSL has no %s: an ira-shader's expression writes %s"):format(token.text,
+        token.text == "%" and "mod(a, b)" or "pow(a, b)")
+    end
+  end
+end
+
+---The captures of a pattern of Lua's, each the kind of what it gives: a "string", or a "number" for (), which gives a place
+---(DESIGN 6.8). Nil and why for a text that is no pattern.
+---@param pattern any
+---@return string[]? kinds
+---@return string? why
+function wires.captures(pattern)
+  if type(pattern) ~= "string" or pattern == "" then
+    return nil, "the pattern is empty"
+  end
+  local ok, why = pcall(string.find, "", pattern)
+  if not ok then
+    return nil, ("the pattern is wrong: %s"):format(tostring(why):gsub("^.-:%d+: ", ""))
+  end
+  local kinds, at, set, open = {}, 1, false, 0
+  while at <= #pattern do
+    local c = pattern:sub(at, at)
+    if c == "%" then
+      if at == #pattern then
+        return nil, "the pattern ends with %"
+      end
+      at = at + 1
+    elseif set then
+      set = c ~= "]"
+    elseif c == "[" then
+      set = true
+      if pattern:sub(at + 1, at + 1) == "^" then
+        at = at + 1
+      end
+      if pattern:sub(at + 1, at + 1) == "]" then
+        at = at + 1
+      end
+    elseif c == "(" then
+      open = open + 1
+      kinds[#kinds + 1] = pattern:sub(at + 1, at + 1) == ")" and "number" or "string"
+    elseif c == ")" then
+      open = open - 1
+      if open < 0 then
+        return nil, "a ) in the pattern closes no ("
+      end
+    end
+    at = at + 1
+  end
+  if set then
+    return nil, "a [ in the pattern is not closed"
+  elseif open > 0 then
+    return nil, "a ( in the pattern is not closed"
+  end
+  return kinds
+end
+
+-- The types that a block's values change the pins of, by their type and the text that they read: an expression's inputs
+-- and a match's captures. Weak, so the types that graph.types copies go with their graphs.
+local derived = setmetatable({}, { __mode = "k" })
+
+-- What a call's code may be: a path of names, or a module's function, so a graph's file never builds other Lua (DESIGN 6.8).
+local CODE = { "^[%a_][%w_]*$", "^[%a_][%w_%.]*[%w_]$", '^require%("[%w_%./]+"%)%.[%a_][%w_]*$' }
+
+---Whether a call's code is one that a graph may build (DESIGN 6.8): love.audio.play, play for a method, or
+---require("shared.maths").lerp.
+---@param code any
+---@return boolean
+function wires.isCode(code)
+  if type(code) ~= "string" then
+    return false
+  end
+  for _, pattern in ipairs(CODE) do
+    if code:match(pattern) then
+      return true
+    end
+  end
+  return false
+end
+
+-- A call's block's type (DESIGN 6.8): its call's pins and label, a flow block, or a value block for a pure call; a call
+-- that is wrong, such as code that is no function's path, gives no pins and is the block's problem.
+local calls = setmetatable({}, { __mode = "k" })
+
+local function callType(t, call)
+  local cache = calls[t] or {}
+  calls[t] = cache
+  local parts = {}
+  local function key(value)
+    if type(value) == "table" then
+      local names = {}
+      for k in pairs(value) do
+        names[#names + 1] = tostring(k)
+      end
+      table.sort(names)
+      parts[#parts + 1] = "{"
+      for _, k in ipairs(names) do
+        parts[#parts + 1] = k .. "="
+        key(value[k] ~= nil and value[k] or value[tonumber(k)])
+      end
+      parts[#parts + 1] = "}"
+    else
+      parts[#parts + 1] = tostring(value) .. ";"
+    end
+  end
+  key(call)
+  local k = table.concat(parts)
+  if cache[k] then
+    return cache[k]
+  end
+  local d = {}
+  for name, v in pairs(t) do
+    d[name] = v
+  end
+  d.inputs, d.outputs = {}, {}
+  if type(call) ~= "table" or not wires.isCode(call.code) or type(call.inputs) ~= "table"
+    or type(call.outputs) ~= "table" then
+    d.problem = "the block names no function that a graph can call"
+  else
+    d.label = type(call.label) == "string" and call.label or call.code
+    for _, side in ipairs({ "inputs", "outputs" }) do
+      for _, pin in ipairs(call[side]) do
+        if type(pin) == "table" and wires.isName(pin.name) and type(pin.kind) == "string" then
+          d[side][#d[side] + 1] = { name = pin.name, kind = pin.kind, choices = pin.choices, optional = pin.optional,
+            default = not pin.optional and ((pin.kind == "number" or pin.kind == "integer") and 0
+              or type(pin.choices) == "table" and pin.choices[1]) or nil }
+        else
+          d.problem = "a pin of the call has no name or kind"
+        end
+      end
+    end
+    if call.pure and d.outputs[1] then
+      d.flowIn, d.flowOuts, d.scope = nil, nil, nil
+    end
+  end
+  d.call = call
+  cache[k] = d
+  return d
+end
+
+---A block's type, with the pins that its values give it (DESIGN 6.8). Most types' pins are fixed, and this is the type
+---itself. A type whose pinsOf names one of its options reads that option: an expression's names are its inputs, and a
+---match's captures its outputs, before its own. Such a type also says, as problem, why its option gives no pins.
+---@param types table<string, onlr.BlockType>
+---@param block table?
+---@return onlr.BlockType type nil when the graph names no type that is there, as types[block.type] is
+function wires.typeOf(types, block)
+  local t = block and types[block.type]
+  if not (t and t.pinsOf) then
+    return t --[[@as onlr.BlockType]]
+  end
+  ---@cast block table
+  if t.pinsOf.rule == "call" then
+    return callType(t, block.call)
+  end
+  local text = block.values and block.values[t.pinsOf.option]
+  if text == nil then
+    for _, option in ipairs(t.options or {}) do
+      if option.name == t.pinsOf.option then
+        text = option.default
+      end
+    end
+  end
+  local cache = derived[t] or {}
+  derived[t] = cache
+  local key = tostring(text)
+  if cache[key] then
+    return cache[key]
+  end
+  local d = {}
+  for k, v in pairs(t) do
+    d[k] = v
+  end
+  local inputs, outputs = {}, {}
+  for _, pin in ipairs(t.inputs or {}) do
+    inputs[#inputs + 1] = pin
+  end
+  if t.pinsOf.rule == "expression" then
+    local tokens, names = wires.expression(text)
+    if tokens then
+      for _, name in ipairs(names --[[@as string[] ]]) do
+        if name == t.pinsOf.option then
+          d.problem = ("%s is the block's own text, so no input is named so"):format(name)
+        end
+        inputs[#inputs + 1] = { name = name, kind = "any", default = 0 }
+      end
+    else
+      d.problem = names
+    end
+  elseif t.pinsOf.rule == "pattern" then
+    local _, why = wires.captures(text)
+    d.problem = why
+  elseif t.pinsOf.rule == "captures" then
+    local kinds, why = wires.captures(text)
+    for i, kind in ipairs(kinds or {}) do
+      outputs[#outputs + 1] = { name = "capture" .. i, kind = kind }
+    end
+    d.problem = why
+  end
+  for _, pin in ipairs(t.outputs or {}) do
+    outputs[#outputs + 1] = pin
+  end
+  d.inputs, d.outputs = inputs, outputs
+  cache[key] = d
+  return d
 end
 
 -- Whether a type runs in a flow: a flow leads into it, or on from it, as an event's and a branch's.
@@ -497,7 +867,7 @@ end
 local function scopeProblems(graph, byId, types)
   local events = {}
   for _, block in ipairs(graph.blocks or {}) do
-    local t = types[block.type]
+    local t = wires.typeOf(types, block)
     if t and t.event and type(block.id) == "string" then
       events[#events + 1] = block
     end
@@ -506,7 +876,7 @@ local function scopeProblems(graph, byId, types)
   -- the blocks that the events' flows run apart from a giver's scope, each tagged with the first event that runs it
   local function apartFrom(giver)
     if not cache[giver.id] then
-      local scope = types[giver.type].scope
+      local scope = wires.typeOf(types, giver).scope
       local apart = {}
       for _, event in ipairs(events) do
         if event ~= giver then
@@ -519,14 +889,14 @@ local function scopeProblems(graph, byId, types)
   end
   local problems = {}
   for _, x in ipairs(graph.blocks or {}) do
-    local xt = types[x.type]
+    local xt = wires.typeOf(types, x)
     if xt and xt.flowIn and type(x.id) == "string" then
       local seen, given = {}, {}
       local function walk(block)
-        for _, pin in ipairs(types[block.type].inputs or {}) do
+        for _, pin in ipairs(wires.typeOf(types, block).inputs or {}) do
           local id, out = wires.parse(block.inputs and block.inputs[pin.name])
           local from = id and byId[id]
-          local ft = from and types[from.type]
+          local ft = from and wires.typeOf(types, from)
           -- a wire from nothing is its own problem
           if id and out and ft and ft.scope and not given[id .. "." .. out] then
             given[id .. "." .. out] = true
@@ -536,7 +906,7 @@ local function scopeProblems(graph, byId, types)
                 block = x.id,
                 key = x.id .. " " .. id .. "." .. out,
                 message = ("%s is given by %s, and %s runs apart from it"):format(out, labelOf(ft, from),
-                  labelOf(types[byId[runner].type], byId[runner])),
+                  labelOf(wires.typeOf(types, byId[runner]), byId[runner])),
               }
             end
           elseif id and ft and not ft.scope and not flows(ft) and not seen[id] then
@@ -609,7 +979,7 @@ function wires.canAdd(graph, types, graphKind, typeName, values)
   end
   local event = eventOf(t, values)
   for _, block in ipairs(graph.blocks or {}) do
-    local bt = types[block.type]
+    local bt = wires.typeOf(types, block)
     if event and eventOf(bt, block.values) == event then
       return false, ("an ira-script has one %s block: a Sequence after it runs two jobs"):format(labelOf(bt, block))
     elseif t.result and bt and bt.result then
@@ -640,7 +1010,7 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
   if not from or not to then
     return false, "no block " .. tostring(not from and fromId or toId)
   end
-  local ft, tt = types[from.type], types[to.type]
+  local ft, tt = wires.typeOf(types, from), wires.typeOf(types, to)
   if not ft or not tt then
     return false, "no type of block " .. tostring(not ft and from.type or to.type)
   end
@@ -691,12 +1061,12 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
   -- every other wire that could join still can: a block that the new wire decides may no longer take what it fed
   for _, block in ipairs(trial.blocks) do
     for name in pairs(block.inputs or {}) do
-      if not (block == joined and name == input) and types[block.type]
+      if not (block == joined and name == input) and wires.typeOf(types, block)
         and not wireProblem(graph, byId, types, graphKind, before, byId[block.id], name) then
         if wireProblem(trial, trialById, types, graphKind, after, block, name) then
           local id, out = wires.parse(block.inputs[name])
           return false, ("%s would then give %s, which %s's input %s cannot take"):format(
-            types[trialById[id].type].label, article(after[id].outputs[out]), types[block.type].label, name)
+            wires.typeOf(types, trialById[id]).label, article(after[id].outputs[out]), wires.typeOf(types, block).label, name)
         end
       end
     end
@@ -729,7 +1099,7 @@ function wires.check(graph, types, graphKind)
   local result
   local events = {}
   for _, block in ipairs(graph.blocks or {}) do
-    local t = types[block.type]
+    local t = wires.typeOf(types, block)
     local event = eventOf(t, block.values)
     if type(block.id) ~= "string" then
       say(nil, "a block has no id")
@@ -742,8 +1112,14 @@ function wires.check(graph, types, graphKind)
     elseif t.event == "message" and not wires.isName(block.values and block.values.name) then
       say(block.id, ("%s names no function: the name that node:send sends, a name in Lua"):format(t.label))
     elseif event and events[event] then
-      say(block.id, ("an ira-script has one %s block, and %s is another"):format(labelOf(types[events[event].type],
+      say(block.id, ("an ira-script has one %s block, and %s is another"):format(labelOf(wires.typeOf(types, events[event]),
         events[event]), block.id))
+    elseif t.problem then
+      say(block.id, ("%s: %s"):format(t.label, t.problem))
+    elseif t.pinsOf and t.pinsOf.rule == "expression"
+      and wires.expressionProblem(block.values and block.values[t.pinsOf.option], graphKind) then
+      say(block.id, ("%s: %s"):format(t.label,
+        wires.expressionProblem(block.values and block.values[t.pinsOf.option], graphKind)))
     elseif t.property and not propertyOf(graph, block) then
       local name = block.values and block.values.name
       say(block.id, name and ("the graph has no property " .. tostring(name)) or (t.label or block.type) .. " names no property")
@@ -759,7 +1135,7 @@ function wires.check(graph, types, graphKind)
 
   local kinds = resolve(graph, byId, types, graphKind)
   for _, block in ipairs(graph.blocks) do
-    local t = types[block.type]
+    local t = wires.typeOf(types, block)
     for _, pin in ipairs(t.inputs or {}) do
       if block.inputs and block.inputs[pin.name] ~= nil then
         local why = wireProblem(graph, byId, types, graphKind, kinds, block, pin.name)

@@ -1,7 +1,7 @@
--- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row is the sine of
--- uv's y and of time, smoothed from 0 to 1, times amount, which mixes the colour in. uv goes across a sprite and a shape alike,
--- so the bands follow each, as it moves and scales. The drawn alpha is kept, through split and combine, so a sprite's clear
--- pixels stay clear.
+-- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row is an
+-- Expression, sin(y * 10 - t * 4), of uv's y and of time, smoothed from 0 to 1, times amount, which mixes the colour in. uv
+-- goes across a sprite and a shape alike, so the bands follow each, as it moves and scales. The drawn alpha is kept, through
+-- split and combine, so a sprite's clear pixels stay clear.
 ---@type onlr.Graph
 return {
   format = 1,
@@ -70,6 +70,19 @@ return {
       },
     },
     {
+      id = "ex0000",
+      type = "math.expression",
+      x = 240,
+      y = 360,
+      inputs = {
+        t = "t1me00.seconds",
+        y = "sp1sc0.y",
+      },
+      values = {
+        expression = "sin(y * 10 - t * 4)",
+      },
+    },
+    {
       id = "im4g30",
       type = "input.image",
       x = 0,
@@ -97,45 +110,12 @@ return {
       },
     },
     {
-      id = "mu1t01",
-      type = "math.multiply",
-      x = 240,
-      y = 360,
-      inputs = {
-        a = "sp1sc0.y",
-      },
-      values = {
-        b = 10,
-      },
-    },
-    {
-      id = "mu1t02",
-      type = "math.multiply",
-      x = 240,
-      y = 480,
-      inputs = {
-        a = "t1me00.seconds",
-      },
-      values = {
-        b = 4,
-      },
-    },
-    {
-      id = "s1n000",
-      type = "math.sin",
-      x = 480,
-      y = 360,
-      inputs = {
-        value = "sub000.result",
-      },
-    },
-    {
       id = "sm00th",
       type = "math.smoothstep",
       x = 720,
       y = 240,
       inputs = {
-        value = "s1n000.result",
+        value = "ex0000.result",
       },
       values = {
         high = 1,
@@ -167,16 +147,6 @@ return {
       y = 360,
       inputs = {
         value = "uv0000.uv",
-      },
-    },
-    {
-      id = "sub000",
-      type = "math.subtract",
-      x = 480,
-      y = 480,
-      inputs = {
-        a = "mu1t01.result",
-        b = "mu1t02.result",
       },
     },
     {
