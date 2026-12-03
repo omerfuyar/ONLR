@@ -356,8 +356,9 @@ An ira-script runs as a script does, by its events:
 3. Wire values into a flow block as into any block. A value that an event gives, such as Key Pressed's **key**, reaches only the blocks of its own flow; keep a value between events in a property. A block without flow pins, such as **Add** or **Get**, works out its value each time a flow block that needs it runs, so a **Get** after a **Set** reads the new value.
 4. Some blocks show fields of their own, such as the part of the place that **Get Place** reads, or the name of a **Message**.
 5. Drag a property onto the board for a **Get** of it; hold **Alt** when you drop it for a **Set**.
-6. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
-7. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
+6. To wait, put a **Delay** in a flow: what its **done** leads on to runs after its **seconds**, such as a door that opens half a second after E. Pressed again while it waits, it does not start over. **Every**, among the events, starts a flow each so many seconds, as a light that blinks; a graph holds as many as you need. Both count the game's seconds on their node, so they wait while the node is paused or the component is off.
+7. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
+8. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
 
 The **Script** workspace has a node view and the **Game** bar at the graph's right, so you try what you wire:
 

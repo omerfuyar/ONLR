@@ -151,6 +151,18 @@ check.run(function()
       check.equal(component.flips, 1, "and counts")
       check.frames(1)
       check.ok(tree.find("Count").components.onlr.text.text:find("1 so far", 1, true), "which a plain script shows")
+      -- Lamp: an Every grows and shrinks it each half second; a Delay echoes the click a second later
+      local lamp = assert(tree.find("Lamp"))
+      local sizes = {}
+      for _ = 1, 40 do
+        sizes[lamp.sclX] = true
+        check.frames(1)
+      end
+      check.ok(sizes[1] and sizes[1.4], "an Every grows and shrinks the lamp each half second")
+      check.equal(lamp.components.lamp.echoes, 0, "a Delay waits its second after the click")
+      check.frames(25)
+      check.equal(lamp.components.lamp.echoes, 1, "then goes on")
+      check.ok(tree.find("Count").components.onlr.text.text:find("echoed 1", 1, true), "which the plain script shows")
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

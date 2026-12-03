@@ -310,7 +310,7 @@ local function context(g, byId, types, kinds, graphKind, block)
   end
   ---@type onlr.BlockBuild
   return {
-    inputs = inputs, any = any, graph = graphKind, values = values, property = property, part = part, fed = isFed,
+    inputs = inputs, any = any, graph = graphKind, id = block.id, values = values, property = property, part = part, fed = isFed,
     leads = leads, isName = wires.isName,
     output = function(name)
       return localName(block, t, name)
@@ -511,12 +511,13 @@ local function scriptOf(g, types, name, add)
     -- the blocks that a flow leads on to: its values first, then its own lines, with the flows of its outputs in their
     -- places; tail says whether code follows in the same scope, so a block whose values would stay there to its end keeps
     -- them in a do block of their own, and a long flow holds no more locals than Lua allows
-    local function emit(id, depth, tail)
+    -- how names the function of the block's type that gives its lines: its build, or its tick in the type's update
+    local function emit(id, depth, tail, how)
       local block = byId[id]
       local t = types[block.type]
       local values = ordered(g, byId, types, { block })
       current = id
-      local built = t.build(context(g, byId, types, kinds, "script", block))
+      local built = t[how or "build"](context(g, byId, types, kinds, "script", block))
       local last = 0
       for i, item in ipairs(built) do
         if type(item) == "string" then
@@ -568,14 +569,43 @@ local function scriptOf(g, types, name, add)
     end
 
     -- each event that leads on to a block is a function of the type, in the order of the list of blocks, a message's by
-    -- its name
-    local events = {}
+    -- its name; an Every is none, but a tick of the type's update, as a Delay that a flow leads into and that leads on
+    local events, ticks, led, update = {}, {}, {}, nil
     for _, block in ipairs(g.blocks) do
-      local t = types[block.type]
-      if t.event and block.flow and byId[block.flow.out] then
-        events[#events + 1] = block
+      for _, to in pairs(block.flow or {}) do
+        led[to] = true
       end
     end
+    for _, block in ipairs(g.blocks) do
+      local t = types[block.type]
+      local leads = false
+      for _, to in pairs(block.flow or {}) do
+        leads = leads or byId[to] ~= nil
+      end
+      if t.tick and leads and (not t.flowIn or led[block.id]) then
+        ticks[#ticks + 1] = block
+      elseif t.event and block.flow and byId[block.flow.out] then
+        events[#events + 1] = block
+        update = update or (t.event == "update" and block or nil)
+      end
+    end
+    for _, event in ipairs(events) do
+      if ticks[1] and types[event.type].event == "message" and event.values.name == "update" then
+        current = event.id
+        error("a Message named update is the type's update, which its Delay and Every count their seconds in", 0)
+      end
+    end
+    if ticks[1] and not update then
+      update = { id = nil, type = "event.update" }
+      events[#events + 1] = update
+    end
+    table.sort(ticks, function(a, b)
+      local ta, tb = types[a.type], types[b.type]
+      if ta.order ~= tb.order then
+        return ta.order < tb.order
+      end
+      return a.id < b.id
+    end)
     table.sort(events, function(a, b)
       local ta, tb = types[a.type], types[b.type]
       if ta.order ~= tb.order then
@@ -596,7 +626,19 @@ local function scriptOf(g, types, name, add)
       end
       add("")
       add(("function %s:%s(%s)"):format(T, fn, table.concat(t.arguments or {}, ", ")), event.id)
-      emit(event.flow.out, 1, false)
+      if event == update then
+        -- the ticks first, each in the order of the list of blocks, so a Delay or an Every counts each frame's dt
+        local leads = event.flow and byId[event.flow.out]
+        for i, tick in ipairs(ticks) do
+          emit(tick.id, 1, leads or i < #ticks, "tick")
+          current = event.id
+        end
+        if leads then
+          emit(event.flow.out, 1, false)
+        end
+      else
+        emit(event.flow.out, 1, false)
+      end
       add("end", event.id)
     end
     add("")

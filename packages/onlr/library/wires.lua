@@ -31,6 +31,7 @@ local wires = {}
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name
+---@field tick? fun(ctx: onlr.BlockBuild): onlr.FlowLine[] a type that waits across frames, as a Delay or an Every: the lines that the type's update runs for it each frame, before the Update block's flow (DESIGN 6.8)
 
 ---A value that a block names and that is no pin, such as Get Place's part of the place: the block shows a text field, or a
 ---dropdown of its choices (DESIGN 6.8).
@@ -49,6 +50,7 @@ local wires = {}
 ---@field inputs table<string, string> each input's code, by its name: a local's name, a property, or a literal, which an operator takes as it is
 ---@field any string the kind of the block's any pins, "number" while no wire decides it
 ---@field graph "script"|"shader" the kind of graph, so the code is Lua or GLSL
+---@field id string the block's id, which names what a block keeps on its component, as a Delay's self._delay_<id>
 ---@field values table the block's values, such as the name of the property that it names
 ---@field property table? the property that the block names, from the graph's properties
 ---@field part fun(name: string, i: integer): string in an ira-script, the code of an input's i-th number: a vector's x or y, or a colour's place
@@ -439,9 +441,9 @@ local function flows(t)
 end
 
 -- The function that an event's block is, which a graph has one block of: its event, or a message's name; nil for a block of
--- another type, and for a message that names none yet.
+-- another type, for a message that names none yet, and for an Every, which is no function, so a graph holds many.
 local function eventOf(t, values)
-  if not t or not t.event then
+  if not t or not t.event or t.event == "every" then
     return nil
   elseif t.event == "message" then
     local name = values and values.name
