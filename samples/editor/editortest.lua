@@ -1611,7 +1611,15 @@ return {
       -- a folder that goes and comes back, as git does when it changes branches, is watched again: a script written into it
       -- afterwards is a type that Add component offers (DESIGN 13.6)
       local function addLabels()
-        test.click(inspected("aaaaaa:addComponent"))
+        -- the preview starts again when the types change, and the inspector's rows move for a moment while it does, so a click on
+        -- the old place opens nothing: it clicks again where the button is now
+        for _ = 1, 20 do
+          test.click(inspected("aaaaaa:addComponent"))
+          if test.menu() then
+            break
+          end
+          test.wait(0.1)
+        end
         test.choose("My components")
         local shown = labels(test.menu())
         test.key("Escape")
