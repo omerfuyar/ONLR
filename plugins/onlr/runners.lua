@@ -838,14 +838,14 @@ end
 
 -- A runner ends by itself when the editor is gone: its link closes.
 
--- The editor forgets what the preview answered of the types when their list may have changed, such as after a rename or a
--- package copied in; each type that has no answer is asked again, so the inspector does not wait for the preview's next start.
+-- The editor marks what the preview answered of the types as old when their list may have changed, such as after a rename or a
+-- package copied in; each type without a new answer is asked again, so the inspector does not wait for the preview's next start.
 ecs.event.subscribe("onlr.types", function()
   if not (preview and preview.ready) then
     return
   end
   for _, name in ipairs(project.typeNames()) do
-    if not project.typeInfo(name) and not preview.owed[name] then
+    if not project.typeAnswered(name) and not preview.owed[name] then
       ask(name)
     end
   end

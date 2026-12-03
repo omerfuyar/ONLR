@@ -28,8 +28,6 @@ local CARD = "hover"
 -- The room inside a card's edges, and between two cards.
 local CARD_PADDING, CARD_GAP = 8, 8
 
--- The inspector of each open panel, for the panel's events.
-local byPanel = setmetatable({}, { __mode = "k" }) ---@type table<ecs.Panel, onlr.editor.Inspector>
 
 local same, copy = format.same, format.copy
 
@@ -165,7 +163,6 @@ end
 ---@field scale number the surface's pixels for each layout unit, at the last draw
 ---@field lock { file: string, paths: string[] }? the nodes that it keeps showing while others are chosen
 ---@field shown ui.Element? the elements of the last draw
----@field adding { key: string, query: string, selected: integer, search: string }? the open list of Add component, for the nodes of key
 local Inspector = {}
 Inspector.__index = Inspector
 
@@ -730,21 +727,42 @@ function Inspector:fileSubject(out)
         propertyMark("enabled"),
       }),
     }
+    -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4)
+    local neededBy = project.neededBy(first, typeName)
+    for _, line in ipairs({ { "Needs ", info and info.needs or {} }, { "Needed by ", neededBy } }) do
+      if #line[2] > 0 then
+        local spans = { line[1] } ---@type (string|table)[]
+        for i, name in ipairs(line[2]) do
+          spans[#spans + 1] = i > 1 and ", " or nil
+          spans[#spans + 1] = { text = name, link = name }
+        end
+        body[#body + 1] = ui.text(spans, { id = cid .. ":" .. (line[1] == "Needs " and "needs" or "neededBy"), color = "textDim", wrap = true,
+          onLink = function(name)
+            self.folded[name] = nil
+            self.panel:redraw()
+            ui.reveal(self.panel, "inspector", key .. ":" .. name)
+          end })
+      end
+    end
     local declared = {}
     if not known[typeName] then
       -- A type that the editor does not find shows as the node file writes it, and its values can be given to another.
       body[#body + 1] = ui.text("The project has no such type. Its values are kept.", { color = "error", wrap = true })
-      local names = project.typeNames()
-      body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-        label("Give values to"),
-        ui.dropdown(0, names, { id = cid .. ":give", grow = 1, tooltip = "Give the values to a type of the project", onChange = function(choice)
-          project.giveValues(file, paths, typeName, names[choice])
-        end }),
-      })
+      -- the types to give them to, as a menu of the types by where each comes from, as Add component's (DESIGN 13.4)
+      body[#body + 1] = ui.button("Give values to…", { id = cid .. ":give", stretch = true, tooltip = "Give the values to a type of the project",
+        onClick = function()
+          self.panel:openMenu(shared.componentMenu(project.typeNames(), function(name)
+            project.giveValues(file, paths, typeName, name)
+          end))
+        end })
     elseif info and info.error then
       body[#body + 1] = ui.text(tostring(info.error), { color = "error", wrap = true })
     elseif not info then
       body[#body + 1] = ui.text("The preview is down, so the values show without their kinds.", { style = STYLES.note, wrap = true })
+    elseif runners.down and not project.typeAnswered(typeName) then
+      -- the last answer, kept while the preview answers again (DESIGN 12.5); only a preview that is down says so, as one that starts
+      -- again answers within a moment
+      body[#body + 1] = ui.text("The preview is down, so these kinds may be old.", { style = STYLES.note, wrap = true })
     end
     -- A property with when shows only while the properties that it names have one of their values (DESIGN 6.2); with chosen nodes
     -- of other values, it shows.
@@ -845,7 +863,8 @@ function Inspector:fileSubject(out)
             end
           end },
           { line = true },
-          { label = "Remove component", onClick = function()
+          { label = "Remove component", enabled = #neededBy == 0,
+            tooltip = #neededBy > 0 and (table.concat(neededBy, ", ") .. (#neededBy > 1 and " need it" or " needs it")) or nil, onClick = function()
             local _, message = project.removeComponent(file, paths, typeName)
             if message then
               console.add(message, "warn", nil, "onlr")
@@ -865,106 +884,19 @@ function Inspector:fileSubject(out)
   self:addComponent(out, key, file, paths, offered)
 end
 
--- The height of a row of the list of Add component, in layout units.
-local ADD_ROW = 24
--- The most rows that the list of Add component shows; it scrolls to the others.
-local ADD_ROWS = 10
 
--- Add component, at the inspector's end: a button that opens a search above a list of the types that the nodes lack (DESIGN 13.4).
--- An empty search shows them under a heading for each first part of their names, onlr, bump, and the project's own first; a typed one
--- shows only the types that hold each of its words, by their whole names. Up and Down choose, Return or a click adds the chosen one,
--- and Escape clears the search, then closes the list.
+-- Add component, at the inspector's end: a button that opens a core menu of the types that the nodes lack (DESIGN 13.4), with a
+-- submenu for where each comes from, Engine, Packages › bump and My components, and its folders as submenus of their own, as
+-- My components › enemies; typing searches every submenu, as every core menu does (OpenECS DESIGN 6.8).
 function Inspector:addComponent(out, key, file, paths, offered)
   local id = key .. ":addComponent"
-  local adding = self.adding
-  if adding and adding.key ~= key then
-    adding, self.adding = nil, nil
-  end
   out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component of a type that the nodes lack",
     onClick = function()
-      self.adding = not self.adding and { key = key, query = "", selected = 1, search = id .. ":search" } or nil
-      if self.adding then
-        ui.edit(self.panel, self.adding.search)
-      end
-      self.panel:redraw()
+      self.panel:openMenu(shared.componentMenu(offered, function(name)
+        project.addComponent(file, paths, name)
+        self.panel:redraw()
+      end))
     end })
-  if not adding then
-    return
-  end
-  -- the types that it shows, in order, as the list's items are numbered, and the list's children: the items and their headings
-  local choices, items, rows = {}, {}, 0
-  -- a type's row, indented under its package's heading
-  local function item(name, shown, indent)
-    choices[#choices + 1] = name
-    items[#items + 1] = ui.row({ id = id .. ":type:" .. name, padding = 3 }, {
-      indent and ui.space({ width = 12, grow = 0 }) or false, ui.text(shown),
-    })
-    rows = rows + 1
-  end
-  if adding.query ~= "" then
-    for _, name in ipairs(offered) do
-      if ui.matches(adding.query, name) then
-        item(name, name)
-      end
-    end
-  else
-    -- the project's own types, which have no dot, first, then each package's under its name
-    local groups, order = {}, {}
-    for _, name in ipairs(offered) do
-      local group, rest = name:match("^([^.]+)%.(.+)$")
-      if not group then
-        item(name, name)
-      else
-        if not groups[group] then
-          groups[group] = {}
-          order[#order + 1] = group
-        end
-        local list = groups[group]
-        list[#list + 1] = { name = name, rest = rest }
-      end
-    end
-    for _, group in ipairs(order) do
-      items[#items + 1] = ui.row({ id = id .. ":group:" .. group, padding = 3, selectable = false }, { ui.text(group, { style = STYLES.heading }) })
-      rows = rows + 1
-      for _, each in ipairs(groups[group]) do
-        item(each.name, each.rest, true)
-      end
-    end
-  end
-  adding.selected = math.max(1, math.min(adding.selected, #choices))
-  local function add(i)
-    local name = choices[i]
-    if not name then
-      return false
-    end
-    self.adding = nil
-    project.addComponent(file, paths, name)
-    self.panel:redraw()
-  end
-  out[#out + 1] = ui.search(adding.query, {
-    id = adding.search, placeholder = "Search types", results = id .. ":list",
-    tooltip = "Shows the types whose name holds each word; Return adds the chosen one, Escape closes the list",
-    onChange = function(query)
-      adding.query, adding.selected = query, 1
-      self.panel:redraw()
-    end,
-    -- Return adds the chosen type, the first that matches unless Up or Down chose another; with none, the search keeps the keys
-    onSubmit = function()
-      return add(adding.selected)
-    end,
-  })
-  if #choices == 0 then
-    items = { ui.text(#offered == 0 and "The nodes have every type." or "No type matches the search.", { color = "textDim", selectable = false }) }
-    rows = 1
-  end
-  out[#out + 1] = ui.list({
-    id = id .. ":list", grow = 0, height = math.min(rows, ADD_ROWS) * ADD_ROW + 4, selected = #choices > 0 and adding.selected or nil,
-    onSelect = function(i)
-      adding.selected = i
-      self.panel:redraw()
-    end,
-    onClick = add,
-  }, items)
 end
 
 -- The running game's chosen node: a change is sent to the game, and is gone at Stop (DESIGN 12.6).
@@ -1161,7 +1093,6 @@ end
 function Inspector.create(panel, saved, version)
   local self = setmetatable({ panel = panel, folded = {}, drops = {}, scale = 1 }, Inspector)
   shared.inspectors[panel] = true
-  byPanel[panel] = self
   if version == STATE_VERSION and type(saved) == "table" then
     self.folded = saved.folded or {}
     self.lock = type(saved.lock) == "table" and type(saved.lock.file) == "string" and type(saved.lock.paths) == "table" and saved.lock or nil
@@ -1202,24 +1133,5 @@ local panelType = ui.panelType({
   destroy = Inspector.destroy,
 })
 
--- Escape in the empty search of Add component closes its list too: ui takes the key from its field, where it only stops the typing, so
--- the panel's event looks at it before ui does. Each panel's state that ui keeps is mapped to the inspector that create made for it.
-local inspectorOf = setmetatable({}, { __mode = "k" })
-local create, event = assert(panelType.create), assert(panelType.event)
-function panelType.create(panel, saved, version)
-  local made = create(panel, saved, version)
-  inspectorOf[made] = byPanel[panel]
-  return made
-end
-function panelType.event(made, panelEvent)
-  local self = inspectorOf[made]
-  local adding = self and self.adding
-  local closes = adding and panelEvent.type == "keyDown" and panelEvent.key == "Escape" and adding.query == "" and ui.focus(self.panel) == adding.search
-  event(made, panelEvent)
-  if closes then
-    self.adding = nil
-    self.panel:redraw()
-  end
-end
 
 ecs.panel.registerType(panelType)

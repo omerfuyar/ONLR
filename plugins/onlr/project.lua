@@ -46,6 +46,7 @@ local history = require("history")
 ---@field typeNames string[]
 ---@field typeFiles table<string, string>
 ---@field types table<string, table> what the preview answered of each type
+---@field answered table<string, boolean> the types that the preview answered since they last changed; the others are asked again
 ---@field shaders table<string, table> what the preview answered of each shader, by its path (DESIGN 12.5)
 ---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
@@ -309,6 +310,12 @@ local function tree(path)
 end
 
 -- Component types
+
+-- What the preview answered of the types may be old, as after a script changed: each is asked again, and the old answer stays
+-- until the new one comes, so the inspector keeps its rows instead of showing them without their kinds for a moment (DESIGN 12.5).
+local function forgetTypes(p)
+  p.answered = {}
+end
 
 local function scanTypes()
   local p = assert(P)
@@ -699,7 +706,7 @@ local function diskChanged()
   if code then
     -- A script changed: what the preview answered of the types is old (DESIGN 12.5).
     scanTypes()
-    p.types = {}
+    forgetTypes(p)
     ecs.event.emit("onlr.disk", { kind = "code" })
     ecs.event.emit("onlr.types")
   end
@@ -882,7 +889,7 @@ local function open(folder)
 
   P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
-    space = {}, typeNames = {}, typeFiles = {}, types = {}, shaders = {}, trees = {},
+    space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {},
   }
   -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
   history.useDefault(P.history)
@@ -1331,13 +1338,41 @@ local function pasteValues(file, paths, typeName, values)
   end)
 end
 
+-- The node's components whose types need a type, in the order of their names, as the preview answered their needs (DESIGN 6.6).
+local function neededBy(node, typeName)
+  local list = {}
+  for name in pairs(node and node.components or {}) do
+    local info = P and P.types[name]
+    for _, need in ipairs(info and info.needs or {}) do
+      if need == typeName and name ~= typeName then
+        list[#list + 1] = name
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
+-- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
+-- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
 local function addComponent(file, paths, typeName)
   return edit("Add " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
-      if not node.components[typeName] then
-        resolve.component(target(node, true), typeName, true)
+      local function add(name, seen)
+        if seen[name] then
+          return
+        end
+        seen[name] = true
+        local info = P and P.types[name]
+        for _, need in ipairs(info and info.needs or {}) do
+          add(need, seen)
+        end
+        if not node.components[name] then
+          resolve.component(target(node, true), name, true)
+        end
       end
+      add(typeName, {})
     end
   end)
 end
@@ -1351,7 +1386,11 @@ local function removeComponent(file, paths, typeName)
     local list = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
-      if c and c.base and not node.own then
+      local needing = neededBy(node, typeName)
+      if c and #needing > 0 then
+        -- a component that another of the node's needs stays (DESIGN 6.6)
+        message = ("%s stays: %s %s it."):format(typeName, table.concat(needing, ", "), #needing > 1 and "need" or "needs")
+      elseif c and c.base and not node.own then
         message = "A component of the base cannot be removed in the instance. It can be turned off."
       elseif c then
         local t = target(node, true)
@@ -1842,7 +1881,7 @@ local function scaleToWindow()
     end
     copyFolder(home() .. "packages/push", absolute("packages/push"))
     scanTypes()
-    p.types = {}
+    forgetTypes(p)
     ecs.event.emit("onlr.types")
   end
   local top = type(data.topNode) == "string" and data.topNode or nil
@@ -1993,7 +2032,7 @@ local function renameFile(from, to)
   local changed = renameNames(from, to)
   saveAll()
   scanTypes()
-  p.types = {}
+  forgetTypes(p)
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
     p.chosen = { file = to .. p.chosen.file:sub(#from + 1), paths = p.chosen.paths }
   end
@@ -2210,7 +2249,7 @@ local functions = {
   typeFile = { sig = "string(string type)", doc = "The file of a component type", fn = function(name)
     return P and P.typeFiles[name] or ""
   end },
-  typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil", fn = function(name)
+  typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil; after a change, the old answer until the new one comes", fn = function(name)
     return P and P.types[name]
   end },
   shaderInfo = { sig = "value(string path)", doc = "What the preview answered of a shader: its values, and its error or warning; nil until it answers", fn = function(path)
@@ -2228,9 +2267,13 @@ local functions = {
       ecs.event.emit("onlr.types")
     end
   end },
-  setTypeInfo = { sig = "void(string type, value info)", doc = "Keep what the preview answered of a type", fn = function(name, info)
+  typeAnswered = { sig = "bool(string type)", doc = "Whether the preview answered of a type since the types last changed", fn = function(name)
+    return P ~= nil and P.answered[name] == true
+  end },
+  setTypeInfo = { sig = "void(string type, value info)", doc = "Keep what the preview answered of a type; nil asks it again, and the old answer stays until then", fn = function(name, info)
     if P then
-      P.types[name] = info
+      P.types[name] = info or P.types[name]
+      P.answered[name] = info ~= nil or nil
       P.trees = {}
       ecs.event.emit("onlr.types")
     end
@@ -2270,6 +2313,7 @@ local functions = {
   moveComponent = { sig = "bool(string file, value paths, string type, int steps)",
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
+  neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
