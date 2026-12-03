@@ -172,7 +172,9 @@ function Graph:graph()
   if not types then
     return nil, nil, nil, "Waiting for the node preview, which tells the types of blocks."
   end
-  return file.data, project.graphKind(self.file), types
+  local kind = project.graphKind(self.file)
+  -- the pins of its kind only, so an ira-shader's Get shows no component (DESIGN 6.8)
+  return file.data, kind, wires.typesFor(types, kind), nil
 end
 
 ---The block of an id, and its place in the list.
@@ -688,13 +690,120 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
           end
         end, block.id .. "." .. pin.name)
       end, nil, pin.choices) or nil
-    -- a node that no wire gives is the component's own (DESIGN 6.8)
-    if not wired and not field and pinKind == "node" then
+    -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8)
+    if not wired and not field and (pinKind == "node" or pinKind == "onlr.Component") then
       field = ui.text("its own", { color = "textDim" })
     end
     return ui.row({ gap = 6, align = "center" }, { element, ui.text(pin.name), field or false })
   end
   return ui.row({ gap = 6, align = "center" }, { ui.space({ grow = 1 }), ui.text(pin and pin.name or ""), element })
+end
+
+-- Takes off the wires and the values of a block's pins that its type no longer gives, on the block and on the blocks that its
+-- outputs fed, after an option or its call changed its pins (DESIGN 13.9); gives the names of the wires taken off.
+local function dropStale(d, b, types)
+  local now = wires.typeOf(types, b)
+  local has = { inputs = {}, outputs = {}, options = {} }
+  for _, side in ipairs({ "inputs", "outputs", "options" }) do
+    for _, pin in ipairs(now and now[side] or {}) do
+      has[side][pin.name] = true
+    end
+  end
+  local dropped = {}
+  for name in pairs(b.inputs or {}) do
+    if not has.inputs[name] then
+      b.inputs[name] = nil
+      dropped[#dropped + 1] = name
+    end
+  end
+  for name in pairs(b.values or {}) do
+    b.values[name] = (has.inputs[name] or has.options[name]) and b.values[name] or nil
+  end
+  for _, other in ipairs(d.blocks or {}) do
+    for name, ref in pairs(other.inputs or {}) do
+      local from, output = wires.parse(ref)
+      if from == b.id and not has.outputs[output] then
+        other.inputs[name] = nil
+        dropped[#dropped + 1] = output
+      end
+    end
+  end
+  table.sort(dropped)
+  return dropped
+end
+
+-- What names a call's function, whatever its pins: its code, and a method's class, the kind of its object.
+local function callKey(call)
+  if type(call) ~= "table" then
+    return nil
+  end
+  local object = call.method and type(call.inputs) == "table" and call.inputs[1] and call.inputs[1].kind or ""
+  return tostring(call.code) .. "\0" .. tostring(object) .. "\0" .. tostring(call.file)
+end
+
+-- Gives each call's block of the shown ira-script its function's pins as the annotations give them now, as one change that
+-- can be undone, whose wires to pins that are gone drop, and says in the console which blocks changed; a block whose function
+-- is gone is red, with why (DESIGN 6.8, 13.9).
+function Graph:refreshCalls()
+  local data, kind, types = self:graph()
+  if not data then
+    return
+  end
+  ---@cast types table
+  local has = false
+  for _, block in ipairs(data.blocks or {}) do
+    has = has or block.type == "call.function"
+  end
+  self.gone = {}
+  if not has then
+    return
+  end
+  local ok, entries = pcall(calls.entries, kind)
+  if not ok then
+    return
+  end
+  local byKey = {}
+  for _, entry in ipairs(entries) do
+    byKey[callKey(entry.call)] = byKey[callKey(entry.call)] or entry.call
+  end
+  local changed = {}
+  for _, block in ipairs(data.blocks or {}) do
+    if block.type == "call.function" then
+      local now = byKey[callKey(block.call)]
+      if not now then
+        self.gone[block.id] = ("%s is no longer a function that a graph can call: its annotations, or its file, are gone")
+          :format(tostring(type(block.call) == "table" and block.call.label))
+      elseif not format.same(now, block.call) then
+        changed[#changed + 1] = { id = block.id, call = now }
+      end
+    end
+  end
+  if not changed[1] then
+    return
+  end
+  local said = {}
+  self:change("Refresh Calls", function(d)
+    for _, c in ipairs(changed) do
+      local b = blockOf(d, c.id)
+      if b then
+        b.call = format.copy(c.call)
+        -- a form that the function no longer has is its first again
+        local formOk = false
+        for _, f in ipairs(type(b.call.forms) == "table" and b.call.forms or {}) do
+          formOk = formOk or (b.values and b.values.form == f.label)
+        end
+        if b.values and not formOk then
+          b.values.form = nil
+        end
+        local dropped = dropStale(d, b, types)
+        said[#said + 1] = { id = b.id, label = b.call.label, dropped = dropped }
+      end
+    end
+  end)
+  for _, s in ipairs(said) do
+    console.add(("%s: %s changed, and its block %s takes its new pins%s"):format(self.file, s.label, s.id,
+      s.dropped[1] and ("; the wires of " .. table.concat(s.dropped, ", ") .. " were taken off") or ""), "info", nil, "onlr")
+  end
 end
 
 -- A block of the board: its title in its family's colour, the flow into it, its inputs with their fields, and its outputs.
@@ -723,43 +832,26 @@ function Graph:blockElement(data, kind, types, kinds, block)
           -- an option that gives the block's pins, as an expression's text: the wires and values of pins that it no longer
           -- gives go, on the block and on the blocks that its outputs fed (DESIGN 13.9)
           if t.pinsOf then
-            local now = wires.typeOf(types, b)
-            local has = { inputs = {}, outputs = {}, options = {} }
-            for _, side in ipairs({ "inputs", "outputs", "options" }) do
-              for _, pin in ipairs(now[side] or {}) do
-                has[side][pin.name] = true
-              end
-            end
-            for name in pairs(b.inputs or {}) do
-              b.inputs[name] = has.inputs[name] and b.inputs[name] or nil
-            end
-            for name in pairs(b.values) do
-              b.values[name] = (has.inputs[name] or has.options[name]) and b.values[name] or nil
-            end
-            for _, other in ipairs(d.blocks or {}) do
-              for name, ref in pairs(other.inputs or {}) do
-                local from, output = wires.parse(ref)
-                if from == b.id and not has.outputs[output] then
-                  other.inputs[name] = nil
-                end
-              end
-            end
+            dropStale(d, b, types)
           end
         end
       end, block.id .. "." .. option.name)
     end
     local id = block.id .. ":option:" .. option.name
     local control
-    if type(option.choices) == "table" then
+    -- an option of a component type, as Get Component's, offers the project's types (DESIGN 13.9)
+    local choices = option.types and project.typeNames() or option.choices
+    if type(choices) == "table" then
       local selected = 0
-      for i, choice in ipairs(option.choices) do
+      for i, choice in ipairs(choices) do
         if choice == value then
           selected = i
         end
       end
-      control = ui.dropdown(selected, option.choices, { id = id, width = 120, onChange = function(i)
-        set(option.choices[i])
-      end })
+      control = ui.dropdown(selected, choices, { id = id, width = 120, placeholder = option.types and "Type" or nil,
+        onChange = function(i)
+          set(choices[i])
+        end })
     else
       control = valueField(id, option.kind or "string", value, set, t.pinsOf and 180 or 120)
     end
@@ -768,13 +860,25 @@ function Graph:blockElement(data, kind, types, kinds, block)
   for _, input in ipairs(t.inputs or {}) do
     rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "in", input)
   end
-  -- a block that gets a property names it in a dropdown of the graph's properties
+  -- a block that gets a property names it in a dropdown of the graph's properties, or, when a wire gives it another component, of
+  -- that component's type's, whose kind it keeps, as the engine knows no other type's properties (DESIGN 6.8)
   if t.property then
-    local names, selected = {}, 0
-    for i, p in ipairs(data.properties or {}) do
-      names[i] = p.name
-      if block.values and p.name == block.values.name then
-        selected = i
+    local names, decls, selected = {}, {}, 0
+    local other = block.inputs and block.inputs.component
+    local list = data.properties or {}
+    if other then
+      local from, output = wires.parse(other)
+      local typeName = from and kinds[from] and kinds[from].outputs[output]
+      local info = typeName and project.typeInfo(typeName)
+      list = info and info.properties or {}
+    end
+    for _, p in ipairs(list) do
+      if p.kind ~= "group" and p.kind ~= "list" then
+        names[#names + 1] = p.name
+        decls[#names] = p
+        if block.values and p.name == block.values.name then
+          selected = #names
+        end
       end
     end
     rows[#rows + 1] = ui.dropdown(selected, names, { id = block.id .. ":property", width = 120, placeholder = "Property",
@@ -784,6 +888,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
           if b then
             b.values = b.values or {}
             b.values.name = names[i]
+            b.values.kind = other and decls[i].kind or nil
           end
         end)
       end })
@@ -813,6 +918,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
   end
   -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
   local problem = self.problem and self.problem.block == block.id and self.problem.message
+    or self.gone and self.gone[block.id]
   return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type,
     color = problem and "error" or familyColor(t.family), tooltip = problem or nil }, rows)
 end
@@ -863,8 +969,8 @@ function Graph:offers(kind, types)
     end
   end
   local callType = types["call.function"]
-  if kind == "script" and callType then
-    local ok, entries = pcall(calls.entries)
+  if callType then
+    local ok, entries = pcall(calls.entries, kind)
     for _, entry in ipairs(ok and entries or {}) do
       list[#list + 1] = { name = "call.function", t = callType, call = entry.call, place = entry.place, label = entry.call.label }
     end
@@ -939,11 +1045,21 @@ function Graph:openList(px, py, bx, by, fromPin)
     else
       local family = offer.t.family or "other"
       if not families[family] then
-        families[family] = { label = family:sub(1, 1):upper() .. family:sub(2), entries = {} }
+        families[family] = { label = family:sub(1, 1):upper() .. family:sub(2), entries = {}, groups = {}, loose = {} }
         entries[#entries + 1] = families[family]
       end
-      local list = families[family].entries
-      list[#list + 1] = entryOf(offer)
+      -- a type of a group, as an event's Keyboard, is in its family's submenu of that group, in the engine's order
+      local menu = families[family]
+      if offer.t.group then
+        if not menu.groups[offer.t.group] then
+          menu.groups[offer.t.group] = { label = offer.t.group, entries = {} }
+          menu.entries[#menu.entries + 1] = menu.groups[offer.t.group]
+        end
+        local list = menu.groups[offer.t.group].entries
+        list[#list + 1] = entryOf(offer)
+      else
+        menu.loose[#menu.loose + 1] = entryOf(offer)
+      end
     end
   end
   -- a submenu holds its submenus, then its calls; the core's menu reads only label and entries
@@ -964,6 +1080,16 @@ function Graph:openList(px, py, bx, by, fromPin)
       menu.entries[#menu.entries + 1] = call
     end
     menu.menus, menu.calls = nil, nil
+  end
+  -- a family's groups, then its types of none, after a line
+  for _, menu in pairs(families) do
+    if menu.entries[1] and menu.loose[1] then
+      menu.entries[#menu.entries + 1] = { line = true }
+    end
+    for _, entry in ipairs(menu.loose) do
+      menu.entries[#menu.entries + 1] = entry
+    end
+    menu.groups, menu.loose = nil, nil
   end
   if callsMenu then
     finish(callsMenu)
@@ -1618,6 +1744,7 @@ function Graph:show(path)
   self.panel:redraw()
   if path then
     ui.fit(self.panel, "board", nil)
+    self:refreshCalls()
   end
 end
 
@@ -1792,6 +1919,8 @@ end)
 ecs.event.subscribe("onlr.saved", function(_, value)
   for _, g in pairs(graphs) do
     g:title()
+    -- a saved file may change a function's annotations, which each call's block follows (DESIGN 13.9)
+    g:refreshCalls()
   end
   -- A saved ira-script is a component type that changed, as a saved script is: the preview, which keeps the types that it loaded,
   -- starts again, and the editor asks again what the type declares (DESIGN 12.5).
@@ -1804,6 +1933,15 @@ ecs.event.subscribe("onlr.saved", function(_, value)
   end
   if changed then
     runners.restartPreview()
+  end
+end)
+
+-- code changed on disk, as a shared/ module saved in a code editor: each call's block follows its annotations (DESIGN 13.9)
+ecs.event.subscribe("onlr.disk", function(_, value)
+  if value and value.kind == "code" then
+    for _, g in pairs(graphs) do
+      g:refreshCalls()
+    end
   end
 end)
 

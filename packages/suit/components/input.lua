@@ -36,7 +36,7 @@ function Input:_draw(...)
   widget.core.theme.Input(...)
 end
 
--- Gives it the keyboard, as a click on it does. It is not named focus, which is LÖVE's event of the window's focus.
+--- Gives it the keyboard, as a click on it does. It is not named focus, which is LÖVE's event of the window's focus.
 function Input:grabFocus()
   self.field = self.field or { text = self.text }
   self.field.forcefocus = true

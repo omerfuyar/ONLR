@@ -154,8 +154,9 @@ check.run(function()
     { "    self.total = add_ad0000", "st0001" },
     { "  self.a = 1", "sa0000" },
     { "    local get_ga0000 = self.a", "ga0000" },
-    { "  local getComponent_gc0000 = self.node.components.watch.calls", "gc0000" },
-    { "  self.fromScript = getComponent_gc0000", "sf0000" },
+    { "  local getComponent_gc0000 = self.node.components.watch", "gc0000" },
+    { "  local get_gw0000 = getComponent_gc0000.calls", "gw0000" },
+    { "  self.fromScript = get_gw0000", "sf0000" },
     { "function Door:keypressed(key, scancode, isrepeat)", "kp0000" },
     { '  local equal_eq0000 = key == "e"', "eq0000" },
     { "  if equal_eq0000 then", "br0000" },
@@ -188,7 +189,7 @@ check.run(function()
     { "function Timers:update(dt)" },
     { "  self._every_ev0000 = (self._every_ev0000 or 0) + dt", "ev0000" },
     { "  if self._delay_dl0000 then", "dl0000" },
-    { "function Timers:wait(value)", "ms0000" },
+    { "function Timers:wait()", "ms0000" },
     { "  if not self._delay_dl0000 then", "dl0000" },
     { "    self._delay_dl0000.done = function()", "dl0000" },
     { "      self.fired = add_ad0000", "st0000" },
@@ -212,7 +213,7 @@ check.run(function()
   -- an error at run time names the graph's file and its block
   local lonely = assert(tree.find("Lonely"))
   local ok, err = pcall(lonely.send, lonely, "explode")
-  check.ok(not ok, "a Set Component of a node without the component fails")
+  check.ok(not ok, "a Set of the component of a node without it fails")
   local path, block = graph.errorBlock(tostring(err))
   check.equal({ path, block }, { "ira-scripts/broken.lua", "s3tc00" }, "its error names the graph and the block: " .. tostring(err))
   check.ok(graph.explain(tostring(err)):find("^ira%-scripts/broken%.lua: block s3tc00: "), "explain gives it so: "
@@ -261,7 +262,7 @@ check.run(function()
   end
   ok2, why = wires.canJoin(through, types, "script", "eq0001", "result", "pr0001", "value")
   check.equal(why, "key is given by Key Pressed, and Update runs apart from it", "also through a block without flow")
-  check.ok(wires.canJoin(g, types, "script", "kp0000", "key", "sn0000", "value"), "a wire in its own flow joins")
+  check.ok(wires.canJoin(g, types, "script", "kp0000", "key", "sn0000", "key"), "a wire in its own flow joins")
   ok2, why = wires.canJoin(g, types, "script", "fe0000", "index", "sb0000", "value")
   check.equal(why, "index is given by For Each Child, and Update runs apart from it",
     "For Each Child's values reach only its do")

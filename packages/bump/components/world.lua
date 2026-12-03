@@ -10,8 +10,9 @@ local World = {}
 
 World.cellSize = onlr.property.number(64, { min = 1, description = "The size of the cells that bump sorts boxes into" })
 
--- Not called by the engine: bodies call it. It makes bump's world at the first call,
--- so it does not matter whose load runs first.
+--- Not called by the engine: bodies call it. It makes bump's world at the first call,
+--- so it does not matter whose load runs first.
+---@return bump.World world bump's world, which bump.lua's definitions describe
 function World:get()
   self.world = self.world or bump.newWorld(self.cellSize)
   return self.world

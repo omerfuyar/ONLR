@@ -1,7 +1,7 @@
--- The calls that a graph's list offers, read from LuaCATS annotations (DESIGN 6.8): LÖVE's definitions, the engine's files
--- and the project's own modules. The editor reads them, and a call's block keeps what it needs, its function and its pins
--- (blocks/call.lua), so a game and an export need no annotations. It requires nothing, so the editor loads it from the
--- engine, as it does wires.lua, and the samples test it in LÖVE.
+-- The calls that a graph's list offers, read from LuaCATS annotations (DESIGN 6.8): LÖVE's definitions, the engine's files,
+-- the packages' definitions and component types, and the project's own modules and types. The editor reads them, and a
+-- call's block keeps what it needs, its function and its pins (blocks/call.lua), so a game and an export need no annotations.
+-- It requires nothing, so the editor loads it from the engine, as it does wires.lua, and the samples test it in LÖVE.
 
 local annotations = {}
 
@@ -13,6 +13,15 @@ local annotations = {}
 ---@field pure boolean? a value block, built before each flow block that needs it, as Add is; else a flow block
 ---@field inputs onlr.CallPin[]
 ---@field outputs onlr.CallPin[]
+---@field file string? an ira-shader's call: the GLSL file of shared/ that holds its function, which the built shader holds
+---@field forms onlr.CallForm[]? a function of several forms, its ---@overload lines: each its own pins, the first its own
+---signature's, which inputs and outputs hold too; the block's values' form names the chosen one by its label
+
+---One form of a function of several, as love.math.random(), random(max) and random(min, max) (DESIGN 6.8).
+---@class onlr.CallForm
+---@field label string what the block's dropdown shows: random(min, max)
+---@field inputs onlr.CallPin[]
+---@field outputs onlr.CallPin[]
 
 ---A pin of a call: a parameter or a return value, of the kind that its type gives (annotations.kindOf).
 ---@class onlr.CallPin
@@ -20,6 +29,7 @@ local annotations = {}
 ---@field kind string
 ---@field optional boolean? a parameter that may be left out: without a wire or a value, the call passes nil
 ---@field choices string[]? the texts that an alias of texts allows, as love.FilterMode's "linear" and "nearest"
+---@field parents string[]? an output's of a class: the classes that its class comes from, which wires.meet reads
 
 ---A call as the list offers it: the call, and its place in the list's submenus.
 ---@class onlr.CallEntry
@@ -70,7 +80,8 @@ end
 
 ---The kind of a pin of a LuaCATS type, and whether it may be nil, and an alias's texts (DESIGN 6.8).
 ---@param type string such as "number", "love.Source", "string?", "number|string"
----@param classes table<string, boolean> the classes known, whose names are kinds of their own, which join only the same
+---@param classes table<string, string[]> the classes known, each with the classes that it comes from, whose names are kinds of
+---their own, which join the same and the classes that they come from
 ---@param aliases table<string, string[]> the aliases of texts, by their names
 ---@return string kind
 ---@return boolean optional
@@ -91,14 +102,126 @@ function annotations.kindOf(type, classes, aliases)
   return "value", optional
 end
 
+-- The parts of a list at its commas outside brackets: "a: fun(x, y), b" gives "a: fun(x, y)" and " b".
+local function parts(text)
+  local out, depth, from = {}, 0, 1
+  for i = 1, #text do
+    local c = text:sub(i, i)
+    if c == "(" or c == "<" or c == "{" or c == "[" then
+      depth = depth + 1
+    elseif c == ")" or c == ">" or c == "}" or c == "]" then
+      depth = depth - 1
+    elseif c == "," and depth == 0 then
+      out[#out + 1] = text:sub(from, i - 1)
+      from = i + 1
+    end
+  end
+  out[#out + 1] = text:sub(from)
+  return out
+end
+
+-- The values of a ---@return line, or of a fun's after its colon: "number x, number y # what", each { type, name }. With
+-- named, as a fun's, "x: number" names its value first.
+local function returnsOf(rest, named)
+  local out = {}
+  if not rest or not rest:find("%S") then
+    return out
+  end
+  rest = rest:match("^%s*(.-)%s*$")
+  local inner = rest:match("^(%b())")
+  if inner then
+    for _, part in ipairs(parts(inner:sub(2, -2))) do
+      local name, type = part:match("^%s*([%a_][%w_]*)%s*:%s*(.-)%s*$")
+      out[#out + 1] = { type = type or part:match("^%s*(.-)%s*$"), name = name }
+    end
+    return out
+  end
+  -- one or more values: number x, number y; a fun's are types alone, number, number
+  while rest do
+    local type, after = typeAt(rest)
+    type = type:gsub(",$", "")
+    local rname = not named and after:match("^%s+([%a_][%w_]*)") or nil
+    out[#out + 1] = { type = type, name = rname }
+    rest = (rname and after:match("^%s*[%a_][%w_]*%s*,%s*(.+)$")) or (after:match("^%s*,%s*(.+)$"))
+      or ((typeAt(rest)):sub(-1) == "," and after:match("^%s*(.+)$")) or nil
+    if rest and rest:match("^#") then
+      rest = nil
+    end
+  end
+  return out
+end
+
+-- A fun's parameters and values: "fun(self: love.Source, name?: string):boolean", without self; nil for a text that is none.
+local function funOf(text)
+  local inner, rest = text:match("^fun(%b())(.*)$")
+  if not inner then
+    return nil
+  end
+  local params, self = {}, false
+  for _, part in ipairs(parts(inner:sub(2, -2))) do
+    local name, type = part:match("^%s*([%a_][%w_]*%??)%s*:%s*(.-)%s*$")
+    if name == "self" then
+      self = true
+    elseif name then
+      local optional = name:sub(-1) == "?"
+      params[#params + 1] = { name = optional and name:sub(1, -2) or name, type = optional and type .. "?" or type }
+    end
+  end
+  return { params = params, returns = returnsOf(rest:match("^%s*:%s*(.*)$"), true), self = self }
+end
+
+-- Every class that a class comes from, nearest first, from the classes' parents.
+local function ancestors(class, classes)
+  local out, seen, i = {}, { [class] = true }, 0
+  local list = { class }
+  while i < #list do
+    i = i + 1
+    local parents = classes[list[i]]
+    for _, parent in ipairs(type(parents) == "table" and parents or {}) do
+      if not seen[parent] then
+        seen[parent] = true
+        out[#out + 1] = parent
+        list[#list + 1] = parent
+      end
+    end
+  end
+  return out
+end
+
+-- The pins of a form: an object first for a method, then the parameters, in order; then each value, named as it, else result.
+local function pinsOf(object, params, returns, options)
+  local inputs, outputs = {}, {}
+  if object then
+    inputs[1] = object
+  end
+  for _, p in ipairs(params) do
+    if p.name ~= "..." and p.name ~= "self" then
+      local kind, optional, choices = annotations.kindOf(p.type or "any", options.classes, options.aliases)
+      inputs[#inputs + 1] = { name = p.name, kind = kind, optional = optional or nil, choices = choices }
+    end
+  end
+  for i, r in ipairs(returns) do
+    local kind = annotations.kindOf(r.type, options.classes, options.aliases)
+    local name = r.name or (#returns == 1 and "result" or "result" .. i)
+    local parents = options.classes[kind] and ancestors(kind, options.classes) or nil
+    outputs[#outputs + 1] = { name = name, kind = kind, parents = parents and parents[1] and parents or nil }
+  end
+  return inputs, outputs
+end
+
 ---Reads the calls of a file's annotations (DESIGN 6.8): each function with ---@param and ---@return lines before it, of a table
 ---that the file names, as love.audio.play, of the table that the file returns, which module names, or a method of a class,
----function Source:play. A function whose name starts with _ is the file's own, and one marked ---@deprecated is left out.
+---function Source:play, or a class's field of a fun whose first parameter is self, ---@field isEnabled fun(self: X): boolean.
+---A function whose name starts with _ is the file's own, and one marked ---@deprecated is left out.
 ---@param text string the file's Lua
----@param options {module: string?, place: string[], classes: table<string, boolean>, aliases: table<string, string[]>, love: boolean?}
+---@param options {module: string?, package: string?, place: string[], classes: table<string, string[]>, aliases: table<string, string[]>, love: boolean?, documented: boolean?, class: string?, skip: table<string, boolean>?}
 ---module is what the built Lua calls the table that the file returns, such as onlr.tree; place the submenus of its functions,
 ---to which a method adds its class's name; classes and aliases are every file's, which annotations.scan gathers first; love
----marks LÖVE's own functions that read, get, is and has, as pure
+---marks LÖVE's own functions that read, get, is and has, as pure; documented lists only the functions with a --- comment
+---before them, as the project's and the packages' are (DESIGN 6.8); class makes the methods of the table that the file
+---returns those of a component type of that name, which comes from onlr.Component; skip leaves out the functions so named,
+---as a type's functions that the engine calls; package names the table of a package's definitions, ---@class bump, whose
+---functions module calls
 ---@return onlr.CallEntry[]
 function annotations.read(text, options)
   local entries = {}
@@ -106,22 +229,41 @@ function annotations.read(text, options)
   local locals = {} -- the class of each local table: local Source = {} after ---@class love.Source
   local returned = text:match("\nreturn%s+([%a_][%w_]*)%s*$") or text:match("\nreturn%s+([%a_][%w_]*)%s*\n%s*$")
   local shorts = {} -- the classes that the file declares, by the last part of their names: Source for love.Source
+  local current -- the class whose ---@field lines follow
+  if options.class and returned then
+    locals[returned] = options.class
+  end
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     local tag = line:match("^%-%-%-%s*(.*)$")
     if tag then
       local class = tag:match("^@class%s+([%w_%.]+)")
       if class then
         shorts[class:match("([%w_]+)$")] = class
+        current = class
+        doc = {}
+      else
+        -- a class's method as a field: ---@field isEnabled fun(self: onlr.Component): boolean what it gives
+        local name, fun = tag:match("^@field%s+([%a_][%w_]*)%s+(fun%b().*)$")
+        local f = name and current and not name:match("^_") and funOf(fun)
+        if f and f.self then
+          local entry = annotations.entry({ "@field" }, current, true, name, nil, returned, locals, options, f)
+          entries[#entries + 1] = entry
+        else
+          doc[#doc + 1] = tag
+        end
       end
-      doc[#doc + 1] = tag
     else
+      if not line:match("^%s*$") then
+        current = nil
+      end
       -- a class's table is a local of its last name: local Source = {} after ---@class love.Source
       local name = line:match("^local%s+([%a_][%w_]*)%s*=%s*{")
-      if name and shorts[name] then
+      if name and shorts[name] and not locals[name] then
         locals[name] = shorts[name]
       end
       local owner, sep, fn, args = line:match("^function%s+([%w_%.]+)([%.:])([%a_][%w_]*)%s*%(([^)]*)%)")
-      if owner and not fn:match("^_") and not owner:match("[%.:]_") then
+      if owner and not fn:match("^_") and not owner:match("[%.:]_") and not (options.skip and options.skip[fn])
+        and not (options.documented and not doc[1]) then
         local entry = annotations.entry(doc, owner, sep == ":", fn, args, returned, locals, options)
         if entry then
           entries[#entries + 1] = entry
@@ -134,10 +276,11 @@ function annotations.read(text, options)
 end
 
 ---One function's call, from its doc's lines, or nil when the graph cannot call it: it is deprecated, or of a table that is
----neither the file's module, a class nor a global's path such as love.audio.
+---neither the file's module, a class nor a global's path such as love.audio. A fun gives a field's function, whose parameters
+---and values it holds in place of the function's own line.
 ---@return onlr.CallEntry?
-function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, options)
-  local params, returns, pure = {}, {}, false
+function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, options, fun)
+  local params, returns, pure, overloads = {}, {}, false, {}
   for _, tag in ipairs(doc) do
     if tag:match("^@deprecated") then
       return nil
@@ -152,16 +295,15 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
       end
       params[name] = type
     end
-    local rest = tag:match("^@return%s+(.*)$")
-    -- one or more values: ---@return number x, number y
-    while rest do
-      local type, after = typeAt(rest)
-      local rname = after:match("^%s+([%a_][%w_]*)")
-      returns[#returns + 1] = { type = type:gsub(",$", ""), name = rname }
-      rest = after:match("^%s*[%a_][%w_]*%s*,%s*(.+)$") or (type:sub(-1) == "," and after:match("^%s*(.+)$")) or nil
-      if rest and rest:match("^#") then
-        rest = nil
+    local values = tag:match("^@return%s+(.*)$")
+    if values then
+      for _, r in ipairs(returnsOf(values)) do
+        returns[#returns + 1] = r
       end
+    end
+    local overload = funOf(tag:match("^@overload%s+(.*)$") or "")
+    if overload then
+      overloads[#overloads + 1] = overload
     end
   end
   local place, code, object = {}, nil, nil
@@ -176,51 +318,129 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
       return nil
     end
     local short = class:match("([%w_]+)$")
-    place[#place + 1] = short
+    -- a component type's methods are in its own place, which names it already
+    if not options.class then
+      place[#place + 1] = short
+    end
     label = short .. ":" .. fn
     code = fn
-    object = { name = short:sub(1, 1):lower() .. short:sub(2), kind = (annotations.kindOf(class, options.classes, options.aliases)) }
+    local kind = options.class == class and class or (annotations.kindOf(class, options.classes, options.aliases))
+    object = { name = short:sub(1, 1):lower() .. short:sub(2), kind = kind }
   elseif owner == returned and options.module then
+    code = options.module .. "." .. fn
+  elseif options.module and options.classes[owner] and owner == options.package then
+    -- a package's definitions: ---@class bump and function bump.newWorld, called as require("bump").newWorld
     code = options.module .. "." .. fn
   elseif owner:match("^love[%.%w_]*$") then
     code = owner .. "." .. fn
   else
     return nil
   end
-  local call = { code = code, label = label, method = isMethod or nil, inputs = {}, outputs = {} }
-  if object then
-    call.inputs[1] = object
-  end
-  for arg in args:gmatch("[^,%s]+") do
-    if arg ~= "..." and arg ~= "self" then
-      local kind, optional, choices = annotations.kindOf(params[arg] or "any", options.classes, options.aliases)
-      call.inputs[#call.inputs + 1] = { name = arg, kind = kind, optional = optional or nil, choices = choices }
+  local ordered = {}
+  if fun then
+    ordered, returns = fun.params, fun.returns
+  else
+    for arg in args:gmatch("[^,%s]+") do
+      ordered[#ordered + 1] = { name = arg, type = params[arg] }
     end
   end
-  for i, r in ipairs(returns) do
-    local kind = annotations.kindOf(r.type, options.classes, options.aliases)
-    local name = r.name or (#returns == 1 and "result" or "result" .. i)
-    call.outputs[#call.outputs + 1] = { name = name, kind = kind }
+  local inputs, outputs = pinsOf(object, ordered, returns, options)
+  local call = { code = code, label = label, method = isMethod or nil, inputs = inputs, outputs = outputs }
+  -- a function of several forms gives the block a dropdown of them, the first its own (DESIGN 6.8)
+  if overloads[1] then
+    local forms, seen = {}, {}
+    local function add(formInputs, formOutputs)
+      local names = {}
+      for i, pin in ipairs(formInputs) do
+        if not (object and i == 1) then
+          names[#names + 1] = pin.name .. (pin.optional and "?" or "")
+        end
+      end
+      local formLabel = ("%s(%s)"):format(fn, table.concat(names, ", "))
+      while seen[formLabel] do
+        formLabel = formLabel .. "'"
+      end
+      seen[formLabel] = true
+      forms[#forms + 1] = { label = formLabel, inputs = formInputs, outputs = formOutputs }
+    end
+    add(inputs, outputs)
+    for _, overload in ipairs(overloads) do
+      -- a fun's values have no names: each takes the name of the function's own value in its place, so a wire from it stays
+      -- when the form changes
+      for i, r in ipairs(overload.returns) do
+        r.name = r.name or (returns[i] and returns[i].name)
+      end
+      add(pinsOf(object, overload.params, overload.returns, options))
+    end
+    call.forms = forms
   end
   if options.love then
     local full = isMethod and fn or code
     pure = pure or PURE[full] or fn:match("^get%u") ~= nil or fn:match("^is%u") ~= nil or fn:match("^has%u") ~= nil
   end
-  -- a value block gives a value, so a function that gives none is a flow block however it is marked
-  call.pure = (pure and call.outputs[1] ~= nil) or nil
+  -- a value block gives a value, so a function that gives none is a flow block however it is marked; a function of several
+  -- forms is pure when each of its forms gives a value
+  local gives = outputs[1] ~= nil
+  for _, form in ipairs(call.forms or {}) do
+    gives = gives and form.outputs[1] ~= nil
+  end
+  call.pure = (pure and gives) or nil
   return { call = call, place = place }
+end
+
+-- The kinds of GLSL's types that an ira-shader's pins have (DESIGN 6.8).
+local GLSL = { float = "number", vec2 = "vector", vec3 = "vector3", vec4 = "color" }
+
+---Reads the functions of a GLSL file of shared/ that an ira-shader calls (DESIGN 6.8): each of GLSL's types float, vec2, vec3
+---and vec4 alone, with a // comment just before it, as a Lua function's --- comment documents it. Its parameters are inputs,
+---and its value the output result; a function whose name starts with _ is the file's own, and one of other types, as an int,
+---is left out. Each is a value block, which the built shader holds with its file, once.
+---@param text string the file's GLSL
+---@param options {file: string, place: string[]} file is its path in the project, shared/noise.glsl
+---@return onlr.CallEntry[]
+function annotations.glsl(text, options)
+  local entries = {}
+  local documented = false
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    local returns, name, args = line:match("^%s*([%w_]+)%s+([%a_][%w_]*)%s*%(([^)]*)%)")
+    if returns and GLSL[returns] and documented and not name:match("^_") then
+      local inputs, ok = {}, true
+      for part in args:gmatch("[^,]+") do
+        local type, pname = part:match("^%s*([%w_]+)%s+([%a_][%w_]*)%s*$")
+        if type == "in" then
+          type, pname = part:match("^%s*in%s+([%w_]+)%s+([%a_][%w_]*)%s*$")
+        end
+        if not (type and GLSL[type]) then
+          ok = false
+        else
+          inputs[#inputs + 1] = { name = pname, kind = GLSL[type] }
+        end
+      end
+      if ok and (args:match("^%s*$") or inputs[1]) then
+        entries[#entries + 1] = { place = options.place, call = { code = name, label = name, file = options.file, pure = true,
+          inputs = inputs, outputs = { { name = "result", kind = GLSL[returns] } } } }
+      end
+    end
+    documented = line:match("^%s*//") ~= nil
+  end
+  return entries
 end
 
 ---The classes and the aliases of texts that a file declares, added to the lists given, which annotations.read takes.
 ---@param text string
----@param classes table<string, boolean>
+---@param classes table<string, string[]> each class with the classes that it comes from
 ---@param aliases table<string, string[]>
 function annotations.scan(text, classes, aliases)
   local alias
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    local class = line:match("^%-%-%-@class%s+([%w_%.]+)")
+    local class, rest = line:match("^%-%-%-@class%s+([%w_%.]+)%s*(.*)$")
     if class then
-      classes[class] = true
+      -- the classes that it comes from: ---@class door : onlr.Component, or love.Canvas: love.Texture, love.Drawable
+      local parents = {}
+      for parent in (rest:match("^:%s*([^#]*)") or ""):gmatch("[%w_%.]+") do
+        parents[#parents + 1] = parent
+      end
+      classes[class] = parents
     end
     local name = line:match("^%-%-%-@alias%s+([%w_%.]+)%s*$")
     if name then

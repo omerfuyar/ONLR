@@ -75,18 +75,6 @@ return {
       },
     },
     {
-      id = "ex0001",
-      type = "math.expression",
-      x = 880,
-      y = 900,
-      inputs = {
-        r = "rn0000.number",
-      },
-      values = {
-        expression = "floor(r * 6) + 1",
-      },
-    },
-    {
       id = "ge0000",
       type = "property.get",
       x = 220,
@@ -159,6 +147,52 @@ return {
       y = 900,
       call = {
         code = "love.math.random",
+        forms = {
+          {
+            inputs = {},
+            label = "random()",
+            outputs = {
+              {
+                kind = "number",
+                name = "number",
+              },
+            },
+          },
+          {
+            inputs = {
+              {
+                kind = "number",
+                name = "max",
+              },
+            },
+            label = "random(max)",
+            outputs = {
+              {
+                kind = "number",
+                name = "number",
+              },
+            },
+          },
+          {
+            inputs = {
+              {
+                kind = "number",
+                name = "min",
+              },
+              {
+                kind = "number",
+                name = "max",
+              },
+            },
+            label = "random(min, max)",
+            outputs = {
+              {
+                kind = "number",
+                name = "number",
+              },
+            },
+          },
+        },
         inputs = {},
         label = "random",
         outputs = {
@@ -168,6 +202,11 @@ return {
           },
         },
         pure = true,
+      },
+      values = {
+        form = "random(min, max)",
+        max = 6,
+        min = 1,
       },
     },
     {
@@ -216,7 +255,7 @@ return {
       x = 1320,
       y = 780,
       inputs = {
-        value = "ex0001.result",
+        value = "rn0000.number",
       },
       values = {
         name = "spot",

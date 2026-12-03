@@ -1,7 +1,8 @@
--- The node family of blocks (DESIGN 6.8): an ira-script's node, its place and its other components, as a script reaches them
--- through self.node (DESIGN 6.1, 7.2). Each block's input node is the component's own node when no wire gives one, so the same
--- blocks reach a child that a For Each Child gives. A block names what it reaches in its values, its options, which the block
--- shows as fields: a part of the place, a component type and a property of it, or a message.
+-- The node family of blocks (DESIGN 6.8): an ira-script's node, its place, its name and its other components, and the tree's
+-- root and top, as a script reaches them through self.node and onlr.tree (DESIGN 6.1, 7.2). Each block's input node is the
+-- component's own node when no wire gives one, so the same blocks reach a child that a For Each Child gives. A block names
+-- what it reaches in its values, its options, which the block shows as fields: a part of the place, a component type, or a
+-- message and its arguments.
 
 -- The parts of a node's place, its plain fields (DESIGN 7.2).
 local PLACE = { "posX", "posY", "rot", "sclX", "sclY" }
@@ -19,26 +20,6 @@ local function part(ctx)
   error(("%s is no part of a node's place: one of %s"):format(tostring(name), table.concat(PLACE, ", ")), 0)
 end
 
--- The Lua of the property of the component that a block names: node.components.bump.body.speed, as a script reads it
--- (DESIGN 6.1). A node without that component is an error that names the block, as indexing nil is.
-local function property(ctx)
-  local typeName, name = ctx.values.type, ctx.values.name
-  if type(typeName) ~= "string" or typeName == "" then
-    error("names no component type", 0)
-  elseif type(name) ~= "string" or name == "" then
-    error("names no property of " .. typeName, 0)
-  end
-  local code = ctx.inputs.node .. ".components"
-  for piece in (typeName .. "."):gmatch("([^%.]*)%.") do
-    if not ctx.isName(piece) then
-      error(("%s is no type's name: each part of it is a name in Lua"):format(typeName), 0)
-    end
-    code = code .. "." .. piece
-  end
-  return ctx.field(code, name)
-end
-
-local COMPONENT = { { name = "type", kind = "string", default = "" }, { name = "name", kind = "string", default = "" } }
 
 ---@type onlr.BlockType[]
 return {
@@ -68,41 +49,82 @@ return {
       return { ctx.inputs.node .. "." .. part(ctx) .. " = " .. ctx.inputs.value, { flow = "out" } }
     end,
   },
-  -- a property of another component, of a type that the block names, as a script's self.node.components.door.open
+  -- the node's name, a plain field of it, as a script's self.node.name (DESIGN 7.2)
   {
-    name = "getComponent",
-    label = "Get Component",
+    name = "getName",
+    label = "Get Name",
     graphs = { "script" },
-    options = COMPONENT,
     inputs = { NODE },
-    outputs = { { name = "value", kind = "any" } },
+    outputs = { { name = "name", kind = "string" } },
     ---@param ctx onlr.BlockBuild
     build = function(ctx)
-      return property(ctx)
+      return ctx.inputs.node .. ".name"
     end,
   },
   {
-    name = "setComponent",
-    label = "Set Component",
+    name = "setName",
+    label = "Set Name",
     graphs = { "script" },
-    options = COMPONENT,
-    inputs = { NODE, { name = "value", kind = "any", default = 0 } },
+    inputs = { NODE, { name = "name", kind = "string", default = "" } },
     outputs = {},
     flowIn = true,
     flowOuts = { "out" },
     ---@param ctx onlr.BlockBuild
     build = function(ctx)
-      return { property(ctx) .. " = " .. ctx.inputs.value, { flow = "out" } }
+      return { ctx.inputs.node .. ".name = " .. ctx.inputs.name, { flow = "out" } }
     end,
   },
-  -- node:send (DESIGN 7.2): calls the function of the name in each of the node's components that runs and has it, with the
-  -- value when a wire gives one; a graph's Message block of the name is such a function
+  -- another component of a node, of the type that the block names, as a script's self.node.components.door: an object of the
+  -- type's class, which the property family's Get and Set read and write, and whose methods the calls take (DESIGN 6.8). A
+  -- node without that component gives nil, which is an error where it is used, as in a script.
+  {
+    name = "getComponent",
+    label = "Get Component",
+    graphs = { "script" },
+    options = { { name = "type", kind = "string", default = "", types = true } },
+    pinsOf = { option = "type", rule = "component" },
+    inputs = { NODE },
+    outputs = {},
+    ---@param ctx onlr.BlockBuild
+    build = function(ctx)
+      local code = ctx.inputs.node .. ".components"
+      for piece in (ctx.values.type .. "."):gmatch("([^%.]*)%.") do
+        code = code .. "." .. piece
+      end
+      return code
+    end,
+  },
+  -- the tree's root and top node, onlr.tree.root and onlr.tree.top, as a script reads them (DESIGN 5, 7.2)
+  {
+    name = "root",
+    label = "Root",
+    graphs = { "script" },
+    inputs = {},
+    outputs = { { name = "node", kind = "node" } },
+    build = function()
+      return "onlr.tree.root"
+    end,
+  },
+  {
+    name = "top",
+    label = "Top Node",
+    graphs = { "script" },
+    inputs = {},
+    outputs = { { name = "node", kind = "node" } },
+    build = function()
+      return "onlr.tree.top"
+    end,
+  },
+  -- node:send (DESIGN 7.2): calls the function of the name in each of the node's components that runs and has it, with its
+  -- arguments, which the option arguments names as the block's inputs, as a Message's names its outputs; an input without a
+  -- wire passes nil
   {
     name = "send",
     label = "Send",
     graphs = { "script" },
-    options = { { name = "name", kind = "string", default = "" } },
-    inputs = { NODE, { name = "value", kind = "any", default = 0 } },
+    options = { { name = "name", kind = "string", default = "" }, { name = "arguments", kind = "string", default = "" } },
+    pinsOf = { option = "arguments", rule = "arguments", side = "inputs" },
+    inputs = { NODE },
     outputs = {},
     flowIn = true,
     flowOuts = { "out" },
@@ -112,11 +134,14 @@ return {
       if type(name) ~= "string" or name == "" then
         error("names no message", 0)
       end
-      local args = ("%q"):format(name)
-      if ctx.fed.value then
-        args = args .. ", " .. ctx.inputs.value
+      local args = { ("%q"):format(name) }
+      for _, argument in ipairs(ctx.arguments or {}) do
+        args[#args + 1] = ctx.fed[argument] and ctx.inputs[argument] or "nil"
       end
-      return { ("%s:send(%s)"):format(ctx.inputs.node, args), { flow = "out" } }
+      while args[#args] == "nil" do
+        args[#args] = nil
+      end
+      return { ("%s:send(%s)"):format(ctx.inputs.node, table.concat(args, ", ")), { flow = "out" } }
     end,
   },
 }

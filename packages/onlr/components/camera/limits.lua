@@ -20,8 +20,8 @@ local function keep(v, lo, size, half)
   return math.max(lo + half, math.min(lo + size - half, v))
 end
 
--- Not called by the engine: scripts call it, and onlr.camera.follow after it moves the camera.
--- Moves the camera's point so that all that it shows, at its zoom and its angle, is inside the rectangle.
+--- Not called by the engine: scripts call it, and onlr.camera.follow after it moves the camera.
+--- Moves the camera's point so that all that it shows, at its zoom and its angle, is inside the rectangle.
 function Limits:clamp()
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local w, h = camera:getSize()

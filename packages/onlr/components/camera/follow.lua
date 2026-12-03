@@ -50,8 +50,8 @@ local function limit(self)
   end
 end
 
--- Not called by the engine: scripts call it. Puts the camera on its target at once, as after a level starts or the
--- player is put somewhere else. It is called when the component starts to run.
+--- Not called by the engine: scripts call it. Puts the camera on its target at once, as after a level starts or the
+--- player is put somewhere else. It is called when the component starts to run.
 function Follow:snap()
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local x, y = aim(self, camera)
