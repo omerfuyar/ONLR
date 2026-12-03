@@ -192,7 +192,8 @@ end
 -- A graph's built code (DESIGN 6.8, 12.5), which the editor asks for when the user copies it (DESIGN 13.9): from the text that the
 -- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
 -- the error, which names the block that it is about, when there is one.
--- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect.
+-- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect, and an
+-- ira-script's the whole script, as Copy as Lua Script writes it: graph.lua's component type with its functions.
 local function answerBuild(path, kind, block, whole)
   local out = { type = "buildAnswer", path = path }
   local ok, g = pcall(function()
@@ -208,6 +209,9 @@ local function answerBuild(path, kind, block, whole)
     local code, lines
     if whole and kind == "shader" then
       code, lines = graph.glsl(g)
+    elseif whole and kind == "script" then
+      -- named as the type that the game loads it as: ira-scripts/door.lua is door (DESIGN 6.1)
+      code, lines = graph.lua(g, (path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")))
     else
       code, lines = graph.build(g, kind)
     end

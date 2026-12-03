@@ -37,6 +37,10 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field lastClick table? where the last click was, and which node it chose
 ---@field lastDown table? where the Shape tool's last press was, so a second one there, which the system counts as a double click, adds a point
 ---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
+---@field picker boolean? whether its title's dropdown chooses what it shows, as the Script workspace's does (DESIGN 13.9)
+---@field follow boolean? while it has the dropdown: whether it follows the Scene, the node file of the node view without one that had the focus last
+---@field pickerHover true? whether the pointer is over the dropdown
+---@field pickerPress true? whether the first button was pressed on the dropdown
 local View = {}
 View.__index = View
 
@@ -45,6 +49,11 @@ local views = {} ---@type table<ecs.Panel, onlr.editor.View>
 local inspected ---@type { file: string, type: string, name: string, value: any }?
 local nextId = 0
 local focused ---@type onlr.editor.View? the node view that had the focus last
+-- the node view without a dropdown that had the focus last, the Scene's, whose node file a view that follows the Scene shows (DESIGN 13.9)
+local scene ---@type onlr.editor.View?
+
+-- The height of the bar at the top of a node view with a dropdown, which holds it (DESIGN 13.9), in layout units.
+local HEADER = 32
 
 local NO_MARKS = {}
 
@@ -190,8 +199,10 @@ end
 
 function View:title()
   local file = self.file and project.file(self.file)
-  self.panel.title = self.live and "Running game" or self.file and self.file:match("[^/]*$") or "Node view"
-  self.panel.unsaved = file ~= nil and file.dirty
+  local name = self.file and self.file:match("[^/]*$") or "Node view"
+  self.panel.title = self.live and "Running game" or self.follow and ("Follow Scene: " .. name) or name
+  -- a view that follows the Scene shows the Scene's changes, which the Scene's view marks
+  self.panel.unsaved = file ~= nil and file.dirty and not self.follow
 end
 
 -- Frees the view's last frame, which the graphics card holds.
@@ -202,6 +213,8 @@ function View:dropImage()
   end
 end
 
+local refollow
+
 function View:show(file)
   self.file = file
   self.chosen = {}
@@ -210,6 +223,9 @@ function View:show(file)
   self:title()
   self:sync()
   self.panel:redraw()
+  if not self.picker then
+    refollow()
+  end
 end
 
 -- Whether the node views show the running game: while it plays, with the node hierarchy and the inspector (DESIGN 12.6).
@@ -242,12 +258,78 @@ function View:setLive(on)
   self.panel:redraw()
 end
 
-local function viewOf(file)
+-- The node view of a file: one without a dropdown first, as a view that follows the Scene shows the Scene's file too (DESIGN 13.9);
+-- with scenes, only such a one.
+local function viewOf(file, scenes)
+  local found
   for _, view in pairs(views) do
-    if view.file == file then
+    if view.file == file and not view.picker then
       return view
+    elseif view.file == file and not scenes then
+      found = found or view
     end
   end
+  return found
+end
+
+-- The Scene's node file: of the node view without a dropdown that had the focus last, else of any such view (DESIGN 13.9).
+local function sceneFile()
+  local view = scene and views[scene.panel] and scene or nil
+  if not view then
+    for _, other in pairs(views) do
+      if not other.picker and other.file and (not view or other.id < view.id) then
+        view = other
+      end
+    end
+  end
+  return view and view.file
+end
+
+-- The views that follow the Scene show its node file.
+function refollow()
+  local file = sceneFile()
+  for _, view in pairs(views) do
+    if view.picker and view.follow and view.file ~= file then
+      view:show(file)
+    end
+  end
+end
+
+---Chooses what a view with a dropdown shows: the Scene's node file while it follows it, or a node file of its own (DESIGN 13.9).
+---@param follow boolean
+---@param file string?
+function View:choosePicked(follow, file)
+  self.follow = follow
+  if follow then
+    file = sceneFile()
+  end
+  if file ~= self.file then
+    self:show(file)
+  else
+    self:title()
+  end
+  if file and not self.live then
+    project.choose(file, self.chosen, true)
+  end
+  self.panel:redraw()
+end
+
+-- The dropdown of a view's title: Follow Scene, then every node file of the project, the shown one checked (DESIGN 13.9).
+function View:openPicker()
+  local entries = {
+    { label = "Follow Scene", checked = self.follow == true, tooltip = "Show the node file that the Scene's node view shows; Play plays the game",
+      onClick = function()
+        self:choosePicked(true, nil)
+      end },
+    { line = true },
+    { label = "Node files", heading = true },
+  }
+  for _, path in ipairs(project.nodeFiles() or {}) do
+    entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
+      self:choosePicked(false, path)
+    end }
+  end
+  self.panel:openMenu(entries)
 end
 
 ---Opens a node file in a node view, or shows the view that has it. With paths, the view chooses those nodes, which it keeps when it
@@ -255,11 +337,11 @@ end
 ---@param file string
 ---@param paths string[]?
 local function openFile(file, paths)
-  local view = viewOf(file)
+  local view = viewOf(file, true)
   if not view then
-    -- A node view that shows no file takes it.
+    -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
     for _, other in pairs(views) do
-      if not other.file and not view then
+      if not other.file and not other.picker and not view then
         other:show(file)
         view = other
       end
@@ -273,8 +355,13 @@ local function openFile(file, paths)
     ecs.layout.focus(view.panel)
     return
   end
-  local target = focused and views[focused.panel] and focused.panel or next(views)
-  ecs.layout.open("onlr.view", { file = file, chosen = paths }, target, "center")
+  local target = scene and views[scene.panel] and scene.panel or nil
+  for panel, other in pairs(views) do
+    if not target and not other.picker then
+      target = panel
+    end
+  end
+  ecs.layout.open("onlr.view", { file = file, chosen = paths }, target or next(views), "center")
 end
 
 -- Places
@@ -835,13 +922,34 @@ function View:draw(surface)
   if not self.file and not self.live then
     message = project.folder() == "" and "No project is open." or "No node file is open."
   end
+  if self.picker then
+    self:drawPicker(surface, w)
+  end
   if message then
     local font = draw.font("ui")
-    local y = 12
+    local y = self.picker and HEADER + 12 or 12
     for line in (message .. "\n"):gmatch("(.-)\n") do
       gpu.text(surface, font, line, 12, y, 13, self.file and "error" or "textDim")
       y = y + 18
     end
+  end
+end
+
+-- The bar at the top of a view with a dropdown, which chooses what it shows (DESIGN 13.9): its title, Follow Scene and the file, or the
+-- file of its own, and an arrow, as a dropdown looks.
+function View:drawPicker(surface, w)
+  gpu.fill(surface, 0, 0, w, HEADER, "tabRow")
+  local box = math.min(w - 12, 360)
+  gpu.fill(surface, 6, 4, box, HEADER - 8, self.pickerHover and "buttonHover" or "button")
+  frameRect(surface, 6, 4, box, HEADER - 8, 1, "frame")
+  local name = self.file or "No node file"
+  local text = self.follow and ("Follow Scene · " .. name) or name
+  local font = draw.font("ui")
+  gpu.text(surface, font, text, 14, 9, 13, "text")
+  -- the arrow of a dropdown, a small triangle that points down
+  local ax, ay = 6 + box - 18, HEADER / 2 - 2
+  for i = 0, 4 do
+    gpu.fill(surface, ax + i, ay + i, 9 - i * 2, 1, "textDim")
   end
 end
 
@@ -1216,6 +1324,7 @@ end
 -- The menu of a right click (DESIGN 13.3): about the chosen nodes when the click was on one, which it chose when it was not chosen,
 -- or else about the point. The core opens it at the pointer (OpenECS DESIGN 6.8).
 local functions
+local playedFile
 -- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen, as Unity's F does.
 -- A lone node without bounds is centred at the zoom the view has.
 function View:fit()
@@ -1511,10 +1620,20 @@ function View.create(panel, saved, version)
     self.x, self.y, self.zoom = saved.x or self.x, saved.y or self.y, saved.zoom or 1
     self.chosen = type(saved.chosen) == "table" and saved.chosen or self.chosen
   end
+  -- a view whose state names follow has the dropdown, as the preset gives the Script workspace's (DESIGN 13.9)
+  if type(saved) == "table" and type(saved.follow) == "boolean" then
+    self.picker, self.follow = true, saved.follow
+    -- its world starts below the bar, so the window's frame and its name show whole
+    if saved.y == nil then
+      self.y = self.y - HEADER
+    end
+  end
   if self.file and not project.file(self.file) then
     self.file = nil
   end
-  if not self.file and project.folder() ~= "" and next(views) == nil then
+  if self.follow then
+    self.file = sceneFile()
+  elseif not self.file and not self.picker and project.folder() ~= "" and next(views) == nil then
     self.file = project.manifest() and project.manifest().startNode
   end
   views[panel] = self
@@ -1527,6 +1646,10 @@ function View:event(event)
   local kind = event.type
   if kind == "focused" then
     focused = self
+    if not self.picker and scene ~= self then
+      scene = self
+      refollow()
+    end
     if self.file and not self.live then
       project.choose(self.file, self.chosen, true)
     end
@@ -1536,7 +1659,26 @@ function View:event(event)
     self.visible = false
   elseif kind == "drop" then
     self:drop(event)
+  elseif self.picker and not self.drag and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")
+    and (event.y or 0) / self.scale < HEADER then
+    -- the bar at the top holds the dropdown, which a press opens (DESIGN 13.9)
+    local over = (event.x or 0) / self.scale < 6 + math.min(self.width - 12, 360)
+    if over ~= (self.pickerHover == true) then
+      self.pickerHover = over or nil
+      self.panel:redraw()
+    end
+    -- at the release, as the core's menus open, so the press and its release both reach the view
+    if kind == "pointerDown" and event.button == 1 and over then
+      self.pickerPress = true
+    elseif kind == "pointerUp" and event.button == 1 and over and self.pickerPress then
+      self.pickerPress = nil
+      self:openPicker()
+    end
   elseif kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp" or kind == "wheel" then
+    if self.pickerHover and kind == "pointerMove" then
+      self.pickerHover = nil
+      self.panel:redraw()
+    end
     if kind == "pointerDown" or kind == "wheel" then
       self:stopGlide()
     end
@@ -1545,7 +1687,11 @@ function View:event(event)
 end
 
 function View:saveState()
-  return { file = self.file, x = self.x, y = self.y, zoom = self.zoom }
+  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
+  if self.picker then
+    state.follow = self.follow == true
+  end
+  return state
 end
 
 function View:save()
@@ -1564,6 +1710,10 @@ function View:destroy()
     focused = nil
   end
   views[self.panel] = nil
+  if scene == self then
+    scene = nil
+    refollow()
+  end
 end
 
 ecs.panel.registerType({
@@ -1594,10 +1744,11 @@ ecs.event.subscribe("onlr.opened", function()
   end
   -- The start node opens: in a node view that shows no file, or in a new one.
   local start = manifest and manifest.startNode
-  if start and project.file(start) and not viewOf(start) then
+  if start and project.file(start) and not viewOf(start, true) then
     openFile(start)
     project.choose(start, {}, true)
   end
+  refollow()
 end)
 
 ecs.event.subscribe("onlr.closed", function()
@@ -1702,6 +1853,16 @@ end)
 
 -- The functions
 
+-- What Play plays (DESIGN 13.9): the node file of the shown workspace's view with a dropdown while it shows one of its own, as the
+-- game's only root; else the game from its start.
+function playedFile()
+  local panel = ecs.layout.findByType("onlr.view")
+  local view = panel and views[panel]
+  if view and view.picker and not view.follow and view.visible and view.file then
+    return view.file
+  end
+end
+
 local function current()
   if focused and views[focused.panel] and focused.file then
     return focused
@@ -1773,7 +1934,7 @@ functions = {
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
-    if runners.play() then
+    if runners.play(playedFile()) then
       require("shared").setRunning(true)
     end
   end },

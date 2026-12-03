@@ -97,7 +97,8 @@ return {
         },
       },
     },
-    -- Script: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action (DESIGN 13.9)
+    -- Script: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action, and at
+    -- its right a node view under the Game bar, where a change of a block is played and watched (DESIGN 13.9)
     {
       name = "Script",
       windows = {
@@ -112,7 +113,19 @@ return {
           {
             share = 1710,
             split = "vertical",
-            { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
+            {
+              share = 3,
+              split = "horizontal",
+              { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
+              {
+                share = 2,
+                split = "vertical",
+                { size = 40, panels = { { type = "onlr.game" } } },
+                -- its title's dropdown chooses Follow Scene, the Scene's node file, at first, or a node file of its own, which the
+                -- Game bar's Play plays alone (DESIGN 13.9)
+                { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+              },
+            },
             { share = 1, panels = { { type = "console.log" } } },
           },
         },

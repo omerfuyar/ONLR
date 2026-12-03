@@ -337,7 +337,7 @@ Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `
 
 ### 4.5 Graphs
 
-A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is, which `onlr.shader` takes (6.3). An ira-script does not run in the game yet: the blocks that start a script come later.
+A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is, which `onlr.shader` takes (6.3). An ira-script and a script are both component types: a node holds either, and they read each other's properties.
 
 1. In the files panel, **New**, then **Ira-Script** or **Ira-Shader**, and give it a name. It goes into `ira-scripts/` or `ira-shaders/`, and opens in a graph panel in the **Script** or **Shader** workspace, which the editor shows. A double click on a graph opens it again; **Alt+W**, then **1**, goes back to the **Scene**.
 2. A right click on the board opens the list of blocks. Type to search, then Return, or click one: it is added where you clicked. Each block's title has its family's colour, such as green for maths.
@@ -348,6 +348,23 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
 Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V and Ctrl+D work on blocks, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+
+An ira-script runs as a script does, by its events:
+
+1. Add an event from the list's **event** family, such as **Update** or **Key Pressed**: its red block starts a flow when the engine calls that function. A graph holds one block of each event; for two jobs at one event, put a **Sequence** after it.
+2. A white triangle is a flow pin. Drag from an event's **out** to the triangle at the top left of a flow block, such as **Branch** or **Print**, to say what runs next. A flow output leads on to one block.
+3. Wire values into a flow block as into any block. A value that an event gives, such as Key Pressed's **key**, reaches only the blocks of its own flow; keep a value between events in a property. A block without flow pins, such as **Add** or **Get**, works out its value each time a flow block that needs it runs, so a **Get** after a **Set** reads the new value.
+4. Some blocks show fields of their own, such as the part of the place that **Get Place** reads, or the name of a **Message**.
+5. Drag a property onto the board for a **Get** of it; hold **Alt** when you drop it for a **Set**.
+6. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
+7. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
+
+The **Script** workspace has a node view and the **Game** bar at the graph's right, so you try what you wire:
+
+- At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
+- Click the bar at its top and choose a node file, such as a small test with only a door on it: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
+- An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
+- **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`: give it another name than the ira-script's, as a script and an ira-script cannot share one. You then change it in your code editor; the graph stays as it is.
 
 An ira-shader shows what it does as you wire it, before you save:
 
