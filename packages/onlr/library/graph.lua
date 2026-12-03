@@ -164,6 +164,9 @@ local function literal(value, kind, graphKind)
   elseif kind == "vector" then
     local n = numbersOf(value, 2)
     return ("{ x = %s, y = %s }"):format(luaNumber(n[1]), luaNumber(n[2]))
+  elseif kind == "vector3" then
+    local n = numbersOf(value, 3)
+    return ("{ x = %s, y = %s, z = %s }"):format(luaNumber(n[1]), luaNumber(n[2]), luaNumber(n[3]))
   elseif kind == "color" then
     local n = numbersOf(value == nil and 1 or value, 4)
     for i = 1, 4 do
@@ -760,7 +763,7 @@ end
 
 -- GLSL's type of each kind of an ira-shader's properties (DESIGN 6.7, 6.8): a whole number is an int, which property.get makes
 -- a float, as the pins' numbers are.
-local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", color = "vec4", image = "Image" }
+local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", vector3 = "vec3", color = "vec4", image = "Image" }
 
 -- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
 local RESERVED = {}

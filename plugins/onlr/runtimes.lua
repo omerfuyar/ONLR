@@ -83,17 +83,6 @@ function runtimes.settingPath(name)
   return path ~= "" and path or nil
 end
 
----A console link that opens the Settings window at a setting, for a message that names it (DESIGN 12.1), through OpenECS-std's
----settings.show.
----@param name string the setting, such as "onlr.love"
----@return {text: string, tooltip: string, onClick: fun()}[]
-function runtimes.settingLink(name)
-  return { { text = "Open the setting " .. name, tooltip = "Open the Settings window at " .. name, onClick = function()
-    -- through ecs.service, since require("settings") finds the plugin's own settings.lua
-    ecs.service.get("settings.show")(name)
-  end } }
-end
-
 ---The LÖVE that runs the preview and the game (DESIGN 15.2): the one that the setting onlr.love names, or else the
 ---variable LOVE, or else the one of ONLR's archive, or else love, as the system finds it.
 ---@return string
@@ -180,8 +169,8 @@ end
 
 ---Finds a platform's runtime, and downloads it when it is missing.
 ---@param platform "linux-x86_64"|"windows-x86_64"
----@param done fun(folder: string?, message: string?, setting: string?) gets the runtime's folder, ending with a slash, or nil, why
----there is none, and the setting that the message names, if any
+---@param done fun(folder: string?, message: string?) gets the runtime's folder, ending with a slash, or nil and why there is none,
+---which names the setting that chooses the folder when it can help, so the console links to it (DESIGN 12.1)
 function runtimes.get(platform, done)
   local name = platform:match("^%a+")
   local setting = "onlr." .. name .. "Runtime"
@@ -194,7 +183,7 @@ function runtimes.get(platform, done)
     if isRuntime(set, platform) then
       return done(set)
     end
-    return done(nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set), setting)
+    return done(nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set))
   end
   local all, message = known()
   if not all then
@@ -216,7 +205,7 @@ function runtimes.get(platform, done)
   end
   if not entry.url or not entry.file then
     return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
-      platform, setting), setting)
+      platform, setting))
   end
   -- A second export while the runtime downloads waits for the same download.
   if waiting[platform] then

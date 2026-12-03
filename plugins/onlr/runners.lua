@@ -212,8 +212,7 @@ local function start(mode, startPath)
   local started
   started, err = process.start(command, folder, environment)
   if not started then
-    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error",
-      runtimes.settingLink("onlr.love"), mode)
+    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error", nil, mode)
     return nil
   end
   ---@type onlr.editor.Runner
@@ -313,7 +312,10 @@ local function sendFiles(paths)
   if not (preview and preview.ready) then
     return
   end
-  local sent = false
+  -- the views that the preview draws again owe a frame: those of a node file that went, and every view for an ira-shader, whose
+  -- nodes may draw with it; an ira-script draws none again. A view owed a frame that the preview does not draw would end the
+  -- preview after two seconds, and one that the preview draws unowed, such as one whose instance's file changed, costs nothing.
+  local owe = {}
   local all = paths
   if not all then
     all = {}
@@ -331,11 +333,19 @@ local function sendFiles(paths)
       preview.sent[path] = text
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
       send(preview, { type = "file", path = path }, text)
-      sent = true
+      if file.kind == "node" then
+        owe[#owe + 1] = path
+      elseif project.graphKind(path) == "shader" then
+        owe.all = true
+      end
     end
   end
-  if sent then
+  if owe.all then
     oweFrames()
+  else
+    for _, path in ipairs(owe) do
+      oweFrames(path)
+    end
   end
 end
 

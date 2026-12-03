@@ -15,10 +15,10 @@ local status = "" -- what the last export did
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
--- Says what the export did, in the panel and the console; a message that names a setting gets a link that opens it.
-local function say(text, isError, setting)
+-- Says what the export did, in the panel and the console, whose entry links to a setting that it names (DESIGN 12.1).
+local function say(text, isError)
   status = text
-  console.add(text, isError and "error" or "info", setting and runtimes.settingLink(setting) or nil, "export")
+  console.add(text, isError and "error" or "info", nil, "export")
   ecs.event.emit("onlr.exported", text)
 end
 
@@ -227,9 +227,9 @@ local function exportLinux()
     return
   end
   local out = love:match("^(.*/)")
-  runtimes.get("linux-x86_64", function(runtime, message, setting)
+  runtimes.get("linux-x86_64", function(runtime, message)
     if not runtime then
-      return say(message or "LÖVE's runtime for Linux is missing.", true, setting)
+      return say(message or "LÖVE's runtime for Linux is missing.", true)
     end
     local name = fileName()
     local files = { { name = name .. "/" } }
@@ -280,9 +280,9 @@ local function exportWindows()
   end
   local out = love:match("^(.*/)")
   say("Getting LÖVE's runtime for Windows.")
-  runtimes.get("windows-x86_64", function(runtime, message, setting)
+  runtimes.get("windows-x86_64", function(runtime, message)
     if not runtime then
-      return say(message or "LÖVE's runtime for Windows is missing.", true, setting)
+      return say(message or "LÖVE's runtime for Windows is missing.", true)
     end
     local name = fileName()
     local files = {}
