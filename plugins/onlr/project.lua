@@ -46,6 +46,7 @@ local history = require("history")
 ---@field typeNames string[]
 ---@field typeFiles table<string, string>
 ---@field types table<string, table> what the preview answered of each type
+---@field answered table<string, boolean> the types that the preview answered since they last changed; the others are asked again
 ---@field shaders table<string, table> what the preview answered of each shader, by its path (DESIGN 12.5)
 ---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
@@ -309,6 +310,12 @@ local function tree(path)
 end
 
 -- Component types
+
+-- What the preview answered of the types may be old, as after a script changed: each is asked again, and the old answer stays
+-- until the new one comes, so the inspector keeps its rows instead of showing them without their kinds for a moment (DESIGN 12.5).
+local function forgetTypes(p)
+  p.answered = {}
+end
 
 local function scanTypes()
   local p = assert(P)
@@ -699,7 +706,7 @@ local function diskChanged()
   if code then
     -- A script changed: what the preview answered of the types is old (DESIGN 12.5).
     scanTypes()
-    p.types = {}
+    forgetTypes(p)
     ecs.event.emit("onlr.disk", { kind = "code" })
     ecs.event.emit("onlr.types")
   end
@@ -882,7 +889,7 @@ local function open(folder)
 
   P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
-    space = {}, typeNames = {}, typeFiles = {}, types = {}, shaders = {}, trees = {},
+    space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {},
   }
   -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
   history.useDefault(P.history)
@@ -1874,7 +1881,7 @@ local function scaleToWindow()
     end
     copyFolder(home() .. "packages/push", absolute("packages/push"))
     scanTypes()
-    p.types = {}
+    forgetTypes(p)
     ecs.event.emit("onlr.types")
   end
   local top = type(data.topNode) == "string" and data.topNode or nil
@@ -2025,7 +2032,7 @@ local function renameFile(from, to)
   local changed = renameNames(from, to)
   saveAll()
   scanTypes()
-  p.types = {}
+  forgetTypes(p)
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
     p.chosen = { file = to .. p.chosen.file:sub(#from + 1), paths = p.chosen.paths }
   end
@@ -2242,7 +2249,7 @@ local functions = {
   typeFile = { sig = "string(string type)", doc = "The file of a component type", fn = function(name)
     return P and P.typeFiles[name] or ""
   end },
-  typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil", fn = function(name)
+  typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil; after a change, the old answer until the new one comes", fn = function(name)
     return P and P.types[name]
   end },
   shaderInfo = { sig = "value(string path)", doc = "What the preview answered of a shader: its values, and its error or warning; nil until it answers", fn = function(path)
@@ -2260,9 +2267,13 @@ local functions = {
       ecs.event.emit("onlr.types")
     end
   end },
-  setTypeInfo = { sig = "void(string type, value info)", doc = "Keep what the preview answered of a type", fn = function(name, info)
+  typeAnswered = { sig = "bool(string type)", doc = "Whether the preview answered of a type since the types last changed", fn = function(name)
+    return P ~= nil and P.answered[name] == true
+  end },
+  setTypeInfo = { sig = "void(string type, value info)", doc = "Keep what the preview answered of a type; nil asks it again, and the old answer stays until then", fn = function(name, info)
     if P then
-      P.types[name] = info
+      P.types[name] = info or P.types[name]
+      P.answered[name] = info ~= nil or nil
       P.trees = {}
       ecs.event.emit("onlr.types")
     end

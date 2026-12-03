@@ -759,6 +759,10 @@ function Inspector:fileSubject(out)
       body[#body + 1] = ui.text(tostring(info.error), { color = "error", wrap = true })
     elseif not info then
       body[#body + 1] = ui.text("The preview is down, so the values show without their kinds.", { style = STYLES.note, wrap = true })
+    elseif runners.down and not project.typeAnswered(typeName) then
+      -- the last answer, kept while the preview answers again (DESIGN 12.5); only a preview that is down says so, as one that starts
+      -- again answers within a moment
+      body[#body + 1] = ui.text("The preview is down, so these kinds may be old.", { style = STYLES.note, wrap = true })
     end
     -- A property with when shows only while the properties that it names have one of their values (DESIGN 6.2); with chosen nodes
     -- of other values, it shows.

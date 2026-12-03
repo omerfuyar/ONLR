@@ -1611,15 +1611,7 @@ return {
       -- a folder that goes and comes back, as git does when it changes branches, is watched again: a script written into it
       -- afterwards is a type that Add component offers (DESIGN 13.6)
       local function addLabels()
-        -- the preview starts again when the types change, and the inspector's rows move for a moment while it does, so a click on
-        -- the old place opens nothing: it clicks again where the button is now
-        for _ = 1, 20 do
-          test.click(inspected("aaaaaa:addComponent"))
-          if test.menu() then
-            break
-          end
-          test.wait(0.1)
-        end
+        test.click(inspected("aaaaaa:addComponent"))
         test.choose("My components")
         local shown = labels(test.menu())
         test.key("Escape")
@@ -1632,7 +1624,16 @@ return {
       local function notOffered()
         return not offered()
       end
+      -- while the preview starts again for the new script, each card keeps its type's last answer, so the inspector's rows stay
+      -- where they are (DESIGN 12.5)
+      local inspector = panelOf(test, "onlr.inspector")
+      local still = test.panel(inspector).state.rects["aaaaaa:addComponent"].y
       os.execute("mkdir components/extra && printf 'return {}\\n' > components/extra/one.lua")
+      for _ = 1, 30 do
+        test.wait(0.03)
+        local now = test.panel(inspector).state.rects["aaaaaa:addComponent"].y
+        check(now == still, ("the inspector's rows stay while the preview starts again: Add component at %s, then %s"):format(still, now))
+      end
       check(waitUntil(offered), "a new folder's script is offered: " .. addLabels())
       os.execute("rm -rf components/extra")
       check(waitUntil(notOffered), "a removed folder's script is not: " .. addLabels())
