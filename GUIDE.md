@@ -350,7 +350,7 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 6. A right click on a pin takes its wires off.
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
-Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V, Ctrl+D and Ctrl+A work on blocks, from the menu Edit too, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V, Ctrl+D and Ctrl+A work on blocks, from the menu Edit too, but on the text while you type in a block's field, where Tab goes on to the next field and keeps what you typed; Ctrl+Z takes back any change, and Ctrl+S saves the graph.
 
 An ira-script runs as a script does, by its events:
 

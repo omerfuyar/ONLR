@@ -1585,6 +1585,9 @@ function Graph:refusedDrop(event)
   end
 end
 
+-- The node view's functions on keys with Ctrl, which an edited field takes first (below).
+local CTRL_KEYS = { A = "selectAll", C = "copyChosen", V = "pasteChosen", D = "duplicateChosen" }
+
 function Graph:event(event)
   if event.type == "drop" then
     self:refusedDrop(event)
@@ -1607,6 +1610,9 @@ function Graph:event(event)
     if bx then
       self:openList(px, py, bx, by)
     end
+    return true
+  elseif event.type == "keyDown" and event.ctrl and not event.shift and not event.alt and CTRL_KEYS[event.key] then
+    nodeview[CTRL_KEYS[event.key]]()
     return true
   elseif event.type == "keyDown" and event.key == "F" and not event.ctrl and not event.alt then
     -- F fits the view to the chosen blocks, or to every block when none is chosen (DESIGN 13.9)
@@ -1735,13 +1741,11 @@ ecs.panel.registerType({
   destroy = Graph.destroy,
 })
 
--- Delete, Copy, Paste, Duplicate and Select All are the node view's functions, on their keys, which act on the graph whose panel has
--- the focus, from the menu Edit too; Shift+A is the graph's list of blocks, and Select Children, from the menu, keeps the choice
--- (DESIGN 13.9).
-for key, name in pairs({ ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
-  ["Ctrl+V"] = "onlr.pasteChosen", ["Ctrl+A"] = "onlr.selectAll" }) do
-  ecs.key.bind("onlr.graph", key, name)
-end
+-- Delete, Copy, Paste, Duplicate and Select All are the node view's functions, which act on the graph whose panel has the focus, from
+-- the menu Edit too; Shift+A is the graph's list of blocks, and Select Children, from the menu, keeps the choice (DESIGN 13.9). Delete
+-- is a binding, which typing skips; the keys with Ctrl are read in Graph:event, after ui, so a block's edited field keeps them for its
+-- text, as the node hierarchy's Ctrl+A.
+ecs.key.bind("onlr.graph", "Delete", "onlr.deleteChosen")
 
 local part = {}
 

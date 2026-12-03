@@ -92,7 +92,6 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
     - The editor is slow on a weak computer, even resizing panels: measure a frame of OpenECS's interface and of ONLR's panels there (the measure skill), and revise ui's speed (OpenECS TODO, the hot standard plugins in C).
     - The search, Search everything, does nothing on the owner's Linux computer, while it worked in the Windows release: to find with the owner what it shows.
     - A place to open OpenECS's folder and the tool's, in the launcher or the settings (OpenECS DESIGN 16), and perhaps to choose where it goes.
-    - Tab moves between a graph's fields, not first.
 
 - **Done: the running game in the node view.** The owner's report of 2026-11-27: clicking a node in the node view while the game played changed the node file, not the game. Chosen with the owner: at Play the node view, the node hierarchy and the inspector show the running game, as Unity's Scene view does; a click chooses a running node and a drag moves it in the game alone (DESIGN 12.6). Open: its limits there, such as the Shape tool's handles in a view of the running game.
 
@@ -281,7 +280,7 @@ Kept as they are, by the owner's choice:
 - **What OpenECS-std needs.** The editor needs these of the standard plugins, which do not have them yet. ONLR's work makes them there, as CLAUDE.md says, when that is better than working around them:
   - fs: a file's permissions. Until it tells them, the Linux build marks as programs LÖVE's launcher, the files of `bin/` and the libraries.
   - video: Ogg Theora, which LÖVE plays, for later (see [Editor](#editor)).
-  - ui: a field and a number field that tell when they lose the keys, so the inspector takes a typed value without Return. The files panel's grid still times a second click on a tile itself, as its tiles are no list of ui's (OpenECS-std DESIGN 29).
+  - ui: a field and a number field that tell when they lose the keys to a click, so the inspector takes a typed value without Return; Tab gives the typed value as Return does since 2026-12-04. The files panel's grid still times a second click on a tile itself, as its tiles are no list of ui's (OpenECS-std DESIGN 29).
   - The tool's menu: entries that a plugin gives while it runs, for the projects opened last (DESIGN 13.2).
   - The core: a panel hears where dragged data is over it, so the node hierarchy shows a line where a dragged node will land. While data is dragged, the core gives no panel the pointer's moves (OpenECS DESIGN 7.9).
   - The test's `dropFiles` gives a node view a place 26 units above the pointer's, the height of a tab row then. Checked in `samples/editor/editortest.lua`, which drops an image at y 150 and gets 124. A tab row is 24 units now: check it again once the test runs on OpenECS's dev.
