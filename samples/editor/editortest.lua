@@ -87,10 +87,9 @@ local function graphTest(test)
     end
     test.click(board.x + x, board.y + y, 3)
     test.wait(0.2)
-    -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
-    test.choose("Search…")
+    -- the right click opens the core's menu of blocks, which typing searches (DESIGN 13.9)
     check(waitUntil(function()
-      return test.panel(graphPanel).state.adding
+      return test.menu() ~= nil
     end, 4), "a right click opens the list of blocks")
     test.text(name)
     test.wait(0.1)
@@ -195,10 +194,9 @@ local function scriptTest(test)
     end
     test.click(board.x + x, board.y + y, 3)
     test.wait(0.2)
-    -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
-    test.choose("Search…")
+    -- the right click opens the core's menu of blocks, which typing searches (DESIGN 13.9)
     check(waitUntil(function()
-      return state().adding
+      return test.menu() ~= nil
     end, 4), "a right click on empty board opens the list of blocks")
     test.text(name)
     test.wait(0.1)
@@ -239,6 +237,29 @@ local function scriptTest(test)
   local text = read("ira-scripts/door.lua")
   check(text:find('flow = {%s*out = "' .. printer .. '",'), "a drag from a flow pin to a block's joins their flow:\n" .. text)
   check(text:find('value = "' .. key .. '.key"', 1, true), "the key feeds Print's value:\n" .. text)
+  -- a wire dropped on empty space opens the list of blocks with only those that can join it, as a core menu that typing searches;
+  -- the chosen one is added there and joined (DESIGN 13.9). An event takes no wire, so the Event family is not offered.
+  fromX, fromY = centre(key .. ":out:key")
+  test.drag(fromX, fromY, board.x + 400, board.y + board.height - 60)
+  check(waitUntil(function()
+    return test.menu() ~= nil
+  end, 4), "a wire dropped on empty space opens the list")
+  local families = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    families[entry.label] = true
+  end
+  check(families.Debug and not families.Event, "the list offers only what can join the wire")
+  test.text("print")
+  test.key("Return")
+  test.wait(0.2)
+  save()
+  text = read("ira-scripts/door.lua")
+  check(count('type = "debug.print"') == 2 and select(2, text:gsub('value = "' .. key .. '.key"', "")) == 2,
+    "the chosen Print is added and joined to the wire:\n" .. text)
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(count('type = "debug.print"') == 1, "Ctrl+Z takes it back")
   -- a second Key Pressed is refused, with why, as a graph holds one block of each event (DESIGN 6.8)
   check(not addBlock("Key Pressed", 240, board.height - 60, "flow:out"), "a second Key Pressed is refused")
   check(count('type = "event.keypressed"') == 1, "the graph keeps one Key Pressed")
@@ -454,10 +475,9 @@ local function shaderTest(test)
   end
   test.click(board.x + 300, board.y + 80, 3)
   test.wait(0.2)
-  -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
-  test.choose("Search…")
+  -- the right click opens the core's menu of blocks, which typing searches (DESIGN 13.9)
   check(waitUntil(function()
-    return state().adding
+    return test.menu() ~= nil
   end, 4), "a right click opens the list of blocks")
   test.text("Image")
   test.wait(0.1)
@@ -492,10 +512,9 @@ local function shaderTest(test)
   -- below the blocks, which their pictures make tall
   test.click(board.x + 300, board.y + board.height - 60, 3)
   test.wait(0.2)
-  -- the right click opens the core's menu of blocks, whose Search… opens the search (DESIGN 13.9)
-  test.choose("Search…")
+  -- the right click opens the core's menu of blocks, which typing searches (DESIGN 13.9)
   check(waitUntil(function()
-    return state().adding
+    return test.menu() ~= nil
   end, 4), "the list opens again")
   test.text("Get")
   test.wait(0.1)
@@ -1520,66 +1539,102 @@ return {
     save()
     check(read("nodes/start.lua") == start, "Escape in the Transform bar ends the pick:\n" .. read("nodes/start.lua"))
 
-    -- Add component, at the inspector's end, opens a search above a list of the types: the project's marker first, then each
-    -- package's under its name's heading. Typing shows only the types that hold each word, by their whole names, and Return adds
-    -- the first; Escape clears the search, then closes the list (DESIGN 13.4).
-    fold("aaaaaa:thing")
-    local function inspectorRects()
-      return test.panel(panelOf(test, "onlr.inspector")).state.rects
-    end
-    test.click(inspected("aaaaaa:addComponent"))
-    local rects = inspectorRects()
-    check(rects["aaaaaa:addComponent:type:marker"] and rects["aaaaaa:addComponent:group:onlr"]
-      and rects["aaaaaa:addComponent:type:onlr.sprite"], "Add component lists marker, and onlr's types under onlr")
-    test.text("cam view")
-    rects = inspectorRects()
-    check(rects["aaaaaa:addComponent:type:onlr.camera.view"] and not rects["aaaaaa:addComponent:type:marker"]
-      and not rects["aaaaaa:addComponent:group:onlr"], "the search shows the types that match, without headings")
-    test.key("Escape")
-    test.key("Escape")
-    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "Escape clears the search, then closes the list")
-    test.click(inspected("aaaaaa:addComponent"))
-    test.text("mark")
-    test.key("Return")
-    test.wait(0.2)
-    save()
-    check(read("nodes/start.lua"):find("marker = {"), "Add component adds marker:\n" .. read("nodes/start.lua"))
-    check(inspectorRects()["aaaaaa:addComponent:search"] == nil, "and closes its list")
-    test.key("Ctrl+Z")
-    save()
-    check(read("nodes/start.lua") == start, "the added component is undone")
-    fold("aaaaaa:thing")
-    fold("aaaaaa:onlr.shape")
-    fold("aaaaaa:onlr.paint")
-
-    -- a folder that goes and comes back, as git does when it changes branches, is watched again: a script written into it
-    -- afterwards is a type that Add component offers (DESIGN 13.6)
-    local function addLabels()
-      test.click(inspected("aaaaaa:addComponent"))
-      local labels = {}
-      for id in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects) do
-        labels[#labels + 1] = id:match("^aaaaaa:addComponent:type:(.+)$")
+    do
+      -- Add component, at the inspector's end, opens a core menu of the types, by where each comes from: My components, the project's
+      -- marker, and Engine, onlr's, with a submenu for camera. Typing searches every submenu, Return adds the first match, and Escape
+      -- clears the search, then closes the menu (DESIGN 13.4).
+      fold("aaaaaa:thing")
+      local function labels(entries)
+        local out = {}
+        for _, entry in ipairs(entries or {}) do
+          out[#out + 1] = entry.label .. (entry.place and (" @ " .. entry.place) or "")
+        end
+        return table.concat(out, ", ")
       end
+      test.click(inspected("aaaaaa:addComponent"))
+      local top = labels(test.menu())
+      check(top:find("My components", 1, true) and top:find("Engine", 1, true), "Add component opens a menu by where types come from: " .. top)
+      test.choose("Engine")
+      local engine = labels(test.menu())
+      check(engine:find("camera", 1, true) and engine:find("sprite", 1, true), "Engine holds camera's submenu and sprite: " .. engine)
       test.key("Escape")
-      table.sort(labels)
-      return table.concat(labels, " ")
+      test.key("Escape")
+      test.click(inspected("aaaaaa:addComponent"))
+      test.text("view")
+      local found = labels(test.menu())
+      check(found:find("view @ Engine › camera", 1, true) and not found:find("marker", 1, true), "the search finds camera's view, with its place: " .. found)
+      test.key("Escape")
+      check(test.menu() ~= nil, "Escape clears the search first")
+      test.key("Escape")
+      check(test.menu() == nil, "then closes the menu")
+      test.click(inspected("aaaaaa:addComponent"))
+      test.text("mark")
+      test.key("Return")
+      test.wait(0.2)
+      save()
+      check(read("nodes/start.lua"):find("marker = {"), "Add component adds marker:\n" .. read("nodes/start.lua"))
+      check(test.menu() == nil, "and closes its menu")
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "the added component is undone")
+      -- a component brings the types that it needs: follow needs view, so Add component adds both, as one change; each card says what
+      -- it needs and what needs it, and view's Remove component is dimmed, as follow needs it (DESIGN 6.6, 13.4)
+      test.click(inspected("aaaaaa:addComponent"))
+      test.text("follow")
+      test.key("Return")
+      test.wait(0.3)
+      save()
+      local added = read("nodes/start.lua")
+      -- a saved node file nests a type's dotted name, onlr = { camera = { follow = {}, view = {} } }
+      check(added:find("camera = {%s*follow = {},%s*view = {}") ~= nil,
+        "Add component adds follow and the view that it needs:\n" .. added)
+      local rects = test.panel(panelOf(test, "onlr.inspector")).state.rects
+      check(rects["aaaaaa:onlr.camera.follow:needs"] and rects["aaaaaa:onlr.camera.view:neededBy"],
+        "follow's card says what it needs, and view's what needs it")
+      local vx, vy = inspected("aaaaaa:onlr.camera.view:heading", 0.2)
+      test.click(vx, vy, 3)
+      local removing
+      for _, entry in ipairs(test.menu() or {}) do
+        if entry.label == "Remove component" then
+          removing = entry
+        end
+      end
+      check(removing and removing.enabled == false, "view's Remove component is dimmed while follow needs it")
+      test.key("Escape")
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "the added component is undone")
+      fold("aaaaaa:thing")
+      fold("aaaaaa:onlr.shape")
+      fold("aaaaaa:onlr.paint")
+
+      -- a folder that goes and comes back, as git does when it changes branches, is watched again: a script written into it
+      -- afterwards is a type that Add component offers (DESIGN 13.6)
+      local function addLabels()
+        test.click(inspected("aaaaaa:addComponent"))
+        test.choose("My components")
+        local shown = labels(test.menu())
+        test.key("Escape")
+        test.key("Escape")
+        return shown
+      end
+      local function offered()
+        return addLabels():find("extra", 1, true) ~= nil
+      end
+      local function notOffered()
+        return not offered()
+      end
+      os.execute("mkdir components/extra && printf 'return {}\\n' > components/extra/one.lua")
+      check(waitUntil(offered), "a new folder's script is offered: " .. addLabels())
+      os.execute("rm -rf components/extra")
+      check(waitUntil(notOffered), "a removed folder's script is not: " .. addLabels())
+      os.execute("mkdir components/extra")
+      settle()
+      os.execute("printf 'return {}\\n' > components/extra/two.lua")
+      check(waitUntil(offered), "a script in a folder that came back is offered: " .. addLabels())
+      os.execute("rm -rf components/extra")
+      check(waitUntil(notOffered), "and not once it is removed again: " .. addLabels())
     end
-    local function offered()
-      return addLabels():find("extra", 1, true) ~= nil
-    end
-    local function notOffered()
-      return not offered()
-    end
-    os.execute("mkdir components/extra && printf 'return {}\\n' > components/extra/one.lua")
-    check(waitUntil(offered), "a new folder's script is offered: " .. addLabels())
-    os.execute("rm -rf components/extra")
-    check(waitUntil(notOffered), "a removed folder's script is not: " .. addLabels())
-    os.execute("mkdir components/extra")
-    settle()
-    os.execute("printf 'return {}\\n' > components/extra/two.lua")
-    check(waitUntil(offered), "a script in a folder that came back is offered: " .. addLabels())
-    os.execute("rm -rf components/extra")
-    check(waitUntil(notOffered), "and not once it is removed again: " .. addLabels())
 
     -- a folder that is moved away and made again with other files in it, before the editor reads the changes, as git can do when it
     -- changes branches: the editor reads the files that the new folder holds, so the node that part.lua gains shows in its instance, and

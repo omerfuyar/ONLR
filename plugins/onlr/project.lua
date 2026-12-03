@@ -1331,13 +1331,41 @@ local function pasteValues(file, paths, typeName, values)
   end)
 end
 
+-- The node's components whose types need a type, in the order of their names, as the preview answered their needs (DESIGN 6.6).
+local function neededBy(node, typeName)
+  local list = {}
+  for name in pairs(node and node.components or {}) do
+    local info = P and P.types[name]
+    for _, need in ipairs(info and info.needs or {}) do
+      if need == typeName and name ~= typeName then
+        list[#list + 1] = name
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
+-- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
+-- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
 local function addComponent(file, paths, typeName)
   return edit("Add " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
-      if not node.components[typeName] then
-        resolve.component(target(node, true), typeName, true)
+      local function add(name, seen)
+        if seen[name] then
+          return
+        end
+        seen[name] = true
+        local info = P and P.types[name]
+        for _, need in ipairs(info and info.needs or {}) do
+          add(need, seen)
+        end
+        if not node.components[name] then
+          resolve.component(target(node, true), name, true)
+        end
       end
+      add(typeName, {})
     end
   end)
 end
@@ -1351,7 +1379,11 @@ local function removeComponent(file, paths, typeName)
     local list = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
-      if c and c.base and not node.own then
+      local needing = neededBy(node, typeName)
+      if c and #needing > 0 then
+        -- a component that another of the node's needs stays (DESIGN 6.6)
+        message = ("%s stays: %s %s it."):format(typeName, table.concat(needing, ", "), #needing > 1 and "need" or "needs")
+      elseif c and c.base and not node.own then
         message = "A component of the base cannot be removed in the instance. It can be turned off."
       elseif c then
         local t = target(node, true)
@@ -2270,6 +2302,7 @@ local functions = {
   moveComponent = { sig = "bool(string file, value paths, string type, int steps)",
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
+  neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },

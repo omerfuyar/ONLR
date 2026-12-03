@@ -125,4 +125,75 @@ for name, panel in pairs(PANELS) do
   end }
 end
 
+---A menu of component types, by where each comes from, for Add component, Give values to and Get Component (DESIGN 13.4, 13.9):
+---Engine, the engine's, as onlr.camera.view under camera; Packages › bump, each package's; and My components, the project's own of
+---components/ and ira-scripts/, under their folders.
+---Each entry is its type's last name, with its whole name as its tooltip; choose gets the type's name.
+---@param names string[]
+---@param choose fun(name: string)
+---@return ecs.MenuEntry[]
+function shared.componentMenu(names, choose)
+  local roots = { Engine = { entries = {} }, Packages = { entries = {} }, ["My components"] = { entries = {} } }
+  -- the submenu of a path under a root, made as it is first needed
+  local function submenu(root, parts)
+    local menu = roots[root]
+    for _, part in ipairs(parts) do
+      menu.subs = menu.subs or {}
+      if not menu.subs[part] then
+        menu.subs[part] = { label = part, entries = {} }
+        menu.entries[#menu.entries + 1] = menu.subs[part]
+      end
+      menu = menu.subs[part]
+    end
+    return menu
+  end
+  for _, name in ipairs(names) do
+    local path = project.typeFile(name)
+    local package = path:match("^packages/([^/]+)/")
+    local parts = {}
+    for part in name:gmatch("[^.]+") do
+      parts[#parts + 1] = part
+    end
+    local last = table.remove(parts)
+    local menu
+    if package == "onlr" then
+      table.remove(parts, 1)
+      menu = submenu("Engine", parts)
+    elseif package then
+      menu = submenu("Packages", parts)
+    else
+      menu = submenu("My components", parts)
+    end
+    menu.entries[#menu.entries + 1] = { label = last, tooltip = name, onClick = function()
+      choose(name)
+    end }
+  end
+  -- each menu's submenus first, then its types, each in the order of their labels
+  local function sorted(menu)
+    table.sort(menu.entries, function(a, b)
+      if (a.entries ~= nil) ~= (b.entries ~= nil) then
+        return a.entries ~= nil
+      end
+      return a.label < b.label
+    end)
+    for _, entry in ipairs(menu.entries) do
+      entry.subs = nil
+      if entry.entries then
+        sorted(entry)
+      end
+    end
+    return menu.entries
+  end
+  local entries = {}
+  for _, root in ipairs({ "My components", "Engine", "Packages" }) do
+    if #roots[root].entries > 0 then
+      entries[#entries + 1] = { label = root, entries = sorted(roots[root]) }
+    end
+  end
+  if #entries == 0 then
+    entries[1] = { label = "The nodes have every type", enabled = false }
+  end
+  return entries
+end
+
 return shared
