@@ -1,10 +1,10 @@
 # ONLR User's Guide
 
-This guide shows how to make a game with ONLR, step by step. It is written for someone who knows LÖVE, or is learning it. The guide in ONLR's repository describes its newest work, on `dev`; a release's archive holds the guide as it was at that release, in its `GUIDE.md`. It says what to do; [DESIGN.md](DESIGN.md) says how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
+This guide shows how to make a game with ONLR, step by step. It is written for someone who knows LÖVE, or is learning it. The guide in ONLR's repository describes its newest work, on `dev`; a release's archive holds the guide as it was at that release, in its `GUIDE.md`. It says what to do; [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md) says how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
 
 **See also:**
 
-- What ONLR is, and what it leaves to LÖVE, is in [OVERVIEW.md](OVERVIEW.md).
+- What ONLR is, and what it leaves to LÖVE, is in [OVERVIEW.md](https://github.com/omerfuyar/ONLR/blob/dev/OVERVIEW.md).
 - LÖVE's own functions are in [LÖVE's wiki](https://love2d.org/wiki/Main_Page). A script of ONLR calls them as any LÖVE game does.
 
 ---
@@ -45,7 +45,7 @@ To start ONLR from your system's launcher, as any program, run `ONLR --install` 
 
 `ONLR gallery` opens the gallery: a project of rooms, each of which shows one thing that ONLR does. Play it, and open its node files to see how each room is made. Page Up and Page Down go from room to room.
 
-To work on ONLR itself, or to run it from its repository, see [README.md](README.md).
+To work on ONLR itself, or to run it from its repository, see [README.md](https://github.com/omerfuyar/ONLR/blob/dev/README.md).
 
 ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` starts from ONLR's own layout instead, as a new version of ONLR may bring a changed one.
 
@@ -69,7 +69,7 @@ mygame/
 
 Your pictures, sounds and fonts go in any folder you like, such as `images/`. Do not change `packages/onlr/`: it is the engine, and the editor replaces it when it updates the engine.
 
-The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **3**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, and **Shader**, where you make ira-shaders (4.5). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project.
+The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **3**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, and **Shader**, where you make ira-shaders (4.5). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project, at the top of its right column, over the inspector.
 
 ### 1.4 The project's settings
 
@@ -90,7 +90,7 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 ## 2. The editor
 
-The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel of the editor, and gives the focus to one that is open.
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel of the editor, and gives the focus to one that is open in the workspace you are in, or opens one there.
 
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,7 +101,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
 | Project, Export   | **Panel** in the title bar        | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
 | Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
-| Action            | The bar under the viewer          | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
+| Action            | The bar over the inspector        | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
 | Files             | Bottom                            | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Each shows as a picture of its kind: a node file as linked nodes, a script as code, an image as itself. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree. |
 | Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
@@ -363,17 +363,17 @@ An ira-script runs as a script does, by its events:
 10. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
 11. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
 
-The **Script** workspace has a node view and the **Game** bar at the graph's right, so you try what you wire:
+The **Script** workspace has, at the graph's right, the inspector, and a node view over the **Game** bar, so you try what you wire, and a click on a node in the view shows its values beside the graph:
 
 - At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
-- Click the bar at its top and choose a node file, such as a small test with only a door on it: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
+- Click the bar at its top and choose a node file, such as a small test with only a door on it. It lists only the node files whose nodes have the ira-script that you are editing, also inside an instance: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
 - An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
 - **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
 - **Convert to Script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
 
 An ira-shader shows what it does as you wire it, before you save:
 
-- The **Preview** panel, at the graph's right in the **Shader** workspace, draws the shader on a checker. Its button below chooses an image of your project instead, **Checker** goes back, and the pause button holds time still, for a shader that moves.
+- The **Preview** panel, at the graph's right in the **Shader** workspace, under the inspector, draws the shader on a checker. Its button below chooses an image of your project instead, **Checker** goes back, and the pause button holds time still, for a shader that moves.
 - Each block shows a small picture of its value: a number in grey, from black at 0 to white at 1, a vector in red and green, and a colour as itself. Its arrow folds the picture away.
 - A graph that cannot be built keeps its last picture, dimmed, with the error under it, and the block that the error names turns red: point at it for the error.
 - **Copy as GLSL**, under the properties, writes the shader as a GLSL file of your own, which you then change in your code editor. The graph stays as it is.
