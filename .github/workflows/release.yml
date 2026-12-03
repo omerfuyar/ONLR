@@ -13,7 +13,7 @@ permissions:
 
 env:
   # the release of OpenECS that ONLR's archive holds
-  OPENECS_VERSION: 0.7.0
+  OPENECS_VERSION: 0.8.0
 
 jobs:
   package:
