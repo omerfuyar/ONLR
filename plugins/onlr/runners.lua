@@ -362,17 +362,20 @@ end
 local builds = {} ---@type table<string, fun(answer: table)>
 
 ---Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua Script, the whole of it (DESIGN 13.9).
----done gets the answer: its code and lines, or its error. A preview that does not run gives an error at once.
+---done gets the answer: its code and lines, or its error. A preview that is starting, as after a script's change, is asked once it
+---has started, and one that is asked and then starts again is asked again; a preview that cannot start gives an error at once.
 ---@param path string
 ---@param done fun(answer: table)
 function runners.askBuild(path, done)
   runners.ensurePreview()
-  if not (preview and preview.ready) then
+  if not preview then
     done({ error = { message = "The node preview is not running: Restart the Node Preview, in the Game menu." } })
     return
   end
   builds[path] = done
-  send(preview, { type = "question", build = path, whole = true })
+  if preview.ready then
+    send(preview, { type = "question", build = path, whole = true })
+  end
 end
 
 ---Starts the preview, when a project is open and none runs.
@@ -519,6 +522,10 @@ function fromPreview.hello(message)
   end
   for id, view in pairs(runners.shaderViews) do
     runners.setShaderView(id, view)
+  end
+  -- the builds asked of a preview that was starting, or of the one before it
+  for path in pairs(builds) do
+    send(runner, { type = "question", build = path, whole = true })
   end
   for _, name in ipairs(project.typeNames()) do
     ask(name)

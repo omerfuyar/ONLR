@@ -107,7 +107,8 @@ return {
           {
             share = 290,
             split = "vertical",
-            { share = 1, panels = { { type = "files.tree" } } },
+            -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of its version (OpenECS-std DESIGN 29)
+            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/" }, stateVersion = 2 } } },
             { size = 40, panels = { { type = "onlr.action" } } },
           },
           {
@@ -140,7 +141,8 @@ return {
           {
             share = 290,
             split = "vertical",
-            { share = 1, panels = { { type = "files.tree" } } },
+            -- the tree of folders is off, and the files start in ira-shaders/, as in the Script workspace
+            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/" }, stateVersion = 2 } } },
             { size = 40, panels = { { type = "onlr.action" } } },
           },
           {
