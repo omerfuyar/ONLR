@@ -364,7 +364,8 @@ The **Script** workspace has a node view and the **Game** bar at the graph's rig
 - At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
 - Click the bar at its top and choose a node file, such as a small test with only a door on it: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
 - An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
-- **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`: give it another name than the ira-script's, as a script and an ira-script cannot share one. You then change it in your code editor; the graph stays as it is.
+- **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
+- **Convert to Script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
 
 An ira-shader shows what it does as you wire it, before you save:
 

@@ -277,14 +277,22 @@ local function scriptTest(test)
     return test.fileDialog() ~= nil
   end, 8), "Copy as Lua Script asks where to write")
   local target = test.fileDialog().location
-  check(tostring(target):find("components/door%.lua$"), "the dialog starts at a script in components/: " .. tostring(target))
-  -- the copy goes elsewhere here, as a script and an ira-script of one name are refused
-  target = target:gsub("door%.lua$", "doorcopy.lua")
+  check(tostring(target):find("components/door_generated%.lua$"), "the dialog starts at <name>_generated.lua in components/: " .. tostring(target))
   test.fileDialog({ target })
   check(waitUntil(function()
     return read(target):find("keypressed", 1, true) ~= nil
   end, 4), "Copy as Lua Script writes the built script:\n" .. read(target))
+  check(read(target):find("Do not rename it to door.lua", 1, true), "and warns against the graph's name:\n" .. read(target))
   os.remove(target)
+  -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
+  test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
+  check(waitUntil(function()
+    return test.fileDialog() ~= nil
+  end, 8), "Copy as Lua Script asks again")
+  local clash = target:gsub("door_generated%.lua$", "door.lua")
+  test.fileDialog({ clash })
+  test.wait(0.3)
+  check(read(clash) == "", "Copy as Lua Script does not write the graph's name")
 
   -- the Script workspace's node view follows the Scene at first; its dropdown chooses a node file of its own, which F5 plays alone,
   -- with the ira-script on its node (DESIGN 13.9)
@@ -332,6 +340,23 @@ local function scriptTest(test)
   test.key("Shift+F5")
   test.wait(0.5)
   os.remove("played.txt")
+  -- Convert to Script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
+  local convert = rects().convertLua
+  check(convert, "an ira-script's panel has Convert to Script")
+  test.click(board.x + convert.x + convert.width / 2, board.y + convert.y + convert.height / 2)
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 4), "Convert to Script asks first")
+  check(test.dialog().message:find("components/door.lua", 1, true), "naming the script: " .. tostring(test.dialog().message))
+  test.key("Return")
+  check(waitUntil(function()
+    return read("components/door.lua"):find("keypressed", 1, true) ~= nil and read("ira-scripts/door.lua") == ""
+  end, 8), "Convert to Script replaces the graph with the script")
+  check(waitUntil(function()
+    return state().file == nil
+  end, 4), "and the graph panel shows no graph")
+  test.screenshot("script-converted.png")
+  os.remove("components/door.lua")
   os.remove("nodes/doortest.lua")
   os.remove("ira-scripts/door.lua")
   test.call("ecs.workspace.switch1")
