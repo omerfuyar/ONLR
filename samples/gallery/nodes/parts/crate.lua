@@ -6,21 +6,23 @@ return {
   name = "Crate",
   components = {
     onlr = {
+      paint = {
+        color = {
+          0.8,
+          0.55,
+          0.3,
+          1,
+        },
+      },
       shape = {
-        color = { 0.8, 0.55, 0.3, 1 },
         height = 20,
         width = 20,
       },
     },
     physics = {
       body = {},
-      shape = {
-        box = {
-          bounce = 0.3,
-          center = { x = 10, y = 10 },
-          height = 20,
-          width = 20,
-        },
+      fixture = {
+        restitution = 0.3,
       },
     },
   },

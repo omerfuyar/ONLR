@@ -16,7 +16,7 @@ local tree = {}
 -- The node file that loadRoot asked for, which loads when the frame ends.
 local nextRoot
 
--- The node file that Play This File names in place of the manifest's start node (DESIGN 12.1).
+-- The node file that Play This Node names in place of the manifest's start node (DESIGN 12.1).
 ---@type string?
 tree._startNode = nil
 
@@ -157,6 +157,9 @@ function tree.findAllComponents(type)
 end
 
 local function parentOf(parent, what)
+  if parent == nil and tree.root == nil then
+    error(what .. ": the root is not loaded yet, so give a parent, such as onlr.tree.top", 3)
+  end
   parent = parent or tree.root
   if not nodes.isNode(parent) or parent._gone then
     error(what .. ": the parent is no node of the tree", 3)

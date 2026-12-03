@@ -8,11 +8,12 @@ local onlr = require("onlr")
 ---@field private ended boolean? its node was told particlesEnd, and is not told again until it emits again
 ---@field private shown love.ParticleSystem? the node view's picture
 ---@field private undo love.Transform? the inverse of its node's place, kept to draw a world system
+---@field private made table? the properties that the system was set from, to tell whether a script changed one
 local Emitter = {}
 
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
-local function range(min, max, options)
-  return onlr.property.group({ min = onlr.property.number(min), max = onlr.property.number(max) }, options)
+local function range(min, max, options, angle)
+  return onlr.property.group({ min = onlr.property.number(min, { angle = angle }), max = onlr.property.number(max, { angle = angle }) }, options)
 end
 
 Emitter.image = onlr.property.image({ description = "The picture of each particle. Without one, a small white circle" })
@@ -20,7 +21,7 @@ Emitter.space = onlr.property.choice("world", {
   choices = { "world", "local" },
   description = "world: a particle stays where it was emitted, as smoke does. local: the particles move, turn and scale with the node",
 })
-Emitter.autoStart = onlr.property.bool(true, { description = "It emits from its start. Without, a script calls play or emit" })
+Emitter.autoPlay = onlr.property.bool(true, { description = "It emits from its start. Without, a script calls play or emit" })
 Emitter.bufferSize = onlr.property.integer(256, { min = 1, description = "The most particles that live at once" })
 Emitter.insertMode = onlr.property.choice("top", { choices = { "top", "bottom", "random" }, description = "Where a new particle is drawn: over the others, under them, or among them" })
 
@@ -31,12 +32,12 @@ Emitter.emissionArea = onlr.property.group({
   distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
   dx = onlr.property.number(0, { min = 0 }),
   dy = onlr.property.number(0, { min = 0 }),
-  angle = onlr.property.number(0),
+  angle = onlr.property.number(0, { angle = true }),
   directionRelativeToCenter = onlr.property.bool(false),
 }, { description = "Where particles start around the node: none is at its place; dx and dy are the area's half width and half height" })
 
-Emitter.direction = onlr.property.number(0, { description = "In radians, clockwise from the right", heading = "Motion" })
-Emitter.spread = onlr.property.number(0, { min = 0, description = "The angle around direction, in radians, that particles leave in" })
+Emitter.direction = onlr.property.number(0, { angle = true, description = "Clockwise from the right", heading = "Motion" })
+Emitter.spread = onlr.property.number(0, { min = 0, angle = true, description = "The angle around direction that particles leave in" })
 Emitter.speed = range(0, 0, { description = "Pixels a second" })
 Emitter.linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Pixels a second, each second, such as gravity" })
 Emitter.radialAcceleration = range(0, 0, { description = "Away from the emitter" })
@@ -46,10 +47,18 @@ Emitter.linearDamping = range(0, 0)
 Emitter.sizes = onlr.property.list(onlr.property.number(1, { min = 0 }), { description = "Up to 8 sizes, which a particle goes through in its life. Empty is 1", heading = "Look" })
 Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1 })
 Emitter.colors = onlr.property.list(onlr.property.color(), { description = "Up to 8 colours, which a particle goes through in its life. Empty is white" })
-Emitter.rotation = range(0, 0, { description = "Each particle's angle at its start, in radians" })
-Emitter.spin = range(0, 0, { description = "Radians a second" })
+Emitter.rotation = range(0, 0, { description = "Each particle's angle at its start" }, true)
+Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)
 Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
 Emitter.relativeRotation = onlr.property.bool(false, { description = "A particle turns to the way it moves" })
+
+-- The frames of a sprite sheet, cut by a grid as anim8.animation's is (DESIGN 11.5): a particle goes through them over its life.
+Emitter.frameWidth = onlr.property.integer(0, {
+  min = 0, heading = "Frames", description = "A frame's width, in the image's pixels: 0 is the whole image, one frame",
+})
+Emitter.frameHeight = onlr.property.integer(0, { min = 0, description = "A frame's height, in the image's pixels: 0 is the whole image" })
+Emitter.columns = onlr.property.string("", { description = "The columns of the grid that it takes: 3, 1-4, or 4-1 backwards. Empty is every column" })
+Emitter.rows = onlr.property.string("", { description = "The rows of the grid that it takes. Empty is every row. The frames go row by row" })
 
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot
@@ -63,6 +72,40 @@ local function dotImage()
     dot = love.graphics.newImage(data)
   end
   return dot
+end
+
+-- A range of the grid as a first, a last and a step: "3", "1-4", "4-1", or empty, which is 1 to count.
+local function span(text, count, what)
+  local trimmed = text:gsub("%s", "")
+  if trimmed == "" then
+    return 1, count, 1
+  end
+  local first, last = trimmed:match("^(%d+)%-(%d+)$")
+  first, last = tonumber(first or trimmed), tonumber(last or trimmed)
+  if not first or not last or first < 1 or last < 1 or first > count or last > count then
+    error(("particles.emitter: its %s %s are not between 1 and %d"):format(what, text, count), 0)
+  end
+  return first, last, first <= last and 1 or -1
+end
+
+-- The frames of the image, cut by the grid, row by row, as LÖVE's quads: none without a frame's size.
+---@param self particles.emitter
+local function framesOf(self)
+  local frames = {}
+  if self.frameWidth == 0 or self.frameHeight == 0 then
+    return frames
+  end
+  local image = self.image or dotImage()
+  local iw, ih = image:getDimensions()
+  local c1, c2, cs = span(self.columns, math.floor(iw / self.frameWidth), "columns")
+  local r1, r2, rs = span(self.rows, math.floor(ih / self.frameHeight), "rows")
+  for row = r1, r2, rs do
+    for column = c1, c2, cs do
+      frames[#frames + 1] = love.graphics.newQuad((column - 1) * self.frameWidth, (row - 1) * self.frameHeight,
+        self.frameWidth, self.frameHeight, iw, ih)
+    end
+  end
+  return frames
 end
 
 -- Sets a system's settings from the properties.
@@ -104,6 +147,52 @@ local function settle(self, system)
   system:setSpin(self.spin.min, self.spin.max)
   system:setSpinVariation(self.spinVariation)
   system:setRelativeRotation(self.relativeRotation)
+  system:setQuads(framesOf(self))
+end
+
+-- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
+local SET_FROM = {
+  "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
+  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "sizes", "sizeVariation",
+  "colors", "rotation", "spin", "spinVariation", "relativeRotation", "frameWidth", "frameHeight", "columns", "rows",
+}
+
+-- A copy of a property's value, to tell later whether a script changed it.
+local function copy(value)
+  if type(value) ~= "table" then
+    return value
+  end
+  local result = {}
+  for k, v in pairs(value) do
+    result[k] = copy(v)
+  end
+  return result
+end
+
+-- Whether a value is as its copy: it makes no garbage, as it runs each frame.
+local function same(value, kept)
+  if type(value) ~= "table" or type(kept) ~= "table" then
+    return value == kept
+  end
+  for k, v in pairs(value) do
+    if not same(v, kept[k]) then
+      return false
+    end
+  end
+  for k in pairs(kept) do
+    if value[k] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+-- Keeps what the system was set from.
+function Emitter:_keep()
+  self.made = self.made or {}
+  for _, name in ipairs(SET_FROM) do
+    self.made[name] = copy(self[name])
+  end
 end
 
 local function newSystem(self)
@@ -134,10 +223,11 @@ end
 
 function Emitter:load()
   self.system = newSystem(self)
+  self:_keep()
   if self.space == "world" then
     self:_follow(true)
   end
-  if self.autoStart then
+  if self.autoPlay then
     self.system:start()
   else
     self.system:stop()
@@ -145,19 +235,34 @@ function Emitter:load()
   end
 end
 
--- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
-
--- Sets the system's settings again from the properties, after a script changed them: emitter.emissionRate = 50.
--- The particles that live keep what they had.
-function Emitter:apply()
-  settle(self, assert(self.system))
-  if self.space == "world" then
-    self:_follow(true)
+-- Sets the system's settings again when a script changed a property since: emitter.emissionRate = 50. The particles that
+-- live keep what they had.
+function Emitter:_fresh()
+  local made = self.made
+  if not made then
+    return
+  end
+  for _, name in ipairs(SET_FROM) do
+    if not same(self[name], made[name]) then
+      local system = assert(self.system)
+      system:setTexture(self.image or dotImage())
+      settle(self, system)
+      self:_keep()
+      if self.space == "world" then
+        self:_follow(true)
+      else
+        system:setPosition(0, 0)
+      end
+      return
+    end
   end
 end
 
+-- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
+
 -- Emits for emitterLifetime from now. It is not named start, which the engine calls at a component's start (6.4). Its node is told particlesEnd() when that ends and the last particle dies.
 function Emitter:play()
+  self:_fresh()
   self.ended = false
   assert(self.system):start()
 end
@@ -172,6 +277,7 @@ end
 function Emitter:emit(count)
   self.ended = false
   local system = assert(self.system)
+  self:_fresh()
   if self.space == "world" then
     self:_follow(true)
   end
@@ -207,6 +313,7 @@ function Emitter:update(dt)
   if not system then
     return
   end
+  self:_fresh()
   if self.space == "world" then
     self:_follow(false)
   end
@@ -281,6 +388,18 @@ function Emitter:drawEditor(chosen)
 end
 
 -- The emission area, or a small square at the node, for choosing it in the node view.
+-- In the node view: a changed value makes the picture again (DESIGN 6.5).
+function Emitter:loadEditor()
+  self.shown = nil
+end
+
+-- In the node view, while its node is chosen (DESIGN 6.5): the picture goes on emitting, as the game does.
+function Emitter:updateEditor(dt)
+  if self.shown then
+    self.shown:update(dt)
+  end
+end
+
 function Emitter:bounds()
   local area = self.emissionArea
   local w, h = math.max(area.dx, 8), math.max(area.dy, 8)

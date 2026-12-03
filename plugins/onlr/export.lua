@@ -1,6 +1,7 @@
 -- Export (DESIGN 14): the .love file, and the builds, which are made from it and LÖVE's runtime by copying and joining files.
 
 local ecs = require("ecs")
+local shared = require("shared")
 local ui = require("ui")
 local fs = require("fs")
 local compress = require("compress")
@@ -10,46 +11,90 @@ local runtimes = require("runtimes")
 
 local STYLES = ui.styles()
 
-local panels = {} ---@type table<ecs.Panel, table>
 local status = "" -- what the last export did
 
-local function say(text, isError)
+ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
+
+-- Says what the export did, in the panel and the console; a message that names a setting gets a link that opens it.
+local function say(text, isError, setting)
   status = text
-  console.add(text, isError and "error" or "info")
-  for panel in pairs(panels) do
-    panel:redraw()
-  end
+  console.add(text, isError and "error" or "info", setting and runtimes.settingLink(setting) or nil, "export")
+  ecs.event.emit("onlr.exported", text)
 end
 
 local function read(path)
-  local file = io.open(path, "rb")
-  if not file then
-    return nil
-  end
-  local data = file:read("a")
-  file:close()
-  return data
+  return (fs.read(path))
 end
 
 local function write(path, data)
-  local file = io.open(path, "wb")
-  if not file then
-    return false
+  return fs.write(path, data) == true
+end
+
+-- The parts of a path between its slashes.
+local function partsOf(path)
+  local parts = {}
+  for part in path:gmatch("[^/]+") do
+    parts[#parts + 1] = part
   end
-  file:write(data)
-  file:close()
-  return true
+  return parts
 end
 
--- A pattern of the manifest's exclude as a Lua pattern: * stands for any part of a name, ** for any folders,
--- and a pattern that ends with / names a folder (DESIGN 3.2). A pattern names a path from the project's folder.
-local function luaPattern(pattern)
-  local folder = pattern:sub(-1) == "/"
-  local out = pattern:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0"):gsub("%*%*/?", "\1"):gsub("%*", "[^/]*"):gsub("\1", ".*")
-  return "^" .. out .. (folder and "" or "$")
+---A pattern of the manifest's exclude, made ready to match (DESIGN 3.2): it names a path from the project's folder, part by
+---part. In a part, * stands for any part of a name; a part ** stands for any folders, or none; and a pattern that ends with /
+---names a folder, with all that it holds.
+---@param pattern string
+---@return {parts: (string|true)[], folder: boolean}
+local function compile(pattern)
+  local parts = partsOf(pattern)
+  for i, part in ipairs(parts) do
+    parts[i] = part == "**" or "^" .. (part:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0"):gsub("%*", ".*")) .. "$"
+  end
+  return { parts = parts, folder = pattern:sub(-1) == "/" }
 end
 
----The export's folder, ending with a slash: the one that the user chose, which the editor keeps for the project.
+---Whether a path matches a pattern of exclude; a folder's path ends with a slash.
+---@param pattern {parts: (string|true)[], folder: boolean}
+---@param path string
+---@return boolean
+local function matches(pattern, path)
+  local names, isFolder = partsOf(path), path:sub(-1) == "/"
+  local function at(i, j)
+    if i > #pattern.parts then
+      if j > #names then
+        return not pattern.folder or isFolder
+      end
+      return pattern.folder
+    end
+    local part = pattern.parts[i]
+    if part == true then
+      for k = j, #names + 1 do
+        if at(i + 1, k) then
+          return true
+        end
+      end
+      return false
+    end
+    return j <= #names and names[j]:match(part) ~= nil and at(i + 1, j + 1)
+  end
+  return at(1, 1)
+end
+
+-- A folder's path made whole, ending with a slash: its . and .. parts worked out, and each part between single slashes, so two
+-- ways to write one folder give one path.
+local function whole(path)
+  local lead = path:match("^%a:/") or path:match("^/") or ""
+  local parts = {}
+  for part in path:sub(#lead + 1):gmatch("[^/]+") do
+    if part == ".." then
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return lead .. table.concat(parts, "/") .. (#parts > 0 and "/" or "")
+end
+
+---The export's folder, made whole and ending with a slash: the one that the user chose, which the editor keeps for the project.
 ---A path that does not start at a root is in the project's folder.
 ---@return string? folder nil when none is chosen
 local function exportFolder()
@@ -61,10 +106,7 @@ local function exportFolder()
   if not folder:match("^/") and not folder:match("^%a:/") then
     folder = project.folder() .. folder
   end
-  if folder:sub(-1) ~= "/" then
-    folder = folder .. "/"
-  end
-  return folder
+  return whole(folder)
 end
 
 -- The game's name as a file's name.
@@ -82,14 +124,15 @@ local function collect()
   local manifest = project.manifest() or {}
   local patterns = {}
   for _, pattern in ipairs(type(manifest.exclude) == "table" and manifest.exclude or {}) do
-    patterns[#patterns + 1] = luaPattern(tostring(pattern))
+    patterns[#patterns + 1] = compile(tostring(pattern))
   end
   local out = exportFolder()
-  local skip = out and out:sub(1, #root) == root and out:sub(#root + 1) or nil
+  local home = whole(root)
+  local skip = out and out:sub(1, #home) == home and out:sub(#home + 1) or nil
   local files = {}
   local function excluded(path)
     for _, pattern in ipairs(patterns) do
-      if path:match(pattern) then
+      if matches(pattern, path) then
         return true
       end
     end
@@ -125,6 +168,11 @@ local function prepare()
   local folder = exportFolder()
   if not folder then
     say("Choose the folder that exports are written to first.", true)
+    return nil
+  end
+  -- the project's own folder would put each export into the next one (DESIGN 14.1)
+  if folder == whole(project.folder()) then
+    say("The export's folder cannot be the project's own folder, since each export would hold the ones before it. Choose another, such as out.", true)
     return nil
   end
   if not project.saveAll() then
@@ -179,9 +227,9 @@ local function exportLinux()
     return
   end
   local out = love:match("^(.*/)")
-  runtimes.get("linux-x86_64", function(runtime, message)
+  runtimes.get("linux-x86_64", function(runtime, message, setting)
     if not runtime then
-      return say(message or "LÖVE's runtime for Linux is missing.", true)
+      return say(message or "LÖVE's runtime for Linux is missing.", true, setting)
     end
     local name = fileName()
     local files = { { name = name .. "/" } }
@@ -232,9 +280,9 @@ local function exportWindows()
   end
   local out = love:match("^(.*/)")
   say("Getting LÖVE's runtime for Windows.")
-  runtimes.get("windows-x86_64", function(runtime, message)
+  runtimes.get("windows-x86_64", function(runtime, message, setting)
     if not runtime then
-      return say(message or "LÖVE's runtime for Windows is missing.", true)
+      return say(message or "LÖVE's runtime for Windows is missing.", true, setting)
     end
     local name = fileName()
     local files = {}
@@ -256,65 +304,53 @@ local function exportWindows()
   end)
 end
 
-local function chooseFolder()
-  ecs.dialog.show({ type = "openFolder", location = exportFolder() or project.folder() }, function(files)
-    if files and files[1] then
-      project.setSetting("exportFolder", files[1])
-    end
-  end)
+---An Export panel.
+---@class onlr.editor.Export
+---@field panel ecs.Panel
+local Export = {}
+Export.__index = Export
+
+function Export.create(panel)
+  return setmetatable({ panel = panel }, Export)
 end
 
-ecs.panel.registerType({
+function Export:view()
+  local children = {}
+  if project.folder() == "" then
+    children[1] = ui.text("No project is open.", { style = STYLES.note })
+  else
+    children = {
+      ui.text("The folder that exports are written to", { style = STYLES.heading }),
+      ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", stretch = true, dialog = "openFolder",
+        tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog", onSubmit = function(text)
+          project.setSetting("exportFolder", text)
+        end }),
+      ui.button("Export the .love file", { id = "love", tooltip = "The game as one file, which LÖVE runs anywhere", onClick = exportLove }),
+      ui.button("Export a Linux build", { id = "linux", tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", onClick = exportLinux }),
+      ui.button("Export a Windows build", { id = "windows", tooltip = "The game with LÖVE, as a folder and a .zip", onClick = exportWindows }),
+      ui.text(status, { wrap = true }),
+    }
+  end
+  return ui.column({ padding = 8, gap = 8 }, children)
+end
+
+ecs.panel.registerType(ui.panelType({
   name = "export",
   title = "Export",
-  create = function(panel)
-    local state = { panel = panel }
-    panels[panel] = state
-    return state
-  end,
-  draw = function(state, surface)
-    local children = {}
-    if project.folder() == "" then
-      children[1] = ui.text("No project is open.", { style = STYLES.note })
-    else
-      children = {
-        ui.text("The folder that exports are written to", { style = STYLES.heading }),
-        ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", stretch = true, dialog = "openFolder",
-          tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog", onSubmit = function(text)
-            project.setSetting("exportFolder", text)
-          end }),
-        ui.button("Export the .love file", { id = "love", tooltip = "The game as one file, which LÖVE runs anywhere", onClick = exportLove }),
-        ui.button("Export a Linux build", { id = "linux", tooltip = "The game with LÖVE, as an AppImage and a .tar.gz", onClick = exportLinux }),
-        ui.button("Export a Windows build", { id = "windows", tooltip = "The game with LÖVE, as a folder and a .zip", onClick = exportWindows }),
-        ui.text(status, { wrap = true }),
-      }
-    end
-    ui.show(state.panel, surface, ui.column({ padding = 8, gap = 8 }, children))
-  end,
-  event = function(state, event)
-    ui.event(state.panel, event)
-  end,
-  destroy = function(state)
-    ui.forget(state.panel)
-    panels[state.panel] = nil
-  end,
-})
-
-for _, name in ipairs({ "onlr.opened", "onlr.closed", "onlr.settings" }) do
-  ecs.event.subscribe(name, function()
-    for panel in pairs(panels) do
-      panel:redraw()
-    end
-  end)
-end
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.settings", "onlr.exported" },
+  create = Export.create,
+  view = Export.view,
+}))
 
 local functions = {
+  showExport = { sig = "void()", doc = "Show the Export panel", fn = function()
+    shared.show("onlr.export")
+  end },
   exportLove = { sig = "void()", doc = "Export the .love file", fn = function()
     exportLove()
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
-  chooseExportFolder = { sig = "void()", doc = "Choose the folder that exports are written to", fn = chooseFolder },
 }
 
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).

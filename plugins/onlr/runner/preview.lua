@@ -5,11 +5,16 @@
 
 local part = ...
 local link = part("link")
+local scene = part("scene")
+local shaderview = part("shaderview")
+local ordered, mark = scene.ordered, scene.mark
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local build = require("onlr.library.build")
 local component = require("onlr.library.component")
+local shaders = require("onlr.library.shader")
+local graph = require("onlr.library.graph")
 
 local preview = {}
 
@@ -23,9 +28,13 @@ local preview = {}
 ---@field width integer in pixels
 ---@field height integer
 ---@field chosen table<string, boolean> the chosen nodes, by their paths of ids
+---@field hidden table<string, boolean> the nodes that the user hid in the node view, which draw nothing there, nor the nodes under them
 ---@field root onlr.Node? its nodes, or nil when the file did not load
 ---@field scope onlr.Scope? its nodes by their ids
+---@field loaded string? the node file that it was last made from, whether it loaded or not
+---@field files table<string, boolean>? the node files that its nodes come from: its own and its instances' bases
 ---@field dirty boolean it must be drawn again
+---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
 ---@field boundsDue boolean? its nodes changed, so their bounds are sent again
 ---@field waiting boolean its last frame was sent, and the editor has not taken it yet
 ---@field canvas love.Canvas?
@@ -34,22 +43,51 @@ local preview = {}
 ---@type table<integer, onlr.View>
 local views = {}
 
--- OpenECS's images hold a pixel as blue, green, red and alpha, and LÖVE as red, green, blue and alpha.
--- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
--- A canvas holds colours multiplied by their alpha, as gpu's textures do, so they stay so.
-local swap
+-- A node of a view by its path of ids, which the editor knows it by.
+local function pathOf(node)
+  return node._path
+end
 
 local function send(message, block)
   link.send(message, block)
 end
 
+-- Calls loadEditor on a node's components, in the order that they load, so one finds those that it needs ready (DESIGN 6.5).
+-- A loadEditor that fails marks its node, as a drawEditor does, and the others go on.
+local function loadEditor(node)
+  for _, r in ipairs(node._records) do
+    local c = r.component
+    if c.loadEditor then
+      local ok, err = pcall(c.loadEditor, c)
+      if not ok then
+        mark(node, tostring(err))
+      end
+    end
+  end
+end
+
+-- Forgets a view's nodes: the engine lets go of their components and of the files that they held, so a long session does not
+-- keep every view it ever made (DESIGN 12.3). The preview never called their load, so no destroy is called.
+local function forget(view)
+  if view.root then
+    life.finish(view.root, data)
+  end
+  view.root, view.scope, view.files = nil, nil, nil
+end
+
 -- Makes a view's nodes from its node file, as the editor holds it. A file that does not load leaves the view empty.
+-- The old nodes are forgotten after the new ones are made, so the files that both hold are not read again.
 local function load(view)
+  view.loaded = view.path
   local ok, root, scope = pcall(build.file, view.path, true)
+  forget(view)
   if ok then
-    view.root, view.scope = root, scope
+    view.root, view.scope, view.files = root, scope, {}
+    for _, entry in ipairs(ordered(root)) do
+      view.files[entry.node._file or view.path] = true
+      loadEditor(entry.node)
+    end
   else
-    view.root, view.scope = nil, nil
     local file, line, rest = tostring(root):match("^([^:\n]+):(%d+): (.*)$")
     send({ type = "error", view = view.id, message = rest or tostring(root), file = file or view.path, line = tonumber(line) })
   end
@@ -63,137 +101,28 @@ local function loadAll()
   end
 end
 
--- The nodes of a view in the order of drawing: by z, and in the tree's order within one z (DESIGN 5).
-local function ordered(root)
-  local list, seq = {}, 0
-  local function walk(node, z, active)
-    z = z + node._z
-    active = active and node._active
-    seq = seq + 1
-    list[#list + 1] = { node = node, z = z, seq = seq, active = active }
-    for _, child in ipairs(node._children) do
-      walk(child, z, active)
-    end
-  end
-  walk(root, 0, true)
-  table.sort(list, function(a, b)
-    if a.z ~= b.z then
-      return a.z < b.z
-    end
-    return a.seq < b.seq
-  end)
-  return list
-end
-
--- Notes on a node what went wrong with it, once.
-local function mark(node, message)
-  node._errors = node._errors or {}
-  for _, known in ipairs(node._errors) do
-    if known == message then
-      return false
-    end
-  end
-  node._errors[#node._errors + 1] = message
-  return true
-end
-
 -- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3).
--- The nodes are in the order of drawing, so the panel finds the one that draws last under the pointer.
 local function sendBounds(view)
   view.boundsDue = false
-  local nodes = {}
-  for _, entry in ipairs(view.root and ordered(view.root) or {}) do
-    local node = entry.node
-    local x1, y1, x2, y2
-    for _, r in ipairs(node._records) do
-      local c = r.component
-      if c.bounds then
-        local ok, x, y, w, h = pcall(c.bounds, c)
-        if ok and type(x) == "number" and type(h) == "number" then
-          x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-          x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
-        elseif not ok then
-          mark(node, tostring(x))
-        end
-      end
-    end
-    local a, b, c, d, tx, ty = node:_world()
-    nodes[#nodes + 1] = {
-      path = node._path,
-      name = node.name,
-      parent = node._parent and node._parent._path,
-      file = node._file,
-      active = entry.active,
-      place = { a, b, c, d, tx, ty },
-      rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
-      errors = node._errors,
-    }
-  end
-  send({ type = "bounds", view = view.id, nodes = nodes })
+  send({ type = "bounds", view = view.id, nodes = view.root and scene.bounds(view.root, pathOf) or {} })
 end
 
 -- Draws a view into its canvas, and sends its pixels as a frame (DESIGN 12.4).
 local function draw(view)
   view.dirty = false
-  local w, h = view.width, view.height
-  if w < 1 or h < 1 then
+  local pixels, failed = scene.draw(view, view.root, function(node)
+    return view.hidden[node._path] == true
+  end, function(node)
+    return view.chosen[node._path] == true
+  end)
+  if not pixels then
     return
   end
-  if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
-    view.canvas = love.graphics.newCanvas(w, h)
-    view.swapped = love.graphics.newCanvas(w, h)
-  end
-  swap = swap or love.graphics.newShader([[
-    vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
-      vec4 pixel = Texel(tex, texture_coords);
-      return vec4(pixel.b, pixel.g, pixel.r, pixel.a);
-    }
-  ]])
-
-  love.graphics.reset()
-  love.graphics.setCanvas(view.canvas)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.scale(view.zoom)
-  love.graphics.translate(-view.x, -view.y)
-  local failed = false
-  for _, entry in ipairs(view.root and ordered(view.root) or {}) do
-    local node = entry.node
-    if entry.active then
-      for _, r in ipairs(node._records) do
-        local c = r.component
-        if r.enabled and c.drawEditor then
-          -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
-          local depth = love.graphics.getStackDepth()
-          love.graphics.push("all")
-          love.graphics.applyTransform(node:_drawTransform())
-          local ok, err = pcall(c.drawEditor, c, view.chosen[node._path] == true)
-          while love.graphics.getStackDepth() > depth do
-            love.graphics.pop()
-          end
-          if not ok and mark(node, tostring(err)) then
-            failed = true
-          end
-        end
-      end
-    end
-  end
-
-  love.graphics.reset()
-  love.graphics.setCanvas(view.swapped)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.setBlendMode("replace", "premultiplied")
-  love.graphics.setShader(swap)
-  love.graphics.draw(view.canvas)
-  love.graphics.reset()
-  love.graphics.setCanvas()
-
   if failed or view.boundsDue then
     sendBounds(view)
   end
-  local pixels = view.swapped:newImageData()
   view.waiting = true
-  send({ type = "frame", view = view.id, width = w, height = h, x = view.x, y = view.y, zoom = view.zoom }, pixels:getString())
-  pixels:release()
+  send({ type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, pixels)
 end
 
 -- A declaration as the editor gets it: its kind, default and options, and for a group its fields in their order.
@@ -237,18 +166,90 @@ local function answer(name)
   })
 end
 
+-- What the editor asks of a shader (DESIGN 6.7, 12.5): the values that a GLSL file's text declares, with their notes, or an
+-- ira-shader's properties; the error of a shader that does not compile, or of a graph that cannot be built, with the block that
+-- it names; and a warning when it fails as GLSL ES, which a phone runs, or asks for GLSL 3.
+local function answerShader(path)
+  local read = shaders.read(path)
+  local out = { type = "shaderAnswer", path = path, values = read.values, error = read.error, block = read.block }
+  local text = read.text
+  if text then
+    local ok, err = pcall(love.graphics.newShader, text)
+    if not ok then
+      out.error, out.block = shaders.message(path, err, read.lines)
+    else
+      local phone, why = love.graphics.validateShader(true, text)
+      if not phone then
+        out.warning = shaders.message(path, why, read.lines) .. " (as GLSL ES, which a phone runs; it works on a computer)"
+      elseif text:find("#pragma%s+language%s+glsl3") then
+        out.warning = path .. ": asks for GLSL 3, which a phone without OpenGL ES 3 cannot run"
+      end
+    end
+  end
+  send(out)
+end
+
+-- A graph's built code (DESIGN 6.8, 12.5), which the editor asks for when the user copies it (DESIGN 13.9): from the text that the
+-- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
+-- the error, which names the block that it is about, when there is one.
+-- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect, and an
+-- ira-script's the whole script, as Copy as Lua Script writes it: graph.lua's component type with its functions.
+local function answerBuild(path, kind, block, whole)
+  local out = { type = "buildAnswer", path = path }
+  local ok, g = pcall(function()
+    if block and block ~= "" then
+      return data.run(block, path)
+    end
+    return (graph.read(path))
+  end)
+  if not ok then
+    out.error = { message = tostring(g) }
+  else
+    kind = kind or graph.kind(path) or "script"
+    local code, lines
+    if whole and kind == "shader" then
+      code, lines = graph.glsl(g)
+    elseif whole and kind == "script" then
+      -- named as the type that the game loads it as: ira-scripts/door.lua is door (DESIGN 6.1)
+      code, lines = graph.lua(g, (path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")))
+    else
+      code, lines = graph.build(g, kind)
+    end
+    if code then
+      out.code, out.lines = code, lines
+    else
+      out.error = lines
+    end
+  end
+  send(out)
+end
+
 local FIELDS = { name = true, posX = true, posY = true, rot = true, sclX = true, sclY = true }
 
 local handlers = {}
 
--- A node file as the editor holds it, saved or not: it is read in place of the project's file.
-function handlers.file(message)
-  data.texts[message.path] = message.text
+-- A node file as the editor holds it, saved or not, its text in the block: it is read in place of the project's file.
+-- Only the views made of it are made again, and those that did not load, which it may mend.
+function handlers.file(message, block)
+  data.texts[message.path] = block
   data.forget(message.path)
-  loadAll()
+  -- a graph's text: its pictures, and the node views whose nodes draw with it as an ira-shader (DESIGN 13.9)
+  if graph.kind(message.path) then
+    shaderview.changed(message.path)
+    if graph.kind(message.path) == "shader" then
+      loadAll()
+    end
+    return
+  end
+  for _, view in pairs(views) do
+    if not view.root or view.files[message.path] then
+      load(view)
+    end
+  end
 end
 
--- One edit of a node's own fields, such as a moved node, set on the view's nodes without making them anew.
+-- One edit of a node's own fields, such as a moved node, or of its components' values, such as a shape's dragged point, set on the
+-- view's nodes without making them anew. A value is one that a node file holds as it is, such as a number or a list of vectors.
 function handlers.change(message)
   for _, view in pairs(views) do
     local node = view.path == message.path and view.scope and view.scope.nodes[message.node]
@@ -262,6 +263,17 @@ function handlers.change(message)
           node._active = value and true or false
         end
       end
+      for typeName, values in pairs(message.values or {}) do
+        local c = node._byType[typeName]
+        if c then
+          for name, value in pairs(values) do
+            c[name] = value
+          end
+        end
+      end
+      if message.values then
+        loadEditor(node)
+      end
       view.dirty = true
       view.boundsDue = true
     end
@@ -272,28 +284,41 @@ end
 function handlers.view(message)
   local view = views[message.id]
   if message.closed then
+    if view then
+      forget(view)
+    end
     views[message.id] = nil
     return
   end
   if not view then
-    view = { id = message.id, path = message.path, chosen = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+    view = { id = message.id, path = message.path, chosen = {}, hidden = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
     views[message.id] = view
   end
-  local path = view.root and view.path
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  if message.hidden then
+    view.hidden = {}
+    for _, id in ipairs(message.hidden) do
+      view.hidden[id] = true
+    end
+  end
   if message.chosen then
     view.chosen = {}
     for _, id in ipairs(message.chosen) do
       view.chosen[id] = true
     end
   end
-  if view.path ~= path then
+  -- a view is made again only for another file, so a file that does not load is not read again at each pan and zoom
+  if view.path ~= view.loaded then
     load(view)
   end
   view.dirty = true
 end
+
+-- A picture of an ira-shader, for the Preview panel or a graph panel's blocks, and the editor's taking of its frame (DESIGN 13.9).
+handlers.shaderView = shaderview.view
+handlers.shaderShown = shaderview.shown
 
 -- The editor has taken the view's last frame.
 function handlers.shown(message)
@@ -302,13 +327,23 @@ function handlers.shown(message)
   end
 end
 
-function handlers.question(message)
-  answer(message.name)
+function handlers.question(message, block)
+  if message.blocks then
+    -- the types of blocks, which the graph panel offers (DESIGN 6.8, 12.5)
+    send({ type = "blocksAnswer", types = graph.types() })
+  elseif message.build then
+    answerBuild(message.build, message.kind, block, message.whole)
+  elseif message.shader then
+    answerShader(message.shader)
+  else
+    answer(message.name)
+  end
 end
 
 -- A file of the project that is not Lua changed, such as an image.
 function handlers.reload(message)
   data.forget(message.path)
+  shaderview.changed(message.path)
   loadAll()
 end
 
@@ -316,7 +351,38 @@ function handlers.stop()
   love.event.quit(0)
 end
 
--- The preview's loop, in place of the game's: it waits for the editor, and draws when asked.
+-- How often the chosen nodes move in the node view, a second (DESIGN 6.5): a frame goes through the link each time, so
+-- fewer than the game's.
+local MOVES = 30
+
+-- Calls updateEditor on the components of a view's chosen nodes, when the time of a step has passed, and gives whether one
+-- moved, so the view is drawn again. A component that fails marks its node, and moves no more until its node is made again.
+local function move(view, now)
+  local dt = now - (view.moved or now)
+  if view.moved and dt < 1 / MOVES then
+    return false
+  end
+  local moved = false
+  for path in pairs(view.chosen) do
+    local node = view.scope and view.scope.nodes[path]
+    for _, r in ipairs(node and node._active and node._records or {}) do
+      local c = r.component
+      if r.enabled and c.updateEditor and not c._stopped then
+        local ok, err = pcall(c.updateEditor, c, math.min(dt, 0.1))
+        if not ok then
+          c._stopped = true
+          mark(node, tostring(err))
+          view.boundsDue = true
+        end
+        moved = true
+      end
+    end
+  end
+  view.moved = moved and now or nil
+  return moved
+end
+
+-- The preview's loop, in place of the game's: it waits for the editor, and draws when asked, or when a chosen node moves.
 local function run()
   return function()
     love.event.pump()
@@ -336,7 +402,12 @@ local function run()
     if link.closed then
       return 0
     end
+    local moving = false
     for _, view in pairs(views) do
+      if not view.waiting and move(view, love.timer.getTime()) then
+        view.dirty = true
+      end
+      moving = moving or view.moved ~= nil
       if view.dirty and not view.waiting then
         draw(view)
         busy = true
@@ -344,8 +415,10 @@ local function run()
         sendBounds(view)
       end
     end
+    local drew, timed = shaderview.step(love.timer.getTime())
+    busy, moving = busy or drew, moving or timed
     if not busy then
-      link.wait(0.05)
+      link.wait(moving and 1 / MOVES / 2 or 0.05)
     end
   end
 end

@@ -17,11 +17,10 @@ check.run(function()
   local gallery = assert(tree.findComponent("gallery"))
   local title = assert(tree.find("Title")).components.suit.label
   check.frames(2)
-  check.ok(#gallery.rooms >= 15, "the gallery finds its rooms: " .. #gallery.rooms)
+  check.ok(#gallery.rooms >= 19, "the gallery finds its rooms: " .. #gallery.rooms)
   check.ok(title.text:find("^1 of %d+   Nodes and drawing"), "the bar names the first room: " .. title.text)
 
   -- Each room in turn, by the bar's button: it loads, runs, and its root has a room component with a title.
-  local seen = {}
   for i = 1, #gallery.rooms do
     if i > 1 then
       assert(tree.find("After")):send("clicked")
@@ -30,7 +29,6 @@ check.run(function()
     local root = tree.root
     check.ok(root.components.room ~= nil, gallery.rooms[i] .. " has a room component")
     check.ok(title.text:find(root.components.room.title, 1, true), "the bar names " .. gallery.rooms[i])
-    seen[root.name] = root
     check.frames(60)
 
     if root.name == "Instances" then
@@ -42,16 +40,41 @@ check.run(function()
     elseif root.name == "Physics" then
       local crate = assert(tree.find("Crate"))
       check.ok(crate.posY > 80, "a crate falls")
+      check.ok(assert(tree.find("Cart")).posX > 110, "the cart's wheels drive it: " .. tree.find("Cart").posX)
+      local lift, rider = assert(tree.find("Lift")), assert(tree.find("Rider"))
+      check.ok(lift.posY < 299, "a tween lifts the kinematic lift: " .. lift.posY)
+      check.ok(math.abs(rider.posY + 18 - lift.posY) < 3, ("which carries its box: %.1f on %.1f"):format(rider.posY, lift.posY))
       local before = #root:getChildren()
       press(400, 100)
       check.equal(#root:getChildren(), before + 1, "a click drops another")
+      -- the right button drags the crate up by the hand's mouse joint
+      local cx, cy = crate:toWorld(10, 10)
+      love.event.push("mousepressed", cx * 1.5, cy * 1.5, 2, false, 1)
+      check.frames(2)
+      check.ok(tree.find("Hand"):isActive(), "the right button on a crate grabs it")
+      love.event.push("mousemoved", cx * 1.5, (cy - 80) * 1.5, 0, -120, false)
+      check.frames(60)
+      check.ok(crate.posY < cy - 40, "the hand's mouse joint drags it up: " .. crate.posY)
+      love.event.push("mousereleased", cx * 1.5, (cy - 80) * 1.5, 2, false, 1)
+      check.frames(2)
+      check.equal(tree.find("Hand"):isActive(), false, "and lets it go")
+    elseif root.name == "Tile map" then
+      local ball = assert(tree.find("Ball"))
+      check.frames(120)
+      local y = ball.posY
+      check.frames(30)
+      check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the map's ground: " .. y .. ", " .. ball.posY)
+      check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the map's object Goal is a flag")
+      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "the object's property of Tiled colours the pole")
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)
-      local _, name = tree.find("Ball").components.anim8.animation:get()
-      check.ok(name == "jump" or name == nil, "a click plays jump")
+      check.equal(tree.find("Ball").components.anim8.animation.current, "jump", "a click plays jump")
+      local slow = assert(tree.find("Slow ball").components.anim8.animation:get("jump"))
+      check.equal(slow.durations, { 0.1, 0.1, 0.6 }, "the slow ball's jump holds its last frame, a run of its own")
     elseif root.name == "Particles" then
       check.ok(tree.find("Fountain").components.particles.emitter:getCount() > 0, "the fountain sprays")
+      check.equal(#tree.find("Rolling balls").components.particles.emitter:get():getQuads(), 4, "particles go through a sheet's frames")
       press(400, 150)
       check.ok(tree.find("Burst") ~= nil, "a click makes a burst")
       check.frames(80)
@@ -59,14 +82,75 @@ check.run(function()
     elseif root.name == "Tweens" then
       check.ok(tree.find("Linear").posX > 80, "a box slides")
     elseif root.name == "Sound" then
-      check.ok(tree.find("Music").components.audio.music:isPlaying(), "the music plays")
+      check.ok(tree.find("Music").components.audio.source:isPlaying(), "the music plays")
       tree.find("Music on"):send("changed", false)
-      check.equal(tree.find("Music").components.audio.music:isPlaying(), false, "the checkbox pauses it")
+      check.equal(tree.find("Music").components.audio.source:isPlaying(), false, "the checkbox pauses it")
+      tree.find("Music volume"):send("changed", 0.25)
+      check.equal(tree.findComponent("audio.mixer"):getVolume("music"), 0.25, "the slider sets the music's volume in the mixer")
+      tree.find("Music volume"):send("changed", 1)
     elseif root.name == "Interface" then
       tree.find("Size"):send("changed", 50)
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")
       tree.find("Field"):send("submitted", "Hi")
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
+      local say = tree.find("Button").components.suit
+      check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+    elseif root.name == "Together" then
+      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
+      -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
+      local getPosition, isDown = love.mouse.getPosition, love.mouse.isDown
+      local mouse = { x = 0, y = 0, down = false }
+      love.mouse.getPosition = function()
+        return mouse.x * 1.5, mouse.y * 1.5
+      end
+      love.mouse.isDown = function()
+        return mouse.down
+      end
+      local function click(x, y)
+        mouse.x, mouse.y = x, y
+        check.frames(2)
+        mouse.down = true
+        check.frames(2)
+        mouse.down = false
+        check.frames(2)
+      end
+      click(160, 295)
+      check.equal(tree.find("Press").components.tally.clicks, 1, "a button under every group takes the click where it shows")
+      click(160, 250)
+      check.equal(tree.find("Press").components.tally.clicks, 1, "and not beside it")
+      love.mouse.getPosition, love.mouse.isDown = getPosition, isDown
+      -- onlr.shader grays its node in the world of light: its box is grey
+      local shot
+      love.graphics.captureScreenshot(function(data)
+        shot = data
+      end)
+      check.frames(2)
+      local r, g, b = assert(shot):getPixel(240 * 1.5, 200 * 1.5)
+      check.ok(math.abs(r - g) < 0.01 and math.abs(g - b) < 0.01, ("the green box is grey under onlr.shader: %.2f %.2f %.2f"):format(r, g, b))
+      -- the sky, drawn before the world of light, keeps its colour: a group changes only its own nodes
+      r, g, b = shot:getPixel(30 * 1.5, 330 * 1.5)
+      check.ok(math.abs(r - 0.2) < 0.01 and math.abs(g - 0.4) < 0.01 and math.abs(b - 0.9) < 0.01,
+        ("the sky is not darkened by the world of light after it: %.2f %.2f %.2f"):format(r, g, b))
+    elseif root.name == "Shaders" then
+      check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
+      check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
+    elseif root.name == "Ira-shaders" then
+      local pass = assert(tree.find("Hero")).components.onlr.shader.passes[1]
+      check.ok(pass.shader ~= nil, "a node draws through an ira-shader")
+      press(100, 100)
+      check.equal(pass.values.amount, 0, "a click sets the ira-shader's value")
+      press(100, 100)
+      check.equal(pass.values.amount, 0.8, "and sets it back")
+    elseif root.name == "Ira-scripts" then
+      local spinner = assert(tree.find("Spinner"))
+      local component = spinner.components.spinner
+      check.ok(spinner.rot > 0, "an ira-script turns its node: " .. spinner.rot)
+      check.ok(math.abs(tree.find("Third").rot - spinner.rot * 3) < 1e-6, "and each child by its index")
+      press(100, 100)
+      check.equal(component.speed, -0.8, "a click turns it the other way")
+      check.equal(component.flips, 1, "and counts")
+      check.frames(1)
+      check.ok(tree.find("Count").components.onlr.text.text:find("1 so far", 1, true), "which a plain script shows")
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

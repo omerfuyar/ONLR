@@ -6,7 +6,7 @@ return {
   name = "Particles",
   components = {
     room = {
-      about = "particles.emitter: a fountain in the world, a ring in its node's space. A click makes a burst, which ends itself.",
+      about = "particles.emitter: a fountain in the world, a ring in its node's space, and balls from a sprite sheet that roll through its frames as they fall. A click makes a burst, which ends itself.",
       title = "Particles",
     },
     spawner = {
@@ -30,6 +30,29 @@ return {
             sizes = { 1.2, 0.4 },
             speed = { max = 260, min = 200 },
             spread = 0.4,
+          },
+        },
+      },
+    },
+    {
+      id = "sh33t8",
+      name = "Rolling balls",
+      posX = 300,
+      posY = 120,
+      components = {
+        particles = {
+          emitter = {
+            columns = "1-4",
+            direction = 1.5708,
+            emissionRate = 6,
+            frameHeight = 16,
+            frameWidth = 16,
+            image = "images/sheet.png",
+            particleLifetime = { max = 1.6, min = 1.6 },
+            rows = "1",
+            sizes = { 2 },
+            speed = { max = 60, min = 60 },
+            spread = 0.6,
           },
         },
       },

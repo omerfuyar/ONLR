@@ -32,6 +32,7 @@ local property = require("onlr.library.property")
 ---@field package _id string? its id in its node file
 ---@field package _path string? its path of ids from the node file that was loaded
 ---@field package _file string? the node file that wrote it
+---@field package _componentOrder string[]? the types that its components run in the order of, from its node file (DESIGN 5)
 ---@field package _layers table? its components' values, while its node file is made
 ---@field package _errors string[]? what was wrong with it, in the node view
 ---@field package _a number the place in the world, as a matrix
@@ -89,12 +90,18 @@ function nodes.new(name)
 end
 
 ---Puts a node under a parent, at the end of its children or at index, without calling anything.
+---Under the top node, the end is before the root, which runs as the top node's last child (DESIGN 5).
 ---@param node onlr.Node
 ---@param parent onlr.Node
 ---@param index integer?
 function nodes.attach(node, parent, index)
+  life.version = life.version + 1
   node._parent = parent
   local children = parent._children
+  local tree = package.loaded["onlr.library.tree"]
+  if not index and parent == life.top and tree and tree.root and children[#children] == tree.root then
+    index = #children
+  end
   if index then
     table.insert(children, math.max(1, math.min(index, #children + 1)), node)
   else
@@ -166,7 +173,7 @@ function nodes.assign(r, values)
     local kind = decl.kind
     if value ~= nil and (kind == "image" or kind == "sound") and _G.type(value) == "string" then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
-    elseif value ~= nil and kind == "font" and _G.type(value) == "table" and not value.typeOf then
+    elseif value ~= nil and (kind == "font" or kind == "sound") and _G.type(value) == "table" and not value.typeOf then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
     elseif value == nil then
       value = property.merge(decl, {}, ctx, p.name)
@@ -276,7 +283,7 @@ function Node:setZ(z)
     error("z is a number", 2)
   end
   self._z = z
-  life.dirty()
+  life.zChanged()
 end
 
 ---The node's parent: nil for the top node.
@@ -300,8 +307,12 @@ end
 ---@param index? integer
 function Node:setParent(parent, index)
   check(self, "node:setParent")
-  if not nodes.isNode(parent) or parent._gone then
-    error("node:setParent takes a node that is in the tree", 2)
+  -- a destroyed node goes when the frame ends, with its branch: it cannot be taken out of it, nor can a node join it
+  if self._destroyed then
+    error("node:setParent: the node was destroyed", 2)
+  end
+  if not nodes.isNode(parent) or parent._gone or parent._destroyed then
+    error("node:setParent takes a node that is in the tree, and not destroyed", 2)
   end
   local tree = require("onlr.library.tree")
   if self == tree.top or self == tree.root then
@@ -329,7 +340,7 @@ function Node:setParent(parent, index)
   if nowIn and not wasIn then
     life.enter(life.collect(self, {}))
   elseif wasIn then
-    life.changed(self)
+    life.changed(self, true)
   end
 end
 
@@ -345,7 +356,14 @@ function Node:destroy()
   if inTree(self) then
     life.destroy(self)
   else
-    self._destroyed = true
+    -- a node outside the tree marks every node under it too, as one in the tree does
+    local function mark(n)
+      n._destroyed = true
+      for _, child in ipairs(n._children) do
+        mark(child)
+      end
+    end
+    mark(self)
   end
 end
 

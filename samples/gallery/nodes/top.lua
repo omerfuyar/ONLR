@@ -1,11 +1,16 @@
 -- The gallery's top node: its screen draws every room at 640 by 360, scaled to the window, and its bar, over the
--- room, goes from room to room.
+-- room, goes from room to room. Its mixer holds the volumes of the kinds of sound, for every room.
 ---@type onlr.NodeFile
 return {
   format = 1,
   id = "t0p000",
   name = "Top",
   components = {
+    audio = {
+      mixer = {
+        kinds = { { name = "music", volume = 1 }, { name = "effects", volume = 1 } },
+      },
+    },
     gallery = {
       about = "b4r0ab",
       title = "b4r0t1",
@@ -24,8 +29,10 @@ return {
       z = 10,
       components = {
         onlr = {
-          shape = {
+          paint = {
             color = { 0.1, 0.1, 0.13, 0.9 },
+          },
+          shape = {
             height = 54,
             width = 640,
           },

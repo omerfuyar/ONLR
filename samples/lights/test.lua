@@ -48,6 +48,30 @@ check.run(function()
   check.frames(1)
   dark(58, 30, "and in shadow again")
 
+  -- The wall's shadow is its onlr.shape: a shape made longer casts a longer shadow, and one of another kind casts its own.
+  local shape = wall.components.onlr.shape
+  local caster = wall.components.shadows.caster
+  local box = caster:get()
+  shape.height = 40
+  check.frames(1)
+  dark(58, 60, "a longer wall casts a longer shadow")
+  shape.kind, shape.radius = "circle", 4
+  check.frames(1)
+  check.ok(caster:get() ~= nil and caster:get() ~= box, "a circle casts its own shadow")
+  shape.kind, shape.height = "rectangle", 10
+  check.frames(1)
+  dark(58, 30, "and the wall casts its shadow again")
+
+  -- A light with no world above it adds one to the root, as a body of physics or bump does.
+  local loose = tree.newNode("Loose")
+  check.equal(tree.root.components.shadows.world, nil, "the root has no world of its own")
+  loose:addComponent("shadows.light")
+  check.ok(tree.root.components.shadows.world ~= nil, "the light added a world to the root")
+  -- the root's world would darken all under it, the room's own world too, so it goes with the light
+  loose:destroy()
+  tree.root:removeComponent("shadows.world")
+  check.frames(1)
+
   -- The lamp follows its node, and takes its colour.
   local lamp = assert(tree.find("Lamp"))
   local light = lamp.components.shadows.light
@@ -62,6 +86,16 @@ check.run(function()
   light.color = { 1, 1, 1, 1 }
   lamp.posX, lamp.posY = 30, 30
 
+  -- Its arc is in radians, as every angle is: a quarter turn lights ahead of its node's way, 37 degrees to the side of it,
+  -- and not beside the lamp.
+  light.arc = math.pi / 2
+  check.frames(1)
+  bright(50, 45, "a beam of a quarter turn lights ahead")
+  dark(30, 58, "and not beside the lamp")
+  light.arc = 2 * math.pi
+  check.frames(1)
+  bright(30, 58, "a whole turn lights beside it again")
+
   -- A camera that shows the world 40 pixels to the right: the lamp at 30, 30 of the world is at -10, 30 of the window.
   local view = assert(tree.find("View")).components.onlr.camera.view
   view.posX = 120
@@ -75,4 +109,59 @@ check.run(function()
   check.frames(1)
   bright(80, 115, "the light grows with the camera's zoom")
   dark(136, 60, "and so does the wall's shadow")
+
+  -- A camera that turns turns the light with the world: around the lamp, a camera turned a quarter clockwise shows the
+  -- world turned the other way, so the wall's shadow, to the lamp's right in the world, is above it in the window, and to
+  -- its right is lit.
+  view.posX, view.posY, view.zoom, view.rot = 30, 30, 1, math.pi / 2
+  check.frames(1)
+  dark(80, 30, "the shadow turns with the camera")
+  bright(100, 60, "and leaves where it was")
+  view.rot = 0
+
+  -- A scissor of the window around the world, as push.screen sets without a canvas, does not cut the light, which
+  -- Shädows draws into a canvas of its own, larger than the window, where LÖVE puts a scissor of the window at other
+  -- rows: the lamp at 30, 30, drawn at the top of a picture of the window's size, is in rows that it would cut, and is lit.
+  view.posX, view.posY, view.zoom = 80, 60, 1
+  local world = assert(tree.find("Lit")).components.shadows.world
+  local picture = love.graphics.newCanvas(160, 120)
+  love.graphics.push("all")
+  love.graphics.setCanvas(picture)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setScissor(0, 0, 160, 120)
+  love.graphics.translate(50, -25)
+  world:drawTree(function()
+    love.graphics.rectangle("fill", -500, -500, 1000, 1000)
+  end)
+  love.graphics.pop()
+  local r = picture:newImageData():getPixel(80, 8)
+  check.ok(r > 0.5, ("a scissor around the world does not cut its light: %.2f"):format(r))
+  check.frames(1)
+
+  -- The world darkens its own nodes only (DESIGN 11.3): a red mark drawn before it, where no light reaches, stays red, and
+  -- what draws after it, its own ground turned off, shows through where the world draws nothing.
+  view.posX, view.posY, view.zoom = 80, 60, 1
+  assert(tree.find("Ground")):setActive(false)
+  local mark = tree.newNode("Mark")
+  mark:setParent(tree.root, 1)
+  mark.posX, mark.posY = 130, 100
+  mark:addComponent("onlr.shape", { width = 30, height = 20 })
+  mark:addComponent("onlr.paint", { color = { 1, 0, 0, 1 } })
+  check.frames(1)
+  check.equal({ rgb(145, 110) }, { 255, 0, 0 }, "what drew before the world is not darkened")
+  mark:destroy()
+  assert(tree.find("Ground")):setActive(true)
+  check.frames(1)
+
+  -- While the top node loads, there is no root to add a world to: a caster or a light that finds none above it says so
+  -- (DESIGN 11.14).
+  local early = tree.newNode("Early", tree.top)
+  check.fails(function()
+    check.whileTopLoads(function() early:addComponent("shadows.caster") end)
+  end, "while the top node loads: put a shadows.world on the top node", "a caster on the top node without a world")
+  check.fails(function()
+    check.whileTopLoads(function() early:addComponent("shadows.light") end)
+  end, "shadows.light on Early finds no shadows.world", "a light on the top node without a world")
+  early:destroy()
+  check.frames(1)
 end)

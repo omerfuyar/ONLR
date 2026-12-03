@@ -73,6 +73,17 @@ end
 
 
 function tick:remove(e)
+  -- ONLR: while update walks the events, one that stops is only marked, and the walk takes it out after it: taking it out
+  -- now, by moving the last event into its place, would call an event twice or skip one
+  if self._walking then
+    local ev = type(e) == "number" and self[e] or e
+    if ev and self[ev] and not ev._stopped then
+      ev._stopped = true
+      self[ev] = nil
+      return ev
+    end
+    return nil
+  end
   if type(e) == "number" then
     -- Remove and return event
     local idx = e
@@ -91,15 +102,37 @@ function tick:remove(e)
 end
 
 
+-- ONLR: added. Stops every event, as event:stop does each: safe in an event's own function.
+function tick:stop()
+  for i = #self, 1, -1 do
+    local e = self[i]
+    if e and not e._stopped then
+      self:remove(e)
+    end
+  end
+end
+
+
+-- ONLR: added. The events that wait.
+function tick:count()
+  local n = 0
+  for i = 1, #self do
+    if not self[i]._stopped then n = n + 1 end
+  end
+  return n
+end
+
+
 function tick:update(dt)
+  self._walking = true -- ONLR: an event that stops during the walk is taken out after it (tick:remove)
   for i = #self, 1, -1 do
     local e = self[i]
     e.timer = e.timer - dt
-    while e.timer <= 0 do
+    while e.timer <= 0 and not e._stopped do -- ONLR: was while e.timer <= 0, which went on with a stopped event
       if e.recur then
         e.timer = e.timer + e.delay
       else
-        self:remove(i) 
+        self:remove(e) -- ONLR: was self:remove(i), which the walk now takes out after it
       end
       self.err = e.timer
       e.fn()
@@ -109,6 +142,19 @@ function tick:update(dt)
     end
   end
   self.err = 0
+  -- ONLR: the walk is over: the events that stopped during it are taken out, and the others keep their order
+  self._walking = nil
+  local n = 0
+  for i = 1, #self do
+    local e = self[i]
+    if not e._stopped then
+      n = n + 1
+      self[n] = e
+    end
+  end
+  for i = #self, n + 1, -1 do
+    self[i] = nil
+  end
 end
 
 

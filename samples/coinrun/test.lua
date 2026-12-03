@@ -94,4 +94,51 @@ check.run(function()
   local spawned = tree.spawn("nodes/bigcoin.lua", 10, 10)
   check.equal({ spawned.name, spawned.components.coin.worth }, { "Big coin", 5 }, "a spawned variant")
   check.ok(tree.root.components.bump.world ~= nil, "the body added a world to the root")
+
+  -- The node's scale sizes the box. A turned node collides as the straight rectangle around its turned shape, and the
+  -- game is told so once (DESIGN 11.3).
+  local world = tree.root.components.bump.world:get()
+  local big = tree.newNode("Big")
+  big.posX, big.posY, big.sclX, big.sclY = 100, 100, 2, 3
+  big:addComponent("onlr.shape", { width = 10, height = 10 })
+  local bigBody = big:addComponent("bump.body")
+  local bx, by = big:toWorld(0, 0)
+  check.equal({ world:getRect(bigBody) }, { bx, by, 20, 30 }, "a scaled node's box is scaled")
+  local said = {}
+  local print0 = print
+  print = function(text)
+    said[#said + 1] = text
+    print0(text)
+  end
+  local turned = tree.newNode("Turned")
+  turned.posX, turned.posY, turned.rot = 300, 100, math.pi / 4
+  turned:addComponent("onlr.shape", { width = 10, height = 10 })
+  local turnedBody = turned:addComponent("bump.body")
+  check.frames(2)
+  print = print0
+  local _, _, w, h = world:getRect(turnedBody)
+  check.ok(math.abs(w - 10 * math.sqrt(2)) < 0.01 and math.abs(h - w) < 0.01, ("a turned node's box is the rectangle around it: %.2f"):format(w))
+  check.equal(#said, 1, "the game is told once")
+  check.ok(said[1] and said[1]:find("bump.body on Turned: the node is turned", 1, true), "naming the node")
+  local tx, ty = turned:toWorld(0, 0)
+  turnedBody:move(tx + 20, ty)
+  local x = select(1, world:getRect(turnedBody))
+  local nx = turned:toWorld(0, 0)
+  check.ok(math.abs(nx - (tx + 20)) < 0.01 and math.abs(x - (tx + 20 - 5 * math.sqrt(2))) < 0.01, "and moves with its node: " .. nx)
+  big:destroy()
+  turned:destroy()
+
+  -- A body's box is its node's shape, a rectangle: bump has no other.
+  local round = tree.newNode("Round")
+  round:addComponent("onlr.shape", { kind = "circle" })
+  check.fails(function() round:addComponent("bump.body") end, "takes a rectangle, and its onlr.shape is a circle", "a body of a circle")
+
+  -- While the top node loads, there is no root to add a world to: a body that finds none says so (DESIGN 11.3).
+  local early = tree.newNode("Early", tree.top)
+  check.fails(function()
+    check.whileTopLoads(function() early:addComponent("bump.body") end)
+  end, "while the top node loads: put a bump.world on the top node", "a body on the top node without a world")
+  round:destroy()
+  early:destroy()
+  check.frames(1)
 end)

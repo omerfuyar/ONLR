@@ -31,6 +31,33 @@ check.run(function()
   check.equal(color(shot, 637, 357), "0 0 1", "the blue square at the window's far corner")
   check.equal(color(shot, 622, 342), "0 0 1", "twice its size")
 
+  -- Without a canvas, the default, the drawing is scaled: a text under the screen draws with a font twice as large.
+  local text = onlr.tree.root:addComponent("onlr.text")
+  local got
+  screen:drawTree(function()
+    got = onlr.font.sharp(text.font)
+  end)
+  check.equal(got:getHeight(), text.font:getHeight() * 2, "a text under the screen is sharp")
+  onlr.tree.root:removeComponent("onlr.text")
+  -- With canvas, the game draws into push's canvas and the canvas is scaled: the squares are the same. A script sets
+  -- canvas as a field, and the screen sets push up again before it draws.
+  screen.canvas = true
+  check.equal(screen:hasCanvas(), true, "canvas that a script sets")
+  check.frames(1)
+  shot = capture()
+  check.equal({ color(shot, 2, 2), color(shot, 18, 18), color(shot, 22, 22), color(shot, 622, 342) }, { "1 0 0", "1 0 0", "0 0 0", "0 0 1" }, "with a canvas")
+  screen.canvas = false
+  check.frames(1)
+  -- So are the game's size and the bars' colour: half as wide, the game is scaled 2 times still, with bars of 160.
+  screen.width = 160
+  screen.borderColor = { 0, 1, 0, 1 }
+  check.frames(1)
+  shot = capture()
+  check.equal({ screen:get():getWidth(), color(shot, 80, 180) }, { 160, "0 1 0" }, "a size and a colour that a script sets")
+  screen.width = 320
+  screen.borderColor = { 0, 0, 0, 1 }
+  check.frames(1)
+
   -- Places between the window and the game.
   local gx, gy = screen:toGame(320, 180)
   check.equal(gx * 1000 + gy, 160090, "the window's middle is the game's")

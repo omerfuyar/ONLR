@@ -29,6 +29,30 @@ runtimes.KNOWN = {
   ["linux-x86_64"] = { file = "love-11.5-x86_64.tar.gz" },
 }
 
+---What is known of the runtimes: runtimes.KNOWN, or the table that the Lua file which the variable ONLR_RUNTIMES names
+---returns, in its place, read at each export, so a test downloads from a server of its own (DESIGN 15.2, 16).
+---@return table<string, {url: string?, file: string, sha256: string?, inside: string?}>? known
+---@return string? message why the file named cannot be used
+local function known()
+  local path = os.getenv("ONLR_RUNTIMES")
+  if not path or path == "" then
+    return runtimes.KNOWN
+  end
+  local text = fs.read(path)
+  if not text then
+    return nil, "The variable ONLR_RUNTIMES names " .. path .. ", which cannot be read."
+  end
+  local chunk, err = load(text, "@" .. path, "t", {})
+  local ok, result = false, err
+  if chunk then
+    ok, result = pcall(chunk)
+  end
+  if not ok or type(result) ~= "table" then
+    return nil, ("The variable ONLR_RUNTIMES names %s, which returns no table: %s"):format(path, tostring(result))
+  end
+  return result
+end
+
 for _, platform in ipairs({ "linux", "windows" }) do
   ecs.setting.declare({
     name = platform .. "Runtime",
@@ -45,12 +69,37 @@ local isWindows = package.config:sub(1, 1) == "\\"
 -- AppImage's libraries, and love.exe on Windows.
 local ownLove = ecs.plugin.folder .. "../../love/" .. (isWindows and "love.exe" or "AppRun")
 
+---A path that a setting names, without the spaces around it and one pair of double quotes around it, as Windows' Copy as path
+---gives it, such as "C:\Program Files\LOVE\love.exe" with its quotes; nil when it names none (DESIGN 15.2).
+---@param name string the setting, such as "onlr.love"
+---@return string?
+function runtimes.settingPath(name)
+  local path = ecs.setting.get(name)
+  if type(path) ~= "string" then
+    return nil
+  end
+  path = path:match("^%s*(.-)%s*$")
+  path = path:match('^"(.*)"$') or path
+  return path ~= "" and path or nil
+end
+
+---A console link that opens the Settings window at a setting, for a message that names it (DESIGN 12.1), through OpenECS-std's
+---settings.show.
+---@param name string the setting, such as "onlr.love"
+---@return {text: string, tooltip: string, onClick: fun()}[]
+function runtimes.settingLink(name)
+  return { { text = "Open the setting " .. name, tooltip = "Open the Settings window at " .. name, onClick = function()
+    -- through ecs.service, since require("settings") finds the plugin's own settings.lua
+    ecs.service.get("settings.show")(name)
+  end } }
+end
+
 ---The LÖVE that runs the preview and the game (DESIGN 15.2): the one that the setting onlr.love names, or else the
 ---variable LOVE, or else the one of ONLR's archive, or else love, as the system finds it.
 ---@return string
 function runtimes.love()
-  local path = ecs.setting.get("onlr.love")
-  if type(path) == "string" and path ~= "" then
+  local path = runtimes.settingPath("onlr.love")
+  if path then
     return path
   end
   path = os.getenv("LOVE")
@@ -74,15 +123,45 @@ local function dataFolder()
   return base .. "/onlr/runtimes/" .. runtimes.VERSION .. "/"
 end
 
-local function makeFolders(path)
-  local at = path:sub(1, 1) == "/" and "/" or ""
-  for part in path:gmatch("[^/]+/?") do
-    at = at .. part
-    if part:sub(-1) == "/" and #at > 3 then
-      fs.makeFolder(at)
+-- Removes a folder and everything in it, as fs does.
+local function removeAll(path)
+  fs.remove(path)
+end
+
+-- Unpacks an archive into a folder, by its format: a .zip, or a .tar.gz.
+---@return boolean ok
+---@return string? message
+local function unpack(archive, body, folder)
+  if archive:match("%.zip$") then
+    return compress.zip.extract(archive, folder)
+  end
+  if not archive:match("%.tar%.gz$") then
+    return false, "ONLR unpacks a .zip or a .tar.gz, not " .. archive
+  end
+  local tar, err = compress.gzip.unpack(body)
+  local files = tar and compress.tar.unpack(tar)
+  if not files then
+    return false, err or "it is no tar archive"
+  end
+  for _, entry in ipairs(files) do
+    if entry.name:find("%.%.") then
+      return false, "it names a file outside its folder: " .. entry.name
+    end
+    if entry.name:sub(-1) == "/" then
+      fs.makeFolder(folder .. entry.name)
+    else
+      -- fs makes the folders above the file
+      if not fs.write(folder .. entry.name, entry.data or "") then
+        return false, "it could not write " .. entry.name
+      end
     end
   end
+  return true
 end
+
+-- The downloads under way, by platform, with the functions that wait for each.
+---@type table<string, fun(folder: string?, message: string?, setting: string?)[]>
+local waiting = {}
 
 local function isRuntime(folder, platform)
   local program = platform == "windows-x86_64" and "love.exe" or "bin/love"
@@ -97,7 +176,7 @@ local function runnersRuntime()
     local folder = love:gsub("\\", "/"):match("^(.*/)[^/]*$")
     return folder and isRuntime(folder, "windows-x86_64") and folder or nil
   end
-  local out = process.run({ "sh", "-c", 'readlink -f "$(command -v "$0")"', love }, "", "")
+  local out = process.run({ "sh", "-c", 'readlink -f "$(command -v "$0")"', love }, "", {}, "")
   local folder = out and out:match("^(.*/)[^/\n]*\n?$")
   if folder and isRuntime(folder, "linux-x86_64") then
     return folder
@@ -106,11 +185,13 @@ end
 
 ---Finds a platform's runtime, and downloads it when it is missing.
 ---@param platform "linux-x86_64"|"windows-x86_64"
----@param done fun(folder: string?, message: string?) gets the runtime's folder, ending with a slash, or nil and why there is none
+---@param done fun(folder: string?, message: string?, setting: string?) gets the runtime's folder, ending with a slash, or nil, why
+---there is none, and the setting that the message names, if any
 function runtimes.get(platform, done)
   local name = platform:match("^%a+")
-  local set = ecs.setting.get("onlr." .. name .. "Runtime")
-  if type(set) == "string" and set ~= "" then
+  local setting = "onlr." .. name .. "Runtime"
+  local set = runtimes.settingPath(setting)
+  if set then
     set = set:gsub("\\", "/")
     if set:sub(-1) ~= "/" then
       set = set .. "/"
@@ -118,11 +199,17 @@ function runtimes.get(platform, done)
     if isRuntime(set, platform) then
       return done(set)
     end
-    return done(nil, ("The setting onlr.%sRuntime names %s, which holds no LÖVE."):format(name, set))
+    return done(nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set), setting)
   end
-  local known = runtimes.KNOWN[platform]
+  local all, message = known()
+  if not all then
+    return done(nil, message)
+  end
+  local entry = all[platform] or {}
+  -- A runtime is unpacked into a folder of its own, and renamed into place whole, so a folder there is a runtime that was
+  -- unpacked to its end.
   local folder = dataFolder() .. platform .. "/"
-  local kept = folder .. (known.inside or "")
+  local kept = folder .. "love/"
   if isRuntime(kept, platform) then
     return done(kept)
   end
@@ -132,38 +219,63 @@ function runtimes.get(platform, done)
       return done(own)
     end
   end
-  if not known.url then
-    return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting onlr.%sRuntime names a folder to use."):format(
-      platform, name))
+  if not entry.url or not entry.file then
+    return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
+      platform, setting), setting)
   end
-  local request, err = web.get(known.url, function(request)
+  -- A second export while the runtime downloads waits for the same download.
+  if waiting[platform] then
+    table.insert(waiting[platform], done)
+    return
+  end
+  waiting[platform] = { done }
+  local function finish(path, why)
+    local callbacks = waiting[platform]
+    waiting[platform] = nil
+    for _, each in ipairs(callbacks) do
+      each(path, why)
+    end
+  end
+  local request, err = web.get(entry.url, function(request)
     if request:status() ~= 200 then
-      return done(nil, ("LÖVE's runtime was not downloaded from %s: %s"):format(known.url,
+      return finish(nil, ("LÖVE's runtime was not downloaded from %s: %s"):format(entry.url,
         request:status() == -1 and request:error() or ("status " .. request:status())))
     end
     local body = request:body()
     -- The download is checked against the hash that ONLR ships, before anything of it is used.
     local sum = hash.of("sha256", body)
-    if sum ~= known.sha256 then
-      return done(nil, ("LÖVE's runtime from %s is not the file that ONLR knows: its SHA-256 hash is %s, not %s. It is not used."):format(
-        known.url, sum, known.sha256))
+    if sum ~= entry.sha256 then
+      return finish(nil, ("LÖVE's runtime from %s is not the file that ONLR knows: its SHA-256 hash is %s, not %s. It is not used."):format(
+        entry.url, sum, tostring(entry.sha256)))
     end
-    makeFolders(folder)
-    local archive = folder .. known.file
-    local file = io.open(archive, "wb")
-    if not file then
-      return done(nil, "The runtime could not be written to " .. archive)
+    -- What an unpack that was cut short left is taken away first.
+    local unpacking = folder .. "unpacking/"
+    removeAll(unpacking)
+    removeAll(kept)
+    fs.makeFolder(unpacking)
+    local archive = folder .. entry.file
+    if not fs.write(archive, body) then
+      return finish(nil, "The runtime could not be written to " .. archive)
     end
-    file:write(body)
-    file:close()
-    local ok, message = compress.zip.extract(archive, folder)
-    if not ok or not isRuntime(kept, platform) then
-      return done(nil, "The runtime could not be unpacked: " .. tostring(message))
+    local ok, why = unpack(archive, body, unpacking)
+    fs.remove(archive)
+    local inside = unpacking .. (entry.inside or "")
+    if ok and not isRuntime(inside, platform) then
+      ok, why = false, "it holds no LÖVE"
     end
-    done(kept)
+    if ok then
+      local moved, err = fs.move(inside, kept)
+      ok, why = moved == true, err
+    end
+    removeAll(unpacking)
+    if not ok then
+      removeAll(kept)
+      return finish(nil, "The runtime could not be unpacked: " .. tostring(why))
+    end
+    finish(kept)
   end)
   if not request then
-    done(nil, "The download could not start: " .. tostring(err))
+    finish(nil, "The download could not start: " .. tostring(err))
   end
 end
 

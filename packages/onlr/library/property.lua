@@ -14,16 +14,25 @@ local data = require("onlr.library.data")
 ---@field description? string shown in the inspector with the property
 ---@field label? string shown in place of the name. Without it, cellSize shows as "Cell size".
 ---@field heading? string a heading that the inspector shows above the property, to part a type's properties
+---@field when? table<string, any> the inspector shows the property only while another property of the type has a value: { kind = "circle" },
+---or one of a list, { kind = { "line", "polygon" } }; the component has it all the same
 
 ---@class onlr.NumberOptions : onlr.PropertyOptions
 ---@field min? number the least value; the inspector keeps the value between min and max, and with both shows a slider
 ---@field max? number the most value
+---@field angle? boolean|table<string, any> a number only: the value is an angle in radians, or radians a second, which the
+---inspector shows and takes in degrees (DESIGN 6.2). A table in when's form, { kind = "hinge" }, makes it an angle only while
+---the properties that it names have one of their values
+
+---@class onlr.PointOptions : onlr.PropertyOptions
+---@field handles? boolean the node view's Shape tool drags the point, or each point of a list, in the node's space
 
 ---@class onlr.ChoiceOptions : onlr.PropertyOptions
 ---@field choices string[] the texts to choose from
 
 ---@class onlr.SoundOptions : onlr.PropertyOptions
----@field stream? boolean LÖVE streams the file while it plays, as music needs, and does not decode it whole
+---@field stream? boolean what the property starts with: LÖVE streams the file while it plays, as music needs, and does not decode
+---it whole; the user may change it for each component
 
 ---@class onlr.FontOptions : onlr.PropertyOptions
 ---@field size? number the size that the property starts with; 12, LÖVE's own, when left out
@@ -58,17 +67,20 @@ local TAKEN = {
   description = true,
   label = true,
   heading = true,
+  when = true,
   min = { integer = true, number = true },
   max = { integer = true, number = true },
+  angle = { number = true },
   choices = { choice = true },
   stream = { sound = true },
   size = { font = true },
   extensions = { file = true },
+  handles = { vector = true, list = true },
   preload = { nodeFile = true },
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).
-property.REFERENCES = { image = true, sound = true, font = true, file = true, nodeFile = true, node = true, component = true }
+property.REFERENCES = { image = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
 
 local function fail(message)
   error(message, 4)
@@ -86,10 +98,24 @@ local function declare(kind, default, options, extra)
       fail(("a %s takes no option %s"):format(kind, tostring(name)))
     end
   end
+  for _, option in ipairs({ "when", "angle" }) do
+    local value = options[option]
+    local named = type(value) == "table" and next(value) ~= nil
+    for name in pairs(type(value) == "table" and value or {}) do
+      named = named and type(name) == "string"
+    end
+    if value ~= nil and not named and not (option == "angle" and value == true) then
+      fail(("the option %s of a %s is %sa table of properties' names and their values"):format(option, kind,
+        option == "angle" and "true, or " or ""))
+    end
+  end
   count = count + 1
   local d = setmetatable({ kind = kind, default = default, options = options, order = count }, Declaration)
   for k, v in pairs(extra or {}) do
     d[k] = v
+  end
+  if options.handles ~= nil and (options.handles ~= true or kind == "list" and d.item.kind ~= "vector") then
+    fail("the option handles is true, on a vector or a list of vectors")
   end
   return d
 end
@@ -175,7 +201,7 @@ end
 ---Two numbers. A node file keeps them as { x = 1, y = 2 }, and the component gets the same.
 ---@param x? number 0 when left out
 ---@param y? number 0 when left out
----@param options? onlr.PropertyOptions
+---@param options? onlr.PointOptions
 ---@return {x: number, y: number}
 function property.vector(x, y, options)
   expect("vector", x, "number")
@@ -190,11 +216,29 @@ function property.image(options)
   return declare("image", nil, options)
 end
 
----A sound file of the project. Each component gets a LÖVE source of its own, so two can play at once.
+---A sound file of the project, and whether LÖVE streams it. Each component gets a LÖVE source of its own, so two can play at
+---once. A node file keeps it as its path, decoded whole, or as { path = "sounds/song.ogg", stream = true }.
 ---@param options? onlr.SoundOptions
 ---@return love.Source?
 function property.sound(options)
   return declare("sound", nil, options)
+end
+
+---A sound's path and whether it streams, from a node file's value: a path, or a table of its path and stream. A value without
+---stream takes the declaration's.
+---@param decl onlr.Declaration
+---@param value any
+---@return string? path
+---@return boolean stream
+function property.soundOf(decl, value)
+  if type(value) == "table" then
+    local stream = value.stream
+    if stream == nil then
+      stream = decl.options.stream or false
+    end
+    return value.path, stream
+  end
+  return value, decl.options.stream or false
 end
 
 ---A font file and a size. A node file keeps it as { path = "fonts/main.ttf", size = 16 }.
@@ -206,6 +250,24 @@ function property.font(options)
     fail("the size of a font is a number")
   end
   return declare("font", nil, options)
+end
+
+---A shader of the project: a GLSL file, in LÖVE's own form, or an ira-shader (DESIGN 6.7, 6.8). The component gets a LÖVE
+---shader, which every component that names the file shares; a script that draws through it calls love.graphics.setShader and
+---shader:send itself.
+---@param options? onlr.PropertyOptions
+---@return love.Shader?
+function property.shader(options)
+  return declare("shader", nil, options)
+end
+
+---The values of a shader, by their names: the engine's own kind, which onlr.shader holds (DESIGN 10). A node file keeps those
+---that the user set, as { amount = 0.5 }, and an instance's change lays them over name by name. A number, a bool and a list of
+---numbers are kept as they are, and a text is an image file of the project, which the component gets as a LÖVE image.
+---@param options? onlr.PropertyOptions
+---@return table<string, any>
+function property.values(options)
+  return declare("values", {}, options)
 end
 
 ---A file of the project. The component gets its path.
@@ -264,7 +326,7 @@ end
 ---Rows of one kind, which the user adds and removes. The component gets a list: self.frames[1].
 ---@generic T
 ---@param item T a property
----@param options? onlr.PropertyOptions
+---@param options? onlr.PointOptions handles only for a list of vectors
 ---@return T[]
 function property.list(item, options)
   if not property.isDeclaration(item) then
@@ -298,7 +360,7 @@ property.copy = copyValue
 
 local LUA_TYPES = {
   bool = "boolean", integer = "number", number = "number", string = "string", choice = "string",
-  color = "table", vector = "table", list = "table", group = "table",
+  color = "table", vector = "table", list = "table", group = "table", values = "table",
 }
 
 local function problem(ctx, name, message)
@@ -314,7 +376,7 @@ end
 ---Loads a file for a component, and holds it in the component's name.
 ---@param ctx onlr.ValueContext
 ---@param name string the property's name, for errors
----@param kind "image"|"font"|"sound"|"node"
+---@param kind "image"|"font"|"sound"|"shader"|"node"
 ---@param path string?
 ---@param option any
 ---@return any
@@ -361,10 +423,25 @@ function property.convert(decl, value, ctx, name, resolve)
     return group
   elseif kind == "color" or kind == "vector" then
     return copyValue(value)
+  elseif kind == "values" then
+    local values = {}
+    for field, v in pairs(value) do
+      if type(v) == "string" then
+        values[field] = property.load(ctx, name .. "." .. tostring(field), "image", v)
+      elseif type(v) == "table" then
+        values[field] = copyValue(v)
+      else
+        values[field] = v
+      end
+    end
+    return values
   elseif kind == "image" then
     return value and property.load(ctx, name, "image", value)
+  elseif kind == "shader" then
+    return value and property.load(ctx, name, "shader", value)
   elseif kind == "sound" then
-    local source = value and property.load(ctx, name, "sound", value, decl.options.stream or false)
+    local path, stream = property.soundOf(decl, value)
+    local source = path and property.load(ctx, name, "sound", path, stream)
     if not source then
       return nil
     end
@@ -437,6 +514,18 @@ function property.merge(decl, layers, ctx, name)
       end
     end
     return group, true
+  end
+  if decl.kind == "values" then
+    -- laid over name by name, as a group's fields are, but the names are the node file's
+    local merged = {}
+    for _, layer in ipairs(layers) do
+      if type(layer.value) == "table" then
+        for field, v in pairs(layer.value) do
+          merged[field] = v
+        end
+      end
+    end
+    return property.convert(decl, merged, ctx, name, function() return nil end), true
   end
   local last = layers[#layers]
   if last then

@@ -1,5 +1,5 @@
--- The project settings panel: the fields of the project's manifest (DESIGN 3.2). With no project open,
--- it offers New Project, Open Project and the projects opened last (DESIGN 13.2).
+-- The project settings panel: the fields of the project's manifest (DESIGN 3.2), and under Editor the editor's settings of the
+-- project (DESIGN 13.2). With no project open, it offers New Project, Open Project and the projects opened last (DESIGN 13.2).
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -8,12 +8,31 @@ local shared = require("shared")
 
 local STYLES = ui.styles()
 local FILTERS = { "linear", "nearest" }
+-- The editor's numbers of the project under Editor, kept in .onlr/editor.lua (DESIGN 13.3).
+local EDITOR = {
+  { setting = "grid", title = "Grid", default = 32, min = 1, tooltip = "The grid's size in pixels, which Move and Shape snap to" },
+  { setting = "gridX", title = "X multiplier", default = 1, min = 0.01, step = 0.01, tooltip = "The grid's cell is its size times this across" },
+  { setting = "gridY", title = "Y multiplier", default = 1, min = 0.01, step = 0.01,
+    tooltip = "The grid's cell is its size times this down: 0.5 makes a grid of 32 into cells of 32 by 16" },
+  { setting = "turnStep", title = "Turn step", default = 15, min = 1, step = 1, tooltip = "The angle in degrees that Turn snaps to" },
+  { setting = "scaleStep", title = "Scale step", default = 0.1, min = 0.01, step = 0.01, tooltip = "The step that Scale snaps a scale to" },
+}
 
 local function label(text)
   return ui.text(text, { width = 110 })
 end
 
-local function draw(state, surface)
+---A panel of the project settings.
+---@class onlr.editor.Settings
+---@field panel ecs.Panel
+local Settings = {}
+Settings.__index = Settings
+
+function Settings.create(panel)
+  return setmetatable({ panel = panel }, Settings)
+end
+
+function Settings:view()
   local out = {}
   local manifest = project.folder() ~= "" and project.manifest()
   out[#out + 1] = ui.row({ gap = 8 }, {
@@ -22,7 +41,7 @@ local function draw(state, surface)
   })
   if not manifest then
     if project.folder() ~= "" then
-      out[#out + 1] = ui.text(project.file("manifest.lua").error or "The manifest does not load.", { color = "#e06c75", wrap = true })
+      out[#out + 1] = ui.text(project.file("manifest.lua").error or "The manifest does not load.", { color = "error", wrap = true })
     end
     out[#out + 1] = ui.text("Opened last", { style = STYLES.heading })
     for i, folder in ipairs(project.recent()) do
@@ -55,9 +74,10 @@ local function draw(state, surface)
     local files = project.nodeFiles()
     local function nodeFile(field, title, none)
       local choices, selected = {}, 0
+      -- "(none)" is chosen only when the field is empty, so a file that is gone shows nothing chosen, and "(none)" clears it
       if none then
         choices[1] = "(none)"
-        selected = 1
+        selected = manifest[field] == nil and 1 or 0
       end
       for _, path in ipairs(files) do
         choices[#choices + 1] = path
@@ -67,7 +87,7 @@ local function draw(state, surface)
       end
       out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
         label(title),
-        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onSelect = function(choice)
+        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onChange = function(choice)
           local path = choices[choice]
           project.setManifest(field, path ~= "(none)" and path or nil)
         end }),
@@ -86,31 +106,68 @@ local function draw(state, surface)
         end }),
       })
     end
+    -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
+    -- top node scales the game to it (DESIGN 11.10), which one click sets up.
+    local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
+    if top and top.components["push.screen"] then
+      out[#out + 1] = ui.text("The top node's screen scales the game to the window.", { style = STYLES.note, wrap = true })
+    else
+      out[#out + 1] = ui.text("The game draws at its own pixels from the top left, so a larger or full screen window shows empty space "
+        .. "around it. A screen on the top node scales the game to the window.", { style = STYLES.note, wrap = true })
+      out[#out + 1] = ui.button("Scale to the window", { id = "scaleToWindow",
+        tooltip = "Add a push.screen of the window's size to the top node, with the push package and a top node if the project lacks them",
+        onClick = project.scaleToWindow })
+    end
     local filter = manifest.defaultFilter == "nearest" and 2 or 1
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       label("Default filter"),
-      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onSelect = function(choice)
+      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onChange = function(choice)
         project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
       end }),
     })
     number("fixedRate", "Fixed rate", manifest.fixedRate or 60, 1)
+    -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
+    -- 13.3).
+    out[#out + 1] = ui.text("Editor", { style = STYLES.heading })
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      label("Snap"),
+      ui.toggle(project.setting("snap") == true, { id = "editor.snap", tooltip = "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it",
+        onChange = function(on)
+          project.setSetting("snap", on)
+        end }),
+    })
+    for _, each in ipairs(EDITOR) do
+      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+        label(each.title),
+        ui.number(project.setting(each.setting) or each.default, { id = "editor." .. each.setting, grow = 1, min = each.min, step = each.step,
+          tooltip = each.tooltip, onSubmit = function(new)
+            project.setSetting(each.setting, new)
+          end }),
+      })
+    end
   end
-  ui.show(state.panel, surface, ui.scroll({ id = "settings", padding = 8, gap = 6 }, out))
+  return ui.scroll({ id = "settings", padding = 8, gap = 6 }, out)
 end
 
-ecs.panel.registerType({
+ecs.panel.registerType(ui.panelType({
   name = "settings",
   title = "Project",
-  create = function(panel)
-    shared.follow(panel)
-    return { panel = panel }
-  end,
-  draw = draw,
-  event = function(state, event)
-    ui.event(state.panel, event)
-  end,
-  destroy = function(state)
-    shared.forget(state.panel)
-    ui.forget(state.panel)
-  end,
-})
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
+  create = Settings.create,
+  view = Settings.view,
+}))
+
+-- The editor that starts with no project shows the Project panel, which lists the projects opened last (DESIGN 13.2).
+ecs.timer.start(0, false, function()
+  if project.folder() == "" then
+    shared.show("onlr.settings")
+  end
+end)
+
+return {
+  functions = {
+    showProjectSettings = { sig = "void()", doc = "Show the Project panel, the project's settings", fn = function()
+      shared.show("onlr.settings")
+    end },
+  },
+}

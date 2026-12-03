@@ -58,11 +58,23 @@ check.run(function()
   -- An option that the kind does not take is an error when the type loads.
   check.fails(function() onlr.property.number(1, { choices = {} }) end, "a number takes no option choices", "an option of another kind")
   check.fails(function() onlr.property.string("", { lable = "x" }) end, "takes no option lable", "a misspelt option")
+  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = true }) end, "on a vector or a list of vectors",
+    "handles on a list of numbers")
+  check.fails(function() onlr.property.number(1, { handles = true }) end, "a number takes no option handles", "handles on a number")
+  local points = onlr.property.list(onlr.property.vector(), { handles = true }) ---@type any
+  check.ok(points.options.handles, "handles on a list of vectors")
   check.fails(function() onlr.property.choice("up", { choices = { "left" } }) end, "not one of the choices", "a default that is no choice")
   ---@diagnostic disable-next-line: missing-parameter
   check.fails(function() onlr.property.choice("up") end, "needs its choices", "a choice without choices")
   check.fails(function() onlr.property.integer(1.5) end, "whole number", "an integer's default")
   check.fails(function() onlr.property.list(5) end, "one property", "a list of no property")
+
+  -- A property cannot be named as a function that the engine calls, or as one of LÖVE's callbacks: its default would stand
+  -- where the engine looks for the function.
+  check.fails(function() component.type("badfocus") end, "a property cannot be named focus: the engine calls a function of that name",
+    "a property named as a callback of LÖVE")
+  check.fails(function() component.type("badupdate") end, "a property cannot be named update: the engine calls a function of that name",
+    "a property named as a function of the engine")
 
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")

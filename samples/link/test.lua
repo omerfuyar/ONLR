@@ -1,6 +1,7 @@
 -- Checks both runners through the link: every message of DESIGN 12.2's tables.
 local check = require("check")
 local editor = require("editor")
+local socket = require("socket")
 
 -- A frame's pixel, as OpenECS's images hold it: blue, green, red and alpha.
 local function pixel(block, width, x, y)
@@ -60,14 +61,14 @@ local function preview()
   check.equal(assert(nodeOf(bounds, "p7c2sh")).place[5], 200, "a child moves with its parent")
 
   -- A file: a node file as the editor holds it, saved or not, read in place of the project's file.
-  runner.send({ type = "file", path = "nodes/unsaved.lua", text = [[
+  runner.send({ type = "file", path = "nodes/unsaved.lua" }, [[
     return {
       format = 1,
       id = "uns4v3",
       name = "Unsaved",
-      components = { onlr = { shape = { color = { 1, 0, 0, 1 }, height = 20, width = 20 } } },
+      components = { onlr = { paint = { color = { 1, 0, 0, 1 } }, shape = { height = 20, width = 20 } } },
     }
-  ]] })
+  ]])
   runner.send({ type = "view", id = 2, path = "nodes/unsaved.lua", x = 0, y = 0, zoom = 2, width = 64, height = 64 })
   local second
   repeat
@@ -76,7 +77,7 @@ local function preview()
   check.equal({ pixel(block, 64, 30, 30), pixel(block, 64, 50, 50) }, { "0 0 255 255", "0 0 0 0" }, "an unsaved file, zoomed")
 
   -- A file that does not load: the view's error names it, and the preview goes on.
-  runner.send({ type = "file", path = "nodes/unsaved.lua", text = "return {" })
+  runner.send({ type = "file", path = "nodes/unsaved.lua" }, "return {")
   local err = assert(runner.expect("error"), "no error")
   check.equal({ err.view, err.file }, { 2, "nodes/unsaved.lua" }, "the error of a file that does not load")
   runner.send({ type = "view", id = 2, closed = true })
@@ -97,6 +98,27 @@ local function preview()
   runner.send({ type = "question", name = "nothing" })
   answer = assert(runner.expect("answer"))
   check.ok(answer.error and answer.error:find("no component type nothing", 1, true), "why a type does not load")
+
+  -- The types of blocks, and a graph's built code from the text that the editor holds, with each line's block (DESIGN 6.8).
+  runner.send({ type = "question", blocks = true })
+  local blocks = assert(runner.expect("blocksAnswer"), "no types of blocks")
+  check.equal(blocks.types["math.add"] and blocks.types["math.add"].label, "Add", "the types of blocks, by their full names")
+  local function graphText(second)
+    return ([[return { format = 1, blocks = {
+      { id = "aaaaaa", type = "math.add", x = 0, y = 0, values = { a = 1, b = 2 } },
+      { id = "bbbbbb", type = "%s", x = 0, y = 0, inputs = { %s = "aaaaaa.result" } } } }]]):format(second[1], second[2])
+  end
+  runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.multiply", "a" }))
+  local built = assert(runner.expect("buildAnswer"), "no built code")
+  check.equal({ built.path, built.code, built.lines, built.error },
+    { "ira-scripts/sum.lua", "local add_aaaaaa = 1 + 2\nlocal multiply_bbbbbb = add_aaaaaa * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
+  -- a number into not, which takes a toggle
+  runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.not", "value" }))
+  built = assert(runner.expect("buildAnswer"))
+  check.equal(built.error and built.error.block, "bbbbbb", "a graph that cannot be built names its block")
+  runner.send({ type = "question", build = "ira-scripts/gone.lua" })
+  built = assert(runner.expect("buildAnswer"))
+  check.ok(built.error and built.error.message:find("no such file", 1, true), "a graph's file that is not there")
 
   -- Reload: a file that is not Lua changed, so the views are made and drawn again.
   runner.send({ type = "shown", id = 1 })
@@ -129,8 +151,91 @@ local function brokenView()
   runner.stopped()
 end
 
+-- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
+-- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
+local function slowEditor()
+  local runner = editor.start("coinrun", "preview")
+  assert(runner.expect("hello"), "no hello")
+  runner.send({ type = "view", id = 1, path = "nodes/level.lua", x = 0, y = 0, zoom = 1, width = 2000, height = 2000 })
+  -- longer than a send could wait before
+  socket.sleep(6)
+  local frame, block = runner.expect("frame", 10)
+  check.equal(frame and #block, 2000 * 2000 * 4, "the whole frame arrives after the editor read nothing for six seconds")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, width = 32, height = 32 })
+  frame, block = runner.expect("frame")
+  check.equal(frame and #block, 32 * 32 * 4, "and the link goes on")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
+-- A view made again forgets its old nodes and their components (DESIGN 12.3): samples/life's alive counts, in each loadEditor,
+-- the components of its type that are still alive, and says it as its node's error.
+local function keptView()
+  local runner = editor.start("life", "preview")
+  local text = [[return { format = 1, id = "al1ve0", name = "Alive", components = { alive = {} } }]]
+  runner.send({ type = "view", id = 1, path = "nodes/alive.lua", x = 0, y = 0, zoom = 1, width = 16, height = 16 })
+  local said = {}
+  for i = 1, 4 do
+    local bounds = assert(runner.expect("bounds"), "no bounds")
+    said[i] = assert(nodeOf(bounds, "al1ve0")).errors[1]
+    runner.expect("frame")
+    runner.send({ type = "shown", id = 1 })
+    runner.send({ type = "file", path = "nodes/alive.lua" }, text)
+  end
+  check.equal(said, { "0 alive", "0 alive", "0 alive", "0 alive" }, "a view made again keeps none of its old components")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
+-- loadEditor: the preview calls it once a node's components are made, and after each change of their values (DESIGN 6.5).
+-- anim8's sets the sprite's quad to the first frame of the animation that plays first, so the view shows that frame.
+local function animationView()
+  local runner = editor.start("animation", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 0, zoom = 1, width = 160, height = 120 })
+  local bounds = assert(runner.expect("bounds"), "no bounds")
+  check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 16, 16 }, "the roller shows one frame, not the whole sheet")
+  runner.expect("frame")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "change", path = "nodes/start.lua", node = "r0ller", values = { ["anim8.animation"] = { frameWidth = 8 } } })
+  bounds = assert(runner.expect("bounds"), "no bounds after a change")
+  check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 8, 16 }, "a changed value makes the frames again")
+
+  -- updateEditor: a chosen node moves, so frames come without a change, and stop when it is not chosen (DESIGN 6.5)
+  runner.expect("frame")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "r0ller" } })
+  local frames, pictures = 0, {}
+  local started = love.timer.getTime()
+  while love.timer.getTime() - started < 1 do
+    local _, block = runner.expect("frame", 0.5)
+    if block then
+      frames = frames + 1
+      pictures[block] = true
+      runner.send({ type = "shown", id = 1 })
+    end
+  end
+  local different = 0
+  for _ in pairs(pictures) do
+    different = different + 1
+  end
+  check.ok(frames >= 10, "a chosen animation moves: " .. frames .. " frames in a second")
+  check.ok(different >= 4, "through its frames: " .. different .. " pictures")
+  check.ok(frames <= 32, "at most 30 frames a second: " .. frames)
+  runner.send({ type = "view", id = 1, chosen = {} })
+  -- the frames on their way when the choice changed come still
+  local late = 0
+  while runner.expect("frame", 0.3) and late < 5 do
+    late = late + 1
+    runner.send({ type = "shown", id = 1 })
+  end
+  check.ok(late < 5, "and stops when it is not chosen")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 local function game()
-  -- Play This File: the node file runs as the root, under the top node.
+  -- Play This Node: the node file runs as the root, under the top node.
   local runner = editor.start("coinrun", "game", "--onlr-start=nodes/win.lua")
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "game", "the game says hello")
@@ -197,6 +302,15 @@ local function game()
   runner.expect("tree", 0.5)
   runner.send({ type = "set", node = byName.Win.n, field = "active", value = false })
   tree = assert(runner.expect("tree", 2), "the tree after a change")
+  check.equal(runner.expect("tree", 0.6), nil, "a tree that did not change is not sent again")
+  -- A name is a field, which a script sets: the tree is sent again with it.
+  runner.send({ type = "set", node = byName.Win.n, field = "name", value = "Won" })
+  tree = assert(runner.expect("tree", 2), "the tree after a rename")
+  local named = false
+  for _, node in ipairs(tree.nodes) do
+    named = named or (node.n == byName.Win.n and node.name == "Won")
+  end
+  check.ok(named, "the tree holds the new name")
   runner.send({ type = "watch" })
 
   -- Stop ends the game.
@@ -205,7 +319,8 @@ local function game()
   check.ok(not runner.printed():find("Error", 1, true), "it printed no error")
 end
 
--- An error goes to the editor with its file, line and stack, and the component and node that raised it.
+-- An error goes to the editor with its file, line and stack, and the component and node that raised it; the game stops there,
+-- and still answers the link.
 local function errors()
   local runner = editor.start("life", "game", "--onlr-start=nodes/failing.lua")
   local err = assert(runner.expect("error", 10), "no error")
@@ -214,11 +329,26 @@ local function errors()
   check.equal(err.source, { type = "failing", name = "Failing", file = "nodes/failing.lua", id = "f411ng" },
     "the component that raised it, and its node")
   check.ok(runner.printed():find("this component fails in load", 1, true), "what the game prints reaches the editor's console")
+
+  -- The game stops at its error, and still answers: its running tree is as the error left it, until Stop.
+  assert(runner.expect("halted", 5), "the game says that it stopped at the error:\n" .. runner.printed())
+  runner.send({ type = "watch", tree = true })
+  local tree = assert(runner.expect("tree", 5), "the tree after the error")
+  local names = {}
+  for _, node in ipairs(tree.nodes) do
+    names[#names + 1] = node.name
+  end
+  check.ok(table.concat(names, ","):find("Failing", 1, true), "the tree holds the node that failed: " .. table.concat(names, ","))
+  runner.send({ type = "stop" })
+  check.equal(runner.stopped(), true, "Stop ends the game at its error")
 end
 
 check.run(function()
   preview()
   brokenView()
+  keptView()
+  slowEditor()
+  animationView()
   game()
   errors()
 end)

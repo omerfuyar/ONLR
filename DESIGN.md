@@ -46,7 +46,7 @@ This document explains how ONLR is built: its parts, the project's files, the en
 - The engine sets no global. A script gets it with `local onlr = require("onlr")`.
 - Every public function, type and file format of the engine has LuaLS annotations in the engine's source. They are the definitions that guide a code editor (4.3), so the source and the hints cannot differ.
 - A path in a project uses `/` and starts at the project's folder, as LÖVE's paths do: `images/player.png`.
-- Angles are radians, colours are tables of red, green, blue and alpha from 0 to 1, and y grows down, as in LÖVE.
+- Angles are radians, colours are tables of red, green, blue and alpha from 0 to 1, and y grows down, as in LÖVE. The inspector shows and takes angles in degrees (6.2, 13.4), and the node files and scripts keep radians.
 
 ## 2. Parts
 
@@ -59,7 +59,7 @@ A game made with ONLR is built in layers. Each uses only the layers above it in 
 | 1. LÖVE            | The runtime: the window, drawing, sound, input, physics and files.                              | LÖVE's authors                  |                                |
 | 2. Libraries       | Lua code for LÖVE games, such as a library for collision (11).                                  | Their authors                   | LÖVE, or nothing               |
 | 3. The engine      | Nodes, components, properties and the loop (5 to 9).                                            | ONLR                            | LÖVE                           |
-| 4. Components      | What nodes show and do: the engine's own (10), a package's (11.2) and the user's scripts (6).      | ONLR, a package's author, the user | The engine, LÖVE and libraries |
+| 4. Components      | What nodes show and do: the engine's own (10), a package's (11.2), and the user's scripts (6) and graphs (6.8). | ONLR, a package's author, the user | The engine, LÖVE and libraries |
 | 5. The game's data | The project's manifest and node files, which name component types and hold their values (3, 4). | The user, through the editor    | Component types, by name       |
 
 - The engine and the libraries do not know each other. A component is where they meet: it is called by the engine, and it calls a library.
@@ -90,6 +90,10 @@ mygame/
     player/                   the type player, with modules of its own
       init.lua
       states.lua
+  ira-scripts/              the ira-scripts: graphs that are component types (6.8)
+    door.lua                  the type door
+  ira-shaders/              the ira-shaders: graphs that are shaders (6.8)
+    water.lua
   shared/                   the user's Lua code that components share
     score.lua
   packages/                 the engine, packages and libraries
@@ -130,11 +134,12 @@ mygame/
   - A folder without an `init.lua` only groups what is in it: `components/enemies/bat.lua` is `enemies.bat`.
   - A file and a folder of one name cannot be side by side, such as `enemies.lua` and `enemies/`, since the name would be a type and a group at once (6.1). The editor says so, and the engine refuses both.
 - `nodes/` holds the node files (5). Every Lua file in it, in any folder of it, is one: `nodes/level.lua`.
+- `ira-scripts/` holds the ira-scripts, each a component type named by its path, as a script is in `components/`: `ira-scripts/door.lua` is `door` (6.8). `ira-shaders/` holds the ira-shaders, each a Lua file. A GLSL file is in any folder, as an image is (6.7).
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its name is not taken; a new project has it.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
 - `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3). It is not exported, and not in git: when the editor makes the project, it writes a `.gitignore` that names it.
-- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `nodes/`, `packages/` and `.onlr/` are taken. Every other name is the user's.
+- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
 
@@ -149,8 +154,8 @@ return {
   startNode = "nodes/menu.lua",
   topNode = "nodes/game.lua",
   window = {
-    height = 720,
-    width = 1280,
+    height = 1080,
+    width = 1920,
   },
   defaultFilter = "nearest",
   exclude = {
@@ -163,16 +168,16 @@ return {
 | ----------------- | ------------------------------------------------------------------------------- |
 | `format`          | The version of this file's format.                                              |
 | `name`            | The game's name: its window's title, and the name of its exports.               |
-| `id`              | A reversed domain that names the game to the system, such as its saved files' folder. |
+| `id`              | The name of the game to the system, such as its saved files' folder: a reversed domain, such as `com.example.coinrun`, or a plain name. New Project writes the project's name in lowercase letters and digits. |
 | `gameVersion`     | The game's own version.                                                         |
 | `loveVersion`     | The version of LÖVE the game is made for.                                       |
 | `startNode`       | The node file that the game starts with, as its root (5).                       |
 | `topNode`         | The node file of the top node, which the game loads once and keeps, and under which each root runs (5). An empty node when left out. |
-| `window`          | The game's window, as LÖVE's `t.window`, with its names: `width` and `height` in pixels, and any other field of it, such as `resizable`, `fullscreen` or `highdpi`. The engine adds none of its own. |
+| `window`          | The game's window, as LÖVE's `t.window`, with its names: `width` and `height` in pixels, and any other field of it, such as `resizable`, `fullscreen` or `highdpi`. The engine adds none of its own. LÖVE draws a game at its own pixels from the window's top left, so a window that the user makes larger, or a full screen, shows empty space around the game; a `push.screen` on the top node scales the game to the window (11.10), which the project settings set up in one click. |
 | `modules`, `audio`, `console` and LÖVE's other settings | As in LÖVE's `t`, under LÖVE's names. LÖVE's `identity` is `id`, and its `version` is `loveVersion`. |
-| `defaultFilter`   | How images are scaled, as `love.graphics.setDefaultFilter` takes it: `linear`, LÖVE's default, or `nearest`, which keeps pixel art sharp. The engine sets it in both players, before anything loads (12.1). |
+| `defaultFilter`   | How images are scaled, as `love.graphics.setDefaultFilter` takes it: `linear`, LÖVE's default, or `nearest`, which keeps pixel art sharp. The engine sets it in both players, before anything loads (12.1). With `linear`, an image that is scaled by a number that is not whole, or drawn between two pixels, blends its neighbouring pixels, which blurs small pictures; a game of pixel art names `nearest`. A new project names `nearest` (13.2), since a game of small pictures is the common case for LÖVE, and pixel art blurred by `linear` looks broken, while a large image scaled down with `nearest` only looks rough; a game of large or smooth pictures sets `linear` in the project settings. |
 | `fixedRate`       | How many times a second `fixedUpdate` is called (6.3). 60 when left out.        |
-| `exclude`         | Patterns of files that an export leaves out. In a pattern, `*` stands for any part of a name, `**` for any folders, and a pattern that ends with `/` names a folder. |
+| `exclude`         | Patterns of files that an export leaves out. A pattern names a path from the project's folder, part by part: in a part, `*` stands for any part of a name; a part `**` stands for any folders, or none, so `**/notes.txt` names `notes.txt` in every folder; and a pattern that ends with `/` names a folder, with all that it holds. |
 
 - LÖVE's settings are here, and not in `conf.lua`, since two things need them: LÖVE, before it opens the window, and the project settings panel, to show and change them. The editor does not run `conf.lua`, which is the game's code.
 
@@ -185,12 +190,12 @@ return {
 
 ### 4.1 Rules
 
-- Every data file that ONLR writes is a Lua file that returns one table: the manifests and the node files.
+- Every data file that ONLR writes is a Lua file that returns one table: the manifests, the node files and the graphs (6.8).
 - The table is plain data: numbers, texts, booleans and tables, and no function.
-- The engine and the editor each read a file by running it, with their own Lua: LuaJIT in the game, and the editor's Lua. The file runs with Lua's basic functions and its `string`, `table` and `math` libraries, and nothing else. It cannot reach LÖVE, the engine, the editor or another file.
-- The basic functions are those that compute: `assert`, `error`, `getmetatable`, `ipairs`, `next`, `pairs`, `pcall`, `rawequal`, `rawget`, `rawset`, `select`, `setmetatable`, `tonumber`, `tostring`, `type`, `unpack` and `xpcall`. Those that load code or reach outside are left out, such as `require`, `load`, `dofile` and `print`. Each file gets its own copies of the three libraries, so it changes nothing for another file.
-- So a file that a person writes may compute its table, such as a manifest that works out the window's size. Its code must be Lua that both run.
-- A file's kind is known by its folder, without reading it: a node file is in `nodes/`, as a script is in `components/` (3.1). No file's name has a second ending.
+- The engine and the editor read a file in one way, by running it with the engine's `library/data.lua`, with LuaJIT: LÖVE's in the game, and OpenECS's in the editor, which loads that file from ONLR's own engine (13.1). The file runs with Lua's basic functions and its `string`, `table` and `math` libraries, and nothing else. It cannot reach LÖVE, the engine, the editor or another file.
+- The basic functions are those that compute: `assert`, `error`, `getmetatable`, `ipairs`, `next`, `pairs`, `pcall`, `rawequal`, `rawget`, `rawset`, `select`, `setmetatable`, `tonumber`, `tostring`, `type`, `unpack` and `xpcall`. Those that load code or reach outside are left out, such as `require`, `load`, `dofile` and `print`. Each file gets its own copies of the three libraries, so it changes nothing for another file. `getmetatable` gives nothing for a text, since every text shares one metatable, whose `__index` is the real `string` of the game or the editor.
+- So a file that a person writes may compute its table, such as a manifest that works out the window's size. Its code must be LuaJIT 2.1's Lua without the syntax that OpenECS's LuaJIT takes from LuaJIT 3.0, such as `+=`, which LÖVE 11.5's lacks.
+- A file's kind is known by its folder, without reading it: a node file is in `nodes/`, a script in `components/`, an ira-script in `ira-scripts/` and an ira-shader in `ira-shaders/` (3.1). No file's name has a second ending.
 - Each file has a `format` number. The engine and the editor read only the one that they know, and say so of another (17).
 
 ### 4.2 How the editor writes them
@@ -198,13 +203,13 @@ return {
 - A node file is the editor's to read and to write, and its format is made for that. A node is named by its id and a component by its type's name, so each change names what it changes, wherever that has moved since.
 - The editor writes data only: the table's values. A save writes the whole file again, so code and comments that a person wrote in it are not kept.
 - So the editor asks before it replaces such a file. It knows one when it reads it: the file's text differs from what the editor would write for the same table. The ends of lines are not compared, so a file whose line ends git changed on Windows is not taken for one that a person wrote.
-- A file is written beside the old one and then renamed over it, so it is never left half-written.
+- A file is written with OpenECS-std's `fs.write`, beside the old one as a hidden `.<name>.new`, and then renamed over it, so it is never left half-written (OpenECS-std DESIGN 10).
 - A file is written in one way only, so the same table always gives the same text, and changes to different nodes, or to fields on lines apart, merge in git:
   - One field on each line, indented by two spaces, and each item of a list on its own line. Lines end with LF.
   - A node's fields in the order of section 5's table, after `format`, and so are the fields of an instance's change (9). A manifest's fields are in the order of section 3.2's table, with LÖVE's other settings in the order of their names. The fields of every other table, such as a node's components and a component's values, are in the order of their names.
   - A key that is a name in Lua is written as it is, and any other in brackets. The keys of an instance's `changes` are paths of ids (9), and are always in brackets: `["c0in7x"] = {` and `["ch3st9/g1nt4k"] = {`.
-  - A whole number from -2^53 to 2^53 without a point, such as `250`. Any other number with the fewest digits that read back as the same number, such as `0.1`, and an endless one as `math.huge`, and one that is no number as `0/0`. So LuaJIT and the editor's Lua read the same value.
-  - A text in double quotes, with `\\`, `\"` and `\n`, and every other byte below 32 as three digits, such as `\009`. So both Luas read the same text.
+  - A whole number from -2^53 to 2^53 without a point, such as `250`. Any other number with the fewest digits that read back as the same number, such as `0.1`, and an endless one as `math.huge`, and one that is no number as `0/0`. So the game and the editor read the same value.
+  - A text in double quotes, with `\\`, `\"` and `\n`, and every other byte below 32 as three digits, such as `\009`. So the game and the editor read the same text.
 - A value that equals its default is left out, so a file holds only what the user set. In an instance, the value in its base is the default (9).
 - A node's `id` is six random characters, lowercase letters and digits, such as `c0in7x`. The editor gives it once. Nodes are named by id wherever one refers to another, never by their place in a list.
 - An id is unique in its file, and no further. When a file holds an id twice, such as after a merge in git, the editor gives one of the two nodes a new id, and says so.
@@ -294,13 +299,14 @@ return {
 | `sclX`, `sclY`     | Its scale in its parent.                                                      | 1       |
 | `z`                | Its order in drawing, added to its parent's.                                  | 0       |
 | `active`           | Whether it and its children update, draw and get events.                      | true    |
+| `componentOrder`   | The order of its components: the names of their types. Types that it does not name come after those it names, in the order of their names. Left out, the order is the names'. | |
 | `components`       | Its components, by their types' names (6.1). Each is a table of its properties' values, and of `enabled`, which is true when left out. | |
 | `children`         | Its children, nodes too.                                                      |         |
 
 - The game runs one root at a time: a node, with all that is under it, which `onlr.tree.root` gives. The game starts with the manifest's start node (3.2), and `onlr.tree.loadRoot` puts another in its place (7). A level and a coin are node files alike: the game loads the level as its root, and the level holds the coin as an instance (9).
-- Above the root is the top node: the node of the node file that the manifest names (3.2), which the game loads once, before the first root, and keeps for the whole game. What outlives the root is under it, such as a music player or a pause menu, and the root runs as its last child. When the manifest names none, the top node is an empty node. While the top node loads, there is no root yet: `onlr.tree.root` is `nil` until the first root loads.
+- Above the root is the top node: the node of the node file that the manifest names (3.2), which the game loads once, before the first root, and keeps for the whole game. What outlives the root is under it, such as a music player or a pause menu, and the root runs as its last child. When the manifest names none, the top node is an empty node. While the top node loads, there is no root yet: `onlr.tree.root` is `nil` until the first root loads. So `onlr.tree.spawn` and `onlr.tree.newNode` without a parent, called then, fail with an error that says the root is not loaded yet: a script of the top node gives them `onlr.tree.top`, or a node of its own, as the parent.
 - The top node, with all under it, is the tree. So the tree has one top, and a group on the top node holds the whole game, such as a library that scales the game to the window.
-- A script keeps a node of the root when the root changes by moving it under the top node, or under a node of the top node's own (7).
+- A script keeps a node of the root when the root changes by moving it under the top node, or under a node of the top node's own (7). Moved there without an index, it goes before the root, so it updates before the root, and draws before it at the same `z`, as the top node's other nodes do. So does a node that `onlr.tree.spawn` or `onlr.tree.newNode` puts under the top node.
 - What a root has one of, such as the world that its bodies collide in, is a component of the root. No node is made only to hold one.
 - Nodes update, and get events, in the order of the tree: a parent, then its children, and siblings in the order of their list, so the top node's own nodes before the root. `z` plays no part in it. So what must update before every other node, such as what reads the input for the whole game, is a component of the top node.
 - Nodes draw by `z`, the lowest first. A node's z is its own added to its parent's, so a child with a negative `z` draws behind its parent. Nodes of the same z draw in the order of the tree.
@@ -308,8 +314,8 @@ return {
 - A node can draw as a **group**, when one of its components has the function `drawTree(draw)` (6.3). Then the node and all under it draw together, at the node's place in the order of drawing, and by `z` among themselves. The engine calls `drawTree` in place of drawing them, and gives it `draw`, which draws them. So the component sets something up before they draw and ends it after: a camera's view (10), a canvas, a shader, or a library that works in the same way.
 - Any node can be a group, at any depth, and a group can hold others. A group's nodes draw nowhere else, whatever their `z`: a child with a `z` of 100 draws over the rest of its group, not over what is outside it.
 - `drawTree` may call `draw` more than once, such as once for each half of the window in a game for two players, or not at all. Each call draws the group's nodes once, so a group costs what drawing its nodes that many times costs, and one call costs no more than drawing them without a group.
-- A node with two such components draws through both, the first in the order of their names outermost.
-- A node's components load, update and draw in the order of their names, and each after those that it needs (6.6). A node does not set another order: what must draw in another order is a child with a `z` of its own.
+- A node with two such components draws through both, the first in its components' order outermost.
+- A node's components load, update and draw in the node's order, `componentOrder`, and each after those that it needs (6.6). The inspector shows them in that order, and moves them (13.4), so what the author sees from the top down is the order in which they run, as in Unity. The field stays out of the file until the user moves a component. A component added later, by the editor or by a script, goes where its name sorts among those that the list does not name. What must draw in another order than its node's other components is a child with a `z` of its own.
 - The engine keeps each node's place in the world, from its own and its parents', as a LÖVE transform.
 
 ## 6. Components
@@ -355,13 +361,14 @@ return Player
   | Type                | Its name                                   | Its file                    |
   | ------------------- | ------------------------------------------ | --------------------------- |
   | A script            | Its path in `components/`: `player`, `enemies.bat`. | `components/player.lua` (3.1) |
+  | An ira-script      | Its path in `ira-scripts/`: `door`.             | `ira-scripts/door.lua` (6.8)     |
   | A package's         | The package's name, then its path in the package's `components/`: `bump.body`. | `packages/bump/components/body.lua` (11.2) |
   | The engine's own    | `onlr.`, then its path in the engine's `components/`: `onlr.sprite`. | `packages/onlr/components/sprite.lua` (10) |
 
-- The engine looks for a type in the project's `components/` first, then in the packages'. So a script cannot have the name of the engine or of a package, and the editor says so.
+- The engine looks for a type in the project's `components/` and `ira-scripts/` first, then in the packages'. So a script or a graph cannot have the name of the engine or of a package, and a script and a graph cannot have one name: the editor says so, and the engine refuses both.
 - Each part of a type's name is a name in Lua, since a script reads it so: `components.enemies.bat`. The editor makes no file or folder in `components/` whose name is not one, and the engine refuses such a type.
 - A node has at most one component of a type. Giving it a second is an error.
-- The engine loads a type's file with `require`, under the name that its path gives: `components.player`, or `packages.bump.components.body`. So a script that loads a type's file the same way gets the same table.
+- The engine loads a type's file with `require`, under the name that its path gives: `components.player`, or `packages.bump.components.body`. So a script that loads a type's file the same way gets the same table. An ira-script's type is built from its graph instead (`graph.loadScript`, 6.8), and a script reaches it only through its components. A script and an ira-script of one name are refused, with `a script and an ira-script cannot have one name: door`.
 - A node keeps its components in `components`, by their types' names. A dot in a name is a table in a table: `bump.body` is `components.bump.body`. A node file writes them so (5), and a script reads them so: `self.node.components.bump.body`.
 - In the game, `components` holds a table for the engine's name, for each package's and for each folder of `components/`, also on a node that has none of their types. Such a table is empty and cannot be changed. Reading any other name from `components`, or from one of its tables, is an error. So `self.node.components.bump.body` is `nil` on a node without a body, and a misspelt name, such as `components.plyer` or `components.bmup.body`, is an error.
 - Each component of a node is a table of its own, which finds its functions in its type. So `self` is the component, and what a function keeps in `self` belongs to that one node.
@@ -377,7 +384,7 @@ return Player
 - Each function takes the default value, then optionally a table of options (below). A default that is left out is false for `bool`, 0 for a number, an empty text for `string`, the first choice for `choice`, white for `color` and an empty list for `list`. A kind that names a file, a node or a component has no default and takes the options only. `component` takes the type's name first, `vector` its two numbers, `group` a table of properties, and `list` one property.
 - Each declaration gets a number when its function is called. The inspector shows a type's properties by that number, which is the order its file declares them in.
 - Each function's annotation names what the component gets, so a code editor knows that `self.speed` is a number.
-- A property cannot be named `enabled`, `node` or `needs`, which a component or its type has (6.1, 6.6), or as a function of its type.
+- A property cannot be named `enabled`, `node` or `needs`, which a component or its type has (6.1, 6.6), or as a function of its type. Nor can it have the name of a function that the engine calls (6.3, 6.5), such as `update`, or of one of LÖVE's callbacks, every key of `love.handlers`, such as `focus` or `visible`: its default would stand where the engine looks for the function. The engine refuses such a type when it loads it, with an error that names the file and the property, and it calls only what is a function.
 
 | Function of `onlr.property` | The inspector shows                               | The component gets                           |
 | --------------------------- | ------------------------------------------------- | -------------------------------------------- |
@@ -387,8 +394,9 @@ return Player
 | `choice`                    | One of its `choices`.                             | The chosen text.                             |
 | `color`                     | A colour.                                         | A table that `love.graphics.setColor` takes. |
 | `image`                     | An image file of the project.                     | A LÖVE image.                                |
-| `sound`                     | A sound file of the project.                      | A LÖVE source of its own.                    |
+| `sound`                     | A sound file of the project, and whether LÖVE streams it. | A LÖVE source of its own.            |
 | `font`                      | A font file of the project and a size.            | A LÖVE font. Without a file, LÖVE's default font at that size. |
+| `shader`                    | A shader of the project: a GLSL file or an ira-shader (6.7). | A LÖVE shader.                   |
 | `file`                      | A file of the project, of the endings in `extensions` if given. | Its path.                      |
 | `nodeFile`                  | A node file of the project.                       | Its path.                                    |
 | `node`                      | A node of the same file.                          | The node.                                    |
@@ -397,7 +405,8 @@ return Player
 | `group`                     | The properties it holds, under one heading.       | A table with a field for each.               |
 | `list`                      | Rows of one kind, which the user adds and removes. | A list of what that kind gives.             |
 
-- A kind is a value or a reference. A value is held in the node file as it is: `bool`, `integer`, `number`, `string`, `choice`, `color`, `vector`, `group` and `list`. A reference names something else of the project: `image`, `sound`, `font`, `file`, `nodeFile`, `node` and `component`.
+- A kind is a value or a reference. A value is held in the node file as it is: `bool`, `integer`, `number`, `string`, `choice`, `color`, `vector`, `group` and `list`. A reference names something else of the project: `image`, `sound`, `font`, `shader`, `file`, `nodeFile`, `node` and `component`.
+- `onlr.property.values` is the kind of the `values` of each of `onlr.shader`'s passes (10): a table of a shader's values by their names, which a node file keeps as it is, but for a text, which is an image's path, and the component gets that image. The inspector shows a row for each value that the shader of the same `group` declares, as the preview read it (6.7, 12.5). An instance's change lays its fields over the base's one by one, as a `group`'s are (9). A script draws through a shader with its own properties and needs no such kind.
 - `group` and `list` take other properties: `onlr.property.group({ width = onlr.property.number(32), height = onlr.property.number(32) })` is read as `self.box.width`, and `onlr.property.list(onlr.property.image())` as `self.frames[1]`.
 - The options:
 
@@ -406,16 +415,20 @@ return Player
   | `description` | Every kind                | A text that the inspector shows with the property.                                       |
   | `label`       | Every kind                | What the inspector shows in place of the name (13.4).                                      |
   | `heading`     | Every kind                | A heading that the inspector shows above the property, to part a type's properties, such as Movement. |
+  | `when`        | Every kind                | The values of other properties of the type that the property is shown with: `{ kind = "circle" }`, or one of a list, `{ kind = { "line", "polygon" } }`. The inspector hides it otherwise, so a component of one job with variants shows only what its chosen variant uses. The component has it all the same. A name that the type does not declare is an error when the type loads. |
   | `min`, `max`  | `integer`, `number`       | The least and the most value. The inspector keeps the value between them, and with both shows a slider; the engine does not check it. |
   | `choices`     | `choice`, which needs it  | The texts to choose from.                                                                |
-  | `stream`      | `sound`                   | LÖVE streams the file while it plays, as music needs, in place of decoding it whole when it loads. |
+  | `stream`      | `sound`                   | What the property starts with: LÖVE streams the file while it plays, as music needs, in place of decoding it whole when it loads. The user may change it for each component. |
   | `size`        | `font`                    | The size that the property starts with. 12, LÖVE's own, when left out.                    |
   | `extensions`  | `file`                    | The endings of the files that the inspector offers, such as `{ "json", "lua" }`. Every file when left out. |
+  | `angle`       | `number`                  | `true`: the value is an angle in radians, or radians a second, which the inspector shows and takes in degrees, as it does a node's `rot` (13.4); the component and the node file have radians, as LÖVE's functions take them. A table in `when`'s form, `{ kind = "hinge" }`, makes it an angle only while those properties have those values, as a joint's `lower` is an angle for a hinge and a slide in pixels for a prismatic joint. Inside a `group` or a `list`, the table names the component's properties too. |
+  | `handles`     | `vector`, `list` of `vector` | `true`: the node view's Shape tool drags the point, or each point of the list, in the node's space, and adds and removes a list's points (13.3), as a polygon's corners or a script's patrol path need. |
   | `preload`     | `nodeFile`                | The node file loads with the component's own, so a spawn of it waits for no file (below). |
 
 - An option that the kind does not take, such as a misspelt one, is an error when the type loads.
+- One job is one type (OVERVIEW 11), and its variants are a `choice` with `when` on the properties of each, as `onlr.shape`'s `kind` is (10) and a joint's is (11.4), not a type for each variant. A node holds one component of a type (5), so a node of two shapes holds the second on a child node.
 - A node file keeps a colour as a list of four numbers, and a vector as a table of `x` and `y`. A value of another kind than its property's is an error, as a path that names no file is (below).
-- A node file keeps a file as its path, and a font as a table of its `path` and its `size`. It keeps a node, and a component, as the node's id, or as a path of ids when the node is inside an instance (9). When the file loads, the engine gives the component the node or the component itself.
+- A node file keeps a file as its path, and a font as a table of its `path` and its `size`. It keeps a sound as its path while it streams as the type says, and otherwise as a table of its `path` and `stream`, `{ path = "sounds/song.ogg", stream = true }`; a script gives either. It keeps a node, and a component, as the node's id, or as a path of ids when the node is inside an instance (9). When the file loads, the engine gives the component the node or the component itself.
 - The engine loads each file once, and components that name the same file share it. A sound is the exception: each component gets its own source, so two can play at once. When a root replaces another, the engine keeps the files that the new root names too, and lets go of the others. It lets go of files at no other time: a file that a destroyed node named stays loaded until the root changes.
 - A `nodeFile` property with `preload` loads that node file, and the files that it names, when its component's node file loads, as the files of its own properties load. The node files that their own such properties name load too. So `onlr.tree.spawn` of it reads nothing from disk. A node file without it loads when it is first spawned or loaded as the root.
 - A value of a property that the type no longer declares is kept in the node file (4.2), and the component does not get it.
@@ -440,10 +453,11 @@ The engine calls the functions that a type has. All are optional.
 | `destroy()`          | Once, when its node is destroyed, or the root that it is in is replaced.                              |
 | `bounds()`           | When the editor asks for the rectangle that the component covers, in the node's own space. The node view uses it to choose nodes (12.3). |
 | `drawEditor(chosen)` | In the node view, in place of `draw`, with whether the component's node is chosen (6.5).              |
+| `drawTreeEditor(draw)` | In the node view, in place of `drawTree` (6.5).                                                     |
 
 - The engine passes on every event that LÖVE has, by its name, so it needs no list of them, and an event of a newer LÖVE reaches scripts too. So a type's function with the name of one of LÖVE's callbacks, such as `focus` or `resize`, is called for that event.
 - A type may have more functions of its own, which other components call: `self.node.components.bump.body:move(x, y)`.
-- Around each component's `draw`, the engine applies the node's place and takes it off again, and changes nothing else of LÖVE's drawing state, as plain LÖVE code expects to set its own colours. The engine's own components set back what they change, such as the colour. In the node view, all of the state is kept (6.5).
+- Around each component's `draw`, the engine applies the node's place and takes it off again. It also sets back the shader that was set before the `draw`, when the `draw` changed it, so a script that sets a shader and forgets `love.graphics.setShader()` shades nothing drawn after it. It compares LÖVE's shader before and after, and sets it only when it differs, since setting a shader ends a batch of LÖVE's draws. It changes nothing else of LÖVE's drawing state, as plain LÖVE code expects to set its own colours. The engine's own components set back what they change, such as the colour. In the node view, all of the state is kept (6.5).
 
 ### 6.4 When functions are called
 
@@ -458,10 +472,10 @@ The engine calls the functions that a type has. All are optional.
 - When the top node or a root loads, the engine makes all its nodes, then calls `load` of every component, then `enable` of every component that runs.
 - What a script makes exists at once: an instance from `onlr.tree.spawn`, a node from `onlr.tree.newNode`, and a component from `node:addComponent` (7). `onlr.tree.find`, `onlr.tree.findComponent`, `node:getChildren()` and `components` give it, and its `load` and `enable` are called before the function that made it returns. Its `start` and its other functions are called from the next frame on. So a script sets values on what it made, and `start` finds them.
 - `component:setEnabled` and `node:setActive` take effect at once, as making does. A component that stops running gets `disable` before the function returns, and from then on no call but `enable` or `destroy`. One that starts to run gets `enable` before the function returns, and `start` and its other functions from the next frame on. `node:setParent` does the same for the components that it starts or stops.
-- A node whose `z` `node:setZ` changed, and a node that `node:setParent` moved, draw in their new order from the frame's next draw. The other functions follow the new order from the next frame on.
-- `node:destroy()` marks the node and every node under it, and their `isDestroyed()` is true from then on. The top node and the root are not destroyed so: `onlr.tree.loadRoot` ends the root. They stay in the tree, and their functions are called, until the frame ends. Then the engine calls `disable` and `destroy` of their components and takes them out of the tree. A component that holds another node asks `isDestroyed()` before it uses it.
+- A node whose `z` `node:setZ` changed, and a node that `node:setParent` moved, draw in their new order from the frame's next draw. The other functions follow the new order from the next one that the frame calls: a node that an `update` moved has its `lateUpdate` in its new place in the same frame. A list that is being walked keeps its order to its end.
+- `node:destroy()` marks the node and every node under it, and their `isDestroyed()` is true from then on. A destroyed branch goes whole: `node:setParent` takes no node out of it, and puts none into it. The top node and the root are not destroyed so: `onlr.tree.loadRoot` ends the root. They stay in the tree, and their functions are called, until the frame ends. Then the engine calls `disable` and `destroy` of their components and takes them out of the tree. A component that holds another node asks `isDestroyed()` before it uses it.
 - `node:removeComponent(type)` does the same to one component: it stays, and its functions are called, until the frame ends. Then the engine calls its `disable` and `destroy` and takes it off the node, and the node can get a component of that type again.
-- `onlr.tree.loadRoot` does the same to every node of the root when the frame ends. Then it makes the new root in the old one's place among the top node's children. The top node and its own nodes stay.
+- `onlr.tree.loadRoot` does the same to every node of the root when the frame ends, and their `isDestroyed()` is true from then on. Then it makes the new root in the old one's place among the top node's children. The top node and its own nodes stay.
 - What a function returns is not used. `quit` is the exception: as in LÖVE, the game does not quit when `love.quit` or a component's `quit` returns true.
 
 ### 6.5 In the node view
@@ -469,8 +483,10 @@ The engine calls the functions that a type has. All are optional.
 - The node view shows nodes that do not run: no `load`, `update` or event reaches a component.
 - There the engine calls `drawEditor` in place of `draw`. A type that looks the same in the editor as in the game says so: `Sprite.drawEditor = Sprite.draw`. The engine's own components do.
 - `drawEditor` also draws what only the editor shows, such as the outline of a body or the frame of a camera. It is LÖVE code, written with the component by its author.
-- There the engine does not call `drawTree`: a group's nodes draw through the node view alone. So a camera does not move the view, and a group's shader shows only in the game.
+- There the engine does not call `drawTree`. It calls `drawTreeEditor(draw)` in its place, when the type has it, and otherwise draws the group's nodes as if there were no group. So a camera, which has none, does not move the view, and `onlr.shader`, which has one, shows its shader there (10).
 - A type without `drawEditor` shows nothing in the node view. Its `draw` is not called there, since it may need what `load` or `update` sets.
+- `loadEditor`, when a type has it, is called there once its node's components are made, in the order that they load (6.6), and again after each change of a value of the node's components. It sets up from the values what `drawEditor` or another component shows, as Unity's `OnValidate` does: anim8's sets its sprite's `quad` to the first frame (11.5). It is LÖVE code: the tree's functions change nothing there, as in `drawEditor`, one that fails marks its node, and one that never returns stops the preview only. It is not `load`, which may start what the editor must not run, such as a sound or a body of a world.
+- `updateEditor(dt)`, when a type has it, is called there on the components of the chosen nodes only, 30 times a second, with the seconds since the last call, and the view is drawn again after it: so an emitter emits and an animation plays while its node is chosen, as Unity plays a chosen particle system, and the rest of the file stands still. What it moves is the editor's own, such as the picture that `drawEditor` keeps, and goes at the next change. It is called only while the editor has taken the view's last frame, so a slow link gives fewer steps, each of more seconds, up to a tenth of a second. One that fails marks its node, and is not called again until its node is made again. Limits: each step sends a whole frame through the link (12.4), so a chosen moving node costs the editor about what dragging does: on the owner's computer, Linux with an NVIDIA card, a chosen animation of the animation sample cost the editor's plugin about 34 ms a second, 3.4% of it, and the node view drew 26 frames a second, measured with OpenECS-std's profiler on 2026-11-20; nodes that are not chosen do not move, as the view would cost that much all the time; a script's `update` is not called, so what a script moves stays still.
 - `drawEditor` may keep in `self` what it builds from the component's values, such as a map read from a file. When a value of the component changes, the preview makes the component anew from the node file's values, so what it kept is built again from the new ones.
 - A `drawEditor` that fails marks its node in the view, and the rest draws on.
 - `drawEditor` is code, so it can do anything. The node view is kept safe from it:
@@ -492,6 +508,252 @@ Player.needs = { "bump.body" }
 - A component loads, updates and draws after those that it needs (5). So its `load` finds them loaded, and `self.node.components.bump.body` is there without a check.
 - Types cannot need each other in a circle. The engine refuses such a type, and says so.
 
+### 6.7 Shaders
+
+``` glsl
+// effects/flash.glsl
+extern number amount;
+extern vec4 tint;
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+  vec4 c = Texel(tex, uv) * color;
+  c.rgb = mix(c.rgb, tint.rgb, amount);
+  return c;
+}
+```
+
+- A shader is a file of the project, of one of two kinds:
+
+  | Kind           | Its file                                                                                     | Written by                            |
+  | -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------- |
+  | A GLSL file    | A `.glsl` file in LÖVE's own form, as `love.graphics.newShader` takes it, in any folder.     | The user, in their code editor.       |
+  | An ira-shader | A Lua file in `ira-shaders/`: a graph whose blocks make a colour (6.8).                          | The editor, in the graph panel (13.9). |
+
+- The `shader` property takes either, and gives a LÖVE shader (6.2). The engine loads each file once, and the components that name it share it, as they share an image. So `onlr.shader` (10) and a script's own property use the same files.
+- A shader's values are its `extern`s, LÖVE's word for GLSL's `uniform`, which it takes too. An ira-shader's are its properties, with their defaults and options (6.8). A GLSL file's are read from its text: each `extern` or `uniform` outside its functions, of a type of this table:
+
+  | Its type in GLSL           | The inspector shows                                                   | It starts at |
+  | -------------------------- | --------------------------------------------------------------------- | ------------ |
+  | `float`, LÖVE's `number`   | A number field, and a slider beside it with a range.                  | 0            |
+  | `int`                      | A number field of whole numbers, and a slider beside it with a range. | 0            |
+  | `bool`                     | A toggle.                                                             | false        |
+  | `vec2`, `vec3`, `vec4`     | Two, three or four number fields in one row; with `color`, a colour.  | 0 each; with `color`, white |
+  | `Image`, `sampler2D`       | An image of the project.                                              | A white pixel |
+
+  A value of another type, such as a matrix or a list, is not shown, and a script sends it itself.
+- **Notes.** A comment at the end of a value's line is its note, which tells the inspector and the engine what GLSL cannot say: a range, a colour, a default, and what the value is for.
+
+  ``` glsl
+  extern number amount; // 0 to 1, default 0.5: how much of the colour
+  extern vec4 tint;     // color, default 1 0 0 1
+  extern int steps;     // 1 to 8, default 4
+  extern bool on;       // default true
+  extern number speed;  // how fast it moves
+  ```
+
+  | A note's word | Taken by                      | Says                                                                                     |
+  | ------------- | ----------------------------- | ---------------------------------------------------------------------------------------- |
+  | `A to B`      | `float`, `number`, `int`      | The least and the most value: the inspector shows a slider between them, and keeps a typed value inside them, as `min` and `max` do (6.2). |
+  | `color`       | `vec3`, `vec4`                | The value is a colour: the inspector shows a colour, and it starts white. A `vec3`'s colour has no alpha, so the file keeps three numbers. |
+  | `default V`   | Every type but an image       | What the value starts with. A vector's default is its numbers, parted by spaces, such as `default 1 0 0 1`; a `bool`'s is `true` or `false`. |
+
+  - The words are parted by commas, in any order. After a colon comes the note's text, which the inspector shows when the pointer rests on the value's name.
+  - A note that has none of the words is all text, so a plain comment, such as `// how fast it moves`, is the value's description, and changes nothing else.
+  - A word that the value's type does not take, a default of the wrong count of numbers, and a word that ONLR does not know are passed over, without an error: the note is a comment, and LÖVE never reads it.
+  - A note names every value of its line, so `extern number a, b; // 0 to 1` gives both the range.
+- A value that the node file does not set starts as the table and the note say, on every draw: components that name one file share its shader (6.2), so the engine sends every value of the file before each draw, the component's own or its start, and one component's value never stays for the next.
+- `time` is the engine's: a shader's `extern number time` gets the seconds that the game has run, the sum of its frames' `dt`, before each frame draws. The inspector does not show it, and a value of the user's own cannot have its name. So a game that the editor pauses stands still, and Step moves it by one step (12.1). In the node view it is 0, and moves while the node of the shader's component is chosen (6.5). LÖVE's own values, such as `love_ScreenSize`, work as in LÖVE. The engine keeps the shaders that have `time` in a weak table, so a shader that the game drops is still collected. LÖVE releases a shader when it is collected, while LuaJIT keeps it in a weak table until the next collection, so sending `time` skips a released shader and forgets it, and fails only on another error.
+- A shader that does not compile is an error in the game, which names its file, its line, and the node and the property that name it, as a path that names no file is (6.2). In the node view, the node is marked and draws without the shader, and the inspector marks the shader's row with LÖVE's message.
+- **An ira-shader** is loaded as a GLSL file is: `library/shader.lua` reads its graph as a data file (4), so the preview reads the editor's copy of it (12.2), builds its whole GLSL with `graph.glsl` (6.8) and compiles that, once, and the components that name it share it. Its values are its properties: `graph.glsl` writes each as an `extern` whose note (above) says the property's range, colour, default and description, and the engine reads them from that text as it reads a GLSL file's. So the inspector, `onlr.shader`'s `values` and a script's `passes[1].values.amount = 1` treat both kinds alike. A property's kind gives its type: `number` a `number`, `integer` an `int`, `bool` a `bool`, `vector` a `vec2`, `color` a `vec4` with `color`, and `image` an `Image`.
+- An ira-shader's error names its file and its block, as a GLSL file's names its file and its line: `ira-shaders/wave.lua: block c4k8wd: the graph has no property gone`. A graph that cannot be built (6.8) is such an error, and so is LÖVE's error at a line of the built GLSL, which names the line's block; an error at a line of the wrapper, such as a property's `extern`, names none. The preview's answer of a shader's values (12.5) holds the error's block too, and an ira-shader's values even when its blocks do not build.
+- LÖVE compiles a shader as GLSL on a computer and as GLSL ES on a phone, which is stricter: a number such as `1` must be `1.0` where a decimal is meant. The preview checks every shader as GLSL ES too, with `love.graphics.validateShader` (12.5). A shader that fails there still works on the computer: the console warns, with its file and its line, and the inspector marks the row. An export for Android or iOS refuses it, and names it.
+- A shader that starts with LÖVE's `#pragma language glsl3` asks for newer GLSL, which the check takes as GLSL ES 3.00; its warning says that a phone without OpenGL ES 3 cannot run it. The GLSL that an ira-shader builds is LÖVE's default, GLSL ES 1.00 on a phone, which every phone that LÖVE runs on takes.
+- A script may draw through a shader itself, as in LÖVE: it declares `onlr.property.shader()`, and calls `love.graphics.setShader` and `shader:send` in its `draw`. The engine sets the shader back after the `draw` (6.3).
+- The limits:
+  - A note is read from the line of its value only: a note on the line above, or on a line of its own, is not one.
+  - On a phone whose pixel shaders lack high precision, `time` holds fewer digits as it grows, so a shader that moves with it gets coarse after some minutes of play.
+  - An ira-shader's property cannot be named as `effect`'s arguments, `color`, `tex`, `uv` and `screen`, nor `time`, a word of GLSL's or LÖVE's, such as `float` or `Texel`, or a name that starts with `gl_` or `love_` or holds `__`: its graph does not build, and the error names the property.
+  - An ira-shader's block reads the drawn image only at the place being drawn: a block that reads it elsewhere, Sample Image, comes later, so a graph cannot move what it draws, as `wave.glsl` moves its rows.
+- What is built, as of the seventh of the milestones in TODO.md, "Shaders and graphs": the engine's part, `library/shader.lua` and `onlr.shader`, with ira-shaders, and the editor's: the preview's answers, the check as GLSL ES, the inspector's rows, and the shader in the node view. Not yet:
+  - An export's refusal of a shader that fails as GLSL ES, which waits for the export for Android and iOS.
+- The engine reads a GLSL file's values from its text, with its comments, its lines of `#`, such as `#define`, and its functions' bodies left out. So a value that a `#define` names or makes is not found; LÖVE takes it all the same, and a script sends it.
+- LÖVE leaves a value out of a shader when its code does not use it, so the engine sends a value only when `Shader:hasUniform` finds it, and asks once for each name. A value that the code does not use is not an error.
+
+### 6.8 Graphs
+
+A graph is made of blocks, joined by wires between their pins. The user makes it in the graph panel (13.9), and the engine builds code from it when the game loads it.
+
+| Kind           | Its folder | Is                                         | The engine builds |
+| -------------- | ---------- | ------------------------------------------ | ----------------- |
+| An ira-script | `ira-scripts/`  | A component type, as a script is (6.1).    | Lua               |
+| An ira-shader | `ira-shaders/` | A shader, as a GLSL file is (6.7).         | GLSL              |
+
+``` lua
+-- ira-scripts/door.lua: a door that opens half a second after E is pressed
+---@type onlr.Graph
+return {
+  format = 1,
+  properties = {
+    {
+      kind = "bool",
+      name = "open",
+    },
+  },
+  blocks = {
+    {
+      id = "b3x9mz",
+      type = "flow.branch",
+      x = 240,
+      y = 0,
+      inputs = {
+        condition = "c4k8wd.result",
+      },
+      flow = {
+        ifTrue = "d2l5qa",
+      },
+    },
+    {
+      id = "c4k8wd",
+      type = "math.equal",
+      x = 0,
+      y = 140,
+      inputs = {
+        a = "k7p1fe.key",
+      },
+      values = {
+        b = "e",
+      },
+    },
+    {
+      id = "d2l5qa",
+      type = "flow.delay",
+      x = 480,
+      y = 0,
+      flow = {
+        done = "s8d1nf",
+      },
+      values = {
+        seconds = 0.5,
+      },
+    },
+    {
+      id = "k7p1fe",
+      type = "event.keypressed",
+      x = 0,
+      y = 0,
+      flow = {
+        out = "b3x9mz",
+      },
+    },
+    {
+      id = "s8d1nf",
+      type = "property.set",
+      x = 720,
+      y = 0,
+      values = {
+        name = "open",
+        value = true,
+      },
+    },
+  },
+}
+```
+
+- A graph's file is a data file (4), the editor's to read and to write, as a node file is, and written as section 4.2 says. A person does not write it.
+
+  | Field        | Holds                                                                                                     |
+  | ------------ | --------------------------------------------------------------------------------------------------------- |
+  | `format`     | The version of the file's format (4.1).                                                                   |
+  | `properties` | Its properties, in the order that the inspector shows them: each a `name`, a `kind` of section 6.2, a `default` and its `options`. An ira-script's are its type's properties; an ira-shader's are the shader's values (6.7), of the kinds `bool`, `integer`, `number`, `vector`, `color` and `image`. |
+  | `needs`      | An ira-script's: the types that its components need on their node (6.6).                                 |
+  | `blocks`     | Its blocks, in the order of their ids.                                                                    |
+
+  | Field of a block | Holds                                                                                                 |
+  | ---------------- | ----------------------------------------------------------------------------------------------------- |
+  | `id`             | Its id, unique in its file, as a node's (4.2).                                                        |
+  | `type`           | Its type: what it does, and its pins.                                                                 |
+  | `x`, `y`         | Its place in the panel.                                                                               |
+  | `inputs`         | Its inputs that a wire feeds: by the input's name, the block and the output that feeds it, `"c4k8wd.result"`. |
+  | `flow`           | Its flow outputs that a wire leads on: by the output's name, the block that runs next, `"s8d1nf"`.     |
+  | `values`         | The values of its inputs that no wire feeds, which the panel shows as fields in the block.            |
+
+- A pin is an input or an output of a block. A value pin carries a value, which an ira-script's blocks give as Lua values and an ira-shader's as GLSL's `float`, `vec2`, `vec3` and `vec4`. A flow pin carries no value: it says what runs next. Only an ira-script has flow pins.
+- A value pin has a kind, one of 6.2's, so the graph and the inspector speak of the same values: `bool`, `integer`, `number`, `string`, `vector`, `color`, `image` and `node`. An ira-shader's pins are `number`, `vector`, `vector3` and `color`, GLSL's `float`, `vec2`, `vec3` and `vec4`: `vector3`, three numbers, is a kind of the graph's only, as no property has it, for a colour without its alpha or a direction.
+- A block's `any` pins share one kind, as `add`'s two inputs and its result do, so one `add` adds numbers, vectors or colours. The wires into them decide it: an `integer` and a `number` together make a `number`, and in an ira-shader the larger vector wins; a wire of another kind is refused. A block that no input decides takes the kind of the first input that it feeds. An `integer` wire into a block that takes no `integer`, as `divide`, makes it a `number`. A type may limit the kinds that its `any` pins take, as `add` takes no `bool`. While nothing decides them, they are `any`, the fields of the block's inputs are numbers, and the block builds as numbers. A block whose last such wire is taken off is `any` again.
+- A wire that would leave another wire of the graph unjoinable is refused, with why: `Add would then give a vector, which Less's input a cannot take`. So is a wire from a block into itself, and one that makes a loop.
+- A wire joins an output to an input of the same kind, or an `integer` output to a `number` input, and an `any` pin to any kind that it takes. In an ira-shader, a number and a vector of any size also meet, as below. The engine's `library/wires.lua` says which kinds a graph's pins have and which wires can join; it requires nothing, so the editor runs the same file (13.9), as it does `instances.lua`.
+- A value input takes one wire, and a flow output leads on to one block; a value output may feed many inputs, and many outputs may lead on to one block. So each wire is written once, at its end that takes one, and a graph has no list of wires for two changes to conflict in.
+- The engine knows the types of blocks, each a file of its own family in the engine (8.3), with its pins and the code that it builds. The editor asks the preview for them (12.5), as it asks for a component type's properties, so the two never disagree. A type is named by its family and its own name, `math.add`, and its file gives, for each:
+
+  | Field      | Holds                                                                                                         |
+  | ---------- | ------------------------------------------------------------------------------------------------------------- |
+  | `label`    | What the list of blocks and the block's title show, `Add`.                                                    |
+  | `graphs`   | The kinds of graph that offer it: `"script"`, `"shader"`, or both.                                            |
+  | `inputs`   | Its value inputs, in order: each a `name`, a `kind`, and the `default` that a new block's field holds.       |
+  | `outputs`  | Its value outputs, in order: each a `name` and a `kind`.                                                     |
+  | `accepts`  | The kinds that its `any` pins take; every kind when left out.                                                 |
+  | `property` | Whether the block names one of the graph's properties in its values' `name`, which the block shows as a dropdown; its pins of the kind `property` take that property's kind: a `choice`, `file` or `nodeFile` gives a `string`, and in an ira-shader an `integer` gives a `number`. A block that names no property of the graph has pins of the kind `none`, which join nothing, and the graph does not build. |
+  | `result`   | Whether the block is the graph's result, as an ira-shader's Output: a graph has one.                          |
+  | `declares` | An ira-shader's: a declaration outside `effect` that its code needs, which the shader holds once, as `time`'s `extern number time;`. |
+  | `flowIn`   | Whether a flow leads into it; an ira-script's only.                                                           |
+  | `flowOuts` | Its flow outputs' names, in order; an ira-script's only.                                                      |
+  | `event`    | An event's: the function of the component type that it is, such as `update`, or `message`, whose values' `name` names it. |
+  | `arguments`| An event's: its function's arguments, in order. Those that are outputs have their names, so `key` is the argument `key`. |
+  | `scope`    | The flow output whose blocks its value outputs reach: an event's `out`, and `forEach`'s `do` (below).        |
+  | `options`  | The values that the block names and that are no pins, which the block shows as fields: each a `name`, a `default`, and `kind = "string"` for a text field, or `choices` for a dropdown, as Get Place's `name`, `posX` to `sclY`. |
+  | `build`    | The code that it builds: given its inputs' code, the kind of its `any` pins and the graph's kind, the code of its outputs. A flow block's gives its Lua statements, and in their places the blocks that its flow outputs lead on to, `{ flow = "ifTrue", depth = 1 }`. |
+
+- `graph.build` gives a graph's code as text and, for each line, the id of the block that it came from. A block that gives values is a line of its own, a `local` named after the block's type and id, such as `local add_c4k8wd = get_k7p1fe + 2`, after the lines of the blocks that feed it, so the code reads in the order that the values are made. A block with several outputs makes one for each, `split_m2v8rt_x`. An input that no wire feeds builds its block's value, else its type's default, as a literal of its kind. An ira-script's code reads its component as `self`, `local get_k7p1fe = self.speed`, as the body of a method does; an ira-shader's names the value, as a GLSL `extern`. A wire that cannot join, a type that the engine does not know, or a loop of wires, is an error that names the block (below).
+- An ira-script's blocks:
+
+  | Family     | Blocks                                                                                                   |
+  | ---------- | -------------------------------------------------------------------------------------------------------- |
+  | `event`    | The functions that the engine calls (6.3), each a block that starts a flow by its output `out`, with what LÖVE gives the function as outputs, under LÖVE's names: `load`, `enable`, `start`, `fixedUpdate`, `update` and `lateUpdate`, with `dt`; `keypressed`, with `key`, `scancode` and `isrepeat`, and `keyreleased`, with `key` and `scancode`; `mousepressed` and `mousereleased`, with `x`, `y`, `button`, `istouch` and `presses`; `touchpressed`, `touchmoved` and `touchreleased`, with `x`, `y`, `dx`, `dy` and `pressure`; `disable` and `destroy`. `message` is a function that `node:send` names (7.2), such as a package's, by its option `name`, with its first argument as its output `value`, whose kind the input that it feeds decides, as an `any` pin's. `every` starts a flow each so many seconds. |
+  | `flow`     | `branch`, which goes on by `ifTrue` while its `condition` holds, else by `ifFalse`; `sequence`, which runs its outputs `then1` to `then4` one after another; `forEach`, For Each Child, which runs its output `do` once for each child of its input `node`, with `child` and `index`, from 1, as outputs, then `done`, as graphs have no list kind; and `delay`, which goes on after so many seconds. |
+  | `property` | `get` and `set` the graph's own properties; `set` is an ira-script's only.                                   |
+  | `node`     | `get` and `set`, Get Place and Set Place, a part of a node's place that the option `name` chooses, `posX` to `sclY`, a `number`; `getComponent` and `setComponent`, a property of another component of a node, which the options `type` and `name` name, as `watch` and `calls`, whose `value` is `any`, as the engine knows no other type's kinds; and `send`, which calls `node:send` (7.2) with the option `name`, and its input `value` when a wire feeds it. Each has an input `node`, which is the component's own node when no wire feeds it, so the same blocks reach a child that `forEach` gives. |
+  | `math`     | Numbers, texts and toggles, and what joins them: `add`, `subtract`, `multiply`, `divide`, `equal`, `less`, `and`, `or`, `not`, `min`, `max`, `clamp` and `random`. `equal` and `less` give a `bool`, and with `and`, `or`, `not` and `random` are an ira-script's only. |
+  | `debug`    | `print`, which prints its `any` `value` as Lua's `print` does, a vector as its `x` and `y` and a colour as its four numbers; played from the editor, the console shows each line (12.1). |
+
+- The list of blocks shows the families in the engine's order, `graph.lua`'s `FAMILIES`: `event`, `flow`, `input`, `property`, `node`, `math`, `debug` and `output`, those that the graph's kind offers, and each family's types in the order that its file lists them. Every family is built, as of the eighth of the milestones in TODO.md, "Shaders and graphs", but for `flow.delay` and `event.every`, which come with milestone 9.
+- An ira-script holds one block of each event, as Unreal's graphs do: a second Update is refused, with why, `an ira-script has one Update block: a Sequence after it runs two jobs` (`wires.canAdd`), and two jobs at one event are two outputs of a `sequence` after it. A `message` is weighed by its `name`, so two of different names are two functions, and one that names none yet is added; a graph whose file holds a second is an error that names it (`wires.check`). Decided with the owner on 2026-12-03.
+- A value that an event's block gives, such as `keypressed`'s `key`, reaches only the blocks that its own flow runs: a wire from it into a block that another event runs is refused, with why, `key is given by Key Pressed, and Update runs apart from it`, so a value is kept across events only in a property, which the author sets. Decided with the owner on 2026-12-03. So do `forEach`'s `child` and `index`, which reach only the blocks that its `do` runs: `index is given by For Each Child, and Update runs apart from it`. A type's `scope` names the flow output whose blocks its values reach. The rule weighs each flow block, through the blocks without flow that feed it: a value reaches it when every flow that runs it goes through its giver's scope. `wires.canJoin` refuses a value wire, and a flow wire, that would break it, and `wires.check` names the flow block of a graph that breaks it.
+- A flow that leads back to a block that it ran is a loop, which `wires.canJoin` refuses, `the flow would make a loop`, as a loop of wires is. Many flow outputs may lead on to one block, which is then built in each of their places.
+- A block without flow pins, such as `math.add` or `property.get`, is built just before each flow block that needs it, each time that one runs, as Unreal's pure nodes are, so a `property.get` after a `property.set` reads the new value.
+- `graph.lua(g, name)` gives an ira-script's whole Lua, a component type as a script's file is (6.1), which the engine loads and Copy as Lua Script writes (13.9), and for each of its lines its block's id, none for the type's own lines; or nil and the problem, which names its block. `name`, the type's name, such as `door`, names its table, `Door`, and its annotation, `---@class door : onlr.Component`; without it, the table is `Script`. It holds `local onlr = require("onlr")`, the table, each property declared with `onlr.property` as a script declares it, `Door.speed = onlr.property.number(2, { max = 10, min = 0 })`, and `needs`; then, for each event whose `out` leads on to a block, in the order of the list of blocks, the type's function of its name, `function Door:keypressed(key, scancode, isrepeat)`, whose arguments are the event's, and whose lines are the blocks of its flow, in the order that they run: before each flow block, the lines of the values that it needs, then its statements, the blocks that its flow outputs lead on to in their places, as `if`'s branches, then the block that it leads on to after it. A flow block whose values would stay to the end of a function, as before another flow block, keeps them in a `do` block of its own, so a long flow holds no more locals than Lua allows. A property is a component's field, `self.open = true`; a node's place, `self.node.posX`; another component's property, `self.node.components.watch.calls`.
+- `delay` and `every` count the seconds of their component's `update`, so they wait while its node is paused or it is off. A `delay` that is started again while it waits does not start over, as Unreal's Delay.
+- An ira-shader's blocks:
+
+  | Family     | Blocks                                                                                                   |
+  | ---------- | -------------------------------------------------------------------------------------------------------- |
+  | `input`    | What LÖVE gives a shader, each with one output: `image`, the colour of the drawn image at the place being drawn, `Texel(tex, uv)`, its output `color`; `uv`, that place, from 0 to 1 across the image, `uv`, a `vector`; `color`, the drawn thing's own colour, as `love.graphics.setColor` gives it, `color`; `screen`, the place on the screen in pixels from the top left, `position`, a `vector`; and `time`, the engine's (6.7), `seconds`, a `number`. A shape is drawn without an image, so its `image` is white and its `uv` the same everywhere: a graph that shades a shape by its place uses `screen`. |
+  | `property` | `get` a property: a value that the inspector shows on the component that uses the shader.               |
+  | `math`     | Numbers and vectors, and what joins them: `add`, `subtract`, `multiply`, `divide`, `min`, `max`, `clamp`, and GLSL's functions on each number, `mix` (`a`, `b`, `t`), `step` (`edge`, `value`), `smoothstep` (`low`, `high`, `value`), `sin`, `cos` and `fract` (`value`), whose pins are `any`, as `add`'s; `length`, of an `any` `value`, gives a `number`; `split` takes an `any` `value` apart into the numbers `x`, `y`, `z` and `w`, GLSL's names, so a colour's red is `x`, and a number that it lacks is 0; and `combine` puts the numbers `x`, `y`, `z` and `w`, which start at 0, 0, 0 and 1, together into `xyzw`, a `color`, `xyz`, a `vector3`, and `xy`, a `vector`, as Shader Graph's Combine gives RGBA, RGB and RG. |
+  | `output`   | `color`, Output, whose input `color` starts white: the colour that the shader gives. An ira-shader has one: a second is an error that names it (`wires.check`), and a graph without one does not build as a shader. A type is the graph's result by its field `result`. |
+
+  A wire between two sizes of vector takes the first numbers of the longer, or repeats a single number into each, or gives a missing alpha 1, as Shader Graph does.
+- `graph.glsl(g)` gives an ira-shader's whole GLSL, which the engine compiles (6.7) and Copy as GLSL writes (13.9), and for each of its lines its block's id, none for the wrapper's lines; or nil and the problem, which names its block. It holds an `extern` for each property, with its note (6.7), then a type's declaration that a block it needs has, once, as `time`'s `extern number time;` (a type's field `declares`), then `vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)`, whose lines are those of the blocks that the Output block needs, in `graph.build`'s order, and `return` of its input. A block that the Output block does not need is not built. Its numbers are written with a point, so it is GLSL ES 1.00 as a phone takes it.
+- `graph.blockGlsl(g, id, output)` gives a shader of one block's value, for its picture in the graph panel (13.9): only the blocks that it needs, with every property's `extern`, returning its output, its first when none is named, as a colour, as Unity's Shader Graph shows a value: a `number` `v` as `vec4(vec3(v), 1.0)`, a `vector` as `vec4(v, 0.0, 1.0)`, a `vector3` as `vec4(v, 1.0)`, and a `color` as it is. The Output block's is the whole shader. It fails only on a problem of the blocks that it needs, so a block's picture shows while another block of the graph is wrong.
+- When the engine loads a graph, it builds its code once, as text in memory, and compiles it: an ira-script's Lua with Lua's `load`, into a component type as a script's (6.1), and an ira-shader's GLSL with `love.graphics.newShader`. So a frame runs compiled code, as fast as a script or a GLSL file that does the same, and never reads a block. Nothing is written into the project, so a graph has one file (OVERVIEW 11).
+- The built code is plain to read, a line for each block, named after the blocks. Copy as Lua Script and Copy as GLSL write it into a file of the user's, and Convert to Script replaces an ira-script with it (13.9).
+- The engine keeps, for each line of the built code, the block that it came from. An error in a graph's code names the graph's file and the block, and the error that the game sends names the block's id (12.2). So the console's link opens the graph in a graph panel with the block chosen. An ira-shader's error when it compiles names its block in the same way, and so does a graph that cannot be built, such as one whose wire joins pins that cannot meet.
+- The engine loads an ira-script with `graph.loadScript(path, name)`: it builds its Lua with `graph.lua`, loads it with Lua's `load` under the graph's file's name, and keeps each line's block. So an error at run time reads `ira-scripts/door.lua:12: attempt to index ...`, line 12 of the built Lua, and its stack names the same lines. `graph.blockAt(path, line)` gives a line's block; `graph.errorBlock(text)` gives the file and the block that an error's message, or its stack, names first, from such a line or from a graph that cannot be built, `ira-scripts/door.lua: block c4k8wd: the graph has no property gone`; and `graph.explain(message)` gives a message whose first place is such a line in that second form. The runner adds the block to the error that it sends (12.2).
+- An ira-script and a script are both component types, so a node holds both, and they reach each other as any two components do: a script reads `self.node.components.door.open`, and a graph's `node.getComponent` reads a script's property.
+- When the blocks cannot do something, a graph calls code, as Unity's Custom Function and Unreal's calls of C++ do, and keeps its own logic in files, never in the graph. Decided with the owner on 2026-12-03:
+  - **Calls.** A graph's list offers, as blocks, every function that a component's code can call: LÖVE's, from its definitions (4.3); the engine's, such as `spawn` and `find` (7.2); a package's and a component type's own, from their annotations, as `bump.body:move` (6.1, 11.2); and the project's, a function of a module of `shared/` or of a component type, from its LuaCATS annotations. The pins come from the code itself: a `---@param` is an input, a `---@return` an output, of the kind that its type gives. An ira-shader's list offers the functions of the project's GLSL files, whose own types give the pins: `float`, `vec2`, `vec3` and `vec4`. A function without annotations gets `number` pins and a warning. So a call keeps its function's own names, and changes when the code does.
+  - **Expression.** An `expression` block holds one line of maths, `a * 2 + sin(t)`, in Lua or GLSL as its graph is: each name in it that is not a function is an input of the kind `any`, which its wire decides, as `add`'s pins (above); an input without a wire is a number, and the result takes the inputs' kind. It gives a value and holds no statements: anything longer is a function in a file.
+- The limits:
+  - An ira-script has no blocks yet for LÖVE's own functions, such as `love.audio.play`, nor for the engine's, such as `onlr.tree.spawn` (7.2); a script does that.
+  - In LÖVE's own error screen, as in an exported game, an error at run time names the line of the built Lua, not the block: `graph.explain` is not applied there, as a game may set its own handler (8.1). Copy as Lua Script shows the line. Lua's messages cut a file's name longer than about 60 characters, which then names no block.
+  - A `message` gives its first argument only, and `send` sends one value: a function of more arguments is a script's.
+  - A touch's `id`, which no kind of pin carries, is an argument of the touch's events and no output.
+  - `getComponent` and `setComponent` of a node without the component are an error at run time, which names the block, as indexing `nil` is in a script. The engine does not check a type's or a property's name before the game runs, as it does not load the other type.
+  - `forEach` goes over the node's list of children as it stands, as `ipairs` over `node:getChildren()` does in a script: a child that its `do` moves away with `node:setParent` makes it pass over the next.
+  - A block that many flow outputs lead on to is built in each of their places, so its lines repeat in the built Lua.
+  - An event whose `out` leads on to nothing builds no function, so the engine calls nothing for it.
+  - An ira-script's property is of a kind that `onlr.property` declares with a default or with options alone: not a `group`, a `list`, a `component` or `values`. The graph panel offers `bool`, `integer`, `number`, `string`, `vector` and `color` (13.9).
+  - A graph's properties are all shown in the inspector: a graph keeps no value of its own that the inspector does not show.
+
 ## 7. The engine's functions
 
 ### 7.1 A map
@@ -507,7 +769,7 @@ Every function that the engine calls in a component, and what makes it call it. 
 | It stops running, or starts again   | `disable`, or `enable`                                                            | `node:setActive`, `node:setParent` and `component:setEnabled`       |
 | It leaves the tree                  | `disable` if it runs, then `destroy`, when the frame ends                         | `node:destroy`, `node:removeComponent` and `onlr.tree.loadRoot`              |
 | Another component asks              | A function of the type's own                                                      | `node:send`, or a call such as `body:move(x, y)`                    |
-| The editor draws a view             | `drawEditor` and `bounds`, and nothing else                                       | The node view (6.5, 12.3)                                           |
+| The editor shows a view             | `loadEditor` once its node is made and after a change, `updateEditor` while its node is chosen, `drawEditor`, `drawTreeEditor` and `bounds`, and nothing else | The node view (6.5, 12.3)                                           |
 
 ### 7.2 Functions for scripts
 
@@ -533,11 +795,12 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 | `node:isPaused()`, `node:setPaused(paused)`                                                                          | Whether the node, or a node above it, is paused (6.4), and pauses or resumes it with all under it.          |
 | `node:getZ()`, `node:setZ(z)`                                                                                        | The node's `z` (5), and changes it.                                                                         |
 | `node:getParent()`, `node:getChildren()`                                                                             | The node's parent, `nil` for the top node, and the list of its children.                                    |
-| `node:setParent(parent, index)`                                                                                      | Moves the node, with all that is under it, to the end of another node's children, or to `index` among them. |
+| `node:setParent(parent, index)`                                                                                      | Moves the node, with all that is under it, to the end of another node's children, or to `index` among them. Under the top node, the end is before the root, which stays its last child (5). |
 | `node:destroy()`, `node:isDestroyed()`                                                                               | Destroys the node and its children when the current frame ends, and says whether it was destroyed.          |
 | `node:toWorld(x, y)`, `node:toLocal(x, y)`                                                                           | Turn a point of the node's space into the world's, and back.                                                |
 | `node:setWorldPosition(x, y)`                                                                                        | Moves the node to a point of the world, whatever its parents' places are.                                   |
 | `component:isEnabled()`, `component:setEnabled(enabled)`                                                             | Whether the component is on (6.4), and turns it on or off.                                                  |
+| `onlr.font.sharp(font)`, `onlr.font.apply(font)`                                                                     | The font at the size that the drawing shows it, and the scale to draw it at; `apply` also sets that scale (10). |
 
 - A node's fields are `name`, its place, `posX` to `sclY`, and `components`, which holds the components themselves (6.1). A script reads and sets them as plain fields: `self.node.posX = 10`. No function stands before a component: `self.node.components.onlr.sprite`.
 - What the engine must act on when it changes is read and changed through functions, as the values of LÖVE's own objects are: whether a node is active or paused, its `z`, its parent and children, and whether a component is enabled. So a change that does more than set a value is always a call, and never looks like a plain assignment. A node file holds them as plain values (5), apart from whether a node is paused, which only a script sets.
@@ -568,7 +831,7 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 - The events go through LÖVE's own table of handlers, `love.handlers`, as in LÖVE's loop. So a library that adds to it, such as one that draws an interface and hears the keys, works as in any game.
 - So code written for plain LÖVE in `main.lua` keeps working beside the nodes, such as an interface drawn in `love.draw`.
 - The engine runs on LÖVE's main thread, as a LÖVE game does. A script may use `love.thread` as in any game.
-- An error is LÖVE's: the game stops and LÖVE's error handler shows it, as in any game. A game may set its own handler, as LÖVE allows.
+- An error is LÖVE's: the game stops and LÖVE's error handler shows it, as in any game. A game may set its own handler, as LÖVE allows. Played from the editor, the stopped game still shows its nodes there (12.6).
 - In an exported game the loop does this and nothing else. What serves the editor is not in the project: the engine loads it from the editor's plugin, and only when the editor starts it (12.1).
 
 ### 8.2 How the tree is kept
@@ -578,7 +841,12 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 - What changes which functions run, or their order, is not a field: a node's `active`, whether it is paused, its `z`, parent and children, and a component's `enabled`. The engine keeps them, and a script reaches them through functions (7), so the engine knows of each change when it is made.
 - All nodes share one metatable, and the components of a type share one, so LuaJIT compiles a script's code once for every component that runs it.
 - For each function that a frame calls, the engine keeps one flat list of the tree's components that have that function, in the order of the tree: for `fixedUpdate`, `update` and `lateUpdate`, and for each event from the first time LÖVE sends it. The list of `draw` is in the order of drawing instead, and each group has one of its own (5). A frame walks the list of `update` and the list of `draw`, and an event walks the list of its name. So the engine walks no tree and asks no component what it has while the game runs, and a node costs a frame nothing for what its components do not define.
-- The lists change only when a component starts or stops running, when a node is paused or resumed, when a node is moved, or when a `z` changes, at the moments that section 6.4 names. A component that stops is skipped at once. A list that changed is built again from the tree the next time it is walked, so a frame in which nothing changed builds none.
+- The lists change only when a component starts or stops running, when a node is paused or resumed, when a node is moved, or when a `z` changes, at the moments that section 6.4 names. What changes builds as little as it can, the next time a list is walked, so a frame in which nothing changed builds none:
+  - A component that stops stays in its lists, which pass over it, so a node that is destroyed or turned off builds nothing, unless its `drawTree` draws a group, which builds the groups again. One that starts again before the lists are built again runs where it was.
+  - A component that starts to run joins the end of its lists when it comes after their last component in the tree's order, as one of a node spawned last under the root does, and its draw joins its group after the draws of its `z` and the lower ones, when they come before it. Else the lists, or the groups, are built again from the tree.
+  - A `z` that changes builds the groups of drawing again, and not the lists of the updates; a node that is moved, or paused or resumed, builds them all.
+  - When many components stopped since the last build, a quarter of the lists, the next start builds them again, so they do not grow.
+  - The components that start at a frame's end are sorted in the tree's order; when many start, as when a level loads, the tree is walked instead.
 - A node's place is plain fields, which the engine does not watch. It compares them when it uses the node's place in the world: to draw, and in `toWorld`, `toLocal` and `setWorldPosition`. Each node keeps that place as a LÖVE transform, and the engine works it out again only for a node whose place, or whose parent's transform, differs from the one it used last.
 
 ### 8.3 The engine's files
@@ -592,13 +860,19 @@ Each file of the engine holds one thing. The engine is laid out as a package is 
 | `library/loop.lua`                                  | `onlr.loop`: the loop and its steps (8.1).                                                                                                                 |
 | `library/tree.lua`                                  | `onlr.tree`: the root, the tree and its lists (8.2).                                                                                                       |
 | `library/node.lua`                                  | Nodes and their functions (7).                                                                                                                             |
-| `library/component.lua`                             | Component types (6.1): finding and loading a type's file, and a node's `components`.                                                                       |
+| `library/component.lua`                             | Component types (6.1): finding and loading a type's file, a script's or an ira-script's, and a node's `components`.                                        |
 | `library/life.lua`                                  | The life of components (6.4), and the lists that a frame walks (8.2).                                                                                      |
-| `library/build.lua`                                 | Making nodes from node files: instances, their changes and ids (9).                                                                                        |
+| `library/build.lua`                                 | Making nodes from node files: their fields, components and values (9).                                                                                     |
+| `library/instances.lua`                             | The walk over a node file's nodes and its instances, with their changes and ids (9), which the editor's trees share. It requires nothing.                   |
 | `library/property.lua`                              | `onlr.property` (6.2), and turning a node file's values into a component's.                                                                                |
+| `library/font.lua`                                  | `onlr.font`: fonts at the size that the drawing shows them (10).                                                                                           |
+| `library/shader.lua`                                | Shaders (6.7): loading a GLSL file or an ira-shader, reading its values, checking it as GLSL ES, and `time`.                                              |
+| `library/graph.lua`                                 | Graphs (6.8): reading a graph, building its code, loading an ira-script as a component type, and naming the block of a line of it. `onlr` does not join it: a game uses a graph through its component or its shader, never the builder, which the preview runs for the editor (12.5). |
+| `library/wires.lua`                                 | The kinds of a graph's pins, and which wires can join (6.8). It requires nothing, so the editor loads it from the project's engine (13.9).                 |
+| `library/blocks/`                                   | The types of blocks (6.8), a file for each family: each type's pins and the code that it builds: `event.lua`, `flow.lua`, `input.lua`, `property.lua`, `node.lua`, `math.lua`, `debug.lua` and `output.lua`. |
 | `library/data.lua`                                  | Reading data files (4), and loading the files that properties name.                                                                                        |
 | `library/formats.lua`                               | The definitions of the data files' formats (4.3). Only a code editor reads it.                                                                             |
-| `components/`                                       | The engine's components (10), one in each file: `sprite.lua`, `text.lua`, `shape.lua`, and the camera's in `camera/`: `view.lua`, `follow.lua`, `limits.lua` and `shake.lua`.                                                   |
+| `components/`                                       | The engine's components (10), one in each file: `sprite.lua`, `text.lua`, `shape.lua`, `paint.lua`, `shader.lua`, and the camera's in `camera/`: `view.lua`, `follow.lua`, `limits.lua` and `shake.lua`.                                                   |
 | `license.txt`                                       | The engine's licence, which an export holds (14.1).                                                                                                        |
 
 - The engine is in `packages/` as a package is, with its components in `components/`. So the editor finds the engine's components and a package's in one way. ONLR's repository keeps it so too: its `packages/` holds the engine and the packages that ONLR ships, with the same files that a project holds. Its source carries its own definitions (4.3), so it needs no definitions file.
@@ -680,7 +954,7 @@ return {
 
   | In a change                                                     | Does                                                                                         |
   | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-  | `name`, `posX`, `posY`, `rot`, `sclX`, `sclY`, `z` and `active` | Replaces the same field of the node.                                                         |
+  | `name`, `posX`, `posY`, `rot`, `sclX`, `sclY`, `z`, `active` and `componentOrder` | Replaces the same field of the node. A `componentOrder` replaces the base's list whole. |
   | `components`                                                    | Is laid over the node's components, name by name: each value replaces that property's. A component that the node lacks is added to it. |
   | `children`                                                      | Adds nodes under the node, after its own children. They are nodes of the file that writes them, with ids of that file. |
 
@@ -696,17 +970,20 @@ return {
 - A change to a node file reaches every instance of it, apart from what the instance's changes write.
 - When the base later gets a component that an instance added, what the instance wrote is from then on a change of the base's component. Nothing else is needed.
 - An instance's nodes are nodes of the tree as the others are: `onlr.tree.find` and `onlr.tree.findComponent` look through them too.
+- The engine and the editor walk instances with one file, the engine's `library/instances.lua`, so this section lives in one place. The walk reads each node file, lays an instance's changes over its base's nodes in their order, and reads each id in the file that writes it; what a node is, and what laying an entry over it does, is its caller's. The engine makes nodes with components; the editor makes the nodes that its panels show, each with where a change of it is written (13.1). The editor goes on past an instance whose base does not load, which becomes a node with an error, and marks an instance's change that names no node (13.6); the engine stops at both, but notes a change that names no node on its node in the node view.
 - `onlr.tree.spawn` makes an instance while the game runs, and calls `load` and `enable` of its components before it returns (6.4).
 
 ## 10. The engine's components
 
-The engine has seven component types: three that draw, and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
+The engine has nine component types: `onlr.shape`, a node's outline, three that draw, one that draws through a shader, and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
 
 | Type          | Is                                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------------- |
 | `onlr.sprite` | An image, or a part of one.                                                                         |
 | `onlr.text`   | A text in a font.                                                                                   |
-| `onlr.shape`  | A rectangle, a circle, a line or a polygon, filled or as an outline.                                |
+| `onlr.shape`  | A node's outline: a rectangle, a circle, a polygon or a line. It draws nothing in the game.          |
+| `onlr.paint`  | Draws its node's `onlr.shape`, filled or as an outline, in a colour.                                 |
+| `onlr.shader` | Draws its node and all under it through shaders, in passes (6.7): the first on each draw alone or on all of them as one picture, and each later one on the picture. |
 | `onlr.camera.view` | A view: it draws its node and all under it as a group (5), moved, turned and zoomed so that the middle of its screen shows its point. |
 | `onlr.camera.follow` | Moves its node's camera to follow a node, smoothly, with a deadzone.                          |
 | `onlr.camera.limits` | Keeps what its node's camera shows inside a rectangle, such as a level's edges.               |
@@ -732,13 +1009,16 @@ Their properties use LÖVE's names wherever LÖVE has one:
 |               | `color`           | `color`                                       | white      | The text's colour.                                                                               |
 |               | `width`           | `number`                                      | 0          | Where lines wrap, as the limit of `love.graphics.printf`. 0 wraps nothing.                       |
 |               | `align`           | `choice` of left, center, right and justify   | left       | How the lines lie within `width`.                                                                |
-| `onlr.shape`  | `kind`            | `choice` of rectangle, circle, line and polygon | rectangle | The shape.                                                                                     |
-|               | `mode`            | `choice` of fill and line                     | fill       | Filled, or as an outline. A line has no mode.                                                    |
-|               | `width`, `height` | `number`                                      | 32         | A rectangle's size, from the node's place.                                                       |
-|               | `radius`          | `number`                                      | 16         | A circle's, around the node's place.                                                             |
-|               | `points`          | `list` of `vector`                            |            | A line's points, or a polygon's corners, in the node's space.                                    |
+| `onlr.shape`  | `kind`            | `choice` of rectangle, circle, polygon and line | rectangle | The shape. The inspector shows only the properties of the chosen kind (6.2).                   |
+|               | `width`, `height` | `number`                                      | 32         | A rectangle's size.                                                                              |
+|               | `radius`          | `number`                                      | 16         | A circle's.                                                                                      |
+|               | `points`          | `list` of `vector`                            |            | A polygon's corners, or a line's points, in the node's space.                                    |
+|               | `origin`          | `vector`                                      | 0, 0       | A rectangle's and a circle's: the point of the shape that is at the node's place, as a sprite's (above), a rectangle's from its top left and a circle's from its middle. The node turns and scales around it. A polygon's and a line's points are in the node's space already, so they have none, and one value has one owner. |
+| `onlr.paint`  | `mode`            | `choice` of fill and line                     | fill       | Filled, or as an outline. A line shape is a line in either.                                      |
 |               | `lineWidth`       | `number`                                      | 1          | The width of a line and of an outline, as `love.graphics.setLineWidth`.                          |
 |               | `color`           | `color`                                       | white      | The shape's colour.                                                                              |
+| `onlr.shader` | `covers`          | `choice` of draws and picture                 | draws      | How the first pass shades. `draws`: each draw of its nodes goes through the shader alone, as a hit's flash or an outline needs. `picture`: its nodes draw into one picture, which then draws through the shader, as a blur or a ripple over a whole level needs. |
+|               | `passes`          | `list` of a `group`: `shader`, and `values` (6.2) | empty   | The shaders, in the order that they shade, each with its values: a GLSL file or an ira-shader. |
 | `onlr.camera.view` | `posX`, `posY`    | `number`                                      | 0          | The point, in its node's space, that the middle of its screen shows.                             |
 |               | `rot`             | `number`                                      | 0          | Its angle, clockwise. What it shows turns the other way.                                         |
 |               | `zoom`            | `number`                                      | 1          | How large the camera shows its nodes: 2 is twice as large.                                       |
@@ -749,11 +1029,31 @@ Their properties use LÖVE's names wherever LÖVE has one:
 |               | `deadzone`        | `vector`                                      | 0, 0       | A rectangle around the camera's point in which the target moves and the camera does not.         |
 | `onlr.camera.limits` | `x`, `y`, `width`, `height` | `number`                    | 0, 0, 640, 360 | The rectangle, in the camera's node's space, that all the camera shows stays in.            |
 | `onlr.camera.shake` | `amplitude`  | `vector`                                      | 8, 8       | The farthest it moves, across and down.                                                          |
-|               | `angle`           | `number`                                      | 0.05       | The farthest it turns, in radians.                                                               |
+|               | `angle`           | `number`                                      | 0.05       | The farthest it turns, an angle (6.2).                                                           |
 |               | `frequency`       | `number`                                      | 15         | How fast it shakes.                                                                              |
 |               | `decay`           | `number`                                      | 1.5        | How much of a shake of 1 fades in a second.                                                      |
 
-- Each has `bounds` and `drawEditor` (6.3). A camera's `drawEditor` draws the frame of what it shows, in blue and 3 pixels wide, named "Camera" inside its top left, at the same size at any zoom.
+- A text draws at the size that the drawing shows it. LÖVE makes a font's letters at the font's size, so a node's scale, a camera's zoom or the node view's zoom would stretch those pixels and blur them. `onlr.text` measures how much the drawing scales, the larger of its two axes, takes the same font at that size, and draws it at the inverse scale; when the drawing neither turns nor stretches, it also puts the text's place on a whole pixel of the screen. These are `onlr.font.sharp` and `onlr.font.apply`, which a script that draws text uses the same way, and SUIT's widgets use too (11.13). A font of a size is loaded once, and asking for it again, as each draw does, finds it with no new key or table, so a scaled text makes no garbage. The limits:
+  - A font that the engine did not load, such as one that a script made with `love.graphics.newFont`, draws as LÖVE draws it, stretched.
+  - A size is made at most 512, and each size that a scale gives is a font of its own: a text whose scale a tween moves makes many, which the engine lets go when the root changes (6.2).
+  - A text that a node stretches more on one axis is sharp along the larger one only.
+  - Lines that wrap, of a `width`, are measured with the sharp font, so they may break a little apart from where `bounds` says.
+  - Under push's canvas (11.10), the scale of the canvas is not in the drawing, so the text is as sharp as the game's own size.
+- One value has one owner (OVERVIEW 11): `onlr.shape` holds a node's outline, and what uses an outline reads it there, each time it uses it. `onlr.paint` draws it, `physics.fixture` collides with it (11.4), a shadow caster casts a shadow of it (11.14), and `bump.body` takes its rectangle (11.3). So the user sizes a wall once, and its look, its collision and its shadow follow. Each needs `onlr.shape` (6.6).
+- `shape:outline()` gives the shape in its node's space, the origin taken off a rectangle and a circle, as LÖVE's functions take it: a rectangle's `x`, `y`, `width` and `height`, a circle's `x`, `y` and `radius`, or the `points` as one list, x, y, x, y. `shape:drawShape(mode)` draws it with LÖVE in the colour that is set; a polygon of fewer than 3 corners, or a line of fewer than 2 points, draws nothing. `outline` makes a new table at each call, for what reads the shape now and then, such as a body when it starts; `drawShape`, which draws at each frame, makes none: a rectangle and a circle draw from the shape's values, and a polygon's or a line's points go into one list that the shape keeps and fills again.
+- In the node view, an outline that no `onlr.paint` draws shows as a thin green line of one pixel at any zoom, as a collider's does in Unity, so a node of a shape alone is seen and chosen; on a node that paints it, the line shows when the node is chosen.
+- Each pass holds its shader's values (6.7) in `values`, a table with a field for each. The inspector shows them under the pass's shader, one row each, as the file and its notes declare them, and a node file keeps those that the user set, as `passes = { { shader = "effects/flash.glsl", values = { amount = 0.5 } } }`. A script sets one as a field, `shader.passes[1].values.amount = 1`, and the shader gets it before the next draw. Components that name one file share its shader, so each pass sends all of its file's values before it draws (6.7).
+- `onlr.shader` is a group (5). With `draws`, it sets its shader, sends its values, draws its nodes, and sets back the shader that was set before it. LÖVE has one shader at a time, so a shader under it replaces it for the nodes under that one: a player's flash and its level's tint do not add up. Shaders add up in passes, which shade one after another, or under a `picture`, which shades what the shaders under it drew. With `picture`, it draws its nodes into a canvas of the size of what it draws into, the window or push's canvas (11.10), at the screen's pixel density, so it stays sharp on a phone. It clears the canvas to transparent, draws its nodes with the drawing's place, then draws the canvas through the shader with none, as `moonshine.chain` does (11.11). So what drew before its node shows where its nodes draw nothing, and a `picture` above other shaders takes in what they drew.
+- With more than one pass, the nodes draw into a picture: through the first pass's shader with `draws`, or as they are with `picture`, when the first pass shades the picture too. Each later pass draws the picture before it through its shader into another picture, and the last into what the drawing goes into. So a flash on each sprite and a ripple over the group are one component of two passes, and three passes cost three pictures' drawing but only two canvases, which they take in turn. A pass without a shader is passed over, and with no pass the nodes draw as if there were no component.
+- A picture is drawn through its shader with LÖVE's own blending, as `moonshine.chain` draws its effects: a shader that gives a colour to a transparent pixel, as a tint does, leaves it transparent.
+- In the node view, `onlr.shader` draws as in the game, through `drawTreeEditor` (6.5), with `time` at 0. While its node is chosen, its `updateEditor` moves `time`, so a shader that moves with it plays, as an animation does.
+- The limits of `onlr.shader`, as they are now:
+  - Each `draws` sets its shader twice, and each set ends a batch of LÖVE's draws. So many nodes with a shader each cost many draws; one shader on their parent shades them all at the cost of one.
+  - Shaders under a `draws` do not add up, as above; passes do.
+  - A `picture`, and each pass after the first, costs a canvas of the screen's size: two at most.
+  - A picture holds colours multiplied by their alpha, and LÖVE's blending multiplies them again, so a half-transparent edge, such as an image's soft border, darkens a little in a picture. A shader that knows it divides its colour by its alpha first.
+  - An instance's change to one pass's value is a change of the whole list of passes, as a `list`'s change is (9): the instance keeps every pass as it was then, and a later change of its base's passes does not reach it.
+- A sprite, a text, a shape, a camera's view and its limits have `bounds` and `drawEditor` (6.3). `onlr.paint` has `drawEditor` only, and its node is chosen by its shape's bounds; the camera's follow draws its deadzone and has no `bounds`, and its shake shows nothing. A camera's `drawEditor` draws the frame of what it shows, in blue and 3 pixels wide, named "Camera" inside its top left, at the same size at any zoom.
 - The camera's helpers are components beside `onlr.camera.view` on its node, which need it (6.6), and a game takes those that it wants. They change the camera's own properties, so a script can do all that they do, and they leave it to one when it sets the camera itself.
   - `onlr.camera.follow` moves the camera's `posX` and `posY` in `lateUpdate` (6.4), after the scripts and the physics moved its target. Its smoothing is the same at any frame rate. `snap()` puts the camera on its target at once, as when the follow starts, a level begins, or the player is put elsewhere.
   - `onlr.camera.limits` moves the camera's point so that all it shows, at its zoom and its angle, is inside its rectangle; a view larger than the rectangle is centred on it. It does so in `lateUpdate`, and `clamp()` does it at once: the follow calls it after each move, so the two agree whichever updates first. In the node view it draws its rectangle, orange.
@@ -800,18 +1100,24 @@ return {
   format = 1,
   name = "bump",
   description = "Collision of boxes",
-  version = "3.1.7",
-  source = "https://github.com/kikito/bump.lua",
-  license = "MIT",
+  version = "0.1.0",
+  license = "0BSD",
+  library = {
+    version = "3.1.7",
+    source = "https://github.com/kikito/bump.lua",
+    license = "MIT",
+  },
 }
 ```
 
+- The package's `version` is its own, and grows whenever ONLR changes the package, such as a component of it, even with the same library; its `license` is that of ONLR's files in it. The library's own version, where it comes from and its licence are in `library`, so the editor can tell a newer package from a newer library, and offer either (below). A library that names no version gives its last commit.
+
 - The manifest and `init.lua` stay two files. The editor reads the manifest as any data file (4.1), which cannot load the library. So the manifest describes the package and holds none of its code.
-- `library/` holds what the library's author ships. A newer version of the library replaces that folder and nothing else. One library is the exception: a library that breaks a rule of ONLR's, such as one that sets a global, is shipped as ONLR's own copy, changed only as far as the rule needs. Each change is marked in its code, and a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way. `shadows` is so (11.14).
+- `library/` holds what the library's author ships. A newer version of the library replaces that folder and nothing else. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget. When those cannot do what a rule of ONLR's needs, such as a library that sets a global, or what every package does (11.3), the package ships ONLR's own copy, changed only as far as that needs. Each change is marked in its code with `ONLR:`, a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, and a change that fixes the library is offered to its author when the library is maintained. `shadows` is so (11.14). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation does not give.
 - A component type is one file, since its name is its file's (6.1). The names start with the package's: `bump.body` is `packages/bump/components/body.lua`. The types are written as scripts are (6), and the editor offers every one of them (13.4).
 - A node file of a package is named by its path, as the project's are: `packages/bump/nodes/box.lua`.
 - A package adds nothing to the engine and changes nothing in it. A game uses a package's library with its components, without them, or both.
-- A package may wrap a system of LÖVE's own instead of a library (OVERVIEW 9), as `physics` wraps `love.physics` (11.4). It has no `library/`, no `init.lua` and no definitions file, since a script calls LÖVE as it always does. A module that its components share is a file of the package's own, which they require by its path: `physics/shape.lua` is `require("physics.shape")`. Its manifest names no `source`, and its `version` is the package's own.
+- A package may wrap a system of LÖVE's own instead of a library (OVERVIEW 9), as `physics` wraps `love.physics` (11.4). It has no `library/`, no `init.lua` and no definitions file, since a script calls LÖVE as it always does. A module that its components share is a file of the package's own, which they require by its path: `physics/find.lua` is `require("physics.find")`. Its manifest has no `library`.
 - The editor copies a package into a project when the user adds it, and deletes its folder when the user removes it. In the project, the package is the project's own copy, and an export holds it.
 - The editor adds a package from ONLR's own, or from a folder that the user chooses, so anyone can make one. ONLR's own are in its `packages/`, beside the engine (2.2), each as a project holds it.
 - The user does not change a package in the project, as they do not change the engine (3.1). To change one of its components, they copy it into `components/` under another name. When ONLR ships a newer version of a package that a project holds, the editor offers it, and updating replaces the package's folder whole.
@@ -827,8 +1133,13 @@ local onlr = require("onlr")
 ---@class bump.body : onlr.Component
 local Body = {}
 
-Body.width = onlr.property.number(32)
-Body.height = onlr.property.number(32)
+-- its box is its node's outline, which a paint may draw too (10)
+Body.needs = { "onlr.shape" }
+
+function Body:box()
+  local o = self.node.components.onlr.shape:outline()
+  return o.x, o.y, o.width, o.height
+end
 
 function Body:load()
   local world = onlr.tree.findComponent("bump.world") or onlr.tree.root:addComponent("bump.world")
@@ -836,8 +1147,9 @@ function Body:load()
 end
 
 function Body:enable()
-  self.x, self.y = self.node:toWorld(0, 0)
-  self.world:add(self, self.x, self.y, self.width, self.height)
+  local ox, oy, w, h = self:box()
+  self.x, self.y = self.node:toWorld(ox, oy)
+  self.world:add(self, self.x, self.y, w, h)
 end
 
 function Body:disable()
@@ -845,9 +1157,10 @@ function Body:disable()
 end
 
 function Body:move(x, y)
+  local ox, oy = self:box()
   local hits
-  self.x, self.y, hits = self.world:move(self, x, y)
-  self.node:setWorldPosition(self.x, self.y)
+  self.x, self.y, hits = self.world:move(self, x + ox, y + oy)
+  self.node:setWorldPosition(self.x - ox, self.y - oy)
   for _, hit in ipairs(hits) do
     self.node:send("contact", hit.other.node, hit.normal.x, hit.normal.y)
     hit.other.node:send("contact", self.node, -hit.normal.x, -hit.normal.y)
@@ -855,19 +1168,10 @@ function Body:move(x, y)
 end
 
 function Body:update()
-  local x, y = self.node:toWorld(0, 0)
-  if x ~= self.x or y ~= self.y then
-    self.x, self.y = x, y
-    self.world:update(self, x, y)
-  end
-end
-
-function Body:bounds()
-  return 0, 0, self.width, self.height
-end
-
-function Body:drawEditor()
-  love.graphics.rectangle("line", 0, 0, self.width, self.height)
+  local ox, oy, w, h = self:box()
+  local x, y = self.node:toWorld(ox, oy)
+  self.world:update(self, x, y, w, h)
+  self.x, self.y = x, y
 end
 
 return Body
@@ -917,14 +1221,26 @@ end
 return Player
 ```
 
-What the sample shows of every package:
+What the sample shows is what every package does. The packages are made by different authors, so these rules are what make them work together, and a package that breaks one is changed to keep it, not written down as an exception. The engine's own components keep them too (10).
 
 - **What a root has one of** is a component of the root (5): here `bump.world`. It is made with the root and ends with it, so each root has its own, and its node file keeps its settings. It is not a module that lives through the whole game. A component that needs it finds it with `onlr.tree.findComponent`, and adds it to the root when the tree has none. A second world, of a node file that is held in another, is not used.
-- **What the library must be told** is told by the component, in its `enable` and `disable` (6.4). bump asks for each box to be added to its world; the body does that while it runs, so the user does not, and a node that is turned off collides with nothing.
-- **Where a node is** has one truth: the node's own place (5). A library that keeps a place of its own, as bump does for each box, holds a copy, and the package's component keeps the copy in step. After `move`, the node takes the library's answer. When a script sets the node's place itself, the component tells the library, in its `update`.
+- **While the top node loads** there is no root yet (5), so a component of the top node, or of a node under it, that finds no world has no root to add one to: that is an error that names the component, its node and the world, and says to put the world on the top node. So a game whose top node holds a body, such as a player who outlives the levels, puts the world on the top node too. `onlr.tree.findComponent` finds the top node's world first, so every root's bodies collide in it, and a world in a root's file is not used. The physics, shadows and sti packages do the same (11.4, 11.7, 11.14). The samples' tests check each with `check.whileTopLoads` (16).
+- **What the library must be told** is told by the component, in its `enable` and `disable` (6.4).
+- **A value has one owner** (OVERVIEW 11): the box is the node's `onlr.shape`, which the body needs and reads each time it uses it, so a paint draws the same box that collides, and a script that resizes the shape resizes the box. The node's scale sizes the box. bump's boxes do not turn, so a turned node's box is the straight rectangle around its turned shape, which collides where its corners are not, and the body prints once, naming its node, that it collides so; a shape of another kind is an error that names the node. bump asks for each box to be added to its world; the body does that while it runs, so the user does not, and a node that is turned off collides with nothing.
+- **Where a node is** has one truth: the node's own place (5). A library that keeps a place of its own, as bump does for each box, holds a copy, and the package's component keeps the copy in step. After `move`, the node takes the library's answer. When a script sets the node's place itself, the component tells the library, in its `update`. The body compares the box, read from the shape's values, with its copy at each frame, and makes no garbage when they are the same.
 - **What a script asks of the library** is a function of the component: `body:move(x, y)`. The script names the body in `needs` (6.6), so its node always has one.
 - **What the library reports** reaches scripts with `node:send`, as a function that the script defines: `contact(other)`. Both nodes of a contact are told.
-- **What the editor shows** is `bounds`, for choosing the node, and `drawEditor`, for the outline.
+- **What the editor shows** is `bounds`, for choosing the node, and `drawEditor`, for the outline. Here the shape gives both (10). A component that draws in the game draws in the node view as the game would at its start, through `drawEditor` or, for a group, `drawTreeEditor` (6.5); what moves with time plays there while its node is chosen, through `updateEditor`.
+
+What every package does beyond the sample:
+
+- **A script's change applies by itself.** A script or a tween changes a component's property as a field, and the component takes it in the next frame, or when a script next calls it: it compares the values that it gave the library with its properties, without making garbage, and gives the library what differs. No component asks a script to call a function to apply a change. Only a property that says what happens when the component starts, such as `autoPlay` or `anim8.animation`'s `first`, is read then alone.
+- **Who moves a node.** A component whose library keeps a place moves the node by the library's rule, by the kind of its body: a body that the library moves, such as a dynamic body of Box2D or a bump body after `move`, owns its node's place, and a script or a tween that sets it moves the body there at once. A body that the library does not move, a kinematic or static one, follows its node, so a tween or an animation moves a platform, and the body carries what stands on it. A component that sets another's property each frame, as `anim8.animation` sets its sprite's `quad`, owns that property, and says so.
+- **Time.** A component moves on in `update` by the time of each frame, as animations, tweens, timers and particles do; one that steps a simulation steps in `fixedUpdate` (8.1), as physics does; one that follows what moved, as a sound's listener and a camera's follow do, moves in `lateUpdate`.
+- **Pause and turning off.** A node that is turned off stops all that its components do in their library: its bodies leave their world, its sounds pause, its widgets and particles neither draw nor take the pointer, and turning it on goes on from where they were. A node that `setPaused` pauses (6.4) is frozen in time: its sounds pause, its particles, animations, tweens and timers hold, its bodies stop and keep their speed, and its widgets draw but take no pointer; resuming goes on from there.
+- **Groups.** A component that draws its node and all under it, a group (5), changes only those nodes, and never what drew before its node: what a group darkens, blurs or shades is its own nodes, so a group does what its place in the tree says. It draws where the drawing is, so a camera above it moves, turns and zooms it as it does any node (10), measures with the size of what it draws into, the window or a `push.screen`'s canvas (11.10), and nests in any other group.
+- **Events** reach scripts with `node:send` (11.3), named for what happened, in the past or as a thing: `contact`, `clicked`, `changed`, `animationEnd`, `soundEnd`, `particlesEnd`, `mapLoaded`. The first argument is the other node, when there is one, and each package says what follows.
+- **Errors** name the component, its node and what is wrong, and say what to do when it is not plain, as the world that a top node lacks does.
 
 ### 11.4 Packages of LÖVE's systems
 
@@ -932,24 +1248,41 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
 
 | Type              | On                                   | Does                                                                                         |
 | ----------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `physics.world`   | The root                             | The root's one world, with its gravity, as `bump.world` is (11.3). Each root has its own.    |
-| `physics.body`    | A node                               | A body: static, dynamic or kinematic. While the game runs, a dynamic body moves its node.   |
-| `physics.shape.box`, `.circle`, `.polygon` | The body's node, or a node under it | A shape with its friction, bounce, density and whether it is a sensor, fixed to the nearest body above it. |
-| `physics.joint.hinge`, `.weld`, `.distance`, `.rope` | The body's node, or a node under it | A joint that holds the nearest body above it to the body that its `other` names, at its node's place. |
+| `physics.world`   | The root                             | The root's one world, with its gravity, as `bump.world` is (11.3). Each root has its own; a body of the top node needs one on the top node (11.3). |
+| `physics.body`    | A node                               | A body: static, dynamic or kinematic. While the game runs, a dynamic body moves its node, and a kinematic one follows it. |
+| `physics.fixture` | The body's node, or a node under it | Its node's `onlr.shape` (10), fixed to the nearest body above it, with its `friction`, `restitution`, `density` and whether it is a `sensor`, as LÖVE's fixture has them. |
+| `physics.joint`   | The body's node, or a node under it | A joint of its `kind`, hinge, weld, distance, rope, prismatic, wheel, friction, motor or pulley, that holds the nearest body above it to the body that its `other` names, at its node's place. |
 
-- A node has one component of each type (5), so a body of many shapes holds them on nodes under its own. The user builds a body's outline by placing nodes in the editor. A shape takes its node's place, angle and scale in the body when the body starts; a box is centred on its node's place plus its `center`, since a body turns around its node's place.
-- The world steps in its `fixedUpdate` (6.3). Before each step, each body whose node a script moved or turned goes there; after it, each body that is not static sets its node's place and `rot`. `meter` is how many pixels are a meter, which love.physics is told when the world is made, and `gravity` is in pixels a second, each second.
-- `body:get()` and a shape's `get()` give the body and the fixture of love.physics, for all of LÖVE's own functions on them, such as `applyLinearImpulse`: the package wraps LÖVE and hides nothing of it.
+- A fixture collides with the node's own outline, which `onlr.paint` draws and a shadow caster casts (10), so the user sizes it once. A rectangle is Box2D's box, a circle its circle, a polygon its polygon, and a line its edge, or its chain of more than two points, which the fixture's `loop` closes from its last point to its first. A body turns around its node's place, so a box centred on it has the shape's `origin` at its middle.
+- A node has one component of each type (5), so a body of many fixtures holds them on nodes under its own, each with its shape. The user builds a body's outline by placing nodes in the editor. A fixture takes its node's place, angle and scale in the body when the body starts.
+- The world steps in its `fixedUpdate` (6.3). Before each step, a body follows its node by its `type` (11.3): a kinematic body takes the speed that brings it to its node's place and angle in the step, so a script, a tween or an animation that moves a platform's node moves the platform, and it carries what stands on it; a static or a dynamic body whose node a script moved or turned goes there at once. After the step, each dynamic body sets its node's place and `rot`. So a kinematic body is moved by moving its node: a speed that a script sets on it with LÖVE's `setLinearVelocity` is replaced at the next step. `meter` is how many pixels are a meter, which love.physics is told when the world is made, and `gravity` is in pixels a second, each second, which a script changes as a field: the world sets it before its next step.
+- `body:get()` and a fixture's `get()` give the body and the fixture of love.physics, for all of LÖVE's own functions on them, such as `applyLinearImpulse`: the package wraps LÖVE and hides nothing of it.
 - Where a node is has one truth, the node's place (11.3): after Box2D's step, a dynamic body sets its node's place; when a script sets a body's node itself, the body is moved there.
 - Contacts reach scripts as messages to the two bodies' nodes, `contact(other, nx, ny)` and `contactEnd(other)`, as bump's do, and never as Box2D's callbacks: Box2D tells of them during its step, when nothing may change the world, so the world tells the nodes after it. The normal points away from the other node, so a body that lands on the ground gets 0, -1.
 - A node that is turned off takes its body out of the world, and turning it on puts it back (6.4).
-- A polygon takes 3 to 8 corners that make a convex polygon, as Box2D does. A new one has none, and collides with nothing until it has 3; more than 8, or a polygon that is not convex, is an error that names its node.
-- A joint is Box2D's joint of its kind: a hinge is the revolute joint, with a limit of its angle and a motor; a weld holds the bodies as one; a distance keeps its node's place and the other body's `otherAnchor` as far apart as they were, or springs towards it with a `frequency`; a rope lets them come no further apart than its `length`. A joint is made when both bodies run, and ends when either stops, as Box2D ends a joint whose body is destroyed; it is made again when that body starts again. `get()` gives the joint of love.physics.
+- A polygon takes 3 to 8 corners that make a convex polygon, as Box2D does. A new one has none, and collides with nothing until it has 3; more than 8, or a polygon that is not convex, is an error that names its node. A line collides with nothing until it has 2 points.
+- A joint is one type with a `kind`, whose inspector shows only the properties of the chosen kind (6.2). It is Box2D's joint of its kind, named as LÖVE names it, but for the hinge:
+  - a hinge is the revolute joint: the bodies turn around its node's place, with a limit of the angle, `limit`, `lower` and `upper`, and a motor, `motor`, `motorSpeed` and `motorTorque`;
+  - a weld holds the bodies as one;
+  - a distance keeps its node's place and the other body's `otherAnchor` as far apart as they were, or springs towards it with a `frequency` and `damping`;
+  - a rope lets them come no further apart than its `length`;
+  - a prismatic joint lets them slide along its `axis`, in its node's space, and not turn, as a lift or a piston, with a limit of the slide in pixels and a motor, whose force is `motorForce`;
+  - a wheel lets the other body turn freely on its node's place, which slides along its `axis` on a spring of `springFrequency` and `springDamping`, as a car's wheel, with a motor. A car's body holds a joint for each wheel on a node under it, an axle, whose `other` is the wheel, so the axis stays in the car's space; a positive `motorSpeed` turns the wheel clockwise, since y grows down, and the car drives right, as the gallery's physics room shows; the spring's least is 0.01 times a second, since Box2D's wheel without a spring fails into numbers that are not numbers, NaN, which then spread to every body that it touches, and LÖVE's own default, 2, is the property's;
+  - a friction joint slows the bodies' sliding and turning against each other, up to `maxForce` and `maxTorque`, as a top-down game's floor slows what is on it;
+  - a motor joint pushes the other body towards where it was when joined, by `maxForce`, `maxTorque` and `correction`, as a platform that a script moves with LÖVE's `setLinearOffset`;
+  - a pulley hangs its node's place and the other body's `otherAnchor` from `groundAnchor` and `otherGroundAnchor`, points of the world given in their nodes' spaces, by one rope, with a `ratio`.
+  - a mouse joint pulls the other body, by the point where the joint's node was when joined, towards where its node is now, on a spring of `springFrequency` and `springDamping`, up to `maxForce`, as a hand that drags it: a heavier body needs more force. Its node needs no body of its own, and a script moves it, such as to the mouse, which the joint follows before each step. So a game drags what the player clicks by turning on a node with a mouse joint, naming the body in `other`, and moving the node with the pointer, as the gallery's physics room does.
+  `other` is for all, and `collide` for all but the mouse joint. A joint is made when both bodies run, and ends when either stops, as Box2D ends a joint whose body is destroyed; it is made again when that body starts again. `get()` gives the joint of love.physics.
+- Before each step, each body sets what a script changed since the last one, so a script changes physics as it changes any other field:
+  - a body's properties, such as `type` or `gravityScale`, and a fixture's, such as `friction`, with LÖVE's setters;
+  - a fixture whose node moved, turned or scaled under its body, as an animation might move it, or whose shape changed, such as a resized box, is made again, since Box2D's shapes do not change;
+  - a joint whose node moved under its body, or whose `kind`, bodies, `collide`, anchors, `axis` or `ratio` changed, is made again, since Box2D takes them only when it makes a joint; the values that tune it, such as a motor's speed, a limit or a spring, are set on it without making it again.
+  A fixture or a joint made again starts afresh: Box2D's contacts with it begin again, and a distance or a rope that was as far as they were when joined takes the distance that they are now.
 - The limits, as they are now:
-  - A shape and a joint take their node's place when they are made. A node of a shape or of a joint that moves under its body afterwards, as an animation might move it, does not move the fixture or the joint.
-  - The properties are read when the body, the shape or the joint is made. A script that changes one afterwards, such as a shape's `friction`, changes it with LÖVE's own function on what `get()` gives, such as `fixture:setFriction`.
-  - `meter` is LÖVE's one setting for every world, set when a world is made.
-  - Box2D's other shapes and joints, edges and chains, and the prismatic, wheel, pulley, motor, friction, mouse and gear joints, have no component yet.
+  - A body checks each fixture and joint before each step, also when nothing changed: it compares the values that they are made from with those of the last check, kept in a list, and sets only the properties that differ, with setters that each type makes once. So a step makes almost no garbage, and costs a little for each body.
+  - A joint's `otherAnchor` and `otherGroundAnchor` are taken in the other body's node's space when the joint is made. A node under the other body that moves does not move them.
+  - `meter` is LÖVE's one setting for every world, set when a world is made. A script that changes it afterwards changes nothing, as Box2D's bodies were sized by the old one.
+  - Box2D's gear joint, which joins two other joints, has no component.
 
 ### 11.5 Animations of a sprite sheet
 
@@ -959,7 +1292,7 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
 | ------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `frameWidth`, `frameHeight` | A frame's size, in the image's pixels.                                                             |
 | `left`, `top`, `border`   | Where the first frame starts, and the space between frames, as `anim8.newGrid` takes them.           |
-| `animations`              | A list of animations, each a `name`, its `columns` and `rows` of the grid, such as `"1-4"` and `"1"`, the `duration` of each frame in seconds, and whether it `loop`s. |
+| `animations`              | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds. |
 | `first`                   | The animation that plays first. Empty, the first of the list plays.                                  |
 
 ``` lua
@@ -976,32 +1309,32 @@ end
 
 - `play(name)` plays an animation from its first frame. The one that plays already goes on, so a script may call `play` each frame; `play(name, true)` starts it again. A name that is not in the list is an error.
 - An animation that does not loop stops on its last frame, and its node is told `animationEnd(name)` (11.3). `isPlaying()` says whether one plays; `pause()` and `resume()` hold its frame and go on.
-- A range read backwards plays backwards: `"4-1"`. The frames are taken row by row, as anim8 takes them.
+- An animation plays its runs one after another. So a frame that shows longer, such as a punch's hit, is a run of its own with its own `duration`, and an animation that goes on in the next row of the sheet is two runs: `"7-8"` of row `"1"`, then `"1-4"` of row `"2"`.
+- A range read backwards plays backwards: `"4-1"`. A run's frames are taken row by row, as anim8 takes them.
+- A script that changes the sprite's image or a property, a run's `duration` too, changes what plays: the component compares them with what it made the animations from, each frame and when a script calls it, without making garbage, and makes them again when one differs. The animation that plays goes on at its frame, or, when it is gone, the first plays. A change of `first` alone makes nothing again.
+- Two animations of one name are an error, and so is an animation with no runs.
 - `get(name)` gives anim8's animation, the current one without a name, for all of anim8's own functions on it, such as `gotoFrame`.
 - The limits, as they are now:
-  - The node view shows the sprite as its own `quad` says, not the animation's first frame: the preview runs no `load` or `update`, and the sprite draws before the animation that needs it (6.5, 6.6). With a `quad` of 0, it shows the whole sheet. The author sets the sprite's `quad` to a frame to see one.
-  - The grid is cut, and the animations made, when the component loads. A script that changes the sprite's image or a property afterwards changes nothing that plays.
-  - Each frame of an animation shows for the same `duration`. anim8 takes a duration for each frame, and a script makes such an animation with anim8 itself.
-  - An animation takes one range of columns and one of rows. anim8 takes several, such as the end of one row and the start of the next.
+  - The node view shows the first frame of the animation that plays first, through `loadEditor` (6.5), and plays it while its node is chosen, through `updateEditor`; one that does not loop starts again at its end there, and tells no node. A sprite without an image shows nothing, and a range that the grid lacks marks the node.
   - The animation moves on in `update`, by the time of each frame of the game.
-  - Two animations of one name: the later one is played.
 
 ### 11.6 Particles
 
-`particles` wraps LÖVE's particle systems, as `physics` wraps `love.physics` (11.4): it holds no library. Its one type, `particles.emitter`, is a system at its node. Its properties are the system's settings, named as LÖVE's setters name them, so `emissionRate` is `setEmissionRate` and LÖVE's wiki explains each: the `image` of a particle (a small white circle without one), `bufferSize`, `insertMode`, `emissionRate`, `emitterLifetime`, `particleLifetime`, `emissionArea`, `direction`, `spread`, `speed`, the accelerations, `linearDamping`, `sizes`, `colors`, `rotation`, `spin` and `relativeRotation`. A setting that LÖVE takes as two numbers, a least and a most, is a group of `min` and `max`.
+`particles` wraps LÖVE's particle systems, as `physics` wraps `love.physics` (11.4): it holds no library. Its one type, `particles.emitter`, is a system at its node. Its properties are the system's settings, named as LÖVE's setters name them, so `emissionRate` is `setEmissionRate` and LÖVE's wiki explains each: the `image` of a particle (a small white circle without one), `bufferSize`, `insertMode`, `emissionRate`, `emitterLifetime`, `particleLifetime`, `emissionArea`, `direction`, `spread`, `speed`, the accelerations, `linearDamping`, `sizes`, `sizeVariation`, `colors`, `rotation`, `spin`, `spinVariation` and `relativeRotation`. A setting that LÖVE takes as two numbers, a least and a most, is a group of `min` and `max`.
 
+- A particle may go through the frames of a sprite sheet over its life, from the first at its birth to the last at its end, as LÖVE's `setQuads` does. The image is cut by a grid as `anim8.animation`'s is (11.5), with its words: `frameWidth` and `frameHeight`, 0 for the whole image, and the `columns` and `rows` that it takes, such as `"1-4"`, `"4-1"` backwards, or empty for all, row by row. Each frame shows for an equal part of the particle's life, so there is no duration. A range that the image lacks is an error.
 - `space` says where the particles live. In `world`, a particle stays where it was emitted, as smoke does: the system follows its node, and turns its `direction` with the node. In `local`, the particles move, turn and scale with their node, as a ring around a player does.
-- With `autoStart` it emits from its start. A script calls `play()`, `stop()`, `emit(count)` and `reset()`; `emit` works also on a stopped emitter, as an explosion needs. The function is `play`, not LÖVE's `start`, which the engine calls at a component's start (6.4).
+- With `autoPlay` it emits from its start, as a sound plays with its own (11.12). A script calls `play()`, `stop()`, `emit(count)` and `reset()`; `emit` works also on a stopped emitter, as an explosion needs. The function is `play`, not LÖVE's `start`, which the engine calls at a component's start (6.4).
 - When it stops emitting, at the end of its `emitterLifetime` or at `stop`, and its last particle dies, its node is told `particlesEnd()` (11.3), once until it emits again. A node that plays an explosion destroys itself there.
 - `getCount()` gives the particles that live, and `get()` LÖVE's system, for all of LÖVE's own functions on it, such as `setQuads`.
-- The node view shows a still picture: the system after it has run for a particle's lifetime, at most 5 seconds, made once and kept until a value changes (6.5). It also draws a cross at the node and the emission area.
+- A script that changes a property, such as `emitter.emissionRate = 50`, a group's field or a list's colour, changes the system: the emitter compares its properties with what it set the system from, each frame and at `play` and `emit`, without making garbage, and sets them all again when one differs. The particles that live keep what they had. `autoPlay` is read only when the emitter loads.
+- The node view shows the system after it has run for a particle's lifetime, at most 5 seconds, made once and kept until a value changes (6.5). While its node is chosen, the picture goes on emitting, through `updateEditor` (6.5). It also draws a cross at the node and the emission area.
 - The limits, as they are now:
-  - The properties are read when the emitter loads. A script that changes one afterwards calls `apply()`, which sets them all again; the particles that live keep what they had.
   - In `world`, the node's scale does not size the particles, and its turn turns only the `direction`, not the emission area.
   - A node that is turned off draws nothing, and its particles stand still until it is on again.
-  - The node view's picture does not move, and is drawn at the node also for a `world` emitter.
+  - The node view's picture moves only while its node is chosen, and is drawn at the node also for a `world` emitter, so moving the node moves the particles that it emitted.
   - A system takes up to 8 sizes and 8 colours, as LÖVE does; more is an error.
-  - Particles from a sprite sheet, LÖVE's `setQuads`, and the image's `offset` have no property: a script sets them on `get()`.
+  - The image's `offset`, which a particle turns around, has no property: a script sets it on `get()`. LÖVE turns a particle around the middle of its image, or of its frame.
 
 ### 11.7 Tile maps
 
@@ -1012,13 +1345,25 @@ end
 - `toTile(x, y)` gives the column and the row, from 1, of the tile at a place in the world, and `toWorld(column, row)` the place of a tile's corner, so a script finds what is under a node: `map:get():getTileProperties("ground", map:toTile(x, y))`.
 - `get()` gives STI's map, for all of STI's own functions: its layers by name with their objects, the properties that Tiled gives tiles, layers and objects, `setLayerTile`, and layers that a script draws.
 - The node view draws the map as the game does, loaded once and kept until a value changes (6.5).
+- A script that changes `map` loads the other map, in the next frame or when it next calls `get`, `toTile` or `toWorld`, and its node is told `mapLoaded(map)` (11.3): `sti.bump` and `sti.physics` make the new map's tiles collide in place of the old's, and `sti.objects` destroys the old map's instances and makes the new map's. A script that changes `layers` changes what draws at once.
+- Three more types sit beside `sti.map` on its node, and need it (6.6). Which tiles collide, Tiled says, by the property `collidable`, as STI's own plugins read it: every tile of a tile layer that has it, every tile whose tileset gives it, wherever it is placed, the rectangles that a tile holds in Tiled's collision editor that have it, and the rectangles of an object layer that has it, or that have it themselves. A module of the package, `sti.solid`, finds them for both.
+  - `sti.bump` makes each such rectangle a box of bump's world (11.3), at the node's place, which a `bump.body` stops at, as at another solid body, and whose contact names the map's node. Its `solid`, off, lets bodies pass and still tells them; a script changes it at any time, and the next move reads it. `getBoxes()` gives the boxes, each with `tile`: its rectangle, layer and properties.
+  - `sti.physics` makes them fixtures of one static body of Box2D's world (11.4), at the node's place and angle and scaled as the node, so a `physics.body` falls onto them and rests, and a contact names the map's node. Its `friction`, `restitution` and `sensor` are a fixture's, and what a script changes of them reaches the fixtures before the next step, in the component's `lateUpdate`. `getBody()` gives the body, whose fixtures' user data hold `tile`.
+  - `sti.objects` makes Tiled's objects nodes: each object of the map whose property `node` names a node file of the project, such as `nodes/coin.lua`, becomes an instance of that file under the map's node (9), at the object's place, turned as the object, and named as it when it has a name. So the author places coins and enemies in Tiled, and makes each one in ONLR's editor. Its `layers` names the object layers to take, every one when empty. `getNodes()` gives the nodes.
+    - A rectangle of Tiled sizes the instance: its `width` and `height` become those of the instance's first node's `onlr.shape`, when that is a rectangle, so a door's zone is drawn in Tiled at its size. A point, an ellipse, a polygon and a tile object size nothing.
+    - The object's other properties of Tiled set the properties of the instance's components, as an instance's changes do (9): a property's name is its component's type and the property's name, such as `coin.worth`, and a field of a group or a vector follows, such as `onlr.sprite.origin.x`. A class of Tiled, a property that holds others, names its members so: a class `coin` with a member `worth` is `coin.worth`. Tiled's numbers, booleans and texts set properties of the same kind, and its colours set colours.
+    - A property that names no component of the instance, or none of the component, or that holds a value of another kind, is an error that names the object and the property.
+  - Each finds the tree's `bump.world` or `physics.world`, and adds one to the root when the tree has none, as a body does; while the top node loads there is no root, and that is an error that says so (11.3). The project must hold the bump or the physics package: the editor does not add it with `sti`.
 - The component draws each layer itself, where the node draws, and does not call STI's `map:draw`, which draws through a canvas of the window's size from the screen's corner, so a node's place and a camera would not reach it.
 - The limits, as they are now:
-  - The map is loaded when the component loads. A script that changes `map` afterwards changes nothing; one that changes `layers` changes what draws.
   - Only maps that Tiled exports as Lua, with their tilesets embedded, as STI takes them: not `.tmx` files, nor tilesets in files of their own.
   - A layer's parallax, which STI's own `map:draw` applies, is not applied.
-  - An object layer that is visible draws its objects as STI's grey outlines, as a debugging aid. A game hides it in Tiled, or leaves it out of `layers`. Tiled's objects do not become nodes: a script reads them from the layer.
-  - Tiles do not collide. STI's plugins for bump and Box2D are not tied to `bump.world` and `physics.world` yet.
+  - An object layer that is visible draws its objects as STI's grey outlines, as a debugging aid. A game hides it in Tiled, or leaves it out of `layers`.
+  - The tiles' boxes and body are made where the node is when they start to run, and do not follow a node that moves afterwards; turning the node off and on makes them again. bump's boxes do not turn, so a turned map's boxes are the rectangles around its turned tiles.
+  - A tile that a script changes with `setLayerTile` does not change what collides.
+  - A contact names the map's node, not the tile: a script finds the tile with `toTile`, or reads `tile` from the box or the fixture.
+  - Only rectangles collide. Tiled's ellipses, polygons and points do not, as STI's plugins take only rectangles too.
+  - `sti.objects` sets an object's values after its instance's `load`, as a script does after `onlr.tree.spawn` (6.4): `start` and what comes after find them, and `load` finds the node file's. Only the properties that the node file holds as they are, numbers, booleans, texts, colours and the fields of groups and vectors, take a value of Tiled: not a file, a node or a list. An object becomes a node in the game only: the node view shows the object layer as STI draws it, not the instances, since the preview runs no `load` (6.5).
   - `bounds` is right for orthogonal maps only.
   - The node view reloads the map only when it makes the component again, and STI keeps the images that it loaded. So a map or a tileset that Tiled saves again shows after the preview starts again.
   - STI makes a canvas of the window's size for each map, for its own `map:draw`, which the component does not use.
@@ -1043,12 +1388,11 @@ end
 - The group is the node's, not the game's. So a node's tweens and timers stop with it: they wait while it is turned off or paused (6.4), and end when it is destroyed, and none calls a function of a node that is gone. A game that wants tweens of its own, beside the tree, uses the libraries as they are: `require("flux")`.
 - `tweens:to(obj, time, vars)` is flux's own: it moves any table's numbers, the node's `posX` as a sprite's `color[4]`, and returns flux's tween, whose functions chain: `ease`, `delay`, `onstart`, `onupdate`, `oncomplete` and `after`. A tween of a value that another tween moves takes it over.
 - `timers:delay(fn, seconds)` and `timers:recur(fn, seconds)` are tick's own, and return tick's event: `:stop()` on it ends one timer, and `:after(fn, seconds)` chains another.
-- `stop()` ends every tween or timer of the node; `tweens:stop(obj)` ends those of one table. A stopped tween stays where it is, and calls no `oncomplete`. It is safe to call in a tween's or a timer's own function: flux's and tick's own `stop` take one out of their list by moving the last into its place while the list is walked, which can skip one or break the walk when many stop at once, so the components leave the stopped ones in place with nothing to do, and go on in a new group.
+- `stop()` ends every tween or timer of the node; `tweens:stop(obj)` ends those of one table. A stopped tween stays where it is, and calls no `oncomplete`. It is safe to call in a tween's or a timer's own function, as is flux's `stop` of one tween and tick's of one event: the packages ship ONLR's copies of flux and tick (11.2), which, while a group updates, only mark what stops and take it out after the walk, where the libraries took it out at once by moving another into its place, which updated one twice or broke the walk. `library/ONLR.md` of each says how to change a newer version the same way.
 - `count()` gives the tweens or the timers that wait or run.
 - The limits, as they are now:
   - A tween or a timer moves on in `update`, by the time of each frame, never in `fixedUpdate`. A tween of a physics body's node fights the body's own motion (11.4).
   - A tween ends with the node of its component, not with the table that it moves. A tween of another node that is destroyed goes on moving numbers that nothing reads, until it ends.
-  - flux's `stop` and tick's `stop` on one tween or one event are the libraries' own, with the problem above when many stop in one walk; the components' `stop` has none.
   - The node view shows nothing of them: it runs no `update` (6.5).
 
 ### 11.9 Input actions
@@ -1078,12 +1422,12 @@ function Player:update(dt)
 end
 ```
 
-- `get(name)` gives a control's value from 0 to 1, or a pair's x and y from -1 to 1. `down`, `pressed` and `released` say whether it is held, went down this frame, or went up this frame. `getActiveDevice()` says whether the keyboard and the mouse or the joystick was used last, for a game that shows "press Enter" or "press A".
+- `get(name)` gives a control's value from 0 to 1, or a pair's x and y from -1 to 1, and `getRaw(name)` the same before the deadzone takes its part off. `down`, `pressed` and `released` say whether it is held, went down this frame, or went up this frame. `getActiveDevice()` says whether the keyboard and the mouse or the joystick was used last, for a game that shows "press Enter" or "press A".
 - The input reads its sources in its `update`. A script that reads it in its own `update` gets this frame's controls when the input updates first: on the script's node, which `needs` gives (6.6), or on a node above.
 - A joystick that is connected or taken out reaches the component as LÖVE's events, `joystickadded` and `joystickremoved` (6.3), and it takes the joystick that its number names again.
-- `apply()` binds the controls again from the properties, after a script changed them, as a game's menu of keys does. The controls start again, as none were down.
+- A script that changes the controls, the pairs, the deadzone or the joystick, as a game's menu of keys does with `input.controls[1].sources = "key:j"`, binds them again: the input compares them with what it bound, each frame before it reads the controls, without making garbage. The controls start again, as none were down. A source or a pair that is wrong is an error then, as when the input loads.
 - A source of no kind, and a pair that names no control, are errors that name them when the input loads, as baton itself does not check them. A control that is not there is baton's error when a script asks for it.
-- `getPlayer()` gives baton's player.
+- `getJoystick()` gives the joystick that is the player's, or nil, and `getPlayer()` baton's player.
 - The limits, as they are now:
   - `pressed` and `released` are true for one frame. A script that reads them in `fixedUpdate` misses them in a frame with no fixed step, and sees them twice in a frame of two (3.2).
   - A script on a node that updates before the input's node reads the controls of the frame before.
@@ -1095,34 +1439,36 @@ end
 
 `push` wraps Ulydev's push, which draws a game at a fixed size, such as 320 by 180, and scales it to the window, with bars where the window's shape differs. Its one type, `push.screen`, is a group (5): on the top node, it holds the whole game, so every root draws at the game's size. The manifest's `window` stays the window's size, and the screen's `width` and `height` are the game's.
 
-- `pixelPerfect` scales by whole numbers only, so each pixel of the game is a square of the window's, as pixel art needs; `stretched` fills the window with no bars; `borderColor` is the bars' colour. A game of pixel art also sets the manifest's default filter to `nearest` (3.2), so push's canvas is not blurred when it is scaled.
+- `pixelPerfect` scales by whole numbers only, so each pixel of the game is a square of the window's, as pixel art needs; `stretched` fills the window with no bars; `borderColor` is the bars' colour. `canvas` chooses how the game is scaled. Without it, the default, push scales the drawing itself and cuts it to the game's rectangle with a scissor, so what the game draws is drawn at the window's pixels: text (10) and large images stay sharp. With it, the game draws into a canvas of the game's size, and push scales the canvas, as pixel art needs, so each pixel of the game is a block of the window's. A canvas of the window's size would make the screen do nothing but draw the bars, so it is not offered. A game of pixel art turns `canvas` and `pixelPerfect` on, and sets the manifest's default filter to `nearest` (3.2), so the scaled canvas is not blurred. `screen:hasCanvas()` says which way the screen draws.
 - A place in the window, such as the mouse's, is not a place in the game: `screen:toGame(x, y)` turns it into one, or nil on a bar, and `toReal` turns it back. So a click under a camera is `camera:toWorld(screen:toGame(love.mouse.getPosition()))`.
 - A camera under the screen names the game's size as its own, in its `width` and `height` (10). Without them it takes the window's, and its middle is off.
 - The window's new size reaches the component as LÖVE's event `resize` (6.3).
 - push is one table for the whole game, so a game has one screen: a second that starts to run while one runs is an error that names the first one's node.
 - In the node view, the screen draws its frame, green and named "Screen", as a camera draws its own (10). The window's grey frame is the manifest's window, which the game is scaled into.
 - `get()` gives push, for its own functions, such as `setShader`, which draws the scaled game through a shader at the window's size.
+- The project settings set it up in one click, Scale to the window, under the window's Resizable and Fullscreen, which say what they do without it. The click copies ONLR's push package into the project when it lacks it, makes `nodes/top.lua` and names it the top node when the project has none, and gives the top node a `push.screen` of the manifest's window size, so the game keeps the size it was made at and is scaled from it. Once the top node has a screen, the settings say so in place of the button. The node file and the manifest change as one, which Ctrl+Z takes back; the copied package and a new top node's file stay, as files that the user makes do.
 - The limits, as they are now:
   - push sets the window's mode when it is set up. The component gives it the window's own size and flags, so the window stays as the manifest made it, but LÖVE may make the window anew there.
   - push sets LÖVE's background colour to `borderColor` each frame. So where nothing draws, inside the game too, the window shows the bars' colour.
   - What `love.draw` draws, after the nodes (8.1), is at the window's pixels and is not scaled.
-  - Everything under the screen draws at the game's size, text too. A game that wants text at the window's size draws it outside the screen, or in `love.draw`.
-  - push's way without a canvas, which scales the drawing and cuts it with a scissor, is not offered: the screen always draws through push's canvas.
+  - With `canvas`, everything under the screen draws at the game's size, text too. A game that wants text at the window's size there draws it outside the screen, or in `love.draw`.
+  - A script changes `width`, `height`, `pixelPerfect`, `stretched` and `canvas` as fields: the screen sets push up again before it next draws, or turns a place with `toGame` or `toReal`. Setting it up makes push's canvas anew, so a script does not change them each frame. `borderColor` is set at each draw.
+  - Without `canvas`, the game's place in the window may fall between two pixels when the scale is not whole, which `linear` blurs a little; `pixelPerfect` keeps it whole.
 
 ### 11.11 Screen effects
 
 `moonshine` wraps vrld's moonshine, a chain of shaders that a scene is drawn through: blur, glow, a vignette, a CRT's glass and others. `moonshine.chain` is a group (5) that draws its node and all under it through the effects. Each effect is a component type of its own beside it on the same node, in the folder `effect/` and named as moonshine names the effect, whose properties are the effect's parameters with moonshine's defaults: `moonshine.effect.vignette`, `crt`, `scanlines`, `glow`, `gaussianblur`, `fastgaussianblur`, `boxblur`, `chromasep`, `desaturate`, `pixelate`, `posterize`, `filmgrain`, `colorgradesimple`, `godsray`, `dmg` and `sketch`. Each needs the chain (6.6).
 
-- A node's components run in the order of their names (5), not in an order that the user gives them, so the chain orders its effects itself: its property `order` lists the effects' names, such as `pixelate` then `crt`, in the order they apply, and those it does not name apply after, by their names. A game composes its look by adding and removing components, as it does for anything else, and by `order`. A script that changes `order` makes the chain anew.
+- The effects apply in the chain's own order, not in the node's `componentOrder` (5), so a script changes the look by changing one list: its property `order` lists the effects' names, such as `pixelate` then `crt`, in the order they apply, and those it does not name apply after, by their names. A game composes its look by adding and removing components, as it does for anything else, and by `order`. A script that changes `order` makes the chain anew.
 - An effect whose component is turned off is skipped. A property that a script or a tween changes, such as a vignette's `opacity` that flux moves when the player is hurt (11.8), reaches the effect in the next frame: the chain sends each parameter that changed, before it draws.
 - An effect that joins or leaves the node makes the chain anew.
-- The chain draws into canvases of the size of what it draws into: the window, or push's canvas under a `push.screen` (11.10). It draws its nodes with the drawing's place, as a camera above it set it, and its result with none, so they are not moved twice.
-- The chain's effects show only in the game: the node view does not call `drawTree` (6.5).
+- The chain draws into canvases of the size of what it draws into: the window, or push's canvas under a `push.screen` that has one (11.10). It draws its nodes with the drawing's place, as a camera above it set it, and its result with none, so they are not moved twice.
+- The chain's effects show only in the game: it has no `drawTreeEditor` (6.5).
 - `get()` gives moonshine's chain, made when it first draws.
+- The effects measure with the size of what the chain draws into: the window, or the screen's canvas under a `push.screen` with `canvas` (11.10), so a glow's or a blur's reach is in the game's pixels at any scale. Some of moonshine's effects measure with `love.graphics.getWidth`, and `glow` makes a canvas of the window's size, so while moonshine makes and runs its effects, and only then, the chain gives those functions its size; the group's nodes, drawn between, see the window's. A new size makes the chain anew.
 - moonshine's `fog` effect is not shipped: its file names no licence, and it was translated from another's code. The rest are MIT, or in the public domain, as each file says.
 - The limits, as they are now:
   - moonshine clears its canvas to LÖVE's background colour before it draws the group. So a chain covers what drew before it in the window, such as the nodes before its node: a chain belongs on the top node, the root, or the node of all that it should cover.
-  - Some effects measure with the window's size, `love.graphics.getWidth()`, and not with the chain's: the blurs, `glow`, `chromasep` and `filmgrain`. Under a `push.screen`, their sizes are of the window's pixels, and `glow` keeps a canvas of the window's size.
   - A colour of an effect is the inspector's colour without its alpha.
   - Each frame the chain compares every parameter with what it sent. `fastgaussianblur` and `glow` make their shaders anew when theirs change, so a tween of them is slow.
 
@@ -1132,26 +1478,28 @@ end
 
 | Type             | Is                                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `audio.source`   | A sound at its node that LÖVE decodes whole when it loads, LÖVE's `static` source: for short sounds, such as a jump or a coin. |
-| `audio.music`    | The same, streamed as it plays, LÖVE's `stream` source: for music and other long sounds.                 |
+| `audio.source`   | A sound at its node. LÖVE decodes it whole when it loads, its `static` source, for short sounds such as a jump or a coin; or, with Stream, streams it as it plays, its `stream` source, for music and other long sounds. |
 | `audio.listener` | Where the game hears from: LÖVE's one listener, at its node.                                             |
+| `audio.mixer`    | The game's volumes: every sound's, and that of each kind of sound, such as music and effects.            |
 
-- Streaming is the `sound` property's option (6.2), set when its type is declared, so a source and music are two types of one code, the package's `player.lua`. By default music plays from its start and loops, and a source waits for a script.
-- Their properties are LÖVE's setters' names: `sound`, `autoPlay`, `looping`, `volume` and `pitch`, and for a sound with a place `positional`, `attenuation`, a group of `reference` and `max` as `setAttenuationDistances` takes them, and `rolloff`. A value that a script or a tween changes, such as music's `volume` that flux fades out (11.8), reaches LÖVE in the next frame.
+- Streaming is part of the `sound` property's value (6.2): the inspector shows a Stream toggle beside the file. Music is a source with Stream, `autoPlay` and `looping` on, not a type of its own (OVERVIEW 11). By default a source waits for a script.
+- Its properties are LÖVE's setters' names: `sound`, `autoPlay`, `looping`, `volume` and `pitch`, its `kind` (below), and for a sound with a place `positional`, `attenuation`, a group of `reference` and `max` as `setAttenuationDistances` takes them, and `rolloff`. A value that a script or a tween changes, such as music's `volume` that flux fades out (11.8), reaches LÖVE in the next frame.
 - A script calls `play()`, `pause()`, `stop()`, `isPlaying()`, `seek(seconds)`, `tell()` and `getDuration()`, which are LÖVE's, and `get()` for LÖVE's source itself, such as for `setFilter`. `play` plays on a sound that plays already, as LÖVE does; `playNew()` plays a new copy over those that play, as shots and footsteps need, and gives its source. `stop` stops the copies too.
 - When a sound plays to its end, its node is told `soundEnd()` (11.3), and not at `stop`. A node that plays a last sound and goes destroys itself there.
 - A node that is turned off pauses its sounds and its copies, and turning it on plays them on (6.4). Its destroy stops them, so a level's sounds end with the level, and music on the top node plays on through every level (5).
 - A sound with a place, `positional`, plays from its node's place in the world, and follows it: louder near the listener, and from its left or its right. Nearer than `reference` it plays at its volume, and it fades until `max`, by the listener's `distanceModel`. Without a place, a sound plays at the listener, wherever that is.
-- The listener sets LÖVE's listener in `lateUpdate`, after what it follows moved: at its node's place, or, on a camera's node, at the camera's point (10), so the game hears what the screen shows. Its `volume` is every sound's, `love.audio.setVolume`, and `distanceModel` is `love.audio.setDistanceModel`'s. A game has one listener at a time, as LÖVE has; a second that runs is an error. Without one, LÖVE's listener stays at 0, 0.
+- The listener sets LÖVE's listener in `lateUpdate`, after what it follows moved: at its node's place, or, on a camera's node, at the camera's point (10), so the game hears what the screen shows. Its `distanceModel` is `love.audio.setDistanceModel`'s. A game has one listener at a time, as LÖVE has; a second that runs is an error. Without one, LÖVE's listener stays at 0, 0.
+- The mixer holds the game's volumes, so an options menu sets them in one place. Its `master` is every sound's, `love.audio.setVolume`. Its `kinds` list the kinds of sound, each a `name` and a `volume`, and a source whose `kind` names one plays at its own volume times its kind's: a slider of the music's volume calls `onlr.tree.findComponent("audio.mixer"):setVolume("music", value)`, or a script sets the list, and every sound of the kind, its copies too, takes it in the next frame. `getVolume(name)` gives one. A source of no kind, an empty `kind`, plays at its own volume.
+  - A game has one mixer, on its top node, so the volumes outlive the levels (5); a second that runs is an error, and so are two kinds of one name, and a source or a script that names a kind that the mixer lacks.
+  - Without a mixer, every sound plays at its own volume, and LÖVE's master volume is whole: a mixer turned off sets it back to 1.
 - The node view draws a speaker at a source's node, and for a chosen sound with a place, its `reference` and `max` as circles. The preview plays nothing (12.1).
 - The limits, as they are now:
   - A sound with a place must be mono, as OpenAL, under LÖVE, places only mono sounds. A stereo file with `positional` is an error that names its node.
-  - `positional` is read when the component loads; a script that changes it afterwards changes nothing.
   - A node that `node:setPaused` pauses (6.4) plays its sounds on, as pausing calls no function of a component. A pause menu that should quiet the level pauses its sounds itself, or turns their nodes off.
-  - `playNew`'s copies take the values of their start: a later `volume` reaches the sound and not its copies. With a place, they follow their node.
-  - Each frame the listener may run before a camera's follow on its node, since a node's components run by their names (5): it hears from where the camera was a frame before.
+  - `playNew`'s copies take a later `volume`, `pitch` and place as the sound does, and not `looping`, as each plays once.
+  - The listener and a camera's follow both move in `lateUpdate`, in their node's `componentOrder` (5). A listener above the follow in the inspector hears from where the camera was a frame before; the user moves it below.
   - LÖVE's effects, such as reverb, and its filters have no property: a script sets them on `get()`.
-  - Grouping sounds by kind, such as a volume for effects and one for music, as ripple does (TODO.md, Libraries), is not offered yet.
+  - A sound has one kind. ripple's tags, several for one sound, whose volumes multiply, are not offered.
 
 ### 11.13 An interface inside the game
 
@@ -1170,17 +1518,18 @@ end
 - A script reads and sets the values, such as `checkbox.checked` or `input.text`, which the widget shows from the next frame. A change by the pointer or the keyboard sets the value, then tells the node (11.3). A script that wants a menu's button calls nothing: its node's script has `clicked`.
 - `getState()` gives SUIT's state, `normal`, `hovered`, `active` while the pointer holds it, or `hit` in the frame of a click; `isHovered()` whether the pointer is over it. A text field's `grabFocus()` gives it the keyboard, and `hasFocus()` says whether it has it. `get()` gives the game's SUIT, for what the widgets do not do.
 - The game has one SUIT, which every widget asks, in the tree's order. SUIT ends its frame once a frame, after every widget asked: it reads the mouse's button then, and forgets the keys.
-- A widget draws in its node's `draw`, where SUIT would have drawn it from `love.draw`. So it draws in the node's order of drawing, with its node's place, and a camera above it moves and zooms it as it does any node (10). A menu is drawn at the window's pixels by putting it where no camera holds it.
-- The pointer is taken in the widget's own space: when it draws, the widget keeps how its node's space lies in the drawing, and turns the pointer into it in the next update. Under a `push.screen` (11.10), the pointer is first turned into the game's, by the screen's `toGame`. So a widget under a camera, a turned node or a scaled game is clicked where it shows.
-- The look is SUIT's theme, `suit.theme`, which every widget shares: a script sets its colours, `require("suit").theme.color.hovered.bg = { 1, 0.5, 0 }`, or its `cornerRadius`.
+- A widget draws in its node's `draw`, where SUIT would have drawn it from `love.draw`: ONLR's SUITs draw what a widget gives SUIT's `registerDraw` at once, into the widget's own drawing, in place of keeping it until SUIT's `draw`. So it draws in the node's order of drawing, with its node's place, and a camera above it moves and zooms it as it does any node (10). A menu is drawn at the window's pixels by putting it where no camera holds it. A widget's text draws at the size that the drawing shows it, as `onlr.text`'s does (10): the widget draws through SUIT's theme at the inverse of the drawing's scale, with the font at that size.
+- The pointer is taken in the widget's own space: when it draws, the widget keeps how its node's space lies in the drawing, and turns the pointer into it in the next update. Under a `push.screen` with a canvas (11.10), the pointer is first turned into the game's, by the screen's `toGame`; without one, the drawing that the widget kept holds push's scale already. So a widget under a camera, a turned node or a scaled game is clicked where it shows.
+- The look is SUIT's theme, which every widget shares: a script sets its colours, `require("suit").theme.color.hovered.bg = { 1, 0.5, 0 }`, or its `cornerRadius`. A `suit.theme` component gives the widgets on its node and every node under it colours of their own: `normal`, `hovered` and `active`, each a `bg` and an `fg`, and a `cornerRadius`, with SUIT's theme's as defaults. A widget takes the nearest theme above it that runs, its own node's first. So a red Quit button has a theme on its node, and a whole pause menu shares one on its parent.
+- Of two widgets under the pointer, the one drawn on top, the later in the order of drawing (5), takes it, and those under it see no pointer: so a popup over a menu is clicked, and not the menu's button under it. A label is a widget too, so a label drawn over a button takes its clicks.
 - The node view draws a widget as it is with no pointer over it, by a SUIT of its own, and its rectangle is what it draws.
+- The package ships ONLR's copy of SUIT (11.2), changed in one place: a text field's scissor is turned into the pixels of what it draws into, so a field on a moved or scaled node cuts its text to its box where it shows. `library/ONLR.md` says how to change a newer version the same way.
 - The limits, as they are now:
-  - Of two widgets under the pointer, the one first in the tree's order takes it, as SUIT gives the pointer to the first that asks, though the one drawn later shows on top.
-  - The pointer is turned with what the widget drew in the frame before: a node that moved this frame is clicked where it was.
+  - The pointer is turned with what the widget drew in the frame before: a node that moved this frame is clicked where it was, and the widget on top is the one that was on top in the frame before.
   - A text field cuts its text to its box with a scissor, which LÖVE keeps straight: in a turned node it cuts to the box's straight bounds.
   - A widget that its node's `setPaused` pauses still draws, as it was, and takes no pointer.
   - SUIT's keyboard reads one key and one text a frame. A held Backspace repeats only when the game turns LÖVE's key repeat on, `love.keyboard.setKeyRepeat(true)`.
-  - The theme is one for the game; a widget has no colours of its own. SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
+  - SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
 
 ### 11.14 Light and shadows
 
@@ -1188,88 +1537,104 @@ end
 
 | Type                    | Is                                                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `shadows.world`         | A group (5): it draws its node and all under it, then the light over them.                |
-| `shadows.light`         | A light at its node: `radius`, `color`, the `arc` that it lights around its node's way, and soft edges, `blur` and `sizeRadius`. |
-| `shadows.shape.box`, `.circle`, `.polygon` | A shape that blocks light, as `onlr.shape`'s rectangle, circle and polygon are (10): a box from its node's place, a circle around it, a polygon of corners in its node's space. |
+| `shadows.world`         | A group (5): it draws its node and all under it, darkened but where the lights reach.     |
+| `shadows.light`         | A light at its node: `radius`, `color`, the `arc` that it lights around its node's way, an angle (6.2), and soft edges, `blur` and `sizeRadius`. |
+| `shadows.caster`        | Its node's `onlr.shape` blocks light and casts shadows (10): a rectangle, a circle or a convex polygon. A line casts nothing. |
 
-- A light and a shape belong to the nearest `shadows.world` on their node or above it, as a physics shape belongs to the nearest body (11.4); without one, they are an error that names their node. So a level puts the world on the node of all that it lights, and a world's lights light only its own shapes.
-- Lights and shapes follow their nodes: a light takes its node's place and its angle, which turns a beam, and a shape its node's place, angle and scale. Before the world draws, each is given its node's place in the world, and a shape is moved only when it moved, since Shädows makes the shadows of the lights that reach a moved shape again.
+- A light and a caster belong to the nearest `shadows.world` on their node or above it, as a physics fixture belongs to the nearest body (11.4). Without one, a world is added to the root, as a body of physics or of bump adds its world (11.3); a world on the root darkens all of the game. While the top node loads there is no root, so a light or a caster of the top node without a world on its node or above it is an error that says so (11.3). So a level puts the world on the node of all that it lights, and a world's lights light only its own casters.
+- Lights and casters follow their nodes: a light takes its node's place and its angle, which turns a beam, and a caster its node's place, angle and scale. Before the world draws, each is given its node's place in the world, and a caster's shadow is moved only when its outline moved in the world, since Shädows makes the shadows of the lights that reach a moved shape again. The caster reads the outline's points from the shape's values and compares them in the world with those that it gave last, in one list that it keeps, so a caster that did not move makes no garbage.
 - A value that a script or a tween changes, such as a light's `color` that flickers or its `radius`, shows in the same frame.
-- The world draws the light where the drawing is, as `moonshine.chain` does (11.11): a camera above it moves and zooms the light with the world (10). Its canvas is of the size of what it draws into, the window or push's canvas under a `push.screen` (11.10).
-- A node that is turned off takes its light or its shape out of the world, and turning it on puts it back (6.4).
-- `get()` gives Shädows' own object, for what the components do not do: the world's `LightWorld`, with its rooms and stars, a light's `Light`, with `SetImage`, and a shape's shadow shape.
+- The light follows a camera above the world fully, its angle too (11.3). Shädows draws the light of a square of the world, unturned, around the middle of what the world draws into; its side is that rectangle's diagonal, so the square covers it at any angle, and Shädows makes its canvas again only when the rectangle's size changes. The world then multiplies the light into its nodes turned and scaled as the drawing is. So the light's canvas is about twice the rectangle's area. The scale is the drawing's along its x axis: a camera above that stretches one axis more than the other is not followed. Shädows draws into its canvases with no scissor, since a scissor of what the world draws into, such as `push.screen`'s, means nothing there, and LÖVE would put it on other rows of a canvas of another size.
+- The world darkens its own nodes only, and not what drew before its node (11.3): its nodes draw into a picture of their own, cleared to transparent, the light is multiplied into the picture, and the picture draws where the nodes would have. So a sky drawn before the level's world stays bright, and a score drawn after it is not darkened. The picture costs one canvas of the size of what the world draws into, and one more drawing of it each frame.
+- The world draws the light where the drawing is, as `moonshine.chain` does (11.11): a camera above it moves and zooms the light with the world (10). Its canvas is of the size of what it draws into, the window or push's canvas under a `push.screen` that has one (11.10).
+- A caster reads its node's `onlr.shape` before each draw, so a shape that a script resizes casts its new shadow, and one whose `kind` changes casts a shadow of the new kind.
+- A node that is turned off takes its light or its caster out of the world, and turning it on puts it back (6.4).
+- `get()` gives Shädows' own object, for what the components do not do: the world's `LightWorld`, with its rooms and stars, a light's `Light`, with `SetImage`, and a caster's shadow shape, which is made again when the shape's kind changes.
 - Shädows sets a global, `shadows`, through Lua's `module`. So the package ships ONLR's copy of it, changed so that it sets none, and the `lights` sample checks so (11.2). `library/ONLR.md` lists the changes.
-- The node view shows a light's reach, or its beam, and a shape's outline. The light itself shows only in the game, as the node view does not call `drawTree` (6.5).
+- The node view shows a light's reach, or its beam, and the shape's outline (10). The light itself shows only in the game, as the world has no `drawTreeEditor` (6.5).
 - The limits, as they are now:
-  - Shädows takes a camera's place and zoom, not its angle: under a camera that turns, the light does not turn with the world.
-  - The light's canvas is multiplied over all that is in what the world draws into, also what drew before the world's node. So the world belongs on a node that draws first, such as the level's root, and what draws after it, such as a score, is not darkened.
   - A light's `radius` does not grow with its node's scale.
-  - Each shape is a body of Shädows' own. Shädows' bodies of many shapes, its heights, its images, normal maps and height maps, its rooms and its stars have no component: a script makes them on `get()`.
-  - A polygon is meant to be convex, as `physics.shape.polygon`'s is (11.4); a concave one is not tested.
-  - Each shape that moves makes the shadows of the lights that reach it again, which is slow for many moving shapes.
+  - Soft edges, `blur`, which is on by default, cost each frame in proportion to the light's area. On a weak GPU they are what costs: drawn in software, as the checks draw, the gallery's room of two lights of radius 260 and 420 takes 90 ms a frame with them and 9 without, where every other room takes about 1.5. A game for phones turns `blur` off on its large lights.
+  - Each caster is a body of Shädows' own. Shädows' bodies of many shapes, its heights, its images, normal maps and height maps, its rooms and its stars have no component: a script makes them on `get()`.
+  - A polygon is meant to be convex, as a physics fixture's is (11.4); a concave one is not tested.
+  - Each caster that moves makes the shadows of the lights that reach it again, which is slow for many moving casters.
 
 ## 12. The runner and the link
 
 ### 12.1 The runner
 
-- The editor starts LÖVE itself, unchanged, as a program of its own on the project's folder. Arguments tell the engine that the editor started it, the mode, where the editor listens, and where the runner's files are: `--onlr-runner=FOLDER`, `--onlr-mode=preview` or `game`, `--onlr-port=PORT`, and for Play This File `--onlr-start=PATH`.
+- The editor starts LÖVE itself, unchanged, as a program of its own on the project's folder. Arguments tell the engine that the editor started it, the mode, where the editor listens, and where the runner's files are: `--onlr-runner=FOLDER`, `--onlr-mode=preview` or `game`, `--onlr-port=PORT`, for Play This Node `--onlr-start=PATH`, and for a window size that Play chose `--onlr-size=WIDTHxHEIGHT`.
 - The runner's files are the Lua code that serves the editor: the link and the views. They belong to the editor, in its plugin's `runner/` folder (13.1), and no project or export holds them. The engine loads them with Lua's own `loadfile`, which reads any path, where LÖVE's file functions read only the game's folder (3.1). So a project and its exports hold nothing of the editor, and both ends of the link are of one version of ONLR.
 - A runner runs in one of two modes:
 
   | Mode    | Runs                                        | Draws into                                     |
   | ------- | ------------------------------------------- | ---------------------------------------------- |
   | Preview | Views: node files drawn and not updated (12.3). | Frames for the node views (12.4).           |
-  | Game    | The game.                                   | LÖVE's own window.                             |
+  | Game    | The game.                                   | LÖVE's own window, and frames for the node views that show it (12.6). |
 
 - The preview runs while a project is open, and has no window that the user sees.
 - LÖVE starts every game by running its `conf.lua` and `main.lua`, so the preview runs them too, and the code of each script that is outside its functions when the editor asks about the script (12.5). It does not call `love.load`, nor a component's `load` or `update` (6.5). So what both the game and the node view need, such as the default filter, is in the manifest (3.2), and the engine sets it in both runners.
 - In the preview, the engine sets LÖVE's volume to 0, so a sound that the game's code plays there is not heard. On Linux the editor starts it with SDL's offscreen video driver, `SDL_VIDEODRIVER=offscreen`, so it opens no window and still draws with the graphics card. On Windows that driver cannot start LÖVE, whose runtime there has no EGL. So there LÖVE opens its window, and the runner's files hide it as soon as the engine loads them, with SDL's `SDL_HideWindow` through LuaJIT's FFI. The preview then draws into canvases, as on Linux.
-- Play saves the project (13.6), then starts a second runner with the manifest's start node as its first root, as an exported game starts. Play This File does the same with the node file of the node view that has the focus. The top node runs above it (5). When the file in focus is the top node's, Play This File plays as Play does. Stop ends it, and so does closing its window.
+- Play saves the project (13.6), then starts a second runner with the manifest's start node as its first root, as an exported game starts. Play This Node does the same with the node file of the node view that has the focus. The top node runs above it (5). When the file in focus is the top node's, Play This Node plays as Play does. Stop ends it, and so does closing its window.
+- In the Script workspace, Play plays what its node view shows (13.9): the game from its start while the view follows the Scene, and while it shows a node file of its own, that file as the first root, as Play This Node does, so a small test of an ira-script plays alone. Play, the Game bar's and F5, asks OpenECS for the node view of the shown workspace (`ecs.layout.findByType`), and plays that view's own file when it has one and shows.
+- The Game bar's Window chooses the size of the game's window when it plays: the manifest's own, or another, such as a phone's (360 by 800, 390 by 844, and 800 by 360 on its side), a tablet's or a common screen's. So the author sees how the game lays itself out on a screen it was not made on, without changing the manifest, which an exported game keeps. The project's editor settings keep the choice (13.3). The runner sets the size after the manifest's settings, and turns off `fullscreen`. Limits: the window is that many pixels on the author's screen, not a phone, so its pixel density, touch and safe areas are the computer's; a game whose `conf.lua` sets the window after `onlr.conf` keeps its own size; a size taller than the author's screen is shrunk by the system, as 13.2 says of the manifest's.
+- While a game plays, the editor takes the colour of the setting `onlr.playTint`, a brown, mixed into the theme's colours (OpenECS DESIGN 12.4): about a third of it into the space around the panels, which is the title bar's too, and the rows of tabs, a quarter into the tabs and the panels, a fifth into the buttons, and two fifths into the lines around them. Fields and text keep their colours. So the author sees at once that what they change now is in the running game, and gone at Stop (12.6), and the text stays readable. It is set through OpenECS's settings for the run only, `ecs.setting.setForRun` (OpenECS DESIGN 12.2), so the user's own colours are never written, and come back at Stop, or when the editor ends while a game plays. A tint that is not a colour of the form `#RRGGBB` is taken whole.
 - Pause stops the game, and Step runs one frame of it. While it is paused, the engine's loop handles LÖVE's events for LÖVE alone, such as quit, and draws, but calls nothing of steps 2 and 3 of a frame (8.1). Step runs those steps once, with `dt` of one fixed step (3.2), so it runs one `fixedUpdate`. Resume goes on.
 - The game is LÖVE as an exported game runs it: the window, the keyboard, the pointer, the gamepads and the sound are LÖVE's own, and the engine stands in for nothing.
 - What a mode draws into is the one difference between the modes. Starting a runner, the link, the console and the errors are the same code for both, so the editor's other parts do not know where the game is drawn.
 - A runner is another program, so a game that fails or never returns leaves the editor running. The editor shows what happened, and starts the runner again when asked.
-- The editor gives the preview two seconds for each answer. When it does not answer, as when a `drawEditor` never returns, or the game's code fails before the engine has loaded, the editor ends it, shows in the console what it printed, and starts it again at the next change. When it stops twice in a row, it does not start again until the user asks, with Start the Preview Again.
-- The editor reads what a runner prints, and shows it in the console, each line an entry, which stacks on the one before it when it repeats it (OpenECS-std DESIGN 31). In a runner, the engine turns off the buffer of the game's output, so each line shows when it is printed. Play clears the console first, unless its Clear on Run toggle is off.
+- The editor gives the preview two seconds for each answer. When it does not answer, as when a `drawEditor` never returns, or the game's code fails before the engine has loaded, the editor ends it, shows in the console the last hundred lines that it printed, among them the error that ended it, and starts it again at the next change. The editor keeps no more of the preview's lines, and none of the game's, which reach the console as they are printed. When it stops twice in a row, it does not start again until the user asks, with Restart the Node Preview, in the Game menu, or the link of the console's message that says so.
+- The editor reads what a runner prints, and shows it in the console, each line an entry, which stacks on the one before it when it repeats it (OpenECS-std DESIGN 31). In a runner, the engine turns off the buffer of the game's output, so each line shows when it is printed. Play clears the console first, with `console.clear()`, unless the setting `onlr.clearOnPlay` is off; the console itself knows nothing of games.
+- Each entry names its source, which the console's checkboxes show or hide: `game` for what the game prints and its errors, `preview` for the preview's errors and what it printed before it ended, `export` for what an export says, and `onlr` for the editor's own warnings. The console also takes in the log's lines, each with its plugin as its source, `onlr` for the editor's own, so a misuse that the editor or OpenECS reports reaches the user without a terminal. Its Show dropdown shows the entries from a level up. OpenECS-std's console starts at Warnings, from its setting `console.show`; ONLR's preset sets it to Info, so the game's prints show and the log's debug lines do not.
+- A message that names a setting carries a link that opens it, as Open the setting onlr.love: the console's links (OpenECS-std's `console.add`) call OpenECS-std's `settings.show`, which opens the Settings window at that setting. The plugin depends on OpenECS-std's settings for them, so a test, which loads only what its preset needs, has the Settings window too; it calls them through `ecs.service`, since `require("settings")` finds the plugin's own `settings.lua`. They are LÖVE that did not start, which names `onlr.love`, and an export's runtime, which names `onlr.linuxRuntime` or `onlr.windowsRuntime` (15.2). The message that the preview stopped twice in a row carries a link that restarts it.
 
 ### 12.2 The link
 
 - The link is a TCP connection on this computer: the editor listens on a free port of `127.0.0.1`, and the engine connects to it with LuaSocket, which LÖVE ships. Each player has a link of its own.
-- A message is a Lua table written as text, and may carry a block of bytes after it, such as a frame's pixels. Each message starts with a line of the sizes of both, in bytes: `52 0`, then the text, then the block.
+- A message is a Lua table written as text, and may carry a block of bytes after it, such as a frame's pixels. Each message starts with a line of the sizes of both, in bytes: `52 0`, then the text, then the block. Both ends write and read messages with one file, `plugins/onlr/runner/wire.lua`, which the runner loads as one of its parts and the editor with `loadfile`, so they cannot drift apart; it requires nothing.
+- The editor adds what arrives to one buffer of the runner's, a `string.buffer`, and reads each message where it lies in it: a block is given to its handler as an array of the buffer's bytes, read during the call only, so a frame is copied once on its way to the graphics card, into the buffer. The node view takes a frame only when its block holds 4 bytes for each pixel of its size.
 - A message's `type` names it. The tables below give each message's type, and the runner's files document its fields.
 - When a runner has connected, it sends `hello`, with its mode and the engine's version.
+- A runner never waits to send. What the system does not take at once, such as the rest of a large frame, waits, and goes at the runner's next frame, so an editor that stops reading for a while stops neither the game nor the link. While messages wait, only the newest `values`, `tree` and `stats` are kept. When more than 64 MB waits, the runner closes the link, as the editor reads nothing. At an error, the runner waits at most two seconds for the error to go, since the preview ends then.
 
 | The editor sends | Type                      | To              | For                                                                                                        |
 | ---------------- | ------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| A file           | `file`                    | The preview | A node file as the editor holds it, saved or not. The preview reads it in place of the project's file. |
-| A change         | `change`                  | The preview | One edit of a node's own fields in such a file, such as a moved node.                                      |
-| A view           | `view`                    | The preview | Which node file to draw, from where, at what size, and which nodes are chosen (12.3).                      |
-| Shown            | `shown`                   | The preview | The editor has taken the last frame (12.4).                                                                |
-| A question       | `question`                | The preview | What a component type declares (12.5).                                                                     |
+| A file           | `file`                    | The preview | A node file or a graph as the editor holds it, saved or not, its text in the block: at each change in the editor or on disk, and when the preview starts, each with changes. A file that does not load goes as its text on disk, so its views go empty. The preview reads it in place of the project's file. |
+| A change         | `change`                  | The preview | One edit of a node's own fields in such a file, such as a moved node, or of its components' values, such as a dragged point. |
+| A view           | `view`                    | The preview, and the game | Which node file to draw, from where, at what size, which nodes are chosen, and which the user hid (12.3, 13.3); or, with `closed`, that the view is gone. The game gets a view of the running game, with its place, zoom, size and chosen running nodes (12.6). |
+| A shader's view  | `shaderView`              | The preview | An ira-shader to draw, for the Preview panel, on which picture, at what size and whether its time stands still; or, of the kind `blocks`, a picture of each of a graph panel's blocks that it names, each of a size (13.9); or, with `closed`, that it is no more. |
+| Shader shown     | `shaderShown`             | The preview | The editor has taken a shader's view's last frame, so the next may come.                                |
+| Shown            | `shown`                   | The preview, and the game | The editor has taken the last frame (12.4).                                                                |
+| A question       | `question`                | The preview | What a component type declares, what a shader's values are, which types of blocks there are, or a graph's built code; with `whole`, an ira-shader's whole shader, as Copy as GLSL writes it (12.5). |
 | Reload           | `reload`                  | The preview | A file of the project that is not Lua changed, such as an image.                                           |
 | Stop             | `stop`                    | Both runners    | The runner ends.                                                                                           |
 | Pause, Step, Resume | `pause`, `step`, `resume` | The game | The game stops, runs one frame, or goes on (12.1).                                                      |
-| Watch            | `watch`                   | The game | Which running nodes to send, or none (12.6).                                                               |
+| Watch            | `watch`                   | The game | Whether to send the running tree, as `tree`, and which running nodes' values to send, or none (12.6).      |
 | A running change | `set`                     | The game | A new value for a running node (12.6).                                                                     |
 
 | The engine sends | Type     | From            | For                                                            |
 | ---------------- | -------- | --------------- | -------------------------------------------------------------- |
-| A frame          | `frame`  | The preview | The picture of a view (12.4).                                  |
-| Bounds           | `bounds` | The preview | The nodes' bounds and places, when they change (12.3).         |
-| An answer        | `answer` | The preview | A type's properties, or why its file does not load (12.5).     |
+| Hello            | `hello`  | Both runners    | The runner has connected: its mode and the engine's version.   |
+| A frame          | `frame`  | The preview, and the game | The picture of a view (12.4).                                  |
+| A shader's frame | `shaderFrame` | The preview | A shader's view's picture, opaque, over a checker, with its time; for the kind `blocks`, its blocks' pictures one under another, in the order of the ids that it names (13.9). |
+| A shader's error | `shaderError` | The preview | Why a shader's view's graph does not build or compile, with the block that the error names; with no message, that it builds again. |
+| Bounds           | `bounds` | The preview, and the game | The nodes' bounds and places, when they change (12.3).         |
+| An answer        | `answer`, `shaderAnswer`, `blocksAnswer`, `buildAnswer` | The preview | What a question asked, or why its file does not load (12.5): a type's properties, a shader's values, the types of blocks, or a graph's built code with each line's block, else its error with the block that it names. |
 | The tree         | `tree`   | The game | The running tree's nodes, when it changes (12.6).              |
 | Values           | `values` | The game | The watched nodes' places and values (12.6).                   |
 | Stats            | `stats`  | The game | The frames a second, and the time of update and draw (12.6).   |
-| An error         | `error`  | Both runners    | Its message, file, line and stack, and what raised it (13.1).  |
+| An error         | `error`  | Both runners    | Its message, file, line and stack, and what raised it; and `graph` and `block`, the file and the id of the graph's block that it names, by `graph.errorBlock` (13.1, 6.8). |
+| Halted           | `halted` | The game        | The game stopped at its error, and keeps answering the link (12.6). |
 
-- A change carries a node's own fields only: its name, its place, its `z` and whether it is active. The preview sets them on the view's nodes, so a drag draws at once. For any other edit, such as a component's value, the editor sends the file again, and the preview makes the views' nodes anew.
+- A change carries a node's own fields, its name, its place, its `z` and whether it is active, and values of its components that a node file holds as they are, such as a shape's `width` or its `points` that the Shape tool drags (13.3). The preview sets them on the view's nodes, so a drag draws at once; a component reads them where it uses them, as `onlr.shape`'s users do (10). For any other edit, and at a drag's release, the editor sends the file again, and the preview makes the views' nodes anew.
 - A node file that does not load leaves its view empty, and its error names the view.
 
 ### 12.3 Views
 
 - The preview only draws, and what it draws are views.
 - A node view shows a view of an open node file. Other files, such as an image or a sound, are shown by the asset viewer (13.1) as the files they are; how the game draws them shows in the node view.
-- The preview draws a view when the editor asks: after a change, or when the view moves. It runs no loop of frames, so it uses the processor only when something changed.
+- The preview makes a view's nodes from its node file, and makes them again only when that file or a file that they come from, such as an instance's base, changes, or when the view shows another file. It then forgets the old nodes: the engine lets go of their components and of the files that they held, so a long session keeps only the views that show. A file that does not load is read again only when a file changes, not when the view moves.
+- The preview draws a view when the editor asks: after a change, or when the view moves, and 30 times a second while a chosen node has `updateEditor` (6.5). It runs no loop of frames otherwise, so it uses the processor only when something changed or moves.
 - What is drawn is split by what it depends on:
 
   | Drawn by                    | What                                                                  | Because                                                       |
@@ -1293,15 +1658,23 @@ end
 
 - The editor never loads a script. To show a type's properties, it asks the preview, which loads the file as the game would and answers with the type's properties (6.2): their names, kinds, defaults and options, in their order. It answers with the types that the type needs too (6.6).
 - When a Lua file of the project other than a node file changes on disk, such as a script or the manifest, the editor starts the preview again, which takes about a tenth of a second, and asks again. So nothing of the old code stays in it.
+- The editor does not read a shader or build a graph either. It asks the preview for a shader's values (6.7), which the preview reads from a GLSL file's text or an ira-shader's properties, with the result of checking the shader as GLSL ES: so the inspector shows `onlr.shader`'s rows, and the console warns of a shader that a phone cannot run. It asks again when the file changes, or when the editor's copy of a graph does, and asks for each shader only when the inspector shows it. The answer holds the values with their notes, the error of a shader that does not compile, or of an ira-shader that cannot be built, with the block that it names, or the warning of one that fails as GLSL ES, which the inspector shows above the values' rows. It asks once for the types of blocks (6.8), when the preview says hello, which the graph panel's list offers, and asks for a graph's built code when the user copies it (13.9): the preview builds it from the editor's copy of the file, and answers with the code and each line's block, or with the error and the block that it names.
+- When the editor forgets what the preview answered of the types, as after a rename in the files panel or a package copied in, which may change their names, it asks the preview for each type that has no answer, without starting it again.
 - While the preview is down, such as after an error in `main.lua`, the node view shows the error, and the inspector shows the values that the node file holds, without their kinds.
 
 ### 12.6 The running game
 
-- While the game plays, the nodes panel and the inspector can show the running tree in place of a node file. A change made there changes the running game only, and is gone at Stop. The panels mark that they show the running game.
-- The editor asks the game for the tree. The engine sends each node's name, its children and its components' types, and sends the tree again when it changes, at most four times a second. A running node has no id of a file (9), so the engine gives each a number for the link.
+- While the game plays, the node hierarchy, the inspector and the node views show the running tree in place of a node file, from Play on, until the hierarchy's Node file or Stop. A change made there changes the running game only, and is gone at Stop. The panels mark that they show the running game: the node view's title is Running game.
+- The editor asks the game for the tree. The engine sends each node's name, its children and its components' types, and sends the tree again when it changes, at most four times a second. It knows of a change by a number that the engine raises at each change of the tree, a node that joins, leaves, moves or is turned on or off, and a component that joins or leaves, and by each node's name, which is a field and raises nothing: so a tree that did not change costs a walk of its names, and is neither made nor written. A running node has no id of a file (9), so the engine gives each a number for the link.
 - For the chosen nodes, the engine sends their places and their components' values ten times a second. A reference is sent as what it names: a file as its path, and a node or a component as the node's number.
 - A value that the user changes is sent to the game, which sets it between two frames, as a script sets a field. A node's active and a component's enabled are set through their functions (7).
-- Twice a second, the game sends its frames a second, and the mean time that a frame spent in update and in draw, in milliseconds. The tools panel shows them while the game plays, so the user sees what makes a game slow. The engine's loop measures the times only when a runner runs it; the time of draw leaves out `love.graphics.present`, which waits for the screen. A game with its own `love.run` sends its frames a second alone.
+- The game stops at an error, as a LÖVE game does (8.1), and in place of Unity's Pause on Error, which a game's error cannot have, it keeps answering the link while LÖVE's handler shows the error: the node hierarchy's running tree and the inspector's values show the nodes as the error left them, and a value can still be read, until Stop. The Game bar says that the game stopped at an error. Nothing runs any more, so no frame updates or draws, and Pause, Step and a changed value do nothing a game would show. LÖVE 11.5's own handler is `love.errhand`, which the runner calls; a game that sets its own `love.errorhandler` in `main.lua` replaces the runner's, and the editor gets the error from its print alone.
+- Twice a second, the game sends its frames a second, and the mean time that a frame spent in update and in draw, in milliseconds. The Game bar shows them while the game plays, so the user sees what makes a game slow. The engine's loop measures the times only when a runner runs it; the time of draw leaves out `love.graphics.present`, which waits for the screen. A game with its own `love.run` sends its frames a second alone.
+- While the game plays, the node views show the running game with the node hierarchy and the inspector, as Unity's Scene view does in Play: Play turns all three to it, and the hierarchy's Node file turns them back. The game draws its running tree for each such view as the preview draws a node file (12.3): each node by its `drawEditor`, a group by its `drawTreeEditor`, from the view's place and zoom, into a canvas of the view's size, with all of LÖVE's drawing state saved before and restored after, so the game's own state stays as it set it. It sends the nodes' bounds with each frame, as its nodes move, at most 30 frames a second, and a frame only when the editor took the last, between two of its own frames, also while it is paused. The preview's views and the game's share one runner file, `runner/scene.lua`. A running node is known by its number (above), so a click in the view chooses the running node, which the node hierarchy and the inspector show, and a drag of the move, turn or scale tool sets the running nodes' places as it goes, as the inspector sets a value; nothing goes into the history, and Stop takes it back. The limits, as they are now:
+  - One running node is chosen at a time, as in the node hierarchy.
+  - The Shape tool's handles, the right-click menu, Pick, dropping files, and the eye and the lock do nothing in a view of the running game; the Shape tool's drag moves, as the move tool does.
+  - A view of the running game costs the game a second drawing of its tree, and a read of its pixels, in each of its frames that sends one.
+  - After the game stopped at an error, the view shows its last frame, and draws no more.
 - The engine sends none of the tree and the values unless the editor asks, and an exported game holds none of it (8.1).
 - A game that sets its own `love.run` does not run the engine's loop (8.1). The game then reads the link when the game's frame ends, and Pause and Step do nothing.
 
@@ -1312,107 +1685,215 @@ end
 - The editor is an OpenECS tool: a preset and plugins, in Lua unless a part needs C. The user never sees or writes them.
 - It builds on OpenECS's standard plugins (OpenECS-std DESIGN): process starts the runners, net carries the link, fs watches the project, compress and hash serve export, web downloads LÖVE, and ui and draw make the panels.
 - Every panel is a panel type that a plugin registers (OpenECS DESIGN 4), and the preset only places them. No panel is built into the editor, so the user opens, moves and groups them as in any OpenECS tool.
+- The preset places the asset viewer under the inspector, in the same column, so a file that a click chooses shows beside its details (13.7).
 - A panel that needs nothing of ONLR, such as the files panel, the asset viewer and the console, is a standard plugin that knows nothing of ONLR and serves any OpenECS tool: OpenECS-std's `files`, `viewer` and `console` (OpenECS-std DESIGN 29, 30 and 31).
-- Such a plugin is told what ONLR needs through its functions. The files panel takes handlers: what a click shows, how a file opens, which files it makes, what a rename and a delete do, and what the question before a delete adds. It drags a file as a list of paths, as another application's files come. The console takes lines, and the folder that their files are in.
-- A panel of ONLR's own, such as the inspector or the nodes panel, is built from generic parts, such as ui's elements. A part that it needs and that knows nothing of ONLR is added to the standard plugin that it belongs to, not written inside ONLR, and not worked around.
+- Such a plugin is told what ONLR needs through its functions. The files panel takes handlers: what a click shows, how a file opens, which files it makes, what a rename and a delete do, and what the question before a delete adds. It drags a file as a list of paths, as another application's files come. The console takes lines, each with its source (12.1), and the folder that their files are in.
+- A panel of ONLR's own, such as the inspector or the node hierarchy, is built from generic parts, such as ui's elements. A part that it needs and that knows nothing of ONLR is added to the standard plugin that it belongs to, not written inside ONLR, and not worked around.
 
 ONLR's own panels and functions are one plugin, `onlr`, whose names all start with `onlr.`, such as `onlr.play` and the panel type `onlr.view`. It has a file for each part:
 
 | In `plugins/onlr/`                      | Holds                                                                                         |
 | --------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `init.lua`                              | Loads the parts, and registers the functions that they give as the plugin's.                  |
-| `project.lua`, `format.lua`, `resolve.lua` | The open project: its manifest, its node files, the chosen nodes, the chosen tool and the history. It reads and writes the files, and watches the folder. |
-| `nodeview.lua`, `runners.lua`, `link.lua`, `hints.lua` | The node view, the runners and the link, and the functions Play, Play This File, Pause, Step and Stop. |
-| `panels.lua`, `nodes.lua`, `inspector.lua`, `tools.lua`, `settings.lua`, `shared.lua` | The other panels of ONLR's own: the nodes panel, the inspector, the tools and the project settings. |
+| `project.lua`, `format.lua`, `resolve.lua` | The open project: its manifest, its node files, the chosen nodes, the chosen tool, and the records it gives to the project's history (13.6). It reads and writes the files, and watches the folder. `format.lua` reads a file with the engine's `data.lua`, and `resolve.lua` makes a file's tree with the engine's `instances.lua` (9), both loaded from ONLR's own engine in `packages/onlr/`, beside the plugin, not from the project's copy. |
+| `nodeview.lua`, `runners.lua`, `link.lua`, `hints.lua` | The node view, the runners and the link, and the functions Play, Play This Node, Pause, Step and Stop. |
+| `panels.lua`, `hierarchy.lua`, `inspector.lua`, `tools.lua`, `settings.lua`, `search.lua`, `shared.lua` | The other panels of ONLR's own: the node hierarchy, the inspector, the bars Transform, Game and Action, the project settings and the search. The History panel is OpenECS-std's (13.6). |
+| `graph.lua`                             | The graph panel (13.9).                                                                       |
 | `export.lua`, `runtimes.lua`           | Export (14), and LÖVE's runtimes (15).                                                        |
 | `runner/`                               | The runner's files (12.1), which the editor names to LÖVE and never loads itself.              |
 
 - The parts call each other's functions as Lua functions, and other plugins call them as `onlr.*`.
+- Each panel type is a class, as OpenECS's Lua panels are (OpenECS DESIGN 1.1), such as the node hierarchy's `Hierarchy`, the inspector's `Inspector` and the node view's `View`: its panels' states are objects of it, whose methods draw them and take their events.
+- The panels built with ui are `ui.panelType`'s (OpenECS-std DESIGN 5): their `view` gives the elements, and ui draws them, on the GPU where there is one, as its setting `ui.gpu` is on by default, gives them the events first and forgets the panel when it closes; a type's own `event` gets only the events that no element took, such as the node hierarchy's F2 and Ctrl+A, or a drop on the inspector outside its elements. The node view draws its own GPU surface, so it registers its functions itself. The graph panel registers its own too, with ui's `ui.show` and `ui.event`, as `ui.panelType` does, so it reads whether Alt is held at a drop before ui gives the drop to the board (13.9).
 
-- The project's data lives in `project.lua`, not in a panel (OpenECS OVERVIEW 9.2). Panels show it, change it through its functions, and hear of changes through its events.
+- The project's data lives in `project.lua`, not in a panel (OpenECS DESIGN 10). Panels show it, change it through its functions, and hear of changes through its events.
 - Every panel can be open many times. What belongs to the project is one, in `project.lua`: its files, the chosen nodes, the chosen tool, snapping and the history. So two node views of one file show the same nodes, two inspectors show the same chosen nodes, and a change made in one panel shows in every other at once.
-- What belongs to one panel is its own state (OpenECS OVERVIEW 5.4): where a node view looks from and its zoom, which nodes a nodes panel has open, and which components an inspector has folded.
+- The tools are three panel types, each a `bar` of ui's styles (OpenECS-std DESIGN 5), in one row that wraps, so a narrow panel takes the rest to a second line and every control stays visible. The Action bar's count of changes takes what room is left on its first line, and a narrow bar cuts it with an ellipsis, as at 1280 by 800 once a file is not saved; its tooltip shows it whole. The tools and the game's functions are OpenECS-std's icons, each named with its key by its tooltip, so Transform and Game each fit one line of their row in OpenECS's default window of 1280 by 800; a row dragged taller shows a bar's two lines when the window is narrower still:
+
+  | Panel type       | Title     | Holds                                                                                   | The preset puts it      |
+  | ---------------- | --------- | --------------------------------------------------------------------------------------- | ----------------------- |
+  | `onlr.transform` | Transform | The tool, the pivot, and Snap with the chosen tool's step (13.3).                       | Over the node view, at the left, where its tools act. |
+  | `onlr.game`      | Game      | Play, Play This Node, Pause, Step and Stop; the size of Play's window, a dropdown whose tooltip names it Window; and while a game plays, its state and its frames a second. | Over the node view, beside Transform. |
+  | `onlr.action`    | Action    | Undo, Redo and Save, with the history's count, such as 3 of 5 changes, not saved.       | At the foot of the right column, under the inspector and the asset viewer. |
+
+- Workspaces are kinds of editing, as Blender's are: the preset holds Scene, Script and Shader, in that order, so the title bar's workspaces' menu and Alt+W, then 1 to 3, show them (OpenECS DESIGN 6.10). A file opens in the workspace of its kind: a node in Scene, an ira-script in Script, an ira-shader in Shader (13.9). Every workspace has the Action bar, as the history and Save act on the whole project. Play does not switch workspaces: the game plays in the node view, where it is edited.
+- A tool that comes later adds its own workspace when it comes, never before, so the menu holds only what can be used, and room is left for the user's own (OpenECS allows 10): a tile map's, with its node view, a palette of tiles and the layers; an animation's, with a timeline; a user interface's, with the node view framed to the screens' sizes; a sound's; and one for a running game, with the game large, its tree and watched values, which the user chooses, as Play stays where it is.
+- The preset's Scene workspace, as the owner drew it for a window of 2000 by 1054: a left column of 290 holds the node hierarchy over two thirds of the height; beside it, Transform and Game share a row of 40 pixels over the node view; under both, across them, the files panel and the console are tabs, the files first; a right column of 440 holds the inspector and OpenECS-std's History panel as tabs over two thirds, the asset viewer under them, and the Action bar of 40 pixels at its foot. The three columns are shares of the window in those proportions, 290, 1270 and 440, not fixed sizes, so a narrower window gives the side columns less too: at OpenECS's default of 1280 by 800 they are about 185 and 280, and Transform and Game, which share their row 11 to 9 by what they hold, each fit one line.
+
+- A control's tooltip names its keys with ui's `keys`, after its text, dimmed. Play, Play This Node, Pause, Step and Stop are on F5, F6, F7, F8 and Shift+F5, and Save on Ctrl+S, for the whole editor, in the preset, as the title bar's menus and the bars act anywhere: in the files panel, the console, the viewer and export too. OpenECS's core binds Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z to OpenECS-std's history for every tool, and they act on the project's history in every panel too (13.6); the tools' keys work in the node view and in the Transform bar.
+- What belongs to one panel is its own state (OpenECS DESIGN 4): where a node view looks from and its zoom, which nodes a node hierarchy has open, and which components an inspector has folded.
 - The asset viewer shows a file of the project as what it is, with the standard loaders: an image with image, a sound with audio and mixer, and a text with syntax. It shows no video, since OpenECS-std's video does not read LÖVE's Ogg Theora.
 - The console is a log whose lines may name a file and a line, which a click opens in the user's code editor. Opening a file at a line in the user's code editor runs a command that is a setting, `console.editor`. The console first checks that the command's program is there, as a path or in the folders of `PATH`. When it is not, or does not start, the system opens the file with the program that it has for such files, and the console warns once.
 - An error of the game shows as one entry, with its stack. It names the component that raised it and the component's node, which the engine knows, as it notes the component whose function it calls. When a node file wrote the node, the name is a link, and a click opens the file and chooses the node. A hint follows, when the error is one that the editor knows: what such an error often means in a game, in plain words, and what to try. The hints are a list of patterns in `hints.lua`, matched against the error's text, and know Lua's errors, LÖVE's and the engine's.
 - `project.lua` tells of changes with events, such as `onlr.chosen`: a project opened or closed, files changed, saved or renamed, the chosen nodes, the tool, the types, and a file that changed on disk. Its functions and events are documented in its code.
+- A change costs what its files hold, not what the project holds. The changed event names the files, and only they are written again: each file keeps its text, as the editor writes it now, made once at each change. The trees of nodes are kept until a file that they are made of changes, so only those are made again; an edit of nodes' places, turns, scales or z changes the file's own tree in place, and it is not made again, since nothing else in a tree holds those fields, though a change of a name or of active makes it again, as the lists keep their rows while the tree is the same; the preview is sent only the changed node files, with those texts, in the message's block; the list of node files is kept until the folder's watch sees one come or go; and the search makes its index again only when a search with a query shows.
+- Each panel type draws its panels again only at the events that change what they show, which it names in OpenECS's `redrawOn` (OpenECS DESIGN 4.3), so the plugin keeps no list of panels for it. What the running game sends is an event for each kind, `onlr.runningTree`, `onlr.runningStats` for the frames a second and `onlr.runningValues` for the watched nodes' values, so the values, ten times a second, draw the inspector again, and not the node hierarchy or the bars. `onlr.shown` says that what the node hierarchy and the inspector show changed: the running game or the node file, the chosen running node, or the file chosen in the files panel; `onlr.exported`, what the Export panel says. A setting's event, `onlr.settings`, draws every panel that shows any setting, since settings change only when the user changes one. A panel in a hidden tab draws when it is next shown. The node view draws again at the tool and the settings this way, and at other events only the views of their file.
+- A long list builds only the rows in view (OpenECS-std DESIGN 5): the search's results with ui's `ui.range`, the History panel as OpenECS-std builds it, and the node hierarchy's tree by itself, as every tree of ui does. So a file of thousands of nodes, or a long history, costs a panel what it shows.
 
 ### 13.2 Projects
 
 - ONLR's preset gives OpenECS an `open` function (OpenECS DESIGN 13.6), so a project's folder named on the command line opens.
-- The menu has New Project, which asks for an empty folder, and Open Project, which asks for a folder. The project settings panel has both too, and while no project is open it lists the projects opened last.
-- The editor's session keeps the open project's folder, so the editor starts with the project it was closed with.
+- The title bar's menus are the tool's menu (OpenECS DESIGN 6.8, 6.11), and hold what concerns the whole project, as Unity's do: File has New Project, which asks for an empty folder, Open Project, which asks for a folder, Save and Quit; Edit has Undo, Redo, Copy, Paste, Duplicate, Delete, Select All, Select Children and Search, which opens the search's palette (13.8), each named by the preset with a short label, since an entry without one shows its function's description; Game has Play, Play This Node, Pause, Step, Stop and Restart the Node Preview; Panel lists every panel of the editor: Node View, Node Hierarchy, Inspector, Transform, Game, Action, Files, Console, Viewer, History, Search, Project Settings and Export; Window holds OpenECS's entries for the layout. A Panel entry gives the focus to the open panel of its type, one in the current workspace first, which OpenECS's `ecs.layout.findByType` finds (OpenECS DESIGN 8.4), or opens one as a tab beside an inspector, or beside the focused panel when no inspector is open; the preset's layout holds neither Project Settings nor Export, and the editor that starts with no project opens the Project panel, for its list of the projects opened last. The settings and the list of panels put themselves under Tools. The title bar's one button of ONLR's is the search's box at its right (13.8): Play, Pause and Step are in the Game bar (13.1). The editor sets the settings `onlr.playing` and `onlr.paused` for the run only, so the Game menu's Play and Pause show on while a game plays and while it is paused. The history is in the Action bar, Pause and Step in the Game bar, and all are on keys, and export in its panel. The Project panel has both too, and while no project is open it lists the projects opened last.
+- The Project panel shows the manifest's fields (3.2), and under the heading Editor the editor's own settings of the project, kept in `.onlr/editor.lua`: Snap, the grid's size and its X and Y multipliers, the turn's step and the scale's step (13.3). They are not the game's, and no export holds them.
+- ONLR's preset turns on OpenECS's `ecs.keepSession` (OpenECS DESIGN 13.4), so the editor starts as it was closed: with its project, which the session keeps with the projects opened last, its panels where the user put them, the files each node view shows, and the locks. A project named on the command line opens in place of the kept one. The menus, the keys and the settings are the preset's at every start, so a new version of ONLR's preset brings its new menus to a kept session (OpenECS DESIGN 13.4); only its layout, the workspaces and their panels, shows once the editor starts from the preset again: with OpenECS's `--fresh`, or with the setting off.
 - The editor holds one project at a time. Opening another closes the one that is open, after asking about unsaved work.
-- A new project holds the files that section 3.1 says the editor writes, the engine in `packages/onlr/`, empty `components/` and `shared/` folders, and `nodes/start.lua`, an empty node. Its manifest names that file as the start node, and the folder's name as the game's `name` and `id`.
+- A new project holds the files that section 3.1 says the editor writes, the engine in `packages/onlr/`, empty `components/`, `shared/`, `ira-scripts/` and `ira-shaders/` folders, and `nodes/start.lua`, an empty node. Its manifest names that file as the start node, the folder's name as the game's `name` and `id`, a window of 1920 by 1080, the size of most screens, and the `nearest` default filter (3.2). On a screen of that size the window does not fit beside the title bar and the task bar, so the system shrinks it or lets it pass the screen's edge; the user makes it smaller, `resizable` or `fullscreen` in the project settings.
 
 ### 13.3 The node view
 
-- Many node files can be open at once, each in a node view of its own. One preview draws them all, since each is a view (12.3). Play This File and the panels follow the node view that has the focus.
-- The node view has three tools: move, turn and scale. Each draws its handles on the chosen nodes, and a drag changes their place. The node view draws them over the frame (12.3). The tools are a panel of their own, and every node view follows the tool chosen there.
-- Many chosen nodes turn and scale by one amount, around a pivot that the tools panel chooses, as Unity's does. With Global, they turn and scale as one, around the middle of their places, so they move around it. With Local, each turns and scales around its own place and stays there, by the amount that the pointer turns around the place of the node that the drag started on. The pivot is a setting of the project, `pivot`, `middle` or `own`, kept with snapping.
+- Many node files can be open at once, each in a node view of its own. One preview draws them all, since each is a view (12.3). Play This Node and the panels follow the node view that has the focus.
+- The Script workspace's node view has a dropdown in a bar at its top, which chooses what it shows: Follow Scene or a node file of its own (13.9). The preset gives it the state `follow`, and the view keeps its choice in the session. A file that opens from the files panel, the search or a link opens in a node view without the dropdown, so the Scene's views stay where files open.
+- The node view has four tools: move, turn, scale and Shape, chosen by W, E, R and T, as Unity's keys are, T being Unity's Rect Tool. The first three draw one gizmo for all the chosen nodes, and a drag on the gizmo or on a chosen node changes the places of them all. The node view draws them over the frame (12.3). The tools are the Transform bar (13.1), and every node view follows the tool chosen there.
+- The chosen nodes turn and scale by one amount, around a pivot that the Transform bar chooses, as Unity's Pivot and Center do:
+
+  | Pivot      | Each node turns and scales around                                                                   | The gizmo is at                         |
+  | ---------- | --------------------------------------------------------------------------------------------------- | --------------------------------------- |
+  | Own place  | Its own place, so it stays where it is.                                                              | The place of the node chosen last.      |
+  | Own middle | The middle of its own bounds (12.3), so a node whose place is a corner turns about its middle. The default. | The middle of the last chosen one's bounds. |
+  | Selection  | The middle of the rectangle in the world that holds every chosen node's bounds, so they move as one. | That middle.                            |
+
+  The amount is how far the pointer turns around the gizmo, or how much nearer or farther it goes, so every node turns and scales by the same. A node without bounds counts as its place. The pivot is a setting of the project, `pivot`, `own`, `bounds` or `selection`, kept with snapping, and the functions `onlr.pivotOwn`, `onlr.pivotBounds` and `onlr.pivotSelection` choose it. With Selection, a turn or a scale goes around the middle where it started, and the gizmo stays there while it goes, though the rectangle around the turned bounds changes. After it, the middle is kept while the chosen nodes stay as the turn left them, so turning in several drags goes around one point, as one drag would. A change of the choice, a move, an edit in the inspector or an undo measures the middle again.
 - A click chooses the node that draws last under the pointer, and another click at the same place chooses the one under it. Shift adds to the choice, and a drag from empty space chooses every node whose middle is in the rectangle.
-- The move tool draws two arrows on each chosen node's place, along the world's x in red and its y in green, which points down, as y grows down in LÖVE. A drag that starts on an arrow moves the chosen nodes along its axis alone, as Unity's arrows do, and only that axis snaps. A square between the arrows moves them on both axes. The arrows and the square are above the nodes, so they take the press before a node under them, such as a camera's big frame.
-- A drag that starts on a node drags the chosen nodes with the tool: move by the pointer's way, turn by its angle around each node's place, and scale by its distance from it. The preview draws each step (12.2), and the release is one change of the history.
-- The wheel zooms around the pointer. A drag with the middle button, or with Alt, moves the view. F fits the view to the chosen nodes, or to every node when none is chosen, as Unity's F does.
-- A right click opens a menu, as in the nodes panel: on a node, which it chooses when it is not chosen, Duplicate, Delete, Copy, Paste and Frame Chosen; in empty space, Add Node Here, at the pointer, Paste and Frame All.
-- Snapping to a grid is a toggle. It and the grid's size are settings of the project, kept in `.onlr/editor.lua`, a data file. Ctrl held in a drag flips it, as in Unity, and makes a turn go in steps of 15 degrees.
+- The move tool's gizmo is two arrows, along the world's x in red and its y in green, which points down, as y grows down in LÖVE. A drag that starts on an arrow moves the chosen nodes along its axis alone, as Unity's arrows do, and only that axis snaps. A square between the arrows moves them on both axes. The arrows and the square are above the nodes, so they take the press before a node under them, such as a camera's big frame.
+- A drag that starts on a node, or on the gizmo, drags the chosen nodes with the tool: move by the pointer's way, turn by its angle around the gizmo, and scale by its distance from it. The turn tool's gizmo is a ring with a line along the leading node's x; a press within 16 pixels of it starts a drag, also beside the nodes. The scale tool's gizmo is a square, which scales both axes, and two grips, lines with a box at their ends along the leading node's own x in red and its own y in green, as Unity's are. A drag on a grip scales that axis alone, by how far the pointer goes along the grip from the gizmo: each chosen node's own Scale X or Scale Y changes by that amount, and its place moves along the grip from its pivot. A press within 12 pixels of the square, or on a grip, starts a drag, above the nodes, as the move tool's arrows do. With chosen nodes turned apart, a grip follows the leading node, and scales the others along their own axes, which may not be along it. The preview draws each step (12.2), and the release is one change of the history.
+- The Shape tool sizes and shapes the one chosen node with handles, small squares above the nodes, as Unity's Rect Tool and Edit Collider do; it took the place of a Rectangle tool on 2026-12-01, whose uses were near:
+  - `onlr.shape`'s rectangle has one at each corner and at each edge's middle. A drag of one moves that edge, or those two, while the edges across stay: the right edge changes `width`, and the left edge `width` and `origin`, so the node's place stays where it is in the shape. An edge stops just before the one across from it. The shape's size is a property, as a sliced sprite's or an interface's rectangle is in Unity, so what it holds, such as a physics fixture made from the shape (11.4), takes the new size, and the node's children are not stretched.
+  - Its circle has one on its edge, to the right of its middle, whose drag sets `radius`.
+  - A node without `onlr.shape` has handles at its bounds' corners and edges' middles (12.3), and a drag changes its Scale X and Scale Y, and its place, so the edges across stay where they are. So a sprite, a text and every component of a package scale as one, with the node's children. The release is one change of the history, Size.
+  - Each property that its type marks with `handles` (6.2) has one at its point, or at each of a list's points, as a polygon's corners, a line's points and a script's patrol path have, drawn over the bounds' handles. A list's points are joined by a thin line in their order. A double click adds a point: between the two neighbouring points whose line is under the pointer, or after the last, which closes a polygon between its last corner and its first. Delete removes the point clicked last.
+  - A handle is placed in its node's space, so it follows the node's place, angle and scale. A point and an edge snap to the grid in that space, and a radius in the grid's steps. The preview draws each step (12.2), and the release is one change of the history.
+  - A drag inside the node moves the chosen nodes, as the move tool does. A click on a node chooses it as the other tools do, but a click on empty space keeps the choice, so a double click beside the shape adds a point there.
+  - The limits, as they are now: with more than one node chosen, the tool shows no handles, where Unity's Rect Tool sizes the rectangle around all of them; Shift does not keep the node's proportions; a circle without `onlr.shape`, as a sprite's, is scaled, so it may draw as an ellipse, and a text is scaled too, not given a `width` to wrap at; a node without bounds, such as an empty one, has no handles but its points.
+- The wheel zooms around the pointer. A drag with the middle button, or with Alt, moves the view. F fits the view to the chosen nodes, or to every node when none is chosen, as Unity's F does; F in the node hierarchy fits the view of the file that the hierarchy shows, and so do a double click on a node there and Return (13.4). The view glides there in a quarter of a second, easing out, so the user sees where the nodes lie from where the view was: its middle moves in a straight line and its zoom by the same factor at each step. A press, a drag or the wheel in the view stops the glide where it is.
+- The eye and the lock, as Unity's: each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone, and chooses nothing (OpenECS-std's tree marks, drawn as its icons: a closed eye for a hidden node and a shut lock for a locked one, in the accent colour, and an open eye and lock, dimmed, otherwise); H hides the chosen nodes in the node view, and L locks them there, and the keys again take the marks off; with many chosen, a key marks them all unless each has the mark already. A hidden node draws nothing in the view, nor its outline, and the nodes under it are hidden too; a locked node, and those under it, draw as always. Neither is chosen by a click or a rectangle in the view, so a background can be left alone while the user works on what is in front of it; the node hierarchy still chooses them. The marks are the editor's, not the game's: they are settings of the project, kept in `.onlr/editor.lua` by the node file and the node's path, so a node file stays as it was, and the game runs and exports every node. The limits, as they are now:
+  - A node file renamed in the editor, or a node moved to another parent, loses its marks, which name the old path. A deleted node's mark stays in the settings, and names nothing.
+- A right click opens a menu, as in the node hierarchy: on a node, which it chooses when it is not chosen, Duplicate, Delete, Copy, Paste, Frame Chosen, Hide in the View and Lock in the View; in empty space, Add Node Here, at the pointer, Paste and Frame All.
+- Snapping is one toggle for every tool, Snap on the Transform bar, and Ctrl held in a drag flips it, as in Unity. Beside it, one number holds the chosen tool's step, so the user changes the step of what they are doing: the grid's size for Move and Shape, the angle for Turn and the scale's step for Scale. With Snap on:
+  - Move keeps each node's place on the grid, and Shape its points and edges in the node's space (above). The grid's cell is its size times a multiplier for each axis, so a grid of 32 with a Y multiplier of 0.5 has cells of 32 by 16, for bricks or an isometric game; the node view draws its lines at that cell, so what the user sees is where nodes land. A radius goes in steps of the cell's width.
+  - Turn puts the leading node's angle on a step of the turn's step, 15 degrees at first, such as 0, 15 and 30 from a node at 0, and turns the others by the same amount.
+  - Scale puts the leading node's Scale X on a step of the scale's step, 0.1 at first, such as 1.0, 1.1 and 1.2, or with a grip that axis's scale, and scales the others by the same factor, so the chosen nodes keep their places to each other. With the square, Scale Y lands on a step only when it equals Scale X, since both change by one factor. A snapped scale is never 0: it stops one step away.
+  - These are settings of the project, kept in `.onlr/editor.lua`, a data file: `snap`, `grid`, `gridX` and `gridY`, the multipliers, 1 at first, `turnStep`, in degrees, and `scaleStep`. The Project panel shows them all under Editor (13.2), and the bar its toggle and the chosen tool's step, with its unit after it: px, ° or ×.
+- Whether the grid shows is to be an overlay of the node view, with the preview's shaders, animations and particles (TODO). The node view draws it while its lines are 8 pixels or more apart.
 - The node view draws with OpenECS-std's gpu, on a panel's GPU surface (OpenECS-std DESIGN 15). The frame is a texture on the graphics card, which each new frame replaces, and the grid, the outlines, the handles and the messages are gpu's rectangles, lines and text. So drawing the panel copies no pixels, and costs the same at any size. Without a graphics card that gpu can use, the view shows why in place of the nodes.
-- The node view draws the window's frame: a rectangle from 0, 0, of the size of the manifest's `window`. So the user sees where the nodes that no camera holds show, such as a score. It is grey, and named above its top left with its size, such as "Window 1280 × 720", so it is told from a camera's frame. A camera's frame shows what the camera shows of the world under its node when the game runs; the window's frame shows where nodes outside any camera draw on the screen.
-- Dragging an image from the files panel into the node view makes a node with a sprite of it, and dragging a node file makes an instance of it (9).
+- The node view draws the window's frame: a rectangle from 0, 0, of the size of the manifest's `window`. So the user sees where the nodes that no camera holds show, such as a score. It is grey, and named above its top left with its size, such as "Window 1920 × 1080", so it is told from a camera's frame. A camera's frame shows what the camera shows of the world under its node when the game runs; the window's frame shows where nodes outside any camera draw on the screen.
+- Dragging an image from the files panel into the node view makes a node with a sprite of it, and dragging a node file makes an instance of it (9). An image from another application is copied into the project first, as a file's row does (13.4).
 - The editor does not tell a level from a coin. Any node file can be the start node and can be held in another (5, 9), so the manifest's start node is chosen from every node file.
 
-### 13.4 The nodes panel and the inspector
+### 13.4 The node hierarchy and the inspector
 
-- The nodes panel shows the tree of the node file whose view has the focus, from its first node. An instance's node shows its base's name after its own, and it and every node of its base are in the accent colour; a node turned off is dimmed, and one with an error is red. A search above the tree, OpenECS-std's `ui.search`, shows only the nodes whose name holds each word of its text, as every search of the tool matches (`ui.matches`), and those above them, opened; `t:` and words shows those with a component whose type's name holds them, as Unity's search does. Ctrl+F gives it the keys.
-- A right click on a node opens its menu, about the chosen nodes, and chooses the node first when it is not chosen, as a file manager does: Add Child, Rename, Duplicate, Delete, the moves up, down, out of its parent and into the node above, Save as Node File, and on an instance Open Base, as the inspector's button does. Beside the nodes, the menu adds a node, and makes a new variant of the file. A new node file is named after the node or the file, in `nodes/`, with a number when the name is taken; the user renames it in the files panel. The menu takes the place of the panel's rows of buttons. Rename, and F2 as in Unity, asks for the chosen node's new name in a field above the tree.
-- The inspector shows the chosen node's own fields (5): its name, its place, its `z` and whether it is active. Then it shows each of its components as a section under its type's name, which a click on the heading folds. A right click on a component opens its menu: Copy Values keeps the chosen node's values of it, Paste Values gives them to the chosen nodes' component of the same type as one change, and Remove Component removes it, as Unity's menu does. Its first row turns it on and off, and it has one row for each property after that: its `label`, or else its name in words, `cellSize` as "Cell size", and the control of its kind (6.2). A number with both `min` and `max` shows a slider beside its field, as Unity's Range does, and a drag of it is one change, at the release. A colour shows its four numbers and a swatch, whose click opens a picker.
-- A typed value is taken at Return. The inspector shows a node's angle in degrees; the file keeps radians, as LÖVE does.
-- A node dragged in the nodes panel moves before, into or after the node that it lands on, by where on that node's row: its upper quarter, its middle or its lower quarter, as ui's tree tells (OpenECS-std DESIGN 5). The chosen nodes move together when the dragged node is one of them, and the move is one change of the history. A node file or an image dropped from the files panel on a node becomes its child, as a drop in the node view makes it (13.3).
-- In the nodes panel, a double click on a node, a second click within 0.4 seconds, opens or closes it, as the files panel's does (13.7).
-- In the nodes panel, a click chooses a node alone. A click with Ctrl adds a node to the chosen ones, or takes it out, and a click with Shift chooses every shown node from the last node clicked alone or with Ctrl to the clicked one, as a system's file manager does. The node view and the inspector follow the same choice.
+- The node hierarchy shows the tree of the node file whose view has the focus, from its first node. It keeps its rows until the tree, the open nodes, the marks or the search change, makes them only for open nodes, and builds those in view (13.1). An instance's node shows its base's name after its own, and it and every node of its base are in the accent colour; a node turned off is dimmed, and one with an error is in the theme's `error` colour (OpenECS DESIGN 12.4), which the node view's outlines and the inspector's messages share, so they read in the dark theme and the light one alike. Only the move tool's red and green arrows stay the same in every theme, as Unity's do. A node hidden in the node view is dimmed too, and the row's Hide and Lock at its end show its marks in the accent colour while on (13.3). A search above the tree, OpenECS-std's `ui.search`, shows only the nodes whose name holds each word of its text, as every search of the tool matches (`ui.matches`), and those above them, opened; `t:` and words shows those with a component whose type's name holds them, as Unity's search does. Ctrl+F gives it the keys.
+- A right click on a node opens its menu, about the chosen nodes, and chooses the node first when it is not chosen, as a file manager does: Add Child, Rename, Duplicate, Delete, Hide in the View and Lock in the View (13.3), the moves up, down, out of its parent and into the node above, Save as Node File, and on an instance Open Base, as the inspector's button does. Beside the nodes, the menu adds a node, and makes a new variant of the file. A new node file is named after the node or the file, in `nodes/`, with a number when the name is taken; the user renames it in the files panel. The menu takes the place of the panel's rows of buttons. Rename, and F2 as in Unity, asks for the chosen node's new name in a field above the tree.
+- The inspector shows the chosen node's own fields (5): its name, its place, its `z` and whether it is active. Then it shows each of its components as a section under its type's name, which a click on the heading folds. Each component is on a card of its own, and the node's own fields on one above them, so a component's rows do not run into the next one's: a rounded rectangle, with ui's corner radius, in the theme's `hover` colour, which is a shade off the panel's in every theme, lighter in a dark one and darker in a light one, with a gap between cards. A component's heading, its fold arrow and its name, is its card's top. The running game's node (12.6) shows the same cards. A property that is a group or a list, such as a polygon's points, is a section of its own inside it, which folds the same way. Each item of a list has a small square × at its row's end, after its fields, which takes it out, and a + of the same size and look ends the list and adds an item; an item that is a group or a list has its × beside its heading. An item's elements are named by the list's and `#` and its number, such as `aaaaaa:thing:tags#1`, since ui names an element without a name by its parent's, a dot and its place. What is folded is kept in the session, by the type and the property, such as `onlr.shape:points`, so it stays folded for every node. A right click on a component opens its menu: Open Script, first, opens its type's script in the code editor that OpenECS-std's setting `console.editor` names, as the console's links do, also for a package's type; Copy Values keeps the chosen node's values of it, Paste Values gives them to the chosen nodes' component of the same type as one change, and Remove Component removes it, as Unity's menu does. Move Up and Move Down, below Open Script, move it in the nodes' order (5), each as one change that writes each node's whole `componentOrder`, or none when the order is what it would be without one; on an instance, Put Back the Base's Order drops the change of it. The sections show in the first chosen node's order. Components are not dragged yet. Below the components, the button Add Component opens a search, OpenECS-std's `ui.search`, above a list of the project's types that the chosen nodes lack, `ui.list`, as Unity's Add Component does, and gives the search the keys. With nothing typed, the list shows a project's own scripts first, such as `player`, then each package's types under a heading of the package's name, `onlr` or `bump`, by the rest of their names, `camera.view`. Typing shows only the types whose name holds each word of the search (`ui.matches`), by their whole names and without headings, `onlr.camera.view`. Up and Down choose a type; Return, or a click, adds the chosen one, the first that matches unless another was chosen, and closes the list. Escape clears the search, and in an empty search closes the list, as the button does too. The list is in the panel, below the button, not in a popup, though OpenECS-std's `ui.popup` could now hold it, as Unity's is; it stays there until a change of the inspector needs it. The limit, as it is now: Escape closes the list only while the search has the keys, since ui takes the key from its field; the inspector looks at the key before ui does. A component's first row turns it on and off, and it has one row for each property after that, apart from each other by the gap between the node's own rows: its `label`, or else its name in words, `cellSize` as "Cell size", and the control of its kind (6.2). A number with both `min` and `max` shows a slider beside its field, as Unity's Range does. A drag of a number, sideways on its field or along its slider, shows each value at once, as the node view's drags do: OpenECS-std's `ui.number` and `ui.slider` give `onChange` a second argument, true while a drag gives the value, and the inspector sends such a value to the preview with `runners.change`, for each chosen node, which writes neither the file nor the history; the release's value goes into the file as one change, as before. The node view's handles of the chosen node, such as a shape's, show a dragged value of their component too, through `nodeview.showValues`, until the release. A typed number waits for Return, so a half-typed `0.` or `-` never moves a node; Up and Down are each a change. The limits, as they are now: Escape does not cancel a drag, so the release keeps its value and Ctrl+Z takes it back; text fields, choices and the colour picker change at their end, not live; and the running game's inspector (12.6) takes a value at the release or Return, as before, though nothing there goes into the history. A colour shows its four numbers and a swatch, whose click opens a picker.
+- The inspector's Lock, beside the node's name, keeps the nodes that it shows while other nodes are chosen, as Unity's lock does: so a node's reference is set by dragging another node from the node hierarchy, which would otherwise choose it. A locked inspector shows its nodes also while a file is chosen in the files panel and while the game plays, and names their node file when another node view has the focus. Each inspector panel has its own lock, kept in the session, so a second inspector, opened from the panels list, can stay on one node beside one that follows the choice. The limits, as they are now: a locked node file that is renamed in the editor, or a deleted node, shows that it is gone, and the user turns the lock off.
+- A typed value is taken at Return. The inspector shows a node's angle in degrees, and every property that its type marks as an `angle` (6.2), with its `min` and `max`; the file keeps radians, as LÖVE does, and the field's tooltip says so.
+- A node dragged in the node hierarchy moves before, into or after the node that it lands on, by where on that node's row: its upper quarter, its middle or its lower quarter, as ui's tree tells (OpenECS-std DESIGN 5). The chosen nodes move together when the dragged node is one of them, and the move is one change of the history. While a node is dragged, the tree marks where it lands, and its `onDragOver` refuses a landing on the moving nodes or inside them, or a node of another node file, so no mark shows there and a drop there does nothing. A node file or an image dropped from the files panel on a node becomes its child, as a drop in the node view makes it (13.3).
+- The node hierarchy follows every tree's rule (OpenECS-std DESIGN 5): a click chooses a node, a double click or Return frames the chosen nodes in the node view, as F does (13.3), and a node's arrow, or Right and Left, opens or closes it. So does the running game's tree (12.6).
+- In the node hierarchy, a click chooses a node alone. A click with Ctrl adds a node to the chosen ones, or takes it out, and a click with Shift chooses every shown node from the last node clicked alone or with Ctrl to the clicked one, as a system's file manager does. The node view and the inspector follow the same choice. Ctrl+A chooses every node of the file, and Shift+A adds every node under the chosen ones, so a group moves, hides or is deleted as one; both are in the right-click menus of the node hierarchy and the node view, and work in both. In the node hierarchy, a field being edited, the search or a rename, takes Ctrl+A to select its text first, so the panel handles the key itself after its fields rather than with a binding, which would win over them. Shift+A does not open the tree's nodes that it chooses: a chosen node under a closed one shows in the node view and the inspector, not in the tree.
 - With many nodes chosen, the inspector shows the fields and the components that all of them have. A value that differs among them shows empty, and a change sets it on all of them, as one change of the history.
-- A reference (6.2) is set by dragging onto its row what it names: a file from the files panel, or a node from the nodes panel or the node view. A value is typed or chosen with its control, and is not dragged in the node view.
-- A file's row is also a field of its path, from the project's folder, with a button that chooses the file in the system's dialog, which shows the endings that LÖVE reads for its kind, or the property's `extensions`. A file outside the project is refused, and the console says so: a game reads only its own folder (3.1), so the user copies the file into the project first.
+- A reference (6.2) is set by dragging onto its row what it names: a file from the files panel, or a node from the node hierarchy or the node view. A node must be one of the node file of the inspector's nodes, also while the inspector is locked on them and another file has the focus; a node file, one of the project's `nodes/`; and a file, one of the endings that the row takes. The console says why a drop is refused. A value is typed or chosen with its control, and is not dragged in the node view.
+- A node's or a component's row also has Pick, as Unity's round button: after it, the next click on a node, in a node view or in the node hierarchy, sets the reference, and does not choose the node, so the inspector keeps showing what it showed. The node view says that it waits, in a line at its bottom, and the row says so in place of its value; the row's Cancel, Escape in any panel of ONLR's, or a click beside the nodes in the view ends the pick, setting nothing. Escape is bound for the plugin's panels together, `onlr` as the scope (OpenECS DESIGN 7.8), so it ends the pick wherever the focus went while it waits; a field that takes typing keeps its own Escape. A node of another node file, or for a component's reference a node without the type, sets nothing, and the console says why.
+- A file's row is also a field of its path, from the project's folder, with a button that chooses the file in the system's dialog, which shows the endings that LÖVE reads for its kind, or the property's `extensions`. A game reads only its own folder (3.1), so a file from outside the project, chosen in the dialog, typed, or dropped on a row, the node view or the node hierarchy, is copied into it first. The editor asks, naming where it goes: into a folder by its kind, `images/` for an image, `sounds/` for a sound and `fonts/` for a font, made when it is missing, and the project's top folder for any other. When a file of that name is there with the same bytes, it is used and nothing is copied; with other bytes, the copy gets a number before its ending, `gem 2.png`. A user who declines keeps the value as it was. The copy is not in the history: the user deletes it in the files panel.
 - A type or a property that the editor does not find, such as after a script was renamed outside the editor, shows in the inspector as the node file writes it. The user can give its values to another type or property. Until then they are kept (4.2).
-- The types that adding a component offers are the files of the project's `components/` (3.1), and of the `components/` of the engine and of each package (11.2).
+- The types that adding a component offers are the files of the project's `components/` and `ira-scripts/` (3.1), and of the `components/` of the engine and of each package (11.2). A script and a graph show alike.
 - Duplicating or pasting nodes gives the copies new ids. A property of a copy that names another node of the copies names that node's copy; one that names a node outside them is kept.
 - A new script starts from ONLR's template: the type's table, empty functions for `load`, `update` and `draw`, and `return`.
 
 ### 13.5 Instances
 
-- The nodes panel shows an instance's nodes, from its base, marked as an instance's. A change to one of them, from any panel, is written as a change of the instance (9).
+- The node hierarchy shows an instance's nodes, from its base, marked as an instance's. A change to one of them, from any panel, is written as a change of the instance (9).
 - The inspector marks every value that an instance's change sets. A click on the mark puts back the base's value, and takes it out of the change.
 - Open Base opens the base's node file in a node view.
-- An instance whose base does not load, such as after its node file was deleted, is a node with an error, red in the nodes panel, without children; the rest of the file still works. Its own values cannot be changed, since its changes are keyed by the base's ids. The user deletes it, or gives its base back, which gives the instance back.
+- An instance whose base does not load, such as after its node file was deleted, is a node with an error, in the `error` colour in the node hierarchy, without children; the rest of the file still works. Its own values cannot be changed, since its changes are keyed by the base's ids. The user deletes it, or gives its base back, which gives the instance back.
 - A node that comes from the base cannot be deleted or moved in the instance, since an instance removes nothing (9). The editor offers to turn it off instead.
 - Save as Node File writes the chosen node, with all under it, to a new node file, and puts an instance of it in its place, as one change of the history. A property of the old file that named one of those nodes names it through the instance (9). A property among them that named a node outside them is left out of the new file, and set by a change of the instance, which names the old file's node. Undoing it puts the nodes back, and leaves the new file.
 - New Variant makes a node file whose first node is an instance of the chosen node file (9).
 
 ### 13.6 Changes and saving
 
-- Each change of a node file or of the manifest is a record that can be undone. `project.lua` keeps them in one history for the project. One record can change many files, such as a deleted node and the properties that named it.
+- Each change of a node file or of the manifest is a record that can be undone. The project has one history, OpenECS-std's history named `onlr` (OpenECS-std DESIGN 34), which `project.lua` opens with the project and closes with it. One history, not one for each file, as one record can change many files, and Ctrl+Z takes back the last thing that the user did, whichever file it changed. `project.lua` pushes each record with its undo and its redo, and the paths of the files that it changed as its tags. A record holds each file's text before and after, as the editor writes it, which the change wrote already, and undo reads the text back and keeps it as the file's text, since it is what the editor writes for that table: Lua keeps one copy of a text, however many records hold it. The editor writes a file's text into one `string.buffer`, with the keys' order and the indents kept, so `samples/speed`'s 5000 nodes are written in about 17 ms. One record can change many files, such as a deleted node and the properties that named it.
+- Changes of the same field or property of the same nodes, or of the same field of the manifest, that come within `history.mergeTime` of each other, 1 second by default, are one record, with the key of the file, the nodes and the field: so names typed one after another in the inspector are undone at once. Changes that end the same as they began stay a record, which changes nothing.
+- The project's history is the tool's default (OpenECS-std DESIGN 34), so Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, which OpenECS's core binds, act on it in every panel, OpenECS-std's console, files and viewer too, and so do Undo and Redo in the Edit menu and the Action bar. A record pushed while an undo runs is refused, so an undo makes no record, also when it chooses nodes or opens a view.
+- The history keeps at most `history.limit` records, 1000 by default, the choices among them; a push past it drops the oldest. An undo or a redo that fails clears the history, as its records may no longer match the files (OpenECS-std DESIGN 34).
 - Choosing nodes is a record of the same history, between the records of changes, as in Unity. So one key walks back through everything that the user did, and undo gives the nodes that were chosen before back. A record of choosing never marks a file as unsaved. Nodes that the editor chooses right after a change, such as the copy that Duplicate makes, belong to the change's record, so one undo takes back both. A view that gets the focus chooses its own nodes again, which is no record.
 - Deleting a node, with all under it, also clears every property that names one of those nodes or one of their components, and drops every change of an instance that names one of them, in every node file of the project, in the same record. Removing a component clears the properties that name it in the same way. So no file names a node that is gone.
 - When the editor reads a file that names a node that does not exist, such as after a merge in git, the inspector marks the property or the change, and offers to clear it (9).
 - Undoing or redoing a change of a file that no node view shows opens a view of it.
-- A node file with changes marks its panel as unsaved, so OpenECS asks before it closes (OpenECS OVERVIEW 5.5). A file that no view shows keeps its changes until the next save, and the editor asks about them before it closes the project.
-- When a file goes back to what is on disk, because the user does not save its changes, or keeps a change made outside the editor, every record that changed it is taken out of the history.
+- OpenECS-std's History panel, `history.list`, a tab beside the inspector in the preset, lists every record, the changes and the choices, as Unity's Undo History does: each by its label, such as Move or Choose, and its tags, the files that it changed. Its first row is the state before every record, and the records after the last one done are dimmed. A click on a row undoes or redoes until that record is the last one done, as many undos or redos would. The history lasts until the project closes.
+- A node file with changes marks its panel as unsaved, so OpenECS asks before it closes (OpenECS DESIGN 4.5). The marks are ONLR's, as OpenECS-std's history keeps no point of a save: a file is unsaved while its text differs from what the editor last wrote or read on disk, so an undo past a save marks it again, and an undo or a redo back to the saved text takes the mark away. A file that no view shows keeps its changes until the next save, and the editor asks about them before it closes the project.
+- When a file goes back to what is on disk, because the user does not save its changes, or keeps a change made outside the editor, every record that changed it is taken out of the history, by its tag, with `history.drop`. So is every record of a file that a rename or a move changes, the files that name the renamed one too (13.7), since the rename itself is not in the history.
 - Play saves every node file with changes, and the manifest, before it starts the game (12.1). So the game that plays is the project's files, and the game is sent none. One game plays at a time: Play while a game plays stops it first.
-- A file of the project that changes on disk is read again. When the editor's copy has unsaved changes too, the editor asks which to keep.
+- A file of the project that changes on disk is read again. When the editor's copy has unsaved changes too, the editor asks which to keep. So it does when such a file is deleted on disk: the editor's changes, which the next save writes as a new file, or none. Kept changes are unsaved against the new text, and when a person wrote that text, the save asks first (4.2).
+- The editor watches the project's folder and the folders in it with OpenECS-std's `fs`, with one recursive watch (OpenECS-std DESIGN 10). It follows a folder that is made, moved in, or removed and made again, as git does when it changes branches, and the files that such a folder holds already come as added, so they are read. What starts with a dot is not watched: `.onlr/` is the editor's own, and `.git/` is git's. The editor reads the changes 0.05 seconds after the first that the watch gives, so the changes of one write, or of a branch that git changes, are read together; fs reads them ten times a second, so a change on disk shows in the editor within about a fifth of a second. A watch that lost changes, an overflow, reads the files of its folder and of the folders in it again. A folder that cannot be watched, such as when the system's limit of watches is reached, is said in the console, and the editor does not see its changes.
 - A node view of a file that is renamed follows it, and one of a file that is gone shows no file.
 
 ### 13.7 Files
 
-- The files panel shows the project's folder, apart from what starts with a dot, as a tree or as a grid of icons, in which an image shows as a small picture, and a node file and a component's script have badges of their own. Its right click's menu makes folders, scripts and node files, renames and moves them, and deletes them after asking (OpenECS-std DESIGN 29). The question names the node files that name the file. A deleted file goes to the system's trash, or to `.onlr/trash/` when the system has none.
-- A click on a file chooses it and shows it without opening it: in the asset viewer, when one is open, and in the inspector, which shows its name, its kind, its size and a node file's count of nodes, until nodes are chosen. A double click, a second click within 0.4 seconds, opens it: a node file in a node view, a script in the user's code editor, and any other file in the asset viewer.
+- The files panel shows the project's folder, apart from what starts with a dot, as Unity's Project window does: a tree of its folders on the left, and on the right a grid of icons of the folder chosen in the tree, its folders and files, in which an image shows as a small picture, and every other file and folder as a picture of its kind, which OpenECS-std's ui draws from shapes, in the theme's colours: the files panel knows folders, sounds, fonts, texts, data and code by their endings, and a file of an ending that it does not know is a page with its ending on it, such as `ZIP`. ONLR gives its own: a node file is a page of linked nodes in the accent, a component's script a page of code in green, a shader, any `.glsl`, a page with a star in violet, `manifest.lua` a page with a gear, and a folder of `packages/` a folder with a box in it, in the accent. The limit, as it is now: the tree's folders show no pictures; the owner set them aside for later. A drag of the divider between them sets the tree's width, and the Folders toggle hides the tree, for a narrow panel. The tree follows every tree's rule (OpenECS-std DESIGN 5, 29): a click on a folder chooses it, for its menu and keys, a double click or Return shows it in the grid, as one on a folder's tile does, and its arrow, or Right and Left, opens or closes it. Its right click's menu makes folders, scripts and node files, renames and moves them, and deletes them after asking (OpenECS-std DESIGN 29). Files dropped on it go into the folder under the pointer: a file of the project moves there, as a rename does, and a file from another application is copied there, without asking, since the user chose the folder. The question names the node files that name the file. A deleted file goes to the system's trash, through OpenECS-std's `fs.trash`, and, on a drive that has none, to fs's trash folder, the setting `fs.trashFolder`, which is in ONLR's own data folder unless the user names another (OpenECS-std DESIGN 10). The editor does nothing of its own for a delete: its watch of the project's folder (13.6) sees the file go, and drops it and its history, as when a file is deleted outside the editor.
+- A click on a file chooses it and shows it without opening it: in the asset viewer, when one is open, and in the inspector, which shows its name, its kind, its size and a node file's count of nodes, until nodes are chosen. A double click, a second click that the system counts as one (OpenECS DESIGN 8), opens it: a node file in a node view, an ira-script or an ira-shader in a graph panel (13.9), a script or a GLSL file in the user's code editor, and any other file in the asset viewer. The right click's menu makes an ira-script in `ira-scripts/` and an ira-shader in `ira-shaders/` too.
+- The files panel follows what is chosen, as Unity's Project window does: when nodes are chosen, it shows their node file's folder in the grid and chooses the file there, or the base of a chosen instance, and opens the tree to that folder; and what the search opens (13.8) it chooses too. It does so with OpenECS-std's `files.reveal`, which does not run the editor's `choose`, so the inspector keeps the nodes. Its Lock keeps it where it is, so the user can keep a folder open while choosing nodes, and drag its files onto them. Each files panel has its own lock, kept in the session.
 - Renaming, moving and deleting files are not in the history. Before a rename or a move, the editor saves every file with changes. Then it renames the file, changes every path and type name that names it, in every node file and in the manifest, and saves them. The user undoes it by renaming or moving the file back, and gets a deleted file back from the system's trash.
+
+### 13.8 Search
+
+- The search shows in two places, which find the same results. The **palette** is a box at the right of the title bar, before the window's buttons, that looks like a field: "Search everything", with its keys, Ctrl+K, Unity's key for its search. A click on it, Ctrl+K from any panel, or Edit › Search opens the palette below it: a popup with the search's field, which has the keys at once, and the results below it, as VS Code's and JetBrains' search do, so the search never takes a place in the layout. Return or a click opens a result and closes the palette; Escape or a click outside it closes it too. It is a `ui.popup` (OpenECS-std DESIGN 5) opened below the box, which `panel:findTitleButton` finds, and at the middle of the window's top when the title bar does not show the box, as in a narrow window, where the box is left out first (OpenECS DESIGN 6.11). The preset puts the box in the setting `ecs.titleButtons`, with `side = "right"`, `look = "field"` and `width = 260`, wider than its label and keys, as a search box is, and binds Ctrl+K for the whole tool to `onlr.palette`.
+- The **Search panel**, which Panel › Search opens, or gives the focus to, with the keys in its field (`onlr.search`), holds the same search and stays open, for an author who searches often.
+- Before anything is typed, both show what was opened last from either, newest first, under "Recently opened": up to ten results, which `.onlr/editor.lua` keeps as `recentSearch`, each by its kind, name and place (13.3), so each project has its own. A result that the project no longer holds is left out.
+- It finds, by `ui.matches` of each item's name, place and kind:
+
+  | Kind     | What                                                                 | Return                                                       |
+  | -------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
+  | Node     | Each node that a node file writes itself, by its name, with its file. A node of an instance is found in its base's file. | Opens the file in a node view, and chooses the node. |
+  | Function | Each function that the project's own scripts define, `function Player:jump(` and `local function step(`, with its file and line. | Opens the file at the line in the code editor. |
+  | File     | Each file of the project, apart from what starts with a dot.          | Opens it as a double click in the files panel does (13.7).   |
+  | Type     | Each component type of the project, of the engine and of the packages. | Opens its script in the code editor.                         |
+  | Command  | Each function of the editor that a key can run, by its description, as Unity's search finds its menus' items. | Runs it, on the panel that had the focus before the search. |
+
+- Up and Down choose a result, and Return or a click opens it: the results are a list of choices that do one thing, as OpenECS-std's launcher is (OpenECS-std DESIGN 5). It shows the first 200 results. It reads the project again when the project changes, opens or closes.
+- The limits, as they are now: the palette is as wide as 640 layout units, and the window keeps it inside, so in a narrow window it moves left from the box; a function written another way, such as `Player.jump = function(`, is not found; the engine's and the packages' functions are not searched, as the project holds copies of them; and nothing is found inside a file's text, as a code editor finds it.
+
+### 13.9 The graph panel
+
+``` text
+┌ Graph: ira-shaders/water.lua ─────────────────────┐┌ Preview ──────┐
+│ Properties  ┌ uv ────┐   ┌ sin ────┐   ┌ output ┐ ││ ░▒▓▒░▒▓▒░▒▓▒ │
+│  speed 2.0  │      ● │───│ ●     ● │───│ ● color│ ││ ▒▓▒░▒▓▒░▒▓▒░ │
+│  [+]        │ ▄▄▄▄▄▄ │   │ ░▒▓█▓▒░ │   │ ░▒▓▒░▒ │ ││ On [Image ▾] │
+│             │   ▾    │   │    ▾    │   │   ▾    │ │└───────────────┘
+│             └────────┘   └─────────┘   └────────┘ │
+└───────────────────────────────────────────────────┘
+```
+
+- A graph panel shows one graph (6.8), as a node view shows one node file. Many can be open, each a panel of its own. The graph's folder says its kind, so one panel type serves both: an ira-script's blocks in `ira-scripts/`, and an ira-shader's in `ira-shaders/`, whose preview is a panel of its own (below).
+- It draws on a GPU surface, with ui's board (OpenECS-std DESIGN 5, Boards), so moving the view and zooming stay smooth: the panel keeps the blocks' places, the wires and the chosen blocks, and ui gives it the moves, the choices and the dropped wires. A block is ui's elements: its title, its pins, and a field of ui for each input that no wire feeds, such as a number field, a toggle or a colour.
+- A block's title has its family's colour, so a graph reads at a glance, where a flow starts and what is maths: `event` red, `flow` grey, `property` blue, `node` teal, `math` green, `input` orange, `output` purple and `debug` yellow.
+- A pin shows its kind: a flow pin is a triangle, white, and a value pin a dot, in its kind's colour: `bool` red, `integer` teal, `number` green, `string` pink, `vector` yellow, `vector3` amber, `color` purple, `image` orange, `node` blue, and `any` grey. A wire has its output's colour. An `any` pin shows the kind that its block's wires gave it (6.8).
+- An input that no wire feeds shows a field of its kind, whose value the block's `values` keeps: a toggle for `bool`, a number field for `integer`, `number` and `any`, a text field for `string`, two and three number fields for `vector` and `vector3`, and a colour for `color`. An `image` or a `node` input has no field: a wire gives it, and a `node` input without one says "its own", the component's node (6.8).
+- A type's `options`, values that no pin carries, show on the block under its flow pins, each by its name, and the block's `values` keeps them: one with `choices` as a dropdown, as Get Place's `name`, and another as a field of its kind, as Message's and Send's `name`. A new block takes their defaults, as it takes its inputs'.
+- A flow output leads on to one block, and a flow pin joins only a flow pin. An ira-script's event block has no flow into it; a flow block, such as Branch or Print, has one, at its top left, and its flow outputs under it, each named.
+- A graph panel opens with a double click on a graph in the files panel, in the workspace of its kind, which it shows: Script for an ira-script, Shader for an ira-shader (13.1). Each workspace's preset holds an empty graph panel of its kind, which shows the first graph opened; another opens as a tab beside the graph panel of its kind that had the focus last, wherever the user put it, and else in the focused group of its kind's workspace. A graph panel shows the graph's file in its title, and while it shows none, its kind, as Script Graph.
+- In the Script and Shader workspaces, a left column of 290 holds the files panel, its tree of folders off and its folder the workspace's, `ira-scripts/` or `ira-shaders/`, as the owner chose on 2026-12-03, over the Action bar, and the graph panel holds the rest over the console, three to one, where a graph's errors show; in the Shader workspace the Preview panel is at the graph's right, a quarter of its row. A block's values are edited on the block, not in the inspector, so they show beside the wires that they stand in for. The Shader workspace holds the Preview panel at the graph's right (below). The Script workspace holds a node view, with the Game bar over it, at the graph's right, so a change of a block is played and watched beside the graph, as in the Scene. Decided with the owner on 2026-12-03: its title's dropdown chooses what it shows, Follow Scene, the node file that the Scene workspace's node view shows, at first, or a node file of its own, such as a small test of a door; and that Game bar's Play follows it: the whole game from its start while it follows the Scene, and the chosen node file alone, as the game's only root, while it shows one. The Preview panel came with milestone 7, the node view with milestone 8. The files panel's New menu makes an Ira-Script in `ira-scripts/` and an Ira-Shader in `ira-shaders/`, empty but for an ira-shader's `output` block, and opens it.
+- A right click on empty space opens the list of blocks, under a heading for each of their families, below a search, as Add Component's list does (13.4), and adds the chosen one at the pointer. A search shows first the blocks whose label starts with it, so Update comes before Fixed Update. A wire dragged from a pin and dropped on empty space opens the same list with only the blocks that it can join, and joins the new one. A block that the graph cannot take, as a second block of an event, is refused, and the console says why, as `wires.canAdd` gives it: `an ira-script has one Update block: a Sequence after it runs two jobs`. Paste and Duplicate leave such a block out, and say so.
+- A drag from a pin to a pin joins them, when `wires.canJoin` says they can: while a wire is dragged, the pins that take it show a ring, and the others are dimmed. A wire dropped on a pin that refuses it joins nothing, and the console says why, as it does for a refused drop in the inspector (13.4): `The wire is refused: key is given by Key Pressed, and Update runs apart from it`. A wire to an input that has one replaces it, as a flow output's does. A right click on a pin, or Alt with a click on it, takes its wires off.
+- Choosing and moving are the node view's (13.3): a click chooses a block, Shift adds to the choice, a drag from empty space chooses every block in its rectangle, and a drag on a block moves the chosen ones. The wheel zooms around the pointer, a drag with the middle button, or with Alt, moves the view, and F fits it to the chosen blocks. Delete, Copy, Paste and Duplicate are the node view's too, on their keys; copies get new ids, and wires between copies join the copies.
+- A list at the panel's left holds the graph's properties (6.8): each one's name, kind and default, and its options in a row that opens below it. Its button adds one. A property dragged into the panel makes a block that gets it, and in an ira-script, with Alt held at the drop, one that sets it, `property.set`, as Unreal's variables do. An ira-script's list holds its `needs` below them.
+- Every change is a record of the project's history (13.6). A graph with changes marks its panel as unsaved, and Play saves it with the node files. The editor sends the graph as it holds it to the preview (12.2), so the node views show an ira-shader's changes before it is saved.
+- Copy as Lua Script, on an ira-script, and Copy as GLSL, on an ira-shader, each a button under the properties' list, ask for a new file's name in the system's save dialog: a script in `components/`, where the dialog starts at `<the graph's name>_generated.lua`, or a `.glsl` file beside the graph. They write the graph's built code there, which the preview builds from the graph as the editor holds it (12.5), and which the user then owns: Copy as Lua Script the whole component type that `graph.lua` gives, with its properties and its functions, named as the game names the type (6.8); Copy as GLSL the whole shader, with its `extern`s and its `effect`. A comment at the file's top names the graph, and a copied script's warns that it must not take the graph's name. The graph stays as it was, and the two are not kept in step. Copy as Lua Script refuses `components/` and the graph's own name, as a script and an ira-script of one name stop the project loading (6.1), and says so in the console. Decided with the owner on 2026-12-03.
+- Convert to Script, on an ira-script, a button under Copy as Lua Script, replaces the graph with a script: after the user agrees in a message dialog, it writes the built code into `components/<the graph's name>.lua`, so the type keeps its name and the nodes that use it use the script, then saves the graph and moves it to the system's trash, where a mistake can be undone, and the graph panels that showed it show none. It refuses when that script is there already. Decided with the owner on 2026-12-03.
+- A saved ira-script is a component type that changed, as a saved script is (12.5): the editor forgets what the preview answered of it, and starts the preview again, since the preview keeps the types that it loaded. So the inspector and the node views take its new properties. Play saves first, so the game always runs the graph as it is.
+- An ira-shader's preview is a panel of its own, Preview, beside the graph in the Shader workspace (13.1): the shader on a picture, which is a checker until the user chooses an image of the project with its button, in the system's dialog, and it follows the graph panel of an ira-shader that had the focus last. It can be moved, enlarged or popped out as any panel. The preview draws it, as the game would (12.2), and the panel shows its frames as a node view does (12.4). While the panel shows and the shader uses `time`, the preview draws it 30 times a second, as it does for `updateEditor` (6.5). Its foot holds the picture's button, Checker, which goes back to the checker, and a button that pauses and plays `time`, with the seconds beside it, so a moving shader can be held on a frame. The picture fits the panel and keeps its shape. Decided with the owner on 2026-12-03.
+- The preview draws an ira-shader's pictures in `runner/shaderview.lua`, from the graph as the editor holds it, which the editor sends as it sends a node file (12.2): the Preview panel's at the panel's pixels, and a graph panel's blocks' at 64 layout units each, in one frame, asked again only when the blocks in view, their folding or their size change. Each picture is drawn over a dark checker, so a frame is opaque and a colour's alpha shows. Its time runs from 0 while it shows and is not paused, and a picture that moves with time is drawn 30 times a second for the Preview panel, and 10 for the blocks. The editor shows the frames with ui's images of draw (OpenECS-std DESIGN 5).
+- A graph that cannot be built, as one whose block names a missing property, keeps the last picture that built in the Preview panel, dimmed, with the error under it; the block that the error names is red (below), and the node views draw its nodes without the shader, as for a GLSL file's error (6.7).
+- Each block of an ira-shader that gives a value shows a small picture of it, 64 by 64, across the same picture, as Unity's Shader Graph and Blender's nodes do: an arrow below it folds it, and the board's menu folds every one. The preview draws each as a small shader of the blocks that feed it, only for the blocks in view. A value shows as Unity's Shader Graph shows it: a `number` grey, from black at 0 to white at 1; a `vector` its x in red and its y in green; a `vector3` red, green and blue; and a `color` itself, over a checker where it is clear.
+- A block that an error names (6.8), when the graph is built or while the game runs, shows red, with the error as its tooltip, in each graph panel that shows its graph. An ira-shader's is red until the preview builds it again; an ira-script's until its graph changes or the game plays again. The console's entry of such an error has a link, Block c4k8wd of ira-scripts/door.lua, which opens the graph in its workspace, chooses the block and fits the view to it (12.2).
+- The Script workspace's node view (above) shows its dropdown in a bar at its top, which a click opens as a menu of OpenECS's: Follow Scene, checked while it follows, then the project's node files under the heading Node files. Following the Scene, it shows the node file of the node view without a dropdown that had the focus last, and follows it as it changes; its title is Follow Scene: start.lua, and it marks no unsaved file, which the Scene's view marks. A file chosen in the dropdown is the view's own, kept in the session, and it shows nodes, choices and edits as any node view does.
+- The limits, as they are now: Alt with a click on a pin does not take its wires off, since ui gives a click no modifiers, and a right click does; a property's options are not edited, nor an ira-script's `needs` shown; a refused wire says why only when it is dropped, in the console, since ui asks each pin once at the drag's start and shows no text by the pointer; an ira-script changed on disk by another program reaches the preview at its next start; a node view's dropdown lists every node file, without a search; and the dropdown's bar covers the top of the view, so a node under it is chosen there only after the view moves.
 
 ## 14. Export
 
 ### 14.1 The `.love` file
 
 - A `.love` file is a zip archive of the project's folder, with `main.lua` at its root.
-- The user chooses the folder that an export is written to, and the editor keeps it for the project in `.onlr/editor.lua`. A path that starts at no root is in the project's folder. A folder inside the project is left out of every export, as `exclude`'s files are.
+- The user chooses the folder that an export is written to, and the editor keeps it for the project in `.onlr/editor.lua`. A path that starts at no root is in the project's folder, and `./out`, `out` and `out/` name one folder. A folder inside the project is left out of every export, as `exclude`'s files are. The project's own folder is refused, since each export would hold the ones before it.
 - The file is named after the game: `My game.love`. A pattern of `exclude` names a path from the project's folder (3.2).
 - It leaves out every file and folder whose name starts with a dot, such as `.onlr/` and `.luarc.json`, and what `exclude` in the project's manifest names.
 - It holds every other file, as it is. The editor does not leave out a file that no node file names, since a script may name it in a text. Scripts stay source: LuaJIT's bytecode is tied to its version.
@@ -1439,15 +1920,23 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 - ONLR is made for LÖVE 11.5, and a project names the version it is made for (3.2). Each version of ONLR serves one version of LÖVE. When a project names another, the editor offers to move it to ONLR's, as it does for the engine (3.3).
 - The engine avoids the functions that LÖVE's development version, 12.0, removes or renames, so the move to it stays small.
+- The limit, as it is now: the editor does not offer the move yet. A project that names another version opens and runs on ONLR's LÖVE as it is, and LÖVE warns at its start that the game was made for another version, since the engine gives it `loveVersion` as `t.version`.
 
 ### 15.2 Runtimes
 
 - A runtime is LÖVE for one version and one platform, as files in a folder.
 - ONLR's archive holds the runtime of the editor's own platform, which the runners run. On Linux it is the contents of LÖVE's AppImage, unpacked, so it runs without the system's AppImage support.
-- The runtime of another platform is downloaded at the first export for it: from LÖVE's releases, and for Linux from ONLR, which hosts the AppImage's contents as a `.tar.gz`, since only Linux unpacks an AppImage. The editor checks the downloaded file against the SHA-256 hash that ONLR ships for it, before it uses anything of it, and keeps the runtime in the user's data folder, by version and platform: `onlr/runtimes/11.5/windows-x86_64/`.
+- The runtime of another platform is downloaded at the first export for it: from LÖVE's releases, and for Linux from ONLR, which hosts the AppImage's contents as a `.tar.gz`, since only Linux unpacks an AppImage. The editor checks the downloaded file against the SHA-256 hash that ONLR ships for it, before it uses anything of it, and keeps the runtime in the user's data folder, by version and platform: `onlr/runtimes/11.5/windows-x86_64/love/`.
+- A download is unpacked by its format, a `.zip` or a `.tar.gz`, into `unpacking/` beside `love/`, and renamed to `love/` when it holds LÖVE, so `love/` is always a whole runtime: an unpack that was cut short, by a crash or a full disk, leaves only `unpacking/`, which the next download takes away. The downloaded archive is removed once it is unpacked.
+- A platform's runtime is downloaded once at a time: an export that asks for it while it downloads waits for the same download.
+- The variable `ONLR_RUNTIMES` names a Lua file that returns what ONLR knows of the runtimes in place of what it ships: for each platform, the address, the file's name, its SHA-256 hash and the folder inside it that holds LÖVE, as `runtimes.KNOWN` in `plugins/onlr/runtimes.lua` writes them. The editor reads the file at each export, so a test can write it after the editor starts. It is for the tests (16), which serve runtimes of their own, and for trying a runtime before ONLR ships its hash; a user never needs it.
 - A setting names a folder to use as a runtime instead, such as a LÖVE the user built: `onlr.linuxRuntime` and `onlr.windowsRuntime`.
+- Each of these settings takes a path as Windows' Copy as path gives it, such as `"C:\Program Files\LOVE\love.exe"` with its double quotes: the editor takes away the spaces around it and one pair of double quotes around it, which would otherwise be part of the path that the system is given. A path whose own name starts and ends with a double quote cannot be named.
 - The runners run the LÖVE that the setting `onlr.love` names, or else the one that the variable `LOVE` names, as the tests set it, or else the one of ONLR's archive (15.3), or else `love`, as the system finds it.
 - When the runners' LÖVE is a runtime of the editor's own platform, as the archive's is, a build for that platform uses it, and downloads nothing.
+- The limits, as they are now:
+  - Nothing hosts the Linux runtime yet, so ONLR has no address for it. A Linux build takes LÖVE from the runners' LÖVE when it is the contents of LÖVE's AppImage, as the archive's is, or from the folder that `onlr.linuxRuntime` names.
+  - A runtime unpacked from a `.tar.gz` keeps no file's executable mark, so it cannot run as it is. The Linux build marks LÖVE's files itself (14.2), so it needs none; the runners never run a downloaded runtime.
 
 ### 15.3 ONLR's archive
 
@@ -1458,8 +1947,9 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
   | `OpenECS/`          | OpenECS's release for the platform, unchanged, with its standard plugins.                                        |
   | `love/`             | LÖVE 11.5, unchanged: on Linux the AppImage's contents, which run through `AppRun` without the system's AppImage support; on Windows LÖVE's own folder. |
   | `gallery/`          | `samples/gallery` with its packages and without its test: a project to open first (16).                          |
-  | `ONLR`, `ONLR.cmd`  | The program that starts the editor: OpenECS with `--preset` naming the archive's preset, and what it is given. `ONLR gallery` opens the gallery, and `--install` adds ONLR to the system's launcher (OpenECS DESIGN 13.9). |
+  | `ONLR`, `ONLR.cmd`  | The program that starts the editor: OpenECS with `--preset` naming the archive's preset, and what it is given. `ONLR gallery` opens the gallery, and `--install` adds ONLR to the system's launcher (OpenECS DESIGN 13.9), with the preset's `app.icon`, `plugins/onlr/icon.png`, and its categories, Development and IDE. |
   | `README.md`         | How to start it.                                                                                                 |
+  | `GUIDE.md`          | The user's guide as it is at the release, with `OVERVIEW.md` and `DESIGN.md`, which it links to (17).            |
 - On Windows, `ONLR.cmd` is a command file, so a console window shows for a moment when it starts. A shortcut that `--install` makes starts OpenECS without it.
 - `.github/scripts/package.sh` makes an archive: it downloads OpenECS's release and LÖVE's, checks each against its SHA-256 hash, and lays them out with ONLR's files. It runs on Linux for both platforms, since only Linux unpacks LÖVE's AppImage.
 
@@ -1469,27 +1959,35 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 - The samples are the tests. A sample is a small project that shows one part of ONLR. It has a test of the engine, a test of the editor, or both.
 - A sample's test of the engine runs the sample in LÖVE with the offscreen driver; the sample checks itself and ends with a status.
 - That test is the sample's `test.lua`, a plain module that the sample's `main.lua` loads when LÖVE gets the argument `--test`. It runs beside the game, a frame at a time, checks the game through the engine's functions, and quits with status 0 when every check passed.
-- ONLR is built and tested with [shuild](https://github.com/omerfuyar/shuild), as OpenECS is: `shuild.c` is the build script. ONLR has no C code, so the script compiles nothing. It copies the repository's packages into every sample's `packages/`, as a project holds them (3.1), so LÖVE runs a sample as it is: the engine into each, and the packages that a sample uses, which the script names for it, such as bump for `samples/coinrun`, physics for `samples/physics`, anim8 for `samples/animation`, particles for `samples/particles`, sti for `samples/tilemap`, flux and tick for `samples/tweens`, baton for `samples/input`, push for `samples/screen`, moonshine for `samples/effects`, audio for `samples/audio`, suit and push for `samples/interface`, shadows for `samples/lights`, and all of them for `samples/gallery`. With `--test` it runs the samples' tests, and with `--editor` it starts the editor. The script is laid out as OpenECS's is, so a person who reads one reads the other: its settings in one `CONFIG`, grouped, and `main` first. It turns on none of shuild's choices for compiling, such as `SHUC_ENABLE_INCREMENTAL`, since it compiles only itself.
-- The tests share one helper, `samples/check.lua`, which the script puts into each sample's `packages/` too. The repository does not keep those copies.
-- The editor is OpenECS's release, unpacked into the repository's `OpenECS/`, which git ignores. OpenECS is not a submodule.
+- ONLR is built and tested with [shuild](https://github.com/omerfuyar/shuild), as OpenECS is: `shuild.c` is the build script. ONLR has no C code, so the script compiles nothing. It copies the repository's packages into every sample's `packages/`, as a project holds them (3.1), so LÖVE runs a sample as it is: the engine into each, and the packages that a sample uses, which the script's one list, `SAMPLE_PACKAGES`, names for it, such as bump for `samples/coinrun`. With `--test` it runs the samples' tests, one at a time, and prints pass or FAIL for each with the seconds that it took, into `build/tests/tests.log`; the checks list those times, the slowest first, in the run's log and summary. With `--editor` it starts the editor, and with `--install` or `--uninstall` it runs OpenECS's own with the repository's preset, which adds the editor to the system's launcher or removes it (OpenECS DESIGN 13.9); the entry names the repository's `OpenECS/` and `preset.lua` by their full paths, so moving the repository needs it again. The script is laid out as OpenECS's is, so a person who reads one reads the other: its settings in one `CONFIG`, grouped, its flags in one array that shuild reads and prints the help of, in colour, and `main` first. It turns on none of shuild's choices for compiling, such as `SHUC_ENABLE_INCREMENTAL`, since it compiles only itself.
+- The tests share one helper, `samples/check.lua`, which the script puts into each sample's `packages/` too. The repository does not keep those copies. Its `whileTopLoads` runs a function as what loads with the top node runs: `onlr.tree.root` is nil and `onlr.tree.findComponent` finds nothing, as in a top node without the component asked for, so a test checks what a package does before the first root (11.3) in a game that has one.
+- The editor runs on OpenECS's `dev`, built and laid out as a release in the repository's `OpenECS/`, which git ignores, as the checks lay it out; OpenECS is not a submodule. ONLR uses what OpenECS's and OpenECS-std's `dev` hold as soon as it is merged there, and waits for no release of OpenECS: a release of ONLR names the release of OpenECS that it holds (17).
+- The checks build OpenECS's `dev`, or, on a pull request, OpenECS's branch of the same name when there is one, so a change that spans OpenECS and ONLR is checked before OpenECS's pull request merges. A change of documents alone, the `.md` files of the root, `.claude/` and `.github/`, skips them; a run by hand runs them all. They run the tests with LÖVE's AppImage, checked against its SHA-256 hash as `package.sh` checks it (15.3). They install the libraries that OpenECS and LÖVE draw with, and leave out the runner's list of Microsoft's packages, which the tests need none of and whose server has refused the update.
 - The runner and the link have a sample of their own, `samples/link`, which is no project: a plain LÖVE program that listens as the editor does, starts both runners on other samples, and speaks the link with them.
+- `samples/graphs` tests the engine's builder of graphs (6.8): the kinds of an ira-script's pins and the wires that join or are refused, its built Lua line by line and the values that it gives with `self`, the block of a line, an ira-shader's built GLSL, its whole shader (`graph.glsl`) and its blocks' pictures (`graph.blockGlsl`) with the lines of the new blocks, each compiled also as GLSL ES, an Output block missing or twice, a property that cannot be an `extern`, and the errors that name their blocks. `samples/shaders` draws an ira-shader beside the GLSL file that does the same, `tint.glsl`, and checks that their pixels are the same to a 255th, that a node's values and a script's change it, that a node without values gets its properties' defaults, that its values are its properties with their options, that its `time` is the engine's, and that a graph that cannot be built is an error that names its file and its block. `samples/scripts` loads an ira-script, `door`, and the plain script `watch`, which it needs, on one node, and checks that they reach each other's properties, that its events run, that its `branch`, `sequence` and `forEach` go as they say, that a `property.get` after a `property.set` reads the new value, that `node:send` runs a `message` and `send` reaches the script, that `print` prints, the Lua that `graph.lua` gives line by line with each line's block, an error at run time and a graph that cannot be built, each naming its block, and the refusals of a second event, of a value carried across flows, by a value wire or a flow wire, and of a loop of flow. `samples/link` asks the preview for the types of blocks and for a built graph, and the editor's test makes a graph in the graph panel (13.9), an ira-shader in the Shader workspace with its Preview panel, its blocks' pictures, a red block and Copy as GLSL, and an ira-script in the Script workspace with its flow, its refusals, Copy as Lua Script, and Play of the Script node view's own node file and of the Scene's.
 - A sample's test of the editor is its `editortest.lua`, an OpenECS test (OpenECS DESIGN 17.5): it opens the sample, acts as a user would, and checks the files that the editor writes. It runs on a copy of the sample, since it writes the sample's files. The copy leaves out the sample's `.onlr/`, which the editor kept for it on this computer, such as snapping.
 - `samples/editor` is a project as the editor writes one, so its test checks that a change and its undo give the first text again.
-- `samples/gallery` is the demonstration, not a test of one part: a project of rooms, one node file each in `nodes/rooms/`, that shows what the engine, its packages and the editor do. A bar in its top node goes from room to room, by its buttons or Page Up and Page Down; each room's root has a `room` component with the room's title and what it shows. A new feature gets a room of its own: a node file whose name orders it among the others, and nothing else to change. Its test only keeps it working: it visits every room, runs it, and checks a few things in each. It has no test of the editor, since an editor test cannot read the preview's nodes.
+- The editor's test waits for what it checks, not for a fixed time. After a change on disk, or a question to the preview, it looks again every 0.05 seconds until the check holds, up to a limit of seconds (`waitUntil`), so a fast computer goes on at once and a slow one gets longer. A save is done when Ctrl+S is handled, so it needs no wait. A fixed wait stays where nothing shows that the editor has read a change, such as a file put back as the editor holds it, half a second, more than twice what the watch takes (13.6); where the check is that nothing happened, such as a node file that tries to change the editor's strings; and after the clicks and keys that a timer of the editor follows, such as two clicks kept apart so they are no double click. On the owner's computer, with OpenECS's Debug build, it takes about 76 seconds, the middle of three runs, from 107 when it waited fixed times.
+- The tests run with the user's folders of data, settings and state in `build/tests/home/` (`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`), so they read nothing that this computer keeps, such as ONLR's runtimes or OpenECS's settings, and write nothing there. The editor's test downloads no runtime from LÖVE's releases, so it needs no network: it makes small runtimes that hold files of LÖVE's names, a `.zip` for Windows and a `.tar.gz` for Linux, serves them from this computer with a LÖVE program of no modules that the test writes, which answers each request in turn with LÖVE's LuaSocket, and writes the file that `ONLR_RUNTIMES` names, which shuild sets to `build/tests/home/runtimes.lua` (15.2). So it needs `zip`, `tar` and `sha256sum`, besides LÖVE. It checks that two exports for Windows download once, and that an unpack cut short leaves nothing behind. When `LOVE` is LÖVE's unpacked AppImage, as the checks have it, the Linux build takes the runners' LÖVE, and the test runs the build; with another LÖVE, the Linux runtime is downloaded from the test's server and the test checks the build's files. So the checks cover the download of a `.tar.gz` only on a computer whose `LOVE` is not an unpacked AppImage. The test does not check the addresses and hashes that ONLR ships.
+- The inspector saves the rectangles of its elements that have ids in its state, as `rects`, such as `aaaaaa:thing:speed` for A's speed, so the editor's test finds a row by its id, not by a place that changes with every new row. ui does not tell how far a panel is scrolled, so the test brings a row up by folding the sections above it.
+- `samples/gallery` is the demonstration, not a test of one part: a project of rooms, one node file each in `nodes/rooms/`, that shows what the engine, its packages and the editor do. A bar in its top node goes from room to room, by its buttons or Page Up and Page Down; each room's root has a `room` component with the room's title and what it shows. A significant feature that a game shows goes into the gallery in the same piece of work as the feature: into the room of its part, as the tile map room shows sti's collisions and objects, or a room of its own, a node file whose name orders it among the others, with nothing else to change. A feature of the editor alone, such as a key of the node hierarchy, has no room, since the gallery is a game. Its test only keeps it working: it visits every room, runs it, and checks a few things in each. It has no test of the editor, since an editor test cannot read the preview's nodes.
 - One sample has thousands of nodes. It is the measure of speed: its test reports the time of a frame.
 - A change that breaks a sample changes the sample in the same piece of work.
 
 ## 17. Versions and releases
 
 - ONLR, its editor and its engine share one version, which `preset.lua` and the engine's manifest name (8.3). It is semantic versioning: before 1.0.0, a minor release may break anything, and a patch release only fixes.
-- Each release of ONLR holds one release of OpenECS, which the release workflow names, and the version of LÖVE that it serves (15.1).
-- A release is a tag `vMAJOR.MINOR.PATCH`, such as `v0.1.0`, on `main`, which names `preset.lua`'s version. The tag starts `.github/workflows/release.yml`, which makes the archives (15.3) and their checksums, `SHA256SUMS`, and drafts a release whose description is `.github/release-notes/TAG.md`. A version below 1.0.0 is a pre-release. The owner reads the draft, and publishes it.
+- Each release of ONLR holds one release of OpenECS, which the release workflow names, and the version of LÖVE that it serves (15.1). Between releases ONLR works on OpenECS's `dev`, so a release of ONLR waits for a release of OpenECS that holds what `dev` gave it.
+- A release is a tag `vMAJOR.MINOR.PATCH`, such as `v0.1.0`, on `main`, which names `preset.lua`'s version. The tag starts `.github/workflows/release.yml`, which makes the archives (15.3) and their checksums, `SHA256SUMS`, and drafts a release whose description is `.github/release-notes/TAG.md`. It drafts it only of a commit whose checks, the samples' tests and the Lua check, passed: a commit that changed documents alone skips them (16), so Checks is run by hand on `main` before such a tag. A version below 1.0.0 is a pre-release. The owner reads the draft, and publishes it.
+- The repository's GUIDE.md always describes `dev`. A release ships its own copy, as it is at the release's commit, in its archive (15.3), so the guide that a user of a release reads describes what they have.
 - A file's `format` is a number that changes when an older engine or editor cannot read the newer file (4.1). Nothing converts a file of an older format: while ONLR has no users, a new format may break projects.
 - `dev` is the default branch, where work is merged. `main` holds what is stable: it changes only through a pull request from `dev`, which the owner merges.
 
 ## Glossary
 
 **AppImage.** A way to ship a Linux program as one file. LÖVE's Linux release is one.
+
+**Block.** A step of a graph, such as an event, a branch or an addition, with pins.
 
 **Canvas.** A picture in the graphics card's memory that LÖVE draws into instead of the window.
 
@@ -1502,6 +2000,16 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 **Frame.** One picture that LÖVE draws: of the game, or of a view.
 
 **Game.** The runner that runs the game when the user plays it: LÖVE's own window, as an exported game.
+
+**GLSL.** The language of shaders that LÖVE compiles on a computer.
+
+**GLSL ES.** GLSL's stricter form, which LÖVE compiles on a phone.
+
+**Graph.** Blocks joined by wires, from which the engine builds code: an ira-script or an ira-shader.
+
+**Ira-script.** A graph that is a component type, in `ira-scripts/`, from which the engine builds Lua.
+
+**Ira-shader.** A graph that is a shader, in `ira-shaders/`, from which the engine builds GLSL.
 
 **Group.** A node that draws with all under it as one, through a component's `drawTree`.
 
@@ -1521,6 +2029,8 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 **Package.** A library made ready for ONLR: a folder of `packages/` with the library, its components and its node files.
 
+**Pin.** An input or an output of a block, which a wire joins to another's.
+
 **Plugin.** A module that gives OpenECS panels and functions.
 
 **Preset.** The file that tells OpenECS which plugins and panels a tool starts with.
@@ -1537,6 +2047,8 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 **SDL.** The library through which LÖVE and OpenECS use windows, input and graphics.
 
+**Shader.** A small program that the graphics card runs for each pixel that LÖVE draws, to change its colour.
+
 **Transform.** LÖVE's object for a position, a rotation and a scale together.
 
 **Top node.** The node that the game loads once and keeps, above every root.
@@ -1546,3 +2058,5 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 **Variant.** A node file whose first node is an instance of another node file.
 
 **View.** A node file as the preview draws it: seen from a point, at a zoom and a size.
+
+**Wire.** A line in a graph from one block's output to another's input.

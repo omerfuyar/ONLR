@@ -1,5 +1,5 @@
--- The panels of ONLR's own, apart from the node view (DESIGN 13.1): the nodes panel, the inspector, the tools
--- and the project settings. Each shows the project that project.lua holds, and changes it through its functions.
+-- The panels of ONLR's own, apart from the node view (DESIGN 13.1): the node hierarchy, the inspector, the tools' bars,
+-- the project settings, the search and the graph panel. Each shows the project that project.lua holds, and changes it through its functions.
 
 local ecs = require("ecs")
 local project = require("project")
@@ -8,24 +8,33 @@ local nodeview = require("nodeview")
 local files = require("files")
 local viewer = require("viewer")
 local shared = require("shared")
+local graph = require("graph")
 
-require("nodes")
+require("hierarchy")
 require("inspector")
 require("tools")
 require("settings")
 
 -- What the project says shows in the console.
 ecs.event.subscribe("onlr.said", function(_, text)
-  console.add(text, "info")
+  console.add(text, "info", nil, "onlr")
 end)
 
-for _, panel in ipairs({ "onlr.nodes", "onlr.inspector", "onlr.tools", "onlr.settings" }) do
-  for key, name in pairs({ ["Ctrl+Z"] = "onlr.undo", ["Ctrl+Y"] = "onlr.redo", ["Ctrl+S"] = "onlr.save" }) do
-    ecs.key.bind(panel, key, name)
-  end
+-- Save and the game's keys act on the whole project, so the preset binds them for the whole editor, and the core binds undo and
+-- redo, which act on the project's history from every panel (DESIGN 13.1, 13.6).
+ecs.key.bind("onlr.hierarchy", "Delete", "onlr.deleteChosen")
+ecs.key.bind("onlr.hierarchy", "Ctrl+D", "onlr.duplicateChosen")
+ecs.key.bind("onlr.hierarchy", "H", "onlr.hideChosen")
+-- Escape ends a pick of a node in every panel of ONLR's, wherever the focus went while it waits (DESIGN 13.4)
+ecs.key.bind("onlr", "Escape", "onlr.cancelPick")
+ecs.key.bind("onlr.hierarchy", "L", "onlr.lockChosen")
+ecs.key.bind("onlr.hierarchy", "Shift+A", "onlr.selectWithChildren")
+-- F frames the nodes chosen in the hierarchy in their node view, as it does in the node view (DESIGN 13.4)
+ecs.key.bind("onlr.hierarchy", "F", "onlr.frame")
+-- the tools' keys work in the Transform bar that shows them, as in the node view
+for key, name in pairs({ W = "onlr.toolMove", E = "onlr.toolTurn", R = "onlr.toolScale", T = "onlr.toolShape" }) do
+  ecs.key.bind("onlr.transform", key, name)
 end
-ecs.key.bind("onlr.nodes", "Delete", "onlr.deleteChosen")
-ecs.key.bind("onlr.nodes", "Ctrl+D", "onlr.duplicateChosen")
 
 -- The files panel shows the project's folder, and the editor says what its files are (DESIGN 13.7).
 local function showFolder()
@@ -38,11 +47,14 @@ files.setHandlers({
     viewer.show(project.folder() .. path)
     shared.chooseFile(path)
   end,
-  -- A double click opens it: a node file in a node view, a script in the user's code editor, and any other file in the asset viewer.
+  -- A double click opens it: a node file in a node view, a graph in a graph panel, a script or a GLSL file in the user's code
+  -- editor, and any other file in the asset viewer.
   open = function(path)
     if path:match("^nodes/.+%.lua$") then
       nodeview.openFile(path)
-    elseif path:match("%.lua$") then
+    elseif project.graphKind(path) then
+      graph.openFile(path)
+    elseif path:match("%.lua$") or path:match("%.glsl$") then
       console.open(path, 1)
     else
       viewer.open(project.folder() .. path)
@@ -67,17 +79,32 @@ files.setHandlers({
       end
       return project.newScript(path)
     end },
+    -- a graph in its kind's folder, which opens in a graph panel (DESIGN 13.9)
+    { label = "Ira-Script", make = function(path)
+      return graph.newFile("ira-scripts", path)
+    end },
+    { label = "Ira-Shader", make = function(path)
+      return graph.newFile("ira-shaders", path)
+    end },
   },
-  -- The grid's icons tell a node file and a component's script from other Lua files; images show as small pictures.
-  icon = function(path)
-    if path:match("^nodes/.+%.lua$") then
-      return { label = "NODE", color = "accent" }
+  -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
+  -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
+  icon = function(path, folder)
+    if folder then
+      return path:match("^packages/[^/]+$") and { icon = "folderPackage", color = "accent" } or nil
+    elseif path:match("^nodes/.+%.lua$") then
+      return { icon = "fileNode", color = "accent" }
     elseif path:match("^components/.+%.lua$") then
-      return { label = "LUA", color = "#98c379" }
+      return { icon = "fileCode", color = "#98c379" }
+    elseif path:match("%.glsl$") or path:match("^ira%-shaders/.+%.lua$") then
+      return { icon = "fileShader", color = "#c678dd" }
+    elseif path:match("^ira%-scripts/.+%.lua$") then
+      return { icon = "fileCode", color = "#56b6c2" }
+    elseif path == "manifest.lua" then
+      return { icon = "fileSettings" }
     end
   end,
   rename = project.renameFile,
-  delete = project.deleteFile,
   deleteNote = function(path)
     local users = project.usersOf(path)
     if #users > 0 then
@@ -85,6 +112,20 @@ files.setHandlers({
     end
   end,
 })
+
+-- Unlocked, the files panel follows what is chosen, as Unity's Project window does: the node file of the node view that has the
+-- focus, or the base of a chosen instance (DESIGN 13.7).
+ecs.event.subscribe("onlr.chosen", function(_, chosen)
+  if not chosen.file then
+    return
+  end
+  local path = chosen.file
+  if #chosen.paths == 1 and project.file(chosen.file) then
+    local node = project.tree(chosen.file).index[chosen.paths[1]]
+    path = node and node.instanceOf or path
+  end
+  files.reveal(path)
+end)
 
 ecs.event.subscribe("onlr.opened", showFolder)
 ecs.event.subscribe("onlr.closed", showFolder)

@@ -1,0 +1,1692 @@
+-- The graph panel (DESIGN 13.9): one graph of the project (DESIGN 6.8), an ira-script or an ira-shader by its folder, drawn with ui's
+-- board (OpenECS-std DESIGN 5, Boards). The panel keeps the chosen blocks; the graph's file keeps the blocks, their places, their wires
+-- and their values, and every change of it is a record of the project's history (DESIGN 13.6). ui gives the moves, the choices and the
+-- dropped wires.
+
+local ecs = require("ecs")
+local ui = require("ui")
+local project = require("project")
+local format = require("format")
+local nodeview = require("nodeview")
+local runners = require("runners")
+local draw = require("draw")
+local ffi = require("ffi")
+local buffer = require("string.buffer")
+local console = require("console")
+local fs = require("fs")
+
+-- Which kinds a graph's pins have and which wires can join: the engine's own file, which the editor runs as the game does, so the
+-- two never disagree (DESIGN 6.8).
+local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
+
+local STYLES = ui.styles()
+
+-- The type of a pin's drag: its id.
+local PIN = "onlr.pin"
+-- The type of a property's drag from the properties' list: its name.
+local PROPERTY = "onlr.property"
+
+-- A block's title has its family's colour (DESIGN 13.9): a dark shade under a dark theme's light text, and a light one under a light
+-- theme's dark text, so the title reads in every theme.
+local FAMILIES = {
+  event = { "#8E3B3B", "#F0B4B4" },
+  flow = { "#55595F", "#CDD0D4" },
+  property = { "#355C8A", "#B4CCEC" },
+  node = { "#2F6E6A", "#A9DCD7" },
+  math = { "#4E6B3A", "#C2DDAD" },
+  input = { "#8A5A2B", "#F0CDA8" },
+  output = { "#6B4A8A", "#D6C2EC" },
+  debug = { "#8A7A2B", "#EDE2A6" },
+}
+local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
+
+-- A value pin's colour by its kind, and a wire's by its output's (DESIGN 13.9); a flow pin and its wire are the theme's text.
+local KINDS = {
+  bool = "#E06C75", integer = "#56B6C2", number = "#98C379", string = "#E78FC4", vector = "#E5C07B", vector3 = "#D19A66",
+  color = "#C678DD", image = "#E8935A", node = "#61AFEF", any = "#8C8C8C",
+}
+local FLOW = "text"
+
+-- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
+local PROPERTY_KINDS = {
+  script = { "bool", "integer", "number", "string", "vector", "color" },
+  shader = { "bool", "integer", "number", "vector", "color", "image" },
+}
+
+-- The width of the properties' list, in layout units.
+local LIST_WIDTH = 220
+
+-- The size of a block's picture of an ira-shader, in layout units (DESIGN 13.9).
+local PICTURE = 64
+
+local function isLight()
+  local panel = tostring(ecs.setting.get("ecs.colorPanel") or "#000000")
+  local r, g, b = panel:match("^#(%x%x)(%x%x)(%x%x)")
+  if not r then
+    return false
+  end
+  return 0.2126 * tonumber(r, 16) + 0.7152 * tonumber(g, 16) + 0.0722 * tonumber(b, 16) > 128
+end
+
+local function familyColor(family)
+  local pair = FAMILIES[family] or UNKNOWN
+  return isLight() and pair[2] or pair[1]
+end
+
+-- Pins
+
+-- A pin's id names its block, its side and its name: "b3x9mz:in:a", "b3x9mz:out:result", "b3x9mz:flow:ifTrue" for a flow output, and
+-- "b3x9mz:flowIn" for the flow that leads into a block. A block's input and output may share a name.
+local function pinId(block, side, name)
+  return block .. ":" .. side .. (name and (":" .. name) or "")
+end
+
+---@return string block, string side, string? name
+local function parsePin(id)
+  local block, side, name = tostring(id):match("^([^:]+):([^:]+):?(.*)$")
+  return block, side, name ~= "" and name or nil
+end
+
+-- The graph panel
+
+---@class onlr.editor.Graph
+---@field panel ecs.Panel
+---@field file string? the graph's path
+---@field kind "script"|"shader" the kind of graph it shows, or of its workspace while it shows none
+---@field pictureView integer? the number of its blocks' pictures at the preview, while it shows an ira-shader
+---@field pictures table<string, draw.image> the blocks' pictures, by the blocks' ids
+---@field width number the panel's size, in layout units
+---@field height number
+---@field asked string? what it asked of the preview last, so it asks again only when that changes
+---@field folded table<string, true> the blocks whose pictures are folded
+---@field problem { block: string?, message: string }? why its ira-shader does not build
+---@field chosen table<string, true> the chosen blocks, by their ids
+---@field scale number the surface's pixels for each layout unit
+---@field adding table? the open list of blocks: its popup, search, place and the pin that a dropped wire came from
+---@field shown ui.Element? what the view gave last
+---@field dropAlt boolean? whether Alt was held at the drop that ui handles now
+local Graph = {}
+Graph.__index = Graph
+
+local graphs = {} ---@type table<ecs.Panel, onlr.editor.Graph>
+local focused ---@type onlr.editor.Graph?
+-- the graph panel of each kind that had the focus last, beside which a graph of the kind opens (DESIGN 13.9)
+local lastOf = {} ---@type table<string, onlr.editor.Graph>
+-- The copied blocks, which Paste gives any graph of the same kind.
+local clipboard ---@type { kind: string, blocks: table[] }?
+
+---@param path string
+---@return onlr.editor.Graph?
+local function graphOf(path)
+  for _, g in pairs(graphs) do
+    if g.file == path then
+      return g
+    end
+  end
+end
+
+function Graph.create(panel, saved)
+  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {} }, Graph)
+  if type(saved) == "table" then
+    -- a panel without a graph keeps the kind of its workspace, as the preset gives it (DESIGN 13.1)
+    if saved.kind == "script" or saved.kind == "shader" then
+      self.kind = saved.kind
+    end
+    for _, id in ipairs(type(saved.folded) == "table" and saved.folded or {}) do
+      self.folded[id] = true
+    end
+    if type(saved.file) == "string" and project.graphKind(saved.file) then
+      self.file = saved.file
+      self.kind = project.graphKind(saved.file)
+    end
+  end
+  graphs[panel] = self
+  panel:acceptDrops({ PIN, PROPERTY })
+  self:title()
+  return self
+end
+
+function Graph:title()
+  local file = self.file and project.file(self.file)
+  self.panel.title = self.file and ("Graph: " .. self.file:match("[^/]*$")) or (self.kind == "shader" and "Shader Graph" or "Script Graph")
+  self.panel.unsaved = file ~= nil and file.dirty
+end
+
+---The graph's table as the editor holds it, its kind, and the types of blocks, or nil and why it shows none.
+---@return table? data, string? kind, table? types, string? why
+function Graph:graph()
+  if not self.file then
+    return nil, nil, nil, self.kind == "shader" and "Open an ira-shader from the files panel, or make one with its New menu."
+      or "Open an ira-script from the files panel, or make one with its New menu."
+  end
+  local file = project.file(self.file)
+  if not file or file.missing then
+    return nil, nil, nil, self.file .. " is gone."
+  elseif not file.data then
+    return nil, nil, nil, file.error or (self.file .. " does not load.")
+  end
+  local types = project.blockTypes()
+  if not types then
+    return nil, nil, nil, "Waiting for the node preview, which tells the types of blocks."
+  end
+  return file.data, project.graphKind(self.file), types
+end
+
+---The block of an id, and its place in the list.
+local function blockOf(data, id)
+  for i, block in ipairs(data.blocks or {}) do
+    if block.id == id then
+      return block, i
+    end
+  end
+end
+
+-- The ids that a graph has, which a new block's must not be.
+local function idsOf(data)
+  local taken = {}
+  for _, block in ipairs(data.blocks or {}) do
+    taken[block.id] = true
+  end
+  return taken
+end
+
+-- Blocks are kept in the order of their ids (DESIGN 6.8), so a new one goes in its place and a change writes few lines.
+local function sortBlocks(data)
+  table.sort(data.blocks, function(a, b)
+    return tostring(a.id) < tostring(b.id)
+  end)
+end
+
+-- Whether a block of a type may be added to the graph, and why not, as wires.lua says (DESIGN 6.8): an ira-script holds one block of
+-- each event. A wires.lua without the rule refuses nothing.
+---@return boolean ok, string? why
+local function canAdd(data, kind, types, typeName, values)
+  if type(wires.canAdd) ~= "function" then
+    return true
+  end
+  local ok, can, why = pcall(wires.canAdd, data, types, kind, typeName, values)
+  if not ok then
+    return true
+  end
+  return can ~= false, why
+end
+
+-- Changes
+
+---Makes one change of the graph, a record of the project's history.
+---@param label string
+---@param fn fun(data: table)
+---@param merge string? a key that joins changes of the same value, as typing does
+function Graph:change(label, fn, merge)
+  local path = self.file
+  if not path then
+    return false
+  end
+  return project.edit(label, function(touch)
+    local data = touch(path)
+    if data then
+      data.blocks = data.blocks or {}
+      fn(data)
+    end
+  end, merge and (path .. "\0" .. merge) or nil)
+end
+
+-- A new block of a type at a place of the board, with its inputs' defaults as its values; gives its id.
+local function newBlock(data, typeName, t, x, y)
+  local block = { id = format.newId(idsOf(data)), type = typeName, x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+  -- its inputs' defaults, and its options', the values that no pin carries, as Get Place's name (DESIGN 6.8)
+  for _, list in ipairs({ t and t.inputs or {}, t and t.options or {} }) do
+    for _, input in ipairs(list) do
+      if input.default ~= nil then
+        block.values = block.values or {}
+        block.values[input.name] = format.copy(input.default)
+      end
+    end
+  end
+  data.blocks[#data.blocks + 1] = block
+  sortBlocks(data)
+  return block
+end
+
+-- Joins two pins, whichever was dragged to which: an output to an input, or a flow output to a block that a flow leads into. A wire
+-- to an input that has one replaces it, as a flow output's does (DESIGN 13.9).
+local function join(data, a, b)
+  local blockA, sideA, nameA = parsePin(a)
+  local blockB, sideB, nameB = parsePin(b)
+  if sideA == "in" or sideA == "flowIn" then
+    blockA, sideA, nameA, blockB, sideB, nameB = blockB, sideB, nameB, blockA, sideA, nameA
+  end
+  local from, to = blockOf(data, blockA), blockOf(data, blockB)
+  if not from or not to then
+    return
+  end
+  if sideA == "out" and sideB == "in" and nameA and nameB then
+    to.inputs = to.inputs or {}
+    to.inputs[nameB] = blockA .. "." .. nameA
+    local values = to.values
+    if values then
+      values[nameB] = nil
+      if next(values) == nil then
+        to.values = nil
+      end
+    end
+  elseif sideA == "flow" and sideB == "flowIn" and nameA then
+    from.flow = from.flow or {}
+    from.flow[nameA] = blockB
+  end
+end
+
+-- Takes a pin's wires off (DESIGN 13.9).
+local function unwire(data, pin)
+  local id, side, name = parsePin(pin)
+  for _, block in ipairs(data.blocks) do
+    local inputs, flow = block.inputs, block.flow
+    if side == "in" and block.id == id and inputs and name then
+      inputs[name] = nil
+    elseif side == "out" and inputs and name then
+      for input, from in pairs(inputs) do
+        if from == id .. "." .. name then
+          inputs[input] = nil
+        end
+      end
+    elseif side == "flow" and block.id == id and flow and name then
+      flow[name] = nil
+    elseif side == "flowIn" and block.flow then
+      for out, to in pairs(block.flow) do
+        if to == id then
+          block.flow[out] = nil
+        end
+      end
+    end
+    if block.inputs and next(block.inputs) == nil then
+      block.inputs = nil
+    end
+    if block.flow and next(block.flow) == nil then
+      block.flow = nil
+    end
+  end
+end
+
+-- Takes blocks out, with the wires that join them (DESIGN 13.9).
+local function removeBlocks(data, ids)
+  for i = #data.blocks, 1, -1 do
+    if ids[data.blocks[i].id] then
+      table.remove(data.blocks, i)
+    end
+  end
+  for _, block in ipairs(data.blocks) do
+    for input, from in pairs(block.inputs or {}) do
+      if ids[from:match("^([^.]*)")] then
+        block.inputs[input] = nil
+      end
+    end
+    for out, to in pairs(block.flow or {}) do
+      if ids[to] then
+        block.flow[out] = nil
+      end
+    end
+    if block.inputs and next(block.inputs) == nil then
+      block.inputs = nil
+    end
+    if block.flow and next(block.flow) == nil then
+      block.flow = nil
+    end
+  end
+end
+
+-- Copies of blocks with new ids, moved by dx and dy: wires between copies join the copies, and wires from other blocks are left
+-- behind (DESIGN 13.9). A block that the graph cannot take, as a second block of an event, is left out, and the console says why.
+-- Gives the copies' ids.
+local function pasteBlocks(data, blocks, dx, dy, kind, types)
+  local kept = {}
+  for _, block in ipairs(blocks) do
+    local can, why = true, nil
+    if types and kind then
+      can, why = canAdd(data, kind, types, block.type, block.values)
+    end
+    if can then
+      kept[#kept + 1] = block
+    else
+      local t = types and types[block.type]
+      console.add(("%s is left out: %s"):format(t and t.label or block.type, tostring(why)), "warn", nil, "onlr")
+    end
+  end
+  blocks = kept
+  local taken, ids, made = idsOf(data), {}, {}
+  for _, block in ipairs(blocks) do
+    ids[block.id] = format.newId(taken)
+    taken[ids[block.id]] = true
+  end
+  for _, block in ipairs(blocks) do
+    local copy = format.copy(block)
+    copy.id, copy.x, copy.y = ids[block.id], (block.x or 0) + dx, (block.y or 0) + dy
+    for input, from in pairs(copy.inputs or {}) do
+      local source, output = from:match("^([^.]*)%.(.*)$")
+      copy.inputs[input] = ids[source] and (ids[source] .. "." .. output) or nil
+    end
+    for out, to in pairs(copy.flow or {}) do
+      copy.flow[out] = ids[to]
+    end
+    if copy.inputs and next(copy.inputs) == nil then
+      copy.inputs = nil
+    end
+    if copy.flow and next(copy.flow) == nil then
+      copy.flow = nil
+    end
+    data.blocks[#data.blocks + 1] = copy
+    made[#made + 1] = copy.id
+  end
+  sortBlocks(data)
+  return made
+end
+
+-- The chosen blocks, in the graph's order.
+function Graph:chosenBlocks(data)
+  local out = {}
+  for _, block in ipairs(data.blocks or {}) do
+    if self.chosen[block.id] then
+      out[#out + 1] = block
+    end
+  end
+  return out
+end
+
+---Deletes the chosen blocks, as one change.
+function Graph:deleteChosen()
+  local data = self:graph()
+  if not data or next(self.chosen) == nil then
+    return
+  end
+  local ids = self.chosen
+  self:change(#self:chosenBlocks(data) == 1 and "Delete Block" or "Delete Blocks", function(d)
+    removeBlocks(d, ids)
+  end)
+  self.chosen = {}
+  self.panel:redraw()
+end
+
+---Keeps copies of the chosen blocks, which Paste gives a graph of the same kind.
+function Graph:copyChosen()
+  local data, kind = self:graph()
+  if not data then
+    return
+  end
+  local blocks = self:chosenBlocks(data)
+  if #blocks > 0 then
+    clipboard = { kind = assert(kind), blocks = format.copy(blocks) }
+  end
+end
+
+---Pastes the copied blocks, a little below and right of where they were, and chooses them.
+function Graph:paste()
+  local data, kind = self:graph()
+  if not data or not clipboard or clipboard.kind ~= kind then
+    return
+  end
+  local made
+  local blocks = clipboard.blocks
+  local types = project.blockTypes()
+  self:change(#blocks == 1 and "Paste Block" or "Paste Blocks", function(d)
+    made = pasteBlocks(d, blocks, 32, 32, kind, types)
+  end)
+  self:choose(made or {})
+end
+
+---Duplicates the chosen blocks, and chooses the copies.
+function Graph:duplicateChosen()
+  local data, kind, types = self:graph()
+  if not data then
+    return
+  end
+  local blocks = format.copy(self:chosenBlocks(data))
+  if #blocks == 0 then
+    return
+  end
+  local made
+  self:change(#blocks == 1 and "Duplicate Block" or "Duplicate Blocks", function(d)
+    made = pasteBlocks(d, blocks, 32, 32, kind, types)
+  end)
+  self:choose(made or {})
+end
+
+function Graph:choose(ids)
+  self.chosen = {}
+  for _, id in ipairs(ids) do
+    self.chosen[id] = true
+  end
+  self.panel:redraw()
+end
+
+-- Properties (DESIGN 6.8, 13.9)
+
+-- A property's default by its kind, as 6.2's functions give one that is left out.
+local function defaultOf(kind)
+  if kind == "bool" then
+    return false
+  elseif kind == "integer" or kind == "number" then
+    return 0
+  elseif kind == "string" then
+    return ""
+  elseif kind == "vector" then
+    return { x = 0, y = 0 }
+  elseif kind == "color" then
+    return { 1, 1, 1, 1 }
+  end
+end
+
+function Graph:addProperty()
+  local data = self:graph()
+  if not data then
+    return
+  end
+  local taken = {}
+  for _, p in ipairs(data.properties or {}) do
+    taken[p.name] = true
+  end
+  local n = 1
+  while taken["value" .. n] do
+    n = n + 1
+  end
+  self:change("Add Property", function(d)
+    d.properties = d.properties or {}
+    d.properties[#d.properties + 1] = { name = "value" .. n, kind = "number", default = 0 }
+  end)
+end
+
+-- Renames a property, and every block that names it (DESIGN 6.8).
+function Graph:renameProperty(index, name)
+  local data = self:graph()
+  local properties = data and data.properties or {}
+  local p = properties[index]
+  if not p or name == p.name or not format.isName(name) then
+    return
+  end
+  for _, other in ipairs(properties) do
+    if other.name == name then
+      return
+    end
+  end
+  local old = p.name
+  self:change("Rename Property", function(d)
+    d.properties[index].name = name
+    for _, block in ipairs(d.blocks) do
+      if block.type:match("^property%.") and block.values and block.values.name == old then
+        block.values.name = name
+      end
+    end
+  end)
+end
+
+function Graph:setProperty(index, field, value)
+  self:change("Change Property", function(d)
+    local p = d.properties and d.properties[index]
+    if p then
+      p[field] = value
+      if field == "kind" then
+        p.default = defaultOf(value)
+      end
+    end
+  end, "property" .. index .. "." .. field)
+end
+
+function Graph:removeProperty(index)
+  self:change("Remove Property", function(d)
+    if d.properties then
+      table.remove(d.properties, index)
+    end
+  end)
+end
+
+-- Colours as ui takes them
+
+local function hex(c)
+  local function part(v)
+    return math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5)
+  end
+  return ("#%02X%02X%02X%02X"):format(part(c[1]), part(c[2]), part(c[3]), part(c[4] or 1))
+end
+
+local function unhex(text)
+  local r, g, b, a = tostring(text):match("^#(%x%x)(%x%x)(%x%x)(%x?%x?)$")
+  if not r then
+    return { 1, 1, 1, 1 }
+  end
+  return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a ~= "" and tonumber(a, 16) / 255 or 1 }
+end
+
+-- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour.
+local function valueField(id, kind, value, set, width)
+  if kind == "bool" then
+    return ui.toggle(value == true, { id = id, onChange = set })
+  elseif kind == "string" then
+    return ui.field(tostring(value or ""), { id = id, width = width or 96, onSubmit = set })
+  elseif kind == "vector" or kind == "vector3" then
+    local v = type(value) == "table" and value or {}
+    local parts = {}
+    for i, axis in ipairs(kind == "vector" and { "x", "y" } or { "x", "y", "z" }) do
+      parts[i] = ui.number(tonumber(v[axis]) or 0, { id = id .. ":" .. axis, width = 48, onSubmit = function(n)
+        local new = format.copy(v)
+        new[axis] = n
+        for _, other in ipairs(kind == "vector" and { "x", "y" } or { "x", "y", "z" }) do
+          new[other] = new[other] or 0
+        end
+        set(new)
+      end })
+    end
+    return ui.row({ gap = 4 }, parts)
+  elseif kind == "color" then
+    return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, onChange = function(text)
+      set(unhex(text))
+    end })
+  elseif kind == "image" or kind == "node" then
+    return nil
+  end
+  return ui.number(tonumber(value) or 0, { id = id, width = width or 64, step = kind == "integer" and 1 or nil, onSubmit = set })
+end
+
+-- The view
+
+-- The kinds that the engine's wires.lua gives each pin of the graph, or none when it cannot tell.
+local function pinKinds(data, kind, types)
+  local ok, kinds = pcall(wires.kinds, data, types, kind)
+  return ok and type(kinds) == "table" and kinds or {}
+end
+
+-- Whether a wire may join two pins, whichever was dragged to which, as wires.lua says, and why not (DESIGN 6.8, 13.9).
+---@return boolean ok, string? why
+local function canJoin(data, kind, types, a, b)
+  local blockA, sideA, nameA = parsePin(a)
+  local blockB, sideB, nameB = parsePin(b)
+  if blockA == blockB then
+    return false, "a block cannot be wired to itself"
+  end
+  if sideA == "in" or sideA == "flowIn" then
+    blockA, sideA, nameA, blockB, sideB, nameB = blockB, sideB, nameB, blockA, sideA, nameA
+  end
+  local ok, can, why
+  if sideA == "out" and sideB == "in" then
+    ok, can, why = pcall(wires.canJoin, data, types, kind, blockA, nameA, blockB, nameB)
+  elseif sideA == "flow" and sideB == "flowIn" then
+    ok, can, why = pcall(wires.canJoin, data, types, kind, blockA, nameA, blockB, nil)
+  elseif (sideA == "flow" or sideA == "flowIn") ~= (sideB == "flow" or sideB == "flowIn") then
+    return false, "a flow pin joins only a flow pin, and a value pin only a value pin"
+  else
+    return false, "a wire joins an output to an input"
+  end
+  if not ok then
+    return false, tostring(can)
+  end
+  return can == true, can ~= true and why or nil
+end
+
+
+function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
+  local id = pinId(block.id, side, pin and pin.name or nil)
+  local isFlow = side == "flow" or side == "flowIn"
+  local known = kinds[block.id] and kinds[block.id][side == "in" and "inputs" or "outputs"]
+  local pinKind = not isFlow and known and known[pin.name] or (pin and pin.kind) or "any"
+  local wired = side == "in" and block.inputs and block.inputs[pin.name] ~= nil
+  local element = ui.pin(id, {
+    side = (side == "in" or side == "flowIn") and "in" or "out",
+    shape = isFlow and "triangle" or "dot",
+    color = isFlow and FLOW or KINDS[pinKind] or KINDS.any,
+    tooltip = isFlow and "A flow: drag to a block that it leads to" or (pin.name .. ": " .. pinKind),
+    onDrag = function()
+      return PIN, id
+    end,
+    onDragOver = function(dataType, value)
+      return dataType == PIN and (canJoin(data, kind, types, value, id))
+    end,
+    onDrop = function(_, value)
+      self:change("Wire", function(d)
+        join(d, value, id)
+      end)
+    end,
+    -- a right click takes its wires off (DESIGN 13.9)
+    onMenu = function()
+      self:change("Unwire", function(d)
+        unwire(d, id)
+      end)
+    end,
+  })
+  if side == "flowIn" then
+    return ui.row({ gap = 6, align = "center" }, { element, ui.space({ grow = 1 }) })
+  elseif side == "in" then
+    local field = not wired and valueField(block.id .. ":value:" .. pin.name, pinKind == "any" and "number" or pinKind,
+      block.values and block.values[pin.name], function(value)
+        self:change("Change " .. pin.name, function(d)
+          local b = blockOf(d, block.id)
+          if b then
+            b.values = b.values or {}
+            b.values[pin.name] = value
+          end
+        end, block.id .. "." .. pin.name)
+      end) or nil
+    -- a node that no wire gives is the component's own (DESIGN 6.8)
+    if not wired and not field and pinKind == "node" then
+      field = ui.text("its own", { color = "textDim" })
+    end
+    return ui.row({ gap = 6, align = "center" }, { element, ui.text(pin.name), field or false })
+  end
+  return ui.row({ gap = 6, align = "center" }, { ui.space({ grow = 1 }), ui.text(pin and pin.name or ""), element })
+end
+
+-- A block of the board: its title in its family's colour, the flow into it, its inputs with their fields, and its outputs.
+function Graph:blockElement(data, kind, types, kinds, block)
+  local t = types[block.type]
+  local rows = {}
+  if not t then
+    rows[1] = ui.text("The engine has no type " .. tostring(block.type) .. ".", { color = "error", wrap = true, width = 160 })
+    return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = tostring(block.type), color = UNKNOWN[isLight() and 2 or 1] }, rows)
+  end
+  if t.flowIn then
+    rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "flowIn", nil)
+  end
+  for _, name in ipairs(t.flowOuts or {}) do
+    rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "flow", { name = name })
+  end
+  -- its options: values that no pin carries, a choice as a dropdown and else a field of its kind, such as Message's name (DESIGN 13.9)
+  for _, option in ipairs(t.options or {}) do
+    local value = block.values and block.values[option.name]
+    local function set(new)
+      self:change("Change " .. option.name, function(d)
+        local b = blockOf(d, block.id)
+        if b then
+          b.values = b.values or {}
+          b.values[option.name] = new
+        end
+      end, block.id .. "." .. option.name)
+    end
+    local id = block.id .. ":option:" .. option.name
+    local control
+    if type(option.choices) == "table" then
+      local selected = 0
+      for i, choice in ipairs(option.choices) do
+        if choice == value then
+          selected = i
+        end
+      end
+      control = ui.dropdown(selected, option.choices, { id = id, width = 120, onChange = function(i)
+        set(option.choices[i])
+      end })
+    else
+      control = valueField(id, option.kind or "string", value, set, 120)
+    end
+    rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, { ui.text(option.name, { color = "textDim" }), control or false })
+  end
+  for _, input in ipairs(t.inputs or {}) do
+    rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "in", input)
+  end
+  -- a block that gets a property names it in a dropdown of the graph's properties
+  if t.property then
+    local names, selected = {}, 0
+    for i, p in ipairs(data.properties or {}) do
+      names[i] = p.name
+      if block.values and p.name == block.values.name then
+        selected = i
+      end
+    end
+    rows[#rows + 1] = ui.dropdown(selected, names, { id = block.id .. ":property", width = 120, placeholder = "Property",
+      onChange = function(i)
+        self:change("Change Property", function(d)
+          local b = blockOf(d, block.id)
+          if b then
+            b.values = b.values or {}
+            b.values.name = names[i]
+          end
+        end)
+      end })
+  end
+  for _, output in ipairs(t.outputs or {}) do
+    rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "out", output)
+  end
+  -- an ira-shader's block shows a picture of its value, which its arrow folds (DESIGN 13.9)
+  if kind == "shader" then
+    local folded = self.folded[block.id]
+    local picture = not folded and self.pictures[block.id]
+    if picture then
+      rows[#rows + 1] = ui.image(picture, { id = block.id .. ":picture", width = PICTURE, height = PICTURE })
+    elseif not folded then
+      rows[#rows + 1] = ui.space({ id = block.id .. ":picture", width = PICTURE, height = PICTURE })
+    end
+    -- a small arrow under the picture, as Shader Graph's
+    rows[#rows + 1] = ui.row({ stretch = true }, {
+      ui.space({ grow = 1 }),
+      ui.button(folded and "▸" or "▾", { id = block.id .. ":fold", tooltip = folded and "Show the picture of its value" or "Fold its picture",
+        onClick = function()
+          self.folded[block.id] = not folded or nil
+          self.panel:redraw()
+        end }),
+      ui.space({ grow = 1 }),
+    })
+  end
+  -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
+  local problem = self.problem and self.problem.block == block.id and self.problem.message
+  return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type,
+    color = problem and "error" or familyColor(t.family), tooltip = problem or nil }, rows)
+end
+
+-- The wires of the board, each at its end that takes one, in its output's colour.
+local function boardWires(data, kinds)
+  local out = {}
+  for _, block in ipairs(data.blocks or {}) do
+    for input, from in pairs(block.inputs or {}) do
+      local source, output = from:match("^([^.]*)%.(.*)$")
+      if source then
+        local k = kinds[source] and kinds[source].outputs[output] or "any"
+        out[#out + 1] = { from = pinId(source, "out", output), to = pinId(block.id, "in", input), color = KINDS[k] or KINDS.any }
+      end
+    end
+    for name, to in pairs(block.flow or {}) do
+      out[#out + 1] = { from = pinId(block.id, "flow", name), to = pinId(to, "flowIn"), color = FLOW }
+    end
+  end
+  table.sort(out, function(a, b)
+    return a.to < b.to
+  end)
+  return out
+end
+
+-- The panel's point of a point of the board, from ui.boardPoint, which the view's place and zoom make a line of.
+function Graph:panelPoint(x, y)
+  local x0, y0 = ui.boardPoint(self.panel, "board", 0, 0)
+  local x1, y1 = ui.boardPoint(self.panel, "board", 1, 1)
+  local zx, zy = x1 - x0, y1 - y0
+  if not x0 or zx == 0 or zy == 0 then
+    return 0, 0
+  end
+  return (x - x0) / zx, (y - y0) / zy
+end
+
+-- The list of blocks (DESIGN 13.9): a search above the types that the graph's kind offers, under a heading for each family; with a
+-- wire dropped on empty space, only the types that it can join. The chosen one is added at the place, and joined to the wire's pin.
+function Graph:openList(px, py, bx, by, fromPin)
+  local data, kind, types = self:graph()
+  if not data then
+    return
+  end
+  if self.adding and self.adding.popup then
+    self.adding.popup:close()
+  end
+  ---@cast types table
+  local adding = { query = "", selected = 1, x = bx, y = by, from = fromPin, search = "blocks:search" }
+  self.adding = adding
+  -- the types that it offers, by family, and for a wire the pin of the new block that it joins
+  local function offered()
+    local list = {}
+    for name, t in pairs(types) do
+      local fits = false
+      for _, g in ipairs(t.graphs or {}) do
+        fits = fits or g == kind
+      end
+      if fits and (adding.query == "" or ui.matches(adding.query, (t.label or name) .. " " .. name)) then
+        -- for a wire, the new block's first pin that it can join, tried on a copy of the graph that holds the block; "" for none needed
+        local pin = not fromPin and "" or nil
+        if fromPin then
+          local copy = format.copy(assert(data))
+          local made = newBlock(copy, name, t, bx, by)
+          local sides = {}
+          for _, input in ipairs(t.inputs or {}) do
+            sides[#sides + 1] = pinId(made.id, "in", input.name)
+          end
+          for _, output in ipairs(t.outputs or {}) do
+            sides[#sides + 1] = pinId(made.id, "out", output.name)
+          end
+          if t.flowIn then
+            sides[#sides + 1] = pinId(made.id, "flowIn")
+          end
+          for _, out in ipairs(t.flowOuts or {}) do
+            sides[#sides + 1] = pinId(made.id, "flow", out)
+          end
+          for _, candidate in ipairs(sides) do
+            if not pin and (canJoin(copy, kind, types, fromPin, candidate)) then
+              pin = candidate:gsub("^[^:]+", "")
+            end
+          end
+        end
+        if pin then
+          list[#list + 1] = { name = name, t = t, pin = pin }
+        end
+      end
+    end
+    -- a search shows first the blocks whose label starts with it, so Update comes before Fixed Update
+    local query = adding.query:lower()
+    local function leads(entry)
+      return query ~= "" and tostring(entry.t.label or entry.name):lower():sub(1, #query) == query
+    end
+    table.sort(list, function(a, b)
+      if leads(a) ~= leads(b) then
+        return leads(a)
+      end
+      -- the engine's order: its families, then each family's types as its file lists them (DESIGN 6.8)
+      if (a.t.order or 0) ~= (b.t.order or 0) then
+        return (a.t.order or 0) < (b.t.order or 0)
+      end
+      return a.name < b.name
+    end)
+    return list
+  end
+  local function add(entry)
+    if not entry then
+      return false
+    end
+    -- a second block of an event is refused, with why (DESIGN 6.8)
+    local can, why = canAdd(assert(data), kind, types, entry.name)
+    if not can then
+      console.add(("%s cannot be added: %s"):format(entry.t.label or entry.name, tostring(why)), "warn", nil, "onlr")
+      if adding.popup then
+        adding.popup:close()
+      end
+      return true
+    end
+    local made
+    self:change("Add Block", function(d)
+      made = newBlock(d, entry.name, entry.t, adding.x, adding.y)
+      if fromPin and entry.pin ~= "" then
+        join(d, fromPin, made.id .. entry.pin)
+      end
+    end)
+    if adding.popup then
+      adding.popup:close()
+    end
+    if made then
+      self:choose({ made.id })
+    end
+    return true
+  end
+  local popup = ui.popup(self.panel, {
+    anchor = { x = px * self.scale, y = py * self.scale, height = 0 },
+    width = 260,
+    height = 320,
+    edit = adding.search,
+    view = function()
+      local list = offered()
+      local items, choices, family = {}, {}, nil
+      for _, entry in ipairs(list) do
+        if adding.query == "" and entry.t.family ~= family then
+          family = entry.t.family
+          items[#items + 1] = ui.row({ id = "blocks:family:" .. tostring(family), padding = 3, selectable = false }, {
+            ui.text(tostring(family), { style = STYLES.heading }),
+          })
+          choices[#items] = false
+        end
+        items[#items + 1] = ui.row({ id = "blocks:type:" .. entry.name, padding = 3 }, {
+          ui.space({ width = 10, grow = 0 }), ui.text(entry.t.label or entry.name), ui.space({ grow = 1 }),
+          ui.text(entry.name, { color = "textDim" }),
+        })
+        choices[#items] = entry
+      end
+      local first
+      for i = 1, #items do
+        if choices[i] and not first then
+          first = i
+        end
+      end
+      if not choices[adding.selected] then
+        adding.selected = first or 1
+      end
+      if #items == 0 then
+        items[1] = ui.text(fromPin and "No block can join this wire." or "No block matches the search.", { color = "textDim", selectable = false })
+      end
+      return ui.column({ padding = 6, gap = 6, grow = 1 }, {
+        ui.search(adding.query, {
+          id = adding.search, placeholder = "Search blocks", results = "blocks:list",
+          onChange = function(query)
+            adding.query, adding.selected = query, 1
+          end,
+          onSubmit = function()
+            return add(choices[adding.selected] or nil)
+          end,
+        }),
+        ui.list({ id = "blocks:list", grow = 1, selected = choices[adding.selected] and adding.selected or nil,
+          onSelect = function(i)
+            if choices[i] then
+              adding.selected = i
+            end
+          end,
+          onClick = function(i)
+            add(choices[i] or nil)
+          end,
+        }, items),
+      })
+    end,
+    closed = function()
+      if self.adding == adding then
+        self.adding = nil
+      end
+    end,
+  })
+  adding.popup = popup
+end
+
+-- The properties' list at the panel's left (DESIGN 13.9): each one's name, kind and default, and a button that adds one. A property
+-- dragged onto the board makes a block that gets it.
+function Graph:propertiesList(data, kind)
+  local rows = { ui.text("Properties", { style = STYLES.heading }) }
+  local kinds = PROPERTY_KINDS[kind] or PROPERTY_KINDS.script
+  for i, p in ipairs(data.properties or {}) do
+    local pid = "property:" .. i
+    local selected = 0
+    for k, name in ipairs(kinds) do
+      if name == p.kind then
+        selected = k
+      end
+    end
+    rows[#rows + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
+      tooltip = kind == "script" and "Drag onto the board for a block that gets it, and with Alt held at the drop for one that sets it"
+        or "Drag onto the board for a block that gets it",
+      onDrag = function()
+        return PROPERTY, p.name
+      end }, {
+      ui.row({ gap = 4, align = "center" }, {
+        ui.field(p.name, { id = pid .. ":name", grow = 1, tooltip = "Its name; Return renames it and the blocks that get it",
+          onSubmit = function(name)
+            self:renameProperty(i, name)
+          end }),
+        ui.button("×", { id = pid .. ":remove", tooltip = "Remove the property", onClick = function()
+          self:removeProperty(i)
+        end }),
+      }),
+      ui.row({ gap = 4, align = "center" }, {
+        ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
+          self:setProperty(i, "kind", kinds[k])
+        end }),
+        valueField(pid .. ":default", p.kind, p.default, function(value)
+          self:setProperty(i, "default", value)
+        end, 80) or false,
+      }),
+    })
+  end
+  rows[#rows + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
+    onClick = function()
+      self:addProperty()
+    end })
+  rows[#rows + 1] = ui.separator()
+  if kind == "shader" then
+    rows[#rows + 1] = ui.button("Copy as GLSL", { id = "copyGlsl", stretch = true,
+      tooltip = "Write the shader's built code into a GLSL file of your own; the graph stays as it is",
+      onClick = function()
+        self:copyAsGlsl()
+      end })
+  else
+    rows[#rows + 1] = ui.button("Copy as Lua Script", { id = "copyLua", stretch = true,
+      tooltip = "Write the graph's built code into a script of your own, <name>_generated.lua in components/; the graph stays as it is",
+      onClick = function()
+        self:copyAsLua()
+      end })
+    rows[#rows + 1] = ui.button("Convert to Script", { id = "convertLua", stretch = true,
+      tooltip = "Replace the graph with a script of the same name in components/, which its nodes then use; the graph goes to the trash",
+      onClick = function()
+        self:convertToScript()
+      end })
+  end
+  return ui.scroll({ id = "properties", width = LIST_WIDTH, grow = 0, padding = 8, gap = 6 }, rows)
+end
+
+---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
+---graph unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
+function Graph:copyAsGlsl()
+  local path = self.file
+  if not path or self.kind ~= "shader" then
+    return
+  end
+  runners.askBuild(path, function(answer)
+    if not answer.code then
+      local problem = answer.error or {}
+      self.problem = { block = problem.block, message = tostring(problem.message) }
+      console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
+      self.panel:redraw()
+      return
+    end
+    local code = answer.code
+    ecs.dialog.show({ type = "saveFile", filters = { { name = "GLSL", pattern = "glsl" } },
+      location = project.folder() .. path:gsub("%.lua$", ".glsl") }, function(files)
+      local target = files and files[1]
+      if not target then
+        return
+      end
+      if not target:match("%.glsl$") then
+        target = target .. ".glsl"
+      end
+      local out = io.open(target, "wb")
+      if not out then
+        console.add("Copy as GLSL cannot write " .. target, "error", nil, "onlr")
+        return
+      end
+      out:write("// Copied from " .. path .. " by Copy as GLSL: this file is yours now, and the graph does not change it\n", code, "\n")
+      out:close()
+      console.add("Wrote " .. target, "info", nil, "onlr")
+    end)
+  end)
+end
+
+-- Asks the preview for an ira-script's built Lua, and gives it to done; a graph that cannot be built is marked, and said in the console.
+function Graph:builtLua(done)
+  local path = self.file
+  if not path or self.kind ~= "script" then
+    return
+  end
+  runners.askBuild(path, function(answer)
+    if not answer.code then
+      local problem = answer.error or {}
+      self.problem = { block = problem.block, message = tostring(problem.message) }
+      console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
+      self.panel:redraw()
+      return
+    end
+    done(answer.code)
+  end)
+end
+
+---Copy as Lua Script (DESIGN 13.9): asks for a file's name, components/<name>_generated.lua unless the user chooses another, and writes
+---the ira-script's built Lua there, which the user then owns. The graph stays as it is. A name that the graph's type has is refused, as
+---a script and an ira-script of one name stop the project loading (DESIGN 6.1): Convert to Script replaces the graph instead.
+function Graph:copyAsLua()
+  local path = self.file
+  if not path then
+    return
+  end
+  self:builtLua(function(code)
+    local name = path:match("([^/]*)%.lua$")
+    local folder = project.folder()
+    ecs.dialog.show({ type = "saveFile", filters = { { name = "Lua", pattern = "lua" } },
+      location = folder .. "components/" .. name .. "_generated.lua" }, function(files)
+      local target = files and files[1]
+      if not target then
+        return
+      end
+      if not target:match("%.lua$") then
+        target = target .. ".lua"
+      end
+      local relative = target:sub(1, #folder) == folder and target:sub(#folder + 1) or nil
+      if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
+        console.add(("Copy as Lua Script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to Script, which replaces the graph"):format(relative, path, name), "warning", nil, "onlr")
+        return
+      end
+      local out = io.open(target, "wb")
+      if not out then
+        console.add("Copy as Lua Script cannot write " .. target, "error", nil, "onlr")
+        return
+      end
+      out:write("-- Copied from ", path, " by Copy as Lua Script: this file is yours now, and the graph does not change it.\n",
+        "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
+        code, "\n")
+      out:close()
+      console.add("Wrote " .. target, "info", nil, "onlr")
+    end)
+  end)
+end
+
+---Convert to Script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<name>.lua, a script of the graph's
+---type's name, so the nodes that use the graph use the script, and moves the graph to the system's trash, so a mistake can be undone
+---there. It refuses when that script is there already.
+function Graph:convertToScript()
+  local path = self.file
+  if not path or self.kind ~= "script" then
+    return
+  end
+  local name = path:match("([^/]*)%.lua$")
+  local relative = "components/" .. name .. ".lua"
+  local folder = project.folder()
+  if fs.info(folder .. relative) then
+    console.add(("Convert to Script does not replace %s: %s is there already"):format(path, relative), "warning", nil, "onlr")
+    return
+  end
+  local answer = ecs.dialog.showMessage("Convert to Script",
+    ("Replace the ira-script %s with the script %s? Its nodes then use the script, and the graph goes to the trash."):format(path, relative),
+    { "Convert", "Cancel" })
+  if answer ~= 1 then
+    return
+  end
+  self:builtLua(function(code)
+    local out = io.open(folder .. relative, "wb")
+    if not out then
+      console.add("Convert to Script cannot write " .. relative, "error", nil, "onlr")
+      return
+    end
+    out:write("-- Converted from the ira-script ", path, " by Convert to Script.\n", code, "\n")
+    out:close()
+    -- the graph is saved first, so the editor holds no change of a file that is gone
+    project.saveFile(path)
+    local ok, why = fs.trash(folder .. path)
+    if not ok then
+      console.add(("Wrote %s, but %s could not go to the trash: %s. Delete it, as a script and an ira-script of one name stop the project loading"):format(relative, path, tostring(why)), "error", nil, "onlr")
+      return
+    end
+    for _, other in pairs(graphs) do
+      if other.file == path then
+        other:show(nil)
+      end
+    end
+    console.add(("Converted %s into %s"):format(path, relative), "info", nil, "onlr")
+  end)
+end
+
+-- Lets go of the blocks' pictures, and of the preview's view of them.
+function Graph:dropPictures()
+  for id, picture in pairs(self.pictures) do
+    draw.freeImage(picture)
+    self.pictures[id] = nil
+  end
+  if self.pictureView then
+    runners.setShaderView(self.pictureView, nil)
+    self.pictureView, self.asked = nil, nil
+  end
+end
+
+-- What the preview says of the blocks' pictures: a frame of them, one under another in the order asked, or the graph's error.
+function Graph:onPictures(kind, message, block, size)
+  if kind == "error" then
+    self.problem = message.message and { block = message.block, message = message.message } or nil
+    self.panel:redraw()
+    return
+  end
+  local ids, w, h = message.blocks or {}, message.width, message.height
+  if not block or #ids == 0 or type(w) ~= "number" or type(h) ~= "number" or size ~= w * h * 4 then
+    return
+  end
+  local each = h / #ids
+  local bytes = w * each * 4
+  local from = ffi.cast("uint8_t*", block)
+  local keep = {}
+  for i, id in ipairs(ids) do
+    local sb = buffer.new()
+    sb:set(from + (i - 1) * bytes, bytes)
+    local picture = self.pictures[id]
+    local pw, ph = 0, 0
+    if picture then
+      pw, ph = draw.imageSize(picture)
+    end
+    if picture and pw == w and ph == each then
+      draw.setImagePixels(picture, sb)
+    else
+      if picture then
+        draw.freeImage(picture)
+      end
+      self.pictures[id] = draw.newImage(w, each, sb)
+    end
+    keep[id] = true
+  end
+  for id, picture in pairs(self.pictures) do
+    if not keep[id] then
+      draw.freeImage(picture)
+      self.pictures[id] = nil
+    end
+  end
+  self.panel:redraw()
+end
+
+-- Asks the preview for the pictures of an ira-shader's blocks that the view shows and that are not folded, at the surface's
+-- pixels, when they differ from what it asked last (DESIGN 13.9). A block that the board does not show yet is asked too.
+function Graph:askPictures(data, kind, types)
+  if kind ~= "shader" then
+    self:dropPictures()
+    return
+  end
+  local width, height = self.width or 0, self.height or 0
+  local list = {}
+  for _, block in ipairs(data.blocks or {}) do
+    local r = ui.rect(self.panel, block.id)
+    local shown = not r or (r.x < width and r.y < height and r.x + r.width > 0 and r.y + r.height > 0)
+    if types[block.type] and not self.folded[block.id] and shown then
+      list[#list + 1] = block.id
+    end
+  end
+  local size = math.floor(PICTURE * self.scale + 0.5)
+  local key = self.file .. "|" .. size .. "|" .. table.concat(list, ",")
+  if key == self.asked then
+    return
+  end
+  self.asked = key
+  self.pictureView = self.pictureView or runners.newShaderView()
+  runners.setShaderView(self.pictureView, { kind = "blocks", path = self.file, width = size, height = size, blocks = list },
+    function(what, message, block, bytes)
+      self:onPictures(what, message, block, bytes)
+    end)
+end
+
+function Graph:view(surface)
+  self.scale = surface.scale
+  self.width, self.height = surface.width / surface.scale, surface.height / surface.scale
+  local data, kind, types, why = self:graph()
+  if not data then
+    self:dropPictures()
+    return ui.column({ id = "root", grow = 1, padding = 16 }, { ui.text(why or "", { color = "textDim", wrap = true }) })
+  end
+  ---@cast kind string
+  ---@cast types table
+  local kinds = pinKinds(data, kind, types)
+  local blocks, selected = {}, {}
+  ---@type ui.Element
+  for i, block in ipairs(data.blocks or {}) do
+    blocks[i] = self:blockElement(data, kind, types, kinds, block)
+    if self.chosen[block.id] then
+      selected[#selected + 1] = block.id
+    end
+  end
+  self.shown = ui.row({ id = "root", grow = 1 }, {
+    self:propertiesList(data, kind),
+    ui.separator({ vertical = true }),
+    ui.board({
+      id = "board",
+      grow = 1,
+      selected = selected,
+      wires = boardWires(data, kinds),
+      -- choosing is the node view's: a press chooses a block, Shift or Ctrl adds one, a rectangle chooses those it touches
+      onSelect = function(id, how, between)
+        if how == "toggle" then
+          self.chosen[id] = not self.chosen[id] or nil
+        elseif how == "range" then
+          self.chosen = {}
+          for _, each in ipairs(between or {}) do
+            self.chosen[each] = true
+          end
+        elseif id then
+          self.chosen = { [id] = true }
+        end
+        self.panel:redraw()
+      end,
+      -- a drag of blocks moves them as one change, at its end
+      onMove = function(places)
+        local count = 0
+        for _ in pairs(places) do
+          count = count + 1
+        end
+        self:change(count == 1 and "Move Block" or "Move Blocks", function(d)
+          for id, place in pairs(places) do
+            local b = blockOf(d, id)
+            if b then
+              b.x, b.y = math.floor(place.x + 0.5), math.floor(place.y + 0.5)
+            end
+          end
+        end)
+      end,
+      -- a right click on empty space opens the list of blocks, which adds one there
+      onMenu = function(x, y, block)
+        if block then
+          return
+        end
+        local bx, by = ui.boardPoint(self.panel, "board", x, y)
+        self:openList(x, y, bx, by, nil)
+      end,
+      -- a wire dropped on empty space opens the list with the blocks that it can join; a property dropped makes a block that gets it
+      onDragOver = function(dataType, _, _, _, block)
+        return (dataType == PIN or dataType == PROPERTY) and block == nil
+      end,
+      onDrop = function(dataType, value, x, y, block)
+        if block then
+          return
+        end
+        if dataType == PIN then
+          local px, py = self:panelPoint(x, y)
+          self:openList(px, py, x, y, value)
+        elseif dataType == PROPERTY then
+          -- with Alt, a block that sets it, as Unreal's variables are; an ira-shader's property is only got (DESIGN 13.9)
+          local typeName = self.dropAlt and kind == "script" and "property.set" or "property.get"
+          if not types[typeName] then
+            return
+          end
+          local made
+          self:change("Add Block", function(d)
+            made = newBlock(d, typeName, types[typeName], x, y)
+            made.values = made.values or {}
+            made.values.name = value
+          end)
+          if made then
+            self:choose({ made.id })
+          end
+        end
+      end,
+    }, blocks),
+  })
+  ---@cast kind string
+  self:askPictures(data, kind, types)
+  return self.shown
+end
+
+-- A wire dropped on a pin that refuses it: the console says why, as wires.lua gives it (DESIGN 13.9), as it says why another drop is
+-- refused (DESIGN 13.4).
+function Graph:refusedDrop(event)
+  local data, kind, types = self:graph()
+  if not data or event.dataType ~= PIN then
+    return
+  end
+  ---@cast kind string
+  local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
+  for id, r in pairs(self:rects()) do
+    local _, side = parsePin(id)
+    if r and (side == "in" or side == "out" or side == "flow" or side == "flowIn") and parsePin(id) ~= nil
+      and x >= r.x and x <= r.x + r.width and y >= r.y and y <= r.y + r.height and id ~= event.value then
+      local ok, why = canJoin(data, kind, types, event.value, id)
+      if not ok and why then
+        console.add("The wire is refused: " .. why, "warn", nil, "onlr")
+      end
+      return
+    end
+  end
+end
+
+function Graph:event(event)
+  if event.type == "drop" then
+    self:refusedDrop(event)
+  elseif event.type == "focused" then
+    focused = self
+    if lastOf[self.kind] ~= self then
+      lastOf[self.kind] = self
+      -- the Preview panel shows the ira-shader of the graph panel that had the focus last (DESIGN 13.9)
+      ecs.event.emit("onlr.shaderGraph")
+    end
+  elseif event.type == "unfocused" then
+    if focused == self then
+      focused = nil
+    end
+  elseif event.type == "keyDown" and event.key == "F" and not event.ctrl and not event.alt then
+    -- F fits the view to the chosen blocks, or to every block when none is chosen (DESIGN 13.9)
+    local ids = {}
+    for id in pairs(self.chosen) do
+      ids[#ids + 1] = id
+    end
+    ui.fit(self.panel, "board", #ids > 0 and ids or nil)
+    return true
+  end
+end
+
+---Shows a graph, or none.
+---@param path string?
+function Graph:show(path)
+  if path ~= self.file then
+    self:dropPictures()
+    self.problem = nil
+  end
+  self.file = path
+  self.kind = path and project.graphKind(path) or self.kind
+  self.chosen = {}
+  self:title()
+  self.panel:redraw()
+  if path then
+    ui.fit(self.panel, "board", nil)
+  end
+end
+
+-- The rectangles of the shown elements, in layout units, by their ids, which a test reads (DESIGN 16).
+function Graph:rects()
+  local found = {}
+  local function walk(element)
+    if type(element) == "table" then
+      if element.id then
+        local r = ui.rect(self.panel, element.id)
+        found[element.id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
+      end
+      for _, child in ipairs(element.children or {}) do
+        walk(child)
+      end
+    end
+  end
+  walk(self.shown)
+  return found
+end
+
+function Graph:saveState()
+  local chosen = {}
+  for id in pairs(self.chosen) do
+    chosen[#chosen + 1] = id
+  end
+  table.sort(chosen)
+  -- the file is read back; the rest is a test's
+  local folded = {}
+  for id in pairs(self.folded) do
+    folded[#folded + 1] = id
+  end
+  table.sort(folded)
+  local pictures = 0
+  for _ in pairs(self.pictures) do
+    pictures = pictures + 1
+  end
+  -- the file, the kind and the folded pictures are read back; the rest is a test's
+  return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, pictures = pictures,
+    problem = self.problem and (self.problem.block or "") or nil, rects = self:rects(), adding = self.adding ~= nil }
+end
+
+function Graph:save()
+  if self.file and not project.saveFile(self.file) then
+    return nil, self.file .. " is not saved"
+  end
+  return true
+end
+
+function Graph:destroy()
+  self:dropPictures()
+  ui.forget(self.panel)
+  if self.adding and self.adding.popup then
+    self.adding.popup:close()
+  end
+  if focused == self then
+    focused = nil
+  end
+  if lastOf[self.kind] == self then
+    lastOf[self.kind] = nil
+  end
+  graphs[self.panel] = nil
+end
+
+-- The panel type registers its functions itself, with ui's show and event, as ui.panelType does, so it sees a drop's Alt before ui
+-- gives the drop to the board (DESIGN 13.1, 13.9).
+ecs.panel.registerType({
+  name = "graph",
+  title = "Graph",
+  surface = "gpu",
+  redrawOn = { "onlr.changed", "onlr.types", "onlr.saved", "onlr.settings" },
+  stateVersion = 1,
+  create = Graph.create,
+  draw = function(self, surface)
+    ui.show(self.panel, surface, self:view(surface))
+  end,
+  event = function(self, event)
+    if event.type == "drop" then
+      self.dropAlt = event.alt == true
+    end
+    local taken = ui.event(self.panel, event)
+    self.dropAlt = nil
+    if not taken then
+      self:event(event)
+    end
+  end,
+  saveState = Graph.saveState,
+  save = Graph.save,
+  destroy = Graph.destroy,
+})
+
+-- Delete, Copy, Paste and Duplicate are the node view's functions, on their keys, which act on the graph whose panel has the focus
+-- (DESIGN 13.9).
+for key, name in pairs({ ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen", ["Ctrl+V"] = "onlr.pasteChosen" }) do
+  ecs.key.bind("onlr.graph", key, name)
+end
+
+local part = {}
+
+ecs.event.declare("shaderGraph", "The graph panel of an ira-shader that had the focus last changed, which the Preview panel follows")
+
+---The ira-shader of the graph panel of its kind that had the focus last, else of any graph panel that shows one, which the Preview
+---panel shows (DESIGN 13.9).
+---@return string? path
+function part.lastShader()
+  local last = lastOf.shader
+  if last and last.file and last.kind == "shader" then
+    return last.file
+  end
+  for _, g in pairs(graphs) do
+    if g.file and g.kind == "shader" then
+      return g.file
+    end
+  end
+end
+-- The plugin's functions of the graph panel, which init.lua registers as the other parts' (DESIGN 13.1).
+part.functions = {
+  openGraph = { sig = "void(string path)", doc = "Open a graph in a graph panel", fn = function(path)
+    part.openFile(path)
+  end },
+}
+
+-- The project's events
+
+ecs.event.subscribe("onlr.changed", function(_, value)
+  -- an ira-script's red block is red until its graph changes (DESIGN 13.9); an ira-shader's follows what the preview builds
+  local changed = {}
+  for _, path in ipairs(value and value.files or {}) do
+    changed[path] = true
+  end
+  for _, g in pairs(graphs) do
+    if g.problem and g.kind == "script" and changed[g.file] then
+      g.problem = nil
+      g.panel:redraw()
+    end
+  end
+  for _, g in pairs(graphs) do
+    local file = g.file and project.file(g.file)
+    if g.file and (not file or file.missing) then
+      g:show(nil)
+    end
+    g:title()
+  end
+  -- Undoing or redoing a change of a graph that no panel shows opens it, as a node file's opens a node view (DESIGN 13.6).
+  if value and value.history then
+    for _, path in ipairs(value.files or {}) do
+      local file = project.file(path)
+      if file and file.kind == "graph" and file.data and file.dirty and not graphOf(path) then
+        part.openFile(path)
+      end
+    end
+  end
+end)
+
+-- An ira-script's red block is red until the game plays again (DESIGN 13.9).
+local wasPlaying = false
+ecs.event.subscribe("onlr.state", function()
+  local playing = runners.running.playing == true
+  if playing and not wasPlaying then
+    for _, g in pairs(graphs) do
+      if g.problem and g.kind == "script" then
+        g.problem = nil
+        g.panel:redraw()
+      end
+    end
+  end
+  wasPlaying = playing
+end)
+
+ecs.event.subscribe("onlr.saved", function(_, value)
+  for _, g in pairs(graphs) do
+    g:title()
+  end
+  -- A saved ira-script is a component type that changed, as a saved script is: the preview, which keeps the types that it loaded,
+  -- starts again, and the editor asks again what the type declares (DESIGN 12.5).
+  local changed = false
+  for _, path in ipairs(value and value.files or {}) do
+    if project.graphKind(path) == "script" then
+      project.setTypeInfo((path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")), nil)
+      changed = true
+    end
+  end
+  if changed then
+    runners.restartPreview()
+  end
+end)
+
+ecs.event.subscribe("onlr.closed", function()
+  for _, g in pairs(graphs) do
+    g:show(nil)
+  end
+end)
+
+-- A graph panel of a file that was renamed or moved shows it under its new path.
+ecs.event.subscribe("onlr.renamed", function(_, value)
+  for _, g in pairs(graphs) do
+    if g.file and (g.file == value.from or g.file:sub(1, #value.from + 1) == value.from .. "/") then
+      g.file = value.to .. g.file:sub(#value.from + 1)
+      g:title()
+    end
+  end
+end)
+
+-- The workspace of each kind of graph, by its name in the preset (DESIGN 13.1).
+local WORKSPACES = { script = "Script", shader = "Shader" }
+
+---Opens a graph in a graph panel of its kind, or shows the panel that has it, which shows its workspace: an empty panel of the kind
+---shows it, else a new one opens as a tab beside the panel of the kind focused last, else in the kind's workspace (DESIGN 13.9).
+---@param path string
+function part.openFile(path)
+  local kind = project.graphKind(path)
+  local g, beside = graphOf(path), nil
+  for _, other in pairs(graphs) do
+    if not g and not other.file and other.kind == kind then
+      other:show(path)
+      g = other
+    end
+    if other.kind == kind and (not beside or other == lastOf[kind]) then
+      beside = other
+    end
+  end
+  if g then
+    ecs.layout.focus(g.panel)
+    return
+  end
+  local target = beside and beside.panel
+  if not target then
+    for i = 1, ecs.workspace.getCount() do
+      if ecs.workspace.getName(i) == WORKSPACES[kind] then
+        ecs.workspace.switch(i)
+      end
+    end
+    target = ecs.layout.getFocus()
+  end
+  ecs.layout.open("onlr.graph", { file = path, kind = kind }, target, target and "center" or nil)
+end
+
+---Makes a graph in its kind's folder, ira-scripts or ira-shaders, from the name that the files panel's New menu was given, and opens it.
+---@param folder string
+---@param path string
+---@return boolean ok, string? message
+function part.newFile(folder, path)
+  path = path:gsub("%.lua$", "") .. ".lua"
+  if not path:match("^" .. folder:gsub("%-", "%%-") .. "/") then
+    path = folder .. "/" .. path:match("[^/]*$")
+  end
+  local ok, message = project.newGraph(path)
+  if ok then
+    part.openFile(path)
+  end
+  return ok, message
+end
+
+---Marks the block that an error names red, in the graph panels that show its graph, with the error as its tooltip, until the graph
+---changes or the game plays again (DESIGN 6.8, 13.9). With open, as the console's link does, opens the graph and chooses the block.
+---@param path string the graph's file
+---@param block string? the block's id
+---@param message string
+---@param open boolean?
+function part.showError(path, block, message, open)
+  if not project.graphKind(path) then
+    return
+  end
+  if open then
+    part.openFile(path)
+  end
+  for _, g in pairs(graphs) do
+    if g.file == path then
+      g.problem = { block = block, message = message }
+      if open and block then
+        g:choose({ block })
+        ui.fit(g.panel, "board", { block })
+      end
+      g.panel:redraw()
+    end
+  end
+end
+
+---The graph panel that has the focus, for the node view's functions that act on it (DESIGN 13.9).
+---@return onlr.editor.Graph?
+function part.focused()
+  return focused and graphs[focused.panel] and focused or nil
+end
+
+return part

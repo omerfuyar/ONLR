@@ -1,36 +1,113 @@
-# ONLR
+# ONLR Not Love Runtime
 
-ONLR is an editor and an engine for 2D games that run on [LÖVE](https://love2d.org). Its engine is a Lua library that gives a LÖVE game nodes and components. Its editor is where you arrange them, run the game and export it.
+ONLR is an editor and an engine layer for 2D games that run on [LÖVE 11.5](https://love2d.org) built with [OpenECS](https://github.com/omerfuyar/OpenECS). Its engine is a Lua library that gives a LÖVE game nodes and components. Its editor is where you arrange them, run the game and export it. It also ships useful, already existing Lua libraries built for LÖVE.
 
-ONLR means "ONLR Not Love Runtime": LÖVE stays the runtime, unchanged. A game made with ONLR is a `.love` file that any LÖVE runs.
+Libraries used in ONLR named packages. Like onlr (engine itself), bump (for box collision), moonshine (for post processing) etc. You can add any package by yourself if it doesn't ship with ONLR.
 
-ONLR is being built. The engine, the editor and export work on Linux. Windows is not tested yet.
+LÖVE stays unchanged as the runtime for every exported game built with ONLR. You can export `.love` files that any LÖVE runs, or ship LÖVE together with that file as single native executable.
 
-## Using it
+## Documents
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR`, or `ONLR.cmd` on Windows. It holds the editor, the engine and LÖVE 11.5: nothing else is installed. `ONLR gallery` opens a project that shows what ONLR does.
-
-## Cloning
-
-``` sh
-git clone --recurse-submodules https://github.com/omerfuyar/ONLR
-```
-
-## Running
-
-ONLR needs [LÖVE 11.5](https://love2d.org) as `love`, and is built with [shuild](https://github.com/omerfuyar/shuild), as OpenECS is. Compile the build script once:
-
-``` sh
-cc shuild.c -o shuild
-```
-
-- `./shuild` puts the engine, and the packages that a sample uses, into every sample. After it, LÖVE runs a sample: `love samples/coinrun`.
-- `./shuild --editor samples/editor` starts the editor on a sample. The editor needs [OpenECS](https://github.com/omerfuyar/OpenECS): unpack its release into `OpenECS/` here, or name its folder with `--openecs`.
-- `./shuild --test` runs the tests. The samples are the tests. The editor's tests need a Debug build of OpenECS in `OpenECS/`, and are skipped without it.
-- `./shuild --help` lists every flag.
-
+- [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
 - [OVERVIEW.md](OVERVIEW.md): what ONLR is.
 - [DESIGN.md](DESIGN.md): how it is built.
 - [TODO.md](TODO.md): what is open.
 
-The editor is an [OpenECS](https://github.com/omerfuyar/OpenECS) tool. ONLR's license is [zlib](LICENSE.md).
+
+## Starting up
+
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages.
+
+See `ONLR gallery` for an example project that shows what ONLR does. Presented as different scenes.
+
+See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
+
+## Development
+
+### Dependencies
+
+See [development](https://github.com/omerfuyar/OpenECS#development) section of OpenECS and build it.
+
+ONLR needs [LÖVE 11.5](https://love2d.org) as `love`. Install it with:
+
+#### Linux
+
+##### apt
+
+``` shell
+sudo apt-get update
+sudo apt-get install love
+```
+
+##### dnf
+
+``` shell
+sudo dnf install love
+```
+
+##### pacman
+
+``` shell
+sudo pacman -S love
+```
+
+#### Windows
+
+``` shell
+winget install -e --id Love2d.Love2d
+```
+
+### Cloning
+
+In the same folder where OpenECS is:
+
+``` shell
+git clone --recurse-submodules https://github.com/omerfuyar/ONLR
+cd ONLR/
+```
+
+or
+
+``` shell
+git clone https://github.com/omerfuyar/ONLR
+git submodule update --init --recursive
+cd ONLR/
+```
+
+### Running
+
+[Shuild](https://github.com/omerfuyar/shuild) helps using the program. Compile the build script and rest will be handled by it on every platform:
+
+``` shell
+gcc shuild.c -o shuild.exe -O3
+./shuild.exe -h
+```
+
+``` text
+Usage: ./shuild [FLAG...]
+
+Flags:
+  -e, --editor [PROJECT...]  Then start the editor, on a project's folder if one is named
+  -i, --install              Add the editor to the system's launcher, with this repository's OpenECS and preset
+  -u, --uninstall            Remove it from the system's launcher
+  -t, --test [SAMPLE...]     Then run the tests of the samples named, such as coinrun, or of every sample.
+                             Prints pass or FAIL for each
+  -o, --openecs FOLDER       The folder of OpenECS's release, from this folder: OpenECS/ (the default)
+  -l, --love PROGRAM         LÖVE 11.5's executable: what the variable LOVE names, or love (the default)
+  -c, --compiler CC          The compiler that compiles this file again when it changes: gcc (the default), or clang
+  -h, --help                 Show this help
+
+Puts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: love samples/coinrun
+```
+
+So to run the gallery sample from the OpenECS build we have:
+
+```shell
+./shuild.exe -e samples/gallery/ -o ../OpenECS/build/Release/bin/ # -l /path/to/love/love
+```
+
+To start ONLR from the system's launcher, as any program, add it once; run it again after moving the repository, since the launcher's entry names it by its full path:
+
+```shell
+./shuild.exe -i
+```

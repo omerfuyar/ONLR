@@ -1,22 +1,24 @@
 -- The component type physics.body: a body of love.physics, as a component.
 -- It does what a game with love.physics does by hand: it makes the body in the root's world at the node's place,
--- fixes to it the shapes of its node and of the nodes under it, keeps it and the node in step, and ends it.
--- Its shapes are components of their own: physics.shape.box, physics.shape.circle and physics.shape.polygon. So are its joints.
+-- fixes to it the fixtures of its node and of the nodes under it, keeps it and the node in step, and ends it.
+-- Its fixtures are components of their own, physics.fixture, which take their nodes' onlr.shape. So are its joints, physics.joint.
 local onlr = require("onlr")
+local find = require("physics.find")
 
 ---@class physics.body : onlr.Component
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs
----@field shapes table[] the shapes fixed to it, which their own components add
+---@field fixtures physics.fixture[] the fixtures fixed to it, which their own components add
 ---@field joints table[] the joints that hold it, which their own components add
 ---@field private x number where the node was when the body and it were last in step
 ---@field private y number
 ---@field private angle number
+---@field private applied table<string, any> the properties as they were last set on the body
 local Body = {}
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
-  description = "dynamic falls and is pushed; static never moves by itself; kinematic moves by its velocity alone",
+  description = "dynamic falls and is pushed, and moves its node; static and kinematic follow their node, and kinematic carries what stands on it",
 })
 Body.fixedRotation = onlr.property.bool(false, { description = "It does not turn" })
 Body.bullet = onlr.property.bool(false, { description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
@@ -32,25 +34,32 @@ local function place(node)
 end
 
 -- Once: finds the root's one world, and adds one to the root when the tree has none.
+-- While the top node loads there is no root, and that is an error.
 function Body:load()
-  self.world = onlr.tree.findComponent("physics.world") or onlr.tree.root:addComponent("physics.world")
-  self.shapes = self.shapes or {}
+  local world = onlr.tree.findComponent("physics.world")
+  if not world then
+    -- while the top node loads, there is no root yet (DESIGN 5)
+    if not onlr.tree.root then
+      error(("physics.body on %s finds no physics.world, and there is no root to add one to while the top node loads: put a physics.world on the top node")
+        :format(self.node.name), 0)
+    end
+    world = onlr.tree.root:addComponent("physics.world")
+  end
+  self.world = world
+  self.fixtures = self.fixtures or {}
   self.joints = self.joints or {}
 end
 
--- Each time the body starts to run: it is made at the node's place, with the shapes that are fixed to it.
+-- Each time the body starts to run: it is made at the node's place, with the fixtures that are fixed to it.
 function Body:enable()
   local x, y, angle = place(self.node)
   local b = love.physics.newBody(self.world:get(), x, y, self.type)
   b:setAngle(angle)
-  b:setFixedRotation(self.fixedRotation)
-  b:setBullet(self.bullet)
-  b:setGravityScale(self.gravityScale)
-  b:setLinearDamping(self.linearDamping)
-  b:setAngularDamping(self.angularDamping)
   self.b, self.x, self.y, self.angle = b, x, y, angle
-  for _, shape in ipairs(self.shapes) do
-    shape:_fix()
+  self.applied = {}
+  self:_apply()
+  for _, fixture in ipairs(self.fixtures) do
+    fixture:_fix()
   end
   self.world:_add(self)
   -- a joint is made when both of its bodies run, so the second of the two to start makes it
@@ -65,8 +74,8 @@ function Body:disable()
   for _, joint in ipairs(self.joints) do
     joint:_unjoin()
   end
-  for _, shape in ipairs(self.shapes) do
-    shape:_unfix()
+  for _, fixture in ipairs(self.fixtures) do
+    fixture:_unfix()
   end
   if self.b and not self.b:isDestroyed() then
     self.b:destroy()
@@ -81,24 +90,24 @@ function Body:get()
   return self.b
 end
 
----A shape's component fixes itself to the body. Not called by scripts.
-function Body:_attach(shape)
-  self.shapes = self.shapes or {}
-  self.shapes[#self.shapes + 1] = shape
+---A fixture fixes itself to the body. Not called by scripts.
+function Body:_attach(fixture)
+  self.fixtures = self.fixtures or {}
+  self.fixtures[#self.fixtures + 1] = fixture
   if self.b then
-    shape:_fix()
+    fixture:_fix()
   end
 end
 
----A shape's component takes itself off the body. Not called by scripts.
-function Body:_detach(shape)
-  for i, other in ipairs(self.shapes or {}) do
-    if other == shape then
-      table.remove(self.shapes, i)
+---A fixture takes itself off the body. Not called by scripts.
+function Body:_detach(fixture)
+  for i, other in ipairs(self.fixtures or {}) do
+    if other == fixture then
+      table.remove(self.fixtures, i)
       break
     end
   end
-  shape:_unfix()
+  fixture:_unfix()
 end
 
 ---A joint's component holds the body. Not called by scripts.
@@ -117,26 +126,71 @@ function Body:_release(joint)
   end
 end
 
--- Before each step: when a script moved or turned the node, the body goes there.
-function Body:_push()
+-- What sets each property on the body of love.physics.
+local SETTERS = {
+  type = function(b, v) b:setType(v) end,
+  fixedRotation = function(b, v) b:setFixedRotation(v) end,
+  bullet = function(b, v) b:setBullet(v) end,
+  gravityScale = function(b, v) b:setGravityScale(v) end,
+  linearDamping = function(b, v) b:setLinearDamping(v) end,
+  angularDamping = function(b, v) b:setAngularDamping(v) end,
+}
+
+-- Sets the properties that differ from those set last: at the start, and before each step, so a script changes them as fields.
+function Body:_apply()
+  find.apply(self.applied, self, SETTERS, assert(self.b))
+end
+
+-- The angle from a to b, the short way round.
+local function turn(a, b)
+  return (b - a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Before each step: a kinematic body takes the speed that brings it to its node's place and angle in the step, so a
+-- tween or an animation that moves its node moves it, and it carries what stands on it (DESIGN 11.3). Another body
+-- goes to its node at once when a script moved or turned the node. What a script changed in the body's properties, in
+-- its fixtures and in its joints is set (DESIGN 11.4).
+---@param dt number the step's time
+function Body:_push(dt)
+  -- first, so a script's change of the type counts in this step
+  self:_apply()
   local x, y, angle = place(self.node)
-  if x ~= self.x or y ~= self.y or angle ~= self.angle then
+  if self.type == "kinematic" then
+    local b = assert(self.b)
+    local bx, by = b:getPosition()
+    b:setLinearVelocity((x - bx) / dt, (y - by) / dt)
+    b:setAngularVelocity(turn(b:getAngle(), angle) / dt)
+    self.x, self.y, self.angle = x, y, angle
+  elseif x ~= self.x or y ~= self.y or angle ~= self.angle then
     self.b:setPosition(x, y)
     self.b:setAngle(angle)
     self.b:setAwake(true)
     self.x, self.y, self.angle = x, y, angle
   end
+  for _, fixture in ipairs(self.fixtures) do
+    fixture:_sync()
+  end
+  for _, joint in ipairs(self.joints) do
+    if joint:_stepper() == self then
+      joint:_sync()
+    end
+  end
 end
 
--- After each step: the node takes the place and the angle that Box2D gave the body.
+-- After each step: the node of a dynamic body takes the place and the angle that Box2D gave the body. The node of a static
+-- or a kinematic body is where the body follows it to.
 function Body:_pull()
-  if self.type == "static" then
+  if self.type ~= "dynamic" then
     return
   end
   local x, y = self.b:getPosition()
   local angle = self.b:getAngle()
   local parent = self.node:getParent()
-  local parentAngle = parent and select(3, place(parent)) or 0
+  local parentAngle = 0
+  if parent then
+    local _, _, a = place(parent)
+    parentAngle = a
+  end
   self.node.rot = angle - parentAngle
   self.node:setWorldPosition(x, y)
   -- as the node now is, so that only a script's change differs at the next step

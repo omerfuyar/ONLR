@@ -31,6 +31,13 @@ local function sandbox()
   env.string = copy(string)
   env.table = copy(table)
   env.math = copy(math)
+  -- A text's metatable is shared by every text, and its __index is the real string, so the file gets nothing for it.
+  env.getmetatable = function(value)
+    if type(value) == "string" then
+      return nil
+    end
+    return getmetatable(value)
+  end
   env._G = env
   return env
 end
@@ -57,7 +64,7 @@ function data.run(text, path)
     error(path .. ": a data file returns a table", 0)
   end
   if result.format ~= data.FORMAT then
-    error(("%s: format %s is not %d, the one that this engine reads"):format(path, tostring(result.format), data.FORMAT), 0)
+    error(("%s: format %s is not %d, the one that this version of ONLR reads"):format(path, tostring(result.format), data.FORMAT), 0)
   end
   return result
 end
@@ -111,6 +118,28 @@ function data.exists(path)
   return type(path) == "string" and love.filesystem.getInfo(path, "file") ~= nil
 end
 
+-- The keys of fonts, by their path, "" for LÖVE's own, and their size: made once, so a font that onlr.font asks for at each
+-- draw makes no string.
+---@type table<string, table<any, string>>
+local fontKeys = {}
+
+local function fontKey(path, size)
+  local sizes = fontKeys[path or ""]
+  if not sizes then
+    sizes = {}
+    fontKeys[path or ""] = sizes
+  end
+  if size == nil then
+    return "font:" .. (path or "") .. ":nil"
+  end
+  local key = sizes[size]
+  if not key then
+    key = "font:" .. (path or "") .. ":" .. tostring(size)
+    sizes[size] = key
+  end
+  return key
+end
+
 local function need(path)
   if not data.exists(path) then
     error(tostring(path) .. ": no such file", 0)
@@ -118,9 +147,9 @@ local function need(path)
 end
 
 ---A loaded file, by its kind, and the key under which it is held.
----kind is "image", "font", "sound" or "node". A sound is the source that each component clones,
----a font is a path and a size, and a node file is its table.
----@param kind "image"|"font"|"sound"|"node"
+---kind is "image", "font", "sound", "shader" or "node". A sound is the source that each component clones,
+---a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), and a node file is its table.
+---@param kind "image"|"font"|"sound"|"shader"|"node"
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams
 ---@return any value
@@ -134,11 +163,12 @@ function data.load(kind, path, option)
       return love.graphics.newImage(path --[[@as string]])
     end))
   elseif kind == "font" then
-    key = "font:" .. (path or "") .. ":" .. tostring(option)
-    if path then
+    key = fontKey(path, option)
+    entry = loaded[key]
+    if path and not entry then
       need(path)
     end
-    entry = get(key, function()
+    entry = entry or get(key, function()
       if path then
         return love.graphics.newFont(path, option)
       end
@@ -149,15 +179,20 @@ function data.load(kind, path, option)
     entry = loaded[key] or (need(path) or get(key, function()
       return love.audio.newSource(path --[[@as string]], option and "stream" or "static")
     end))
+  elseif kind == "shader" then
+    key = "shader:" .. tostring(path)
+    entry = loaded[key] or (need(path) or get(key, function()
+      return require("onlr.library.shader").load(path --[[@as string]])
+    end))
   else
     key = "node:" .. tostring(path)
     entry = loaded[key] or get(key, function()
       return data.read(path --[[@as string]])
     end)
   end
-  if kind == "image" or kind == "sound" then
+  if kind == "image" or kind == "sound" or kind == "shader" then
     data.paths[entry.value] = path
-  elseif kind == "font" then
+  elseif kind == "font" and not data.paths[entry.value] then
     data.paths[entry.value] = { path = path, size = option }
   end
   return entry.value, key

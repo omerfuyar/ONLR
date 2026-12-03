@@ -7,24 +7,26 @@ local fs = require("fs")
 local process = require("process")
 local format = require("format")
 local resolve = require("resolve")
+local history = require("history")
 
 ---A data file of the project, as the editor holds it.
 ---@class onlr.editor.File
 ---@field path string its path in the project, such as "nodes/level.lua"
----@field kind "node"|"manifest"
+---@field kind "node"|"manifest"|"graph"
 ---@field data table? its table. Nil when the file does not load
 ---@field error string? why it does not load
 ---@field disk string? the file's text on disk, as the editor last read or wrote it
 ---@field saved string? what the editor writes for the table on disk
 ---@field dirty boolean it has changes that are not saved
 ---@field handwritten boolean a person wrote its text, so a save asks first (DESIGN 4.2)
+---@field text string? its table as the editor writes it now, made again at each change; nil when it does not load
 ---@field missing boolean? the project has no such file
 
----A change that can be undone: the tables of the files that it changed, before and after, and the chosen nodes,
----before and after, when it chose nodes (DESIGN 13.6).
+---A change that can be undone: the texts of the files that it changed, before and after, as the editor writes them, and the
+---chosen nodes, before and after, when it chose nodes (DESIGN 13.6). Lua keeps one copy of each text, however many hold it.
 ---@class onlr.editor.Record
 ---@field label string
----@field files table<string, {before: table?, after: table?}>
+---@field files table<string, {before: string?, after: string?}>
 ---@field chosen {before: onlr.editor.Chosen, after: onlr.editor.Chosen}?
 
 ---@class onlr.editor.Chosen
@@ -34,18 +36,21 @@ local resolve = require("resolve")
 ---@class onlr.editor.Project
 ---@field folder string the project's folder, ending with a slash
 ---@field files table<string, onlr.editor.File>
----@field history onlr.editor.Record[]
----@field position integer how many records of the history are done
+---@field history history.history OpenECS-std's history of the project, which every record goes to (DESIGN 13.6)
+---@field last onlr.editor.Record? the record pushed last, while no undo or redo came after it
 ---@field chosen onlr.editor.Chosen
 ---@field joinable onlr.editor.Record? the change just made, which a choice that follows it in the same frame joins
----@field tool "move"|"turn"|"scale"
+---@field tool "move"|"turn"|"scale"|"shape"
 ---@field settings table what the editor keeps for the project in .onlr/
 ---@field space table the names that components can hold
 ---@field typeNames string[]
 ---@field typeFiles table<string, string>
 ---@field types table<string, table> what the preview answered of each type
----@field trees table<string, onlr.editor.Tree>
----@field watches table<string, any>
+---@field shaders table<string, table> what the preview answered of each shader, by its path (DESIGN 12.5)
+---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
+---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
+---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
+---@field watch fs.watch? the watch of the project's folder and the folders in it
 ---@field touch (fun(path: string))?
 
 ---@type onlr.editor.Project?
@@ -53,9 +58,18 @@ local P
 
 local recent = {} ---@type string[] the folders of the projects opened last
 
-for _, name in ipairs({ "opened", "closed", "changed", "chosen", "tool", "types", "saved", "disk", "said", "settings", "renamed" }) do
-  ecs.event.declare(name)
-end
+ecs.event.declare("opened", "A project opened")
+ecs.event.declare("closed", "The project closed")
+ecs.event.declare("changed", "Node files or graphs changed, by an edit, an undo or a redo")
+ecs.event.declare("chosen", "The chosen nodes changed")
+ecs.event.declare("tool", "The node view's tool changed")
+ecs.event.declare("types", "The project's component types changed")
+ecs.event.declare("saved", "Node files were saved")
+ecs.event.declare("disk", "A file of the project changed on disk")
+ecs.event.declare("said", "The project has a line for the console")
+ecs.event.declare("settings", "A setting of the project changed")
+ecs.event.declare("renamed", "A file of the project was renamed")
+ecs.event.declare("picking", "A row of the inspector started or ended picking a node")
 
 local function say(text)
   ecs.log.info(text)
@@ -66,8 +80,93 @@ local function absolute(path)
   return assert(P).folder .. path
 end
 
+-- The folder that a file from outside the project is copied into, by its kind (DESIGN 13.4).
+local KIND_FOLDERS = {
+  png = "images/", jpg = "images/", jpeg = "images/", bmp = "images/", tga = "images/",
+  ogg = "sounds/", wav = "sounds/", mp3 = "sounds/", flac = "sounds/",
+  ttf = "fonts/", otf = "fonts/", fnt = "fonts/",
+}
+
+local function contents(path)
+  return (fs.read(path))
+end
+
+-- A path's place in the project, from its folder: a path in the project as it is, and a file from outside it copied in,
+-- into a folder by its kind, after asking, since a game reads only its own folder (DESIGN 3.1). nil when the user declines,
+-- or the copy fails.
+-- A path with / for \\, and without the . and .. that it passes through, so a path that leaves the project is not taken for one in it.
+local function normal(path)
+  path = tostring(path):gsub("\\", "/")
+  local lead = path:match("^/") or path:match("^%a:/") or ""
+  local parts = {}
+  for part in path:sub(#lead + 1):gmatch("[^/]+") do
+    if part == ".." and #parts > 0 and parts[#parts] ~= ".." then
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return lead .. table.concat(parts, "/")
+end
+
+local function bringIn(path)
+  path = normal(path)
+  local folder = normal(assert(P).folder) .. "/"
+  if not path:match("^/") and not path:match("^%a:/") then
+    return path
+  elseif path:sub(1, #folder) == folder then
+    return path:sub(#folder + 1)
+  end
+  local name = path:match("([^/]+)$")
+  local info = name and fs.info(path)
+  if not info or info.type ~= "file" then
+    say(path .. " is not a file.")
+    return nil
+  end
+  local dir = KIND_FOLDERS[(name:match("%.(%w+)$") or ""):lower()] or ""
+  local base, ending = name:match("^(.+)(%.[^.]*)$")
+  base, ending = base or name, base and ending or ""
+  local to, n = dir .. name, 1
+  local bytes = contents(path)
+  while fs.info(absolute(to)) do
+    -- the same file is there already: it is used
+    if contents(absolute(to)) == bytes then
+      say(("%s is in the project already, as %s"):format(path, to))
+      return to
+    end
+    n = n + 1
+    to = ("%s%s %d%s"):format(dir, base, n, ending)
+  end
+  local answer = ecs.dialog.showMessage("Copy into the project",
+    ("%s is outside the project, and a game reads only its own folder. Copy it into the project as %s?"):format(path, to), { "Copy", "Cancel" })
+  if answer ~= 1 then
+    return nil
+  end
+  local ok, why = fs.copy(path, absolute(to))
+  if not ok then
+    say(("%s could not be copied: %s"):format(path, tostring(why)))
+    return nil
+  end
+  say(("%s is copied into the project as %s"):format(path, to))
+  return to
+end
+
 local function isNodeFile(path)
   return path:match("^nodes/.+%.lua$") ~= nil
+end
+
+-- A graph's kind by its folder (DESIGN 6.8): "script" in ira-scripts/, "shader" in ira-shaders/, or nil for another file.
+local function graphKind(path)
+  if path:match("^ira%-scripts/.+%.lua$") then
+    return "script"
+  elseif path:match("^ira%-shaders/.+%.lua$") then
+    return "shader"
+  end
+end
+
+-- The files that the editor reads, writes and keeps a history of: the manifest, the node files and the graphs (DESIGN 4, 13.6).
+local function isEditorsFile(path)
+  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil
 end
 
 -- Every file under a folder of the project, apart from what starts with a dot.
@@ -89,12 +188,10 @@ end
 
 -- Files
 
+-- Writes a file's table again, after a change: its text, kept for the history and the preview, and whether it is saved.
 local function refresh(file)
-  if file.data then
-    file.dirty = format.write(file.data, file.kind) ~= file.saved
-  else
-    file.dirty = false
-  end
+  file.text = file.data and format.write(file.data, file.kind) or nil
+  file.dirty = file.text ~= nil and file.text ~= file.saved
 end
 
 -- Gives one of two nodes that share an id a new one (DESIGN 4.2).
@@ -131,7 +228,7 @@ local function fixIds(file)
 end
 
 local function readFile(path)
-  local kind = path == "manifest.lua" and "manifest" or "node"
+  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or "node"
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
   local text = format.readFile(absolute(path))
@@ -151,8 +248,8 @@ local function readFile(path)
   file.handwritten = text:gsub("\r\n", "\n") ~= file.saved
   if kind == "node" then
     fixIds(file)
-    refresh(file)
   end
+  refresh(file)
   return file
 end
 
@@ -162,7 +259,7 @@ local function getFile(path)
     return nil
   end
   local file = P.files[path]
-  if not file and (isNodeFile(path) or path == "manifest.lua") then
+  if not file and isEditorsFile(path) then
     file = readFile(path)
     P.files[path] = file
   end
@@ -184,6 +281,22 @@ local source = {
     return info and info.properties
   end,
 }
+
+-- Forgets the trees that are made of any of the files, so they are made again when next asked, but those of kept, which an edit
+-- changed in place.
+---@param paths string[]
+---@param kept table<string, boolean>?
+local function dropTrees(paths, kept)
+  local p = assert(P)
+  for key, t in pairs(p.trees) do
+    for _, path in ipairs(kept and kept[key] and {} or paths) do
+      if key == path or t.files[path] then
+        p.trees[key] = nil
+        break
+      end
+    end
+  end
+end
 
 local function tree(path)
   local p = assert(P)
@@ -270,65 +383,82 @@ end
 
 -- The history
 
-local function emitChanged(paths, history)
+-- Tells that files changed: their texts are written again, unless fresh says an edit did it, and only the trees made of them
+-- are made again.
+local function emitChanged(paths, history, fresh, kept)
   local p = assert(P)
-  p.trees = {}
   for _, path in ipairs(paths) do
     local file = p.files[path]
-    if file then
+    if file and not fresh then
       refresh(file)
     end
   end
+  dropTrees(paths, kept)
   ecs.event.emit("onlr.changed", { files = paths, history = history or false })
 end
 
--- Takes out of the history every record that changed a file, when the file goes back to what is on disk (DESIGN 13.6).
+-- Takes out of the history every record that changed a file, when the file goes back to what is on disk (DESIGN 13.6). A record's
+-- tags are the paths of the files that it changed.
 local function dropHistory(path)
-  local p = assert(P)
-  local kept, position = {}, 0
-  for i, record in ipairs(p.history) do
-    if not record.files[path] then
-      kept[#kept + 1] = record
-      if i <= p.position then
-        position = position + 1
-      end
-    end
-  end
-  p.history, p.position = kept, position
+  history.drop(assert(P).history, path)
 end
 
--- Adds a record after the done ones, and drops those that were undone.
-local function push(record)
+local step
+
+-- Gives a record to the history, after the done ones: its undo and redo step through it. A record with a merge key joins the
+-- last one when it has the same key and came within history.mergeTime, so the first one's undo and this one's redo stay
+-- (OpenECS-std DESIGN 34).
+local function push(record, merge)
   local p = assert(P)
-  for i = #p.history, p.position + 1, -1 do
-    p.history[i] = nil
+  local tags = {}
+  for path in pairs(record.files) do
+    tags[#tags + 1] = path
   end
-  p.history[#p.history + 1] = record
-  p.position = #p.history
+  table.sort(tags)
+  p.last = record
+  history.push(p.history, record.label, merge or "", tags, function()
+    step(record, "before")
+  end, function()
+    step(record, "after")
+  end, nil)
 end
 
 ---Makes one change of the history: fn changes the files' tables, after telling which with touch.
 ---@param label string what the change is, such as "Move"
----@param fn fun(touch: fun(path: string): table?) touch gives a file's table, and notes how it was
+---@param merge string? the key that merges it into the last record, such as the file, nodes and property that it changed
+---@param fn fun(touch: (fun(path: string): table?), keep: fun(path: string)) touch gives a file's table, and notes how it was;
+---keep tells that fn changed the file's own tree as it changed the file, so the tree is kept
 ---@return boolean changed whether anything changed
-local function edit(label, fn)
+local function edit(label, fn, merge)
   local p = assert(P)
-  local before = {}
+  local before = {} ---@type table<string, string|false> each touched file's text before the change
+  local kept = {} ---@type table<string, boolean>
   local function touch(path)
     local file = getFile(path)
     if before[path] == nil then
-      before[path] = file and file.data and format.copy(file.data) or false
+      before[path] = file and file.text or false
     end
     return file and file.data
   end
-  local ok, err = pcall(fn, touch)
+  local function keep(path)
+    kept[path] = true
+  end
+  -- A change reads the trees of the files that it touches before it changes them, so they are forgotten at its end; one that
+  -- reads a tree after changing its file forgets it first, as Delete does. A tree that the change kept in step stays.
+  local ok, err = pcall(fn, touch, keep)
+  local touched = {}
+  for path in pairs(before) do
+    touched[#touched + 1] = path
+  end
+  dropTrees(touched, ok and kept or nil)
   if not ok then
     for path, old in pairs(before) do
-      if old and p.files[path] then
-        p.files[path].data = old
+      local file = p.files[path]
+      if old and file then
+        file.data = format.read(old, path)
+        refresh(file)
       end
     end
-    p.trees = {}
     error(err, 0)
   end
   ---@type onlr.editor.Record
@@ -336,19 +466,22 @@ local function edit(label, fn)
   local paths = {}
   for path, old in pairs(before) do
     local file = p.files[path]
-    local after = file and file.data
-    if not format.same(old or nil, after) then
-      record.files[path] = { before = old or nil, after = format.copy(after) }
+    if file then
+      refresh(file)
+    end
+    -- comparing two texts is one check, and the new text is the snapshot (DESIGN 13.6)
+    local after = file and file.text
+    if (old or nil) ~= after then
+      record.files[path] = { before = old or nil, after = after }
       paths[#paths + 1] = path
     end
   end
   if #paths == 0 then
-    p.trees = {}
     return false
   end
   table.sort(paths)
   record.chosen = { before = p.chosen, after = p.chosen }
-  push(record)
+  push(record, merge)
   -- Nodes that the code chooses right after a change, such as a copy after Duplicate, are chosen by the same record.
   p.joinable = record
   ecs.timer.start(0, false, function()
@@ -356,29 +489,36 @@ local function edit(label, fn)
       P.joinable = nil
     end
   end)
-  emitChanged(paths)
+  emitChanged(paths, false, true, kept)
   return true
 end
 
-local function step(record, field)
+function step(record, field)
   local p = assert(P)
+  -- a choice after an undo or a redo is a record of its own
+  p.last, p.joinable = nil, nil
   local paths = {}
   for path, change in pairs(record.files) do
     -- Undoing a change that made a file leaves the file (DESIGN 13.5).
     if change[field] then
       local file = getFile(path)
       if file then
-        file.data = format.copy(change[field])
+        file.data = format.read(change[field], path)
         file.error = nil
+        -- The record's text is the one that the editor wrote for that table, so it is not written again.
+        file.text = change[field]
+        file.dirty = file.text ~= file.saved
         paths[#paths + 1] = path
       end
     end
   end
   table.sort(paths)
-  emitChanged(paths, true)
+  emitChanged(paths, true, true)
   -- The nodes that were chosen then are chosen again; one that the change took away is not.
+  -- A choice is a value: the records keep theirs, and the live one is a copy, which a later change replaces and never changes.
   if record.chosen then
-    p.chosen = record.chosen[field]
+    local chosen = record.chosen[field]
+    p.chosen = { file = chosen.file, paths = format.copy(chosen.paths) }
     ecs.event.emit("onlr.chosen", p.chosen)
   end
   if p.chosen.file then
@@ -390,7 +530,7 @@ local function step(record, field)
       end
     end
     if #kept ~= #p.chosen.paths then
-      p.chosen.paths = kept
+      p.chosen = { file = p.chosen.file, paths = kept }
       ecs.event.emit("onlr.chosen", p.chosen)
     end
   end
@@ -420,7 +560,7 @@ local function saveFile(file)
     say(("%s is not saved: %s"):format(file.path, tostring(err)))
     return false
   end
-  file.disk, file.saved, file.dirty, file.handwritten = text, text, false, false
+  file.disk, file.saved, file.dirty, file.handwritten, file.text = text, text, false, false, text
   return true
 end
 
@@ -446,15 +586,6 @@ local function saveAll()
   return all
 end
 
--- Puts a file back to what is on disk.
-local function revert(path)
-  local p = assert(P)
-  dropHistory(path)
-  p.files[path] = nil
-  getFile(path)
-  emitChanged({ path }, true)
-end
-
 local function isDirty()
   for _, file in pairs(P and P.files or {}) do
     if file.dirty then
@@ -464,8 +595,9 @@ local function isDirty()
   return false
 end
 
--- The editor's own settings for the project, kept in .onlr/ (DESIGN 13.3).
-local SETTINGS = { grid = 32, snap = false }
+-- The editor's own settings for the project, kept in .onlr/ (DESIGN 13.3): the pivot, Own middle at first, snapping, the grid's size
+-- and its multiplier on each axis, the turn's step in degrees and the scale's step.
+local SETTINGS = { grid = 32, gridX = 1, gridY = 1, pivot = "bounds", snap = false, turnStep = 15, scaleStep = 0.1 }
 
 local function readSettings()
   local p = assert(P)
@@ -491,7 +623,17 @@ end
 local pending = {} ---@type table<string, string> the paths that changed on disk, and how
 local pendingTimer
 
-local watchFolder
+-- Keeps the editor's changes of a file over what is on disk now, its new text or nil when it is gone. The file is unsaved against that
+-- text, and a save asks first when a person wrote it, as when it was read (DESIGN 4.2).
+local function keepEditors(file, text)
+  file.disk, file.saved, file.handwritten = text, nil, false
+  if text then
+    local data = format.read(text, file.path)
+    file.saved = data and format.write(data, file.kind)
+    file.handwritten = text:gsub("\r\n", "\n") ~= file.saved
+  end
+  file.dirty = file.text ~= file.saved
+end
 
 local function diskChanged()
   pendingTimer = nil
@@ -503,15 +645,23 @@ local function diskChanged()
   end
   local code, reread = false, {}
   for path, change in pairs(changes) do
+    if path == "nodes" or path:match("^nodes/") then
+      p.nodeFiles = nil
+    end
     local info = fs.info(absolute(path))
     if info and info.type == "folder" then
-      watchFolder(path)
       code = code or path:match("^components") ~= nil or path:match("^packages") ~= nil
-    elseif isNodeFile(path) or path == "manifest.lua" then
+    elseif isEditorsFile(path) then
       local file = p.files[path]
       local text = format.readFile(absolute(path))
       if not text then
-        if file then
+        -- The file is gone. Changes that are not saved are the user's to keep, and a save writes the file again (DESIGN 13.6).
+        local keep = file and file.dirty and ecs.dialog.showMessage(path .. " was deleted",
+          path .. " was deleted outside the editor, and the editor holds changes of it that are not saved.",
+          { "Keep the editor's", "Let it go" }) == 1
+        if file and keep then
+          keepEditors(file, nil)
+        elseif file then
           dropHistory(path)
           p.files[path] = nil
           reread[#reread + 1] = path
@@ -525,7 +675,7 @@ local function diskChanged()
             { "Keep the editor's", "Read the file" }) == 1
         end
         if keep and file then
-          file.disk = text
+          keepEditors(file, text)
         else
           dropHistory(path)
           p.files[path] = nil
@@ -550,56 +700,65 @@ local function diskChanged()
     -- A script changed: what the preview answered of the types is old (DESIGN 12.5).
     scanTypes()
     p.types = {}
-    p.trees = {}
     ecs.event.emit("onlr.disk", { kind = "code" })
     ecs.event.emit("onlr.types")
   end
   ecs.event.emit("onlr.disk", { kind = "files" })
 end
 
-function watchFolder(dir)
-  local p = assert(P)
-  if p.watches[dir] then
-    return
-  end
-  p.watches[dir] = fs.watch(absolute(dir), function(_, name, change)
-    if name:sub(1, 1) == "." or name:match("%.new$") then
-      return
+-- Marks each file of a folder, and of the folders in it, as changed, so they are read again, as after an overflow.
+local function changedAll(dir)
+  for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
+    local path = dir == "" and entry.name or (dir .. "/" .. entry.name)
+    if entry.name:sub(1, 1) == "." then
+      -- what starts with a dot is the editor's own, or a tool's, such as git's
+    elseif entry.type == "folder" then
+      changedAll(path)
+    else
+      pending[path] = "changed"
     end
-    pending[dir == "" and name or (dir .. "/" .. name)] = change
+  end
+end
+
+-- Watches the project's folder and the folders in it with fs's recursive watch, which watches a folder that comes, such as one that git
+-- makes again when it changes branches, and tells what it holds already; a watch that lost changes reads its folder again
+-- (OpenECS-std DESIGN 10).
+local function watchProject()
+  local p = assert(P)
+  local folder = absolute("")
+  -- the folder that a change comes with is the project's folder and the path in it, ending with a slash
+  local root = #folder:match("^(.-)[/\\]*$") + 2
+  local watch, err = fs.watch(folder, function(at, name, change)
+    local dir = at:sub(root, -2)
+    if name == "" then
+      if change == "overflow" then
+        pending[dir] = "changed"
+        changedAll(dir)
+      end
+    elseif name:sub(1, 1) == "." or name:match("%.new$") then
+      return
+    else
+      pending[dir == "" and name or (dir .. "/" .. name)] = change
+    end
     if not pendingTimer then
       pendingTimer = ecs.timer.start(0.05, false, diskChanged)
     end
-  end) or true
-  for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
-    if entry.type == "folder" and entry.name:sub(1, 1) ~= "." then
-      watchFolder(dir == "" and entry.name or (dir .. "/" .. entry.name))
-    end
+  end, true)
+  if not watch then
+    say(("The editor does not see changes in the project's folder: %s"):format(tostring(err)))
   end
+  p.watch = watch
 end
 
 -- Opening and closing
 
+-- fs copies a folder with all in it, and removes one (OpenECS-std DESIGN 10)
 local function copyFolder(from, to)
-  fs.makeFolder(to)
-  for _, entry in ipairs(fs.list(from, "") or {}) do
-    if entry.type == "folder" then
-      copyFolder(from .. "/" .. entry.name, to .. "/" .. entry.name)
-    else
-      fs.copy(from .. "/" .. entry.name, to .. "/" .. entry.name)
-    end
-  end
+  return fs.copy(from, to)
 end
 
 local function removeFolder(path)
-  for _, entry in ipairs(fs.list(path, "") or {}) do
-    if entry.type == "folder" then
-      removeFolder(path .. "/" .. entry.name)
-    else
-      os.remove(path .. "/" .. entry.name)
-    end
-  end
-  os.remove(path)
+  return fs.remove(path)
 end
 
 -- The folder that the editor was started in. fs reads a relative path from the executable's folder, so the editor
@@ -661,11 +820,10 @@ local function close()
       return false
     end
   end
-  for _, watch in pairs(p.watches) do
-    if watch ~= true then
-      watch:stop()
-    end
+  if p.watch then
+    p.watch:stop()
   end
+  history.close(p.history)
   P = nil
   ecs.event.emit("onlr.closed")
   return true
@@ -723,9 +881,11 @@ local function open(folder)
   addLove(folder)
 
   P = {
-    folder = folder, files = {}, history = {}, position = 0, chosen = { paths = {} }, tool = "move", settings = {},
-    space = {}, typeNames = {}, typeFiles = {}, types = {}, trees = {}, watches = {},
+    folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
+    space = {}, typeNames = {}, typeFiles = {}, types = {}, shaders = {}, trees = {},
   }
+  -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
+  history.useDefault(P.history)
   readSettings()
   scanTypes()
   getFile("manifest.lua")
@@ -734,7 +894,7 @@ local function open(folder)
       getFile(path)
     end
   end)
-  watchFolder("")
+  watchProject()
 
   for i = #recent, 1, -1 do
     if recent[i] == folder then
@@ -793,14 +953,15 @@ local function new(folder)
   write("conf.lua", 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n')
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
-    startNode = "nodes/start.lua", window = { width = 1280, height = 720 },
+    startNode = "nodes/start.lua", window = { width = 1920, height = 1080 }, defaultFilter = "nearest",
   }, "manifest"))
   write(".gitignore", ".onlr/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
     .. '  "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],\n'
     .. '  "workspace.library": [".onlr"],\n'
     .. '  "diagnostics.disable": ["different-requires"]\n}\n')
-  for _, dir in ipairs({ "components", "shared", "nodes", "packages", ".onlr" }) do
+  -- ira-scripts/ and ira-shaders/ are there for the Script and Shader workspaces' files panels, which start in them (DESIGN 13.1)
+  for _, dir in ipairs({ "components", "shared", "nodes", "ira-scripts", "ira-shaders", "packages", ".onlr" }) do
     fs.makeFolder(folder .. dir)
   end
   write("nodes/start.lua", format.write({ format = format.FORMAT, id = format.newId({}), name = "Start" }, "node"))
@@ -851,8 +1012,9 @@ local function prune(node)
   end
 end
 
+-- The nodes at paths of a node file's tree, which is made again only after the file changed: an edit's touch forgets it.
 local function nodesOf(file, paths)
-  local t = resolve.tree(file, source)
+  local t = tree(file)
   if t.error then
     error(t.error, 0)
   end
@@ -864,6 +1026,27 @@ local function nodesOf(file, paths)
     end
   end
   return list, t
+end
+
+-- The topmost of the nodes: those that no other of them holds, so a group whose children are chosen too, as Shift+A chooses them,
+-- moves, is duplicated and is copied once, with its children (DESIGN 13.4).
+local function topmost(list)
+  local listed = {}
+  for _, node in ipairs(list) do
+    listed[node] = true
+  end
+  local kept = {}
+  for _, node in ipairs(list) do
+    local parent, held = node.parent, false
+    while parent and not held do
+      held = listed[parent] == true
+      parent = parent.parent
+    end
+    if not held then
+      kept[#kept + 1] = node
+    end
+  end
+  return kept
 end
 
 local function declOf(typeName, name)
@@ -1001,23 +1184,58 @@ local function entryOf(node)
   end
 end
 
+-- The fields that a node's place, turn, scale and z are, which nothing in a tree but the node's own fields hold, so an edit of
+-- them changes the file's tree in place, and the tree is not made again (DESIGN 13.1). A name or active shows in the lists, which
+-- keep their rows while the tree is the same, so a change of them makes the tree again.
+local IN_PLACE = { posX = true, posY = true, rot = true, sclX = true, sclY = true, z = true }
+
+-- Sets a node's field, or its default when value is it, inside an edit; returns whether the tree is changed in step.
+local function setNodeField(node, field, value)
+  local t = target(node, true)
+  local default = format.DEFAULTS[field]
+  if not node.own then
+    default = node.base[field]
+  end
+  if value == default then
+    t[field] = nil
+  else
+    t[field] = value
+  end
+  if not IN_PLACE[field] then
+    return false
+  end
+  -- as resolve lays the layers: an own node's field is its base, and an instance's node takes its change over its base
+  if value == nil then
+    value = default
+  end
+  node[field] = value
+  if node.own then
+    node.base[field] = value
+  else
+    node.changed[field] = t[field] ~= nil or nil
+  end
+  return true
+end
+
+-- The key that merges quick changes of the same field or property of the same nodes into one record (DESIGN 13.6).
+local function mergeKey(file, paths, ...)
+  local sorted = format.copy(paths)
+  table.sort(sorted)
+  return table.concat({ file, table.concat(sorted, ","), ... }, "|")
+end
+
 local function setField(file, paths, field, value)
-  return edit("Change " .. field, function(touch)
+  return edit("Change " .. field, function(touch, keep)
     touch(file)
+    local inPlace = true
     for _, node in ipairs((nodesOf(file, paths))) do
-      local t = target(node, true)
-      local default = format.DEFAULTS[field]
-      if not node.own then
-        default = node.base[field]
-      end
-      if value == default then
-        t[field] = nil
-      else
-        t[field] = value
-      end
+      inPlace = setNodeField(node, field, value) and inPlace
       prune(node)
     end
-  end)
+    if inPlace then
+      keep(file)
+    end
+  end, mergeKey(file, paths, field))
 end
 
 -- Sets fields of many nodes as one change, such as the places of the nodes that a drag moved.
@@ -1026,22 +1244,17 @@ local function setFields(file, changes, label)
   for path in pairs(changes) do
     paths[#paths + 1] = path
   end
-  return edit(label or "Change", function(touch)
+  return edit(label or "Change", function(touch, keep)
     touch(file)
+    local inPlace = true
     for _, node in ipairs((nodesOf(file, paths))) do
-      local t = target(node, true)
       for field, value in pairs(changes[node.path]) do
-        local default = format.DEFAULTS[field]
-        if not node.own then
-          default = node.base[field]
-        end
-        if value == default then
-          t[field] = nil
-        else
-          t[field] = value
-        end
+        inPlace = setNodeField(node, field, value) and inPlace
       end
       prune(node)
+    end
+    if inPlace then
+      keep(file)
     end
   end)
 end
@@ -1078,6 +1291,19 @@ local function setProperty(file, paths, typeName, name, value)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
       setValue(node, typeName, name, value)
+    end
+  end, mergeKey(file, paths, typeName, name))
+end
+
+-- Sets some values of the nodes' components of a type as one change, such as a rectangle's origin and width that the Shape tool's
+-- drag of its left edge changes (DESIGN 13.3).
+local function setValues(file, paths, typeName, values, label)
+  return edit(label or ("Change " .. typeName), function(touch)
+    touch(file)
+    for _, node in ipairs((nodesOf(file, paths))) do
+      for name, value in pairs(values) do
+        setValue(node, typeName, name, value)
+      end
     end
   end)
 end
@@ -1122,13 +1348,23 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list, t = nodesOf(file, paths)
+    local list = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
       if c and c.base and not node.own then
         message = "A component of the base cannot be removed in the instance. It can be turned off."
       elseif c then
-        resolve.dropComponent(target(node, true), typeName)
+        local t = target(node, true)
+        resolve.dropComponent(t, typeName)
+        if type(t.componentOrder) == "table" then
+          local kept = {}
+          for _, name in ipairs(t.componentOrder) do
+            if name ~= typeName then
+              kept[#kept + 1] = name
+            end
+          end
+          t.componentOrder = #kept > 0 and kept or nil
+        end
         prune(node)
         -- The properties that name the component are cleared (DESIGN 13.6).
         resolve.values(t, source, function(values, name, decl)
@@ -1142,6 +1378,35 @@ local function removeComponent(file, paths, typeName)
     end
   end)
   return changed, message
+end
+
+-- Moves a component of the nodes up or down in their order, by steps, as one change (DESIGN 13.4). Each node writes its whole
+-- order, or none when it is the order that it would have without one: by the names, or its base's.
+local function moveComponent(file, paths, typeName, steps)
+  return edit("Move " .. typeName, function(touch)
+    touch(file)
+    for _, node in ipairs((nodesOf(file, paths))) do
+      local names = {}
+      for name in pairs(node.components) do
+        names[#names + 1] = name
+      end
+      local order = resolve.ordered(node.componentOrder, names)
+      local at
+      for i, name in ipairs(order) do
+        if name == typeName then
+          at = i
+        end
+      end
+      if at then
+        table.remove(order, at)
+        table.insert(order, math.max(1, math.min(#order + 1, at + steps)), typeName)
+        local default = resolve.ordered(not node.own and node.base.componentOrder or nil, names)
+        local t = target(node, true)
+        t.componentOrder = table.concat(order, ",") ~= table.concat(default, ",") and order or nil
+        prune(node)
+      end
+    end
+  end)
 end
 
 -- Gives a component's values to another type, or one value to another property, such as after a script was renamed
@@ -1270,12 +1535,16 @@ local function deleteNodes(file, paths)
         end
       end
     end
-    assert(P).trees = {}
+    dropTrees({ file })
     clearNames(before, touch)
   end)
   local p = assert(P)
+  -- the deleted nodes are not chosen after it, and the record's choice before it keeps them, so undo chooses them again (DESIGN 13.6)
   if changed and p.chosen.file == file then
-    p.chosen.paths = {}
+    p.chosen = { file = file, paths = {} }
+    if p.joinable then
+      p.joinable.chosen.after = p.chosen
+    end
     ecs.event.emit("onlr.chosen", p.chosen)
   end
   return changed, message
@@ -1345,7 +1614,7 @@ local function duplicate(file, paths)
   edit("Duplicate", function(touch)
     local data = touch(file)
     local taken = ids(data)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(topmost((nodesOf(file, paths)))) do
       local entry = entryOf(node)
       local children, at = locate(data, entry or {})
       if entry and children then
@@ -1362,7 +1631,7 @@ local clipboard = {} ---@type table[] the copied nodes' entries
 
 local function copyNodes(file, paths)
   clipboard = {}
-  for _, node in ipairs((nodesOf(file, paths))) do
+  for _, node in ipairs(topmost((nodesOf(file, paths)))) do
     local entry = entryOf(node)
     if entry then
       clipboard[#clipboard + 1] = format.copy(entry)
@@ -1374,7 +1643,8 @@ end
 ---@return string[] ids the pasted nodes' ids
 local function paste(file, parentPath)
   local made = {}
-  if #clipboard == 0 then
+  -- a file that does not load has no node to paste under (DESIGN 4.2)
+  if #clipboard == 0 or not tree(file).first then
     return made
   end
   edit("Paste", function(touch)
@@ -1398,7 +1668,7 @@ local function moveNodes(file, paths, parentPath, index)
     local data = touch(file)
     local list, t = nodesOf(file, paths)
     local parent = t.index[parentPath] or t.first
-    for _, node in ipairs(list) do
+    for _, node in ipairs(topmost(list)) do
       local entry = entryOf(node)
       local inside = parent
       while inside and inside ~= node do
@@ -1490,7 +1760,8 @@ local function saveAsNodeFile(file, path, newFile)
     p.files[newFile] = new
     saveFile(new)
     children[at] = { id = instanceId, instance = { base = newFile, changes = next(changes) and changes or nil } }
-    p.trees = {}
+    p.nodeFiles = nil
+    dropTrees({ file, newFile })
     -- What named one of the nodes names it through the instance.
     clearNames(before, touch, function(name)
       local parts = {}
@@ -1529,8 +1800,73 @@ local function newNodeFile(path, base)
   fs.makeFolder(absolute(folder))
   format.writeFile(absolute(path), format.write(data, "node"))
   getFile(path)
+  assert(P).nodeFiles = nil
   emitChanged({ path }, true)
   return true
+end
+
+-- Makes a graph, empty but for an ira-shader's output block, when the preview has told of its type (DESIGN 13.9).
+local function newGraph(path)
+  local kind = graphKind(path)
+  if not kind then
+    return false, "A graph is a Lua file in ira-scripts/ or ira-shaders/."
+  elseif fs.info(absolute(path)) then
+    return false, path .. " is there already."
+  end
+  local data = { format = format.FORMAT, properties = {}, blocks = {} }
+  local types = assert(P).blockTypes
+  if kind == "shader" and types and types["output.color"] then
+    data.blocks[1] = { id = format.newId({}), type = "output.color", x = 480, y = 0 }
+  end
+  fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
+  format.writeFile(absolute(path), format.write(data, "graph"))
+  getFile(path)
+  emitChanged({ path }, true)
+  return true
+end
+
+-- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): the push package, copied from ONLR's
+-- own when the project lacks it, and a push.screen of the window's size on the top node, which is made when there is none.
+---@return boolean done
+---@return string? message why it is not
+local function scaleToWindow()
+  local p = assert(P)
+  local manifest = getFile("manifest.lua")
+  local data = manifest and manifest.data
+  if not data then
+    return false, "The manifest does not load."
+  end
+  if not fs.info(absolute("packages/push/components")) then
+    if not fs.info(home() .. "packages/push/components") then
+      return false, "ONLR's push package is not in " .. home() .. "packages/."
+    end
+    copyFolder(home() .. "packages/push", absolute("packages/push"))
+    scanTypes()
+    p.types = {}
+    ecs.event.emit("onlr.types")
+  end
+  local top = type(data.topNode) == "string" and data.topNode or nil
+  if not top or not getFile(top) then
+    top = "nodes/top.lua"
+    local number = 1
+    while fs.info(absolute(top)) do
+      number = number + 1
+      top = ("nodes/top_%d.lua"):format(number)
+    end
+    local ok, message = newNodeFile(top)
+    if not ok then
+      return false, message
+    end
+  end
+  local window = type(data.window) == "table" and data.window or {}
+  local changed = edit("Scale the game to the window", function(touch)
+    touch("manifest.lua").topNode = top
+    touch(top)
+    local first = tree(top).first
+    local screen = resolve.component(target(first, true), "push.screen", true)
+    screen.width, screen.height = window.width or 800, window.height or 600
+  end)
+  return changed
 end
 
 local function newScript(path)
@@ -1583,6 +1919,12 @@ local function renameNames(from, to)
   local function entries(e)
     local any = false
     if oldType and newType and oldType ~= newType then
+      for i, name in ipairs(type(e.componentOrder) == "table" and e.componentOrder or {}) do
+        if name == oldType then
+          e.componentOrder[i] = newType
+          any = true
+        end
+      end
       local values = resolve.component(e, oldType)
       if values then
         resolve.dropComponent(e, oldType)
@@ -1630,11 +1972,8 @@ local function renameFile(from, to)
   if not saveAll() then
     return false, "The project is not saved."
   end
-  local folder = to:match("^(.*)/[^/]*$")
-  if folder then
-    fs.makeFolder(absolute(folder))
-  end
-  local ok, err = os.rename(absolute(from), absolute(to))
+  -- fs makes the folders above the new path
+  local ok, err = fs.move(absolute(from), absolute(to))
   if not ok then
     return false, err
   end
@@ -1650,12 +1989,13 @@ local function renameFile(from, to)
     p.files[path] = nil
     getFile(to .. path:sub(#from + 1))
   end
+  p.nodeFiles = nil
   local changed = renameNames(from, to)
   saveAll()
   scanTypes()
   p.types = {}
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
-    p.chosen.file = to .. p.chosen.file:sub(#from + 1)
+    p.chosen = { file = to .. p.chosen.file:sub(#from + 1), paths = p.chosen.paths }
   end
   ecs.event.emit("onlr.renamed", { from = from, to = to })
   emitChanged(changed, true)
@@ -1696,33 +2036,6 @@ local function usersOf(path)
   return users
 end
 
----Deletes a file: it goes to the system's trash, or else to .onlr/trash/ in the project.
----@return boolean ok
-local function deleteFile(path)
-  local p = assert(P)
-  local _, code = process.run({ "gio", "trash", absolute(path) }, "", "")
-  if code ~= 0 then
-    fs.makeFolder(absolute(".onlr"))
-    fs.makeFolder(absolute(".onlr/trash"))
-    local name = path:gsub("/", "_")
-    if not os.rename(absolute(path), absolute(".onlr/trash/" .. os.time() .. "_" .. name)) then
-      return false
-    end
-  end
-  local gone = {}
-  for other in pairs(p.files) do
-    if other == path or other:sub(1, #path + 1) == path .. "/" then
-      gone[#gone + 1] = other
-    end
-  end
-  for _, other in ipairs(gone) do
-    dropHistory(other)
-    p.files[other] = nil
-  end
-  emitChanged({ path }, true)
-  return true
-end
-
 -- The functions
 
 -- Whether two choices are the same nodes, in the same order.
@@ -1747,11 +2060,10 @@ end
 local function choose(file, paths, unrecorded)
   local p = assert(P)
   -- A copy, so that the caller's list does not change a record.
-  local chosen = { file = file, paths = { table.unpack(paths or {}) } }
+  local chosen = { file = file, paths = format.copy(paths or {}) }
   if not unrecorded and not sameChoice(p.chosen, chosen) then
-    local last = p.history[p.position]
-    if p.joinable and p.joinable == last then
-      last.chosen.after = chosen
+    if p.joinable and p.joinable == p.last then
+      p.joinable.chosen.after = chosen
     else
       push({ label = "Choose", files = {}, chosen = { before = p.chosen, after = chosen } })
       p.joinable = nil
@@ -1786,6 +2098,9 @@ local functions = {
   recent = { sig = "value()", doc = "The folders of the projects opened last", fn = function()
     return recent
   end },
+  bringIn = { sig = "value(string path)", doc = "A file's path in the project: a file from outside it is copied in, by its kind, after asking\n@param path A path in the project or anywhere\n@return The path from the project's folder, or nil when the user declines", fn = function(path)
+    return P and bringIn(path) or nil
+  end },
   folder = { sig = "string()", doc = "The open project's folder, ending with a slash, or an empty text", fn = function()
     return P and P.folder or ""
   end },
@@ -1793,7 +2108,7 @@ local functions = {
   file = { sig = "value(string path)", doc = "A data file of the project, as the editor holds it", fn = getFile },
   text = { sig = "string(string path)", doc = "A data file's text, as the editor would write it now", fn = function(path)
     local file = getFile(path)
-    return file and file.data and format.write(file.data, file.kind) or ""
+    return file and file.text or ""
   end },
   manifest = { sig = "value()", doc = "The manifest's table", fn = function()
     local file = getFile("manifest.lua")
@@ -1814,18 +2129,34 @@ local functions = {
         last = part
       end
       t[last] = value
-    end)
+    end, mergeKey("manifest.lua", {}, field))
   end },
-  nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = function()
+  heldFiles = { sig = "value(string kind)", doc = "The paths of the files of a kind that the editor holds, such as graph, in order", fn = function(kind)
     local list = {}
-    if P then
-      walk("nodes", function(path)
-        if isNodeFile(path) then
-          list[#list + 1] = path
-        end
-      end)
+    for path, file in pairs(P and P.files or {}) do
+      if file.kind == kind then
+        list[#list + 1] = path
+      end
     end
     table.sort(list)
+    return list
+  end },
+  nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = function()
+    if not P then
+      return {}
+    end
+    -- kept until the watcher sees a file under nodes/ come or go, or the editor makes or renames one
+    if P.nodeFiles then
+      return P.nodeFiles
+    end
+    local list = {}
+    walk("nodes", function(path)
+      if isNodeFile(path) then
+        list[#list + 1] = path
+      end
+    end)
+    table.sort(list)
+    P.nodeFiles = list
     return list
   end },
   tree = { sig = "value(string path)", doc = "The nodes of a node file, with its instances' nodes", fn = function(path)
@@ -1840,6 +2171,21 @@ local functions = {
   typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil", fn = function(name)
     return P and P.types[name]
   end },
+  shaderInfo = { sig = "value(string path)", doc = "What the preview answered of a shader: its values, and its error or warning; nil until it answers", fn = function(path)
+    return P and P.shaders[path]
+  end },
+  setShaderInfo = { sig = "void(string path, value info)", doc = "Keep what the preview answered of a shader; nil forgets it, so it is asked again", fn = function(path, info)
+    if P then
+      P.shaders[path] = info
+      ecs.event.emit("onlr.types")
+    end
+  end },
+  forgetShaders = { sig = "void()", doc = "Forget what the preview answered of every shader, so each is asked again", fn = function()
+    if P then
+      P.shaders = {}
+      ecs.event.emit("onlr.types")
+    end
+  end },
   setTypeInfo = { sig = "void(string type, value info)", doc = "Keep what the preview answered of a type", fn = function(name, info)
     if P then
       P.types[name] = info
@@ -1851,7 +2197,7 @@ local functions = {
     return P and P.chosen or { paths = {} }
   end },
   choose = { sig = "void(string file, value paths, bool unrecorded)", doc = "Choose nodes of a node file; unrecorded keeps it out of the history, for a choice that the user did not make", fn = choose },
-  tool = { sig = "string()", doc = "The chosen tool: move, turn or scale", fn = function()
+  tool = { sig = "string()", doc = "The chosen tool: move, turn, scale or shape", fn = function()
     return P and P.tool or "move"
   end },
   setTool = { sig = "void(string tool)", doc = "Choose a tool", fn = function(tool)
@@ -1876,7 +2222,11 @@ local functions = {
   pasteValues = { sig = "bool(string file, value paths, string type, value values)", doc = "Give the nodes' components of a type the values of another, as one change", fn = pasteValues },
   setProperty = { sig = "bool(string file, value paths, string type, string property, value value)",
     doc = "Set a value of the nodes' components; nil puts back the default, or the base's value", fn = setProperty },
+  setValues = { sig = "bool(string file, value paths, string type, value values, string label)",
+    doc = "Set some values of the nodes' components of a type, as one change", fn = setValues },
   addComponent = { sig = "bool(string file, value paths, string type)", doc = "Add a component to nodes", fn = addComponent },
+  moveComponent = { sig = "bool(string file, value paths, string type, int steps)",
+    doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
@@ -1891,16 +2241,27 @@ local functions = {
   moveNodes = { sig = "bool(string file, value paths, string parent, int index)", doc = "Move nodes under another node", fn = moveNodes },
   saveAsNodeFile = { sig = "bool(string file, string path, string newFile)",
     doc = "Write a node to a new node file, and put an instance of it in its place", fn = saveAsNodeFile },
-  newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
-  newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
-  renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
-  usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
-  deleteFile = { sig = "bool(string path)", doc = "Delete a file", fn = deleteFile },
-  revert = { sig = "void(string path)", doc = "Put a data file back to what is on disk", fn = function(path)
-    if P then
-      revert(path)
+  scaleToWindow = { sig = "void()", doc = "Scale the game to the window: a push.screen of the window's size on the top node", fn = function()
+    local _, message = scaleToWindow()
+    if message then
+      say(message)
     end
   end },
+  newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
+  newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
+  newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
+  graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
+  blockTypes = { sig = "value()", doc = "What the preview answered of the types of blocks, by their names, or nil until it answers", fn = function()
+    return P and P.blockTypes
+  end },
+  setBlockTypes = { sig = "void(value types)", doc = "Keep what the preview answered of the types of blocks; nil forgets it", fn = function(types)
+    if P then
+      P.blockTypes = types
+      ecs.event.emit("onlr.types")
+    end
+  end },
+  renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
+  usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
   save = { sig = "void()", doc = "Save", fn = function()
     saveAll()
@@ -1917,20 +2278,19 @@ local functions = {
     end
     return ok
   end },
-  undo = { sig = "void()", doc = "Undo", fn = function()
-    if P and P.position > 0 then
-      P.position = P.position - 1
-      step(P.history[P.position + 1], "before")
+  undo = { sig = "void()", doc = "Undo the project's last change or choice", fn = function()
+    if P then
+      history.undoIn(P.history)
     end
   end },
-  redo = { sig = "void()", doc = "Redo", fn = function()
-    if P and P.position < #P.history then
-      P.position = P.position + 1
-      step(P.history[P.position], "after")
+  redo = { sig = "void()", doc = "Redo the project's last change or choice that was undone", fn = function()
+    if P then
+      history.redoIn(P.history)
     end
   end },
-  historyState = { sig = "value()", doc = "The history: how many changes are done, and how many it holds", fn = function()
-    return { position = P and P.position or 0, count = P and #P.history or 0 }
+  historyState = { sig = "value()", doc = "The project's history: how many records are done, and how many it holds", fn = function()
+    local state = P and history.state(P.history)
+    return { position = state and state.position or 0, count = state and #state.records or 0 }
   end },
   openPath = { sig = "void(string path)", doc = "Open the project that holds a file or a folder", fn = function(path)
     open(path)
@@ -1955,6 +2315,8 @@ ecs.plugin.register({
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).
 ---@type table<string, any>
 local part = { functions = functions }
+-- One change of the history, for a part that edits a file of its own kind, as the graph panel does its graph (DESIGN 13.6, 13.9).
+part.edit = edit
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

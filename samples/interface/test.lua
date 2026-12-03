@@ -1,6 +1,7 @@
 -- Checks the suit package (DESIGN 11.13): a button tells its node when it is clicked; a checkbox, a slider and a text
 -- field change their properties and tell their nodes; a widget draws at its node; a script's change of a property shows; a widget under a camera
--- takes the pointer in its own space, as one under a push.screen does; and the node view draws a widget still.
+-- takes the pointer in its own space, as one under a push.screen does; a suit.theme colours the widgets under it; of two
+-- widgets under the pointer, the one drawn on top takes it; and the node view draws a widget still.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -101,7 +102,7 @@ check.run(function()
   input.text = "zed"
   check.frames(2)
   check.equal(input.text, "zed", "a script sets its text")
-  click(150, 10)
+  click(5, 140)
   check.equal(input:hasFocus(), false, "a click elsewhere takes the keyboard away")
 
   -- Under a camera that shows it twice as large, from the screen's middle: the coin at 30, 10 is at 160, 95.
@@ -122,6 +123,73 @@ check.run(function()
   click(140, 110)
   check.equal(small.components.probe.told, { "clicked" }, "a widget under a push.screen takes the game's pointer")
   game:destroy()
+  check.frames(1)
+
+  -- A suit.theme colours the widgets on its node and under it: the Quit button is red, and light red under the pointer.
+  check.equal({ rgb(125, 28) }, { 204, 0, 0 }, "a theme above a widget colours it")
+  mouse.x, mouse.y = 150, 20
+  check.frames(2)
+  check.equal({ rgb(125, 28) }, { 255, 102, 102 }, "in each state")
+  local danger = assert(tree.find("Danger")).components.suit.theme
+  danger:setEnabled(false)
+  mouse.x, mouse.y = -100, -100
+  check.equal({ rgb(125, 28) }, { 63, 63, 63 }, "a theme turned off gives the game's back")
+  danger:setEnabled(true)
+  local quit = assert(tree.find("Quit"))
+  quit:addComponent("suit.theme", { normal = { bg = { 0, 0.4, 0, 1 }, fg = { 1, 1, 1, 1 } } })
+  check.equal({ rgb(125, 28) }, { 0, 102, 0 }, "the nearest theme, its own node's, wins")
+
+  -- Of two widgets under the pointer, the one drawn on top takes it, and the one under it sees none.
+  local under = tree.newNode("Under")
+  under.posX, under.posY = 120, 40
+  under:addComponent("probe")
+  under:addComponent("suit.button", { text = "Under", width = 60, height = 20 })
+  local over = tree.newNode("Over")
+  over.posX, over.posY = 140, 50
+  over:addComponent("probe")
+  over:addComponent("suit.button", { text = "Over", width = 40, height = 20 })
+  check.frames(2)
+  click(150, 55)
+  check.equal(over.components.probe.told, { "clicked" }, "the widget drawn on top takes the click")
+  check.equal(under.components.probe.told, {}, "and the one under it does not")
+  check.equal(under.components.suit.button:isHovered(), false, "nor is it hovered")
+  click(125, 45)
+  check.equal(under.components.probe.told, { "clicked" }, "where only the one under shows, it takes it")
+  under:destroy()
+  over:destroy()
+  check.frames(1)
+
+  -- A text field cuts its text to its box where it shows: on a node scaled twice, its long text shows inside the box,
+  -- and not past its right edge.
+  local big = tree.newNode("Big")
+  big.posX, big.posY, big.sclX, big.sclY = 10, 120, 2, 2
+  big:addComponent("suit.input", { text = "WWWWWWWWWWWWWWWW", width = 40, height = 14 })
+  check.frames(2)
+  local shot
+  love.graphics.captureScreenshot(function(data)
+    shot = data
+  end)
+  check.frames(2)
+  local inside, past = 0, 0
+  for x = 20, 85 do
+    for y = 125, 145 do
+      local r, g, b = assert(shot):getPixel(x, y)
+      if r + g + b > 2 then
+        inside = inside + 1
+      end
+    end
+  end
+  for x = 95, 140 do
+    for y = 120, 148 do
+      local r, g, b = shot:getPixel(x, y)
+      if r + g + b > 0.1 then
+        past = past + 1
+      end
+    end
+  end
+  check.ok(inside > 0, "the scaled field's text shows inside its box")
+  check.equal(past, 0, "and nothing of it past its box")
+  big:destroy()
   check.frames(1)
 
   -- The node view draws a widget with no pointer over it, and knows its rectangle.

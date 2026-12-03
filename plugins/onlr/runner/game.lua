@@ -3,6 +3,7 @@
 
 local part = ...
 local link = part("link")
+local scene = part("scene")
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
@@ -35,6 +36,9 @@ local watchTree = false
 ---@type integer[]
 local watched = {}
 local lastTree, treeTime, valuesTime = nil, 0, 0
+-- life's version and each node's name when the tree was sent last, so the tree is made only when it changed
+local sentVersion
+local sentNames = setmetatable({}, { __mode = "k" })
 local statsTime, statsFrames = 0, 0
 
 -- The running tree: each node's number, name, parent and components' types.
@@ -55,6 +59,29 @@ local function tree()
     walk(onlr.tree.top, nil)
   end
   return list
+end
+
+-- Whether a node's name changed since the tree was sent, which life's version does not tell, as a name is a field.
+-- It walks the tree and makes nothing, so it costs little against making and writing the tree.
+local function renamed(node)
+  if sentNames[node] ~= node.name then
+    return true
+  end
+  local children = node._children
+  for i = 1, #children do
+    if renamed(children[i]) then
+      return true
+    end
+  end
+  return false
+end
+
+local function noteNames(node)
+  sentNames[node] = node.name
+  local children = node._children
+  for i = 1, #children do
+    noteNames(children[i])
+  end
 end
 
 -- A property's value as the link carries it: a reference as what it names (DESIGN 12.6).
@@ -107,7 +134,62 @@ local function values()
   return list
 end
 
+-- The node views that show the running game (DESIGN 12.6), by the editor's number for each: their place, zoom, size and chosen
+-- nodes, as the preview's views have them.
+---@type table<integer, table>
+local views = {}
+-- How often a view of the running game is drawn, a second at most: a frame goes through the link each time.
+local VIEW_RATE = 30
+
+-- A running node as the editor knows it in a node view: its number, as text, as a node file's nodes are known by their paths.
+local function idOf(node)
+  return tostring(numberOf(node))
+end
+
+-- Draws a view of the running tree, and sends its nodes' bounds and its frame. The bounds go with each frame, as the game moves
+-- its nodes.
+local function drawView(view, now)
+  view.drawn = now
+  local root = onlr.tree.top
+  local pixels = scene.draw(view, root, function()
+    return false
+  end, function(node)
+    return view.chosen[idOf(node)] == true
+  end)
+  if not pixels then
+    return
+  end
+  link.send({ type = "bounds", view = view.id, nodes = root and scene.bounds(root, idOf) or {} })
+  view.waiting = true
+  link.send({ type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, pixels)
+end
+
 local handlers = {}
+
+-- A node view that shows the running game: its place, zoom, size and chosen nodes, or closed.
+function handlers.view(message)
+  if message.closed then
+    views[message.id] = nil
+    return
+  end
+  local view = views[message.id] or { id = message.id, waiting = false, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+  views[message.id] = view
+  view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
+  view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  if message.chosen then
+    view.chosen = {}
+    for _, id in ipairs(message.chosen) do
+      view.chosen[id] = true
+    end
+  end
+end
+
+-- The editor has taken the view's last frame.
+function handlers.shown(message)
+  if views[message.id] then
+    views[message.id].waiting = false
+  end
+end
 
 function handlers.stop()
   love.event.quit(0)
@@ -130,7 +212,7 @@ end
 function handlers.watch(message)
   watchTree = message.tree and true or false
   watched = message.nodes or {}
-  lastTree = nil
+  lastTree, sentVersion = nil, nil
   treeTime, valuesTime = 0, 0
 end
 
@@ -180,8 +262,17 @@ local function frame()
     game.linked = false
   end
   local now = love.timer.getTime()
-  if watchTree and now - treeTime >= 0.25 then
+  -- four times a second, the tree, when it changed
+  local top = onlr.tree.top
+  local due = watchTree and now - treeTime >= 0.25
+  if due then
     treeTime = now
+  end
+  if due and (life.version ~= sentVersion or (top and renamed(top))) then
+    sentVersion = life.version
+    if top then
+      noteNames(top)
+    end
     local list = tree()
     local text = link.write(list)
     if text ~= lastTree then
@@ -199,6 +290,12 @@ local function frame()
       draw = onlr.loop._running and state.drawTime * 1000 / frames or nil,
     })
     statsTime, statsFrames, state.updateTime, state.drawTime = now, 1, 0, 0
+  end
+  -- the views of the running game, each when the editor took its last frame, at most VIEW_RATE times a second
+  for _, view in pairs(views) do
+    if not view.waiting and now - view.drawn >= 1 / VIEW_RATE then
+      drawView(view, now)
+    end
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now

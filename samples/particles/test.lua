@@ -33,21 +33,31 @@ check.run(function()
   near((system:getPosition()), 60, "and follows it")
   near(system:getDirection(), -1.5708 + 0.5, "its direction turns with the node")
 
-  -- apply takes the properties that a script changed.
+  -- A property that a script changes reaches the system in the next frame, a group's field and a list too.
   emitter.emissionRate = 0
-  emitter:apply()
   check.frames(70)
-  check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing, after apply")
+  check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing")
+  emitter.speed.max = 150
+  emitter.colors[#emitter.colors + 1] = { 1, 0, 0, 1 }
+  check.frames(1)
+  check.equal(select(2, system:getSpeed()), 150, "a group's field that a script changes")
+  local colors = { system:getColors() }
+  check.equal(#colors, #emitter.colors, "and a colour that it adds")
+  check.equal(colors[#colors], { 1, 0, 0, 1 }, "at the end of the list")
+  local image = love.graphics.newImage(love.image.newImageData(4, 4))
+  emitter.image = image
+  check.frames(1)
+  check.equal(system:getTexture(), image, "and an image")
   emitter.sizes = { 1, 1, 1, 1, 1, 1, 1, 1, 1 }
   check.fails(function()
-    emitter:apply()
+    emitter:update(0)
   end, "up to 8 sizes", "9 sizes are an error")
   emitter.sizes = {}
 
   -- A burst: no emission at its start, then 20 at once; its node is told when the last dies.
   local burst = assert(tree.find("Burst"))
   local bang = burst.components.particles.emitter
-  check.equal(bang:getCount(), 0, "without autoStart nothing is emitted")
+  check.equal(bang:getCount(), 0, "without autoPlay nothing is emitted")
   check.equal(burst.components.probe.ends, 0, "and an emitter that never emitted does not end")
   bang:emit(20)
   check.frames(1)
@@ -86,4 +96,27 @@ check.run(function()
   bang:drawEditor(false)
   love.graphics.pop()
   check.ok(bang.shown:getCount() > 0, "the node view shows particles of an emitter that a script starts")
+
+  -- Frames of a sprite sheet, cut by a grid as anim8.animation's is: a particle goes through them over its life, and
+  -- LÖVE turns it around the middle of its frame.
+  local sheet = assert(tree.find("Fountain")).components.particles.emitter
+  sheet.image = love.graphics.newImage(love.image.newImageData(48, 16))
+  sheet.frameWidth, sheet.frameHeight = 16, 16
+  check.frames(1)
+  local system = assert(sheet:get())
+  local quads = system:getQuads()
+  check.equal(#quads, 3, "a sheet of three frames in a row gives three")
+  check.equal({ system:getOffset() }, { 8, 8 }, "and turns each particle around its frame's middle")
+  sheet.columns = "3-2"
+  check.frames(1)
+  quads = system:getQuads()
+  check.equal({ #quads, (quads[1]:getViewport()) }, { 2, 32 }, "a range read backwards starts at its last column")
+  sheet.frameWidth, sheet.columns = 0, ""
+  check.frames(1)
+  check.equal(#system:getQuads(), 0, "a frame's width of 0 is the whole image")
+  sheet.frameWidth, sheet.rows = 16, "2"
+  check.fails(function()
+    sheet:update(0)
+  end, "its rows 2 are not between 1 and 1", "a row that the image lacks")
+  sheet.frameWidth, sheet.rows = 0, ""
 end)

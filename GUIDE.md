@@ -1,0 +1,524 @@
+# ONLR User's Guide
+
+This guide shows how to make a game with ONLR, step by step. It is written for someone who knows LÖVE, or is learning it. The guide in ONLR's repository describes its newest work, on `dev`; a release's archive holds the guide as it was at that release, in its `GUIDE.md`. It says what to do; [DESIGN.md](DESIGN.md) says how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
+
+**See also:**
+
+- What ONLR is, and what it leaves to LÖVE, is in [OVERVIEW.md](OVERVIEW.md).
+- LÖVE's own functions are in [LÖVE's wiki](https://love2d.org/wiki/Main_Page). A script of ONLR calls them as any LÖVE game does.
+
+---
+
+## Contents
+
+1. Starting
+2. The editor
+3. A first game
+4. Scripts and graphs
+5. Node files and instances
+6. The camera, the window and shaders
+7. Packages
+8. Playing and fixing
+9. Export
+10. Keys
+
+---
+
+## 1. Starting
+
+### 1.1 What ONLR is
+
+A LÖVE game is code: `love.load`, `love.update` and `love.draw`, and whatever they call. ONLR adds **nodes** and **components** to it.
+
+- A **node** is a thing in the game, such as the player, a coin or the score. It has a place, an angle, a scale and a name, and it may hold other nodes, its children, which move with it.
+- A **component** is what a node does or shows. A node that draws a picture has `onlr.sprite`; a node that the player moves has your script `player`. A node holds any number of components, one of each type.
+- A **node file** holds nodes: a level, a menu, or a coin. The game starts with one of them, and a node file can hold another, such as a level that holds ten coins.
+- A **script** is a component type that you write: a Lua file in `components/`. It has the functions that LÖVE has, such as `update(dt)`, `draw()` and `keypressed(key)`, and LÖVE calls them for each node that has it.
+
+The editor is where you arrange nodes, give them components, and set their values. You write the scripts in your own code editor. The game is still a LÖVE game: `love mygame` runs it, and every function of LÖVE works in it.
+
+### 1.2 Getting ONLR
+
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR`, or `ONLR.cmd` on Windows. LÖVE 11.5 is inside, so nothing else is installed. Its `GUIDE.md` is this guide as it was at that release: follow that one, since a release may lack what this guide shows.
+
+To start ONLR from your system's launcher, as any program, run `ONLR --install` once; `ONLR --uninstall` removes it. Run it again after moving ONLR's folder, since the launcher's entry names it by its full path.
+
+`ONLR gallery` opens the gallery: a project of rooms, each of which shows one thing that ONLR does. Play it, and open its node files to see how each room is made. Page Up and Page Down go from room to room.
+
+To work on ONLR itself, or to run it from its repository, see [README.md](README.md).
+
+ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` starts from ONLR's own layout instead, as a new version of ONLR may bring a changed one.
+
+### 1.3 A new project
+
+1. Choose **File**, then **New Project**, in the title bar, or press **New project** in the **Project** panel, which shows when no project is open, and under **Panel**, **Project Settings**.
+2. Choose an empty folder. The editor makes the project in it and opens it.
+
+The project is a folder that LÖVE runs as it is (DESIGN 3.1):
+
+``` text
+mygame/
+  main.lua          starts the engine; the game's own start goes in love.load
+  conf.lua          gives LÖVE the project's settings
+  manifest.lua      the project's settings
+  components/       your scripts
+  shared/           your Lua code that scripts share, such as a score
+  nodes/            the node files; start.lua is the first one
+  packages/         the engine, in onlr/, and the packages you add
+```
+
+Your pictures, sounds and fonts go in any folder you like, such as `images/`. Do not change `packages/onlr/`: it is the engine, and the editor replaces it when it updates the engine.
+
+The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **3**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, and **Shader**, where you make ira-shaders (4.5). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project.
+
+### 1.4 The project's settings
+
+The **Project** panel, under **Panel**, **Project Settings**, in the title bar, shows `manifest.lua` (DESIGN 3.2):
+
+- **Name** is the window's title and the name of the exports.
+- **Id** names the game to the system, such as `com.example.mygame`. LÖVE keeps the game's saved files in a folder of this name, so two games never share one. Change it before players have saved files, since a new Id starts them in an empty folder.
+- **Game version** is your game's own version, such as `0.1.0`. ONLR only keeps it in the manifest.
+- **Start node** is the node file that the game starts with.
+- **Top node** is a node file that the game loads once and keeps for the whole game, above every level, such as music that plays on in every level. Most games start without one.
+- **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen.
+- **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
+- **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
+
+Under **Editor** are the editor's settings of this project, which the game never sees: **Snap**, the **Grid** size, **X multiplier** and **Y multiplier** of the grid, which make a cell such as 32 by 16, **Turn step** in degrees and **Scale step** (2.1).
+
+LÖVE draws a game at its own pixels from the window's top left. So a larger window, or a full screen, shows empty space around the game. **Scale to the window**, under Resizable and Fullscreen, scales the game to the window instead (6.2).
+
+## 2. The editor
+
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel of the editor, and gives the focus to one that is open.
+
+| Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
+| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
+| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                            |
+| Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in; while the game plays, its frames a second.                                                                                          |
+| Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
+| Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A click on a component's heading, or on a list's, folds it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
+| Project, Export   | **Panel** in the title bar        | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
+| Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
+| Action            | The bar under the viewer          | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
+| Files             | Bottom                            | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Each shows as a picture of its kind: a node file as linked nodes, a script as code, an image as itself. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree. |
+| Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
+| History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
+| Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
+
+A tooltip names the keys of what it shows, dimmed after its text.
+
+A few things to know:
+
+- **Choosing** is shared. A node chosen in the node hierarchy is chosen in the node view and shown in the inspector, and the other way round.
+- **Lists and trees** work alike everywhere: a click chooses, a double click or Return goes to it, and a tree's arrow, or Right and Left, opens or closes. A double click on a node in the node hierarchy frames it in the node view; on a folder in the files panel's tree it shows the folder in the grid; on a node file it opens it in the node view, and on a script in your code editor; on a console message it goes to the file and line that it names.
+- **Numbers in the inspector** are dragged sideways, or typed and ended with Return. While you drag a number, or a slider beside it, the node view shows each value at once, for every chosen node, and when you let go it is one change, which one Ctrl+Z takes back. A typed number waits for Return, so typing `300` never shows the node at 3 and 30 first. While the game plays, a value changes the running game when you let go.
+- **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
+- **Save** with Ctrl+S. Play saves first.
+- **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
+- **A right click** opens a menu wherever there is one: on a node, on empty space in the node view, on a component's heading in the inspector, and on a file. A component's menu opens its script in your code editor with **Open script**.
+- **The editor's colours** are a theme, the setting `ecs.theme` in the editor's settings, under **Tools** in the title bar: the system's dark or light, `dark`, `light`, two of high contrast, a deeper dark, and a few with colours of their own. Errors and warnings show in the theme's own colours for them.
+
+### 2.1 The node view's tools
+
+The **Transform** bar, over the node view, chooses what a drag in the node view does. Each tool is an icon, whose tooltip names it, and has a key, as in Unity, which works in the node view and in the bar:
+
+| Tool  | Key | A drag                                                                                                                                               |
+| ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.                                                           |
+| Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
+| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
+| Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
+
+- **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
+- **Snap** keeps every tool to its steps, and the number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
+- For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
+- The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy, and so does a double click on a node there, or Return; the view glides there.
+- A click chooses the node under the pointer, and Shift adds to the choice. A drag from empty space chooses every node in the rectangle.
+- **H** hides the chosen nodes in the node view, and **L** locks them, so a click there does not choose them, as a background that you do not want to move by mistake. Each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone: a closed eye or a shut lock shows the mark. The game still shows them.
+
+The grey rectangle, named "Window", is the game's window: what is outside any camera shows on the screen where it is drawn there.
+
+## 3. A first game
+
+This makes a small game: a square that the arrow keys move, coins that it takes, and a score. It shows the parts that every game uses.
+
+### 3.1 The player
+
+1. Open `nodes/start.lua`: double click it in the files panel, or it is open already in a new project.
+2. Right click empty space in the node view and choose **Add node here**. Rename it `Player`: press F2 in the node hierarchy, type the name and press Return.
+3. In the inspector, press **Add component**, at the inspector's end, and type `shape`: the list below the search shows only the types that hold it. Press Return to add the first, `onlr.shape`, or click it. With nothing typed, the list shows your own scripts first, then each package's types under its name, so `onlr.shape` is under `onlr`. Escape closes the list. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
+4. Add `onlr.paint`. It draws the node's shape. Choose a colour.
+
+A shape alone draws nothing in the game: it is the node's outline, which a paint draws, and which other components use too, such as a body of physics. So one value, the size, has one place, and everything that needs it reads it there.
+
+### 3.2 The player's script
+
+1. In the files panel, right click `components/` and choose **New script**, named `player`. The editor writes `components/player.lua` from a template. Double click it to open it in your code editor.
+2. Write:
+
+``` lua
+local onlr = require("onlr")
+
+---@class player : onlr.Component
+local Player = {}
+
+Player.speed = onlr.property.number(200, { description = "Pixels a second" })
+
+function Player:update(dt)
+  local dx, dy = 0, 0
+  if love.keyboard.isDown("left") then dx = dx - 1 end
+  if love.keyboard.isDown("right") then dx = dx + 1 end
+  if love.keyboard.isDown("up") then dy = dy - 1 end
+  if love.keyboard.isDown("down") then dy = dy + 1 end
+  self.node.posX = self.node.posX + dx * self.speed * dt
+  self.node.posY = self.node.posY + dy * self.speed * dt
+end
+
+return Player
+```
+
+3. Save the file. Choose the Player node, press **Add component**, and click `player`, at the list's top. The inspector shows **Speed**, 200, which you can change for this node without touching the script.
+4. Press **Play**, or F5. The game opens in its own window, and the arrow keys move the square. Close the window, or press **Stop**, to end it.
+
+`self` is the component, and `self.node` is its node. `self.speed` is the value that the inspector shows. Every node with a `player` has a component of its own, with its own speed.
+
+### 3.3 A coin
+
+A coin is a node file of its own, so that the level can hold many of them, and a change to the coin changes every one.
+
+1. Make a script `coin`:
+
+``` lua
+local onlr = require("onlr")
+local score = require("shared.score")
+
+---@class coin : onlr.Component
+local Coin = {}
+
+Coin.worth = onlr.property.integer(1, { min = 1 })
+Coin.reach = onlr.property.number(24, { description = "How near the player takes it" })
+
+function Coin:start()
+  self.player = onlr.tree.find("Player")
+end
+
+function Coin:update(dt)
+  local player = self.player
+  if player and not player:isDestroyed() then
+    local x, y = self.node:toWorld(0, 0)
+    local px, py = player:toWorld(0, 0)
+    if (px - x) ^ 2 + (py - y) ^ 2 < self.reach ^ 2 then
+      score.add(self.worth)
+      self.node:destroy()
+    end
+  end
+end
+
+return Coin
+```
+
+2. Make `shared/score.lua`: right click `shared/` in the files panel and choose **New file**. It is plain Lua, not a component, so every script that loads it shares the same score:
+
+``` lua
+local score = { coins = 0 }
+
+function score.add(worth)
+  score.coins = score.coins + worth
+end
+
+return score
+```
+
+3. In the files panel, right click `nodes/` and choose **New node file**, named `coin`. It opens in a node view of its own.
+4. Choose its first node, `Coin`, and give it `onlr.shape` with the kind **circle** and a radius of 8, `onlr.paint` in yellow, and `coin`.
+5. Go back to `start.lua`'s node view, and drag `nodes/coin.lua` from the files panel into it, twice, at two places. Each is an **instance** of the coin: the coin's nodes, at its own place.
+
+An instance shows in the accent colour in the node hierarchy. Its values are the coin's, unless you change them on the instance: set one instance's **Worth** to 5, and only that coin is worth 5. The inspector marks the value, and a click on the mark puts the coin's value back.
+
+### 3.4 The score
+
+1. Add a node `Score` to `start.lua`, near the window's top left, and give it `onlr.text`.
+2. Make a script `hud`, and give it to Score:
+
+``` lua
+local score = require("shared.score")
+
+---@class hud : onlr.Component
+local Hud = {}
+
+function Hud:update(dt)
+  self.node.components.onlr.text.text = "Coins: " .. score.coins
+end
+
+return Hud
+```
+
+3. Play. The square takes the coins, and the score counts them.
+
+`self.node.components.onlr.text` is the node's text component, by its type's name. So one component reads and changes another's values, as `text` here.
+
+## 4. Scripts and graphs
+
+### 4.1 A component type
+
+A script is a Lua file in `components/` that returns a table (DESIGN 6.1). Its name is its path: `components/player.lua` is `player`, and `components/enemies/bat.lua` is `enemies.bat`. A folder with an `init.lua` is one type, whose other files are its own modules: `components/player/init.lua` is `player`.
+
+Types never inherit from each other. What two types share goes in a module of `shared/` that both load, or in a component of its own that both find on the node. A node with a `health` and a `player` is a player that can be hurt; a node with a `health` and an `enemy` is an enemy that can be.
+
+### 4.2 Functions
+
+The engine calls the functions that a type has, all of them optional (DESIGN 6.3):
+
+| Function                | When                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `load()`                | Once, when the node enters the game, with its values set. Make here what the component holds.            |
+| `start()`               | Once, before its first `update`, when every other node has loaded. Find other nodes here.                |
+| `update(dt)`            | Each frame, with the seconds since the last one.                                                         |
+| `fixedUpdate(dt)`       | At the project's fixed rate, with the same `dt` each time: what must behave the same at any frame rate.  |
+| `lateUpdate(dt)`        | Each frame, after every `update`: what follows another node.                                             |
+| `draw()`                | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.            |
+| LÖVE's callbacks        | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it. |
+| `enable()`, `disable()` | When the component starts and stops running, such as when it, or its node, is turned off.                |
+| `destroy()`             | Once, when the node is destroyed or the level is replaced.                                               |
+
+Code outside the functions runs in the editor too, when it draws the node view. So a script does its work in its functions, and the top of the file only declares.
+
+### 4.3 Properties
+
+A property is a value that the inspector shows and that each node sets (DESIGN 6.2). Declare it with a function of `onlr.property`, and read it as `self.name`:
+
+| Function                 | The inspector shows                         | The script gets                        |
+| ------------------------ | ------------------------------------------- | -------------------------------------- |
+| `bool`                   | A toggle                                    | `true` or `false`                      |
+| `integer`, `number`      | A number, and a slider with `min` and `max` | A number                               |
+| `string`                 | A text field                                | A text                                 |
+| `choice`                 | One of its `choices`                        | The chosen text                        |
+| `color`                  | A colour                                    | What `love.graphics.setColor` takes    |
+| `image`, `sound`, `font` | A file of the project                       | The LÖVE image, source or font, loaded |
+| `file`, `nodeFile`       | A file, or a node file                      | Its path                               |
+| `node`                   | A node of the same node file                | The node                               |
+| `component`              | A node of the same file with a type         | That node's component                  |
+| `vector`                 | Two numbers                                 | A table with `x` and `y`               |
+| `group`, `list`          | Properties together, or rows of one kind    | A table, or a list                     |
+
+- A file is set by dragging it from the files panel onto the property, or with the property's button. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
+- A node is set by dragging it from the node hierarchy or the node view onto the property, or with **Pick** and a click on the node. Escape, in any of ONLR's panels, ends a pick without setting anything.
+- `description` is shown as the property's tooltip, `heading` puts a title above it, and `when` shows it only while another property has a value, as `{ kind = "circle" }`.
+- `handles = true` on a `vector`, or a list of them, lets the Shape tool drag the points in the node view, as a patrol path's.
+- `angle = true` on a `number` makes it an angle: the inspector shows and takes degrees, and the script gets radians, which LÖVE's functions take, as a node's `rot` is. `angle = { kind = "hinge" }` makes it an angle only while `kind` is `hinge`.
+
+  ``` lua
+  Turret.aim = onlr.property.number(math.pi / 2, { angle = true }) -- the inspector shows 90
+
+  function Turret:draw()
+    love.graphics.rotate(self.aim) -- radians
+  end
+  ```
+
+### 4.4 Nodes and other components
+
+| To                                           | Write                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| Move this node                               | `self.node.posX = self.node.posX + 10`                                       |
+| Read another component of the node           | `self.node.components.onlr.sprite`, `self.node.components.player`            |
+| Find a node by its name                      | `onlr.tree.find("Player")`                                                   |
+| Find a component by its type                 | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`  |
+| Make a node from a node file                 | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                    |
+| Destroy a node                               | `node:destroy()`; ask `node:isDestroyed()` before using a node that you kept |
+| Go to another level                          | `onlr.tree.loadRoot("nodes/level2.lua")`                                     |
+| Turn a node or a component off and on        | `node:setActive(false)`, `component:setEnabled(false)`                       |
+| Pause a node and all under it                | `node:setPaused(true)`: it still draws                                       |
+| Call a function on every component of a node | `node:send("hit", 10)` calls `hit(10)` in each that has it                   |
+| A point of the node in the world             | `node:toWorld(0, 0)`                                                         |
+
+Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `onlr.tree.findAllComponents("enemy")` finds them all. The whole list is in DESIGN 7.2.
+
+### 4.5 Graphs
+
+A graph is a script or a shader made of blocks joined by wires, in place of code. An ira-script is a component type, as a script is; an ira-shader is a shader, as a GLSL file is, which `onlr.shader` takes (6.3). An ira-script and a script are both component types: a node holds either, and they read each other's properties.
+
+1. In the files panel, **New**, then **Ira-Script** or **Ira-Shader**, and give it a name. It goes into `ira-scripts/` or `ira-shaders/`, and opens in a graph panel in the **Script** or **Shader** workspace, which the editor shows. A double click on a graph opens it again; **Alt+W**, then **1**, goes back to the **Scene**.
+2. A right click on the board opens the list of blocks. Type to search, then Return, or click one: it is added where you clicked. Each block's title has its family's colour, such as green for maths.
+3. Drag from a pin to a pin to wire them. A dot is a value, in its kind's colour: green for a number, red for a toggle, yellow for a vector, purple for a colour. A block such as **Add** works on any kind: its grey pins take the kind of the wires into it, so it adds numbers, or vectors. A pin that cannot take the wire does not light up.
+4. Drop a wire on empty space, and the list shows only the blocks that can take it; the one you choose is added and wired.
+5. An input without a wire shows a field: type its value there.
+6. A right click on a pin takes its wires off.
+7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
+
+Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V and Ctrl+D work on blocks, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+
+An ira-script runs as a script does, by its events:
+
+1. Add an event from the list's **event** family, such as **Update** or **Key Pressed**: its red block starts a flow when the engine calls that function. A graph holds one block of each event; for two jobs at one event, put a **Sequence** after it.
+2. A white triangle is a flow pin. Drag from an event's **out** to the triangle at the top left of a flow block, such as **Branch** or **Print**, to say what runs next. A flow output leads on to one block.
+3. Wire values into a flow block as into any block. A value that an event gives, such as Key Pressed's **key**, reaches only the blocks of its own flow; keep a value between events in a property. A block without flow pins, such as **Add** or **Get**, works out its value each time a flow block that needs it runs, so a **Get** after a **Set** reads the new value.
+4. Some blocks show fields of their own, such as the part of the place that **Get Place** reads, or the name of a **Message**.
+5. Drag a property onto the board for a **Get** of it; hold **Alt** when you drop it for a **Set**.
+6. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
+7. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
+
+The **Script** workspace has a node view and the **Game** bar at the graph's right, so you try what you wire:
+
+- At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
+- Click the bar at its top and choose a node file, such as a small test with only a door on it: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
+- An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
+- **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
+- **Convert to Script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
+
+An ira-shader shows what it does as you wire it, before you save:
+
+- The **Preview** panel, at the graph's right in the **Shader** workspace, draws the shader on a checker. Its button below chooses an image of your project instead, **Checker** goes back, and the pause button holds time still, for a shader that moves.
+- Each block shows a small picture of its value: a number in grey, from black at 0 to white at 1, a vector in red and green, and a colour as itself. Its arrow folds the picture away.
+- A graph that cannot be built keeps its last picture, dimmed, with the error under it, and the block that the error names turns red: point at it for the error.
+- **Copy as GLSL**, under the properties, writes the shader as a GLSL file of your own, which you then change in your code editor. The graph stays as it is.
+
+## 5. Node files and instances
+
+- **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
+- **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
+- **Open base**, on an instance, opens the node file that it is an instance of.
+- An instance changes values and adds components and children. It removes nothing: turn off what it does not want, with the node's **Active** or the component's **Enabled**.
+- A script makes an instance with `onlr.tree.spawn`, as a gun makes a bullet. A `nodeFile` property with `preload = true` loads the node file with the level, so the first spawn does not wait for the disk.
+
+## 6. The camera, the window and shaders
+
+### 6.1 A camera
+
+1. Put the level's nodes under one node, such as `World`, by dragging them onto it in the node hierarchy. A line between rows shows where a node will go before or after, and a box around a row shows it will go inside; a node never shows a place inside itself.
+2. Give `World` the component `onlr.camera.view`. It shows the nodes under it, moved so that the middle of the window shows its point.
+3. Give it `onlr.camera.follow` too, and drag the Player onto its **Target**. The camera follows the player, smoothly.
+
+What is not under the camera, such as the score, stays where it is on the screen. `onlr.camera.limits` keeps the camera inside the level's edges, and `onlr.camera.shake` shakes it when a script asks. A click's place in the level is `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
+
+### 6.2 Scaling to the window
+
+A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project panel (**Panel**, **Project Settings**). The editor:
+
+- copies ONLR's `push` package into the project, when it lacks it;
+- makes `nodes/top.lua` the top node, when the project has none;
+- gives the top node a `push.screen` of the window's size, so the game keeps the size that it was made at, and is scaled from it, with bars where the window's shape differs.
+
+Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). A camera under the screen names the game's size in its **Width** and **Height**.
+
+The dropdown at the end of the **Game** bar, **Manifest** at first, plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
+
+### 6.3 Shaders
+
+A shader changes the colour of each pixel that is drawn: a flash when the player is hit, a level in gray, or water that ripples. ONLR takes shaders in LÖVE's own form, as `love.graphics.newShader` does.
+
+1. Write a `.glsl` file in your code editor, in any folder, such as `effects/flash.glsl`. A double click on it in the files panel opens it there.
+
+   ``` glsl
+   extern number amount; // 0 to 1, default 0.5: how much of the colour
+   extern vec4 tint;     // color, default 1 1 1 1
+
+   vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+     vec4 c = Texel(tex, uv) * color;
+     c.rgb = mix(c.rgb, tint.rgb, amount);
+     return c;
+   }
+   ```
+
+2. Give the node the component `onlr.shader`. Under **Passes**, press **+**, and drag the file onto the pass's **Shader**, or type its path. The node and all under it draw through it, in the node view as in the game.
+3. The inspector shows a row for each of the file's values, its `extern`s, under the pass. Change them there: the node file keeps what you set, and the others start as the file says.
+4. **Covers** says how the first pass shades. **draws** shades each thing that is drawn on its own, as a flash needs. **picture** draws the nodes into one picture first, and shades the picture, as a ripple over a whole level needs.
+
+**Notes.** The comment at the end of a value's line tells the inspector what GLSL cannot:
+
+| Write         | For                    | The inspector shows                                                                     |
+| ------------- | ---------------------- | --------------------------------------------------------------------------------------- |
+| `0 to 1`      | a number or an `int`   | a slider from 0 to 1                                                                    |
+| `color`       | a `vec3` or a `vec4`   | a colour, which starts white                                                            |
+| `default 0.5` | any value but an image | the value it starts with; for a vector, its numbers parted by spaces: `default 1 0 0 1` |
+| `: some text` | any value              | the text, when the pointer rests on the value's name                                    |
+
+Part the words with commas: `// 0 to 1, default 0.5: how much of the colour`. A comment without any of the words is the value's text, so a plain comment works as it always did. Without a note, a number starts at 0, and a vector at 0 in each part.
+
+**Passes.** Add more passes to shade one after another. With **draws**, the first pass shades each sprite, and each later pass shades the whole picture that the one before made: a flash on each enemy, then the room in gray. With **picture**, every pass shades the picture.
+
+**From a script.** A script sets a value of a pass by its name, and the shader gets it before it draws:
+
+``` lua
+self.node.components.onlr.shader.passes[1].values.amount = 1
+```
+
+An image's path among the values, such as `"images/noise.png"`, gives that image.
+
+A shader's `extern number time` gets the seconds that the game has run, so a shader moves without a script; in the node view it moves while its node is chosen. A shader that does not compile stops the game with its file and its line, as an error of a script does, and the inspector shows the error above the values. One that a phone could not run works on your computer: the console and the inspector warn of it. The gallery's room Shaders shows a flash, a gray, and a banner that bends and grays in two passes.
+
+**An ira-shader.** A shader made of blocks in the graph panel (4.5), in `ira-shaders/`, is used as a `.glsl` file is: drag it onto a pass's **Shader**. Its properties are its values in the inspector, with their defaults and ranges, and a script sets them by their names, as above. Wire what LÖVE gives, from the **Input** blocks, **Image**, **UV**, **Color**, **Screen** and **Time**, through the maths, into the one **Output** block, whose colour is what the shader draws: Image times Color into Output draws as without a shader. **Split** takes a vector or a colour apart into its numbers, `x` to `w`, a colour's red being `x`, and **Combine** puts numbers together. A shape has no image across it, so a graph that shades a shape by its place uses **Screen**, not **UV**. A graph that cannot be built stops the game with its file and the block that is wrong, such as `ira-shaders/bands.lua: block c4k8wd: the graph has no property gone`. The gallery's room Ira-shaders shows moving bands on a sprite and a disc, which a click turns off and on.
+
+## 7. Packages
+
+A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). ONLR ships these:
+
+| Package     | For                                                                                      | Its components                         |
+| ----------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
+| `anim8`     | Animations of a sprite sheet                                                             | `animation`                            |
+| `audio`     | LÖVE's sound, as sources and a listener on nodes, and a mixer of the volumes by kind     | `source`, `listener`, `mixer`          |
+| `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls               | `input`                                |
+| `bump`      | Collision of boxes, as a platformer needs                                                | `world`, `body`                        |
+| `flux`      | Tweens: numbers that move to a value over time                                           | `tweens`                               |
+| `moonshine` | Screen effects: blur, glow, vignette, CRT and more                                       | `chain`, `effect`                      |
+| `particles` | LÖVE's particle systems                                                                  | `emitter`                              |
+| `physics`   | LÖVE's physics: bodies that fall, collide, bounce, turn and join                         | `world`, `body`, `fixture`, `joint`    |
+| `push`      | The game drawn at a fixed size and scaled to the window                                  | `screen`                               |
+| `shadows`   | Lights that cast shadows                                                                 | `world`, `light`, `caster`             |
+| `sti`       | Tile maps made with [Tiled](https://www.mapeditor.org), and their collisions and objects | `map`, `bump`, `physics`, `objects`    |
+| `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
+| `tick`      | Timers                                                                                   | `timers`                               |
+
+- To add one, copy its folder from ONLR's `packages/`, beside the editor, into your project's `packages/`, such as `packages/bump/`. Its components show in **Add component** at once, named after it: `bump.body`. The editor does not yet add packages itself; Scale to the window is the one exception (6.2).
+- Each package has a sample in ONLR's repository, `samples/`, and a room in the gallery, which show it at work.
+- A body of `bump` or `physics`, a light or a caster of `shadows`, and `sti`'s collisions find their package's world, and add one to the level's root node when there is none. The top node loads before any level, so one of these in the top node file needs its world there too: put a `bump.world`, `physics.world` or `shadows.world` on the top node, or the game stops with an error that says so. The levels' bodies then collide in that world as well (DESIGN 11.3).
+- A package's library is loaded by its own name, as its author documents it: `require("bump")`. ONLR renames nothing, so the library's own documentation holds.
+- Any other library works as in any LÖVE game: copy it into `packages/` and `require` it.
+
+## 8. Playing and fixing
+
+- **Play**, F5, saves the project and runs the game from its start node. **Play this node**, F6, runs the node file that is open instead, so a level is tried without playing up to it.
+- **Pause**, F7, stops the game where it is, and **Step**, F8, runs one frame of it. **Stop** is Shift+F5.
+- While the game plays, the editor turns brown, and the node hierarchy, the inspector and the node view show the running game: click a node in the node view, or choose it in the hierarchy, to see its values as they change, and change one to try it, or drag it with the move, turn or scale tool. The hierarchy's **Node file** shows the node file again. What you change there is gone at Stop, so a value that you like is set again in the node file.
+- The **Game** bar shows the game's frames a second, and how long a frame spends in `update` and in `draw`.
+- The console shows what the game prints with `print`. An error names its file and line, which a click opens in your code editor, the node and the component that raised it, and often a hint of what it means. The game stops at the error, and the panels show the nodes as the error left them, until Stop.
+- The node view runs your scripts' `drawEditor` and `bounds` if they have them, so a script can draw in the editor what it does not draw in the game, such as a path (DESIGN 6.5).
+- Each entry of the console names where it comes from: **game**, **preview**, **export**, **onlr** for the editor itself, or **ecs** and OpenECS's plugins for their own lines. The checkboxes under the search hide a source's entries, or show them again, so you read the game's prints apart from the editor's warnings; each console tab keeps its own.
+- **Show**, beside the search, chooses the lowest level that shows: Error, Warning, Info, which shows what the game prints, or Debug, which adds OpenECS's debug lines; each shows its level and those above it. Each choice says how many entries it shows.
+- The newest entry is at the top of the console. **Sort**, beside **Show**, orders them the oldest first, by level, the errors first, or by where they come from. While you read further down, new entries do not move what you read; back at the top, you see them come. Each console tab keeps its own order, and the setting `console.sort` is the one a new console starts with.
+- Play clears the console first. To keep what earlier games printed, turn off `onlr.clearOnPlay` in the editor's settings.
+- The console's code editor is a setting, `console.editor`, in the editor's settings.
+
+## 9. Export
+
+The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it:
+
+- **Export the .love file**: one file, which any LÖVE 11.5 runs.
+- **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.
+
+Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
+
+## 10. Keys
+
+| Key                  | Where                     | Does                                         |
+| -------------------- | ------------------------- | -------------------------------------------- |
+| Ctrl+Z               | Everywhere                | Undo                                         |
+| Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
+| Ctrl+S               | Everywhere                | Save                                         |
+| Ctrl+K               | Everywhere                | Search                                       |
+| Alt+W, then 1 to 3   | Everywhere                | Show the Scene, Script or Shader workspace   |
+| F5, F6               | Everywhere                | Play, Play this node                         |
+| F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
+| W, E, R, T           | Node view, Transform      | Move, Turn, Scale and Shape tools            |
+| F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |
+| F                    | Graph panel               | Fit the view to the chosen blocks            |
+| H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
+| Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                       |
+| Delete               | Node view, node hierarchy, graph panel | Delete                          |
+| Ctrl+C, Ctrl+V       | Node view, graph panel    | Copy, paste nodes or blocks                  |
+| Ctrl+A               | Node view, node hierarchy | Choose every node                            |
+| Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
+| F2                   | Node hierarchy            | Rename                                       |
+| Ctrl+F               | Node hierarchy, console   | Search                                       |
+| Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |

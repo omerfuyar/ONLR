@@ -18,6 +18,13 @@ check.run(function()
     "Root.enable", "A.enable", "A1.enable",
     "Keeper.start", "Root.start", "A.start", "A1.start",
   }, "loading")
+  -- Without a parent, a node has nowhere to go while the top node loads, and the error says why (DESIGN 9).
+  local early = assert(log.early)
+  for _, name in ipairs({ "spawn", "newNode" }) do
+    check.fails(function()
+      error(early[name], 0)
+    end, "onlr.tree." .. name .. ": the root is not loaded yet", name .. " while the top node loads")
+  end
   check.equal(tree.top.name, "Top", "the top node")
   check.equal(root:getParent(), tree.top, "the root is under the top node")
   check.equal(b:isActive(), false, "B is off")
@@ -39,6 +46,43 @@ check.run(function()
     end
   end
   check.equal(got, wanted, "one frame")
+
+  -- Nodes that join run in the tree's order: one added last joins the lists' ends, one added in the middle builds them again,
+  -- a lower z draws first, and a node turned off and on again runs where it was (DESIGN 8.2).
+  local function calls(name)
+    local out = {}
+    for _, line in ipairs(log.take()) do
+      local node = line:match("^(%w+)%." .. name .. "$")
+      if node then
+        out[#out + 1] = node
+      end
+    end
+    return table.concat(out, " ")
+  end
+  local x = tree.newNode("X")
+  x:addComponent("log")
+  check.frames(1)
+  local y = tree.newNode("Y", a)
+  y:addComponent("log")
+  check.frames(1)
+  log.take()
+  check.frames(1)
+  check.equal(calls("update"), "Keeper Root A A1 Y X", "nodes that joined update in the tree's order")
+  check.frames(1)
+  check.equal(calls("draw"), "Keeper Root A A1 Y X", "and draw in it")
+  x:setZ(-1)
+  check.frames(1)
+  check.equal(calls("draw"), "X Keeper Root A A1 Y", "a lower z draws first")
+  a:setActive(false)
+  a:setActive(true)
+  check.frames(1)
+  log.take()
+  check.frames(1)
+  check.equal(calls("update"), "Keeper Root A A1 Y X", "a node turned off and on runs where it was")
+  x:destroy()
+  y:destroy()
+  check.frames(1)
+  log.take()
 
   -- Turning a node off takes effect at once, children first; on again, parents first, with updates from the next frame.
   a:setActive(false)
@@ -93,6 +137,9 @@ check.run(function()
   check.fails(function() a:addComponent("both") end, "both both.lua and the folder both/", "a file and a folder of one name")
   check.fails(function() a:addComponent("both.inner") end, "both both.lua and the folder both/", "and the types in that folder")
   check.fails(function() a:addComponent("badname") end, "cannot be named node", "a property with a taken name")
+  check.fails(function() a:addComponent("badwhen") end, "kidn has a value, which the type does not declare", "a when of no property")
+  ---@diagnostic disable-next-line: assign-type-mismatch -- the wrong option is what the check gives
+  check.fails(function() onlr.property.number(1, { when = "circle" }) end, "the option when of a number is a table", "a when that is no table")
   check.fails(function() a:addComponent("not-a-name") end, "each part of it is a name in Lua", "a name that is no name in Lua")
   check.fails(function() a:addComponent("nothing") end, "no component type nothing", "a type without a file")
 
@@ -115,6 +162,13 @@ check.run(function()
   node:addComponent("needy")
   log.take()
 
+  -- a node's componentOrder sets the order that its components load in: log before later, though later's name comes first
+  local ordered = tree.spawn("nodes/ordered.lua")
+  check.equal(log.take(), { "Ordered.load", "Ordered.later load", "Ordered.enable" }, "componentOrder")
+  ordered:destroy()
+  check.frames(1)
+  log.take()
+
   -- destroy: the node is marked at once, and ends when the frame ends, children first.
   a:destroy()
   check.equal(a:isDestroyed() and find("A1"):isDestroyed(), true, "marked at once")
@@ -132,19 +186,36 @@ check.run(function()
   check.fails(function() root:destroy() end, "loadRoot", "the root is not destroyed")
   check.fails(function() root:setParent(node) end, "cannot be moved", "the root cannot be moved")
 
+  -- a destroyed branch goes whole: a node cannot be taken out of it, nor can one join it
+  local doomed = tree.newNode("Doomed")
+  local inside = tree.newNode("Inside", doomed)
+  doomed:destroy()
+  check.fails(function() inside:setParent(tree.root) end, "the node was destroyed", "a node out of a destroyed branch")
+  local late = tree.newNode("Late")
+  check.fails(function() late:setParent(doomed) end, "not destroyed", "a node into a destroyed branch")
+  check.frames(1)
+  log.take()
+
   -- setParent: a node moved under the top node outlives the root.
   b:setParent(tree.top, 1)
   check.equal(tree.top:getChildren()[1], b, "moved to the first place")
   check.fails(function() b:setParent(b) end, "under itself", "a node under itself")
+  local kept = tree.newNode("Kept")
+  kept:setParent(tree.top)
+  local children = tree.top:getChildren()
+  check.equal({ children[#children - 1], children[#children] }, { kept, tree.root }, "a node kept without a place goes before the root")
+  kept:destroy()
 
   -- loadRoot: the old root ends when the frame ends, and the top node's own nodes stay.
   tree.loadRoot("nodes/second.lua")
   check.equal(tree.root, root, "the root stays until the frame ends")
+  check.equal({ root:isDestroyed(), late:isDestroyed() }, { false, false }, "the root's nodes are not destroyed until the frame ends")
   log.take()
   check.frames(1)
   lines = log.take()
   text = table.concat(lines, " ")
   check.equal(tree.root.name, "Second", "the new root")
+  check.equal({ root:isDestroyed(), late:isDestroyed() }, { true, true }, "what loadRoot ended says isDestroyed")
   check.ok(text:find("Root.destroy", 1, true) and text:find("New.destroy", 1, true), "the old root was destroyed")
   check.ok(text:find("Second.load Second.enable Second.start", 1, true), "the new root loaded and started")
   check.ok(not text:find("Keeper.destroy", 1, true) and not text:find("B.destroy", 1, true), "the top node's own nodes stay")

@@ -82,4 +82,36 @@ check.run(function()
   local after = second.ticks
   check.frames(30)
   check.equal(second.ticks, after, "a destroyed node's timers call nothing")
+
+  -- The libraries' own stop, of one tween or one timer, in another's function while the group updates: those not yet
+  -- reached this frame stop, and the walk goes on to the rest, which it took out from under it before.
+  local fired = {}
+  local events = {}
+  for i = 1, 4 do
+    events[i] = timers:delay(function()
+      fired[#fired + 1] = i
+      if i == 4 then
+        events[1]:stop()
+        events[2]:stop()
+      end
+    end, 0.001)
+  end
+  check.frames(1)
+  table.sort(fired)
+  check.equal(fired, { 3, 4 }, "a timer's own stop of others in its function: they do not fire, and the rest does")
+  check.equal(timers:count(), 0, "and none waits")
+  local values = {}
+  local moving = {}
+  for i = 1, 4 do
+    values[i] = { v = 0 }
+    moving[i] = tweens:to(values[i], 0.001, { v = 1 })
+  end
+  moving[4]:oncomplete(function()
+    moving[1]:stop()
+    moving[2]:stop()
+  end)
+  check.frames(1)
+  check.equal({ values[1].v, values[2].v, values[3].v, values[4].v }, { 0, 0, 1, 1 },
+    "a tween's own stop of others in its oncomplete: they stay, and the rest ends")
+  check.equal(tweens:count(), 0, "and none moves")
 end)

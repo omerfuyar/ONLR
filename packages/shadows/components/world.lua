@@ -1,28 +1,27 @@
 -- The component type shadows.world: a group (DESIGN 5) that draws its node and all under it, then darkens them where
 -- no light reaches. The lights are shadows.light components on its node or under it, and what blocks them are
--- shadows.shape components. It is Shädows' LightWorld, drawn where the drawing is, so a camera above it moves the light
+-- shadows.caster components. It is Shädows' LightWorld, drawn where the drawing is, so a camera above it moves the light
 -- with the world.
 local onlr = require("onlr")
 require("shadows") -- the library, which makes its modules ready to require
 local LightWorld = require("shadows.LightWorld")
 
 ---@class shadows.world : onlr.Component
+---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld
----@field private members table[] its lights and shapes, which it moves to their nodes before it draws
----@field private width number?
----@field private height number?
+---@field private members table[] its lights and casters, which it moves to their nodes before it draws
+---@field private side number? the side of the square whose light Shädows draws, in what the world draws into
 local World = {}
 
 World.color = onlr.property.color({ 0, 0, 0, 1 }, {
   description = "The colour where no light reaches, which the scene is multiplied by: black is dark, white is no darkness",
 })
 
--- Shädows' world, made when it is first needed: its lights and shapes may load before it on the same node.
+-- Shädows' world, made when it is first needed: its lights and casters may load before it on the same node.
 ---@return table
 function World:_world()
   if not self.lit then
     self.lit = LightWorld:new()
-    self.width, self.height = self.lit:GetWidth(), self.lit:GetHeight()
   end
   return self.lit
 end
@@ -50,42 +49,71 @@ end
 ---@param draw fun()
 function World:drawTree(draw)
   local lit = self:_world()
-  local canvas = love.graphics.getCanvas()
-  local w, h
-  if canvas then
-    w, h = canvas:getDimensions()
+  local target = love.graphics.getCanvas()
+  local w, h, dpi
+  if target then
+    w, h, dpi = target:getWidth(), target:getHeight(), target:getDPIScale()
   else
-    w, h = love.graphics.getDimensions()
+    w, h, dpi = love.graphics.getWidth(), love.graphics.getHeight(), love.graphics.getDPIScale()
   end
 
-  -- Where the world's points are in what it draws into, as a camera above it put them: Shädows takes a place and a
-  -- scale, so a point p is at (p - x, y) * scale.
+  -- Shädows draws the light of a square of the world, unturned, at a place and a scale. The square is around the middle
+  -- of what the world draws into, and its side is that rectangle's diagonal, so it covers the rectangle at any angle of a
+  -- camera above, and changes size only when the rectangle does. The light is then drawn turned as the drawing is.
   local ox, oy = love.graphics.transformPoint(0, 0)
   local ax, ay = love.graphics.transformPoint(1, 0)
   local scale = math.sqrt((ax - ox) ^ 2 + (ay - oy) ^ 2)
+  local side = math.ceil(math.sqrt(w * w + h * h))
+  local cx, cy = love.graphics.inverseTransformPoint(w / 2, h / 2)
+  local half = side / 2 / scale
 
   love.graphics.push("all")
-  if w ~= self.width or h ~= self.height then
-    lit:Resize(w, h)
-    self.width, self.height = w, h
+  -- Shädows draws into canvases of its own, where a scissor of what the world draws into, such as push.screen's, means
+  -- nothing and would cut them
+  love.graphics.setScissor()
+  if side ~= self.side then
+    lit:Resize(side, side)
+    self.side = side
   end
   lit:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
-  lit:SetPosition(-ox / scale, -oy / scale, scale)
+  lit:SetPosition(cx - half, cy - half, scale)
   for _, member in ipairs(self.members) do
     member:_sync()
   end
   lit:Update()
   love.graphics.pop()
 
+  -- The light darkens the world's own nodes only, not what drew before its node (DESIGN 11.3): the nodes draw into a
+  -- picture of their own, cleared to transparent, with the drawing's place; the light is multiplied into the picture, which
+  -- leaves its transparent pixels transparent; and the picture draws where the nodes would have.
+  local picture = self.picture
+  if not picture or picture:getWidth() ~= w or picture:getHeight() ~= h or picture:getDPIScale() ~= dpi then
+    picture = love.graphics.newCanvas(w, h, { dpiscale = dpi })
+    self.picture = picture
+  end
+  love.graphics.push("all")
+  love.graphics.setCanvas({ picture, stencil = true })
+  love.graphics.clear(0, 0, 0, 0)
   draw()
+  -- the light, at its square's corner in the world, turned and scaled as the drawing is
+  love.graphics.translate(cx - half, cy - half)
+  love.graphics.scale(1 / scale)
+  love.graphics.setBlendMode("multiply", "premultiplied")
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(lit:GetCanvas(), 0, 0)
+  love.graphics.pop()
 
   love.graphics.push("all")
-  lit:Draw()
+  love.graphics.origin()
+  love.graphics.setColor(1, 1, 1, 1)
+  -- the picture holds colours multiplied by their alpha, as a canvas does
+  love.graphics.setBlendMode("alpha", "premultiplied")
+  love.graphics.draw(picture, 0, 0)
   love.graphics.pop()
 end
 
 function World:destroy()
-  self.lit = nil
+  self.lit, self.side = nil, nil
 end
 
 -- Not called by the engine: scripts call these.
@@ -96,11 +124,12 @@ function World:get()
   return self:_world()
 end
 
--- The shadows.world on a node or the nearest above it, for a light or a shape, or an error that names the component.
+-- The shadows.world on a node or the nearest above it, for a light or a caster. When there is none, one is added to the root,
+-- as a body of physics or of bump adds its world (DESIGN 11.3). While the top node loads there is no root, and that is an error.
 ---@param component onlr.Component
----@param what string
+---@param type string the component's type, for the error
 ---@return shadows.world
-function World.find(component, what)
+function World.find(component, type)
   local node = component.node ---@type onlr.Node?
   while node do
     local world = node.components.shadows.world
@@ -109,7 +138,12 @@ function World.find(component, what)
     end
     node = node:getParent()
   end
-  error(("%s on %s: no shadows.world on its node or above it"):format(what, component.node.name), 0)
+  -- while the top node loads, there is no root yet (DESIGN 5)
+  if not onlr.tree.root then
+    error(("%s on %s finds no shadows.world on its node or above it, and there is no root to add one to while the top node "
+      .. "loads: put a shadows.world on the top node"):format(type, component.node.name), 0)
+  end
+  return onlr.tree.root:addComponent("shadows.world")
 end
 
 return World

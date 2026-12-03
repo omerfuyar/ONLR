@@ -6,7 +6,7 @@ local nodeview = require("nodeview")
 
 local shared = {}
 
----Whether the nodes panel and the inspector show the running game in place of a node file.
+---Whether the node hierarchy and the inspector show the running game in place of a node file.
 shared.running = false
 ---The chosen running node's number.
 ---@type integer?
@@ -15,22 +15,27 @@ shared.runningNode = nil
 ---@type string?
 shared.chosenFile = nil
 
-local panels = {} ---@type table<ecs.Panel, boolean>
+-- What the node hierarchy and the inspector show changed: the running game or a node file, the chosen running node, or the file chosen
+-- in the files panel. Their panel types redraw on it (redrawOn).
+ecs.event.declare("shown", "What the node hierarchy and the inspector show changed: the running game or the node file, or the chosen file")
 
----Notes a panel that is drawn again whenever the project or the running game changes.
----@param panel ecs.Panel
-function shared.follow(panel)
-  panels[panel] = true
-end
+shared.inspectors = {} ---@type table<ecs.Panel, true> the open inspectors, beside which shown panels open
 
----@param panel ecs.Panel
-function shared.forget(panel)
-  panels[panel] = nil
-end
-
-function shared.redraw()
-  for panel in pairs(panels) do
-    panel:redraw()
+---Gives the focus to an open panel of a set, or opens one of the type, for an entry of the title bar's menus that shows a panel
+---(DESIGN 13.2).
+---@param typeName string
+function shared.show(typeName)
+  -- one in the current workspace first (OpenECS DESIGN 8.4)
+  local panel = ecs.layout.findByType(typeName)
+  if panel then
+    ecs.layout.focus(panel)
+    return
+  end
+  -- as a tab beside an inspector, where the project's details are; beside the focused panel when no inspector is open
+  local beside = next(shared.inspectors)
+  local made, message = ecs.layout.open(typeName, nil, beside, beside and "center" or nil)
+  if not made then
+    require("console").add(message or (typeName .. " cannot open."), "warn", nil, "onlr")
   end
 end
 
@@ -39,21 +44,23 @@ end
 function shared.setRunning(running)
   shared.running = running
   nodeview.watch(running, running and shared.runningNode and { shared.runningNode } or {})
-  shared.redraw()
+  nodeview.followRunning()
+  ecs.event.emit("onlr.shown")
 end
 
 ---@param n integer?
 function shared.chooseRunning(n)
   shared.runningNode = n
   nodeview.watch(true, n and { n } or {})
-  shared.redraw()
+  nodeview.followRunning()
+  ecs.event.emit("onlr.shown")
 end
 
 ---Shows a file in the inspector, by its path in the project.
 ---@param path string?
 function shared.chooseFile(path)
   shared.chosenFile = path
-  shared.redraw()
+  ecs.event.emit("onlr.shown")
 end
 
 ---The node file that the panels show: that of the chosen nodes.
@@ -72,18 +79,11 @@ for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
   end)
 end
 
-for _, name in ipairs({
-  "onlr.opened", "onlr.closed", "onlr.changed", "onlr.chosen", "onlr.tool",
-  "onlr.types", "onlr.saved", "onlr.settings", "onlr.running",
-}) do
-  ecs.event.subscribe(name, shared.redraw)
-end
-
 ecs.event.subscribe("onlr.state", function()
   if shared.running and not nodeview.running().playing then
     shared.running, shared.runningNode = false, nil
+    ecs.event.emit("onlr.shown")
   end
-  shared.redraw()
 end)
 
 ---A name in words, as the inspector shows a property: cellSize as "Cell size".
@@ -94,6 +94,28 @@ function shared.words(name)
     return a .. " " .. b:lower()
   end):gsub("_", " ")
   return text:sub(1, 1):upper() .. text:sub(2)
+end
+
+-- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one, or opens
+-- one beside an inspector. The menu's labels are the preset's.
+local PANELS = {
+  showNodeView = { "onlr.view", "the node view" },
+  showHierarchy = { "onlr.hierarchy", "the node hierarchy" },
+  showInspector = { "onlr.inspector", "the inspector" },
+  showTransform = { "onlr.transform", "the Transform bar" },
+  showGame = { "onlr.game", "the Game bar" },
+  showAction = { "onlr.action", "the Action bar" },
+  showFiles = { "files.tree", "the files panel" },
+  showConsole = { "console.log", "the console" },
+  showViewer = { "viewer.file", "the asset viewer" },
+  showHistory = { "history.list", "the History panel" },
+  showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
+}
+shared.functions = {}
+for name, panel in pairs(PANELS) do
+  shared.functions[name] = { sig = "void()", doc = "Show " .. panel[2], fn = function()
+    shared.show(panel[1])
+  end }
 end
 
 return shared

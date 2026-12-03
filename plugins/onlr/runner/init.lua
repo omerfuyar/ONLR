@@ -6,6 +6,7 @@
 --   --onlr-mode=preview|game  the mode
 --   --onlr-port=PORT       where the editor listens, on 127.0.0.1
 --   --onlr-start=PATH      in the game, the node file to run as the first root in place of the manifest's start node
+--   --onlr-size=WxH       in the game, the window's size in place of the manifest's, such as a phone's
 
 local folder = ...
 
@@ -47,9 +48,16 @@ local function source()
 end
 
 -- Splits an error's message into its file, its line and the rest.
+-- An error in an ira-script names its graph and its block, which the engine knows of each line of the code that it built, so the
+-- editor marks the block red and its link opens the graph with the block chosen (DESIGN 6.8, 12.2).
 local function report(message, traceback)
   message = tostring(message)
   local file, line, rest = message:match("^([^:\n]+):(%d+): (.*)$")
+  local graph = package.loaded["onlr.library.graph"]
+  local graphFile, block
+  if graph then
+    graphFile, block = graph.errorBlock(message .. "\n" .. tostring(traceback or ""))
+  end
   link.send({
     type = "error",
     message = rest or message,
@@ -57,18 +65,50 @@ local function report(message, traceback)
     line = tonumber(line),
     stack = traceback,
     source = source(),
+    graph = graphFile,
+    block = block,
   })
 end
 
 -- An error goes to the editor, with its file, line and stack (DESIGN 12.2). In the game LÖVE's own handler then shows it;
 -- the preview ends, and the editor starts it again at the next change.
-local shown = love.errorhandler
+-- The game stops at its error, and keeps answering the link while LÖVE's handler shows it, so the editor reads the running tree and
+-- its values as the error left them, until Stop (DESIGN 12.6).
+-- LÖVE 11.5's own handler is love.errhand, which it calls when the game sets no love.errorhandler.
+---@diagnostic disable-next-line: undefined-field
+local shown = love.errorhandler or love.errhand
 function love.errorhandler(message)
   local traceback = debug.traceback("", 2):gsub("^\n", "")
   print("Error: " .. tostring(message) .. "\n" .. traceback)
   report(message, traceback)
+  -- the preview ends now, and LÖVE's screen may read no link: the error goes before, waiting at most two seconds
+  link.flush(2)
   if options.mode == "game" and shown then
-    return shown(message)
+    link.send({ type = "halted" })
+    local engine = package.loaded["onlr"]
+    local runnerState = engine and engine.loop and engine.loop._runner
+    local ok, result = pcall(shown, message)
+    local screen = ok and type(result) == "function" and result or nil ---@type function?
+    if not ok then
+      print("Error: LÖVE's error handler failed: " .. tostring(result))
+    end
+    if not runnerState or not runnerState.frame then
+      return screen
+    end
+    -- without LÖVE's screen, such as with no window, the link still answers until Stop
+    return function()
+      pcall(runnerState.frame)
+      if screen then
+        return screen()
+      end
+      love.event.pump()
+      for name, a in love.event.poll() do
+        if name == "quit" then
+          return a or 1
+        end
+      end
+      love.timer.sleep(0.05)
+    end
   end
   return function()
     return 1
@@ -85,6 +125,11 @@ function runner.conf(t)
     t.window.vsync = 0
     t.window.fullscreen = false
     t.console = false
+  end
+  local width, height = (options.size or ""):match("^(%d+)x(%d+)$")
+  if options.mode == "game" and width then
+    t.window.width, t.window.height = tonumber(width), tonumber(height)
+    t.window.fullscreen = false
   end
 end
 

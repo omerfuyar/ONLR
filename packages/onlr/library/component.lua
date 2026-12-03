@@ -1,7 +1,10 @@
--- Component types (DESIGN 6.1): finding a type's file by its name, loading it, and reading its properties and needs.
+-- Component types (DESIGN 6.1): finding a type's file by its name, loading it, and reading its properties and needs. A type is
+-- a script in components/, an ira-script in ira-scripts/, which graph.lua builds into a script's Lua (DESIGN 6.8), or a
+-- package's.
 -- And a node's components: the table components, which holds them by their types' names, and the order they run in.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
+local graph = require("onlr.library.graph")
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
 
@@ -12,7 +15,8 @@ local component = {}
 ---fixedUpdate(dt), update(dt), lateUpdate(dt) and draw(), and at its end disable() and destroy().
 ---A type that has drawTree(draw) draws its node and all under it as a group: the engine calls it
 ---in place of drawing them, and draw draws them, so it sets up before and ends after.
----For the editor: bounds() and drawEditor(chosen).
+---For the editor: loadEditor(), which the node view calls once a node's components are made and after each change of
+---their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds() and drawEditor(chosen).
 ---A type names the types that it needs on its node: Type.needs = { "bump.body" }.
 ---Its properties are plain fields, which other components read and set too: other.components.coin.worth.
 ---A type does not inherit another: the colon in a type's annotation only tells a code editor
@@ -28,7 +32,7 @@ local component = {}
 ---In the game, the engine's name, each package's and each folder of components/ are always tables, empty on a node
 ---without their types: node.components.bump.body is nil on a node without a body, and components.bmup.body is an error.
 ---@class onlr.Components
----@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
+---@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, paint: onlr.paint?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
 ---@field [string] any a script's component, or the table of a package or of a folder
 
 ---A component type, as the engine keeps it.
@@ -44,6 +48,27 @@ local component = {}
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
 local RESERVED = { enabled = true, node = true, needs = true, isEnabled = true, setEnabled = true }
+
+-- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
+local CALLED = {}
+for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy bounds drawEditor drawTreeEditor
+  loadEditor updateEditor quit]]):gmatch("%a+") do
+  CALLED[name] = true
+end
+
+---Why a property cannot have a name, or nil when it can.
+---@param name string
+---@return string?
+local function refused(name)
+  if RESERVED[name] then
+    return "a component has it"
+  end
+  -- LÖVE's table of events, which its definitions do not declare
+  local handlers = love and rawget(love, "handlers")
+  if CALLED[name] or handlers and rawget(handlers, name) then
+    return "the engine calls a function of that name"
+  end
+end
 
 local KEYWORDS = {}
 for word in ([[and break do else elseif end false for function goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do
@@ -72,7 +97,9 @@ local function newSpace(path, package)
   return { names = {}, path = path, owner = package }
 end
 
-local function scan(dir, space)
+-- Reads a folder's types into a space. The project's ira-scripts/ is read into the same spaces as its components/ (graphs),
+-- so a script and an ira-script of one name are refused (DESIGN 6.1).
+local function scan(dir, space, graphs)
   for _, item in ipairs(love.filesystem.getDirectoryItems(dir)) do
     local full = dir .. "/" .. item
     local info = love.filesystem.getInfo(full)
@@ -80,18 +107,22 @@ local function scan(dir, space)
     if info and info.type == "file" and name and component.isName(name) then
       if type(space.names[name]) == "table" then
         space.names[name] = ("both %s.lua and the folder %s/ are in %s"):format(name, name, dir)
-      else
+      elseif graphs and space.names[name] == true then
+        space.names[name] = ("a script and an ira-script cannot have one name: %s%s"):format(space.path, name)
+      elseif space.names[name] == nil then
         space.names[name] = true
       end
     elseif info and info.type == "directory" and component.isName(item) then
-      if love.filesystem.getInfo(full .. "/init.lua", "file") then
+      if love.filesystem.getInfo(full .. "/init.lua", "file") and not graphs then
         space.names[item] = true
       elseif space.names[item] == true then
         space.names[item] = ("both %s.lua and the folder %s/ are in %s"):format(item, item, dir)
       elseif space.names[item] == nil then
         local inner = newSpace(space.path .. item .. ".", space.owner)
         space.names[item] = inner
-        scan(full, inner)
+        scan(full, inner, graphs)
+      elseif type(space.names[item]) == "table" then
+        scan(full, space.names[item], graphs)
       end
     end
   end
@@ -106,6 +137,9 @@ function component.space()
   root = newSpace("")
   if love.filesystem.getInfo("components", "directory") then
     scan("components", root)
+  end
+  if love.filesystem.getInfo("ira-scripts", "directory") then
+    scan("ira-scripts", root, true)
   end
   for _, package in ipairs(love.filesystem.getDirectoryItems("packages")) do
     local dir = "packages/" .. package .. "/components"
@@ -184,7 +218,7 @@ local function know(name)
   space.names[parts[#parts]] = true
 end
 
--- Finds a type's file: in the project's components/ first, then in a package's (DESIGN 6.1).
+-- Finds a type's file: in the project's components/ and ira-scripts/ first, then in a package's (DESIGN 6.1).
 local function find(name)
   local parts = split(name)
   for _, part in ipairs(parts) do
@@ -211,12 +245,19 @@ local function find(name)
     candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua" }
   else
     local rest = table.concat(parts, "/")
-    candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua" }
+    candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua", "ira-scripts/" .. rest .. ".lua" }
   end
+  local found
   for _, file in ipairs(candidates) do
     if love.filesystem.getInfo(file, "file") then
-      return file
+      if found and graph.kind(file) == "script" then
+        error(("a script and an ira-script cannot have one name: %s"):format(name), 0)
+      end
+      found = found or file
     end
+  end
+  if found then
+    return found
   end
   error(("no component type %s"):format(name), 0)
 end
@@ -255,8 +296,14 @@ function component.type(name)
     error(("the types %s need each other in a circle"):format(name), 0)
   end
   local file = find(name)
-  local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
-  local ok, t = pcall(require, module)
+  local ok, t
+  if graph.kind(file) == "script" then
+    -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
+    ok, t = pcall(graph.loadScript, file, name)
+  else
+    local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
+    ok, t = pcall(require, module)
+  end
   if not ok then
     error(t, 0)
   end
@@ -270,8 +317,9 @@ function component.type(name)
   info = { name = name, table = t, file = file, properties = {}, needs = {}, meta = { __index = t } }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
-      if RESERVED[key] then
-        error(("%s: a property cannot be named %s"):format(file, key), 0)
+      local why = refused(key)
+      if why then
+        error(("%s: a property cannot be named %s: %s"):format(file, key, why), 0)
       end
       info.properties[#info.properties + 1] = { name = key, decl = value }
     end
@@ -279,6 +327,13 @@ function component.type(name)
   table.sort(info.properties, function(a, b)
     return a.decl.order < b.decl.order
   end)
+  for _, p in ipairs(info.properties) do
+    for other in pairs(p.decl.options.when or {}) do
+      if not property.isDeclaration(rawget(t, other)) then
+        error(("%s: the property %s is shown when %s has a value, which the type does not declare"):format(file, p.name, other), 0)
+      end
+    end
+  end
   for _, p in ipairs(info.properties) do
     local default = p.decl.default
     t[p.name] = type(default) == "table" and property.copy(default) or default
@@ -352,10 +407,19 @@ function component.take(node, name)
   node._byType[name] = nil
 end
 
--- Orders a node's records: by their types' names, and each after those that it needs (DESIGN 5).
+-- Orders a node's records: those that the node's componentOrder names in its order, the rest after them by their types'
+-- names, and each after those that it needs (DESIGN 5).
 local function order(node)
   local records = node._records
+  local rank = {}
+  for i, name in ipairs(node._componentOrder or {}) do
+    rank[name] = rank[name] or i
+  end
   table.sort(records, function(a, b)
+    local ra, rb = rank[a.type.name] or math.huge, rank[b.type.name] or math.huge
+    if ra ~= rb then
+      return ra < rb
+    end
     return a.type.name < b.type.name
   end)
   local byName = {}

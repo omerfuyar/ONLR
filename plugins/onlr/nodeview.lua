@@ -1,4 +1,4 @@
--- The node view (DESIGN 13.3), and the functions Play, Play This File, Pause, Step and Stop.
+-- The node view (DESIGN 13.3), and the functions Play, Play This Node, Pause, Step and Stop.
 -- A node view shows a view of a node file: the preview draws the nodes into a frame, and the panel draws over it
 -- the grid, the window's frame, the outlines of the chosen nodes and the handles of the tool (DESIGN 12.3).
 -- It draws with gpu: the frame is a texture on the graphics card, which each frame replaces, so drawing the panel copies no pixels (DESIGN 12.4).
@@ -7,6 +7,7 @@ local ecs = require("ecs")
 local draw = require("draw")
 local gpu = require("gpu")
 local project = require("project")
+local format = require("format")
 local console = require("console")
 local runners = require("runners")
 local ui = require("ui")
@@ -34,85 +35,348 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field error string? why the view shows no nodes
 ---@field drag table? what the pointer drags
 ---@field lastClick table? where the last click was, and which node it chose
+---@field lastDown table? where the Shape tool's last press was, so a second one there, which the system counts as a double click, adds a point
+---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
+---@field picker boolean? whether its title's dropdown chooses what it shows, as the Script workspace's does (DESIGN 13.9)
+---@field follow boolean? while it has the dropdown: whether it follows the Scene, the node file of the node view without one that had the focus last
+---@field pickerHover true? whether the pointer is over the dropdown
+---@field pickerPress true? whether the first button was pressed on the dropdown
+local View = {}
+View.__index = View
 
 local views = {} ---@type table<ecs.Panel, onlr.editor.View>
+-- the component value that the inspector drags, which the chosen node's handles show until the release (DESIGN 13.4)
+local inspected ---@type { file: string, type: string, name: string, value: any }?
 local nextId = 0
 local focused ---@type onlr.editor.View? the node view that had the focus last
+-- the node view without a dropdown that had the focus last, the Scene's, whose node file a view that follows the Scene shows (DESIGN 13.9)
+local scene ---@type onlr.editor.View?
 
-local function sync(view)
-  if not view.file or view.width < 1 then
+-- The height of the bar at the top of a node view with a dropdown, which holds it (DESIGN 13.9), in layout units.
+local HEADER = 32
+
+local NO_MARKS = {}
+
+-- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips, as in Unity (DESIGN 13.3).
+local function snapping(flip)
+  local on = project.setting("snap") == true
+  if flip then
+    return not on
+  end
+  return on
+end
+
+-- The grid's cell along an axis, "x" or "y": its size times that axis's multiplier (DESIGN 13.3).
+local function cell(axis)
+  local size = (project.setting("grid") or 32) * (project.setting(axis == "y" and "gridY" or "gridX") or 1)
+  return size > 0 and size or 32
+end
+
+-- The eye and the lock (DESIGN 13.3): the nodes of a node file that the user hid in the node view, or locked against being chosen
+-- there, kept in the project's settings by the file and the node's path. A mark holds for the nodes under the node too.
+---@param kind "hidden"|"locked"
+---@return table<string, boolean>
+local function marks(kind, file)
+  local all = project.setting(kind)
+  return type(all) == "table" and type(all[file]) == "table" and all[file] or NO_MARKS
+end
+
+-- Whether a node of a view, or a node above it, has the mark. The answers for the view's nodes are kept, and made again
+-- when the marks or the nodes change, so a draw and a click ask each node once, not each node's parents (DESIGN 13.3).
+function View:isMarked(kind, path)
+  if self.live then
+    return false
+  end
+  local set = marks(kind, self.file)
+  self.marked = self.marked or {}
+  local kept = self.marked[kind]
+  if not kept or kept.set ~= set or kept.byPath ~= self.byPath then
+    local answers = {}
+    local function ask(at)
+      local answer = answers[at]
+      if answer == nil then
+        local node = self.byPath[at]
+        answer = set[at] == true or (node ~= nil and node.parent ~= nil and self.byPath[node.parent] ~= nil and ask(node.parent))
+        answers[at] = answer
+      end
+      return answer
+    end
+    for _, node in ipairs(self.nodes) do
+      ask(node.path)
+    end
+    kept = { set = set, byPath = self.byPath, answers = answers }
+    self.marked[kind] = kept
+  end
+  local answer = kept.answers[path]
+  if answer == nil then
+    return set[path] == true
+  end
+  return answer
+end
+
+-- Marks the nodes, or takes the mark off when each has it already, as Unity's eye does for many.
+local function toggleMarks(kind, file, paths)
+  local all = format.copy(type(project.setting(kind)) == "table" and project.setting(kind) or {})
+  local set = type(all[file]) == "table" and all[file] or {}
+  local every = #paths > 0
+  for _, path in ipairs(paths) do
+    every = every and set[path] == true
+  end
+  for _, path in ipairs(paths) do
+    set[path] = not every or nil
+  end
+  all[file] = next(set) and set or nil
+  project.setSetting(kind, all)
+end
+
+-- Picking a node for a reference (DESIGN 13.4): the inspector's Pick button waits for the next click on a node, in a node view or in
+-- the node hierarchy, which sets the reference in place of choosing the node.
+---@class onlr.editor.Picking
+---@field id string the inspector's row
+---@field file string the node file whose nodes it takes
+---@field label string the property's name, for the node view's line
+---@field needs string? for a reference to a component, the type that the node must have
+---@field set fun(path: string)
+local picking ---@type onlr.editor.Picking?
+
+local function redrawViews()
+  for _, view in pairs(views) do
+    view.panel:redraw()
+  end
+end
+
+---@param p onlr.editor.Picking?
+local function startPick(p)
+  picking = p
+  redrawViews()
+  ecs.event.emit("onlr.picking", p and p.id or false)
+end
+
+-- Gives the waiting reference the node clicked; true when a pick was waiting, so the click chooses nothing.
+local function pick(file, path)
+  local p = picking
+  if not p then
+    return false
+  end
+  startPick(nil)
+  local node = path and file == p.file and project.tree(file).index[path]
+  if node and p.needs and not node.components[p.needs] then
+    console.add(("The node %s has no component %s."):format(node.name or node.path, p.needs), "warn", nil, "onlr")
+  elseif node then
+    p.set(path)
+  elseif path then
+    console.add("A reference names a node of its own node file.", "warn", nil, "onlr")
+  end
+  return true
+end
+
+local function hiddenList(file)
+  local list = {}
+  for path in pairs(marks("hidden", file)) do
+    list[#list + 1] = path
+  end
+  table.sort(list)
+  return list
+end
+
+function View:sync()
+  if self.live and self.width >= 1 then
+    runners.setGameView(self.id, {
+      x = self.x, y = self.y, zoom = self.zoom * self.scale,
+      width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
+    })
     return
   end
-  runners.setView(view.id, {
-    path = view.file, x = view.x, y = view.y, zoom = view.zoom * view.scale,
-    width = math.floor(view.width * view.scale), height = math.floor(view.height * view.scale), chosen = view.chosen,
+  if not self.file or self.width < 1 then
+    return
+  end
+  runners.setView(self.id, {
+    path = self.file, x = self.x, y = self.y, zoom = self.zoom * self.scale,
+    width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
+    hidden = hiddenList(self.file),
   })
 end
 
-local function title(view)
-  local file = view.file and project.file(view.file)
-  view.panel.title = view.file and view.file:match("[^/]*$") or "Node view"
-  view.panel.unsaved = file ~= nil and file.dirty
+function View:title()
+  local file = self.file and project.file(self.file)
+  local name = self.file and self.file:match("[^/]*$") or "Node view"
+  self.panel.title = self.live and "Running game" or self.follow and ("Follow Scene: " .. name) or name
+  -- a view that follows the Scene shows the Scene's changes, which the Scene's view marks
+  self.panel.unsaved = file ~= nil and file.dirty and not self.follow
 end
 
 -- Frees the view's last frame, which the graphics card holds.
-local function dropImage(view)
-  if view.image then
-    view.image:free()
-    view.image = nil
+function View:dropImage()
+  if self.image then
+    self.image:free()
+    self.image = nil
   end
 end
 
-local function show(view, file)
-  view.file = file
-  view.chosen = {}
-  dropImage(view)
-  view.nodes, view.byPath, view.error = {}, {}, nil
-  title(view)
-  sync(view)
-  view.panel:redraw()
+local refollow
+
+function View:show(file)
+  self.file = file
+  self.chosen = {}
+  self:dropImage()
+  self.nodes, self.byPath, self.error = {}, {}, nil
+  self:title()
+  self:sync()
+  self.panel:redraw()
+  if not self.picker then
+    refollow()
+  end
 end
 
-local function viewOf(file)
+-- Whether the node views show the running game: while it plays, with the node hierarchy and the inspector (DESIGN 12.6).
+local function live()
+  return runners.running.playing == true and require("shared").running == true
+end
+
+---Shows the running game in the view, or its node file again (DESIGN 12.6). The view keeps the file's chosen nodes for after,
+---and shows the running node that the node hierarchy chose.
+---@param on boolean
+function View:setLive(on)
+  if on == (self.live == true) then
+    return
+  end
+  if on then
+    self.fileChosen = self.chosen
+    local n = require("shared").runningNode
+    self.chosen = n and { tostring(n) } or {}
+  else
+    self.chosen = self.fileChosen or {}
+    self.fileChosen = nil
+    runners.setGameView(self.id, nil)
+  end
+  self.live = on
+  self.drag, self.press, self.point, self.keptPivot = nil, nil, nil, nil
+  self:dropImage()
+  self.frame, self.nodes, self.byPath, self.error = nil, {}, {}, nil
+  self:title()
+  self:sync()
+  self.panel:redraw()
+end
+
+-- The node view of a file: one without a dropdown first, as a view that follows the Scene shows the Scene's file too (DESIGN 13.9);
+-- with scenes, only such a one.
+local function viewOf(file, scenes)
+  local found
   for _, view in pairs(views) do
-    if view.file == file then
+    if view.file == file and not view.picker then
       return view
+    elseif view.file == file and not scenes then
+      found = found or view
+    end
+  end
+  return found
+end
+
+-- The Scene's node file: of the node view without a dropdown that had the focus last, else of any such view (DESIGN 13.9).
+local function sceneFile()
+  local view = scene and views[scene.panel] and scene or nil
+  if not view then
+    for _, other in pairs(views) do
+      if not other.picker and other.file and (not view or other.id < view.id) then
+        view = other
+      end
+    end
+  end
+  return view and view.file
+end
+
+-- The views that follow the Scene show its node file.
+function refollow()
+  local file = sceneFile()
+  for _, view in pairs(views) do
+    if view.picker and view.follow and view.file ~= file then
+      view:show(file)
     end
   end
 end
 
----Opens a node file in a node view, or shows the view that has it.
+---Chooses what a view with a dropdown shows: the Scene's node file while it follows it, or a node file of its own (DESIGN 13.9).
+---@param follow boolean
+---@param file string?
+function View:choosePicked(follow, file)
+  self.follow = follow
+  if follow then
+    file = sceneFile()
+  end
+  if file ~= self.file then
+    self:show(file)
+  else
+    self:title()
+  end
+  if file and not self.live then
+    project.choose(file, self.chosen, true)
+  end
+  self.panel:redraw()
+end
+
+-- The dropdown of a view's title: Follow Scene, then every node file of the project, the shown one checked (DESIGN 13.9).
+function View:openPicker()
+  local entries = {
+    { label = "Follow Scene", checked = self.follow == true, tooltip = "Show the node file that the Scene's node view shows; Play plays the game",
+      onClick = function()
+        self:choosePicked(true, nil)
+      end },
+    { line = true },
+    { label = "Node files", heading = true },
+  }
+  for _, path in ipairs(project.nodeFiles() or {}) do
+    entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
+      self:choosePicked(false, path)
+    end }
+  end
+  self.panel:openMenu(entries)
+end
+
+---Opens a node file in a node view, or shows the view that has it. With paths, the view chooses those nodes, which it keeps when it
+---gets the focus.
 ---@param file string
-local function openFile(file)
-  local view = viewOf(file)
+---@param paths string[]?
+local function openFile(file, paths)
+  local view = viewOf(file, true)
+  if not view then
+    -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
+    for _, other in pairs(views) do
+      if not other.file and not other.picker and not view then
+        other:show(file)
+        view = other
+      end
+    end
+  end
   if view then
+    if paths then
+      view.chosen = paths
+      project.choose(file, paths)
+    end
     ecs.layout.focus(view.panel)
     return
   end
-  -- A node view that shows no file takes it.
-  for _, other in pairs(views) do
-    if not other.file then
-      show(other, file)
-      ecs.layout.focus(other.panel)
-      return
+  local target = scene and views[scene.panel] and scene.panel or nil
+  for panel, other in pairs(views) do
+    if not target and not other.picker then
+      target = panel
     end
   end
-  local target = focused and views[focused.panel] and focused.panel or next(views)
-  ecs.layout.open("onlr.view", { file = file }, target, "center")
+  ecs.layout.open("onlr.view", { file = file, chosen = paths }, target or next(views), "center")
 end
 
 -- Places
 
-local function toScreen(view, wx, wy)
-  return (wx - view.x) * view.zoom, (wy - view.y) * view.zoom
+function View:toScreen(wx, wy)
+  return (wx - self.x) * self.zoom, (wy - self.y) * self.zoom
 end
 
-local function toWorld(view, sx, sy)
-  return sx / view.zoom + view.x, sy / view.zoom + view.y
+function View:toWorld(sx, sy)
+  return sx / self.zoom + self.x, sy / self.zoom + self.y
 end
 
 -- The move tool's arrows: their length on the screen, and their colours, as Unity's.
 local HANDLE = 60
+-- the axes are red and green in every theme, as Unity's are, so x and y read the same everywhere
 local AXIS_X, AXIS_Y = "#e06c75", "#98c379"
 -- The square between the arrows: where it starts from the node's place, and its size.
 local SQUARE, SQUARE_SIZE = 10, 18
@@ -134,19 +398,128 @@ end
 
 local IDENTITY = { 1, 0, 0, 1, 0, 0 }
 
+-- The middle of a node's bounds in the world, or its place for a node without bounds.
+local function boundsMiddle(node)
+  local r = node.rect
+  if r then
+    return nodeToWorld(node, r[1] + r[3] / 2, r[2] + r[4] / 2)
+  end
+  return node.place[5], node.place[6]
+end
+
+-- The middle of the rectangle in the world that holds every chosen node: their bounds' corners, or their places.
+function View:selectionMiddle()
+  local x1, y1, x2, y2
+  local function add(x, y)
+    x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
+    x2, y2 = math.max(x2 or x, x), math.max(y2 or y, y)
+  end
+  for _, path in ipairs(self.chosen) do
+    local node = self.byPath[path]
+    if node and node.rect then
+      local r = node.rect
+      add(nodeToWorld(node, r[1], r[2]))
+      add(nodeToWorld(node, r[1] + r[3], r[2]))
+      add(nodeToWorld(node, r[1], r[2] + r[4]))
+      add(nodeToWorld(node, r[1] + r[3], r[2] + r[4]))
+    elseif node then
+      add(node.place[5], node.place[6])
+    end
+  end
+  if x1 then
+    return (x1 + x2) / 2, (y1 + y2) / 2
+  end
+end
+
+-- What the chosen nodes are, and their places, turns and scales in the node file, to tell whether anything changed them since a
+-- turn. It reads the file, which a change writes at once, not the places that the preview sends back a frame later.
+function View:placesKey()
+  local index = self.live and self.byPath or project.file(self.file) and project.tree(self.file).index or {}
+  local parts = {}
+  for _, path in ipairs(self.chosen) do
+    local n = index[path] or {}
+    parts[#parts + 1] = ("%s %s %s %s %s %s"):format(path, n.posX, n.posY, n.rot, n.sclX, n.sclY)
+  end
+  return table.concat(parts, "\n")
+end
+
+-- The pivot that the chosen nodes turn and scale around, a setting of the project (DESIGN 13.3): each node's own place,
+-- the middle of each node's bounds, or the middle of the whole choice.
+local function pivotMode()
+  local pivot = project.setting("pivot")
+  return (pivot == "own" or pivot == "selection") and pivot or "bounds"
+end
+
+-- The one gizmo of the chosen nodes: its place in the world, and the node that leads, the one chosen last. It is at the lead's
+-- place, the middle of the lead's bounds, or the middle of the choice, by the pivot.
+function View:gizmo()
+  local lead
+  for i = #self.chosen, 1, -1 do
+    lead = lead or self.byPath[self.chosen[i]]
+  end
+  if not lead then
+    return nil
+  end
+  local mode = pivotMode()
+  if mode == "own" then
+    return lead.place[5], lead.place[6], lead
+  elseif mode == "bounds" then
+    local x, y = boundsMiddle(lead)
+    return x, y, lead
+  end
+  -- A turn or a scale goes around the point it started from, and the gizmo stays there, though the box around the turned bounds
+  -- changes; after it, the point is kept while the chosen nodes are where it left them, so a second turn goes around the same one.
+  local d = self.drag
+  if d and d.kind == "tool" and d.tool ~= "move" then
+    return d.centerX, d.centerY, lead
+  end
+  local kept = self.keptPivot
+  if kept and kept.key == self:placesKey() then
+    return kept.x, kept.y, lead
+  end
+  self.keptPivot = nil
+  local x, y = self:selectionMiddle()
+  return x, y, lead
+end
+
+-- The directions of a node's own x and y in the world, of length 1, which the scale tool's grips follow (DESIGN 13.3); the world's
+-- for an axis that a scale of 0 flattens.
+local function ownAxes(node)
+  local p = node.place
+  local xl, yl = math.sqrt(p[1] ^ 2 + p[2] ^ 2), math.sqrt(p[3] ^ 2 + p[4] ^ 2)
+  local ux, uy = 1, 0
+  local vx, vy = 0, 1
+  if xl > 1e-9 then
+    ux, uy = p[1] / xl, p[2] / xl
+  end
+  if yl > 1e-9 then
+    vx, vy = p[3] / yl, p[4] / yl
+  end
+  return ux, uy, vx, vy
+end
+
+-- The scale tool's grip on an axis: whether a point of the panel is on the line from the gizmo along the direction, or on its box.
+local function onGrip(x, y, dx, dy, sx, sy)
+  local along = (sx - x) * dx + (sy - y) * dy
+  local across = math.abs((sx - x) * -dy + (sy - y) * dx)
+  return along >= 14 and along <= HANDLE + 6 and across <= 6
+end
+
 -- The nodes under a point of the view, the one that draws last first.
-local function hits(view, sx, sy)
-  local wx, wy = toWorld(view, sx, sy)
+function View:hits(sx, sy)
+  local wx, wy = self:toWorld(sx, sy)
   local found = {}
-  for i = #view.nodes, 1, -1 do
-    local node = view.nodes[i]
+  for i = #self.nodes, 1, -1 do
+    local node = self.nodes[i]
     local hit
-    if node.rect then
+    if self:isMarked("hidden", node.path) or self:isMarked("locked", node.path) then
+      hit = false
+    elseif node.rect then
       local x, y = worldToNode(node.place, wx, wy)
       hit = x >= node.rect[1] and y >= node.rect[2] and x <= node.rect[1] + node.rect[3] and y <= node.rect[2] + node.rect[4]
     else
       -- A node without bounds shows as a marker at its place.
-      local mx, my = toScreen(view, node.place[5], node.place[6])
+      local mx, my = self:toScreen(node.place[5], node.place[6])
       hit = math.abs(sx - mx) <= 7 and math.abs(sy - my) <= 7
     end
     if hit then
@@ -156,39 +529,219 @@ local function hits(view, sx, sy)
   return found
 end
 
--- The move tool's handle under a point of the panel: the chosen node's path and the axis, "x" or "y" for an arrow and "both" for the
--- square between them, or nil.
-local function handleAt(view, sx, sy)
-  if project.tool() ~= "move" then
+-- The gizmo's handle under a point of the panel (DESIGN 13.3): the leading node's path and the axis, "x" or "y" for an arrow of the
+-- move tool and the scale tool's grips, and "both" for the square between the arrows, the turn tool's ring or the scale tool's square; or nil.
+function View:handleAt(sx, sy)
+  local gx, gy, lead = self:gizmo()
+  if not gx or not lead then
     return nil
   end
-  for _, path in ipairs(view.chosen) do
-    local node = view.byPath[path]
-    if node then
-      local x, y = toScreen(view, node.place[5], node.place[6])
-      if sx >= x + SQUARE and sx <= x + SQUARE + SQUARE_SIZE and sy >= y + SQUARE and sy <= y + SQUARE + SQUARE_SIZE then
-        return path, "both"
-      elseif math.abs(sy - y) <= 6 and sx >= x + 8 and sx <= x + HANDLE + 4 then
-        return path, "x"
-      elseif math.abs(sx - x) <= 6 and sy >= y + 8 and sy <= y + HANDLE + 4 then
-        return path, "y"
+  local x, y = self:toScreen(gx, gy)
+  local tool = project.tool()
+  if tool == "move" then
+    if sx >= x + SQUARE and sx <= x + SQUARE + SQUARE_SIZE and sy >= y + SQUARE and sy <= y + SQUARE + SQUARE_SIZE then
+      return lead.path, "both"
+    elseif math.abs(sy - y) <= 6 and sx >= x + 8 and sx <= x + HANDLE + 4 then
+      return lead.path, "x"
+    elseif math.abs(sx - x) <= 6 and sy >= y + 8 and sy <= y + HANDLE + 4 then
+      return lead.path, "y"
+    end
+  elseif tool == "scale" then
+    local ux, uy, vx, vy = ownAxes(lead)
+    if math.abs(sx - x) <= 12 and math.abs(sy - y) <= 12 then
+      return lead.path, "both"
+    elseif onGrip(x, y, ux, uy, sx, sy) then
+      return lead.path, "x"
+    elseif onGrip(x, y, vx, vy, sx, sy) then
+      return lead.path, "y"
+    end
+  elseif tool == "turn" and math.abs(sx - x) <= 16 and math.abs(sy - y) <= 16 then
+    return lead.path, "both"
+  end
+end
+
+-- The Shape tool (DESIGN 13.3): handles of the one chosen node, in its own space. Each property that its type marks with the option
+-- handles, a vector or a list of vectors, has one at each point; onlr.shape's rectangle has one at each corner and at each edge's
+-- middle, and its circle one on its edge, to the right of its middle.
+
+local POINT = 5 -- half a handle's size, in the panel
+
+-- Whether a property shows by its option when, with the component's values (DESIGN 6.2), so a polygon's points have no handles
+-- while the shape is a rectangle.
+local function shownWith(decl, values)
+  for other, wanted in pairs(decl.options and decl.options.when or {}) do
+    local found = false
+    for _, each in ipairs(type(wanted) == "table" and wanted or { wanted }) do
+      found = found or each == values[other]
+    end
+    if not found then
+      return false
+    end
+  end
+  return true
+end
+
+---A handle of the Shape tool: a point of a property, an edge or a corner of a rectangle, or a circle's radius.
+---@class onlr.editor.Handle
+---@field type string the component's type
+---@field name string? the property of a point
+---@field index integer? the point's place in a list
+---@field edges {x: "l"|"r"|nil, y: "t"|"b"|nil}? a rectangle's edges that it moves
+---@field radius boolean? a circle's
+---@field x number in the node's space
+---@field y number
+---@field values table the component's values, its defaults for those that it lacks
+---@field scales boolean? the Shape tool's on a node's bounds, which scales the node
+---@field rect number[]? the bounds that such a handle is on, in the node's space
+
+-- The handles of the one chosen node, and its lists of points, to which a double click adds one. Nothing while more are chosen.
+---@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
+function View:shapeHandles()
+  local path = #self.chosen == 1 and self.chosen[1] or nil
+  local placed = path and self.byPath[path]
+  local node = placed and self.file and project.tree(self.file).index[path]
+  if not node then
+    return {}, {}
+  end
+  local handles, lists = {}, {}
+  local typeNames = {}
+  for typeName in pairs(node.components) do
+    typeNames[#typeNames + 1] = typeName
+  end
+  table.sort(typeNames)
+  for _, typeName in ipairs(typeNames) do
+    local info = project.typeInfo(typeName)
+    local own = node.components[typeName].values or {}
+    local values = {}
+    for _, decl in ipairs(info and info.properties or {}) do
+      local value = own[decl.name]
+      if value == nil then
+        value = decl.default
+      end
+      values[decl.name] = value
+    end
+    -- while a handle is dragged, its component's handles show the dragged values, which the history gets at the release
+    local d = self.drag
+    if d and d.kind == "handle" and d.handle.type == typeName then
+      for name, value in pairs(d.changed) do
+        values[name] = value
       end
     end
-  end
-end
-
-local function isChosen(view, path)
-  for _, chosen in ipairs(view.chosen) do
-    if chosen == path then
-      return true
+    -- and while the inspector drags one of its values (DESIGN 13.4)
+    if inspected and inspected.file == self.file and inspected.type == typeName then
+      values[inspected.name] = inspected.value
+    end
+    for _, decl in ipairs(info and info.properties or {}) do
+      local value = values[decl.name]
+      if decl.options and decl.options.handles and type(value) == "table" and shownWith(decl, values) then
+        if decl.kind == "vector" then
+          handles[#handles + 1] = { type = typeName, name = decl.name, x = value.x or 0, y = value.y or 0, values = values }
+        elseif decl.kind == "list" then
+          for i, point in ipairs(value) do
+            handles[#handles + 1] = { type = typeName, name = decl.name, index = i, x = point.x or 0, y = point.y or 0, values = values }
+          end
+          lists[#lists + 1] = { type = typeName, name = decl.name, points = value, values = values }
+        end
+      end
+    end
+    local origin = type(values.origin) == "table" and values.origin or { x = 0, y = 0 }
+    if typeName == "onlr.shape" and values.kind == "rectangle" then
+      local l, t = -origin.x, -origin.y
+      local at = { l = l, r = l + (values.width or 0), t = t, b = t + (values.height or 0) }
+      for _, e in ipairs({ { "l", "t" }, { "r", "t" }, { "r", "b" }, { "l", "b" }, { "l" }, { "r" }, { nil, "t" }, { nil, "b" } }) do
+        handles[#handles + 1] = {
+          type = typeName, edges = { x = e[1], y = e[2] }, values = values,
+          x = e[1] and at[e[1]] or (at.l + at.r) / 2, y = e[2] and at[e[2]] or (at.t + at.b) / 2,
+        }
+      end
+    elseif typeName == "onlr.shape" and values.kind == "circle" then
+      handles[#handles + 1] = { type = typeName, radius = true, x = -origin.x + (values.radius or 0), y = -origin.y, values = values }
     end
   end
-  return false
+  return handles, lists, placed, path
 end
 
-local function choose(view, paths)
-  view.chosen = paths
-  project.choose(view.file, paths)
+-- The Shape tool (DESIGN 13.3): the handles of the one chosen node, the last drawn first. A node whose onlr.shape is a rectangle or a
+-- circle has the shape's own, which change its size, and every property that its type marks with handles has its points; a node
+-- without a shape has handles at its bounds' corners and edges' middles too, which scale it, under its points.
+---@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
+function View:toolHandles()
+  local all, lists, placed, path = self:shapeHandles()
+  if not placed then
+    return {}, {}
+  end
+  for _, h in ipairs(all) do
+    if h.type == "onlr.shape" then
+      return all, lists, placed, path
+    end
+  end
+  local handles = {}
+  if placed.rect then
+    local r = placed.rect
+    local at = { l = r[1], r = r[1] + r[3], t = r[2], b = r[2] + r[4] }
+    for _, e in ipairs({ { "l", "t" }, { "r", "t" }, { "r", "b" }, { "l", "b" }, { "l" }, { "r" }, { nil, "t" }, { nil, "b" } }) do
+      handles[#handles + 1] = {
+        type = "", scales = true, edges = { x = e[1], y = e[2] }, values = {}, rect = r,
+        x = e[1] and at[e[1]] or (at.l + at.r) / 2, y = e[2] and at[e[2]] or (at.t + at.b) / 2,
+      }
+    end
+  end
+  for _, h in ipairs(all) do
+    handles[#handles + 1] = h
+  end
+  return handles, lists, placed, path
+end
+
+-- The Shape tool's handle under a point of the panel: the nearest, since a small node's handles are near each other, and of two as
+-- near, the one drawn last.
+---@return onlr.editor.Handle?
+function View:toolHandleAt(sx, sy)
+  if project.tool() ~= "shape" then
+    return nil
+  end
+  local handles, _, placed = self:toolHandles()
+  local best, distance
+  for _, h in ipairs(handles) do
+    local x, y = self:toScreen(nodeToWorld(placed, h.x, h.y))
+    local far = math.max(math.abs(sx - x), math.abs(sy - y))
+    if far <= POINT + 3 and (not distance or far <= distance) then
+      best, distance = h, far
+    end
+  end
+  return best
+end
+
+-- Whether two handles are one: the same point, edges or radius of the same component.
+local function sameHandle(a, b)
+  if not a or not b or a.type ~= b.type or a.name ~= b.name or a.index ~= b.index or a.radius ~= b.radius then
+    return false
+  end
+  return (a.edges and a.edges.x) == (b.edges and b.edges.x) and (a.edges and a.edges.y) == (b.edges and b.edges.y)
+end
+
+-- The chosen paths as a set, made again when the view's list is another one; the list is replaced, never changed in place.
+function View:isChosen(path)
+  if self.chosenFor ~= self.chosen then
+    local set = {}
+    for _, chosen in ipairs(self.chosen) do
+      set[chosen] = true
+    end
+    self.chosenFor, self.chosenSet = self.chosen, set
+  end
+  return self.chosenSet[path] == true
+end
+
+function View:choose(paths)
+  if self.live then
+    -- one running node is chosen, as in the node hierarchy, which follows it
+    local last = paths[#paths]
+    self.chosen = last and { last } or {}
+    self:sync()
+    require("shared").chooseRunning(last and tonumber(last))
+    return
+  end
+  self.chosen = paths
+  project.choose(self.file, paths)
 end
 
 -- Drawing
@@ -212,139 +765,210 @@ end
 
 local function outline(surface, view, node, color, thickness)
   local r = node.rect
-  local corners = { { r[1], r[2] }, { r[1] + r[3], r[2] }, { r[1] + r[3], r[2] + r[4] }, { r[1], r[2] + r[4] } }
-  for i = 1, 4 do
-    local a, b = corners[i], corners[i % 4 + 1]
-    local x1, y1 = toScreen(view, nodeToWorld(node, a[1], a[2]))
-    local x2, y2 = toScreen(view, nodeToWorld(node, b[1], b[2]))
-    gpu.line(surface, x1, y1, x2, y2, thickness, color)
-  end
+  local left, top, right, bottom = r[1], r[2], r[1] + r[3], r[2] + r[4]
+  local ax, ay = view:toScreen(nodeToWorld(node, left, top))
+  local bx, by = view:toScreen(nodeToWorld(node, right, top))
+  local cx, cy = view:toScreen(nodeToWorld(node, right, bottom))
+  local dx, dy = view:toScreen(nodeToWorld(node, left, bottom))
+  gpu.line(surface, ax, ay, bx, by, thickness, color)
+  gpu.line(surface, bx, by, cx, cy, thickness, color)
+  gpu.line(surface, cx, cy, dx, dy, thickness, color)
+  gpu.line(surface, dx, dy, ax, ay, thickness, color)
 end
 
-local function drawView(view, surface)
+function View:draw(surface)
   local w, h = surface.width / surface.scale, surface.height / surface.scale
-  if w ~= view.width or h ~= view.height or surface.scale ~= view.scale then
-    view.width, view.height, view.scale = w, h, surface.scale
-    sync(view)
+  if w ~= self.width or h ~= self.height or surface.scale ~= self.scale then
+    self.width, self.height, self.scale = w, h, surface.scale
+    self:sync()
   end
   gpu.clear(surface, "background")
 
   -- The panel draws a whole picture only: the grid, the outlines and the handles from the place and zoom of the frame
   -- that it has, not from where the view wants to be, so nothing shows that the frame does not hold yet (DESIGN 12.4).
-  local wantX, wantY, wantZoom = view.x, view.y, view.zoom
-  if view.file and view.image and view.frame and not view.error and not runners.down then
-    view.x, view.y, view.zoom = view.frame.x, view.frame.y, view.frame.zoom
+  local wantX, wantY, wantZoom = self.x, self.y, self.zoom
+  if (self.file or self.live) and self.image and self.frame and not self.error and (self.live or not runners.down) then
+    self.x, self.y, self.zoom = self.frame.x, self.frame.y, self.frame.zoom
   end
 
-  -- The grid, when its lines are far enough apart to be told from each other.
-  local grid = project.setting("grid") or 32
-  local step = grid * view.zoom
-  if step >= 8 then
-    local fx = (-view.x * view.zoom) % step
-    for x = fx, w, step do
-      gpu.fill(surface, x, 0, 1, h, "#ffffff10")
+  -- The grid, at the cell where nodes snap, on each axis whose lines are far enough apart to be told from each other (DESIGN 13.3).
+  local stepX, stepY = cell("x") * self.zoom, cell("y") * self.zoom
+  if stepX >= 8 then
+    for x = (-self.x * self.zoom) % stepX, w, stepX do
+      gpu.fill(surface, x, 0, 1, h, "tab")
     end
-    local fy = (-view.y * view.zoom) % step
-    for y = fy, h, step do
-      gpu.fill(surface, 0, y, w, 1, "#ffffff10")
+  end
+  if stepY >= 8 then
+    for y = (-self.y * self.zoom) % stepY, h, stepY do
+      gpu.fill(surface, 0, y, w, 1, "tab")
     end
   end
 
   -- The last frame, placed by where it was drawn from, so it follows the view until the next one comes.
-  if view.image and view.frame then
-    local f = view.frame
-    local ratio = view.zoom / f.zoom
-    local x, y = toScreen(view, f.x, f.y)
-    gpu.image(surface, view.image, x, y, f.width * ratio, f.height * ratio)
+  local f = self.frame
+  if self.image and f then
+    local ratio = self.zoom / f.zoom
+    local x, y = self:toScreen(f.x, f.y)
+    gpu.image(surface, self.image, x, y, f.width * ratio, f.height * ratio)
   end
 
   -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left (DESIGN 13.3).
   local manifest = project.manifest()
   local window = manifest and manifest.window or {}
-  local x0, y0 = toScreen(view, 0, 0)
-  frameRect(surface, x0, y0, (window.width or 800) * view.zoom, (window.height or 600) * view.zoom, 1, "textDim")
+  local x0, y0 = self:toScreen(0, 0)
+  frameRect(surface, x0, y0, (window.width or 800) * self.zoom, (window.height or 600) * self.zoom, 1, "textDim")
   gpu.text(surface, draw.font("ui"), ("Window %d × %d"):format(window.width or 800, window.height or 600), x0, y0 - 16, 12, "textDim")
 
-  for _, node in ipairs(view.nodes) do
-    local chosen = isChosen(view, node.path)
-    local color = node.errors and "#e06c75" or chosen and "accent" or nil
-    if node.rect then
+  for _, node in ipairs(self.nodes) do
+    local chosen = self:isChosen(node.path)
+    local color = node.errors and "error" or chosen and "accent" or nil
+    if self:isMarked("hidden", node.path) then
+      -- a hidden node draws nothing, not even its outline or its marker
+    elseif node.rect then
       if color then
-        outline(surface, view, node, color, chosen and 2 or 1)
+        outline(surface, self, node, color, chosen and 2 or 1)
       end
     else
-      local x, y = toScreen(view, node.place[5], node.place[6])
+      local x, y = self:toScreen(node.place[5], node.place[6])
       frameRect(surface, x - 4, y - 4, 8, 8, 1, color or "textDim")
     end
   end
 
-  -- The tool's handles, on each chosen node's place.
+  -- The one gizmo of the chosen nodes, at the pivot's place (DESIGN 13.3).
   local tool = project.tool()
-  for _, path in ipairs(view.chosen) do
-    local node = view.byPath[path]
-    if node then
-      local x, y = toScreen(view, node.place[5], node.place[6])
-      if tool == "move" then
-        -- the arrows along the world's x and y, which a drag moves along their axis alone, as Unity's do; y grows down, as in LÖVE
-        local axis = view.drag and view.drag.kind == "tool" and view.drag.axis
-        local xColor, yColor = axis == "x" and "accent" or AXIS_X, axis == "y" and "accent" or AXIS_Y
-        gpu.line(surface, x, y, x + HANDLE, y, 2, xColor)
-        gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y - 5, 2, xColor)
-        gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y + 5, 2, xColor)
-        gpu.line(surface, x, y, x, y + HANDLE, 2, yColor)
-        gpu.line(surface, x, y + HANDLE, x - 5, y + HANDLE - 8, 2, yColor)
-        gpu.line(surface, x, y + HANDLE, x + 5, y + HANDLE - 8, 2, yColor)
-        -- the square between them moves on both axes, above whatever node is under it
-        if axis == "both" then
-          gpu.fill(surface, x + SQUARE, y + SQUARE, SQUARE_SIZE, SQUARE_SIZE, "accent")
-        end
-        frameRect(surface, x + SQUARE, y + SQUARE, SQUARE_SIZE, SQUARE_SIZE, 2, "accent")
-      elseif tool == "turn" then
-        circle(surface, x, y, 14, 2, "accent")
-        local ax, ay = toScreen(view, nodeToWorld(node, 1, 0))
-        local length = math.max(1e-6, math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2))
-        gpu.line(surface, x, y, x + (ax - x) / length * 14, y + (ay - y) / length * 14, 2, "accent")
-      else
-        frameRect(surface, x - 12, y - 12, 24, 24, 2, "accent")
-        gpu.fill(surface, x + 8, y + 8, 8, 8, "accent")
+  local gx, gy, lead = self:gizmo()
+  if gx and lead then
+    local x, y = self:toScreen(gx, gy)
+    if tool == "move" then
+      -- the arrows along the world's x and y, which a drag moves along their axis alone, as Unity's do; y grows down, as in LÖVE
+      local axis = self.drag and self.drag.kind == "tool" and self.drag.axis
+      local xColor, yColor = axis == "x" and "accent" or AXIS_X, axis == "y" and "accent" or AXIS_Y
+      gpu.line(surface, x, y, x + HANDLE, y, 2, xColor)
+      gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y - 5, 2, xColor)
+      gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y + 5, 2, xColor)
+      gpu.line(surface, x, y, x, y + HANDLE, 2, yColor)
+      gpu.line(surface, x, y + HANDLE, x - 5, y + HANDLE - 8, 2, yColor)
+      gpu.line(surface, x, y + HANDLE, x + 5, y + HANDLE - 8, 2, yColor)
+      -- the square between them moves on both axes, above whatever node is under it
+      if axis == "both" then
+        gpu.fill(surface, x + SQUARE, y + SQUARE, SQUARE_SIZE, SQUARE_SIZE, "accent")
       end
+      frameRect(surface, x + SQUARE, y + SQUARE, SQUARE_SIZE, SQUARE_SIZE, 2, "accent")
+    elseif tool == "turn" then
+      circle(surface, x, y, 14, 2, "accent")
+      local ox, oy = self:toScreen(lead.place[5], lead.place[6])
+      local ax, ay = self:toScreen(nodeToWorld(lead, 1, 0))
+      local length = math.max(1e-6, math.sqrt((ax - ox) ^ 2 + (ay - oy) ^ 2))
+      gpu.line(surface, x, y, x + (ax - ox) / length * 14, y + (ay - oy) / length * 14, 2, "accent")
+    elseif tool == "scale" then
+      -- a grip along each of the leading node's own axes scales that axis alone, as Unity's do; the square scales both
+      local axis = self.drag and self.drag.kind == "tool" and self.drag.axis
+      local ux, uy, vx, vy = ownAxes(lead)
+      for _, grip in ipairs({ { "x", ux, uy, AXIS_X }, { "y", vx, vy, AXIS_Y } }) do
+        local color = axis == grip[1] and "accent" or grip[4]
+        local ex, ey = x + grip[2] * HANDLE, y + grip[3] * HANDLE
+        gpu.line(surface, x + grip[2] * 14, y + grip[3] * 14, ex, ey, 2, color)
+        gpu.fill(surface, ex - 5, ey - 5, 10, 10, color)
+      end
+      if axis == "both" then
+        gpu.fill(surface, x - 12, y - 12, 24, 24, "accent")
+      end
+      frameRect(surface, x - 12, y - 12, 24, 24, 2, "accent")
+      gpu.fill(surface, x + 8, y + 8, 8, 8, "accent")
     end
   end
 
-  if view.drag and view.drag.kind == "rectangle" then
-    local d = view.drag
+  -- The Shape tool's handles: squares, filled while dragged and for the point that Delete removes. A list's points are joined in their
+  -- order, so a path shows; a polygon's outline is the shape's own.
+  if tool == "shape" then
+    local handles, lists, placed = self:toolHandles()
+    for _, list in ipairs(lists) do
+      for i = 2, #list.points do
+        local a, b = list.points[i - 1], list.points[i]
+        local ax, ay = self:toScreen(nodeToWorld(placed, a.x or 0, a.y or 0))
+        local bx, by = self:toScreen(nodeToWorld(placed, b.x or 0, b.y or 0))
+        gpu.line(surface, ax, ay, bx, by, 1, "textDim")
+      end
+    end
+    local dragged = self.drag and self.drag.kind == "handle" and self.drag.handle
+    for _, h in ipairs(handles) do
+      local x, y = self:toScreen(nodeToWorld(placed, h.x, h.y))
+      if sameHandle(h, dragged) or h.index and sameHandle(h, self.point) then
+        gpu.fill(surface, x - POINT, y - POINT, POINT * 2, POINT * 2, "accent")
+      else
+        gpu.fill(surface, x - POINT, y - POINT, POINT * 2, POINT * 2, "background")
+      end
+      frameRect(surface, x - POINT, y - POINT, POINT * 2, POINT * 2, 1, "accent")
+    end
+  end
+
+  local d = self.drag
+  if d and d.kind == "rectangle" then
     local x, y = math.min(d.startX, d.x), math.min(d.startY, d.y)
     frameRect(surface, x, y, math.abs(d.x - d.startX), math.abs(d.y - d.startY), 1, "accent")
   end
 
-  view.x, view.y, view.zoom = wantX, wantY, wantZoom
+  self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
-  local message = view.error or runners.down
-  if not view.file then
+  if picking and self.file == picking.file then
+    gpu.text(surface, draw.font("ui"), ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), 12, h - 22, 13, "accent")
+  end
+
+  if self.live then
+    gpu.text(surface, draw.font("ui"), "The running game. A change here is gone at Stop.", 12, h - 22, 13, "accent")
+  end
+
+  local message = self.error or (not self.live and runners.down) or nil
+  if not self.file and not self.live then
     message = project.folder() == "" and "No project is open." or "No node file is open."
+  end
+  if self.picker then
+    self:drawPicker(surface, w)
   end
   if message then
     local font = draw.font("ui")
-    local y = 12
+    local y = self.picker and HEADER + 12 or 12
     for line in (message .. "\n"):gmatch("(.-)\n") do
-      gpu.text(surface, font, line, 12, y, 13, view.file and "#e06c75" or "textDim")
+      gpu.text(surface, font, line, 12, y, 13, self.file and "error" or "textDim")
       y = y + 18
     end
   end
 end
 
+-- The bar at the top of a view with a dropdown, which chooses what it shows (DESIGN 13.9): its title, Follow Scene and the file, or the
+-- file of its own, and an arrow, as a dropdown looks.
+function View:drawPicker(surface, w)
+  gpu.fill(surface, 0, 0, w, HEADER, "tabRow")
+  local box = math.min(w - 12, 360)
+  gpu.fill(surface, 6, 4, box, HEADER - 8, self.pickerHover and "buttonHover" or "button")
+  frameRect(surface, 6, 4, box, HEADER - 8, 1, "frame")
+  local name = self.file or "No node file"
+  local text = self.follow and ("Follow Scene · " .. name) or name
+  local font = draw.font("ui")
+  gpu.text(surface, font, text, 14, 9, 13, "text")
+  -- the arrow of a dropdown, a small triangle that points down
+  local ax, ay = 6 + box - 18, HEADER / 2 - 2
+  for i = 0, 4 do
+    gpu.fill(surface, ax + i, ay + i, 9 - i * 2, 1, "textDim")
+  end
+end
+
 -- The link's messages for the views
 
-runners.onView = function(kind, message, block)
+runners.onView = function(kind, message, block, size)
   for _, view in pairs(views) do
     if kind == "down" then
       view.panel:redraw()
-    elseif view.id == message.view then
+    elseif view.id == message.view and (message.live == true) == (view.live == true) then
       if kind == "frame" then
+        -- gpu copies exactly 4 bytes for each pixel from where the block lies, so a block of another size is not read.
+        if not block or type(message.width) ~= "number" or type(message.height) ~= "number" or size ~= message.width * message.height * 4 then
+          return
+        end
         if view.image then
           local iw, ih = view.image:size()
           if iw ~= message.width or ih ~= message.height then
-            dropImage(view)
+            view:dropImage()
           end
         end
         local failure
@@ -376,7 +1000,7 @@ runners.onView = function(kind, message, block)
         view.panel:redraw()
       elseif kind == "error" then
         view.error = tostring(message.message)
-        dropImage(view)
+        view:dropImage()
         view.nodes, view.byPath = {}, {}
         view.panel:redraw()
       end
@@ -386,74 +1010,114 @@ end
 
 -- Dragging the chosen nodes with the tool
 
--- Snaps a value to the grid while snapping is on. Ctrl held in a drag flips it, as in Unity.
-local function snap(value, flip)
-  local on = project.setting("snap") == true
-  if flip then
-    on = not on
-  end
-  if on then
-    local grid = project.setting("grid") or 32
-    return math.floor(value / grid + 0.5) * grid
+-- Snaps a value along an axis, "x" when left out, to the grid's cell while the drag snaps.
+local function snap(value, flip, axis)
+  if snapping(flip) then
+    local size = cell(axis)
+    return math.floor(value / size + 0.5) * size
   end
   return value
 end
 
-local function startToolDrag(view, sx, sy, lead)
-  local tree = project.tree(view.file)
+-- A value on the nearest step, which is never 0, so a scale that snaps never flattens its node.
+local function onStep(value, step)
+  local snapped = math.floor(value / step + 0.5) * step
+  if snapped == 0 then
+    return value < 0 and -step or step
+  end
+  return snapped
+end
+
+function View:startToolDrag(sx, sy)
+  -- in the running game, the places that the game sent with the bounds; in a node file, the file's own
+  local index = self.live and self.byPath or project.tree(self.file).index
   local nodes = {}
-  for _, path in ipairs(view.chosen) do
-    local node, placed = tree.index[path], view.byPath[path]
+  for _, path in ipairs(self.chosen) do
+    local node, placed = index[path], self.byPath[path]
     -- A node whose parent is dragged too moves with it.
     local carried = false
-    local parent = node and node.parent
-    while parent do
-      carried = carried or isChosen(view, parent.path)
-      parent = parent.parent
+    if self.live then
+      local parent = placed and placed.parent and self.byPath[placed.parent]
+      while parent do
+        carried = carried or self:isChosen(parent.path)
+        parent = parent.parent and self.byPath[parent.parent]
+      end
+    else
+      local parent = node and node.parent
+      while parent do
+        carried = carried or self:isChosen(parent.path)
+        parent = parent.parent
+      end
     end
     if node and placed and not carried then
-      local parentPlace = placed.parent and view.byPath[placed.parent] and view.byPath[placed.parent].place or IDENTITY
+      local parentPlace = placed.parent and self.byPath[placed.parent] and self.byPath[placed.parent].place or IDENTITY
       nodes[#nodes + 1] = {
         path = path, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
         parentPlace = parentPlace, originX = placed.place[5], originY = placed.place[6],
       }
     end
   end
-  -- Many nodes turn and scale as one, around the middle of their places, or each around its own place:
-  -- the pivot, a setting of the project (DESIGN 13.3).
-  local midX, midY = 0, 0
+  -- Each node turns and scales around its pivot, a setting of the project (DESIGN 13.3): its own place, the middle of its bounds, or
+  -- the middle of the choice. The pointer's turn and distance are seen from the gizmo, so every node turns and scales by one amount.
+  local mode = pivotMode()
+  local centerX, centerY = self:gizmo()
   for _, n in ipairs(nodes) do
-    midX, midY = midX + n.originX / #nodes, midY + n.originY / #nodes
-  end
-  -- The pointer's turn and distance are seen from the middle, or, with each node's own pivot, from the place of the node
-  -- that the drag started on, so every node turns and scales by the same amount.
-  local own = project.setting("pivot") == "own"
-  local centerX, centerY = midX, midY
-  for _, n in ipairs(nodes) do
-    n.pivotX, n.pivotY = own and n.originX or midX, own and n.originY or midY
-    if own and n.path == lead then
-      centerX, centerY = n.originX, n.originY
+    if mode == "own" then
+      n.pivotX, n.pivotY = n.originX, n.originY
+    elseif mode == "bounds" then
+      n.pivotX, n.pivotY = boundsMiddle(self.byPath[n.path])
+    else
+      n.pivotX, n.pivotY = centerX, centerY
     end
   end
-  local wx, wy = toWorld(view, sx, sy)
-  view.drag = { kind = "tool", tool = project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {} }
+  local wx, wy = self:toWorld(sx, sy)
+  local lead = select(3, self:gizmo())
+  local ux, uy, vx, vy = 1, 0, 0, 1
+  if lead then
+    ux, uy, vx, vy = ownAxes(lead)
+  end
+  -- the leading node, whose angle or scale lands on a step when the drag snaps; the others follow by the same amount
+  local leading = nodes[1]
+  for _, n in ipairs(nodes) do
+    if lead and n.path == lead.path then
+      leading = n
+    end
+  end
+  self.drag = {
+    kind = "tool", tool = project.tool() == "shape" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
+    axes = { x = { ux, uy }, y = { vx, vy } }, lead = leading,
+  }
 end
 
-local TURN_STEP = math.pi / 12
-
-local function toolDrag(view, sx, sy, ctrl)
-  local d = view.drag
-  local wx, wy = toWorld(view, sx, sy)
+function View:toolDrag(sx, sy, ctrl)
+  local d = self.drag --[[@as table]]
+  local wx, wy = self:toWorld(sx, sy)
   local cx, cy = d.centerX, d.centerY
-  -- Lua 5.5's math.atan takes both, as LuaJIT's math.atan2 does.
-  ---@diagnostic disable-next-line: redundant-parameter
-  local angle = math.atan(wy - cy, wx - cx) - math.atan(d.startY - cy, d.startX - cx)
-  -- With Ctrl, a turn goes in steps of 15 degrees.
-  if ctrl then
-    angle = math.floor(angle / TURN_STEP + 0.5) * TURN_STEP
-  end
+  local angle = math.atan2(wy - cy, wx - cx) - math.atan2(d.startY - cy, d.startX - cx)
   local from = math.sqrt((d.startX - cx) ^ 2 + (d.startY - cy) ^ 2)
   local factor = from > 0 and math.sqrt((wx - cx) ^ 2 + (wy - cy) ^ 2) / from or 1
+  -- a grip scales along the leading node's axis alone, by how far the pointer goes along it from the gizmo
+  local u = (d.axis == "x" or d.axis == "y") and d.axes[d.axis]
+  if u then
+    local along = (d.startX - cx) * u[1] + (d.startY - cy) * u[2]
+    factor = math.abs(along) > 1e-9 and ((wx - cx) * u[1] + (wy - cy) * u[2]) / along or 1
+  end
+  -- Snapping puts the leading node's angle, or its scale, on a step, and the others turn or scale by the same amount (DESIGN 13.3).
+  local lead = d.lead
+  if lead and snapping(ctrl) then
+    if d.tool == "turn" then
+      local step = math.rad(project.setting("turnStep") or 15)
+      if step > 0 then
+        angle = math.floor((lead.rot + angle) / step + 0.5) * step - lead.rot
+      end
+    elseif d.tool == "scale" then
+      local step = project.setting("scaleStep") or 0.1
+      local scale = d.axis == "y" and lead.sclY or lead.sclX
+      if step > 0 and scale ~= 0 then
+        factor = onStep(scale * factor, step) / scale
+      end
+    end
+  end
   for _, n in ipairs(d.nodes) do
     local fields = {}
     local p = n.parentPlace
@@ -467,6 +1131,12 @@ local function toolDrag(view, sx, sy, ctrl)
       local cos, sin = math.cos(angle), math.sin(angle)
       toX, toY = offX * cos - offY * sin - offX, offX * sin + offY * cos - offY
       fields.rot = n.rot + angle
+    elseif u then
+      -- each node scales its own x or y by the grip's amount
+      local along = offX * u[1] + offY * u[2]
+      toX, toY = (factor - 1) * along * u[1], (factor - 1) * along * u[2]
+      fields.sclX = d.axis == "x" and n.sclX * factor or n.sclX
+      fields.sclY = d.axis == "y" and n.sclY * factor or n.sclY
     else
       toX, toY = offX * factor - offX, offY * factor - offY
       fields.sclX, fields.sclY = n.sclX * factor, n.sclY * factor
@@ -475,74 +1145,197 @@ local function toolDrag(view, sx, sy, ctrl)
     local moveX, moveY = worldToNode(linear, toX, toY)
     if d.tool == "move" and d.axis then
       -- with a handle, only what moves snaps, so a node moved along one axis keeps its place on the other
-      fields.posX = moveX ~= 0 and snap(n.posX + moveX, ctrl) or n.posX
-      fields.posY = moveY ~= 0 and snap(n.posY + moveY, ctrl) or n.posY
+      fields.posX = moveX ~= 0 and snap(n.posX + moveX, ctrl, "x") or n.posX
+      fields.posY = moveY ~= 0 and snap(n.posY + moveY, ctrl, "y") or n.posY
     elseif d.tool == "move" then
-      fields.posX, fields.posY = snap(n.posX + moveX, ctrl), snap(n.posY + moveY, ctrl)
+      fields.posX, fields.posY = snap(n.posX + moveX, ctrl, "x"), snap(n.posY + moveY, ctrl, "y")
     elseif offX ~= 0 or offY ~= 0 then
       fields.posX, fields.posY = n.posX + moveX, n.posY + moveY
     end
     d.fields[n.path] = fields
-    runners.change(view.file, n.path, fields)
+    if self.live then
+      for field, value in pairs(fields) do
+        runners.set({ node = tonumber(n.path), field = field, value = value })
+      end
+    else
+      runners.change(self.file, n.path, fields)
+    end
   end
 end
 
+-- The Shape tool's drag: the values that a handle moved to a point of its node's space gives its component. A point snaps to the grid
+-- cell in the node's space, and a radius in steps of the cell's width; a rectangle's edge stops at the edge across from it.
+---@param h onlr.editor.Handle
+local function handleValues(h, nx, ny, ctrl)
+  local v = h.values
+  local origin = type(v.origin) == "table" and v.origin or { x = 0, y = 0 }
+  if h.radius then
+    return { radius = snap(math.sqrt((nx + origin.x) ^ 2 + (ny + origin.y) ^ 2), ctrl, "x") }
+  end
+  nx, ny = snap(nx, ctrl, "x"), snap(ny, ctrl, "y")
+  if h.edges then
+    local l, t = -origin.x, -origin.y
+    local r, b = l + (v.width or 0), t + (v.height or 0)
+    if h.edges.x == "l" then
+      l = math.min(nx, r)
+    elseif h.edges.x == "r" then
+      r = math.max(nx, l)
+    end
+    if h.edges.y == "t" then
+      t = math.min(ny, b)
+    elseif h.edges.y == "b" then
+      b = math.max(ny, t)
+    end
+    return { origin = { x = -l, y = -t }, width = r - l, height = b - t }
+  elseif h.index then
+    local list = {}
+    for i, point in ipairs(v[h.name]) do
+      list[i] = { x = point.x, y = point.y }
+    end
+    list[h.index] = { x = nx, y = ny }
+    return { [h.name] = list }
+  end
+  return { [h.name] = { x = nx, y = ny } }
+end
+
+-- The Shape tool's drag on a node's bounds: the scale and place that put the dragged edges at a point of the node's space, as it
+-- was at the press, while the edges across stay where they were. An edge stops just before the one across from it.
+local function boundsFields(d, nx, ny, ctrl)
+  local h, r = d.handle, d.handle.rect
+  local kx, ky, ax, ay = 1, 1, 0, 0
+  if h.edges.x and r[3] > 0 then
+    if h.edges.x == "r" then
+      kx, ax = math.max(snap(nx, ctrl) - r[1], r[3] / 100) / r[3], r[1]
+    else
+      kx, ax = math.max(r[1] + r[3] - snap(nx, ctrl), r[3] / 100) / r[3], r[1] + r[3]
+    end
+  end
+  if h.edges.y and r[4] > 0 then
+    if h.edges.y == "b" then
+      ky, ay = math.max(snap(ny, ctrl, "y") - r[2], r[4] / 100) / r[4], r[2]
+    else
+      ky, ay = math.max(r[2] + r[4] - snap(ny, ctrl, "y"), r[4] / 100) / r[4], r[2] + r[4]
+    end
+  end
+  -- the edge across, at ax and ay, stays: the place moves by what the new scale would move it, turned by the node's angle
+  local lx, ly = d.sclX * ax * (1 - kx), d.sclY * ay * (1 - ky)
+  local cos, sin = math.cos(d.rot), math.sin(d.rot)
+  return {
+    posX = d.posX + lx * cos - ly * sin, posY = d.posY + lx * sin + ly * cos, sclX = d.sclX * kx, sclY = d.sclY * ky,
+  }
+end
+
+-- A double click with the Shape tool adds a point to a list: between the two neighbouring points whose line is under the pointer,
+-- or after the last, which closes a polygon between its last corner and its first.
+function View:addPoint(sx, sy, ctrl)
+  local _, lists, placed, path = self:shapeHandles()
+  if #lists == 0 or not placed then
+    return false
+  end
+  local list, at = lists[1], #lists[1].points + 1
+  for _, each in ipairs(lists) do
+    for i = 2, #each.points do
+      local ax, ay = self:toScreen(nodeToWorld(placed, each.points[i - 1].x or 0, each.points[i - 1].y or 0))
+      local bx, by = self:toScreen(nodeToWorld(placed, each.points[i].x or 0, each.points[i].y or 0))
+      local dx, dy = bx - ax, by - ay
+      local length = dx * dx + dy * dy
+      local f = length > 0 and math.max(0, math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / length)) or 0
+      if math.sqrt((ax + dx * f - sx) ^ 2 + (ay + dy * f - sy) ^ 2) <= 6 then
+        list, at = each, i
+      end
+    end
+  end
+  local nx, ny = worldToNode(placed.place, self:toWorld(sx, sy))
+  local points = {}
+  for i, point in ipairs(list.points) do
+    points[i] = { x = point.x, y = point.y }
+  end
+  table.insert(points, at, { x = snap(nx, ctrl, "x"), y = snap(ny, ctrl, "y") })
+  project.setValues(self.file, { path }, list.type, { [list.name] = points }, "Add a point")
+  self.point = { type = list.type, name = list.name, index = at }
+  return true
+end
+
+-- Delete with the Shape tool removes the point that the user clicked last.
+function View:removePoint()
+  local p = self.point
+  local _, lists, _, path = self:shapeHandles()
+  for _, list in ipairs(lists) do
+    if p and list.type == p.type and list.name == p.name and list.points[p.index] then
+      local points = {}
+      for i, point in ipairs(list.points) do
+        if i ~= p.index then
+          points[#points + 1] = { x = point.x, y = point.y }
+        end
+      end
+      project.setValues(self.file, { path }, list.type, { [list.name] = points }, "Remove a point")
+      self.point = nil
+      return true
+    end
+  end
+  return false
+end
+
 -- Drops: an image makes a node with a sprite of it, and a node file an instance (DESIGN 13.3).
-local function drop(view, event)
-  if not view.file or type(event.value) ~= "table" then
+function View:drop(event)
+  if self.live then
+    console.add("The node view shows the running game; drop files on it after Stop.", "warn", nil, "onlr")
     return
   end
-  local folder = project.folder()
-  local tree = project.tree(view.file)
+  if not self.file or type(event.value) ~= "table" then
+    return
+  end
+  local tree = project.tree(self.file)
   if not tree.first then
     return
   end
-  local first = view.byPath[tree.first.path]
-  local wx, wy = toWorld(view, event.x / view.scale, event.y / view.scale)
+  local first = self.byPath[tree.first.path]
+  local wx, wy = self:toWorld(event.x / self.scale, event.y / self.scale)
   local x, y = worldToNode(first and first.place or IDENTITY, wx, wy)
-  x, y = snap(math.floor(x + 0.5)), snap(math.floor(y + 0.5))
+  x, y = snap(math.floor(x + 0.5), false, "x"), snap(math.floor(y + 0.5), false, "y")
   local made = {}
   for _, path in ipairs(event.value) do
-    path = tostring(path):gsub("\\", "/")
-    if path:sub(1, #folder) == folder then
-      local inside = path:sub(#folder + 1)
+    -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
+    local inside = project.bringIn(path)
+    if inside then
       local ending = (inside:match("%.(%w+)$") or ""):lower()
       local id, message
       if inside:match("^nodes/.+%.lua$") then
-        id, message = project.addInstance(view.file, tree.first.path, inside, x, y)
+        id, message = project.addInstance(self.file, tree.first.path, inside, x, y)
       elseif IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
-        id = project.addNode(view.file, tree.first.path, {
+        id = project.addNode(self.file, tree.first.path, {
           name = name:sub(1, 1):upper() .. name:sub(2),
           posX = x ~= 0 and x or nil, posY = y ~= 0 and y or nil,
           components = { onlr = { sprite = { image = inside } } },
         })
       end
       if message then
-        console.add(message, "error")
+        console.add(message, "error", nil, "onlr")
       end
       made[#made + 1] = id
     end
   end
   if #made > 0 then
-    choose(view, made)
+    self:choose(made)
   end
 end
 
 -- The menu of a right click (DESIGN 13.3): about the chosen nodes when the click was on one, which it chose when it was not chosen,
--- or else about the point. ui.menu takes a place in the units of ui's layout, which on a panel that ui does not draw are its pixels.
+-- or else about the point. The core opens it at the pointer (OpenECS DESIGN 6.8).
 local functions
+local playedFile
 -- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen, as Unity's F does.
 -- A lone node without bounds is centred at the zoom the view has.
-local function frame(view)
+function View:fit()
   local minX, minY, maxX, maxY
   local function add(x, y)
     minX, maxX = math.min(minX or x, x), math.max(maxX or x, x)
     minY, maxY = math.min(minY or y, y), math.max(maxY or y, y)
   end
-  local all = #view.chosen == 0
-  for _, node in ipairs(view.nodes) do
-    if all or isChosen(view, node.path) then
+  local all = #self.chosen == 0
+  for _, node in ipairs(self.nodes) do
+    if all or self:isChosen(node.path) then
       local r = node.rect
       if r then
         add(nodeToWorld(node, r[1], r[2]))
@@ -554,134 +1347,226 @@ local function frame(view)
       end
     end
   end
-  if not minX or view.width < 1 then
+  if not minX or self.width < 1 then
     return
   end
   local w, h = maxX - minX, maxY - minY
+  local zoom = self.zoom
   if w > 0 or h > 0 then
     -- A margin of a fifth of the view on each side.
-    local zoom = math.min(view.width / math.max(w, 1e-3), view.height / math.max(h, 1e-3)) * 0.6
-    view.zoom = math.max(0.05, math.min(32, zoom))
+    zoom = math.max(0.05, math.min(32, math.min(self.width / math.max(w, 1e-3), self.height / math.max(h, 1e-3)) * 0.6))
   end
-  view.x = (minX + maxX) / 2 - view.width / 2 / view.zoom
-  view.y = (minY + maxY) / 2 - view.height / 2 / view.zoom
-  sync(view)
-  view.panel:redraw()
+  self:glideTo((minX + maxX) / 2, (minY + maxY) / 2, zoom)
 end
 
-local function menu(view, event, x, y)
-  local found = hits(view, x, y)
-  local wx, wy = toWorld(view, x, y)
+-- The glide of a frame (DESIGN 13.3): GLIDE_STEPS steps of GLIDE_STEP seconds, a quarter of a second, easing out.
+local GLIDE_STEP, GLIDE_STEPS = 1 / 60, 15
+
+-- Moves the view's middle to a point of the world at a zoom over a quarter of a second, so the user sees where it went from; the zoom
+-- changes by the same factor at each step, and the middle in a straight line. A press, a drag or the wheel stops it where it is.
+function View:glideTo(cx, cy, zoom)
+  self:stopGlide()
+  local fromX, fromY = self.x + self.width / 2 / self.zoom, self.y + self.height / 2 / self.zoom
+  local fromZoom, step = self.zoom, 0
+  local function place(t)
+    local e = 1 - (1 - t) ^ 3
+    self.zoom = fromZoom * (zoom / fromZoom) ^ e
+    self.x = fromX + (cx - fromX) * e - self.width / 2 / self.zoom
+    self.y = fromY + (cy - fromY) * e - self.height / 2 / self.zoom
+    self:sync()
+    self.panel:redraw()
+  end
+  self.glide = ecs.timer.start(GLIDE_STEP, true, function()
+    step = step + 1
+    place(step / GLIDE_STEPS)
+    if step >= GLIDE_STEPS then
+      self:stopGlide()
+    end
+  end)
+end
+
+function View:stopGlide()
+  if self.glide then
+    self.glide:stop()
+    self.glide = nil
+  end
+end
+
+function View:menu(event, x, y)
+  local found = self:hits(x, y)
+  local wx, wy = self:toWorld(x, y)
   if #found == 0 then
-    local first = view.byPath[project.tree(view.file).first.path]
+    -- a file that does not load, such as one with git's conflict marks, has no top node to add to (DESIGN 4.2)
+    local top = self.file and project.tree(self.file).first
+    local first = top and self.byPath[top.path]
     local nx, ny = worldToNode(first and first.place or IDENTITY, wx, wy)
-    nx, ny = snap(math.floor(nx + 0.5)), snap(math.floor(ny + 0.5))
-    ui.menu(view.panel, event.x, event.y, {
-      { label = "Add node here", onClick = function()
-        local id = project.addNode(view.file, project.tree(view.file).first.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
+    nx, ny = snap(math.floor(nx + 0.5), false, "x"), snap(math.floor(ny + 0.5), false, "y")
+    self.panel:openMenu({
+      { label = "Add node here", enabled = top ~= nil, onClick = function()
+        ---@cast top -?
+        local id = project.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
         if id then
-          choose(view, { id })
+          self:choose({ id })
         end
       end },
       { label = "Paste", keys = "Ctrl+V", onClick = functions.pasteChosen.fn },
       { line = true },
       { label = "Frame all", keys = "F", onClick = function()
-        frame(view)
+        self:fit()
       end },
     })
     return
   end
-  ui.menu(view.panel, event.x, event.y, {
+  self.panel:openMenu({
     { label = "Duplicate", keys = "Ctrl+D", onClick = functions.duplicateChosen.fn },
     { label = "Delete", keys = "Delete", onClick = functions.deleteChosen.fn },
     { line = true },
     { label = "Copy", keys = "Ctrl+C", onClick = functions.copyChosen.fn },
     { label = "Paste", keys = "Ctrl+V", onClick = functions.pasteChosen.fn },
     { line = true },
+    { label = "Select with children", keys = "Shift+A", onClick = functions.selectWithChildren.fn },
+    { label = "Select all", keys = "Ctrl+A", onClick = functions.selectAll.fn },
+    { line = true },
     { label = "Frame chosen", keys = "F", onClick = function()
-      frame(view)
+      self:fit()
     end },
+    { line = true },
+    { label = "Hide in the view", keys = "H", onClick = functions.hideChosen.fn },
+    { label = "Lock in the view", keys = "L", onClick = functions.lockChosen.fn },
   })
 end
 
-local function pointer(view, event)
-  local x, y = event.x / view.scale, event.y / view.scale
-  if event.type == "pointerDown" and event.button == 3 and view.file then
-    local top = hits(view, x, y)[1]
-    if top and not isChosen(view, top) then
-      choose(view, { top })
+function View:pointer(event)
+  local x, y = event.x / self.scale, event.y / self.scale
+  if event.type == "pointerDown" and event.button == 3 and (self.file or self.live) then
+    local top = self:hits(x, y)[1]
+    if top and not self:isChosen(top) then
+      self:choose({ top })
     end
-  elseif event.type == "pointerUp" and event.button == 3 and view.file and not view.drag then
-    menu(view, event, x, y)
+  elseif event.type == "pointerUp" and event.button == 3 and self.file and not self.drag and not self.live then
+    self:menu(event, x, y)
+  elseif event.type == "pointerDown" and event.button == 1 and not event.alt and picking and not self.live then
+    -- a pick waits: the node under the pointer is the reference's, and a click beside the nodes ends the pick
+    pick(self.file, self:hits(x, y)[1])
   elseif event.type == "pointerDown" then
     if event.button == 2 or (event.button == 1 and event.alt) then
-      view.drag = { kind = "pan", startX = x, startY = y, viewX = view.x, viewY = view.y }
-    elseif event.button == 1 and view.file and handleAt(view, x, y) then
-      -- a handle of the move tool is above the nodes, and drags the chosen nodes along its axis, or both
-      local path, axis = handleAt(view, x, y)
-      view.press = { x = x, y = y, found = { path }, axis = axis, wasChosen = true }
-    elseif event.button == 1 and view.file then
-      local found = hits(view, x, y)
+      self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
+    elseif event.button == 1 and self.file and not self.live and self:toolHandleAt(x, y) then
+      -- a handle of the Shape tool is above the nodes, and drags its point, edge or radius
+      local h = assert(self:toolHandleAt(x, y))
+      self.press = { x = x, y = y, found = {}, handle = h, wasChosen = true }
+      self.point = h.index and h or nil
+      self.panel:redraw()
+    elseif event.button == 1 and self.file and not self.live and project.tool() == "shape" and self.lastDown
+      and (event.clicks or 1) >= 2 and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3 and self:addPoint(x, y, event.ctrl) then
+      -- a second press there, which the system counts as a double click (OpenECS DESIGN 8), added a point
+      self.lastDown = nil
+    elseif event.button == 1 and (self.file or self.live) and self:handleAt(x, y) then
+      -- a handle of the move or scale tool is above the nodes, and drags the chosen nodes along its axis, or both
+      local path, axis = self:handleAt(x, y)
+      self.press = { x = x, y = y, found = { path }, axis = axis, wasChosen = true }
+    elseif event.button == 1 and (self.file or self.live) then
+      if project.tool() == "shape" and not self.live then
+        self.point = nil
+        self.lastDown = { x = x, y = y }
+      end
+      local found = self:hits(x, y)
       local top = found[1]
-      view.press = { x = x, y = y, found = found, shift = event.shift, wasChosen = top ~= nil and isChosen(view, top) }
-      if top and not event.shift and not isChosen(view, top) then
-        choose(view, { top })
+      self.press = { x = x, y = y, found = found, shift = event.shift, wasChosen = top ~= nil and self:isChosen(top) }
+      if top and not event.shift and not self:isChosen(top) then
+        self:choose({ top })
       end
     end
   elseif event.type == "pointerMove" then
-    local d, press = view.drag, view.press
+    local d, press = self.drag, self.press
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
-      if press.found[1] and not press.shift then
-        startToolDrag(view, press.x, press.y, press.found[1])
-        view.drag.axis = press.axis
+      if press.handle and press.handle.scales then
+        -- the Shape tool on a node's bounds scales it from where the node was at the press
+        local path = self.chosen[1]
+        local node, placed = project.tree(self.file).index[path], self.byPath[path]
+        self.drag = {
+          kind = "bounds", handle = press.handle, path = path, fields = nil, place = { table.unpack(placed.place) },
+          posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+        }
+      elseif press.handle then
+        self.drag = { kind = "handle", handle = press.handle, path = self.chosen[1], changed = {} }
+      elseif press.found[1] and not press.shift then
+        self:startToolDrag(press.x, press.y)
+        self.drag.axis = press.axis
       else
-        view.drag = { kind = "rectangle", startX = press.x, startY = press.y, x = x, y = y, shift = press.shift }
+        self.drag = { kind = "rectangle", startX = press.x, startY = press.y, x = x, y = y, shift = press.shift }
       end
-      d = view.drag
+      d = self.drag
     end
     if d and d.kind == "pan" then
-      view.x = d.viewX - (x - d.startX) / view.zoom
-      view.y = d.viewY - (y - d.startY) / view.zoom
-      sync(view)
+      self.x = d.viewX - (x - d.startX) / self.zoom
+      self.y = d.viewY - (y - d.startY) / self.zoom
+      self:sync()
     elseif d and d.kind == "tool" then
-      toolDrag(view, x, y, event.ctrl)
+      self:toolDrag(x, y, event.ctrl)
+    elseif d and d.kind == "bounds" then
+      local nx, ny = worldToNode(d.place, self:toWorld(x, y))
+      d.fields = boundsFields(d, nx, ny, event.ctrl)
+      runners.change(self.file, d.path, d.fields)
+    elseif d and d.kind == "handle" and self.byPath[d.path] then
+      local nx, ny = worldToNode(self.byPath[d.path].place, self:toWorld(x, y))
+      d.changed = handleValues(d.handle, nx, ny, event.ctrl)
+      runners.change(self.file, d.path, nil, { [d.handle.type] = d.changed })
     elseif d and d.kind == "rectangle" then
       d.x, d.y = x, y
     end
     if d then
-      view.panel:redraw()
+      self.panel:redraw()
     end
   elseif event.type == "pointerUp" then
-    local d, press = view.drag, view.press
-    view.drag, view.press = nil, nil
+    local d, press = self.drag, self.press
+    self.drag, self.press = nil, nil
     if d and d.kind == "tool" then
-      if next(d.fields) then
+      -- in the running game a drag set each step already, and nothing goes into the history (DESIGN 12.6)
+      if next(d.fields) and not self.live then
         local label = d.tool == "move" and "Move" or d.tool == "turn" and "Turn" or "Scale"
-        project.setFields(view.file, d.fields, label)
+        project.setFields(self.file, d.fields, label)
+        if d.tool ~= "move" and pivotMode() == "selection" then
+          self.keptPivot = { key = self:placesKey(), x = d.centerX, y = d.centerY }
+        end
+      end
+    elseif d and d.kind == "bounds" then
+      if d.fields then
+        project.setFields(self.file, { [d.path] = d.fields }, "Size")
+      end
+    elseif d and d.kind == "handle" then
+      if next(d.changed) then
+        project.setValues(self.file, { d.path }, d.handle.type, d.changed, d.handle.index and "Move a point" or "Change " .. d.handle.type)
       end
     elseif d and d.kind == "rectangle" then
       -- Every node whose place or bounds' middle is in the rectangle.
       local x1, y1 = math.min(d.startX, d.x), math.min(d.startY, d.y)
       local x2, y2 = math.max(d.startX, d.x), math.max(d.startY, d.y)
-      local paths = d.shift and { table.unpack(view.chosen) } or {}
-      for _, node in ipairs(view.nodes) do
+      local paths = d.shift and format.copy(self.chosen) or {}
+      local taken = {}
+      for _, path in ipairs(paths) do
+        taken[path] = true
+      end
+      for _, node in ipairs(self.nodes) do
         local cx, cy = 0, 0
         if node.rect then
           cx, cy = node.rect[1] + node.rect[3] / 2, node.rect[2] + node.rect[4] / 2
         end
-        local sx, sy = toScreen(view, nodeToWorld(node, cx, cy))
-        if sx >= x1 and sx <= x2 and sy >= y1 and sy <= y2 and not isChosen({ chosen = paths }, node.path) then
+        local sx, sy = self:toScreen(nodeToWorld(node, cx, cy))
+        local free = not self:isMarked("hidden", node.path) and not self:isMarked("locked", node.path)
+        if free and sx >= x1 and sx <= x2 and sy >= y1 and sy <= y2 and not taken[node.path] then
           paths[#paths + 1] = node.path
+          taken[node.path] = true
         end
       end
-      choose(view, paths)
-    elseif press and not d and not press.axis then
+      self:choose(paths)
+    elseif press and not d and not press.axis and not press.handle then
       local found = press.found
       if press.shift then
         -- Shift adds the node to the choice, or takes it out.
         local paths = {}
         local had = false
-        for _, path in ipairs(view.chosen) do
+        for _, path in ipairs(self.chosen) do
           if path == found[1] then
             had = true
           else
@@ -691,12 +1576,15 @@ local function pointer(view, event)
         if found[1] and not had then
           paths[#paths + 1] = found[1]
         end
-        choose(view, paths)
+        self:choose(paths)
       elseif #found == 0 then
-        choose(view, {})
+        -- the Shape tool keeps its node chosen, so a double click beside the shape adds a point there
+        if project.tool() ~= "shape" then
+          self:choose({})
+        end
       else
         -- Another click at the same place chooses the node under the chosen one.
-        local last = view.lastClick
+        local last = self.lastClick
         local pick = found[1]
         if last and press.wasChosen and math.abs(last.x - x) <= 3 and math.abs(last.y - y) <= 3 then
           for i, path in ipairs(found) do
@@ -705,19 +1593,126 @@ local function pointer(view, event)
             end
           end
         end
-        view.lastClick = { x = x, y = y, path = pick }
-        choose(view, { pick })
+        self.lastClick = { x = x, y = y, path = pick }
+        self:choose({ pick })
       end
     end
-    view.panel:redraw()
+    self.panel:redraw()
   elseif event.type == "wheel" then
     -- The wheel zooms around the pointer.
-    local wx, wy = toWorld(view, x, y)
+    local wx, wy = self:toWorld(x, y)
     local factor = (event.scrollY or 0) > 0 and 1.25 or 0.8
-    view.zoom = math.max(0.05, math.min(32, view.zoom * factor))
-    view.x, view.y = wx - x / view.zoom, wy - y / view.zoom
-    sync(view)
-    view.panel:redraw()
+    self.zoom = math.max(0.05, math.min(32, self.zoom * factor))
+    self.x, self.y = wx - x / self.zoom, wy - y / self.zoom
+    self:sync()
+    self.panel:redraw()
+  end
+end
+
+function View.create(panel, saved, version)
+  nextId = nextId + 1
+  local self = setmetatable({
+    panel = panel, id = nextId, x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
+    visible = true, nodes = {}, byPath = {},
+  }, View)
+  if version == STATE_VERSION and type(saved) == "table" then
+    self.file = saved.file
+    self.x, self.y, self.zoom = saved.x or self.x, saved.y or self.y, saved.zoom or 1
+    self.chosen = type(saved.chosen) == "table" and saved.chosen or self.chosen
+  end
+  -- a view whose state names follow has the dropdown, as the preset gives the Script workspace's (DESIGN 13.9)
+  if type(saved) == "table" and type(saved.follow) == "boolean" then
+    self.picker, self.follow = true, saved.follow
+    -- its world starts below the bar, so the window's frame and its name show whole
+    if saved.y == nil then
+      self.y = self.y - HEADER
+    end
+  end
+  if self.file and not project.file(self.file) then
+    self.file = nil
+  end
+  if self.follow then
+    self.file = sceneFile()
+  elseif not self.file and not self.picker and project.folder() ~= "" and next(views) == nil then
+    self.file = project.manifest() and project.manifest().startNode
+  end
+  views[panel] = self
+  panel:acceptDrops({ "file-list" })
+  self:title()
+  return self
+end
+
+function View:event(event)
+  local kind = event.type
+  if kind == "focused" then
+    focused = self
+    if not self.picker and scene ~= self then
+      scene = self
+      refollow()
+    end
+    if self.file and not self.live then
+      project.choose(self.file, self.chosen, true)
+    end
+  elseif kind == "shown" then
+    self.visible = true
+  elseif kind == "hidden" then
+    self.visible = false
+  elseif kind == "drop" then
+    self:drop(event)
+  elseif self.picker and not self.drag and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")
+    and (event.y or 0) / self.scale < HEADER then
+    -- the bar at the top holds the dropdown, which a press opens (DESIGN 13.9)
+    local over = (event.x or 0) / self.scale < 6 + math.min(self.width - 12, 360)
+    if over ~= (self.pickerHover == true) then
+      self.pickerHover = over or nil
+      self.panel:redraw()
+    end
+    -- at the release, as the core's menus open, so the press and its release both reach the view
+    if kind == "pointerDown" and event.button == 1 and over then
+      self.pickerPress = true
+    elseif kind == "pointerUp" and event.button == 1 and over and self.pickerPress then
+      self.pickerPress = nil
+      self:openPicker()
+    end
+  elseif kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp" or kind == "wheel" then
+    if self.pickerHover and kind == "pointerMove" then
+      self.pickerHover = nil
+      self.panel:redraw()
+    end
+    if kind == "pointerDown" or kind == "wheel" then
+      self:stopGlide()
+    end
+    self:pointer(event)
+  end
+end
+
+function View:saveState()
+  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
+  if self.picker then
+    state.follow = self.follow == true
+  end
+  return state
+end
+
+function View:save()
+  if self.file and not project.saveFile(self.file) then
+    return nil, self.file .. " is not saved"
+  end
+  return true
+end
+
+function View:destroy()
+  ui.forget(self.panel)
+  runners.setView(self.id, nil)
+  runners.setGameView(self.id, nil)
+  self:dropImage()
+  if focused == self then
+    focused = nil
+  end
+  views[self.panel] = nil
+  if scene == self then
+    scene = nil
+    refollow()
   end
 end
 
@@ -725,65 +1720,15 @@ ecs.panel.registerType({
   name = "view",
   title = "Node view",
   surface = "gpu",
+  -- the tool and the settings, such as the grid, change every view; other events draw again only the views of their file
+  redrawOn = { "onlr.tool", "onlr.settings" },
   stateVersion = STATE_VERSION,
-  create = function(panel, saved, version)
-    nextId = nextId + 1
-    ---@type onlr.editor.View
-    local view = {
-      panel = panel, id = nextId, x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
-      visible = true, nodes = {}, byPath = {},
-    }
-    if version == STATE_VERSION and type(saved) == "table" then
-      view.file = saved.file
-      view.x, view.y, view.zoom = saved.x or view.x, saved.y or view.y, saved.zoom or 1
-    end
-    if view.file and not project.file(view.file) then
-      view.file = nil
-    end
-    if not view.file and project.folder() ~= "" and next(views) == nil then
-      view.file = project.manifest() and project.manifest().startNode
-    end
-    views[panel] = view
-    panel:acceptDrops({ "file-list" })
-    title(view)
-    return view
-  end,
-  draw = drawView,
-  event = function(view, event)
-    local kind = event.type
-    if kind == "focused" then
-      focused = view
-      if view.file then
-        project.choose(view.file, view.chosen, true)
-      end
-    elseif kind == "shown" then
-      view.visible = true
-    elseif kind == "hidden" then
-      view.visible = false
-    elseif kind == "drop" then
-      drop(view, event)
-    elseif kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp" or kind == "wheel" then
-      pointer(view, event)
-    end
-  end,
-  saveState = function(view)
-    return { file = view.file, x = view.x, y = view.y, zoom = view.zoom }
-  end,
-  save = function(view)
-    if view.file and not project.saveFile(view.file) then
-      return nil, view.file .. " is not saved"
-    end
-    return true
-  end,
-  destroy = function(view)
-    ui.forget(view.panel)
-    runners.setView(view.id, nil)
-    dropImage(view)
-    if focused == view then
-      focused = nil
-    end
-    views[view.panel] = nil
-  end,
+  create = View.create,
+  draw = View.draw,
+  event = View.event,
+  saveState = View.saveState,
+  save = View.save,
+  destroy = View.destroy,
 })
 
 -- The project's events
@@ -794,34 +1739,35 @@ ecs.event.subscribe("onlr.opened", function()
   local manifest = project.manifest()
   for _, view in pairs(views) do
     if not view.file or not project.file(view.file) then
-      show(view, nil)
+      view:show(nil)
     end
   end
   -- The start node opens: in a node view that shows no file, or in a new one.
   local start = manifest and manifest.startNode
-  if start and project.file(start) and not viewOf(start) then
+  if start and project.file(start) and not viewOf(start, true) then
     openFile(start)
     project.choose(start, {}, true)
   end
+  refollow()
 end)
 
 ecs.event.subscribe("onlr.closed", function()
   runners.stop()
   runners.stopPreview()
   for _, view in pairs(views) do
-    show(view, nil)
+    view:show(nil)
   end
 end)
 
 ecs.event.subscribe("onlr.changed", function(_, value)
-  runners.filesChanged()
+  runners.filesChanged(value and value.files or {})
   for _, view in pairs(views) do
     -- A node view of a file that is gone shows no file.
     local file = view.file and project.file(view.file)
     if view.file and (not file or file.missing) then
-      show(view, nil)
+      view:show(nil)
     end
-    title(view)
+    view:title()
   end
   -- Undoing or redoing a change of a file that no node view shows opens a view of it (DESIGN 13.6).
   if value and value.history then
@@ -839,35 +1785,62 @@ ecs.event.subscribe("onlr.renamed", function(_, value)
   for _, view in pairs(views) do
     if view.file and (view.file == value.from or view.file:sub(1, #value.from + 1) == value.from .. "/") then
       view.file = value.to .. view.file:sub(#value.from + 1)
-      title(view)
-      sync(view)
+      view:title()
+      view:sync()
     end
   end
 end)
 
 ecs.event.subscribe("onlr.saved", function()
   for _, view in pairs(views) do
-    title(view)
+    view:title()
   end
 end)
 
 ecs.event.subscribe("onlr.chosen", function(_, chosen)
   for _, view in pairs(views) do
-    if view.file == chosen.file then
+    if view.file == chosen.file and view.live then
+      -- the file's choice waits for after the running game
+      view.fileChosen = chosen.paths
+    elseif view.file == chosen.file then
+      if not format.same(view.chosen, chosen.paths) then
+        view.point = nil
+      end
       view.chosen = chosen.paths
-      sync(view)
+      view:sync()
       view.panel:redraw()
     end
   end
 end)
 
-for _, name in ipairs({ "onlr.tool", "onlr.settings" }) do
-  ecs.event.subscribe(name, function()
-    for _, view in pairs(views) do
-      view.panel:redraw()
+-- The node views show the running game while it plays, with the node hierarchy and the inspector, and follow its chosen node
+-- (DESIGN 12.6).
+local function followRunning()
+  local on = live()
+  local n = require("shared").runningNode
+  for _, view in pairs(views) do
+    view:setLive(on)
+    if on then
+      local chosen = n and { tostring(n) } or {}
+      if not format.same(view.chosen, chosen) then
+        view.chosen = chosen
+        view:sync()
+        view.panel:redraw()
+      end
     end
-  end)
+  end
 end
+-- shared calls it when the running game or its chosen node is shown or chosen; a game that starts or ends changes the state
+ecs.event.subscribe("onlr.state", followRunning)
+
+-- A node hidden or shown again changes what each view draws; the views draw again after, at the setting (redrawOn).
+ecs.event.subscribe("onlr.settings", function(_, setting)
+  if setting == "hidden" then
+    for _, view in pairs(views) do
+      view:sync()
+    end
+  end
+end)
 
 ecs.event.subscribe("onlr.disk", function(_, value)
   if value.kind == "code" then
@@ -879,6 +1852,16 @@ ecs.event.subscribe("onlr.disk", function(_, value)
 end)
 
 -- The functions
+
+-- What Play plays (DESIGN 13.9): the node file of the shown workspace's view with a dropdown while it shows one of its own, as the
+-- game's only root; else the game from its start.
+function playedFile()
+  local panel = ecs.layout.findByType("onlr.view")
+  local view = panel and views[panel]
+  if view and view.picker and not view.follow and view.visible and view.file then
+    return view.file
+  end
+end
 
 local function current()
   if focused and views[focused.panel] and focused.file then
@@ -897,31 +1880,76 @@ local function onChosen(fn)
   end
 end
 
-local function say(_, message)
-  if message then
-    console.add(message, "warn")
+-- Delete, Copy, Paste and Duplicate act on the graph whose panel has the focus, on the same keys and menu entries (DESIGN 13.9): gives
+-- whether one did. The graph panel is required here, as it requires this file.
+local function graphFocused(action)
+  local graph = require("graph").focused()
+  if graph then
+    graph[action](graph)
+    return true
+  end
+  return false
+end
+
+-- onChosen, but for the graph that has the focus.
+local function onGraph(action, fn)
+  local nodes = onChosen(fn)
+  return function()
+    if not graphFocused(action) then
+      nodes()
+    end
   end
 end
 
+local function say(_, message)
+  if message then
+    console.add(message, "warn", nil, "onlr")
+  end
+end
+
+-- The node file that the selections act on: the focused node view's, or the chosen nodes'.
+local function shownFile()
+  local view = current()
+  local file = view and view.file or project.chosen().file
+  if file and project.file(file) then
+    return file
+  end
+end
+
+-- A node and every node under it, in the tree's order, once each, after what `out` holds.
+local function withChildren(node, out, seen)
+  if not seen[node.path] then
+    seen[node.path] = true
+    out[#out + 1] = node.path
+  end
+  for _, child in ipairs(node.children or {}) do
+    withChildren(child, out, seen)
+  end
+  return out
+end
+
 functions = {
-  openFile = { sig = "void(string file)", doc = "Open a node file in a node view", fn = openFile },
-  focusedFile = { sig = "string()", doc = "The node file of the node view that has the focus, or an empty text", fn = function()
-    local view = current()
-    return view and view.file or ""
+  openFile = { sig = "void(string file)", doc = "Open a node file in a node view", fn = function(file)
+    openFile(file)
   end },
+  showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
-    runners.play()
+    if runners.play(playedFile()) then
+      require("shared").setRunning(true)
+    end
   end },
-  playFile = { sig = "void()", doc = "Play This File", fn = function()
+  playFile = { sig = "void()", doc = "Play This Node", fn = function()
     local view = current()
-    runners.play(view and view.file)
+    if runners.play(view and view.file) then
+      require("shared").setRunning(true)
+    end
   end },
   pause = { sig = "void()", doc = "Pause or resume", fn = function()
     runners.pause(not runners.running.paused)
   end },
   step = { sig = "void()", doc = "Step", fn = runners.step },
   stop = { sig = "void()", doc = "Stop", fn = runners.stop },
-  restart = { sig = "void()", doc = "Start the preview again", fn = runners.restartPreview },
+  restart = { sig = "void()", doc = "Restart the node preview", fn = runners.restartPreview },
   running = { sig = "value()", doc = "The running game: whether it plays and is paused, its tree and the watched values", fn = function()
     return runners.running
   end },
@@ -929,17 +1957,29 @@ functions = {
   set = { sig = "void(value message)", doc = "Set a value of a running node", fn = runners.set },
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
   view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
-  deleteChosen = { sig = "void()", doc = "Delete the chosen nodes", fn = onChosen(function(file, paths)
-    say(project.deleteNodes(file, paths))
-  end) },
-  duplicateChosen = { sig = "void()", doc = "Duplicate the chosen nodes", fn = onChosen(function(file, paths)
+  deleteChosen = { sig = "void()", doc = "Delete the chosen nodes; with the Shape tool, the point clicked last", fn = function()
+    if graphFocused("deleteChosen") then
+      return
+    end
+    local view = current()
+    if view and project.tool() == "shape" and view.point and view:removePoint() then
+      return
+    end
+    onChosen(function(file, paths)
+      say(project.deleteNodes(file, paths))
+    end)()
+  end },
+  duplicateChosen = { sig = "void()", doc = "Duplicate the chosen nodes", fn = onGraph("duplicateChosen", function(file, paths)
     local made = project.duplicate(file, paths)
     if #made > 0 then
       project.choose(file, made)
     end
   end) },
-  copyChosen = { sig = "void()", doc = "Copy the chosen nodes", fn = onChosen(project.copyNodes) },
+  copyChosen = { sig = "void()", doc = "Copy the chosen nodes", fn = onGraph("copyChosen", project.copyNodes) },
   pasteChosen = { sig = "void()", doc = "Paste the copied nodes", fn = function()
+    if graphFocused("paste") then
+      return
+    end
     local chosen = project.chosen()
     if chosen.file then
       local made = project.paste(chosen.file, chosen.paths[1] or "")
@@ -951,9 +1991,35 @@ functions = {
   frame = { sig = "void()", doc = "Fit the node view to the chosen nodes, or to every node when none is chosen", fn = function()
     local view = current()
     if view then
-      frame(view)
+      view:fit()
     end
   end },
+  cancelPick = { sig = "void()", doc = "End a pick of a node for a reference, setting nothing", fn = function()
+    startPick(nil)
+  end },
+  selectAll = { sig = "void()", doc = "Choose every node of the node file", fn = function()
+    local file = shownFile()
+    local top = file and project.tree(file).first
+    if top then
+      project.choose(file, withChildren(top, {}, {}))
+    end
+  end },
+  selectWithChildren = { sig = "void()", doc = "Choose the chosen nodes and every node under them", fn = onChosen(function(file, paths)
+    local tree, out, seen = project.tree(file), {}, {}
+    for _, path in ipairs(paths) do
+      local node = tree.index[path]
+      if node then
+        withChildren(node, out, seen)
+      end
+    end
+    project.choose(file, out)
+  end) },
+  hideChosen = { sig = "void()", doc = "Hide the chosen nodes in the node view, or show them again", fn = onChosen(function(file, paths)
+    toggleMarks("hidden", file, paths)
+  end) },
+  lockChosen = { sig = "void()", doc = "Lock the chosen nodes against being chosen in the node view, or unlock them", fn = onChosen(function(file, paths)
+    toggleMarks("locked", file, paths)
+  end) },
   toolMove = { sig = "void()", doc = "The move tool", fn = function()
     project.setTool("move")
   end },
@@ -963,15 +2029,25 @@ functions = {
   toolScale = { sig = "void()", doc = "The scale tool", fn = function()
     project.setTool("scale")
   end },
+  toolShape = { sig = "void()", doc = "The Shape tool, which drags a shape's corners and edges, a node's bounds and the points of a property", fn = function()
+    project.setTool("shape")
+  end },
+  pivotOwn = { sig = "void()", doc = "Turn and scale the chosen nodes each around its own place", fn = function()
+    project.setSetting("pivot", "own")
+  end },
+  pivotBounds = { sig = "void()", doc = "Turn and scale the chosen nodes each around the middle of its bounds", fn = function()
+    project.setSetting("pivot", "bounds")
+  end },
+  pivotSelection = { sig = "void()", doc = "Turn and scale the chosen nodes around the middle of all of them", fn = function()
+    project.setSetting("pivot", "selection")
+  end },
 }
 
 for key, name in pairs({
   ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
-  ["Ctrl+V"] = "onlr.pasteChosen", ["Ctrl+Z"] = "onlr.undo", ["Ctrl+Y"] = "onlr.redo",
-  ["Ctrl+Shift+Z"] = "onlr.redo", ["Ctrl+S"] = "onlr.save", ["F5"] = "onlr.play",
-  ["F6"] = "onlr.playFile", ["F7"] = "onlr.pause", ["F8"] = "onlr.step",
-  ["Shift+F5"] = "onlr.stop", ["W"] = "onlr.toolMove", ["E"] = "onlr.toolTurn",
-  ["R"] = "onlr.toolScale", ["F"] = "onlr.frame",
+  ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.toolTurn",
+  ["R"] = "onlr.toolScale", ["T"] = "onlr.toolShape", ["F"] = "onlr.frame", ["H"] = "onlr.hideChosen",
+  ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",
 }) do
   ecs.key.bind("onlr.view", key, name)
 end
@@ -983,8 +2059,41 @@ end
 
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).
 ---@type table<string, any>
-local part = { functions = functions }
+local part = {
+  functions = functions,
+  marks = marks,
+  toggleMarks = toggleMarks,
+  startPick = startPick,
+  pick = pick,
+  picking = function()
+    return picking
+  end,
+}
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
+part.followRunning = followRunning
+
+---A node view's panel, the focused one's first, beside which a graph panel opens (DESIGN 13.9); nil when none is open.
+---@return ecs.Panel?
+function part.panel()
+  local view = focused and views[focused.panel] and focused or select(2, next(views))
+  return view and view.panel
+end
+
+-- The inspector's dragged value of a component's property, which the views of its file show on the chosen node's handles; nil when the
+-- drag is over (DESIGN 13.4).
+---@param file string?
+---@param typeName string?
+---@param name string?
+---@param value any
+function part.showValues(file, typeName, name, value)
+  inspected = file and { file = file, type = typeName, name = name, value = value } or nil
+  for _, view in pairs(views) do
+    if view.file == file or not file then
+      view.panel:redraw()
+    end
+  end
+end
+
 return part

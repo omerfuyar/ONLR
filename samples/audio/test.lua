@@ -1,7 +1,8 @@
--- Checks the audio package (DESIGN 11.12): music streams and loops from its start; a source plays when a script asks,
+-- Checks the audio package (DESIGN 11.12): a source of music streams and loops from its start; a source plays when a script asks,
 -- and its node is told when it ends; playNew plays copies over each other; a sound with a place follows its node, and
 -- one without plays at the listener; a script's changes reach LÖVE; a node turned off pauses its sounds; the listener
--- hears from its node, or from its camera's point; and a stereo sound cannot have a place.
+-- hears from its node, or from its camera's point; a stereo sound cannot have a place; and a script may stream a sound. The
+-- mixer's master volume is LÖVE's, and a source plays at its volume times its kind's, which a script changes.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -15,13 +16,13 @@ check.run(function()
   local tree = onlr.tree
   check.frames(1)
 
-  -- Music: streamed, looping, playing from the start.
-  local song = assert(tree.find("Song")).components.audio.music
+  -- Music: a source that streams, loops and plays from its start.
+  local song = assert(tree.find("Song")).components.audio.source
   local track = assert(song:get())
   check.equal(track:getType(), "stream", "music streams")
   check.equal(track:isLooping(), true, "and loops")
   check.equal(song:isPlaying(), true, "and plays from its start")
-  near(track:getVolume(), 0.4, "at its volume")
+  near(track:getVolume(), 0.2, "at its volume times its kind's")
 
   -- A source: decoded whole, silent until a script plays it, and its node told when it ends.
   local beepNode = assert(tree.find("Beep"))
@@ -75,11 +76,10 @@ check.run(function()
   songNode:setActive(true)
   check.equal(song:isPlaying(), true, "and it plays on")
 
-  -- The listener: LÖVE's, at its node, with its volume and distance model.
+  -- The listener: LÖVE's, at its node, with its distance model.
   local ears = assert(tree.find("Ears"))
   local lx, ly = love.audio.getPosition()
   check.equal({ lx, ly }, { 80, 60 }, "the listener is at its node")
-  near(love.audio.getVolume(), 0.5, "with its volume")
   check.equal(love.audio.getDistanceModel(), "linearclamped", "and its distance model")
   ears.posX = 90
   check.frames(1)
@@ -101,4 +101,52 @@ check.run(function()
   wide:play()
   check.equal(wide:isPlaying(), true, "and plays without one")
   wide:stop()
+
+  -- A script gives a sound as a path, or with stream.
+  local streamed = tree.newNode("Streamed"):addComponent("audio.source", { sound = { path = "sounds/beep.wav", stream = true } })
+  check.equal(assert(streamed:get()):getType(), "stream", "a script's sound with stream streams")
+  check.equal(wide:get():getType(), "static", "and a path alone is decoded whole")
+
+  -- The mixer: its master volume is LÖVE's, and its kinds' volumes reach their sounds, and their copies, in the next frame.
+  local mixer = assert(tree.find("Mixer")).components.audio.mixer
+  near(love.audio.getVolume(), 0.5, "the master volume")
+  mixer.master = 0.8
+  check.frames(1)
+  near(love.audio.getVolume(), 0.8, "a script's master volume")
+  mixer:setVolume("music", 1)
+  check.equal(mixer:getVolume("music"), 1, "setVolume sets a kind's volume")
+  check.frames(1)
+  near(track:getVolume(), 0.4, "which its sounds take")
+  beep.looping = false
+  beep.volume = 1
+  local copy = beep:playNew()
+  mixer.kinds[2].volume = 0.25
+  check.frames(1)
+  near(beep:get():getVolume(), 0.25, "a kind's volume that a script sets in the list")
+  near(copy:getVolume(), 0.25, "and the copies that play take it too")
+  beep:stop()
+  check.fails(function()
+    mixer:setVolume("voice", 1)
+  end, "has no kind voice", "a kind that the mixer lacks")
+  beep.kind = "voice"
+  check.fails(function()
+    beep:update()
+  end, "audio.source on Beep: the audio.mixer on Mixer has no kind voice", "a source of a kind that the mixer lacks")
+  beep.kind = "effects"
+  check.fails(function()
+    tree.newNode("More mixing"):addComponent("audio.mixer")
+  end, "a game has one mixer", "a second mixer is an error")
+  mixer:setEnabled(false)
+  check.frames(1)
+  near(track:getVolume(), 0.4, "without a mixer, a sound plays at its own volume")
+  near(love.audio.getVolume(), 1, "and LÖVE's master volume is whole")
+  check.fails(function()
+    tree.newNode("Twice"):addComponent("audio.mixer", { kinds = { { name = "a", volume = 1 }, { name = "a", volume = 1 } } })
+  end, "two kinds are named a", "two kinds of one name")
+  mixer:setEnabled(true)
+
+  -- positional applies when a script changes it, as the other properties do.
+  beep.positional = true
+  check.frames(1)
+  check.equal(beep:get():isRelative(), false, "a sound that a script gives a place is in the world")
 end)

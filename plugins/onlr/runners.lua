@@ -7,6 +7,7 @@ local process = require("process")
 local project = require("project")
 local console = require("console")
 local link = require("link")
+local stringBuffer = require("string.buffer")
 local hints = require("hints")
 local runtimes = require("runtimes")
 
@@ -18,13 +19,13 @@ local runners = {}
 ---@field process any
 ---@field server any the link's listening end
 ---@field connection any? the link, once the runner has connected
----@field buffer string what arrived and was not read yet
+---@field buffer string.buffer what arrived and was not read yet
 ---@field ready boolean it sent hello
----@field output string[] what it printed
+---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
 ---@field partial string the start of a line that it has not ended yet
 ---@field sent table<string, string> the node files' texts that it was sent
 ---@field owed table<any, boolean> the answers that it owes: a type's name, or a view's number
----@field since integer when it was last asked, or last heard
+---@field since number when it was last asked, or last heard, by the clock below
 ---@field stopping boolean? the editor asked it to end
 
 ---@type onlr.editor.Runner?
@@ -35,6 +36,8 @@ local game
 ---The views that the node views show, by number: what the preview draws (DESIGN 12.3).
 ---@type table<integer, table>
 runners.views = {}
+---The node views that show the running game, as runners.setGameView set them.
+runners.gameViews = {}
 
 ---Why the preview is down, when it is.
 ---@type string?
@@ -42,15 +45,126 @@ runners.down = nil
 -- A view that stopped the preview twice in a row is not drawn again until the user asks.
 local strikes, blocked = 0, false
 
----The running game: whether it is paused, and what the game sent of it.
+-- The lines of the preview that the editor keeps, which it shows when the preview ends: the error that ended it is among the
+-- last, and a preview that prints at each frame does not grow the editor's memory.
+local KEEP = 100
+
+-- Seconds in steps of a tenth, for the preview's two seconds (DESIGN 12.1): os.time counts whole seconds, so two of them were
+-- two to three, and os.clock counts the editor's own work, not the time that passes.
+local clock = 0
+ecs.timer.start(0.1, true, function()
+  clock = clock + 0.1
+end)
+
+---The running game: whether it is paused, or halted at an error, and what the game sent of it.
 runners.running = { playing = false, paused = false, tree = nil, values = nil }
 
----Called with each message of the preview for a view: its type, the message and its block.
----@type fun(type: string, message: table, block: string?)
+---Called with each message of the preview for a view: its type, the message, and its block with its size in bytes. The block
+---lies in the runner's buffer, and is read during the call only.
+---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)
 runners.onView = function() end
 
+---The pictures of ira-shaders that the editor asked of the preview, by their numbers (DESIGN 13.9): the Preview panel's and the graph
+---panels' blocks'.
+---@type table<integer, table>
+runners.shaderViews = {}
+
+local shaderNumber = 0
+
+---A number for a new picture of an ira-shader.
+---@return integer
+function runners.newShaderView()
+  shaderNumber = shaderNumber + 1
+  return shaderNumber
+end
+
 ecs.event.declare("state", "A runner started, ended, paused or went on")
-ecs.event.declare("running", "The game sent the running tree, or the watched nodes' values")
+-- What the running game sent, an event for each, so a panel redraws only on what it shows: the node hierarchy on the tree, and not on
+-- the watched values, which come ten times a second, or on the frames a second
+ecs.event.declare("runningTree", "The game sent the running tree")
+ecs.event.declare("runningStats", "The game sent its frames a second")
+ecs.event.declare("runningValues", "The game sent the watched nodes' values")
+
+ecs.setting.declare({
+  name = "playTint",
+  type = "color",
+  description = "The colour that the editor takes while a game plays, mixed into its panels, tabs and space around them, so the user sees that changes to the running game are not kept",
+  default = "#9C6B3C",
+})
+
+-- The sizes of the game's window that Play offers (DESIGN 12.1): the manifest's own, then others, as a phone's, each led by its
+-- size, which the Game bar's narrow dropdown shows first (DESIGN 13.1). The project's
+-- setting playSize keeps the chosen size as "WIDTHxHEIGHT".
+runners.SIZES = {
+  { label = "Manifest" },
+  { label = "1920×1080", size = "1920x1080" },
+  { label = "1280×720", size = "1280x720" },
+  { label = "360×800 phone", size = "360x800" },
+  { label = "390×844 phone", size = "390x844" },
+  { label = "800×360 phone", size = "800x360" },
+  { label = "768×1024 tablet", size = "768x1024" },
+}
+
+-- While a game plays, the frames around the panels take the tint, for this run only, through OpenECS's run layer of settings: the
+-- user's colour comes back at its end.
+local tinted = false
+-- What takes the tint, and how much of it, over the theme's own colour (OpenECS DESIGN 12.4): the space around the panels, the
+-- title bar, the rows of tabs, the tabs, the panels and their buttons, and the lines around them, each a part, so the whole editor
+-- looks other while the game plays, as Unity's does. Fields and text keep their colours, so what is typed stays readable.
+local TINTED = {
+  ["ecs.colorBackground"] = 0.35,
+  ["ecs.colorTabRow"] = 0.35,
+  ["ecs.colorTab"] = 0.3,
+  ["ecs.colorTabShown"] = 0.25,
+  ["ecs.colorPanel"] = 0.25,
+  ["ecs.colorButton"] = 0.2,
+  ["ecs.colorButtonHover"] = 0.2,
+  ["ecs.colorFrame"] = 0.4,
+}
+
+-- A colour "#RRGGBB" or "#RRGGBBAA" mixed with another by an amount from 0 to 1; a colour of another form is taken whole.
+local function mix(base, tint, amount)
+  local function parts(color)
+    local r, g, b = tostring(color):match("^#(%x%x)(%x%x)(%x%x)")
+    return r and { tonumber(r, 16), tonumber(g, 16), tonumber(b, 16) }
+  end
+  local a, b = parts(base), parts(tint)
+  if not a or not b then
+    return tint
+  end
+  local out = {}
+  for i = 1, 3 do
+    out[i] = math.floor(a[i] + (b[i] - a[i]) * amount + 0.5)
+  end
+  return ("#%02X%02X%02X"):format(out[1], out[2], out[3])
+end
+
+-- Whether a game plays, and whether it is paused: settings that the editor sets for the run only, so the Game menu shows its Play
+-- and Pause entries on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
+ecs.setting.declare({ name = "playing", type = "bool", default = false, description = "Whether a game plays; the editor sets it, for the Game menu's Play" })
+ecs.setting.declare({ name = "paused", type = "bool", default = false, description = "Whether the game is paused; the editor sets it, for the Game menu's Pause" })
+
+ecs.event.subscribe("onlr.state", function()
+  local playing = runners.running.playing == true
+  ecs.setting.setForRun("onlr.playing", playing or nil)
+  ecs.setting.setForRun("onlr.paused", (playing and runners.running.paused == true) or nil)
+  if playing ~= tinted then
+    tinted = playing
+    local tint = ecs.setting.get("onlr.playTint")
+    for name, amount in pairs(TINTED) do
+      -- the theme's colour is read with the run's value taken away first, so a second game does not mix twice
+      ecs.setting.setForRun(name, nil)
+      ecs.setting.setForRun(name, playing and mix(ecs.setting.get(name), tint, amount) or nil)
+    end
+  end
+end)
+
+ecs.setting.declare({
+  name = "clearOnPlay",
+  type = "bool",
+  description = "Whether Play and Play This Node clear the console first, so it shows the new game's output alone",
+  default = true,
+})
 
 ecs.setting.declare({
   name = "love",
@@ -70,23 +184,17 @@ local function start(mode, startPath)
   if folder == "" then
     return nil
   end
-  -- net tells no port that it chose, so the editor chooses one, and tries another when it is taken.
-  local server, port
-  for _ = 1, 20 do
-    port = math.random(20000, 59999)
-    server = net.listen(port)
-    if server then
-      break
-    end
-  end
+  -- The link listens on this computer's own address only, so no other computer reaches it, on a free port that net picks (DESIGN 12.2).
+  local server, err = net.listen("127.0.0.1", 0)
   if not server then
-    console.add("The link could not listen on a port of this computer.", "error")
+    console.add(("The link could not listen on this computer: %s"):format(tostring(err)), "error", nil, mode)
     return nil
   end
-  local command = {}
+  local port = server:port()
+  local command, environment = {}, {}
   -- The preview opens no window: on Linux, SDL's offscreen driver draws with the graphics card all the same.
   if mode == "preview" and not isWindows then
-    command = { "env", "SDL_VIDEODRIVER=offscreen" }
+    environment = { "SDL_VIDEODRIVER=offscreen" }
   end
   command[#command + 1] = runtimes.love()
   command[#command + 1] = folder:gsub("/$", "")
@@ -96,38 +204,56 @@ local function start(mode, startPath)
   if startPath then
     command[#command + 1] = "--onlr-start=" .. startPath
   end
-  local started, err = process.start(command, folder)
+  -- the size of the window that Play chose, for this run only: the manifest keeps its own
+  local size = project.setting("playSize")
+  if mode == "game" and type(size) == "string" then
+    command[#command + 1] = "--onlr-size=" .. size
+  end
+  local started
+  started, err = process.start(command, folder, environment)
   if not started then
-    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error")
+    console.add(("LÖVE did not start: %s. The setting onlr.love names its executable."):format(tostring(err)), "error",
+      runtimes.settingLink("onlr.love"), mode)
     return nil
   end
   ---@type onlr.editor.Runner
   return {
-    mode = mode, process = started, server = server, buffer = "", ready = false, output = {}, partial = "",
-    sent = {}, owed = {}, since = os.time(),
+    mode = mode, process = started, server = server, buffer = stringBuffer.new(), ready = false, output = {}, partial = "",
+    sent = {}, owed = {}, since = clock,
   }
 end
 
--- Adds an error to the console, with its stack and a hint when the error is one that the hints know (DESIGN 13.1).
+-- Adds an error of the game or the preview, its source in the console, with its stack and a hint when the error is one that the hints know (DESIGN 13.1).
 -- An error that a component raised names it and its node; when a node file wrote the node, the name is a link, and a click
 -- opens the file and chooses the node.
-local function sayError(text, stack, source)
+-- An error that names a block of a graph, as an ira-script's does, marks the block red, and its link opens the graph with the block
+-- chosen (DESIGN 6.8, 13.9).
+local function sayError(from, text, stack, source, graphFile, block)
   local links
+  if type(graphFile) == "string" and project.graphKind(graphFile) then
+    local graph = require("graph")
+    graph.showError(graphFile, type(block) == "string" and block or nil, text)
+    links = { { text = type(block) == "string" and ("Block " .. block .. " of " .. graphFile) or graphFile,
+      tooltip = "Open the graph, with the block that the error names chosen", onClick = function()
+        graph.showError(graphFile, type(block) == "string" and block or nil, text, true)
+      end } }
+  end
   if type(source) == "table" then
     local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
     if source.file and source.id then
-      links = { { text = name, tooltip = "Choose the node whose component raised the error", onClick = function()
+      links = links or {}
+      links[#links + 1] = { text = name, tooltip = "Choose the node whose component raised the error", onClick = function()
         require("nodeview").openFile(source.file)
         project.choose(source.file, { source.id })
-      end } }
+      end }
     else
       text = text .. "\nIn " .. name .. ", which code made."
     end
   end
-  console.add(stack and (text .. "\n" .. stack) or text, "error", links)
+  console.add(stack and (text .. "\n" .. stack) or text, "error", links, from)
   local hint = hints.of(text)
   if hint then
-    console.add("Hint: " .. hint, "info")
+    console.add("Hint: " .. hint, "info", nil, from)
   end
 end
 
@@ -159,11 +285,11 @@ local function sendView(id)
   if preview and preview.ready and view then
     send(preview, {
       type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
-      width = view.width, height = view.height, chosen = view.chosen,
+      width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden,
     })
     if view.width >= 1 and view.height >= 1 then
       preview.owed[id] = true
-      preview.since = os.time()
+      preview.since = clock
     end
   end
 end
@@ -177,22 +303,39 @@ local function oweFrames(path)
       preview.owed[id] = true
     end
   end
-  preview.since = os.time()
+  preview.since = clock
 end
 
--- Sends the node files that the editor holds otherwise than the preview does (DESIGN 12.2).
-local function sendFiles()
+-- Sends the node files and the graphs that the editor holds otherwise than the preview does (DESIGN 12.2): those of paths, which changed in the
+-- editor or on disk, or every node file with changes, when the preview starts. A file's text is the one that its last change wrote,
+-- or the one on disk when it does not load, so the preview fails on it too and empties its views (DESIGN 4.2).
+local function sendFiles(paths)
   if not (preview and preview.ready) then
     return
   end
-  for _, path in ipairs(project.nodeFiles()) do
-    local file = project.file(path)
-    local text = project.text(path)
-    if file and file.data and (preview.sent[path] and preview.sent[path] ~= text or not preview.sent[path] and file.dirty) then
-      preview.sent[path] = text
-      send(preview, { type = "file", path = path, text = text })
-      oweFrames()
+  local sent = false
+  local all = paths
+  if not all then
+    all = {}
+    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph") }) do
+      for _, path in ipairs(list) do
+        all[#all + 1] = path
+      end
     end
+  end
+  for _, path in ipairs(all) do
+    local file = project.file(path)
+    -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
+    local text = file and (file.kind == "node" or file.kind == "graph") and (file.text or file.disk)
+    if text and preview.sent[path] ~= text and (paths or file.dirty) then
+      preview.sent[path] = text
+      -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
+      send(preview, { type = "file", path = path }, text)
+      sent = true
+    end
+  end
+  if sent then
+    oweFrames()
   end
 end
 
@@ -200,7 +343,38 @@ local function ask(name)
   if preview and preview.ready then
     send(preview, { type = "question", name = name })
     preview.owed[name] = true
-    preview.since = os.time()
+    preview.since = clock
+  end
+end
+
+---Asks the preview for a shader's values and its check as GLSL ES (DESIGN 12.5), once until it answers; project.shaderInfo then
+---holds the answer.
+---@param path string
+function runners.askShader(path)
+  local key = "shader:" .. path
+  if preview and preview.ready and not preview.owed[key] then
+    send(preview, { type = "question", shader = path })
+    preview.owed[key] = true
+    preview.since = clock
+  end
+end
+
+local builds = {} ---@type table<string, fun(answer: table)>
+
+---Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua Script, the whole of it (DESIGN 13.9).
+---done gets the answer: its code and lines, or its error. A preview that is starting, as after a script's change, is asked once it
+---has started, and one that is asked and then starts again is asked again; a preview that cannot start gives an error at once.
+---@param path string
+---@param done fun(answer: table)
+function runners.askBuild(path, done)
+  runners.ensurePreview()
+  if not preview then
+    done({ error = { message = "The node preview is not running: Restart the Node Preview, in the Game menu." } })
+    return
+  end
+  builds[path] = done
+  if preview.ready then
+    send(preview, { type = "question", build = path, whole = true })
   end
 end
 
@@ -245,26 +419,70 @@ function runners.setView(id, view)
   end
 end
 
----Sends one edit of a node's own fields, such as while a drag moves it.
+---Sets a picture of an ira-shader that the preview draws (DESIGN 13.9), and asks for it; nil closes it.
+---@param id integer the picture's number
+---@param view table? its kind, "shader" or "blocks", its graph's path, its picture's path, its size, whether time stands still,
+---and the blocks to draw; and listen, which gets each of its messages: "frame", with its block and size as onView's, or "error"
+---@param listen fun(type: string, message: table, block: ffi.cdata*?, size: integer?)?
+function runners.setShaderView(id, view, listen)
+  if view then
+    view.listen = listen or view.listen
+    runners.shaderViews[id] = view
+    if preview and preview.ready then
+      send(preview, {
+        type = "shaderView", id = id, kind = view.kind, path = view.path, image = view.image, width = view.width,
+        height = view.height, paused = view.paused, time = view.time, blocks = view.blocks,
+      })
+    end
+  elseif runners.shaderViews[id] then
+    runners.shaderViews[id] = nil
+    if preview and preview.ready then
+      send(preview, { type = "shaderView", id = id, closed = true })
+    end
+  end
+end
+
+---Sets what a node view that shows the running game shows, and asks the game to draw it (DESIGN 12.6); nil closes it.
+---@param id integer the view's number
+---@param view table? its place, zoom and size, and the chosen running nodes, by their numbers as text
+function runners.setGameView(id, view)
+  if view then
+    runners.gameViews[id] = view
+    if game and game.ready then
+      send(game, { type = "view", id = id, x = view.x, y = view.y, zoom = view.zoom, width = view.width, height = view.height, chosen = view.chosen })
+    end
+  elseif runners.gameViews[id] then
+    runners.gameViews[id] = nil
+    send(game, { type = "view", id = id, closed = true })
+  end
+end
+
+---Sends one edit of a node's own fields, such as while a drag moves it, or of its components' values (values[type][name]).
 ---@param path string the node file
 ---@param node string the node's path of ids
----@param fields table<string, any>
-function runners.change(path, node, fields)
+---@param fields table<string, any>?
+---@param values table<string, table<string, any>>?
+function runners.change(path, node, fields, values)
   if preview and preview.ready then
-    send(preview, { type = "change", path = path, node = node, fields = fields })
+    send(preview, { type = "change", path = path, node = node, fields = fields, values = values })
     oweFrames(path)
   end
 end
 
----The project's files changed in the editor: the preview gets them.
-function runners.filesChanged()
+---Files of the project changed in the editor: the preview gets those that are node files.
+---@param paths string[]
+function runners.filesChanged(paths)
   runners.ensurePreview()
-  sendFiles()
+  sendFiles(paths)
 end
 
 ---A file that is not Lua changed on disk, such as an image.
 ---@param path string
 function runners.reload(path)
+  -- a shader's values and its check are asked again, when the inspector shows it
+  if path:match("%.glsl$") and project.shaderInfo(path) then
+    project.setShaderInfo(path, nil)
+  end
   if preview and preview.ready then
     send(preview, { type = "reload", path = path })
     oweFrames()
@@ -278,11 +496,13 @@ local function previewEnded(why)
   end
   preview = nil
   runners.down = why
-  console.add(why, "error")
+  console.add(why, "error", nil, "preview")
   strikes = strikes + 1
   if strikes >= 2 then
     blocked = true
-    console.add("The preview stopped twice in a row. It starts again when asked: Start the preview again.", "error")
+    console.add("The preview stopped twice in a row. It starts again when asked: Restart the Node Preview, in the Game menu.", "error", {
+      { text = "Restart the node preview", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
+    }, "preview")
   end
   runners.onView("down", { message = why })
   ecs.event.emit("onlr.state")
@@ -300,19 +520,50 @@ function fromPreview.hello(message)
   for id in pairs(runners.views) do
     sendView(id)
   end
+  for id, view in pairs(runners.shaderViews) do
+    runners.setShaderView(id, view)
+  end
+  -- the builds asked of a preview that was starting, or of the one before it
+  for path in pairs(builds) do
+    send(runner, { type = "question", build = path, whole = true })
+  end
   for _, name in ipairs(project.typeNames()) do
     ask(name)
   end
+  -- the types of blocks, which the project's engine gives, so they are asked again with each start, as its engine may have changed
+  -- (DESIGN 12.5)
+  send(runner, { type = "question", blocks = true })
+  runner.owed.blocks = true
+  -- what an earlier preview answered of the shaders is asked again, when the inspector shows them
+  project.forgetShaders()
   ecs.event.emit("onlr.state")
 end
 
-function fromPreview.frame(message, block)
+function fromPreview.frame(message, block, size)
   local runner = assert(preview)
   runner.owed[message.view] = nil
   strikes = 0
   -- The runner may draw the next frame while the editor shows this one (DESIGN 12.4).
   send(runner, { type = "shown", id = message.view })
-  runners.onView("frame", message, block)
+  runners.onView("frame", message, block, size)
+end
+
+-- A picture of an ira-shader (DESIGN 13.9), which the preview may draw again as soon as the editor took it.
+function fromPreview.shaderFrame(message, block, size)
+  strikes = 0
+  send(assert(preview), { type = "shaderShown", id = message.id })
+  local view = runners.shaderViews[message.id]
+  if view and view.listen then
+    view.listen("frame", message, block, size)
+  end
+end
+
+-- An ira-shader that does not build or compile, with the block that its error names; or none, when it builds again.
+function fromPreview.shaderError(message)
+  local view = runners.shaderViews[message.id]
+  if view and view.listen then
+    view.listen("error", message)
+  end
 end
 
 function fromPreview.bounds(message)
@@ -323,13 +574,41 @@ function fromPreview.answer(message)
   assert(preview).owed[message.name] = nil
   project.setTypeInfo(message.name, message)
   if message.error then
-    sayError(tostring(message.error))
+    sayError("preview", tostring(message.error))
   end
+end
+
+-- A shader's values, and its error, or its warning when it fails as GLSL ES, which a phone runs (DESIGN 6.7).
+function fromPreview.shaderAnswer(message)
+  assert(preview).owed["shader:" .. message.path] = nil
+  if message.warning then
+    console.add(message.warning, "warn", nil, "preview")
+  end
+  project.setShaderInfo(message.path, { values = message.values or {}, error = message.error, warning = message.warning })
+end
+
+-- A graph's built code, which the editor asked for (DESIGN 12.5).
+function fromPreview.buildAnswer(message)
+  local done = builds[message.path]
+  builds[message.path] = nil
+  if done then
+    done(message)
+  end
+end
+
+-- The types of blocks that the graph panel offers (DESIGN 6.8, 12.5), kept by their names, such as math.add.
+function fromPreview.blocksAnswer(message)
+  assert(preview).owed.blocks = nil
+  local types = {}
+  for key, t in pairs(message.types or {}) do
+    types[type(key) == "string" and key or t.name] = t
+  end
+  project.setBlockTypes(types)
 end
 
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError(where .. tostring(message.message), nil, message.source)
+  sayError("preview", where .. tostring(message.message), nil, message.source, message.graph or message.file, message.block)
   if message.view then
     assert(preview).owed[message.view] = nil
     runners.onView("error", message)
@@ -346,31 +625,52 @@ function fromGame.hello()
   if runners.watching then
     send(runner, runners.watching)
   end
+  for id, view in pairs(runners.gameViews) do
+    runners.setGameView(id, view)
+  end
+end
+
+-- A frame of a node view that shows the running game, and its nodes' bounds, as the preview's are (DESIGN 12.6).
+function fromGame.frame(message, block, size)
+  send(assert(game), { type = "shown", id = message.view })
+  message.live = true
+  runners.onView("frame", message, block, size)
+end
+
+function fromGame.bounds(message)
+  message.live = true
+  runners.onView("bounds", message)
 end
 
 function fromGame.tree(message)
   runners.running.tree = message.nodes
-  ecs.event.emit("onlr.running", "tree")
+  ecs.event.emit("onlr.runningTree")
 end
 
 -- The frames a second and the time of update and draw, twice a second.
 function fromGame.stats(message)
   runners.running.stats = { fps = message.fps, update = message.update, draw = message.draw }
-  ecs.event.emit("onlr.running", "stats")
+  ecs.event.emit("onlr.runningStats")
 end
 
 function fromGame.values(message)
   runners.running.values = message.nodes
-  ecs.event.emit("onlr.running", "values")
+  ecs.event.emit("onlr.runningValues")
+end
+
+-- The game stopped at an error, and LÖVE shows it; its running tree and values still answer, until Stop (DESIGN 12.6).
+function fromGame.halted()
+  runners.running.halted = true
+  ecs.event.emit("onlr.state")
 end
 
 function fromGame.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError(where .. tostring(message.message), message.stack, message.source)
+  sayError("game", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
 end
 
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).
----@param startPath string? for Play This File, the node file to run as the first root
+---@param startPath string? for Play This Node, the node file to run as the first root
 ---@return boolean started
 function runners.play(startPath)
   if project.folder() == "" or not project.saveAll() then
@@ -380,8 +680,10 @@ function runners.play(startPath)
     stop(game)
     game = nil
   end
-  -- The console clears for the new game, unless its Clear on run toggle is off (DESIGN 12.1).
-  console.run()
+  -- The console clears for the new game, unless the setting onlr.clearOnPlay is off (DESIGN 12.1).
+  if ecs.setting.get("onlr.clearOnPlay") == true then
+    console.clear()
+  end
   local top = project.manifest() and project.manifest().topNode
   if startPath == top then
     -- The top node's own file plays as Play does (DESIGN 12.1).
@@ -431,12 +733,6 @@ end
 
 -- Reading both runners
 
--- The size of the message that some bytes start, when they hold its first line.
-local function wanted(bytes)
-  local textSize, blockSize, headerEnd = bytes:match("^(%d+) (%d+)\n()")
-  return textSize and headerEnd - 1 + tonumber(textSize) + tonumber(blockSize)
-end
-
 local function read(runner, handlers)
   local text = runner.process:read() .. runner.process:readErrors()
   if text ~= "" then
@@ -446,9 +742,13 @@ local function read(runner, handlers)
       last = after
       -- OpenAL Soft says on every start that it found no sound device, which says nothing of the game.
       if not line:match("^%[ALSOFT%]") then
-        runner.output[#runner.output + 1] = line
         if runner.mode == "game" then
-          console.add(line, "info")
+          console.add(line, "info", nil, "game")
+        else
+          runner.output[#runner.output + 1] = line
+          if #runner.output > KEEP then
+            table.remove(runner.output, 1)
+          end
         end
       end
     end
@@ -458,8 +758,8 @@ local function read(runner, handlers)
     runner.connection = runner.server:accept()
   end
   if runner.connection then
-    local chunks = { runner.buffer }
-    local size = #runner.buffer
+    -- What arrives is added to the runner's buffer, and the messages are read where they lie in it, so a frame is copied once.
+    local buf = runner.buffer
     local function take()
       local got = false
       while true do
@@ -467,29 +767,25 @@ local function read(runner, handlers)
         if not bytes or bytes == "" then
           return got
         end
-        chunks[#chunks + 1] = bytes
-        size = size + #bytes
+        buf:put(bytes)
         got = true
       end
     end
     if take() then
       -- A frame is bigger than what the system holds of a connection, so it arrives in parts while the runner sends on.
       -- The rest of a message that has started is read now, for a short while, not at the next tick.
-      local need = wanted(chunks[1] ~= "" and chunks[1] or chunks[2])
+      local need = link.need(buf)
       local limit = os.clock() + 0.03
-      while need and size < need and os.clock() < limit do
+      while need and #buf < need and os.clock() < limit do
         take()
       end
-      runner.buffer = table.concat(chunks)
-      local messages
-      messages, runner.buffer = link.unpack(runner.buffer)
-      for _, item in ipairs(messages) do
-        runner.since = os.time()
-        local handler = handlers[item[1].type]
+      link.unpack(buf, function(message, block, size)
+        runner.since = clock
+        local handler = handlers[message.type]
         if handler then
-          handler(item[1], item[2])
+          handler(message, block, size)
         end
-      end
+      end)
     end
   end
 end
@@ -503,14 +799,14 @@ local function poll()
       if exited and not runner.stopping then
         -- What it printed tells why, such as an error in main.lua before the engine loaded.
         for _, line in ipairs(runner.output) do
-          console.add(line, "error")
+          console.add(line, "error", nil, "preview")
         end
         previewEnded("The preview ended. It starts again at the next change.")
-      elseif next(runner.owed) and os.time() - runner.since > 2 then
+      elseif next(runner.owed) and clock - runner.since > 2 then
         -- It gets two seconds for each answer (DESIGN 12.1).
         runner.process:kill(true)
         for _, line in ipairs(runner.output) do
-          console.add(line, "error")
+          console.add(line, "error", nil, "preview")
         end
         previewEnded("The preview did not answer in two seconds, so it was ended. It starts again at the next change.")
       end
@@ -521,12 +817,12 @@ local function poll()
     read(runner, fromGame)
     if runner.process:exited() then
       if runner.partial ~= "" then
-        console.add(runner.partial, "info")
+        console.add(runner.partial, "info", nil, "game")
       end
       game = nil
       runners.running = { playing = false, paused = false }
       ecs.event.emit("onlr.state")
-      ecs.event.emit("onlr.running", "tree")
+      ecs.event.emit("onlr.runningTree")
     end
   end
 end
@@ -541,5 +837,18 @@ function runners.previewReady()
 end
 
 -- A runner ends by itself when the editor is gone: its link closes.
+
+-- The editor forgets what the preview answered of the types when their list may have changed, such as after a rename or a
+-- package copied in; each type that has no answer is asked again, so the inspector does not wait for the preview's next start.
+ecs.event.subscribe("onlr.types", function()
+  if not (preview and preview.ready) then
+    return
+  end
+  for _, name in ipairs(project.typeNames()) do
+    if not project.typeInfo(name) and not preview.owed[name] then
+      ask(name)
+    end
+  end
+end)
 
 return runners
