@@ -20,6 +20,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field panel ecs.Panel
 ---@field id integer the view's number on the link
 ---@field file string? the node file that it shows
+---@field frameNext boolean? frame every node when the next nodes come, after the dropdown chose another file (13.9)
 ---@field x number the point of the world at its top left
 ---@field y number
 ---@field zoom number layout units for each pixel of the game
@@ -305,6 +306,9 @@ function View:choosePicked(follow, file)
   end
   if file ~= self.file then
     self:show(file)
+    -- the new file's nodes come from the preview a moment later, and the view frames them all then, as F does (13.3), so a file
+    -- that is not where the view looked shows at once
+    self.frameNext = true
   else
     self:title()
   end
@@ -1009,6 +1013,10 @@ runners.onView = function(kind, message, block, size)
         view.byPath = {}
         for _, node in ipairs(view.nodes) do
           view.byPath[node.path] = node
+        end
+        if view.frameNext and #view.nodes > 0 then
+          view.frameNext = nil
+          view:fit()
         end
         view.panel:redraw()
       elseif kind == "error" then

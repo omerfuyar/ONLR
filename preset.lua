@@ -100,14 +100,15 @@ return {
     },
     -- Script: the graph panel at the left, over the files where the graphs are and the console where their errors show; at its
     -- right, as the owner drew it on 2026-12-03, Action, the inspector of the chosen nodes, and a node view over its Game bar, where a
-    -- change of a block is played and watched (DESIGN 13.9)
+    -- change of a block is played and watched (DESIGN 13.9); that column is 600 of 2000, wider than the Scene's, so the Game bar holds
+    -- its buttons and its Window on one line at 1280 across, as the owner chose on 2026-12-04
     {
       name = "Script",
       windows = {
         {
           split = "horizontal",
           {
-            share = 1560,
+            share = 1400,
             split = "vertical",
             { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
             -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of
@@ -118,7 +119,7 @@ return {
             },
           },
           {
-            share = 440,
+            share = 600,
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
             { share = 1, panels = { { type = "onlr.inspector" } } },
