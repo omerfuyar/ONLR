@@ -340,9 +340,9 @@ static void TestSample(const char *path, SHUFileType type, void *data)
     // LÖVE's runtimes are downloaded from the test's own server, not from LÖVE's releases (DESIGN 15.2, 16).
     // A test that never ends is stopped after four minutes: the editor's test takes almost two on a computer of the checks
     const char *home = SHU_UtilGetPath("build/tests/home/");
-    const char *settings = SHU_UtilFormat("LOVE=\"%s\" XDG_DATA_HOME=\"%sdata\" XDG_CONFIG_HOME=\"%sconfig\" XDG_STATE_HOME=\"%sstate\" "
+    const char *settings = SHU_UtilFormat("LOVE=\"%s\" XDG_DATA_HOME=\"%sdata\" "
                                           "ONLR_RUNTIMES=\"%sruntimes.lua\" SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null timeout 240",
-                                          CONFIG.FLAGS.love, home, home, home, home);
+                                          CONFIG.FLAGS.love, home, home);
 
     if (SHU_UtilFileExists(SHU_UtilFormat("%seditortest.lua", path)) == SHUFileType_Regular)
     {

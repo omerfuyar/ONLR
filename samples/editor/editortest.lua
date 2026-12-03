@@ -610,8 +610,7 @@ return {
     end, 20)
     test.wait(0.5)
     test.match(test.panel(panelOf(test, "onlr.view")), { title = "start.lua", unsaved = false })
-    -- the editor keeps its session, so it starts again with this project, its panels and their locks, and lists it among the
-    -- projects opened last (DESIGN 13.2)
+    -- the editor keeps its session, so it starts again with this project, its panels and their locks (DESIGN 13.2)
     test.match(test.setting("ecs.keepSession"), true, "the editor keeps its session")
     -- a new console shows the game's prints, which are info: OpenECS-std's console starts at Warning, and the preset sets Info (DESIGN 12.1, 13.1)
     test.match(test.setting("console.show"), "Info", "the console starts at Info")
@@ -619,7 +618,9 @@ return {
     test.match(test.call("onlr.setting", "pivot"), "bounds", "the pivot starts at Own middle")
     test.call("onlr.pivotOwn")
     local kept = test.session().pluginState.onlr.state
-    check(kept.folder and kept.folder:find("editor/$") and kept.recent[1] == kept.folder, "the session holds the project: " .. tostring(kept.folder))
+    check(kept.folder and kept.folder:find("editor/$"), "the session holds the project: " .. tostring(kept.folder))
+    -- the projects opened last are ONLR's own, in its data folder, not the session's, so a project's session keeps them (DESIGN 13.2)
+    check(test.call("onlr.recent")[1] == kept.folder and kept.recent == nil, "the projects opened last: " .. tostring(test.call("onlr.recent")[1]))
     -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and one button, the search's box at the
     -- right: Play, Pause and Step are in the Game bar (DESIGN 13.2, 13.8)
     local parts = {}
@@ -2500,7 +2501,9 @@ return {
     -- (DESIGN 15.2, 16): small runtimes that hold files of LÖVE's names, a .zip for Windows and a .tar.gz for Linux, served on
     -- this computer, with their hashes. Nothing is kept of an earlier run
     local server = "../editor-server/"
-    os.execute("rm -rf " .. server .. ' "$XDG_DATA_HOME/onlr/runtimes" && mkdir -p ' .. server .. "win/love-11.5-win64 " .. server .. "linux/bin && cd " .. server
+    -- the runtimes are in the tool's data folder, in OpenECS's folder in the test's home (OpenECS DESIGN 16, 17.5)
+    local runtimes = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes"
+    os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 " .. server .. "linux/bin && cd " .. server
       .. " && for f in love.exe love.dll license.txt; do echo $f > win/love-11.5-win64/$f; done"
       .. " && for f in AppRun bin/love license.txt; do echo $f > linux/$f; done"
       .. " && (cd win && zip -qr ../win.zip love-11.5-win64) && tar -czf linux.tar.gz -C linux AppRun bin license.txt")
@@ -2593,8 +2596,8 @@ end
 
     -- the Windows build is made from LÖVE's runtime, which is downloaded and checked against the hash that ONLR knows. What an
     -- unpack that was cut short left is taken away; two exports while it downloads wait for one download
-    os.execute('mkdir -p "$XDG_DATA_HOME/onlr/runtimes/11.5/windows-x86_64/unpacking/love-11.5-win64" && '
-      .. 'echo cut > "$XDG_DATA_HOME/onlr/runtimes/11.5/windows-x86_64/unpacking/love-11.5-win64/love.exe"')
+    os.execute('mkdir -p "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64" && '
+      .. 'echo cut > "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64/love.exe"')
     test.call("onlr.exportWindows")
     test.call("onlr.exportWindows")
     for _ = 1, 300 do
@@ -2606,8 +2609,8 @@ end
     test.wait(0.3)
     local served = select(2, read(server .. "log.txt"):gsub("GET /win.zip", ""))
     check(served == 1, "two exports download the Windows runtime once, not " .. served .. " times")
-    check(list('ls "$XDG_DATA_HOME/onlr/runtimes/11.5/windows-x86_64/"') == "love\n",
-      "the runtime is kept whole, and nothing else:\n" .. list('ls "$XDG_DATA_HOME/onlr/runtimes/11.5/windows-x86_64/"'))
+    check(list('ls "' .. runtimes .. '/11.5/windows-x86_64/"') == "love\n",
+      "the runtime is kept whole, and nothing else:\n" .. list('ls "' .. runtimes .. '/11.5/windows-x86_64/"'))
     os.execute("kill $(cat " .. server .. "pid)")
     local windows = list("unzip -l out/Editor-windows-x86_64.zip")
     check(windows:find(" Editor/Editor.exe\n") and windows:find(" Editor/love.dll\n") and windows:find(" Editor/license.txt\n"),
@@ -2617,7 +2620,7 @@ end
     -- onlr.windowsRuntime may name the runtime's folder in double quotes and with spaces around, as Windows' Copy as path gives
     -- it: the export uses that folder, and downloads nothing (DESIGN 15.2)
     os.remove("out/Editor-windows-x86_64.zip")
-    test.setSetting("onlr.windowsRuntime", '  "' .. os.getenv("XDG_DATA_HOME") .. '/onlr/runtimes/11.5/windows-x86_64/love/" ')
+    test.setSetting("onlr.windowsRuntime", '  "' .. runtimes .. '/11.5/windows-x86_64/love/" ')
     test.call("onlr.exportWindows")
     for _ = 1, 100 do
       test.wait(0.1)
