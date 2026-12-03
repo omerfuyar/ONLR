@@ -2018,14 +2018,17 @@ functions = {
   cancelPick = { sig = "void()", doc = "End a pick of a node for a reference, setting nothing", fn = function()
     startPick(nil)
   end },
-  selectAll = { sig = "void()", doc = "Choose every node of the node file", fn = function()
+  selectAll = { sig = "void()", doc = "Choose every node of the node file, or every block of the focused graph", fn = function()
+    if graphFocused("selectAll") then
+      return
+    end
     local file = shownFile()
     local top = file and project.tree(file).first
     if top then
       project.choose(file, withChildren(top, {}, {}))
     end
   end },
-  selectWithChildren = { sig = "void()", doc = "Choose the chosen nodes and every node under them", fn = onChosen(function(file, paths)
+  selectWithChildren = { sig = "void()", doc = "Choose the chosen nodes and every node under them", fn = onGraph("selectWithChildren", function(file, paths)
     local tree, out, seen = project.tree(file), {}, {}
     for _, path in ipairs(paths) do
       local node = tree.index[path]
@@ -2113,6 +2116,31 @@ function part.showValues(file, typeName, name, value)
   for _, view in pairs(views) do
     if view.file == file or not file then
       view.panel:redraw()
+    end
+  end
+end
+
+---Goes to the node that holds a graph being edited (DESIGN 13.9): the node view with a dropdown, the Script workspace's, shows the node's
+---file, following the Scene when the Scene shows it, and frames the node when its bounds come; the node is chosen, so the inspector
+---shows it. A view that shows the running game stays on it.
+---@param file string
+---@param nodePath string
+function part.showHolder(file, nodePath)
+  for _, view in pairs(views) do
+    if view.picker and not view.live then
+      local follow = view.follow == true and sceneFile() == file
+      if view.file ~= file or view.follow ~= follow then
+        view:choosePicked(follow, file)
+      else
+        view.frameNext = true
+      end
+    end
+  end
+  project.choose(file, { nodePath }, true)
+  for _, view in pairs(views) do
+    if view.picker and view.frameNext and view.file == file and #view.nodes > 0 then
+      view.frameNext = nil
+      view:fit()
     end
   end
 end

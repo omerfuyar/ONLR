@@ -347,7 +347,7 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 6. A right click on a pin takes its wires off.
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
-Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V and Ctrl+D work on blocks, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V, Ctrl+D and Ctrl+A work on blocks, from the menu Edit too, Ctrl+Z takes back any change, and Ctrl+S saves the graph.
 
 An ira-script runs as a script does, by its events:
 
@@ -363,7 +363,7 @@ An ira-script runs as a script does, by its events:
 10. A function of several forms, such as `love.math.random`, shows a **form** dropdown, `random(min, max)` and the others: its pins follow the form that you choose.
 11. A call follows its function: change the function's parameters in your code editor and save, and its blocks take the new pins when the editor sees the file, and the console names each block that changed; Ctrl+Z takes it back. A block whose function is gone turns red, and keeps its wires until you replace it.
 12. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
-13. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there.
+13. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there. Once a node holds it, opening the graph chooses that node: the inspector shows its values, and the Script workspace's node view shows and frames it.
 
 The **Script** workspace has, at the graph's right, the inspector, and a node view over the **Game** bar, so you try what you wire, and a click on a node in the view shows its values beside the graph:
 
@@ -524,7 +524,7 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                       |
 | Delete               | Node view, node hierarchy, graph panel | Delete                          |
 | Ctrl+C, Ctrl+V       | Node view, graph panel    | Copy, paste nodes or blocks                  |
-| Ctrl+A               | Node view, node hierarchy | Choose every node                            |
+| Ctrl+A               | Node view, node hierarchy, graph panel | Choose every node or block      |
 | Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
 | F2                   | Node hierarchy            | Rename                                       |
 | Ctrl+F               | Node hierarchy, console   | Search                                       |

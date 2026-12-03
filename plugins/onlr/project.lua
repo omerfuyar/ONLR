@@ -320,26 +320,31 @@ end
 local function scanTypes()
   local p = assert(P)
   local space, names, files = {}, {}, {}
-  local function scan(dir, into, prefix)
+  -- graphs: an ira-script's folder, read into the same names as components/, as the engine reads it (DESIGN 6.1, 6.8): files only,
+  -- and a name that a script already has stays the script's, which the engine refuses with an error
+  local function scan(dir, into, prefix, graphs)
     for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
       local name = entry.name:match("^(.*)%.lua$")
       if entry.type == "file" and name and format.isName(name) then
-        into[name] = true
-        names[#names + 1] = prefix .. name
-        files[prefix .. name] = dir .. "/" .. entry.name
+        if into[name] == nil then
+          into[name] = true
+          names[#names + 1] = prefix .. name
+          files[prefix .. name] = dir .. "/" .. entry.name
+        end
       elseif entry.type == "folder" and format.isName(entry.name) then
-        if fs.info(absolute(dir .. "/" .. entry.name .. "/init.lua")) then
+        if not graphs and fs.info(absolute(dir .. "/" .. entry.name .. "/init.lua")) then
           into[entry.name] = true
           names[#names + 1] = prefix .. entry.name
           files[prefix .. entry.name] = dir .. "/" .. entry.name .. "/init.lua"
-        elseif into[entry.name] == nil then
-          into[entry.name] = {}
-          scan(dir .. "/" .. entry.name, into[entry.name], prefix .. entry.name .. ".")
+        elseif into[entry.name] == nil or type(into[entry.name]) == "table" then
+          into[entry.name] = into[entry.name] or {}
+          scan(dir .. "/" .. entry.name, into[entry.name], prefix .. entry.name .. ".", graphs)
         end
       end
     end
   end
   scan("components", space, "")
+  scan("ira-scripts", space, "", true)
   for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
     if entry.type == "folder" and format.isName(entry.name) and fs.info(absolute("packages/" .. entry.name .. "/components")) then
       if space[entry.name] == nil then
@@ -609,7 +614,8 @@ local SETTINGS = { grid = 32, gridX = 1, gridY = 1, pivot = "bounds", snap = fal
 local function readSettings()
   local p = assert(P)
   p.settings = format.copy(SETTINGS)
-  local text = format.readFile(absolute(".onlr/editor.lua"))
+  -- a project that the editor has not kept anything of has no such file, which is no problem, so fs is not asked to read it and warn
+  local text = fs.info(absolute(".onlr/editor.lua")) and format.readFile(absolute(".onlr/editor.lua"))
   local data = text and format.read(text, ".onlr/editor.lua")
   for key, value in pairs(data or {}) do
     p.settings[key] = value
@@ -1383,7 +1389,7 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list = nodesOf(file, paths)
+    local list, whole = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
       local needing = neededBy(node, typeName)
@@ -1405,8 +1411,8 @@ local function removeComponent(file, paths, typeName)
           t.componentOrder = #kept > 0 and kept or nil
         end
         prune(node)
-        -- The properties that name the component are cleared (DESIGN 13.6).
-        resolve.values(t, source, function(values, name, decl)
+        -- The properties of the file that name the component are cleared (DESIGN 13.6).
+        resolve.values(whole, source, function(values, name, decl)
           eachReference(values, name, decl or {}, function(container, key, value, d)
             if d and d.kind == "component" and d.type == typeName and value == node.path then
               clear(container, key)
@@ -2066,9 +2072,8 @@ end
 -- The node files whose nodes use a graph, which the Script workspace's node view offers (DESIGN 13.9): an ira-script as a component,
 -- an ira-shader by its path in a value, as onlr.shader's passes name it. A node of an instance counts, so a level that holds a door
 -- uses the door's ira-script; each node file is read, as the list of node files is.
----@param path string
----@return string[]
-local function nodeFilesUsing(path)
+-- Whether a node uses a graph: an ira-script as its component, an ira-shader by its path in a value.
+local function usesGraph(node, path)
   local typeName = path:match("^ira%-scripts/(.+)%.lua$")
   typeName = typeName and typeName:gsub("/", ".")
   local function names(value)
@@ -2083,19 +2088,57 @@ local function nodeFilesUsing(path)
     end
     return false
   end
+  for name, component in pairs(node.components) do
+    if name == typeName or names(component.values) then
+      return true
+    end
+  end
+  return false
+end
+
+---@param path string
+---@return string[]
+local function nodeFilesUsing(path)
   local list = {}
   for _, file in ipairs(nodeFiles()) do
-    local uses = false
     for _, node in ipairs(tree(file).order or {}) do
-      for name, component in pairs(node.components) do
-        uses = uses or name == typeName or names(component.values)
+      if usesGraph(node, path) then
+        list[#list + 1] = file
+        break
       end
-    end
-    if uses then
-      list[#list + 1] = file
     end
   end
   return list
+end
+
+-- The node that holds a graph, which the inspector and the views go to when the graph is edited (DESIGN 13.9): one of the chosen nodes
+-- when one uses it, else the first node of the chosen file that does, else of the first node file that does.
+---@param path string
+---@return string? file
+---@return string? node its path
+local function holderOf(path)
+  local chosen = assert(P).chosen
+  if chosen.file and getFile(chosen.file) then
+    local t = tree(chosen.file)
+    for _, nodePath in ipairs(chosen.paths) do
+      if t.index[nodePath] and usesGraph(t.index[nodePath], path) then
+        return chosen.file, nodePath
+      end
+    end
+  end
+  local files = nodeFilesUsing(path)
+  for i, name in ipairs(files) do
+    if name == chosen.file then
+      table.insert(files, 1, table.remove(files, i))
+    end
+  end
+  for _, name in ipairs(files) do
+    for _, node in ipairs(tree(name).order or {}) do
+      if usesGraph(node, path) then
+        return name, node.path
+      end
+    end
+  end
 end
 
 ---The node files that name a file, for the question before it is deleted.
@@ -2237,6 +2280,10 @@ local functions = {
     return list
   end },
   nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = nodeFiles },
+  holderOf = { sig = "value(string path)", doc = "The node file and the node that hold a graph, or nil", fn = function(path)
+    local name, node = holderOf(path)
+    return name and { file = name, node = node } or nil
+  end },
   nodeFilesUsing = { sig = "value(string path)", doc = "The node files whose nodes use a graph: an ira-script as their component, an ira-shader by its path in a value", fn = function(path)
     return P and nodeFilesUsing(path) or {}
   end },
