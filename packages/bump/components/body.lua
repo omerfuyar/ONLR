@@ -77,6 +77,10 @@ local function meet(_, other)
   return other.solid and "slide" or "cross"
 end
 
+--- Not called by the engine: scripts call it. Moves the body's node to a point of the world, as far as bump lets
+--- it, and tells both nodes contact(other, nx, ny) for each box that it meets.
+---@param x number where the node goes in the world
+---@param y number
 function Body:move(x, y)
   local _, _, _, _, ox, oy = self:_box()
   local hits

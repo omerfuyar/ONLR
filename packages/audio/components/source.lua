@@ -213,8 +213,8 @@ end
 
 -- Not called by the engine: scripts call these. They are LÖVE's own, on the source.
 
--- Plays the sound: from its start when it is stopped, or on from where pause left it. A sound that plays already
--- plays on; playNew plays it over itself. Its node is told soundEnd() when it plays to its end, and not at stop.
+--- Plays the sound: from its start when it is stopped, or on from where pause left it. A sound that plays already
+--- plays on; playNew plays it over itself. Its node is told soundEnd() when it plays to its end, and not at stop.
 function Source:play()
   local source = assert(self.sound, where(self) .. ": no sound")
   self.playing = true
@@ -233,7 +233,7 @@ function Source:playNew()
   return copy
 end
 
--- Stops the sound and its copies, and goes back to its start. Its node is not told soundEnd.
+--- Stops the sound and its copies, and goes back to its start. Its node is not told soundEnd.
 function Source:stop()
   self.playing = false
   self.held = nil
@@ -246,7 +246,7 @@ function Source:stop()
   self.copies = {}
 end
 
--- Pauses the sound where it is, and play plays on from there. The copies play on.
+--- Pauses the sound where it is, and play plays on from there. The copies play on.
 function Source:pause()
   if self.sound then
     self.sound:pause()

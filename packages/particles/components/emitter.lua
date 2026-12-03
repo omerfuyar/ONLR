@@ -260,14 +260,14 @@ end
 
 -- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
 
--- Emits for emitterLifetime from now. It is not named start, which the engine calls at a component's start (6.4). Its node is told particlesEnd() when that ends and the last particle dies.
+--- Emits for emitterLifetime from now. It is not named start, which the engine calls at a component's start (6.4). Its node is told particlesEnd() when that ends and the last particle dies.
 function Emitter:play()
   self:_fresh()
   self.ended = false
   assert(self.system):start()
 end
 
--- Emits no more. The particles that live go on.
+--- Emits no more. The particles that live go on.
 function Emitter:stop()
   assert(self.system):stop()
 end
@@ -291,7 +291,7 @@ function Emitter:emit(count)
   end
 end
 
--- Removes every particle, and starts the emitter's time again.
+--- Removes every particle, and starts the emitter's time again.
 function Emitter:reset()
   assert(self.system):reset()
 end

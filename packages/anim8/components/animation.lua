@@ -209,7 +209,7 @@ function Animation:play(name, restart)
   self:_show()
 end
 
--- Stops the animation on its frame, and resume goes on from there.
+--- Stops the animation on its frame, and resume goes on from there.
 function Animation:pause()
   self:_fresh()
   local animation = self.built[self.current]
@@ -218,6 +218,7 @@ function Animation:pause()
   end
 end
 
+--- Goes on from the frame where pause stopped it.
 function Animation:resume()
   self:_fresh()
   local animation = self.built[self.current]
