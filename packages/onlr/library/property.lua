@@ -209,6 +209,20 @@ function property.vector(x, y, options)
   return declare("vector", { x = x or 0, y = y or 0 }, options)
 end
 
+---Three numbers, such as a direction or a colour without its alpha for a shader's vec3. A node file keeps them as
+---{ x = 1, y = 2, z = 3 }, and the component gets the same.
+---@param x? number 0 when left out
+---@param y? number 0 when left out
+---@param z? number 0 when left out
+---@param options? onlr.PropertyOptions
+---@return {x: number, y: number, z: number}
+function property.vector3(x, y, z, options)
+  expect("vector3", x, "number")
+  expect("vector3", y, "number")
+  expect("vector3", z, "number")
+  return declare("vector3", { x = x or 0, y = y or 0, z = z or 0 }, options)
+end
+
 ---An image file of the project. The component gets a LÖVE image, which every component that names the file shares.
 ---@param options? onlr.PropertyOptions
 ---@return love.Image?
@@ -360,7 +374,7 @@ property.copy = copyValue
 
 local LUA_TYPES = {
   bool = "boolean", integer = "number", number = "number", string = "string", choice = "string",
-  color = "table", vector = "table", list = "table", group = "table", values = "table",
+  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table",
 }
 
 local function problem(ctx, name, message)
@@ -421,7 +435,7 @@ function property.convert(decl, value, ctx, name, resolve)
       end
     end
     return group
-  elseif kind == "color" or kind == "vector" then
+  elseif kind == "color" or kind == "vector" or kind == "vector3" then
     return copyValue(value)
   elseif kind == "values" then
     local values = {}

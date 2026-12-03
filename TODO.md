@@ -86,7 +86,6 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
   - In OpenECS and OpenECS-std, written into OpenECS's TODO: the launcher's buttons that open and clear what OpenECS keeps in its folder, the tools' sessions, settings and data, and the log; the core's own log lines, such as a plugin's start, at Debug, so Info holds what a tool says; and std's History panel with the newest change first.
 - **The owner's reports of 2026-12-03, after 0.2.0.** Each is planned with the owner before it is built.
   - **The owner's feedback of 2026-12-04, noted, not built yet:**
-    - A `vector3` kind for a graph's properties, which Add property offers: today `vector3` is only a pin's kind of an ira-shader, not a property's (6.2). It needs the kind in the engine's properties, the inspector's three fields, and a shader's `vec3` value.
     - The pointer's shape changes while a number field or a slider is dragged, as it does over a divider (OpenECS-std's ui).
     - More "go to" in the console's messages: a message that names a folder opens it, one that names a setting opens it, such as a log line of OpenECS's settings file (OpenECS and OpenECS-std).
     - The link: "The preview did not answer in two seconds, so it was ended" came 17 times in five minutes on the owner's computer, and stopped after the node view was restarted. To find why the preview stops answering, and revise the link (12.2).

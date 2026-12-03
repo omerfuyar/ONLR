@@ -240,14 +240,20 @@ function Inspector:control(subject, id, decl, value, set)
         end })
     end
     return ui.row({ gap = 4, grow = 1, align = "center" }, parts)
-  elseif kind == "vector" then
-    local vector = type(value) == "table" and value or { x = 0, y = 0 }
-    local function part(field)
-      return number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
-        set({ x = field == "x" and n or vector.x or 0, y = field == "y" and n or vector.y or 0 }, live)
+  elseif kind == "vector" or kind == "vector3" then
+    local fields = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
+    local vector = type(value) == "table" and value or {}
+    local parts = {}
+    for i, field in ipairs(fields) do
+      parts[i] = number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
+        local new = {}
+        for _, other in ipairs(fields) do
+          new[other] = other == field and n or vector[other] or 0
+        end
+        set(new, live)
       end)
     end
-    return ui.row({ gap = 4, grow = 1 }, { part("x"), part("y") })
+    return ui.row({ gap = 4, grow = 1 }, parts)
   elseif kind == "sound" then
     -- A sound is a file and whether LÖVE streams it. The node file keeps a path alone while stream is the type's.
     local path, stream = value, options.stream or false
@@ -946,7 +952,7 @@ function Inspector:runningSubject(out)
     types[#types + 1] = typeName
   end
   table.sort(types)
-  local VALUES = { bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true }
+  local VALUES = { bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true }
   for _, typeName in ipairs(types) do
     local values = node.components[typeName]
     local info = project.typeInfo(typeName)

@@ -30,6 +30,7 @@ check.run(function()
   second.tint[1] = 0
   check.equal(Every.tint[1], 1, "a default that is a table is copied into each component")
   check.equal(first.offset, { x = 2, y = 3 }, "a vector")
+  check.equal(first.facing, { x = 0, y = 0, z = 1 }, "a vector of three")
   check.equal(first.points, { { x = 1, y = 2 } }, "a list of vectors")
   check.equal(second.points, {}, "a list's default is empty")
   check.equal(first.gone, nil, "a value that the type no longer declares is not given")

@@ -54,7 +54,7 @@ local FLOW = "text"
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 local PROPERTY_KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color" },
-  shader = { "bool", "integer", "number", "vector", "color", "image" },
+  shader = { "bool", "integer", "number", "vector", "vector3", "color", "image" },
 }
 
 -- The width of the properties' list, in layout units.
@@ -498,6 +498,8 @@ local function defaultOf(kind)
     return ""
   elseif kind == "vector" then
     return { x = 0, y = 0 }
+  elseif kind == "vector3" then
+    return { x = 0, y = 0, z = 0 }
   elseif kind == "color" then
     return { 1, 1, 1, 1 }
   end
