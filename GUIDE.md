@@ -385,7 +385,7 @@ An ira-script runs as a script does, by its events:
 14. Under the properties, **Needs** lists the components that the ira-script needs on its node, as a script's `needs`: **Add need** chooses one, and the inspector adds it with the ira-script.
 15. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there. Once a node holds it, opening the graph chooses that node: the inspector shows its values, and the Script workspace's node view shows and frames it.
 
-The **Script** workspace has, at the graph's right, the inspector, and a node view over the **Game** bar, so you try what you wire, and a click on a node in the view shows its values beside the graph:
+Under the graph, the files panel shows `ira-scripts/`, locked there, in the **Shader** workspace `ira-shaders/`: opening a file elsewhere does not move it. The **Script** workspace has, at the graph's right, the inspector, and a node view over the **Game** bar, so you try what you wire, and a click on a node in the view shows its values beside the graph:
 
 - At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
 - Click the bar at its top and choose a node file, such as a small test with only a door on it. It lists only the node files whose nodes have the ira-script that you are editing, also inside an instance: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
