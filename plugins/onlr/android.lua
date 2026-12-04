@@ -433,30 +433,24 @@ function android.iconSizes()
   return sizes
 end
 
--- The build under way, its timer: one at a time, since every project builds in the same folder.
+-- The program under way, its timer: one at a time, since every project builds in the same folder, and a signing follows its build.
 local running = nil ---@type ecs.Timer?
 
----Whether a build runs.
+---Whether a build, or the signing or the making of a key, runs.
 function android.building()
   return running ~= nil
 end
 
----Runs love-android's Gradle, which builds a debug .apk that Gradle signs with Android's debug key (DESIGN 14.3). Its lines of
----tasks and its result go to line; on a failure, the last lines of its output.
----@param folder string love-android's folder
----@param sdk string
----@param jdk string
----@param line fun(text: string, isError: boolean?)
----@param done fun(apk: string?, message: string?)
-function android.build(folder, sdk, jdk, line, done)
-  if running then
-    return done(nil, "An Android build runs already.")
-  end
-  local command = isWindows and { "cmd", "/c", "gradlew.bat", "assembleEmbedNoRecordDebug" } or { "sh", "gradlew", "assembleEmbedNoRecordDebug" }
-  local environment = { "JAVA_HOME=" .. jdk:gsub("/$", ""), "ANDROID_SDK_ROOT=" .. sdk:gsub("/$", ""), "ANDROID_HOME=" .. sdk:gsub("/$", "") }
+-- The name of the environment's variable that gives the key's password to the JDK's and the SDK's tools, so it is on no command line
+-- (DESIGN 14.3).
+local PASSWORD = "ONLR_KEY_PASSWORD"
+
+-- Runs a program to its end without stopping the editor: each line of its output that keep chooses goes to line, and done gets its
+-- exit code and its last 200 lines.
+local function run(command, folder, environment, line, keep, done)
   local program, err = process.start(command, folder, environment)
   if not program then
-    return done(nil, "Gradle did not start: " .. tostring(err))
+    return done(nil, { tostring(command[1]) .. " did not start: " .. tostring(err) })
   end
   local output, partial = {}, ""
   local function take(text)
@@ -467,7 +461,7 @@ function android.build(folder, sdk, jdk, line, done)
       if #output > 200 then
         table.remove(output, 1)
       end
-      if each:match("^> Task") or each:match("^BUILD ") then
+      if keep(each) then
         line(each)
       end
     end
@@ -485,12 +479,210 @@ function android.build(folder, sdk, jdk, line, done)
     end
     running = nil
     take(tostring(program:read() or "") .. "\n")
-    local apk = folder .. "app/build/outputs/apk/embedNoRecord/debug/app-embed-noRecord-debug.apk"
-    if code == 0 and fs.info(apk) then
-      return done(apk)
+    done(code, output)
+  end)
+end
+
+-- The last lines of a program's output, for its failure's message.
+local function lastLines(output, count)
+  return table.concat(output, "\n", math.max(1, #output - count))
+end
+
+---What an Android export makes, as the Export panel's Build offers it (DESIGN 14.3): to try on a phone, a debug .apk that Gradle signs
+---with Android's debug key; for Google Play, an .aab; for other stores, a release .apk; the last two signed with the author's key. Each
+---its Gradle task and its output, of love-android's variant, EmbedNoRecord or EmbedRecord, and the ending of the exported file's name.
+---@type {id: string, label: string, tooltip: string, task: string, output: string, ending: string, signed: boolean?}[]
+android.BUILDS = {
+  { id = "try", label = "Try on a phone (.apk)", tooltip = "A debug .apk, signed with Android's debug key, to install on your own phone",
+    task = "assemble%sDebug", output = "apk/%s/debug/app-%s-debug.apk", ending = "-android.apk" },
+  { id = "play", label = "Google Play (.aab)", tooltip = "An .aab, signed with your key, to upload to Google Play",
+    task = "bundle%sRelease", output = "bundle/%sRelease/app-%s-release.aab", ending = "-android.aab", signed = true },
+  { id = "store", label = "Other stores (.apk)", tooltip = "A release .apk, signed with your key, for itch.io or other stores, or to hand out",
+    task = "assemble%sRelease", output = "apk/%s/release/app-%s-release-unsigned.apk", ending = "-android-release.apk", signed = true },
+}
+
+---A build of android.BUILDS by its id; the first, Try, for any other.
+---@param id string?
+function android.buildOf(id)
+  for _, build in ipairs(android.BUILDS) do
+    if build.id == id then
+      return build
     end
-    done(nil, ("Gradle's build failed, with code %s. Its last lines:\n%s"):format(tostring(code),
-      table.concat(output, "\n", math.max(1, #output - 40))))
+  end
+  return android.BUILDS[1]
+end
+
+---Runs love-android's Gradle for a build (DESIGN 14.3), of its variant that records the microphone when record is true: its lines of
+---tasks and its result go to line; on a failure, the last lines of its output.
+---@param folder string love-android's folder
+---@param sdk string
+---@param jdk string
+---@param build table one of android.BUILDS
+---@param record boolean the game records the microphone, LÖVE's t.audio.mic
+---@param line fun(text: string, isError: boolean?)
+---@param done fun(output: string?, message: string?) the file that Gradle made
+function android.build(folder, sdk, jdk, build, record, line, done)
+  if running then
+    return done(nil, "An Android build runs already.")
+  end
+  local variant = record and "EmbedRecord" or "EmbedNoRecord"
+  local task = build.task:format(variant)
+  local output = folder .. "app/build/outputs/" .. build.output:format(variant:gsub("^%u", string.lower), record and "embed-record" or "embed-noRecord")
+  fs.remove(output)
+  local command = isWindows and { "cmd", "/c", "gradlew.bat", task } or { "sh", "gradlew", task }
+  local environment = { "JAVA_HOME=" .. jdk:gsub("/$", ""), "ANDROID_SDK_ROOT=" .. sdk:gsub("/$", ""), "ANDROID_HOME=" .. sdk:gsub("/$", "") }
+  run(command, folder, environment, line, function(each)
+    return each:match("^> Task") or each:match("^BUILD ")
+  end, function(code, lines)
+    if code == 0 and fs.info(output) then
+      return done(output)
+    end
+    done(nil, ("Gradle's build failed, with code %s. Its last lines:\n%s"):format(tostring(code), lastLines(lines, 40)))
+  end)
+end
+
+-- A tool of the JDK, in its bin/.
+local function jdkTool(jdk, name)
+  return jdk .. "bin/" .. name .. (isWindows and ".exe" or "")
+end
+
+-- The newest of the SDK's build tools, which hold zipalign and apksigner; Gradle installs the version that love-android needs.
+local function buildTools(sdk)
+  local newest, newestParts
+  for _, entry in ipairs(fs.list(sdk .. "build-tools/", "") or {}) do
+    if entry.type == "folder" and entry.name:match("^%d") then
+      local parts = {}
+      for number in entry.name:gmatch("%d+") do
+        parts[#parts + 1] = tonumber(number)
+      end
+      local newer = not newestParts
+      for i = 1, math.max(#parts, newestParts and #newestParts or 0) do
+        if newer or (parts[i] or 0) ~= (newestParts[i] or 0) then
+          newer = newer or (parts[i] or 0) > (newestParts[i] or 0)
+          break
+        end
+      end
+      if newer then
+        newest, newestParts = entry.name, parts
+      end
+    end
+  end
+  return newest and (sdk .. "build-tools/" .. newest .. "/")
+end
+
+-- A name for a key's certificate, as keytool reads it: CN= and the name, with LDAP's special characters escaped.
+local function distinguishedName(name)
+  return "CN=" .. tostring(name):gsub('[,+=<>#;"\\]', "\\%0")
+end
+
+---Makes the author's own key with the JDK's keytool (DESIGN 14.3): a PKCS12 file at path, with one key of RSA, 2048 bits, named
+---upload, as Google Play calls it, valid for 10000 days, whose certificate names the author. The password needs 6 characters or more.
+---@param jdk string
+---@param path string
+---@param name string the author's name or studio, in the certificate
+---@param password string
+---@param done fun(ok: boolean, message: string?)
+function android.makeKey(jdk, path, name, password, done)
+  if running then
+    return done(false, "An Android build runs; the key is made after it.")
+  end
+  if #password < 6 then
+    return done(false, "A key's password needs 6 characters or more.")
+  end
+  if fs.info(path) then
+    return done(false, path .. " is there already: a key is never written over.")
+  end
+  run({ jdkTool(jdk, "keytool"), "-genkeypair", "-noprompt", "-keystore", path, "-storetype", "PKCS12", "-alias", "upload", "-keyalg", "RSA",
+    "-keysize", "2048", "-validity", "10000", "-dname", distinguishedName(name), "-storepass:env", PASSWORD, "-keypass:env", PASSWORD },
+    "", { PASSWORD .. "=" .. password }, function() end, function()
+      return false
+    end, function(code, lines)
+      if code == 0 and fs.info(path) then
+        return done(true)
+      end
+      done(false, ("keytool did not make the key, with code %s: %s"):format(tostring(code), lastLines(lines, 10)))
+    end)
+end
+
+-- Nothing of a program's output is shown, as the key's tools say little worth reading but their errors.
+local function never()
+  return false
+end
+local function noLine() end
+
+---Reads the author's key with the JDK's keytool, before a build, so a wrong password is said at once (DESIGN 14.3): done gets the
+---alias of its first key, which signs, or nil and why. keytool lists the entries in English, whatever the system's language.
+---@param jdk string
+---@param key string the key file
+---@param password string
+---@param done fun(alias: string?, message: string?)
+function android.keyAlias(jdk, key, password, done)
+  if running then
+    return done(nil, "An Android build runs already.")
+  end
+  run({ jdkTool(jdk, "keytool"), "-J-Duser.language=en", "-list", "-v", "-keystore", key, "-storepass:env", PASSWORD }, "",
+    { PASSWORD .. "=" .. password }, noLine, never, function(code, lines)
+      local alias
+      for i, each in ipairs(lines) do
+        local name = each:match("^Alias name: (.+)$")
+        if name and not alias then
+          for j = i + 1, math.min(#lines, i + 4) do
+            if lines[j]:find("PrivateKeyEntry", 1, true) then
+              alias = name
+            end
+          end
+        end
+      end
+      if code ~= 0 then
+        return done(nil, "The key could not be read: its password may be wrong. keytool says: " .. lastLines(lines, 3))
+      end
+      done(alias, not alias and "The key file holds no key to sign with." or nil)
+    end)
+end
+
+---Signs what Gradle made with the author's key (DESIGN 14.3): an .aab with the JDK's jarsigner, as Google Play takes it; an .apk
+---aligned with the SDK's zipalign, then signed with its apksigner, as Android installs it. The key's password is the key file's.
+---@param jdk string
+---@param sdk string
+---@param key string the key file
+---@param alias string its key that signs, which android.keyAlias found
+---@param password string
+---@param input string what Gradle made
+---@param output string the signed file
+---@param done fun(ok: boolean, message: string?)
+function android.sign(jdk, sdk, key, alias, password, input, output, done)
+  local environment = { PASSWORD .. "=" .. password }
+  fs.remove(output)
+  if input:match("%.aab$") then
+    return run({ jdkTool(jdk, "jarsigner"), "-keystore", key, "-storepass:env", PASSWORD, "-keypass:env", PASSWORD, "-sigalg", "SHA256withRSA",
+      "-digestalg", "SHA-256", "-signedjar", output, input, alias }, "", environment, noLine, never, function(code, lines)
+        if code == 0 and fs.info(output) then
+          return done(true)
+        end
+        done(false, ("jarsigner did not sign the .aab, with code %s: %s"):format(tostring(code), lastLines(lines, 10)))
+      end)
+  end
+  local tools = buildTools(sdk)
+  if not tools then
+    return done(false, "The Android SDK has no build tools, whose zipalign and apksigner sign an .apk: Gradle's build installs them.")
+  end
+  local aligned = input:gsub("%.apk$", "") .. "-aligned.apk"
+  run({ tools .. "zipalign" .. (isWindows and ".exe" or ""), "-p", "-f", "4", input, aligned }, "", {}, noLine, never, function(code, lines)
+    if code ~= 0 then
+      return done(false, ("zipalign did not align the .apk, with code %s: %s"):format(tostring(code), lastLines(lines, 10)))
+    end
+    local apksigner = isWindows and { "cmd", "/c", tools .. "apksigner.bat" } or { tools .. "apksigner" }
+    for _, argument in ipairs({ "sign", "--ks", key, "--ks-pass", "env:" .. PASSWORD, "--key-pass", "env:" .. PASSWORD, "--ks-key-alias", alias,
+      "--out", output, aligned }) do
+      apksigner[#apksigner + 1] = argument
+    end
+    run(apksigner, "", environment, noLine, never, function(signedCode, signedLines)
+      fs.remove(aligned)
+      if signedCode == 0 and fs.info(output) then
+        return done(true)
+      end
+      done(false, ("apksigner did not sign the .apk, with code %s: %s"):format(tostring(signedCode), lastLines(signedLines, 10)))
+    end)
   end)
 end
 
