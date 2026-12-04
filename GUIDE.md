@@ -79,10 +79,10 @@ The **Project** panel, under **Panel**, **Project Settings**, in the title bar, 
 
 - **Name** is the window's title and the name of the exports.
 - **Id** names the game to the system, such as `com.example.mygame`. LÖVE keeps the game's saved files in a folder of this name, so two games never share one. Change it before players have saved files, since a new Id starts them in an empty folder.
-- **Game version** is your game's own version, such as `0.1.0`. ONLR only keeps it in the manifest.
+- **Game version** is your game's own version, such as `0.1.0`, which the Windows build's `.exe` shows in its properties (9).
 - **Start node** is the node file that the game starts with.
 - **Top node** is a node file that the game loads once and keeps for the whole game, above every level, such as music that plays on in every level. Most games start without one.
-- **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen.
+- **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen. **Window icon** is a picture of the project that the window and the taskbar show, and the Windows build's `.exe` (9); with none, LÖVE's shows.
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
 - **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
 
@@ -506,6 +506,8 @@ The **Export** panel, under **Panel** in the title bar, writes the game into a f
 
 - **Export the .love file**: one file, which any LÖVE 11.5 runs.
 - **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time, and keeps it for every version of ONLR. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.
+
+The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
 
 Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
 

@@ -45,6 +45,26 @@ local function showTab(test, type, shown, across)
 end
 
 -- A graph (DESIGN 6.8, 13.9), a function of its own, as the test's run holds as many locals as Lua allows.
+-- A number's bytes, little endian.
+local function le(n, bytes)
+  local out = {}
+  for i = 1, bytes do
+    out[i] = string.char(math.floor(n / 256 ^ (i - 1)) % 256)
+  end
+  return table.concat(out)
+end
+
+-- The smallest executable of Windows, 64-bit, of one section that returns, and no resources.
+local function smallestExe()
+  local optional = le(0x20B, 2) .. ("\0"):rep(14) .. le(0x1000, 4) .. le(0x1000, 4) .. le(0x140000000, 8) .. le(0x1000, 4)
+    .. le(0x200, 4) .. ("\0"):rep(8) .. le(6, 2) .. ("\0"):rep(6) .. le(0x2000, 4) .. le(0x200, 4) .. le(0, 4) .. le(2, 2)
+    .. ("\0"):rep(2 + 32 + 4) .. le(16, 4) .. ("\0"):rep(128)
+  local headers = "MZ" .. ("\0"):rep(0x3A) .. le(0x40, 4) .. "PE\0\0" .. le(0x8664, 2) .. le(1, 2) .. ("\0"):rep(12)
+    .. le(#optional, 2) .. le(0x22, 2) .. optional .. ".text\0\0\0" .. le(0x10, 4) .. le(0x1000, 4) .. le(0x200, 4)
+    .. le(0x200, 4) .. ("\0"):rep(12) .. le(0x60000020, 4)
+  return headers .. ("\0"):rep(0x200 - #headers) .. "\195" .. ("\0"):rep(0x1FF)
+end
+
 local function graphTest(test)
   local function save()
     test.key("Ctrl+S")
@@ -2504,9 +2524,14 @@ return {
     -- the runtimes are in the tool's data folder, in OpenECS's folder in the test's home (OpenECS DESIGN 16, 17.5)
     local runtimes = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes"
     os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 " .. server .. "linux/bin && cd " .. server
-      .. " && for f in love.exe love.dll license.txt; do echo $f > win/love-11.5-win64/$f; done"
-      .. " && for f in AppRun bin/love license.txt; do echo $f > linux/$f; done"
-      .. " && (cd win && zip -qr ../win.zip love-11.5-win64) && tar -czf linux.tar.gz -C linux AppRun bin license.txt")
+      .. " && for f in love.dll license.txt; do echo $f > win/love-11.5-win64/$f; done"
+      .. " && for f in AppRun bin/love license.txt; do echo $f > linux/$f; done")
+    -- love.exe is the smallest executable of Windows, of one section and no resources, whose icon and details the export
+    -- writes (DESIGN 14.2)
+    file = assert(io.open(server .. "win/love-11.5-win64/love.exe", "wb"))
+    file:write(smallestExe())
+    file:close()
+    os.execute("cd " .. server .. " && (cd win && zip -qr ../win.zip love-11.5-win64) && tar -czf linux.tar.gz -C linux AppRun bin license.txt")
     -- the server is a LÖVE program of no modules, which answers each GET with the file of its folder that it names, one at a
     -- time, with LÖVE's LuaSocket. It writes its port when it listens, and each request to log.txt; its pid is timeout's,
     -- which passes on the kill
@@ -2596,6 +2621,12 @@ end
 
     -- the Windows build is made from LÖVE's runtime, which is downloaded and checked against the hash that ONLR knows. What an
     -- unpack that was cut short left is taken away; two exports while it downloads wait for one download
+    -- the build's executable shows the window's icon, and the game's name and version
+    manifest = read("manifest.lua")
+    file = assert(io.open("manifest.lua", "wb"))
+    file:write((manifest:gsub("\n  window = {", '\n  window = {\n    icon = "images/coin.png",', 1)))
+    file:close()
+    test.wait(0.5)
     os.execute('mkdir -p "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64" && '
       .. 'echo cut > "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64/love.exe"')
     test.call("onlr.exportWindows")
@@ -2617,6 +2648,25 @@ end
       "the Windows build holds the game's executable, LÖVE's libraries and its license.txt:\n" .. windows)
     os.execute("cd out && unzip -q -o Editor-windows-x86_64.zip")
     check(list("unzip -l out/Editor/Editor.exe 2>&1"):find(" main.lua\n"), "the .love file is joined to the executable's end")
+    do
+      local function utf16(text)
+        return (text:gsub(".", "%0\0"))
+      end
+      local built = read("out/Editor/Editor.exe")
+      -- a detail's name and its value, with the name's end and the padding to four bytes between them
+      local function detail(name, value)
+        local key, text = utf16(name) .. "\0\0", utf16(value) .. "\0\0"
+        return built:find(key .. text, 1, true) or built:find(key .. "\0\0" .. text, 1, true)
+      end
+      check(detail("ProductName", "Editor") and detail("ProductVersion", "0.1.0"),
+        "the executable's details are the game's name and version")
+      check(built:find(le(40, 4) .. le(256, 4) .. le(512, 4), 1, true) and built:find(le(40, 4) .. le(16, 4) .. le(32, 4), 1, true),
+        "the executable's icon is the window's, from 16 to 256 pixels")
+    end
+    file = assert(io.open("manifest.lua", "wb"))
+    file:write(manifest)
+    file:close()
+    test.wait(0.5)
     -- onlr.windowsRuntime may name the runtime's folder in double quotes and with spaces around, as Windows' Copy as path gives
     -- it: the export uses that folder, and downloads nothing (DESIGN 15.2)
     os.remove("out/Editor-windows-x86_64.zip")

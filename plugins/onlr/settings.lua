@@ -106,6 +106,19 @@ function Settings:view()
         end }),
       })
     end
+    -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
+    -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      label("Window icon"),
+      ui.path(type(window.icon) == "string" and window.icon or "", { id = "window.icon", grow = 1, dialog = "openFile",
+        pattern = "png;jpg;jpeg;bmp;tga", tooltip = "An image of the project, which the window, the taskbar and the Windows build show",
+        onSubmit = function(new)
+          local path = new == "" and "" or project.bringIn(new)
+          if path then
+            project.setManifest("window.icon", path ~= "" and path or nil)
+          end
+        end }),
+    })
     -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
     -- top node scales the game to it (DESIGN 11.10), which one click sets up.
     local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first

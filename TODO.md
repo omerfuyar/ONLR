@@ -133,7 +133,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 ## Export
 
 - **An AppImage as a Linux build.** One file is easier to hand out than an archive. Making it needs `appimagetool`, which runs on Linux only.
-- **The Windows executable's icon and details.** For later: a build keeps LÖVE's (DESIGN 14.2). Changing them means editing the executable's resources, with a small writer of our own.
+- **The Windows executable's icon and details.** Done on 2026-12-04: the window's icon, and the game's name and version (DESIGN 14.2). Left: the Linux build's launcher has no icon of the game, since a file of Linux has none of its own; a desktop file would give one.
 - **Windows on 32 bits and on ARM.** LÖVE 11.5 has a 32-bit runtime. Not planned unless asked for.
 - **macOS, for later.** LÖVE ships `love.app` in a zip; a build puts the `.love` file inside it and changes its `Info.plist`. Open: signing, which needs a Mac, and what an unsigned build shows its user. The editor itself runs on macOS when OpenECS does.
 - **Android, which the owner wants.** LÖVE's Android project builds a package with the game inside. It needs a JDK, the Android SDK and Gradle on the user's computer. Open: whether the editor drives them or only prepares the folder; signing; touch input, screen sizes and the phone's turning in the engine, and the play sizes of a phone (DESIGN 12.1) as a start. Shaders are decided: the editor checks each as GLSL ES, and a phone's export refuses one that fails (DESIGN 6.7); an ira-script has touch events (DESIGN 6.8).
