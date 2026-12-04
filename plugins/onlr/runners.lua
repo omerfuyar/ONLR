@@ -169,19 +169,30 @@ ecs.setting.declare({
 ecs.setting.declare({
   name = "love",
   type = "string",
-  description = "LÖVE's executable, which runs the preview and the game; when empty, the variable LOVE names it, or else the one of ONLR's archive, or else love",
+  description = "LÖVE's executable, which runs the preview and the game; when empty, the variable LOVE names it, or else the LÖVE that the Game bar downloaded",
   default = "",
 })
 
-
 local isWindows = package.config:sub(1, 1) == "\\"
+local saidMissing = false -- whether the console said that LÖVE is missing
 
+---Starts a runner: the preview, or the game.
 ---@param mode "preview"|"game"
 ---@param startPath string?
 ---@return onlr.editor.Runner?
 local function start(mode, startPath)
   local folder = project.folder()
   if folder == "" then
+    return nil
+  end
+  -- With no LÖVE, nothing plays and the node views show nothing until the Game bar's button downloads it (DESIGN 15.2); the
+  -- console says so once, not at each view's ask.
+  if not runtimes.love() then
+    if not saidMissing or mode == "game" then
+      saidMissing = true
+      console.add(("LÖVE %s is missing, so the game cannot play and the node views show nothing. Download it with the Game bar's "
+        .. "button, or name a LÖVE in the setting onlr.love."):format(runtimes.VERSION), "warning", nil, mode)
+    end
     return nil
   end
   -- The link listens on this computer's own address only, so no other computer reaches it, on a free port that net picks (DESIGN 12.2).
@@ -192,11 +203,12 @@ local function start(mode, startPath)
   end
   local port = server:port()
   local command, environment = {}, {}
+  local love = runtimes.love()
   -- The preview opens no window: on Linux, SDL's offscreen driver draws with the graphics card all the same.
   if mode == "preview" and not isWindows then
     environment = { "SDL_VIDEODRIVER=offscreen" }
   end
-  command[#command + 1] = runtimes.love()
+  command[#command + 1] = love
   command[#command + 1] = folder:gsub("/$", "")
   command[#command + 1] = "--onlr-runner=" .. project.home() .. "plugins/onlr/runner"
   command[#command + 1] = "--onlr-mode=" .. mode
@@ -386,6 +398,34 @@ function runners.askBuild(path, done)
   if preview.ready then
     send(preview, { type = "question", build = path, whole = true })
   end
+end
+
+local downloading = false
+
+---Downloads LÖVE for the editor's own system, from the Game bar's button (DESIGN 15.2), then starts the preview with it.
+function runners.downloadLove()
+  if downloading or runtimes.love() then
+    return
+  end
+  downloading = true
+  ecs.event.emit("onlr.state")
+  runtimes.download(runtimes.OWN, function(folder, message)
+    downloading = false
+    if folder then
+      console.add(("LÖVE %s is in %s"):format(runtimes.VERSION, folder), "info", nil, "onlr")
+      runners.restartPreview()
+    else
+      console.add(message or ("LÖVE " .. runtimes.VERSION .. " was not downloaded."), "error", nil, "onlr")
+    end
+    ecs.event.emit("onlr.state")
+  end)
+end
+
+---Whether LÖVE for the editor's own system is missing, and whether it is downloading.
+---@return boolean missing
+---@return boolean downloading
+function runners.loveMissing()
+  return runtimes.love() == nil, downloading
 end
 
 ---Starts the preview, when a project is open and none runs.

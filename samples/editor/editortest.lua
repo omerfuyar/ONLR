@@ -2518,20 +2518,20 @@ return {
     test.wait(0.5)
 
     -- LÖVE's runtimes are downloaded from a server of the test's own, which ONLR_RUNTIMES names in place of LÖVE's releases
-    -- (DESIGN 15.2, 16): small runtimes that hold files of LÖVE's names, a .zip for Windows and a .tar.gz for Linux, served on
-    -- this computer, with their hashes. Nothing is kept of an earlier run
+    -- (DESIGN 15.2, 16): small runtimes that hold files of LÖVE's names, a .zip for Windows and, for Linux, a stand-in for LÖVE's
+    -- AppImage, a script that unpacks itself, served on this computer, with their hashes. Nothing is kept of an earlier run
     local server = "../editor-server/"
     -- the runtimes are in the tool's data folder, in OpenECS's folder in the test's home (OpenECS DESIGN 16, 17.5)
     local runtimes = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes"
-    os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 " .. server .. "linux/bin && cd " .. server
+    os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 && cd " .. server
       .. " && for f in love.dll license.txt; do echo $f > win/love-11.5-win64/$f; done"
-      .. " && for f in AppRun bin/love license.txt; do echo $f > linux/$f; done")
+      .. " && printf '#!/bin/sh\\n[ \"$1\" = --appimage-extract ] && mkdir -p squashfs-root/bin && for f in AppRun bin/love license.txt; do echo $f > squashfs-root/$f; done\\n' > love.AppImage")
     -- love.exe is the smallest executable of Windows, of one section and no resources, whose icon and details the export
     -- writes (DESIGN 14.2)
     file = assert(io.open(server .. "win/love-11.5-win64/love.exe", "wb"))
     file:write(smallestExe())
     file:close()
-    os.execute("cd " .. server .. " && (cd win && zip -qr ../win.zip love-11.5-win64) && tar -czf linux.tar.gz -C linux AppRun bin license.txt")
+    os.execute("cd " .. server .. " && (cd win && zip -qr ../win.zip love-11.5-win64)")
     -- the server is a LÖVE program of no modules, which answers each GET with the file of its folder that it names, one at a
     -- time, with LÖVE's LuaSocket. It writes its port when it listens, and each request to log.txt; its pid is timeout's,
     -- which passes on the kill
@@ -2593,8 +2593,8 @@ end
     end
     file = assert(io.open(assert(os.getenv("ONLR_RUNTIMES"), "shuild names the file of the runtimes in ONLR_RUNTIMES"), "wb"))
     file:write(("return {\n  [\"windows-x86_64\"] = { url = \"http://127.0.0.1:%s/win.zip\", file = \"win.zip\", sha256 = \"%s\", inside = \"love-11.5-win64/\" },\n"
-      .. "  [\"linux-x86_64\"] = { url = \"http://127.0.0.1:%s/linux.tar.gz\", file = \"linux.tar.gz\", sha256 = \"%s\" },\n}\n"):format(
-      port, sha("win.zip"), port, sha("linux.tar.gz")))
+      .. "  [\"linux-x86_64\"] = { url = \"http://127.0.0.1:%s/love.AppImage\", file = \"love.AppImage\", sha256 = \"%s\", inside = \"squashfs-root/\" },\n}\n"):format(
+      port, sha("win.zip"), port, sha("love.AppImage")))
     file:close()
 
     -- the Linux build is LÖVE's files with the .love file joined to LÖVE's executable. The build takes the runners' LÖVE when it
@@ -2605,7 +2605,7 @@ end
     if not unpacked then
       test.call("onlr.exportLinux")
       test.wait(0.3)
-      check(read("out/Editor-linux-x86_64.tar.gz") == "" and not read(server .. "log.txt"):find("GET /linux"),
+      check(read("out/Editor-linux-x86_64.tar.gz") == "" and not read(server .. "log.txt"):find("GET /love.AppImage"),
         "a Linux build without its runtime downloads nothing")
       test.call("onlr.downloadLinuxRuntime")
       for _ = 1, 100 do

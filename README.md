@@ -16,7 +16,7 @@ LÖVE stays unchanged as the runtime for every exported game built with ONLR. Yo
 
 ## Starting up
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages. A release's archive holds this file and [GUIDE.md](GUIDE.md) as they are at that release.
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS) and the included packages; the editor downloads LÖVE 11.5 when you first click its button in the Game bar. A release's archive holds this file and [GUIDE.md](GUIDE.md) as they are at that release.
 
 `ONLR --install` adds ONLR to your system's list of programs; `ONLR --uninstall` removes it.
 
@@ -30,7 +30,7 @@ See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
 
 See [development](https://github.com/omerfuyar/OpenECS#development) section of OpenECS and build it.
 
-ONLR needs [LÖVE 11.5](https://love2d.org) as `love`. Install it with:
+The samples' tests need [LÖVE 11.5](https://love2d.org) as `love`, or where the variable `LOVE` names it. The editor plays games with the one that `LOVE` names too, or else with the LÖVE that its Game bar downloads. Install it with:
 
 #### Linux
 

@@ -7,6 +7,7 @@ local ui = require("ui")
 local project = require("project")
 local nodeview = require("nodeview")
 local runners = require("runners")
+local runtimes = require("runtimes")
 
 local STYLES = ui.styles()
 local TOOLS = { "move", "turn", "scale", "shape" }
@@ -120,7 +121,19 @@ end
 
 function Game:view()
   local running = nodeview.running()
+  local missing, downloading = runners.loveMissing()
+  local known = runtimes.KNOWN[runtimes.OWN] or {}
+  local size = known.size and ("%.1f MB"):format(known.size / 1000000) or "a few MB"
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
+  if missing then
+    -- no LÖVE yet: nothing plays, so the bar holds only its download, which nothing starts by itself (DESIGN 15.2)
+    return ui.row(BAR, {
+      ui.button(downloading and "Downloading LÖVE…" or ("Download LÖVE " .. runtimes.VERSION .. " (" .. size .. ")"), {
+        id = "downloadLove", tooltip = "LÖVE plays the game and draws the node views. ONLR downloads it once, for every project and version of ONLR",
+        onClick = runners.downloadLove }),
+      ui.text("to play and see the nodes", { style = STYLES.note }),
+    })
+  end
   return ui.row(BAR, {
     ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
     ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
@@ -131,6 +144,7 @@ function Game:view()
       project.setSetting("playSize", runners.SIZES[choice].size)
     end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
+
     running.playing and running.stats and ui.text(stats(running.stats), {
       id = "stats", style = STYLES.note, tooltip = "Frames a second; update and draw times",
     }) or false,

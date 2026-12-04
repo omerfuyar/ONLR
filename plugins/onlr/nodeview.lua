@@ -936,6 +936,10 @@ function View:draw(surface)
   end
 
   local message = self.error or (not self.live and runners.down) or nil
+  if self.file and not self.live and runners.loveMissing() then
+    -- with no LÖVE, the preview cannot draw the nodes (DESIGN 15.2)
+    message = "The nodes show once LÖVE is downloaded: the Game bar's button downloads it."
+  end
   if not self.file and not self.live then
     message = project.folder() == "" and "No project is open." or "No node file is open."
   end
@@ -1971,6 +1975,7 @@ functions = {
   step = { sig = "void()", doc = "Step", fn = runners.step },
   stop = { sig = "void()", doc = "Stop", fn = runners.stop },
   restart = { sig = "void()", doc = "Restart the node preview", fn = runners.restartPreview },
+  downloadLove = { sig = "void()", doc = "Download LÖVE for this system, which plays the game and draws the node views", fn = runners.downloadLove },
   running = { sig = "value()", doc = "The running game: whether it plays and is paused, its tree and the watched values", fn = function()
     return runners.running
   end },
