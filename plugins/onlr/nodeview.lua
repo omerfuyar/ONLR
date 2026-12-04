@@ -13,6 +13,8 @@ local runners = require("runners")
 local ui = require("ui")
 
 local STATE_VERSION = 1
+
+ecs.event.declare("overlays", "The node view that had the focus last, or what it shows, changed: the Overlays bar shows it")
 local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 
 ---A node view.
@@ -28,6 +30,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field height number
 ---@field scale number the surface's pixels for each layout unit
 ---@field chosen string[] the chosen nodes of its file, kept while another view has the focus
+---@field clearing ecs.Timer? the Shape tool's wait to clear the choice after a click on empty space (DESIGN 13.3)
 ---@field image gpu.texture? the last frame
 ---@field frame table? where the last frame was drawn from: x, y, zoom, width and height
 ---@field visible boolean
@@ -42,6 +45,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field follow boolean? while it has the dropdown: whether it follows the Scene, the node file of the node view without one that had the focus last
 ---@field pickerHover true? whether the pointer is over the dropdown
 ---@field pickerPress true? whether the first button was pressed on the dropdown
+---@field overlays table<string, false> what the view leaves out, of OVERLAYS by id; what it does not name shows (DESIGN 13.3)
 local View = {}
 View.__index = View
 
@@ -57,6 +61,28 @@ local scene ---@type onlr.editor.View?
 local HEADER = 32
 
 local NO_MARKS = {}
+
+---What a node view shows over the nodes, or of them, as Blender's overlays, each of which the Overlays bar turns for the node view that
+---had the focus last (DESIGN 13.3): the grid, the window's frame, the tool's handles with the chosen nodes' outlines, the components'
+---marks (drawMarks), the shaders (drawTreeEditor) and what moves while chosen (updateEditor). Each view keeps its own, all on at first.
+local OVERLAYS = {
+  { id = "grid", icon = "grid", label = "Grid" },
+  { id = "frame", icon = "window", label = "Window frame" },
+  { id = "gizmos", icon = "axes", label = "Handles and outlines of the chosen nodes" },
+  { id = "marks", icon = "target", label = "Marks, such as a camera's frame or a light's reach" },
+  { id = "shaders", icon = "sparkle", label = "Shaders" },
+  { id = "motion", icon = "motion", label = "Motion: animations, particles and shaders move while their node is chosen" },
+}
+
+-- Whether a view shows an overlay.
+function View:shows(id)
+  return self.overlays[id] ~= false
+end
+
+-- What the preview, or the running game, leaves out of a view's frame: the marks, the shaders and the motion (DESIGN 13.3).
+function View:drawnOverlays()
+  return { marks = self:shows("marks"), shaders = self:shows("shaders"), motion = self:shows("motion") }
+end
 
 -- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips, as in Unity (DESIGN 13.3).
 local function snapping(flip)
@@ -185,6 +211,7 @@ function View:sync()
     runners.setGameView(self.id, {
       x = self.x, y = self.y, zoom = self.zoom * self.scale,
       width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
+      overlays = self:drawnOverlays(),
     })
     return
   end
@@ -194,7 +221,7 @@ function View:sync()
   runners.setView(self.id, {
     path = self.file, x = self.x, y = self.y, zoom = self.zoom * self.scale,
     width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
-    hidden = hiddenList(self.file),
+    hidden = hiddenList(self.file), overlays = self:drawnOverlays(),
   })
 end
 
@@ -402,6 +429,10 @@ end
 function View:toWorld(sx, sy)
   return sx / self.zoom + self.x, sy / self.zoom + self.y
 end
+
+-- How long the Shape tool waits for a double click's second press before an empty click clears the choice: SDL's double click
+-- time, half a second (OpenECS DESIGN 8).
+local DOUBLE_CLICK = 0.5
 
 -- The move tool's arrows: their length on the screen, and their colours, as Unity's.
 local HANDLE = 60
@@ -822,6 +853,9 @@ function View:draw(surface)
 
   -- The grid, at the cell where nodes snap, on each axis whose lines are far enough apart to be told from each other (DESIGN 13.3).
   local stepX, stepY = cell("x") * self.zoom, cell("y") * self.zoom
+  if not self:shows("grid") then
+    stepX, stepY = 0, 0
+  end
   if stepX >= 8 then
     for x = (-self.x * self.zoom) % stepX, w, stepX do
       gpu.fill(surface, x, 0, 1, h, "tab")
@@ -845,13 +879,19 @@ function View:draw(surface)
   local manifest = project.manifest()
   local window = manifest and manifest.window or {}
   local x0, y0 = self:toScreen(0, 0)
-  frameRect(surface, x0, y0, (window.width or 800) * self.zoom, (window.height or 600) * self.zoom, 1, "textDim")
-  gpu.text(surface, draw.font("ui"), ("Window %d × %d"):format(window.width or 800, window.height or 600), x0, y0 - 16, 12, "textDim")
+  if self:shows("frame") then
+    frameRect(surface, x0, y0, (window.width or 800) * self.zoom, (window.height or 600) * self.zoom, 1, "textDim")
+    gpu.text(surface, draw.font("ui"), ("Window %d × %d"):format(window.width or 800, window.height or 600), x0, y0 - 16, 12, "textDim")
+  end
 
+  -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline
+  local gizmos = self:shows("gizmos")
   for _, node in ipairs(self.nodes) do
     local chosen = self:isChosen(node.path)
     local color = node.errors and "error" or chosen and "accent" or nil
-    if self:isMarked("hidden", node.path) then
+    if not gizmos and not node.errors then
+      -- the gizmos are off
+    elseif self:isMarked("hidden", node.path) then
       -- a hidden node draws nothing, not even its outline or its marker
     elseif node.rect then
       if color then
@@ -866,12 +906,20 @@ function View:draw(surface)
   -- The one gizmo of the chosen nodes, at the pivot's place (DESIGN 13.3).
   local tool = project.tool()
   local gx, gy, lead = self:gizmo()
-  if gx and lead then
+  if gx and lead and gizmos then
     local x, y = self:toScreen(gx, gy)
     if tool == "move" then
       -- the arrows along the world's x and y, which a drag moves along their axis alone, as Unity's do; y grows down, as in LÖVE
-      local axis = self.drag and self.drag.kind == "tool" and self.drag.axis
+      local axis = self.drag and self.drag.kind == "tool" and (self.drag.axis or self.drag.shiftAxis)
       local xColor, yColor = axis == "x" and "accent" or AXIS_X, axis == "y" and "accent" or AXIS_Y
+      if self.drag and self.drag.shiftAxis then
+        -- the axis that Shift keeps the move to, a line across the view through the gizmo
+        if axis == "x" then
+          gpu.fill(surface, 0, y, w, 1, AXIS_X)
+        else
+          gpu.fill(surface, x, 0, 1, h, AXIS_Y)
+        end
+      end
       gpu.line(surface, x, y, x + HANDLE, y, 2, xColor)
       gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y - 5, 2, xColor)
       gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y + 5, 2, xColor)
@@ -909,7 +957,7 @@ function View:draw(surface)
 
   -- The Shape tool's handles: squares, filled while dragged and for the point that Delete removes. A list's points are joined in their
   -- order, so a path shows; a polygon's outline is the shape's own.
-  if tool == "shape" then
+  if tool == "shape" and gizmos then
     local handles, lists, placed = self:toolHandles()
     for _, list in ipairs(lists) do
       for i = 2, #list.points do
@@ -1126,9 +1174,12 @@ function View:startToolDrag(sx, sy)
   }
 end
 
-function View:toolDrag(sx, sy, ctrl)
+function View:toolDrag(sx, sy, ctrl, shift)
   local d = self.drag --[[@as table]]
   local wx, wy = self:toWorld(sx, sy)
+  -- Shift keeps a move to the world's axis that the pointer went farther along, as Unity's and Godot's do (DESIGN 13.3)
+  d.shiftAxis = shift and d.tool == "move" and not d.axis and (math.abs(wx - d.startX) >= math.abs(wy - d.startY) and "x" or "y") or nil
+  local axis = d.axis or d.shiftAxis
   local cx, cy = d.centerX, d.centerY
   local angle = math.atan2(wy - cy, wx - cx) - math.atan2(d.startY - cy, d.startX - cx)
   local from = math.sqrt((d.startX - cx) ^ 2 + (d.startY - cy) ^ 2)
@@ -1163,7 +1214,7 @@ function View:toolDrag(sx, sy, ctrl)
     local offX, offY = n.originX - n.pivotX, n.originY - n.pivotY
     local toX, toY
     if d.tool == "move" then
-      toX, toY = d.axis ~= "y" and wx - d.startX or 0, d.axis ~= "x" and wy - d.startY or 0
+      toX, toY = axis ~= "y" and wx - d.startX or 0, axis ~= "x" and wy - d.startY or 0
     elseif d.tool == "turn" then
       local cos, sin = math.cos(angle), math.sin(angle)
       toX, toY = offX * cos - offY * sin - offX, offX * sin + offY * cos - offY
@@ -1180,8 +1231,8 @@ function View:toolDrag(sx, sy, ctrl)
     end
     -- The move in the world, as the node's parent sees it.
     local moveX, moveY = worldToNode(linear, toX, toY)
-    if d.tool == "move" and d.axis then
-      -- with a handle, only what moves snaps, so a node moved along one axis keeps its place on the other
+    if d.tool == "move" and axis then
+      -- with a handle, or Shift, only what moves snaps, so a node moved along one axis keeps its place on the other
       fields.posX = moveX ~= 0 and snap(n.posX + moveX, ctrl, "x") or n.posX
       fields.posY = moveY ~= 0 and snap(n.posY + moveY, ctrl, "y") or n.posY
     elseif d.tool == "move" then
@@ -1486,6 +1537,11 @@ function View:pointer(event)
     -- a pick waits: the node under the pointer is the reference's, and a click beside the nodes ends the pick
     pick(self.file, self:hits(x, y)[1])
   elseif event.type == "pointerDown" then
+    -- any press ends the Shape tool's wait to clear the choice: a double click keeps it, and another press chooses anew
+    if self.clearing then
+      self.clearing:stop()
+      self.clearing = nil
+    end
     if event.button == 2 or (event.button == 1 and event.alt) then
       self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
     elseif event.button == 1 and self.file and not self.live and self:toolHandleAt(x, y) then
@@ -1527,7 +1583,8 @@ function View:pointer(event)
         }
       elseif press.handle then
         self.drag = { kind = "handle", handle = press.handle, path = self.chosen[1], changed = {} }
-      elseif press.found[1] and not press.shift then
+      elseif press.found[1] and (not press.shift or press.wasChosen) then
+        -- Shift on a chosen node drags it on one axis; on another node, or on empty space, it adds a rectangle to the choice (DESIGN 13.3)
         self:startToolDrag(press.x, press.y)
         self.drag.axis = press.axis
       else
@@ -1540,7 +1597,7 @@ function View:pointer(event)
       self.y = d.viewY - (y - d.startY) / self.zoom
       self:sync()
     elseif d and d.kind == "tool" then
-      self:toolDrag(x, y, event.ctrl)
+      self:toolDrag(x, y, event.ctrl, event.shift)
     elseif d and d.kind == "bounds" then
       local nx, ny = worldToNode(d.place, self:toWorld(x, y))
       d.fields = boundsFields(d, nx, ny, event.ctrl)
@@ -1615,8 +1672,15 @@ function View:pointer(event)
         end
         self:choose(paths)
       elseif #found == 0 then
-        -- the Shape tool keeps its node chosen, so a double click beside the shape adds a point there
-        if project.tool() ~= "shape" then
+        -- a click on empty space clears the choice, with every tool (DESIGN 13.3); the Shape tool clears it once the time of a double
+        -- click has passed without a second press, which adds a point beside the shape in its place
+        if project.tool() == "shape" and not self.live and #self.chosen > 0 then
+          self.clearing = ecs.timer.start(DOUBLE_CLICK, false, function()
+            self.clearing = nil
+            self:choose({})
+            self.panel:redraw()
+          end)
+        else
           self:choose({})
         end
       else
@@ -1650,12 +1714,17 @@ function View.create(panel, saved, version)
   nextId = nextId + 1
   local self = setmetatable({
     panel = panel, id = nextId, x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
-    visible = true, nodes = {}, byPath = {},
+    visible = true, nodes = {}, byPath = {}, overlays = {},
   }, View)
   if version == STATE_VERSION and type(saved) == "table" then
     self.file = saved.file
     self.x, self.y, self.zoom = saved.x or self.x, saved.y or self.y, saved.zoom or 1
     self.chosen = type(saved.chosen) == "table" and saved.chosen or self.chosen
+    for _, overlay in ipairs(OVERLAYS) do
+      if type(saved.overlays) == "table" and saved.overlays[overlay.id] == false then
+        self.overlays[overlay.id] = false
+      end
+    end
   end
   -- a view whose state names follow has the dropdown, as the preset gives the Script workspace's (DESIGN 13.9)
   if type(saved) == "table" and type(saved.follow) == "boolean" then
@@ -1682,7 +1751,11 @@ end
 function View:event(event)
   local kind = event.type
   if kind == "focused" then
-    focused = self
+    if focused ~= self then
+      focused = self
+      -- the Overlays bar shows this view's (DESIGN 13.3)
+      ecs.event.emit("onlr.overlays")
+    end
     if not self.picker and scene ~= self then
       scene = self
       refollow()
@@ -1725,6 +1798,9 @@ end
 
 function View:saveState()
   local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
+  if next(self.overlays) then
+    state.overlays = format.copy(self.overlays)
+  end
   if self.picker then
     state.follow = self.follow == true
   end
@@ -1739,6 +1815,9 @@ function View:save()
 end
 
 function View:destroy()
+  if self.clearing then
+    self.clearing:stop()
+  end
   ui.forget(self.panel)
   runners.setView(self.id, nil)
   runners.setGameView(self.id, nil)
@@ -1965,6 +2044,29 @@ local function withChildren(node, out, seen)
   return out
 end
 
+-- The node view that the Overlays bar acts on: the one that had the focus last, or another (DESIGN 13.3).
+local function overlaid()
+  return focused and views[focused.panel] and focused or select(2, next(views))
+end
+
+---Shows an overlay in the node view that had the focus last, or leaves it out (DESIGN 13.3).
+---@param id string
+---@param on boolean
+local function setOverlay(id, on)
+  local view = overlaid()
+  if view then
+    -- an overlay that shows is left out of the table, so a view that shows them all saves none
+    if on then
+      view.overlays[id] = nil
+    else
+      view.overlays[id] = false
+    end
+    view:sync()
+    view.panel:redraw()
+    ecs.event.emit("onlr.overlays")
+  end
+end
+
 functions = {
   openFile = { sig = "void(string file)", doc = "Open a node file in a node view", fn = function(file)
     openFile(file)
@@ -2061,6 +2163,13 @@ functions = {
   lockChosen = { sig = "void()", doc = "Lock the chosen nodes against being chosen in the node view, or unlock them", fn = onChosen(function(file, paths)
     toggleMarks("locked", file, paths)
   end) },
+  toggleOverlay = { sig = "void(string id)", doc = "Show or hide an overlay of the node view that had the focus last: grid, frame, gizmos, marks, shaders or motion",
+    fn = function(id)
+      local view = overlaid()
+      if view then
+        setOverlay(id, not view:shows(id))
+      end
+    end },
   toolMove = { sig = "void()", doc = "The move tool", fn = function()
     project.setTool("move")
   end },
@@ -2114,6 +2223,23 @@ for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
 part.followRunning = followRunning
+
+---The overlays of the node view that had the focus last, which the Overlays bar shows (DESIGN 13.3): each one's id, icon, label and
+---whether it shows; nil when no node view is open.
+---@return { id: string, icon: string, label: string, on: boolean }[]?
+function part.overlays()
+  local view = overlaid()
+  if not view then
+    return nil
+  end
+  local list = {}
+  for i, overlay in ipairs(OVERLAYS) do
+    list[i] = { id = overlay.id, icon = overlay.icon, label = overlay.label, on = view:shows(overlay.id) }
+  end
+  return list
+end
+
+part.setOverlay = setOverlay
 
 ---A node view's panel, the focused one's first, beside which a graph panel opens (DESIGN 13.9); nil when none is open.
 ---@return ecs.Panel?

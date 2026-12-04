@@ -1,6 +1,6 @@
 -- The tools' panels (DESIGN 13.1 and 13.3), each a bar of ui: Transform, the tool that every node view follows, its pivot and snapping;
--- Game, the functions of the game and how it plays; and Action, undo, redo and Save, with the count of the project's history, which
--- OpenECS-std's history keeps (DESIGN 13.6).
+-- Game, the functions of the game and how it plays; Overlays, what the node view that had the focus last shows; and Action, undo, redo
+-- and Save, with the count of the project's history, which OpenECS-std's history keeps (DESIGN 13.6).
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -70,12 +70,13 @@ function Transform:view()
       onChange = function(on)
         project.setSetting("snap", on)
       end }),
-    -- the chosen tool's step, which Snap keeps to (DESIGN 13.3)
-    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment, tooltip = step.tooltip,
+    -- the chosen tool's step, which Snap keeps to, dimmed and closed while Snap is off, as the owner chose on 2026-12-04 (DESIGN 13.3)
+    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment,
+      disabled = project.setting("snap") ~= true, tooltip = step.tooltip .. (project.setting("snap") == true and "" or ": turn on Snap to use it"),
       onSubmit = function(value)
         project.setSetting(step.setting, value)
       end }),
-    ui.text(step.unit, { id = "unit", style = STYLES.note }),
+    ui.text(step.unit, { id = "unit", style = STYLES.note, disabled = project.setting("snap") ~= true }),
   })
 end
 
@@ -105,47 +106,6 @@ local function sizeIndex()
   return 1
 end
 
--- the Game bar's window button: the size, after the turn icon while Turn is on (DESIGN 14.3)
-local function playLabel()
-  local label = runners.SIZES[sizeIndex()].label
-  if project.setting("playTurned") then
-    return { ui.icon("turn"), " " .. label }
-  end
-  return label
-end
-
-local function playTooltip()
-  local on = {}
-  if project.setting("playTurned") then
-    on[#on + 1] = "turned"
-  end
-  if project.setting("playTouch") then
-    on[#on + 1] = "the mouse as a finger"
-  end
-  return "Window for Play" .. (on[1] and (": " .. table.concat(on, ", ")) or "")
-end
-
--- the button's menu: the sizes, the chosen one checked, then Turn and Touch, which act at the next Play (DESIGN 14.3)
-local function playMenu()
-  local entries = {}
-  local chosen = sizeIndex()
-  for i, size in ipairs(runners.SIZES) do
-    entries[#entries + 1] = { label = size.label, checked = i == chosen, onClick = function()
-      project.setSetting("playSize", size.size)
-    end }
-  end
-  entries[#entries + 1] = { line = true }
-  local function toggle(name, label, tooltip)
-    local on = project.setting(name) == true
-    entries[#entries + 1] = { label = label, checked = on, tooltip = tooltip, onClick = function()
-      project.setSetting(name, (not on) or nil)
-    end }
-  end
-  toggle("playTurned", "Turn", "Play with the window on its side: its width and height swapped, as a phone turned")
-  toggle("playTouch", "Touch", "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased")
-  return entries
-end
-
 ---Game: Play, Play This Node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
 ---@class onlr.editor.Game
 ---@field panel ecs.Panel
@@ -171,17 +131,32 @@ function Game:view()
       ui.text("to play and see the nodes", { style = STYLES.note }),
     })
   end
+  local labels = {}
+  for i, each in ipairs(runners.SIZES) do
+    labels[i] = each.label
+  end
   return ui.row(BAR, {
     ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
     ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
     ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
     ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
-    -- the window to play in: its size, and a phone's two ways of trying a game, Turn and Touch, in one menu, since the bar has no
-    -- room for more (DESIGN 14.3); its label shows the size, after the turn icon while Turn is on
-    ui.button(playLabel(), { id = "playSize", width = 136, tooltip = playTooltip(), onClick = function()
-      self.panel:openMenu(playMenu())
-    end }),
+    -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as check boxes on the
+    -- same row, which act at the next Play, as the owner chose on 2026-12-04 (DESIGN 14.3)
+    ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
+      onChange = function(choice)
+        project.setSetting("playSize", runners.SIZES[choice].size)
+      end }),
+    ui.toggle(project.setting("playTurned") == true, { id = "playTurned", label = "Turn",
+      tooltip = "Play with the window on its side: its width and height swapped, as a phone turned",
+      onChange = function(on)
+        project.setSetting("playTurned", on or nil)
+      end }),
+    ui.toggle(project.setting("playTouch") == true, { id = "playTouch", label = "Touch",
+      tooltip = "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased",
+      onChange = function(on)
+        project.setSetting("playTouch", on or nil)
+      end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
 
     running.playing and running.stats and ui.text(stats(running.stats), {
@@ -191,8 +166,43 @@ function Game:view()
 end
 
 function Game:saveState()
-  -- not read back; a test finds the window button here
-  return { playSize = ui.rect(self.panel, "playSize") }
+  -- not read back; a test finds the window dropdown, Turn and Touch here
+  return { playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
+    playTouch = ui.rect(self.panel, "playTouch") }
+end
+
+---Overlays: an icon for each of what the node view that had the focus last shows, as Blender's overlays, lit while it shows; a click
+---shows it or leaves it out, in that view alone (DESIGN 13.3).
+---@class onlr.editor.Overlays
+---@field panel ecs.Panel
+local Overlays = {}
+Overlays.__index = Overlays
+
+function Overlays.create(panel)
+  return setmetatable({ panel = panel }, Overlays)
+end
+
+function Overlays:view()
+  local buttons = {}
+  for i, overlay in ipairs(nodeview.overlays() or {}) do
+    buttons[i] = ui.button({ ui.icon(overlay.icon, { color = overlay.on and "accent" or "textDim" }) }, {
+      id = "overlay:" .. overlay.id, tooltip = overlay.label .. (overlay.on and ": shown" or ": hidden"), onClick = function()
+        nodeview.setOverlay(overlay.id, not overlay.on)
+      end })
+  end
+  if #buttons == 0 then
+    buttons[1] = ui.text("No node view is open.", { style = STYLES.note })
+  end
+  return ui.row({ style = STYLES.bar, gap = 4, align = "center", wrap = true, grow = 1 }, buttons)
+end
+
+function Overlays:saveState()
+  -- not read back; a test reads what the bar shows and finds its buttons here
+  local state = {}
+  for _, overlay in ipairs(nodeview.overlays() or {}) do
+    state[overlay.id] = { on = overlay.on, rect = ui.rect(self.panel, "overlay:" .. overlay.id) }
+  end
+  return state
 end
 
 ---Action: Undo, Redo and Save, with the history's count.
@@ -243,6 +253,12 @@ ecs.panel.registerType(ui.panelType({
   title = "Game",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
   create = Game.create, view = Game.view, saveState = Game.saveState,
+}))
+ecs.panel.registerType(ui.panelType({
+  name = "overlays",
+  title = "Overlays",
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.overlays" },
+  create = Overlays.create, view = Overlays.view, saveState = Overlays.saveState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "action",

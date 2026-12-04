@@ -262,7 +262,7 @@ function Joint:_unjoin()
 end
 
 -- In the node view: a ring at the joint's place, and a line to the other body's node, or to its anchor.
-function Joint:drawEditor(chosen)
+function Joint:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.8, 1, chosen and 1 or 0.5)
   love.graphics.circle("line", 0, 0, 4)
   local other = self.other and self.other.node

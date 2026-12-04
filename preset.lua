@@ -18,6 +18,10 @@ return {
     F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
   },
   settings = {
+    -- the window opens at 1920 by 1080, the screen that the layout is made for, as the owner chose on 2026-12-04; on a smaller
+    -- screen the bars over the node view wrap (DESIGN 13.1)
+    ["ecs.windowWidth"] = 1920,
+    ["ecs.windowHeight"] = 1080,
     -- the editor starts as it was closed: the project, the panels and their locks, and the projects opened last (DESIGN 13.2)
     ["ecs.keepSession"] = true,
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
@@ -46,6 +50,7 @@ return {
         label = "Panel",
         { "onlr.showNodeView", label = "Node View" }, { "onlr.showHierarchy", label = "Node Hierarchy" },
         { "onlr.showInspector", label = "Inspector" }, { "onlr.showTransform", label = "Transform" }, { "onlr.showGame", label = "Game" },
+        { "onlr.showOverlays", label = "Overlays" },
         { "onlr.showAction", label = "Action" }, { "onlr.showFiles", label = "Files" }, { "onlr.showConsole", label = "Console" },
         { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.showPreview", label = "Preview" }, { "onlr.search", label = "Search" },
         { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
@@ -78,9 +83,12 @@ return {
                 {
                   size = 40,
                   split = "horizontal",
-                  -- Transform holds more than Game, so it takes more of the row, and each fits one line at 1280 across
-                  { share = 11, panels = { { type = "onlr.transform" } } },
-                  { share = 9, panels = { { type = "onlr.game" } } },
+                  -- Game holds more than Transform, with its window's dropdown, Turn and Touch, so it takes more of the row, and each
+                  -- fits one line at 1920 across; Overlays, at the Game bar's right, as the owner chose on 2026-12-04, is as wide as its
+                  -- six icons (DESIGN 13.3)
+                  { share = 9, panels = { { type = "onlr.transform" } } },
+                  { share = 11, panels = { { type = "onlr.game" } } },
+                  { size = 236, panels = { { type = "onlr.overlays" } } },
                 },
                 { share = 1, panels = { { type = "onlr.view" } } },
               },
@@ -102,7 +110,7 @@ return {
     -- Script: the graph panel at the left, over the files where the graphs are and the console where their errors show; at its
     -- right, as the owner drew it on 2026-12-03, Action, the inspector of the chosen nodes, and a node view over its Game bar, where a
     -- change of a block is played and watched (DESIGN 13.9); that column is 600 of 2000, wider than the Scene's, so the Game bar holds
-    -- its buttons and its Window on one line at 1280 across, as the owner chose on 2026-12-04
+    -- its buttons, its Window, Turn and Touch on one line at 1920 across, as the owner chose on 2026-12-04
     {
       name = "Script",
       windows = {

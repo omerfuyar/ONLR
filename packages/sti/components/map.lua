@@ -83,7 +83,7 @@ function TileMap:draw()
 end
 
 -- The node view draws the map as the game does, at its first frame, loaded once and kept until a value changes (DESIGN 6.5).
-function TileMap:drawEditor(chosen)
+function TileMap:drawEditor()
   if self.map and not self.shown then
     self.shown = load(self.map)
   end
@@ -92,7 +92,12 @@ function TileMap:drawEditor(chosen)
     return
   end
   drawLayers(map, self.layers)
-  if chosen then
+end
+
+-- The map's edge while its node is chosen, which only the editor shows (DESIGN 6.5).
+function TileMap:drawMarks(chosen)
+  local map = self.shown
+  if chosen and map then
     local w, h = size(map)
     love.graphics.setColor(0.6, 0.9, 1, 1)
     love.graphics.rectangle("line", 0, 0, w, h)

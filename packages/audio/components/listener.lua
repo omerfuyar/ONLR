@@ -49,7 +49,7 @@ function Listener:lateUpdate()
   apply(self)
 end
 
-function Listener:drawEditor(chosen)
+function Listener:drawMarks(chosen)
   love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
   love.graphics.setLineWidth(2)
   local x, y = 0, 0

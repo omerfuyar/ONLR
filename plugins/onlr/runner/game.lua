@@ -176,6 +176,8 @@ function handlers.view(message)
   views[message.id] = view
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  -- what the node view's Overlays bar leaves out of its marks and shaders (DESIGN 13.3); the running game moves whatever Motion says
+  view.overlays = message.overlays or view.overlays
   if message.chosen then
     view.chosen = {}
     for _, id in ipairs(message.chosen) do

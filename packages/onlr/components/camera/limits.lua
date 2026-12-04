@@ -42,7 +42,7 @@ function Limits:lateUpdate()
 end
 
 -- In the node view, the rectangle, orange.
-function Limits:drawEditor(chosen)
+function Limits:drawMarks(chosen)
   love.graphics.setColor(1, 0.6, 0.2, chosen and 1 or 0.6)
   love.graphics.rectangle("line", self.x, self.y, self.width, self.height)
 end

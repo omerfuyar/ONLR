@@ -16,7 +16,8 @@ local component = {}
 ---A type that has drawTree(draw) draws its node and all under it as a group: the engine calls it
 ---in place of drawing them, and draw draws them, so it sets up before and ends after.
 ---For the editor: loadEditor(), which the node view calls once a node's components are made and after each change of
----their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds() and drawEditor(chosen).
+---their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds(), drawEditor(chosen), which draws
+---how it looks, and drawMarks(chosen), which draws what only the editor shows, such as a camera's frame.
 ---A type names the types that it needs on its node: Type.needs = { "bump.body" }.
 ---Its properties are plain fields, which other components read and set too: other.components.coin.worth.
 ---A type does not inherit another: the colon in a type's annotation only tells a code editor
@@ -51,8 +52,8 @@ local RESERVED = { enabled = true, node = true, needs = true, isEnabled = true, 
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
-for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy bounds drawEditor drawTreeEditor
-  loadEditor updateEditor quit]]):gmatch("%a+") do
+for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy bounds drawEditor drawMarks
+  drawTreeEditor loadEditor updateEditor quit]]):gmatch("%a+") do
   CALLED[name] = true
 end
 

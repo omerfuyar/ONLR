@@ -767,12 +767,14 @@ return {
       end
       local hierarchy, transform, gameBar, view, files, action = at("onlr.hierarchy"), at("onlr.transform"), at("onlr.game"), at("onlr.view"),
         at("files.tree"), at("onlr.action")
-      -- the columns keep the owner's proportions of 2000 across, 290, 1270 and 440, at the test's 1280
-      local across = hierarchy.width + transform.width + gameBar.width + inspector.width
+      local overlays = at("onlr.overlays")
+      -- the columns keep the owner's proportions of 2000 across, 290, 1270 and 440, at the preset's 1920
+      local across = hierarchy.width + transform.width + gameBar.width + overlays.width + inspector.width
       check(math.abs(hierarchy.width / across - 0.145) < 0.01 and math.abs(inspector.width / across - 0.22) < 0.01
         and action.width == inspector.width, "the columns' widths: " .. hierarchy.width .. ", " .. inspector.width)
       check(transform.height == 40 and gameBar.height == 40 and transform.y == gameBar.y and gameBar.x > transform.x + transform.width - 2,
         "Transform and Game share a row of 40")
+      check(overlays.height == 40 and overlays.y == gameBar.y and overlays.x > gameBar.x + gameBar.width - 2, "Overlays is at the Game bar's right")
       check(view.y >= transform.y + 40 and math.abs(view.x - transform.x) < 2, "the node view is under them")
       check(files.y >= view.y + view.height and files.y >= hierarchy.y + hierarchy.height and math.abs(files.x - hierarchy.x) < 2
         and files.x + files.width >= view.x + view.width - 2, "the files panel is under the hierarchy and the node view, across both")
@@ -840,6 +842,71 @@ return {
       test.key("Ctrl+Z")
       save()
       test.call("onlr.setSetting", "gridY", 1)
+    end
+    do
+      -- Shift held in a move keeps it to the axis that the pointer went farther along, as the owner chose on 2026-12-04 (DESIGN 13.3): a
+      -- drag 64 across and 20 down moves A along x alone
+      x, y = at(70, 70)
+      test.drag(x, y, x + 64, y + 20, "Shift")
+      test.wait(0.3)
+      save()
+      check(read("nodes/start.lua") == start:gsub("posX = 40,\n      posY = 40,", "posX = 104,\n      posY = 40,"), "Shift keeps the move to x:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      -- a click on empty space chooses nothing, with every tool; the Shape tool waits for a double click's second press first
+      local function chosenCount()
+        return #((test.call("onlr.chosen") or {}).paths or {})
+      end
+      check(chosenCount() == 1, "A is chosen")
+      test.click(at(400, 300))
+      test.wait(0.2)
+      check(chosenCount() == 0, "a click on empty space chooses nothing")
+      test.click(at(70, 70))
+      test.call("onlr.toolShape")
+      test.click(at(400, 300))
+      test.wait(0.8)
+      check(chosenCount() == 0, "with the Shape tool too, once the time of a double click has passed")
+      test.call("onlr.toolMove")
+      test.click(at(70, 70))
+      test.wait(0.2)
+      check(chosenCount() == 1, "a click on A chooses it again")
+
+      -- the Overlays bar shows what the node view draws, and a click on an icon leaves it out of that view, which keeps it in its
+      -- state (DESIGN 13.3); onlr.toggleOverlay does the same
+      local function gridLine()
+        return test.pixel(at(10, 32)) ~= test.pixel(at(14, 36))
+      end
+      local function frameLine()
+        return test.pixel(at(100, 0))
+      end
+      local framed = frameLine()
+      check(gridLine(), "the grid shows")
+      test.call("onlr.toggleOverlay", "grid")
+      test.wait(0.2)
+      check(not gridLine(), "the grid is left out")
+      test.call("onlr.toggleOverlay", "frame")
+      test.wait(0.2)
+      check(frameLine() ~= framed, "the window's frame is left out")
+      local bar, barState = test.rect(panelOf(test, "onlr.overlays")), test.panel(panelOf(test, "onlr.overlays")).state
+      check(barState.grid.on == false and barState.frame.on == false and barState.gizmos.on == true, "the bar shows Grid and Frame off")
+      local motion = barState.motion.rect
+      test.click(bar.x + motion.x + motion.width / 2, bar.y + motion.y + motion.height / 2)
+      test.wait(0.2)
+      test.match(test.panel(panelOf(test, "onlr.view")).state.overlays, { grid = false, frame = false, motion = false }, "the view keeps its overlays")
+      test.click(bar.x + motion.x + motion.width / 2, bar.y + motion.y + motion.height / 2)
+      test.call("onlr.toggleOverlay", "grid")
+      test.call("onlr.toggleOverlay", "frame")
+      test.wait(0.2)
+      check(gridLine() and frameLine() == framed and test.panel(panelOf(test, "onlr.view")).state.overlays == nil, "every overlay shows again")
+
+      -- while Snap is off, the step's field is dimmed and takes no typing, as the owner chose on 2026-12-04 (DESIGN 13.3)
+      local transform = test.rect(panelOf(test, "onlr.transform"))
+      local field = test.panel(panelOf(test, "onlr.transform")).state.step
+      test.click(transform.x + field.x + field.width / 2, transform.y + field.y + field.height / 2)
+      test.text("64")
+      test.key("Return")
+      test.wait(0.2)
+      check(test.call("onlr.setting", "grid") == 32, "the step's field takes no typing while Snap is off")
     end
 
     -- the move tool's arrow along x moves the chosen node along x alone, though the pointer goes down too (DESIGN 13.3)
@@ -1097,7 +1164,9 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the name is undone")
-    -- two names typed within history.mergeTime are one record, so one undo gives the name before both back (DESIGN 13.6)
+    -- two names typed within history.mergeTime are one record, so one undo gives the name before both back (DESIGN 13.6); the test
+    -- makes the time long, as a build with the sanitizers draws the window of 1920 by 1080 slowly
+    test.setSetting("history.mergeTime", 5)
     for _, name in ipairs({ "Hero", "Champion" }) do
       test.click(inspector.x + 200, inspector.y + 76)
       test.key("Ctrl+A")
@@ -1111,6 +1180,8 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "one undo takes back both names:\n" .. read("nodes/start.lua"))
+    test.setSetting("history.mergeTime", nil)
+    test.wait(1.1)
 
     -- a drag sideways on a number in the inspector shows each value in the preview at once, and the file and the history get only the
     -- release's, as one change (DESIGN 13.4): A's Position X dragged 100 units right moves its red square away before the release
@@ -2347,13 +2418,13 @@ return {
       test.key("Escape")
       test.wait(0.2)
       check(test.call("onlr.paletteShown") == nil, "Escape closes the palette")
-      -- without the title bar, the palette opens at the middle of the window's top
+      -- without the title bar, the palette opens at the middle of the window's top, which the preset opens 1920 wide
       test.setSetting("ecs.titleBar", false)
       test.wait(0.3)
       test.key("Ctrl+K")
       test.wait(0.2)
       palette = test.popup(1)
-      check(palette.y < 2 and math.abs(palette.x + palette.width / 2 - 640) < 2, ("the palette at the window's top: %s, %s"):format(palette.x, palette.y))
+      check(palette.y < 2 and math.abs(palette.x + palette.width / 2 - 960) < 2, ("the palette at the window's top: %s, %s"):format(palette.x, palette.y))
       test.key("Escape")
       test.setSetting("ecs.titleBar", nil)
       test.wait(0.3)
@@ -2403,13 +2474,14 @@ return {
     test.wait(0.2)
 
 
-    -- the Game bar's window button chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are icons, so
-    -- at the test's window of 1280 by 800 Transform and Game each fit their row of 40, Window and Grid too (DESIGN 13.1)
+    -- the Game bar's window dropdown chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are
+    -- icons, so at the window of 1920 by 1080 that the layout is made for, Transform and Game each fit their row of 40, the Game bar's
+    -- Turn and Touch too (DESIGN 13.1)
     local game = test.rect(panelOf(test, "onlr.game"))
-    local dropdown = test.panel(panelOf(test, "onlr.game")).state.playSize
+    local gameState = test.panel(panelOf(test, "onlr.game")).state
     local grid = test.panel(panelOf(test, "onlr.transform")).state.step
-    check(dropdown.y + dropdown.height <= game.height and grid.y + grid.height <= test.rect(panelOf(test, "onlr.transform")).height,
-      "Transform and Game each fit one line at 1280")
+    check(gameState.playTouch.y + gameState.playTouch.height <= game.height and gameState.playTurned.y < gameState.playSize.y + gameState.playSize.height
+      and grid.y + grid.height <= test.rect(panelOf(test, "onlr.transform")).height, ("Transform and Game each fit one line at 1920: Game %d wide, Touch at %d, %d; the step at %d"):format(game.width, gameState.playTouch.x, gameState.playTouch.y, grid.y))
     do
       -- an entry of the title bar's Panel menu gives the focus to the open panel of its type, as the console behind the files panel, and
       -- opens none twice (DESIGN 13.2)
@@ -2433,16 +2505,14 @@ return {
     local action = test.panel(panelOf(test, "onlr.action")).state
     check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height,
       "the Action bar's count fits its line: " .. action.count .. " changes")
-    -- the Game bar's window button opens a menu of the sizes, then Turn and Touch (DESIGN 14.3); Turn swaps the window's width and
-    -- height at Play, as a phone turned
-    local function windowMenu(entry)
-      test.click(game.x + dropdown.x + dropdown.width / 2, game.y + dropdown.y + dropdown.height / 2)
-      test.wait(0.2)
-      test.choose(entry)
-      test.wait(0.2)
-    end
-    windowMenu("360×800 phone")
-    windowMenu("Turn")
+    -- the Game bar's window dropdown lists the sizes, and its check box Turn, beside it, swaps the window's width and height at Play,
+    -- as a phone turned (DESIGN 14.3)
+    test.click(game.x + gameState.playSize.x + gameState.playSize.width / 2, game.y + gameState.playSize.y + gameState.playSize.height / 2)
+    test.wait(0.2)
+    test.choose("360×800 phone")
+    test.wait(0.2)
+    test.click(game.x + gameState.playTurned.x + 8, game.y + gameState.playTurned.y + gameState.playTurned.height / 2)
+    test.wait(0.2)
     -- Play saves the project and runs the game, whose marker writes a file. While it plays, the panels' frames take onlr.playTint
     os.remove("played.txt")
     os.remove("window.txt")
@@ -2457,7 +2527,8 @@ return {
     check(read("window.txt") == "800x360", "in the window's size that Play chose, turned: " .. read("window.txt"))
     check(read(".onlr/editor.lua"):find('playSize = "360x800"', 1, true) ~= nil and read(".onlr/editor.lua"):find("playTurned = true", 1, true) ~= nil,
       "which the project's editor settings keep")
-    windowMenu("Turn")
+    test.click(game.x + gameState.playTurned.x + 8, game.y + gameState.playTurned.y + gameState.playTurned.height / 2)
+    test.wait(0.2)
     check(read(".onlr/editor.lua"):find("playTurned", 1, true) == nil, "Turn again turns it off")
     -- what the game prints shows in the console as the source game, which its checkbox shows apart from the editor's own entries
     local printed = false
@@ -2557,7 +2628,7 @@ return {
       test.click(log.x + 100, log.y + 18)
       test.text("did not start")
       test.wait(0.2)
-      test.click(log.x + log.width / 2, log.y + 110, 3)
+      test.click(log.x + log.width / 2, log.y + 92, 3)
       test.wait(0.2)
       local chosen = test.panel(panelOf(test, "console.log")).state.chosen or ""
       check(chosen:find("^LÖVE did not start"), "the console says that LÖVE did not start: " .. chosen)

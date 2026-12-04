@@ -127,6 +127,7 @@ local PANELS = {
   showInspector = { "onlr.inspector", "the inspector" },
   showTransform = { "onlr.transform", "the Transform bar" },
   showGame = { "onlr.game", "the Game bar" },
+  showOverlays = { "onlr.overlays", "the Overlays bar of the node view" },
   showAction = { "onlr.action", "the Action bar" },
   showFiles = { "files.tree", "the files panel" },
   showConsole = { "console.log", "the console" },
