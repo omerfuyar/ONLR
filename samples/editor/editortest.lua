@@ -153,6 +153,15 @@ local function graphTest(test)
   -- the graph shares its row with the node view (DESIGN 13.9), so the blocks go where the board shows them whole
   local first = addBlock("Add", 260, 80)
   local second = addBlock("Add", math.min(600, board.width - 240), 160)
+  -- the second Add, unsaved, went to the preview, which draws no node view again for an ira-script, so no view owes it a frame,
+  -- and the preview is not ended after two seconds (DESIGN 12.1). Each answer is timed on its own, so the view of a moving shader,
+  -- which answers at every frame, does not hide the others. The owner saw the preview ended 17 times in five minutes, while each
+  -- change of an ira-script owed a frame from every view.
+  check(test.call("onlr.previewReady"), "the preview runs")
+  test.wait(2.5)
+  for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).state.order or {}) do
+    check(not line:find("did not answer", 1, true), "an ira-script's change does not end the preview: " .. line)
+  end
   local function centre(id)
     local r = rects()[id]
     check(r, "the board shows " .. id)
@@ -2102,8 +2111,14 @@ return {
       followed = followed or (panel.type == "onlr.view" and panel.title == "piece.lua")
     end
     check(followed, "the node view shows the file under its new name")
+    -- the click owes a frame from the view, which closes at once, mostly before its frame comes; the preview draws no closed view,
+    -- so the view owes it no more, and the preview, idle, is not ended after two seconds (DESIGN 12.1)
     test.click(at(300, 300))
     test.call("ecs.layout.close")
+    test.wait(2.5)
+    for _, line in ipairs(test.panel(panelOf(test, "console.log")).state.order or {}) do
+      check(not line:find("did not answer", 1, true), "a view closed while it waits for a frame does not end the preview: " .. line)
+    end
     os.rename("nodes/piece.lua", "nodes/part.lua")
     file = assert(io.open("nodes/start.lua", "wb"))
     file:write(start)

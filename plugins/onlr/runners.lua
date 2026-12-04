@@ -24,8 +24,8 @@ local runners = {}
 ---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
 ---@field partial string the start of a line that it has not ended yet
 ---@field sent table<string, string> the node files' texts that it was sent
----@field owed table<any, boolean> the answers that it owes: a type's name, or a view's number
----@field since number when it was last asked, or last heard, by the clock below
+---@field owed table<any, number> the answers that it owes, such as a type's name or a view's number, each with when it was first
+---owed, by the clock below
 ---@field stopping boolean? the editor asked it to end
 
 ---@type onlr.editor.Runner?
@@ -237,7 +237,7 @@ local function start(mode, startPath)
   ---@type onlr.editor.Runner
   return {
     mode = mode, process = started, server = server, buffer = stringBuffer.new(), ready = false, output = {}, partial = "",
-    sent = {}, owed = {}, since = clock,
+    sent = {}, owed = {},
   }
 end
 
@@ -298,6 +298,23 @@ end
 
 -- The preview
 
+-- An answer that the runner owes from now, unless it owed it already: the time is the first ask's, so asking again, such as at
+-- each step of a pan, does not put it off.
+local function owe(runner, key)
+  runner.owed[key] = runner.owed[key] or clock
+end
+
+-- Whether an answer is owed for more than two seconds (DESIGN 12.1). Each answer is timed on its own, so a view that the preview
+-- draws at every frame, such as one of a shader that moves, does not hide another answer that never comes.
+local function overdue(runner)
+  for _, since in pairs(runner.owed) do
+    if clock - since > 2 then
+      return true
+    end
+  end
+  return false
+end
+
 local function sendView(id)
   local view = runners.views[id]
   if preview and preview.ready and view then
@@ -305,9 +322,11 @@ local function sendView(id)
       type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
       width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden,
     })
+    -- the preview draws no view of no size, so such a view owes no frame, also one that it owed before it shrank
     if view.width >= 1 and view.height >= 1 then
-      preview.owed[id] = true
-      preview.since = clock
+      owe(preview, id)
+    else
+      preview.owed[id] = nil
     end
   end
 end
@@ -318,10 +337,9 @@ local function oweFrames(path)
   end
   for id, view in pairs(runners.views) do
     if (not path or view.path == path) and view.width >= 1 and view.height >= 1 then
-      preview.owed[id] = true
+      owe(preview, id)
     end
   end
-  preview.since = clock
 end
 
 -- Sends the node files and the graphs that the editor holds otherwise than the preview does (DESIGN 12.2): those of paths, which changed in the
@@ -371,8 +389,7 @@ end
 local function ask(name)
   if preview and preview.ready then
     send(preview, { type = "question", name = name })
-    preview.owed[name] = true
-    preview.since = clock
+    owe(preview, name)
   end
 end
 
@@ -383,8 +400,7 @@ function runners.askShader(path)
   local key = "shader:" .. path
   if preview and preview.ready and not preview.owed[key] then
     send(preview, { type = "question", shader = path })
-    preview.owed[key] = true
-    preview.since = clock
+    owe(preview, key)
   end
 end
 
@@ -473,6 +489,11 @@ function runners.setView(id, view)
   elseif runners.views[id] then
     runners.views[id] = nil
     send(preview, { type = "view", id = id, closed = true })
+    -- the preview forgets a closed view and draws it no more, so a frame that it owed is owed no more: else the preview would be
+    -- ended at its next two seconds without a message (DESIGN 12.1)
+    if preview then
+      preview.owed[id] = nil
+    end
   end
 end
 
@@ -590,7 +611,7 @@ function fromPreview.hello(message)
   -- the types of blocks, which the project's engine gives, so they are asked again with each start, as its engine may have changed
   -- (DESIGN 12.5)
   send(runner, { type = "question", blocks = true })
-  runner.owed.blocks = true
+  owe(runner, "blocks")
   -- what an earlier preview answered of the shaders is asked again, when the inspector shows them
   project.forgetShaders()
   ecs.event.emit("onlr.state")
@@ -837,7 +858,6 @@ local function read(runner, handlers)
         take()
       end
       link.unpack(buf, function(message, block, size)
-        runner.since = clock
         local handler = handlers[message.type]
         if handler then
           handler(message, block, size)
@@ -859,7 +879,7 @@ local function poll()
           console.add(line, "error", nil, "preview")
         end
         previewEnded("The preview ended. It starts again at the next change.")
-      elseif next(runner.owed) and clock - runner.since > 2 then
+      elseif overdue(runner) then
         -- It gets two seconds for each answer (DESIGN 12.1).
         runner.process:kill(true)
         for _, line in ipairs(runner.output) do
