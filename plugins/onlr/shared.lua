@@ -125,10 +125,34 @@ for name, panel in pairs(PANELS) do
   end }
 end
 
+---Where a component type comes from (DESIGN 13.4): its file, the picture that the inspector shows before its name, which is that of
+---its file in the files panel (13.7), and the word that the type menus show at an entry's end. A script of the project's
+---components/ is a page of code in green and an ira-script one in cyan, as the files panel draws them; a package's type is a folder
+---with a box in it, in the accent, as the files panel draws a package; and the engine's is a page of code, dimmed, as the files panel
+---draws the engine's files. Nothing for a type that the project does not have.
+---@param name string
+---@return {file: string, icon: string, color: string, word: string}?
+function shared.typeSource(name)
+  local path = project.typeFile(name)
+  local package = path:match("^packages/([^/]+)/")
+  if path == "" then
+    return nil
+  elseif package == "onlr" then
+    return { file = path, icon = "fileCode", color = "textDim", word = "engine" }
+  elseif package then
+    return { file = path, icon = "folderPackage", color = "accent", word = package }
+  elseif path:match("^ira%-scripts/") then
+    return { file = path, icon = "fileCode", color = "#56b6c2", word = "ira-script" }
+  end
+  return { file = path, icon = "fileCode", color = "#98c379", word = "script" }
+end
+
 ---A menu of component types, by where each comes from, for Add component, Give values to and Get Component (DESIGN 13.4, 13.9):
 ---Engine, the engine's, as onlr.camera.view under camera; Packages › bump, each package's; and My components, the project's own of
 ---components/ and ira-scripts/, under their folders.
----Each entry is its type's last name, with its whole name as its tooltip; choose gets the type's name.
+---Each entry is its type's last name, with its whole name and its file as its tooltip, and at its end, dimmed where keys show, where it
+---comes from: script, ira-script, the package's name or engine, as a core menu's entry holds no picture (OpenECS DESIGN 4.7);
+---choose gets the type's name.
 ---@param names string[]
 ---@param choose fun(name: string)
 ---@return ecs.MenuEntry[]
@@ -164,7 +188,8 @@ function shared.componentMenu(names, choose)
     else
       menu = submenu("My components", parts)
     end
-    menu.entries[#menu.entries + 1] = { label = last, tooltip = name, onClick = function()
+    local source = shared.typeSource(name)
+    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = name .. (source and (", " .. source.file) or ""), onClick = function()
       choose(name)
     end }
   end

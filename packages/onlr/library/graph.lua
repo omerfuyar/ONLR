@@ -1,7 +1,7 @@
 -- Graphs (DESIGN 6.8): reading a graph, building its code, and naming the block of a line of it. The types of blocks are the
 -- families' files in blocks/, and wires.lua says which kinds the pins have and which wires can join. The built code is a line
--- for each block that gives values, a local named after the block, after the lines of the blocks that feed it. An ira-script
--- is built into a component type's Lua (graph.lua), which the engine loads as a script's (graph.loadScript, DESIGN 6.1).
+-- for each block that gives values, a local named after what it holds, after the lines of the blocks that feed it. An
+-- ira-script is built into a component type's Lua (graph.lua), which the engine loads as a script's (graph.loadScript, DESIGN 6.1).
 -- No function here uses LÖVE while this file loads: conf.lua loads the engine before LÖVE's other modules.
 
 local data = require("onlr.library.data")
@@ -242,19 +242,115 @@ local function pinOf(pins, name)
   end
 end
 
--- The local of a block's output: its type's own name and its id, and the output's name when it has more than one. An event's
--- output is its function's argument of that name (DESIGN 6.8).
-local function localName(block, t, output)
-  if t.event then
+-- The names that the built code's locals cannot take (DESIGN 6.8): Lua's words and the globals that blocks' code reads, and
+-- GLSL's words, its functions, and effect's arguments.
+local function wordsOf(text)
+  local set = {}
+  for word in text:gmatch("%S+") do
+    set[word] = true
+  end
+  return set
+end
+local LUA_WORDS = wordsOf([[and break do else elseif end false for function goto if in local nil not or repeat return then true
+  until while self onlr love done _G _VERSION assert collectgarbage dofile error getmetatable ipairs load loadfile loadstring
+  next pairs pcall print rawequal rawget rawset require select setmetatable tonumber tostring type unpack xpcall coroutine
+  debug io math os package string table bit jit getfenv setfenv module]])
+local GLSL_WORDS = wordsOf([[color tex uv screen time effect extern number Image Texel attribute const uniform varying break
+  continue do for while if else in out inout float int void bool true false lowp mediump highp precision invariant discard
+  return mat2 mat3 mat4 vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 sampler2D samplerCube struct radians degrees sin
+  cos tan asin acos atan pow exp log exp2 log2 sqrt inversesqrt abs sign floor ceil fract mod min max clamp mix step
+  smoothstep length distance dot cross normalize faceforward reflect refract matrixCompMult lessThan lessThanEqual
+  greaterThan greaterThanEqual equal notEqual any all not texture2D texture2DProj texture2DLod textureCube texture round
+  trunc fwidth dFdx dFdy gammaToLinear linearToGamma]])
+
+-- The outputs whose names say nothing of what they hold, whose locals take the block's name instead.
+local GENERIC = { result = true, value = true, number = true, integer = true, string = true, boolean = true, table = true }
+
+-- A block's label in lower camel case, as a local is named: "Get Name" is getName, "UV" is uv.
+local function camel(label)
+  local out = {}
+  for word in tostring(label or ""):gmatch("[%w_]+") do
+    if not out[1] then
+      out[1] = word:upper() == word and word:lower() or word:sub(1, 1):lower() .. word:sub(2)
+    else
+      out[#out + 1] = word:sub(1, 1):upper() .. word:sub(2)
+    end
+  end
+  local name = table.concat(out)
+  return name:match("^[%a_][%w_]*$") and name or "value"
+end
+
+-- What a block's output holds, which its local is named after (DESIGN 6.8): a Get Property's property, a Get Place's part, a
+-- Get Component's type, which own tells; else the output's own name, or, when that is generic, a call's function or the
+-- block's label.
+local function baseName(block, t, output)
+  local values = block.values or {}
+  local name
+  if t.property then
+    name = values.name
+  elseif t.name == "node.get" then
+    name = values.name
+  elseif t.name == "node.getComponent" then
+    name = tostring(values.type or ""):match("([%a_][%w_]*)$")
+  end
+  if type(name) == "string" and wires.isName(name) then
+    return name, true
+  elseif wires.isName(output) and not GENERIC[output] and not output:match("^result%d+$") then
     return output
+  elseif t.call then
+    local fn = tostring(t.call.code or t.call.label or ""):match("([%a_][%w_]*)$")
+    if fn then
+      return fn
+    end
   end
-  -- a call's local is its function's name: noise_c4k8wd (DESIGN 6.8)
-  local base = t.call and type(t.call.label) == "string" and t.call.label:match("([%a_][%w_]*)$") or t.name:match("[^%.]+$")
-  local name = base .. "_" .. block.id
-  if #t.outputs > 1 then
-    name = name .. "_" .. output
+  return camel(t.label)
+end
+
+-- The namer of a function's locals (DESIGN 6.8), which gives each block's output one name, the same each time it is asked:
+-- what the output holds; when that is a word of the language or a reserved name, as an ira-shader's property, the block's
+-- label, else the name with Value, tintValue; and a number after a name that another block's output took, title2. An event's output is its function's argument of that name.
+local function namer(graphKind, reserved)
+  local words = graphKind == "shader" and GLSL_WORDS or LUA_WORDS
+  local taken, given = {}, {}
+  local function isReserved(name)
+    return words[name] or (reserved and reserved[name])
+      or (graphKind == "shader" and (name:match("^gl_") or name:match("^love_") or name:find("__", 1, true))) or false
   end
-  return name
+  return function(block, t, output)
+    if t.event then
+      return output
+    end
+    local key = block.id .. "." .. output
+    if given[key] then
+      return given[key]
+    end
+    local base, own = baseName(block, t, output)
+    if isReserved(base) then
+      local label = camel(t.label)
+      base = (not own and label ~= base and not isReserved(label)) and label or base .. "Value"
+    end
+    local name, n = base, 1
+    while taken[name] or isReserved(name) do
+      n = n + 1
+      name = base .. n
+    end
+    taken[name], given[key] = true, name
+    return name
+  end
+end
+
+-- The outputs that a wire reads, by "id.output": the others are not built (DESIGN 6.8).
+local function readOf(g)
+  local read = {}
+  for _, block in ipairs(g.blocks or {}) do
+    for _, from in pairs(block.inputs or {}) do
+      local id, output = wires.parse(from)
+      if id then
+        read[id .. "." .. tostring(output)] = true
+      end
+    end
+  end
+  return read
 end
 
 -- A pin's kind, a block's any pins being numbers while no wire decides them, as their fields are (DESIGN 6.8).
@@ -265,9 +361,9 @@ local function pinKind(kinds, id, kind)
   return kind == "any" and "number" or kind
 end
 
--- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, converted to the
--- input's kind, else from its value or its type's default as a literal.
-local function context(g, byId, types, kinds, graphKind, block)
+-- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, which names
+-- gives, converted to the input's kind, else from its value or its type's default as a literal.
+local function context(g, byId, types, kinds, graphKind, block, names)
   local t = wires.typeOf(types, block)
   local k = kinds[block.id]
   local values = block.values or {}
@@ -278,7 +374,7 @@ local function context(g, byId, types, kinds, graphKind, block)
     if id then
       local from = byId[id]
       local ft = wires.typeOf(types, from)
-      fed[pin.name] = localName(from, ft, output)
+      fed[pin.name] = names(from, ft, output)
       inputs[pin.name] = convert(fed[pin.name], pinKind(kinds, id, kinds[id].outputs[output]), want, graphKind)
     else
       local value = values[pin.name]
@@ -321,7 +417,7 @@ local function context(g, byId, types, kinds, graphKind, block)
     call = t.call, form = t.form, arguments = t.arguments,
     leads = leads, isName = wires.isName,
     output = function(name)
-      return localName(block, t, name)
+      return names(block, t, name)
     end,
     field = function(code, name)
       if wires.isName(name) then
@@ -332,29 +428,36 @@ local function context(g, byId, types, kinds, graphKind, block)
   }
 end
 
--- The lines of a block's values: one for each of its outputs, a local of Lua or of GLSL.
-local function valueCode(g, byId, types, kinds, graphKind, block)
+-- The lines of a block's values: one for each of its outputs that a wire reads, a local of Lua or of GLSL; every output of
+-- a block whose outputs no wire reads.
+local function valueCode(g, byId, types, kinds, graphKind, block, names, read)
   local t = wires.typeOf(types, block)
   local k = kinds[block.id]
-  local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block))
+  local built = assert(t.build, "a type of block has no build")(context(g, byId, types, kinds, graphKind, block, names))
+  local any = false
+  for _, pin in ipairs(t.outputs) do
+    any = any or read[block.id .. "." .. pin.name] == true
+  end
   local out = {}
   for _, pin in ipairs(t.outputs) do
-    local code = type(built) == "table" and built[pin.name] or built
-    local name = localName(block, t, pin.name)
-    if graphKind == "shader" then
-      out[#out + 1] = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
-    else
-      out[#out + 1] = ("local %s = %s"):format(name, code)
+    if not any or read[block.id .. "." .. pin.name] then
+      local code = type(built) == "table" and built[pin.name] or built
+      local name = names(block, t, pin.name)
+      if graphKind == "shader" then
+        out[#out + 1] = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
+      else
+        out[#out + 1] = ("local %s = %s"):format(name, code)
+      end
     end
   end
   return out
 end
 
 -- Adds the lines of the given blocks' values to a list, in their order.
-local function valueLines(g, byId, types, kinds, graphKind, blocks, out)
+local function valueLines(g, byId, types, kinds, graphKind, blocks, out, names, read)
   for _, block in ipairs(blocks) do
     out.block = block.id
-    for _, line in ipairs(valueCode(g, byId, types, kinds, graphKind, block)) do
+    for _, line in ipairs(valueCode(g, byId, types, kinds, graphKind, block, names, read)) do
       out.code[#out.code + 1] = line
       out.lines[#out.lines + 1] = block.id
     end
@@ -363,7 +466,7 @@ end
 
 ---Builds a graph's code (DESIGN 6.8): for an ira-script, Lua whose lines read the component as self; for an ira-shader, the
 ---lines of GLSL's effect function. Only the blocks that give values are built, every one of them: an ira-script's whole
----component type is graph.lua's. A block that gives values is a line of its own, `local add_c4k8wd = get_k7p1fe + 2`, after
+---component type is graph.lua's. A block that gives values is a line of its own, `local add = speed + 2`, after
 ---the lines of the blocks that feed it; an input that no wire feeds takes its block's value, else its type's default. A graph
 ---that cannot be built gives nil and its first problem (wires.check), which names its block.
 ---@param g onlr.Graph
@@ -385,7 +488,17 @@ function graph.build(g, graphKind)
   end
   local kinds = wires.kinds(g, types, graphKind)
   local out = { code = {}, lines = {} }
-  local ok, err = pcall(valueLines, g, byId, types, kinds, graphKind, ordered(g, byId, types), out)
+  local reserved = {}
+  for _, block in ipairs(g.blocks) do
+    for _, argument in ipairs(wires.typeOf(types, block).arguments or {}) do
+      reserved[argument] = true
+    end
+  end
+  for _, p in ipairs(graphKind == "shader" and type(g.properties) == "table" and g.properties or {}) do
+    reserved[tostring(p.name)] = true
+  end
+  local ok, err = pcall(valueLines, g, byId, types, kinds, graphKind, ordered(g, byId, types), out, namer(graphKind, reserved),
+    readOf(g))
   if not ok then
     return nil, { block = out.block, message = tostring(err) }
   end
@@ -480,6 +593,8 @@ end
 local function scriptOf(g, types, name, add)
   local byId = indexOf(g)
   local kinds = wires.kinds(g, types, "script")
+  local read = readOf(g)
+  local names -- the namer of the function being built: its locals are named apart from each other (DESIGN 6.8)
   local short = name and tostring(name):match("([^%.]+)$") or "script"
   local T = wires.isName(short) and short:sub(1, 1):upper() .. short:sub(2) or "Script"
   if T == "onlr" or T == "Onlr" then
@@ -525,7 +640,7 @@ local function scriptOf(g, types, name, add)
       local t = wires.typeOf(types, block)
       local values = ordered(g, byId, types, { block })
       current = id
-      local built = t[how or "build"](context(g, byId, types, kinds, "script", block))
+      local built = t[how or "build"](context(g, byId, types, kinds, "script", block, names))
       local last = 0
       for i, item in ipairs(built) do
         if type(item) == "string" then
@@ -556,7 +671,7 @@ local function scriptOf(g, types, name, add)
       end
       for _, v in ipairs(values) do
         current = v.id
-        for _, line in ipairs(valueCode(g, byId, types, kinds, "script", v)) do
+        for _, line in ipairs(valueCode(g, byId, types, kinds, "script", v, names, read)) do
           add(indent(inner) .. line, v.id)
         end
       end
@@ -636,6 +751,11 @@ local function scriptOf(g, types, name, add)
       if named[fn] then
         error(("the property %s has the name of the function that the block is"):format(fn), 0)
       end
+      local reserved = { [T] = true }
+      for _, argument in ipairs(t.arguments or {}) do
+        reserved[argument] = true
+      end
+      names = namer("script", reserved)
       add("")
       add(("function %s:%s(%s)"):format(T, fn, table.concat(t.arguments or {}, ", ")), event.id)
       if event == update then
@@ -855,15 +975,32 @@ local function shaderOf(g, types, root, output)
   local kinds = wires.kinds(g, types, "shader")
   local blocks, needed = ordered(g, byId, types, { root })
   local out = { code = {}, lines = {} }
+  local read = readOf(g)
+  if output then
+    read[root.id .. "." .. output] = true
+  end
+  local reserved = {}
+  for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
+    reserved[tostring(p.name)] = true
+  end
+  -- the functions of shared/ that the blocks call (DESIGN 6.8)
+  for _, block in ipairs(g.blocks) do
+    local t = wires.typeOf(types, block)
+    local fn = t and t.call and tostring(t.call.code or ""):match("([%a_][%w_]*)$")
+    if fn then
+      reserved[fn] = true
+    end
+  end
+  local names = namer("shader", reserved)
   local ok, err = pcall(function()
-    valueLines(g, byId, types, kinds, "shader", blocks, out)
+    valueLines(g, byId, types, kinds, "shader", blocks, out, names, read)
     out.block = root.id
     local t = wires.typeOf(types, root)
     local result
     if output then
-      result = asColor(localName(root, t, output), pinKind(kinds, root.id, kinds[root.id].outputs[output]))
+      result = asColor(names(root, t, output), pinKind(kinds, root.id, kinds[root.id].outputs[output]))
     else
-      result = t.build(context(g, byId, types, kinds, "shader", root))
+      result = t.build(context(g, byId, types, kinds, "shader", root, names))
     end
     out.code[#out.code + 1] = "return " .. result .. ";"
     out.lines[#out.lines + 1] = root.id

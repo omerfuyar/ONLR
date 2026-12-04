@@ -151,14 +151,14 @@ This makes a small game: a square that the arrow keys move, coins that it takes,
 
 1. Open `nodes/start.lua`: double click it in the files panel, or it is open already in a new project.
 2. Right click empty space in the node view and choose **Add node here**. Rename it `Player`: press F2 in the node hierarchy, type the name and press Return.
-3. In the inspector, press **Add component**, at the inspector's end. A menu opens with **My components**, your own scripts, **Engine**, ONLR's types, and **Packages**, each package's, in submenus by folder and package: `onlr.shape` is **Engine › shape**. Type `shape` while it is open, and it shows only the types that hold it, from every submenu; press Return to add the first, or click it. Escape clears what you typed, then closes the menu. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
+3. In the inspector, press **Add component**, at the inspector's end. A menu opens with **My components**, your own scripts, **Engine**, ONLR's types, and **Packages**, each package's, in submenus by folder and package: `onlr.shape` is **Engine › shape**. Type `shape` while it is open, and it shows only the types that hold it, from every submenu; press Return to add the first, or click it. Escape clears what you typed, then closes the menu. Each type says, dimmed at its end, where it comes from: `script` for your own scripts, `ira-script` for your graphs, a package's name, or `engine`; its tooltip names its file. In the inspector, each component's heading shows the same as a picture before its name, the one its file has in the files panel: green code for your scripts, cyan code for your ira-scripts, a dimmed page of code for the engine's, and a folder with a box for a package's. Its kind is a rectangle of 32 by 32. Set **Width** and **Height** to 24, and its **Origin** to 12 and 12, so the node's place is the square's middle.
 4. Add `onlr.paint`. It draws the node's shape. Choose a colour.
 
 A shape alone draws nothing in the game: it is the node's outline, which a paint draws, and which other components use too, such as a body of physics. So one value, the size, has one place, and everything that needs it reads it there.
 
 ### 3.2 The player's script
 
-1. In the files panel, right click `components/` and choose **New script**, named `player`. The editor writes `components/player.lua` from a template. Double click it to open it in your code editor.
+1. In the files panel, right click `components/` and choose **New**, **Script**, named `player`. The editor writes `components/player.lua` from a template. Double click it to open it in your code editor.
 2. Write:
 
 ``` lua
@@ -222,7 +222,7 @@ end
 return Coin
 ```
 
-2. Make `shared/score.lua`: right click `shared/` in the files panel and choose **New file**. It is plain Lua, not a component, so every script that loads it shares the same score:
+2. Make `shared/score.lua`: right click `shared/` in the files panel and choose **New**, **File**. It is plain Lua, not a component, so every script that loads it shares the same score:
 
 ``` lua
 local score = { coins = 0 }
@@ -234,7 +234,7 @@ end
 return score
 ```
 
-3. In the files panel, right click `nodes/` and choose **New node file**, named `coin`. It opens in a node view of its own.
+3. In the files panel, right click `nodes/` and choose **New**, **Node file**, named `coin`. It opens in a node view of its own.
 4. Choose its first node, `Coin`, and give it `onlr.shape` with the kind **circle** and a radius of 8, `onlr.paint` in yellow, and `coin`.
 5. Go back to `start.lua`'s node view, and drag `nodes/coin.lua` from the files panel into it, twice, at two places. Each is an **instance** of the coin: the coin's nodes, at its own place.
 
@@ -359,7 +359,7 @@ An ira-script runs as a script does, by its events:
 2. A white triangle is a flow pin. Drag from an event's **out** to the triangle at the top left of a flow block, such as **Branch** or **Print**, to say what runs next. A flow output leads on to one block.
 3. Wire values into a flow block as into any block. A value that an event gives, such as Key Pressed's **key**, reaches only the blocks of its own flow; keep a value between events in a property. A block without flow pins, such as **Add** or **Get**, works out its value each time a flow block that needs it runs, so a **Get** after a **Set** reads the new value.
 4. Some blocks show fields of their own, such as the part of the place that **Get Place** reads, or the name of a **Message**. A Message's **arguments** field, such as `other, nx, ny`, names what `node:send` passes it, each an output; a **Send**'s gives it an input for each. So a Message named `contact`, with `other`, is what bump's body calls on a hit (7).
-5. Drag a property onto the board for a **Get** of it; hold **Alt** when you drop it for a **Set**. To reach another component of the node, as `self.node.components.door` in a script, add a **Get Component** from the **node** family and choose its type with its button, which opens the menu of Add component: wire its **component** into a Get or a Set, whose dropdown then lists that type's properties, or into one of the type's calls (step 9). A Get or a Set without that wire is its own component's, as `self`.
+5. Drag a property onto the board for a **Get Property** of it; hold **Alt** when you drop it for a **Set Property**. To reach another component of the node, as `self.node.components.door` in a script, add a **Get Component** from the **node** family and choose its type with its button, which opens the menu of Add component: wire its **component** into a Get or a Set, whose dropdown then lists that type's properties, or into one of the type's calls (step 9). A Get or a Set without that wire is its own component's, as `self`.
 6. To wait, put a **Delay** in a flow: what its **done** leads on to runs after its **seconds**, such as a door that opens half a second after E. Pressed again while it waits, it does not start over. **Every**, among the events, starts a flow each so many seconds, as a light that blinks; a graph holds as many as you need. Both count the game's seconds on their node, so they wait while the node is paused or the component is off.
 7. For a line of maths, add an **Expression** and type it in its field, such as `speed * dt * 2`: each name in it becomes an input, which a wire or its field gives, and `sin`, `floor`, `max` and the rest of Lua's `math` work without `math.`, with `pi`. On a vector it works on `x` and `y` alike. Change the text, and its inputs change with it.
 8. For texts, the **text** family has blocks with Lua's patterns: Match's **pattern**, such as `room (%d+)`, gives an output for each capture in brackets, `capture1` and on, and **found**; **Find** gives the same and where the match is, **first** and **last**, looking from **init**; **For Each Match** runs its **do** once for each match in its **text**, with its captures, or the whole **match** when the pattern has none, and **index**, as For Each Child does; Replace gives the **text** with each match replaced by its **replacement**, where `%1` is the first capture, and the **count** replaced. Lua's manual says what a pattern holds: `%a` a letter, `%d` a digit, `+` one or more. The gallery's lamp reads its room from its title so.
@@ -367,12 +367,15 @@ An ira-script runs as a script does, by its events:
 10. A function of several forms, such as `love.math.random`, shows a **form** dropdown, `random(min, max)` and the others: its pins follow the form that you choose.
 11. A call follows its function: change the function's parameters in your code editor and save, and its blocks take the new pins when the editor sees the file, and the console names each block that changed; Ctrl+Z takes it back. A block whose function is gone turns red, and keeps its wires until you replace it.
 12. When a block or a wire is refused, the console says why, such as "an ira-script has one Update block".
-13. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there. Once a node holds it, opening the graph chooses that node: the inspector shows its values, and the Script workspace's node view shows and frames it.
+13. Point at a block, or at an entry of the list, to see what it does. Right click a block for its menu: **Duplicate**, **Copy**, **Delete**, **Disconnect**, which takes every wire off it, and on a call **Go to Function**, which opens your function, or a package's, in your code editor at its line, and LÖVE's own on LÖVE's wiki.
+14. Under the properties, **Needs** lists the components that the ira-script needs on its node, as a script's `needs`: **Add need** chooses one, and the inspector adds it with the ira-script.
+15. Add the ira-script to a node as any component, with **Add Component** in the inspector, and give its properties their values there. Once a node holds it, opening the graph chooses that node: the inspector shows its values, and the Script workspace's node view shows and frames it.
 
 The **Script** workspace has, at the graph's right, the inspector, and a node view over the **Game** bar, so you try what you wire, and a click on a node in the view shows its values beside the graph:
 
 - At first the node view follows the **Scene**: it shows the node file that the Scene's node view shows, and **Play** plays the whole game.
 - Click the bar at its top and choose a node file, such as a small test with only a door on it. It lists only the node files whose nodes have the ira-script that you are editing, also inside an instance: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
+- A node file that you open while the Script workspace shows, with a double click in the files panel or from the search, opens in the **Scene** workspace, which shows, as Unity opens a scene in its Scene view. The Script workspace stays as it was.
 - An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
 - **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
 - **Convert to Script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
@@ -380,7 +383,8 @@ The **Script** workspace has, at the graph's right, the inspector, and a node vi
 An ira-shader shows what it does as you wire it, before you save:
 
 - The **Preview** panel, at the graph's right in the **Shader** workspace, under the inspector, draws the shader on a checker. Its button below chooses an image of your project instead, **Checker** goes back, and the pause button holds time still, for a shader that moves.
-- Each block shows a small picture of its value: a number in grey, from black at 0 to white at 1, a vector in red and green, and a colour as itself. Its arrow folds the picture away.
+- Each block shows a small picture of its value: a number in grey, from black at 0 to white at 1, a vector in red and green, and a colour as itself. A block whose value is the same for every pixel, such as **Time** or a property, starts folded, since its picture would be one colour; one that changes across the image, from **Drawn Pixel**, **UV** or **Screen**, starts unfolded. Its arrow, or **Fold Picture** in its right-click menu, folds or shows it.
+- **Drawn Pixel** is the colour of the sprite's pixel being drawn, and **Tint** the colour that the game draws with: LÖVE gives them for each pixel, so nothing sets them. A value of yours is a property, which the inspector shows; a fixed one is the field of an input that no wire feeds.
 - A graph that cannot be built keeps its last picture, dimmed, with the error under it, and the block that the error names turns red: point at it for the error.
 - **Calls** holds your own GLSL functions, of each `.glsl` file in `shared/`, such as `shared/waves.glsl`: each function of `float` and `vec2` to `vec4` with a `//` comment just above it is a block whose output is **result**. The ira-shader holds the file once, so its functions call each other.
 - **Copy as GLSL**, under the properties, writes the shader as a GLSL file of your own, which you then change in your code editor. The graph stays as it is.

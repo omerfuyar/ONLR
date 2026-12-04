@@ -73,6 +73,9 @@ local function loveCalls()
         -- love.lua's functions are LÖVE's callbacks, love.draw and the rest, which a game gives and does not call, but for
         -- getVersion and its like
         local name = entry.call.code:match("^love%.(%a+)$") or ""
+        -- LÖVE's wiki names a page after the function, love.graphics.draw, or the method, Source:play, which Go to Function
+        -- opens (DESIGN 13.9)
+        entry.call.wiki = entry.call.method and entry.call.label or entry.call.code
         if file.place[2] or name:match("^get%u") or name:match("^set%u") or name:match("^has%u") or name:match("^is%u") then
           love.entries[#love.entries + 1] = entry
         end
@@ -157,6 +160,7 @@ local function shaderEntries()
     local code = text(folder .. path)
     if code then
       for _, entry in ipairs(annotations.glsl(code, { file = path, place = { "My code", (path:gsub("%.glsl$", "")) } })) do
+        entry.call.source = path
         out[#out + 1] = entry
       end
     end
@@ -241,6 +245,7 @@ function calls.entries(kind)
     if file.text then
       for _, entry in ipairs(annotations.read(file.text, { module = file.module, package = file.package, place = file.place,
         classes = classes, aliases = aliases, documented = file.documented, class = file.class, skip = file.skip })) do
+        entry.call.source = file.path
         out[#out + 1] = entry
       end
     end

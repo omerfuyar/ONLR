@@ -17,16 +17,30 @@ local function given(name, label, output, kind, code, declares)
 end
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   -- the colour of the drawn image at the place being drawn: a sprite's pixel, or white for a shape, which LÖVE draws with a
   -- white texture
-  given("image", "Image", "color", "color", "Texel(tex, uv)"),
+  given("image", "Drawn Pixel", "color", "color", "Texel(tex, uv)"),
   -- that place in the image, from 0 to 1 across it
   given("uv", "UV", "uv", "vector", "uv"),
   -- the drawn thing's own colour, love.graphics.setColor's or a sprite's tint
-  given("color", "Color", "color", "color", "color"),
+  given("color", "Tint", "color", "color", "color"),
   -- the place on the screen in pixels, from the top left, as LÖVE's screen_coords
   given("screen", "Screen", "position", "vector", "screen"),
   -- the seconds that the game has run (DESIGN 6.7)
   given("time", "Time", "seconds", "number", "time", "extern number time;"),
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  image = "The colour of the sprite's pixel being drawn, or white on a shape. LÖVE gives it for each pixel: nothing sets it",
+  uv = "Where in the sprite the pixel being drawn is, from 0, 0 at its top left to 1, 1 at its bottom right",
+  color = "The colour that the game draws with, love.graphics.setColor's or the node's tint. LÖVE gives it: nothing in the graph sets it",
+  screen = "Where on the screen the pixel being drawn is, in pixels from the top left",
+  time = "The seconds since the game started: with Sin, something that moves",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

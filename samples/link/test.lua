@@ -111,7 +111,7 @@ local function preview()
   runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.multiply", "a" }))
   local built = assert(runner.expect("buildAnswer"), "no built code")
   check.equal({ built.path, built.code, built.lines, built.error },
-    { "ira-scripts/sum.lua", "local add_aaaaaa = 1 + 2\nlocal multiply_bbbbbb = add_aaaaaa * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
+    { "ira-scripts/sum.lua", "local add = 1 + 2\nlocal multiply = add * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
   -- a number into not, which takes a toggle
   runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.not", "value" }))
   built = assert(runner.expect("buildAnswer"))

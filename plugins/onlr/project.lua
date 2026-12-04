@@ -2230,10 +2230,11 @@ end
 ---@param file string?
 ---@param paths string[]?
 ---@param unrecorded boolean?
-local function choose(file, paths, unrecorded)
+---@param held boolean? the node that holds a graph, which the graph chose: the files panel stays where it is (DESIGN 13.7, 13.9)
+local function choose(file, paths, unrecorded, held)
   local p = assert(P)
   -- A copy, so that the caller's list does not change a record.
-  local chosen = { file = file, paths = format.copy(paths or {}) }
+  local chosen = { file = file, paths = format.copy(paths or {}), held = held or nil }
   if not unrecorded and not sameChoice(p.chosen, chosen) then
     if p.joinable and p.joinable == p.last then
       p.joinable.chosen.after = chosen
@@ -2363,7 +2364,7 @@ local functions = {
   chosen = { sig = "value()", doc = "The chosen nodes: their file, and their paths", fn = function()
     return P and P.chosen or { paths = {} }
   end },
-  choose = { sig = "void(string file, value paths, bool unrecorded)", doc = "Choose nodes of a node file; unrecorded keeps it out of the history, for a choice that the user did not make", fn = choose },
+  choose = { sig = "void(string file, value paths, bool unrecorded, bool held)", doc = "Choose nodes of a node file; unrecorded keeps it out of the history, for a choice that the user did not make; held is the holder of a graph, which the files panel does not follow", fn = choose },
   tool = { sig = "string()", doc = "The chosen tool: move, turn, scale or shape", fn = function()
     return P and P.tool or "move"
   end },
