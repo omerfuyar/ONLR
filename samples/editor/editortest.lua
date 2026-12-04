@@ -97,8 +97,11 @@ local function graphTest(test)
   check(read("ira-scripts/sum.lua"):find("format = 1", 1, true), "the graph's file is written:\n" .. read("ira-scripts/sum.lua"))
   -- an ira-script's Needs, under its properties, as a script's needs (DESIGN 6.6, 13.9): Add need offers the types in a core menu
   do
-    local add = test.panel(graphPanel).state.rects and test.panel(graphPanel).state.rects["need:add"]
-    check(add, "the list has Add need")
+    local add
+    check(waitUntil(function()
+      add = test.panel(graphPanel).state.rects and test.panel(graphPanel).state.rects["need:add"]
+      return add
+    end, 4), "the list has Add need")
     local panelRect = test.rect(graphPanel)
     test.click(panelRect.x + add.x + add.width / 2, panelRect.y + add.y + add.height / 2)
     check(waitUntil(function()
@@ -1707,6 +1710,32 @@ return {
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "the added component is undone")
+      -- an ira-script's Open script opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
+      test.call("onlr.newGraph", "ira-scripts/sum.lua")
+      -- the new ira-script is a type once the preview has read it
+      for _ = 1, 40 do
+        if table.concat(test.call("onlr.typeNames") or {}, ","):find("%f[%w]sum%f[^%w]") then
+          break
+        end
+        test.wait(0.1)
+      end
+      test.click(inspected("aaaaaa:addComponent"))
+      test.text("sum")
+      test.key("Return")
+      test.wait(0.3)
+      local sx, sy = inspected("aaaaaa:sum:heading", 0.2)
+      test.click(sx, sy, 3)
+      test.choose("Open script")
+      test.wait(0.5)
+      test.match(test.panel(panelOf(test, "onlr.graph", 2)).state.file, "ira-scripts/sum.lua", "an ira-script's Open script opens its graph")
+      test.call("ecs.workspace.switch1")
+      test.wait(0.3)
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "the added ira-script is undone")
+      os.remove("ira-scripts/sum.lua")
+      os.remove("ira-scripts")
+      test.wait(0.3)
       fold("aaaaaa:thing")
       fold("aaaaaa:onlr.shape")
       fold("aaaaaa:onlr.paint")
@@ -2359,7 +2388,7 @@ return {
     test.wait(0.2)
 
 
-    -- the Game bar's Window chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are icons, so
+    -- the Game bar's window button chooses the game's size for Play, such as a phone's; the manifest keeps its own. The bars' tools are icons, so
     -- at the test's window of 1280 by 800 Transform and Game each fit their row of 40, Window and Grid too (DESIGN 13.1)
     local game = test.rect(panelOf(test, "onlr.game"))
     local dropdown = test.panel(panelOf(test, "onlr.game")).state.playSize
@@ -2389,14 +2418,16 @@ return {
     local action = test.panel(panelOf(test, "onlr.action")).state
     check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height,
       "the Action bar's count fits its line: " .. action.count .. " changes")
-    test.click(game.x + dropdown.x + dropdown.width / 2, game.y + dropdown.y + dropdown.height / 2)
-    test.wait(0.2)
-    local list = test.popup(1)
-    test.click(list.x + 40, list.y + 3.5 * list.height / 7)
-    test.wait(0.2)
-    test.click(view.x + 5, view.y + view.height - 5)
-    test.wait(0.2)
-
+    -- the Game bar's window button opens a menu of the sizes, then Turn and Touch (DESIGN 14.3); Turn swaps the window's width and
+    -- height at Play, as a phone turned
+    local function windowMenu(entry)
+      test.click(game.x + dropdown.x + dropdown.width / 2, game.y + dropdown.y + dropdown.height / 2)
+      test.wait(0.2)
+      test.choose(entry)
+      test.wait(0.2)
+    end
+    windowMenu("360×800 phone")
+    windowMenu("Turn")
     -- Play saves the project and runs the game, whose marker writes a file. While it plays, the panels' frames take onlr.playTint
     os.remove("played.txt")
     os.remove("window.txt")
@@ -2408,8 +2439,11 @@ return {
       end
     end
     check(read("played.txt") == "Start", "the game played")
-    check(read("window.txt") == "360x800", "in the window's size that Play chose: " .. read("window.txt"))
-    check(read(".onlr/editor.lua"):find('playSize = "360x800"', 1, true) ~= nil, "which the project's editor settings keep")
+    check(read("window.txt") == "800x360", "in the window's size that Play chose, turned: " .. read("window.txt"))
+    check(read(".onlr/editor.lua"):find('playSize = "360x800"', 1, true) ~= nil and read(".onlr/editor.lua"):find("playTurned = true", 1, true) ~= nil,
+      "which the project's editor settings keep")
+    windowMenu("Turn")
+    check(read(".onlr/editor.lua"):find("playTurned", 1, true) == nil, "Turn again turns it off")
     -- what the game prints shows in the console as the source game, which its checkbox shows apart from the editor's own entries
     local printed = false
     for _ = 1, 30 do

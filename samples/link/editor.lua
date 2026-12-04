@@ -6,6 +6,8 @@ local editor = {}
 
 -- The repository's folder, and LÖVE's executable, which test.sh names in LOVE.
 local root = love.filesystem.getSource() .. "/../.."
+-- the repository, whose runner the test also loads in part (touch.lua)
+editor.root = root
 local love2d = os.getenv("LOVE") or "love"
 
 local function escape(c)

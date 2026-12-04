@@ -221,6 +221,13 @@ local function start(mode, startPath)
   if mode == "game" and type(size) == "string" then
     command[#command + 1] = "--onlr-size=" .. size
   end
+  -- the Game bar's Turn and Touch, for this run only (DESIGN 14.3)
+  if mode == "game" and project.setting("playTurned") == true then
+    command[#command + 1] = "--onlr-turn=1"
+  end
+  if mode == "game" and project.setting("playTouch") == true then
+    command[#command + 1] = "--onlr-touch=1"
+  end
   local started
   started, err = process.start(command, folder, environment)
   if not started then

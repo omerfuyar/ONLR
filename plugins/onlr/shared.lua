@@ -63,6 +63,22 @@ function shared.chooseRunning(n)
   ecs.event.emit("onlr.shown")
 end
 
+---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
+---node file in a node view, a graph in a graph panel, a script or a GLSL file in the user's code editor, and any other file in the
+---asset viewer (DESIGN 13.7). graph.lua requires this file, so it is required here when a file opens.
+---@param path string The file's path in the project, such as ira-scripts/door.lua.
+function shared.openFile(path)
+  if path:match("^nodes/.+%.lua$") then
+    nodeview.openFile(path)
+  elseif project.graphKind(path) then
+    require("graph").openFile(path)
+  elseif path:match("%.lua$") or path:match("%.glsl$") then
+    require("console").open(path, 1)
+  else
+    require("viewer").open(project.folder() .. path)
+  end
+end
+
 ---Shows a file in the inspector, by its path in the project.
 ---@param path string?
 function shared.chooseFile(path)

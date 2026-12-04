@@ -343,7 +343,46 @@ local function errors()
   check.equal(runner.stopped(), true, "Stop ends the game at its error")
 end
 
+-- The Game bar's Touch (DESIGN 14.3): runner/touch.lua gives the left button's press, drag and release as a finger's, before the
+-- mouse's own, whose istouch it makes true; love.touch tells of the finger while it is down. Checked on LÖVE's own events here.
+local function touch()
+  local poll, getTouches = love.event.poll, love.touch and love.touch.getTouches
+  assert(loadfile(editor.root .. "/plugins/onlr/runner/touch.lua"))(function() end)()
+  local function events()
+    local list = {}
+    for name, a, b, c, d, e in love.event.poll() do
+      list[#list + 1] = { name, a, b, c, d, e }
+    end
+    return list
+  end
+  love.event.push("mousepressed", 10, 20, 1, false, 1)
+  local pressed = events()
+  check.equal({ pressed[1][1], pressed[1][3], pressed[1][4], pressed[2][1], pressed[2][5] }, { "touchpressed", 10, 20, "mousepressed", true },
+    "a press of the left button is a finger's, then the mouse's with istouch")
+  local finger = pressed[1][2]
+  if love.touch then
+    check.equal(love.touch.getTouches()[1], finger, "love.touch has the finger while it is down")
+  end
+  love.event.push("mousemoved", 15, 25, 5, 5, false)
+  local moved = events()
+  check.equal({ moved[1][1], moved[1][2] == finger, moved[1][5], moved[2][1], moved[2][6] }, { "touchmoved", true, 5, "mousemoved", true },
+    "a drag moves the finger")
+  love.event.push("mousereleased", 15, 25, 1, false, 1)
+  local released = events()
+  check.equal({ released[1][1], released[2][1], released[2][5] }, { "touchreleased", "mousereleased", true }, "the release lifts it")
+  love.event.push("mousemoved", 16, 26, 1, 1, false)
+  check.equal(#events(), 1, "a move with no button down moves no finger")
+  love.event.push("mousepressed", 10, 20, 2, false, 1)
+  check.equal(events()[1][1], "mousepressed", "the right button is no finger")
+  events()
+  love.event.poll = poll
+  if love.touch then
+    love.touch.getTouches = getTouches
+  end
+end
+
 check.run(function()
+  touch()
   preview()
   brokenView()
   keptView()
