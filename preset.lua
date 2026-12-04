@@ -120,11 +120,11 @@ return {
             share = 1400,
             split = "vertical",
             { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
-            -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of
-            -- its version (OpenECS-std DESIGN 29)
+            -- the tree of folders is off, and the files show ira-scripts/, where the graphs are, locked there, as the owner chose on
+            -- 2026-12-05, so opening another file does not move them; the files panel reads a state of its version (OpenECS-std DESIGN 29)
             {
               share = 1,
-              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/" }, stateVersion = 2 }, { type = "console.log" } },
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
             },
           },
           {
@@ -150,10 +150,10 @@ return {
             share = 1560,
             split = "vertical",
             { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
-            -- the tree of folders is off, and the files start in ira-shaders/, as in the Script workspace
+            -- the tree of folders is off, and the files show ira-shaders/, locked there, as in the Script workspace
             {
               share = 1,
-              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/" }, stateVersion = 2 }, { type = "console.log" } },
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
             },
           },
           {
