@@ -1,10 +1,11 @@
 #!/bin/sh
-# Makes ONLR's archive for one platform (DESIGN.md, section 15.3): OpenECS's release, LÖVE 11.5, and ONLR's plugin, preset,
-# packages and gallery, with a program that starts the editor. Nothing else is installed to run it.
+# Makes ONLR's archive for one platform (DESIGN.md, section 15.3): OpenECS's release, and ONLR's plugin, preset, packages and
+# gallery, with a program that starts the editor. Nothing is installed to run it; the editor downloads LÖVE at its first Play
+# (DESIGN.md, section 15.2).
 #   .github/scripts/package.sh VERSION OPENECS_VERSION PLATFORM
 # such as .github/scripts/package.sh 0.1.0 0.7.0 linux-x86_64. PLATFORM is linux-x86_64 or windows-x86_64.
-# It writes dist/onlr-VERSION-PLATFORM.tar.gz on Linux and dist/onlr-VERSION-PLATFORM.zip on Windows. It runs on Linux for
-# both, since it unpacks LÖVE's AppImage, and keeps what it downloads in build/release/, checked against each file's hash.
+# It writes dist/onlr-VERSION-PLATFORM.tar.gz on Linux and dist/onlr-VERSION-PLATFORM.zip on Windows. It runs on Linux, and
+# keeps what it downloads in build/release/, checked against each file's hash.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -18,13 +19,9 @@ platform=$3
 
 case "$platform" in
 linux-x86_64)
-    love_file=love-11.5-x86_64.AppImage
-    love_sum=65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00
     openecs_file=openecs-$openecs-linux-x86_64.tar.gz
     ;;
 windows-x86_64)
-    love_file=love-11.5-win64.zip
-    love_sum=ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369
     openecs_file=openecs-$openecs-windows-x86_64.zip
     ;;
 *)
@@ -69,7 +66,6 @@ if [ -z "$openecs_sum" ]; then
     exit 1
 fi
 fetch "$base/$openecs_file" "$openecs_file" "$openecs_sum"
-fetch "https://github.com/love2d/love/releases/download/11.5/$love_file" "$love_file" "$love_sum"
 
 # The samples' packages, which the repository does not keep: the gallery takes its own
 cc shuild.c -o shuild.ignore -Wno-format-truncation
@@ -88,20 +84,6 @@ case "$openecs_file" in
 *.zip) unzip -q "$downloads/$openecs_file" -d "$work/openecs" ;;
 esac
 mv "$work/openecs/"* "$out/OpenECS"
-
-# LÖVE, unchanged, in love/: the AppImage's contents on Linux, so it runs without the system's AppImage support
-case "$platform" in
-linux-x86_64)
-    cp "$downloads/$love_file" "$work/love.AppImage"
-    chmod +x "$work/love.AppImage"
-    (cd "$work" && ./love.AppImage --appimage-extract > /dev/null)
-    mv "$work/squashfs-root" "$out/love"
-    ;;
-windows-x86_64)
-    unzip -q "$downloads/$love_file" -d "$work"
-    mv "$work/love-11.5-win64" "$out/love"
-    ;;
-esac
 
 # ONLR's own files, laid out as the repository holds them, so the plugin finds the engine and the definitions where it
 # looks for them (DESIGN.md, section 13.1)

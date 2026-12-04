@@ -168,7 +168,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers
 
-      # LÖVE's AppImage, checked against its hash as package.sh checks it, and unpacked, as ONLR's archive holds it (DESIGN.md, section 15.2)
+      # LÖVE's AppImage, checked against its hash and unpacked, as the editor downloads it (DESIGN.md, section 15.2)
       - name: Install LÖVE
         run: |
           curl -sSfL -o "$RUNNER_TEMP/love.AppImage" https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage

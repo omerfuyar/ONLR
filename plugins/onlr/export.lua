@@ -459,8 +459,8 @@ local function needs(target)
     -- the setting's own message names it already; the guide gives it as a link
     local guide = download and "Or name a folder that holds it, such as a LÖVE you built, in the setting "
       or message and message:find(setting, 1, true) and (target.id == "linux"
-        and "ONLR cannot download it yet. Name a folder that holds it, such as LÖVE's AppImage unpacked with --appimage-extract, in the setting "
-        or "ONLR cannot download it yet. Name a folder that holds it in the setting ")
+        and "Only Linux unpacks LÖVE's AppImage. Name a folder that holds it, such as the AppImage unpacked with --appimage-extract on Linux, in the setting "
+        or "ONLR cannot download it here. Name a folder that holds it in the setting ")
       or (message or "") .. " "
     rows[#rows + 1] = ui.text({ guide, { text = setting, link = setting } }, { id = "guide:" .. target.id, style = STYLES.note, wrap = true,
       onLink = function(link)

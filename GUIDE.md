@@ -39,7 +39,7 @@ The editor is where you arrange nodes, give them components, and set their value
 
 ### 1.2 Getting ONLR
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR`, or `ONLR.cmd` on Windows. LÖVE 11.5 is inside, so nothing else is installed. Its `GUIDE.md` is this guide as it was at that release: follow that one, since a release may lack what this guide shows.
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR`, or `ONLR.cmd` on Windows. Nothing is installed. The first time, the **Game** bar holds one button, **Download LÖVE 11.5**: ONLR needs LÖVE to play your game and to draw your nodes, and downloads it only when you click, once for every project and every version of ONLR. Until then, the node view says so. If you already have LÖVE 11.5, name its program in the setting `onlr.love` instead. Its `GUIDE.md` is this guide as it was at that release: follow that one, since a release may lack what this guide shows.
 
 To start ONLR from your system's launcher, as any program, run `ONLR --install` once; `ONLR --uninstall` removes it. Run it again after moving ONLR's folder, since the launcher's entry names it by its full path.
 
@@ -507,7 +507,7 @@ The **Export** panel, under **Panel** in the title bar, writes the game into a f
 Below the folder, **Target** chooses where you export to, and the panel shows only that target: what it needs, its own settings, and one **Export for** button. The project remembers your choice.
 
 - **.love file**: one file, which any LÖVE 11.5 runs. It needs nothing.
-- **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which **Needs** lists with ✓ and where it is, or ✗. ONLR downloads nothing by itself: for Windows, click **Download** beside it, once, and ONLR keeps the runtime for every project and every version of ONLR. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing.
+- **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which **Needs** lists with ✓ and where it is, or ✗. ONLR downloads nothing by itself: click **Download** beside it, once, and ONLR keeps the runtime for every project and every version of ONLR. On Linux, the LÖVE that the Game bar downloaded is the Linux runtime too. On Windows, ONLR cannot download the Linux runtime, since only Linux unpacks LÖVE's AppImage: name a folder that holds it, unpacked on Linux with `--appimage-extract`, in the setting `onlr.linuxRuntime`, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing.
 
 The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
 
