@@ -125,6 +125,12 @@ function runner.conf(t)
     t.window.vsync = 0
     t.window.fullscreen = false
     t.console = false
+    -- On Windows LÖVE opens its window, which the preview hides at once (DESIGN 12.1): it opens far outside the screen and with no
+    -- border, so nothing shows for the moment before. Its size stays the manifest's, which a game may read.
+    if jit and jit.os == "Windows" then
+      t.window.x, t.window.y = -20000, -20000
+      t.window.borderless = true
+    end
   end
   local width, height = (options.size or ""):match("^(%d+)x(%d+)$")
   if options.mode == "game" and width then

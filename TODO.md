@@ -14,7 +14,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 3. **The editor's polish: the owner's ideas of 2026-12-01.** Under [Editor](#editor), in four groups, in this order: the node view's tools, the inspector's fields, the look and feel, then setup and tooling. Each is planned with the owner before it is built. Earlier wishes, from Unity's list, are built: the eye and the lock (DESIGN 13.3), Pick for a reference (13.4), the list of the history (13.6), and the game stopping at its error (12.6). Built on 2026-12-03, as the owner chose: OpenECS's snaps while a panel is resized reach 12 layout units and are marked, and the core no longer outlines panels while data is dragged (OpenECS DESIGN 6.3, 7.9); Add component, Give values to and Get Component's type are core menus with submenus, and so is the graph's list from Shift+A and a dropped wire (DESIGN 13.4, 13.9); the inspector shows what a component needs and what needs it, and keeps a needed one (DESIGN 6.6, 13.4).
 4. **Shaders, and the graph panel for scripts and shaders.** Milestone 6 on. Decided with the owner on 2026-11-25 (DESIGN 6.7, 6.8, 10 and 13.9); the milestones are under [Tasks](#tasks), "Shaders and graphs".
 5. **The packages.** The first set is built, each with a sample that tests it (see [Libraries](#libraries)). Next: the open limits that each lists, and the second round.
-6. **Export and Windows.** Linux and the `.love` file first, then Windows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)). The Windows experiment waits for the owner to run it (see [Tasks](#tasks)).
+6. **Export and Windows.** Linux and the `.love` file first, then Windows, then Android and iOS, which the owner wants; macOS is noted for later (see [Export](#export)). The preview's window on Windows waits for the owner's check (see [Tasks](#tasks)).
 7. **The review, and the leak of a long game, last.** The owner's choice: only when something hurts. The items are under [Review](#review), P1 first, and the leak under [Tasks](#tasks).
 
 ## Engine
@@ -36,7 +36,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 - **The preview on Windows.** SDL's offscreen driver gets OpenGL only through EGL, and LÖVE's runtime for Windows holds no `libEGL.dll`. The owner's experiment showed it, with LÖVE 11.5 and an NVIDIA card: with the offscreen driver LÖVE stops with "Could not initialize OpenGL / GLES library", and shows a message box that waits for a click; with SDL's normal driver it gets OpenGL 3.3. So the preview does not start on Windows as DESIGN 12.1 starts it on Linux.
 
-  The second experiment checked a normal window that the engine hides at once, with SDL's `SDL_HideWindow` through LuaJIT's FFI: LÖVE reports it hidden, it draws into a canvas, and reads the canvas back right. DESIGN 12.1 takes this way. But a black window shows for a moment, between LÖVE opening it and the engine hiding it, and the preview starts again at every change of a script (DESIGN 12.5). The next experiment opens the window outside the screen, borderless and one pixel wide, then hides it (see [Tasks](#tasks)). If it still shows:
+  The second experiment checked a normal window that the engine hides at once, with SDL's `SDL_HideWindow` through LuaJIT's FFI: LÖVE reports it hidden, it draws into a canvas, and reads the canvas back right. DESIGN 12.1 takes this way. But a black window shows for a moment, between LÖVE opening it and the engine hiding it, and the preview starts again at every change of a script (DESIGN 12.5). Since 2026-12-04 the preview opens its window borderless and far outside the screen, then hides it (DESIGN 12.1), in place of the experiment that would have tried it first; it keeps the manifest's size, not one pixel, since a game's code may read it. The owner checks it on Windows: play a game, change a script, and say whether anything shows, a window, a flash or a button in the task bar, even for a moment. If it still shows:
   - ANGLE's `libEGL.dll` and `libGLESv2.dll` beside LÖVE's files in ONLR's archive. LÖVE itself stays unchanged. The preview then draws with OpenGL ES over Direct3D, not with the OpenGL of the exported game, so a shader may look different in the node view. The offscreen driver also asks EGL for its list of devices, which ANGLE may not give.
 - **The offscreen driver elsewhere.** It is checked on Linux with an NVIDIA card, with the system's LÖVE 11.5 and with LÖVE's own AppImage, and on a computer with no display and no graphics card, where Mesa draws in software. It needs the system's EGL library. Not checked: Intel and AMD cards.
 
@@ -254,22 +254,7 @@ Kept as they are, by the owner's choice:
 
 - **More console links.** Only the messages that name a file, a setting or a folder, which OpenECS-std's console links of itself, and the preview that stopped twice, carry a link (DESIGN 12.1). Others could, for the owner to choose: an export's Wrote, to show the file; Choose the folder that exports are written to first, to show the Export panel; The project is not saved, to save; a file that is not saved or was copied into the project, to show it in the files panel; a node whose id was there twice, and a reference to a node that lacks a component, to choose that node.
 - **Adding packages in the editor.** DESIGN 11.2 says that the editor copies a package into a project when the user adds it, offers a newer version, and deletes it when the user removes it. Only Scale to the window copies one, `push` (DESIGN 11.10); the user's guide, [GUIDE.md](GUIDE.md) 7, tells the user to copy a package's folder by hand. Open: where the list of packages shows, such as a panel of its own or a section of the project settings.
-- **The preview's hidden window on Windows is not tested.** `plugins/onlr/runner/preview.lua` hides LÖVE's window with `SDL_HideWindow` through LuaJIT's FFI, as DESIGN 12.1 says. It was written on Linux, where the offscreen driver is used, and never run on Windows.
-- **The Windows experiment.** It tells whether the preview's window can open on Windows without showing for a moment (see [Runner and link](#runner-and-link)). The owner runs it in the command prompt:
-  1. Keep `C:\t\main.lua` as it is, and make `C:\t\conf.lua` with these lines. They open LÖVE's window outside the screen, without a border, one pixel wide:
-
-     ``` lua
-     function love.conf(t)
-       t.window.x = -10000
-       t.window.y = -10000
-       t.window.width = 1
-       t.window.height = 1
-       t.window.borderless = true
-     end
-     ```
-
-  2. In LÖVE's folder, run `lovec.exe C:\t`.
-  3. Report everything that it prints, any error, and whether anything showed: a window, a flash, or a button in the task bar, even for a moment.
+- **The preview's window on Windows, to check.** The preview hid its window on Windows in 0.2.0, as the owner saw, after a black window showed for a moment. Since 2026-12-04 it opens borderless and far outside the screen (DESIGN 12.1): the owner plays a game on Windows and changes a script, and says whether anything shows (see [Runner and link](#runner-and-link)).
 - **What OpenECS's dev of 2026-11-24 gives the editor.** OpenECS #276 to #320 and OpenECS-std up to f29a872 changed much that the editor stands on: Lua is LuaJIT 2.1 in place of Lua 5.5, C functions are called through LuaJIT's FFI, handles and structs are cdata, the title bar has menus, plugins add their own entries to a menu Tools and their own keys after the prefix, std's `keys` lists those keys, and the theme has new colours, JetBrains Mono at 13 and denser controls. The editor works on it; what it should use of it, each with its OpenECS section:
   - To use what it gives, most useful first:
     - **The link's bytes.** Each frame of the preview joins the chunks it read, cuts each block out with `sub`, and gives `gpu.texture` another copy (`runners.lua:528-553`, `link.lua:61-85`, `nodeview.lua:785`). A `string.buffer` reads the blocks in place, and a buffer may be a `string.buffer` or cdata (OpenECS DESIGN 10.7). Measure first. Size: M.
