@@ -8,6 +8,9 @@ local compress = require("compress")
 local project = require("project")
 local console = require("console")
 local runtimes = require("runtimes")
+local draw = require("draw")
+local image = require("image")
+local exe = require("exe")
 
 local STYLES = ui.styles()
 
@@ -271,8 +274,54 @@ local function exportLinux()
   end)
 end
 
----Makes the Windows build: love.exe with the .love file joined to its end, named after the game, beside LÖVE's libraries,
----in a zip archive (DESIGN 14.2).
+local ICON_SIZES = { 16, 24, 32, 48, 64, 256 } -- the sizes that Windows shows an executable's icon at
+
+---The game's icon, the manifest's window.icon, at each size that Windows shows: square, centred, and stretched to fit
+---(DESIGN 14.2).
+---@return {size: integer, pixels: string}[]? icons none when the manifest names no icon; nothing if it cannot be read
+---@return string? error why the icon cannot be read; nothing if it can
+local function windowsIcons()
+  local manifest = project.manifest() or {}
+  local icon = type(manifest.window) == "table" and manifest.window.icon or nil
+  if type(icon) ~= "string" or icon == "" then
+    return {}
+  end
+  local path = project.folder() .. icon
+  local full, err = image.load(path, 1)
+  if not full then
+    return nil, "The window's icon, " .. icon .. ", cannot be read: " .. tostring(err)
+  end
+  local width, height = draw.imageSize(full)
+  draw.freeImage(full)
+  local icons = {}
+  for _, size in ipairs(ICON_SIZES) do
+    local picture = image.load(path, size / math.max(width, height))
+    if not picture then
+      return nil, "The window's icon, " .. icon .. ", cannot be read."
+    end
+    local w, h = draw.imageSize(picture)
+    local pixels, stride = draw.imagePixels(picture), w * 4
+    w, h = math.min(w, size), math.min(h, size)
+    local left, top = math.floor((size - w) / 2), math.floor((size - h) / 2)
+    local side, rows = string.rep("\0", left * 4), {}
+    local right = string.rep("\0", (size - w - left) * 4)
+    local empty = string.rep("\0", size * 4)
+    for y = 0, size - 1 do
+      local row = y - top
+      if row >= 0 and row < h then
+        rows[#rows + 1] = side .. pixels:sub(row * stride + 1, row * stride + w * 4) .. right
+      else
+        rows[#rows + 1] = empty
+      end
+    end
+    draw.freeImage(picture)
+    icons[#icons + 1] = { size = size, pixels = table.concat(rows) }
+  end
+  return icons
+end
+
+---Makes the Windows build: love.exe with the game's icon and details, and the .love file joined to its end, named after
+---the game, beside LÖVE's libraries, in a zip archive (DESIGN 14.2).
 local function exportWindows()
   local love = exportLove()
   if not love then
@@ -285,11 +334,25 @@ local function exportWindows()
       return say(message or "LÖVE's runtime for Windows is missing.", true)
     end
     local name = fileName()
+    local icons, iconError = windowsIcons()
+    if not icons then
+      return say(iconError, true)
+    end
+    local manifest = project.manifest() or {}
     local files = {}
     for _, path in ipairs(runtimeFiles(runtime)) do
       local lower = path:lower()
       if lower == "love.exe" then
-        files[#files + 1] = { name = name .. "/" .. name .. ".exe", data = (read(runtime .. path) or "") .. (read(love) or "") }
+        -- the game's icon and details in place of LÖVE's (DESIGN 14.2)
+        local data, err = exe.rewrite(read(runtime .. path) or "", icons, {
+          name = tostring(manifest.name or name),
+          version = tostring(manifest.gameVersion or ""),
+          fileName = name .. ".exe",
+        })
+        if not data then
+          return say("LÖVE's love.exe cannot take the game's icon and details: " .. tostring(err), true)
+        end
+        files[#files + 1] = { name = name .. "/" .. name .. ".exe", data = data .. (read(love) or "") }
       elseif lower:match("%.dll$") or lower == "license.txt" then
         -- LÖVE's libraries, and its license.txt, which lists the licences of LÖVE and of the libraries inside it.
         files[#files + 1] = { name = name .. "/" .. path, data = read(runtime .. path) or "" }
