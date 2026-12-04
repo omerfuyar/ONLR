@@ -502,10 +502,12 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 
 ## 9. Export
 
-The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it:
+The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it.
 
-- **Export the .love file**: one file, which any LÖVE 11.5 runs.
-- **Export a Linux build** and **Export a Windows build**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. The Windows build downloads LÖVE's runtime the first time, and keeps it for every version of ONLR. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names.
+Below the folder, **Target** chooses where you export to, and the panel shows only that target: what it needs, its own settings, and one **Export for** button. The project remembers your choice.
+
+- **.love file**: one file, which any LÖVE 11.5 runs. It needs nothing.
+- **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which **Needs** lists with ✓ and where it is, or ✗. ONLR downloads nothing by itself: for Windows, click **Download** beside it, once, and ONLR keeps the runtime for every project and every version of ONLR. ONLR cannot download the Linux runtime yet: a Linux build takes LÖVE from the one that runs your game, when it is LÖVE's AppImage unpacked with `--appimage-extract`, or from the folder that the setting `onlr.linuxRuntime` names, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing.
 
 The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
 

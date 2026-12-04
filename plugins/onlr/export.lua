@@ -203,6 +203,13 @@ local function exportLove()
   return path
 end
 
+-- Why a build cannot be made: its runtime is missing, and where to get it (DESIGN 14.4). A runtime that ONLR downloads is
+-- downloaded under Needs; else the message says what to do, and names the setting, which the console links to.
+local function missing(target, message, download)
+  return ("The %s build needs LÖVE's runtime for %s. %s"):format(target, target,
+    download and "Download it in the Export panel, under Needs." or message or "")
+end
+
 -- The files of a runtime's folder, by their paths in it.
 local function runtimeFiles(folder)
   local files = {}
@@ -225,15 +232,17 @@ end
 ---Makes the Linux build: LÖVE's files, with the .love file joined to the end of LÖVE's executable, in a .tar.gz archive,
 ---and a launcher named after the game (DESIGN 14.2).
 local function exportLinux()
+  -- the runtime first, so a build that cannot be made writes nothing
+  local runtime, message, download = runtimes.find("linux-x86_64")
+  if not runtime then
+    return say(missing("Linux", message, download), true)
+  end
   local love = exportLove()
   if not love then
     return
   end
   local out = love:match("^(.*/)")
-  runtimes.get("linux-x86_64", function(runtime, message)
-    if not runtime then
-      return say(message or "LÖVE's runtime for Linux is missing.", true)
-    end
+  do
     local name = fileName()
     local files = { { name = name .. "/" } }
     local folders = {}
@@ -271,7 +280,7 @@ local function exportLinux()
       return say("The Linux build was not written: " .. tostring(err), true)
     end
     say("Wrote " .. path)
-  end)
+  end
 end
 
 local ICON_SIZES = { 16, 24, 32, 48, 64, 256 } -- the sizes that Windows shows an executable's icon at
@@ -323,16 +332,17 @@ end
 ---Makes the Windows build: love.exe with the game's icon and details, and the .love file joined to its end, named after
 ---the game, beside LÖVE's libraries, in a zip archive (DESIGN 14.2).
 local function exportWindows()
+  -- the runtime first, so a build that cannot be made writes nothing
+  local runtime, message, download = runtimes.find("windows-x86_64")
+  if not runtime then
+    return say(missing("Windows", message, download), true)
+  end
   local love = exportLove()
   if not love then
     return
   end
   local out = love:match("^(.*/)")
-  say("Getting LÖVE's runtime for Windows.")
-  runtimes.get("windows-x86_64", function(runtime, message)
-    if not runtime then
-      return say(message or "LÖVE's runtime for Windows is missing.", true)
-    end
+  do
     local name = fileName()
     local icons, iconError = windowsIcons()
     if not icons then
@@ -364,7 +374,51 @@ local function exportWindows()
       return say("The Windows build was not written: " .. tostring(err), true)
     end
     say("Wrote " .. path)
+  end
+end
+
+-- Downloads a platform's runtime, from its button in the Export panel (DESIGN 14.4).
+local function downloadRuntime(platform)
+  if runtimes.downloading(platform) then
+    return
+  end
+  local label = platform:match("^%a+"):gsub("^%l", string.upper)
+  runtimes.download(platform, function(folder, message)
+    if folder then
+      say("LÖVE's runtime for " .. label .. " is in " .. folder)
+    else
+      say(message or ("LÖVE's runtime for " .. label .. " was not downloaded."), true)
+    end
   end)
+  if runtimes.downloading(platform) then
+    say("Downloading LÖVE's runtime for " .. label .. ".")
+  end
+end
+
+-- The targets of an export, in the Export panel's dropdown (DESIGN 14.4): each its label, the platform of its runtime, the
+-- button's tooltip and the function that exports.
+local TARGETS = {
+  { id = "love", label = ".love file", tooltip = "The game as one file, which LÖVE runs anywhere", export = exportLove },
+  { id = "linux", label = "Linux", platform = "linux-x86_64",
+    tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", export = exportLinux },
+  { id = "windows", label = "Windows", platform = "windows-x86_64",
+    tooltip = "The game with LÖVE, its .exe showing the game's icon and details, in a .zip", export = exportWindows },
+}
+
+-- The target that the editor keeps for the project, the .love file at first.
+local function chosenTarget()
+  local id = project.setting("exportTarget")
+  for i, target in ipairs(TARGETS) do
+    if target.id == id then
+      return target, i
+    end
+  end
+  return TARGETS[1], 1
+end
+
+-- A size in bytes, as the Download button shows it.
+local function megabytes(size)
+  return ("%.1f MB"):format(size / 1000000)
 end
 
 ---An Export panel.
@@ -377,22 +431,84 @@ function Export.create(panel)
   return setmetatable({ panel = panel }, Export)
 end
 
+-- What a target needs, each a row with its mark: done, with where it is, or missing, with its Download button, or the setting
+-- that names a folder to use (DESIGN 14.4).
+---@return table[] rows
+---@return string? missing what is missing, for the Export button's tooltip
+local function needs(target)
+  if not target.platform then
+    return {}
+  end
+  local rows, missingText = {}, nil
+  local name = "LÖVE " .. runtimes.VERSION .. " for " .. target.label
+  local folder, message, download = runtimes.find(target.platform)
+  local mark = folder and { text = "✓ ", color = "accent" } or { text = "✗ ", color = "error" }
+  rows[#rows + 1] = ui.text({ mark, name }, { wrap = true })
+  rows[#rows + 1] = download and ui.button(runtimes.downloading(target.platform) and "Downloading…" or
+      ("Download" .. (download.size and " " .. megabytes(download.size) or "")),
+      { id = "download:" .. target.id, tooltip = "Download LÖVE's runtime for " .. target.label .. " from " .. download.url
+        .. ", once for every project and version of ONLR",
+        onClick = function()
+          downloadRuntime(target.platform)
+        end }) or false
+  if folder then
+    rows[#rows + 1] = ui.text(folder, { style = STYLES.note, wrap = true })
+  else
+    missingText = name .. " is missing."
+    local setting = "onlr." .. target.id .. "Runtime"
+    -- the setting's own message names it already; the guide gives it as a link
+    local guide = download and "Or name a folder that holds it, such as a LÖVE you built, in the setting "
+      or message and message:find(setting, 1, true) and (target.id == "linux"
+        and "ONLR cannot download it yet. Name a folder that holds it, such as LÖVE's AppImage unpacked with --appimage-extract, in the setting "
+        or "ONLR cannot download it yet. Name a folder that holds it in the setting ")
+      or (message or "") .. " "
+    rows[#rows + 1] = ui.text({ guide, { text = setting, link = setting } }, { id = "guide:" .. target.id, style = STYLES.note, wrap = true,
+      onLink = function(link)
+        -- OpenECS-std's Settings window, at the setting (ONLR's own part named settings is the project's settings)
+        ecs.service.get("settings.show")(link)
+      end })
+  end
+  return rows, missingText
+end
+
 function Export:view()
   local children = {}
   if project.folder() == "" then
     children[1] = ui.text("No project is open.", { style = STYLES.note })
   else
+    local target, index = chosenTarget()
+    local labels = {}
+    for i, each in ipairs(TARGETS) do
+      labels[i] = each.label
+    end
     children = {
       ui.text("The folder that exports are written to", { style = STYLES.heading }),
       ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", stretch = true, dialog = "openFolder",
         tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog", onSubmit = function(text)
           project.setSetting("exportFolder", text)
         end }),
-      ui.button("Export the .love file", { id = "love", tooltip = "The game as one file, which LÖVE runs anywhere", onClick = exportLove }),
-      ui.button("Export a Linux build", { id = "linux", tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", onClick = exportLinux }),
-      ui.button("Export a Windows build", { id = "windows", tooltip = "The game with LÖVE, as a folder and a .zip", onClick = exportWindows }),
-      ui.text(status, { wrap = true }),
+      ui.row({ gap = 6, align = "center" }, {
+        ui.text("Target"),
+        ui.dropdown(index, labels, { id = "target", grow = 1, tooltip = "Where the game is exported to: only its needs and settings show below",
+          onChange = function(choice)
+            project.setSetting("exportTarget", TARGETS[choice].id)
+          end }),
+      }),
     }
+    local rows, missingText = needs(target)
+    if #rows > 0 then
+      children[#children + 1] = ui.text("Needs", { style = STYLES.heading })
+      for _, row in ipairs(rows) do
+        children[#children + 1] = row
+      end
+    end
+    if target.id == "windows" then
+      children[#children + 1] = ui.text("The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.",
+        { style = STYLES.note, wrap = true })
+    end
+    children[#children + 1] = ui.button("Export for " .. target.label, { id = "export",
+      tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
+    children[#children + 1] = ui.text(status, { wrap = true })
   end
   return ui.column({ padding = 8, gap = 8 }, children)
 end
@@ -414,6 +530,12 @@ local functions = {
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
+  downloadLinuxRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Linux builds", fn = function()
+    downloadRuntime("linux-x86_64")
+  end },
+  downloadWindowsRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Windows builds", fn = function()
+    downloadRuntime("windows-x86_64")
+  end },
 }
 
 -- The other parts call the functions themselves; init.lua registers them as the plugin's (DESIGN 13.1).

@@ -1,6 +1,6 @@
 -- LÖVE's runtimes (DESIGN 15.2): LÖVE for one version and one platform, as files in a folder.
--- The runtime of another platform is downloaded at the first export for it, checked against the SHA-256 hash that ONLR ships,
--- and kept in the user's data folder, by version and platform.
+-- The runtime of another platform is downloaded from its button in the Export panel, never by itself (DESIGN 14.4), checked
+-- against the SHA-256 hash that ONLR ships, and kept in the user's data folder, by version and platform.
 
 local ecs = require("ecs")
 local fs = require("fs")
@@ -15,13 +15,14 @@ local runtimes = {}
 runtimes.VERSION = "11.5"
 
 ---What ONLR knows of each platform's runtime: where it is downloaded from, the SHA-256 hash of that file, taken from
----LÖVE's release, and the folder inside it that holds LÖVE's files.
----@type table<string, {url: string?, file: string, sha256: string?, inside: string?}>
+---LÖVE's release, its size in bytes, which the Export panel shows, and the folder inside it that holds LÖVE's files.
+---@type table<string, {url: string?, file: string, sha256: string?, size: integer?, inside: string?}>
 runtimes.KNOWN = {
   ["windows-x86_64"] = {
     url = "https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip",
     file = "love-11.5-win64.zip",
     sha256 = "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369",
+    size = 4512260,
     inside = "love-11.5-win64/",
   },
   -- The contents of LÖVE's AppImage, whose hash is 65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00.
@@ -31,7 +32,7 @@ runtimes.KNOWN = {
 
 ---What is known of the runtimes: runtimes.KNOWN, or the table that the Lua file which the variable ONLR_RUNTIMES names
 ---returns, in its place, read at each export, so a test downloads from a server of its own (DESIGN 15.2, 16).
----@return table<string, {url: string?, file: string, sha256: string?, inside: string?}>? known
+---@return table<string, {url: string?, file: string, sha256: string?, size: integer?, inside: string?}>? known
 ---@return string? message why the file named cannot be used
 local function known()
   local path = os.getenv("ONLR_RUNTIMES")
@@ -154,26 +155,36 @@ end
 
 -- The LÖVE that runs the preview and the game is the runtime of the editor's own platform when its folder holds one, as
 -- ONLR's archive does: an AppImage's contents on Linux, LÖVE's own folder on Windows.
+-- It is found again only when the runners' LÖVE changes, since the Export panel asks at each draw.
+local runners = { love = nil, folder = nil }
 local function runnersRuntime()
   local love = runtimes.love()
+  if runners.love == love then
+    return runners.folder
+  end
+  runners.love, runners.folder = love, nil
   if isWindows then
     local folder = love:gsub("\\", "/"):match("^(.*/)[^/]*$")
-    return folder and isRuntime(folder, "windows-x86_64") and folder or nil
+    runners.folder = folder and isRuntime(folder, "windows-x86_64") and folder or nil
+    return runners.folder
   end
   local out = process.run({ "sh", "-c", 'readlink -f "$(command -v "$0")"', love }, "", {}, "")
   local folder = out and out:match("^(.*/)[^/\n]*\n?$")
   if folder and isRuntime(folder, "linux-x86_64") then
-    return folder
+    runners.folder = folder
   end
+  return runners.folder
 end
 
----Finds a platform's runtime, and downloads it when it is missing.
+---Finds a platform's runtime, and downloads nothing (DESIGN 15.2): the folder that its setting names, the one kept in the
+---data folder, or the runners' LÖVE when it is a runtime of the editor's own platform.
 ---@param platform "linux-x86_64"|"windows-x86_64"
----@param done fun(folder: string?, message: string?) gets the runtime's folder, ending with a slash, or nil and why there is none,
----which names the setting that chooses the folder when it can help, so the console links to it (DESIGN 12.1)
-function runtimes.get(platform, done)
-  local name = platform:match("^%a+")
-  local setting = "onlr." .. name .. "Runtime"
+---@return string? folder the runtime's folder, ending with a slash; nil when there is none
+---@return string? message why there is none, which names the setting that chooses the folder when it can help, so the console
+---links to it (DESIGN 12.1)
+---@return {url: string, size: integer?}? download where ONLR downloads it from, when it knows
+function runtimes.find(platform)
+  local setting = "onlr." .. platform:match("^%a+") .. "Runtime"
   local set = runtimes.settingPath(setting)
   if set then
     set = set:gsub("\\", "/")
@@ -181,33 +192,54 @@ function runtimes.get(platform, done)
       set = set .. "/"
     end
     if isRuntime(set, platform) then
-      return done(set)
+      return set
     end
-    return done(nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set))
+    return nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set)
   end
-  local all, message = known()
-  if not all then
-    return done(nil, message)
-  end
-  local entry = all[platform] or {}
   -- A runtime is unpacked into a folder of its own, and renamed into place whole, so a folder there is a runtime that was
   -- unpacked to its end.
-  local folder = dataFolder() .. platform .. "/"
-  local kept = folder .. "love/"
+  local kept = dataFolder() .. platform .. "/love/"
   if isRuntime(kept, platform) then
-    return done(kept)
+    return kept
   end
   if platform == (isWindows and "windows-x86_64" or "linux-x86_64") then
     local own = runnersRuntime()
     if own then
-      return done(own)
+      return own
     end
   end
-  if not entry.url or not entry.file then
-    return done(nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
-      platform, setting))
+  local all, message = known()
+  if not all then
+    return nil, message
   end
-  -- A second export while the runtime downloads waits for the same download.
+  local entry = all[platform] or {}
+  if not entry.url or not entry.file then
+    return nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
+      platform, setting)
+  end
+  return nil, ("LÖVE's runtime for %s is not downloaded yet."):format(platform), { url = entry.url, size = entry.size }
+end
+
+---Whether a platform's runtime is being downloaded.
+---@param platform string
+---@return boolean
+function runtimes.downloading(platform)
+  return waiting[platform] ~= nil
+end
+
+---Downloads a platform's runtime, which only the Export panel's button asks for (DESIGN 14.4), and checks it against the hash
+---that ONLR ships. A second ask while it downloads waits for the same download.
+---@param platform "linux-x86_64"|"windows-x86_64"
+---@param done fun(folder: string?, message: string?) gets the runtime's folder, ending with a slash, or nil and why there is none
+function runtimes.download(platform, done)
+  local found, message, download = runtimes.find(platform)
+  if found or not download then
+    return done(found, message)
+  end
+  local entry = (known() or {})[platform]
+  local folder = dataFolder() .. platform .. "/"
+  local kept = folder .. "love/"
+  -- A second ask while the runtime downloads waits for the same download.
   if waiting[platform] then
     table.insert(waiting[platform], done)
     return

@@ -2600,6 +2600,21 @@ end
     -- the Linux build is LÖVE's files with the .love file joined to LÖVE's executable. The build takes the runners' LÖVE when it
     -- is LÖVE's unpacked AppImage, as LOVE is in the checks: unpacked, its launcher runs the game. With another LÖVE, the
     -- runtime is downloaded, a .tar.gz, and the build holds its files (DESIGN 15.2, 16)
+    local unpacked = list('d=$(dirname "$(readlink -f "$(command -v "$LOVE")")"); [ -x "$d/bin/love" ] && echo yes') ~= ""
+    -- a build downloads nothing by itself: its runtime comes from its button in the Export panel (DESIGN 14.4)
+    if not unpacked then
+      test.call("onlr.exportLinux")
+      test.wait(0.3)
+      check(read("out/Editor-linux-x86_64.tar.gz") == "" and not read(server .. "log.txt"):find("GET /linux"),
+        "a Linux build without its runtime downloads nothing")
+      test.call("onlr.downloadLinuxRuntime")
+      for _ = 1, 100 do
+        test.wait(0.1)
+        if list('ls "' .. runtimes .. '/11.5/linux-x86_64/love/bin" 2>/dev/null') ~= "" then
+          break
+        end
+      end
+    end
     test.call("onlr.exportLinux")
     for _ = 1, 100 do
       test.wait(0.1)
@@ -2607,7 +2622,6 @@ end
         break
       end
     end
-    local unpacked = list('d=$(dirname "$(readlink -f "$(command -v "$LOVE")")"); [ -x "$d/bin/love" ] && echo yes') ~= ""
     if unpacked then
       os.execute("mkdir -p out/linux && tar -xzf out/Editor-linux-x86_64.tar.gz -C out/linux && cd out/linux && "
         .. "SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null timeout 3 ./Editor/Editor > /dev/null 2>&1")
@@ -2619,8 +2633,8 @@ end
         "the Linux build holds the downloaded runtime's files:\n" .. linux)
     end
 
-    -- the Windows build is made from LÖVE's runtime, which is downloaded and checked against the hash that ONLR knows. What an
-    -- unpack that was cut short left is taken away; two exports while it downloads wait for one download
+    -- the Windows build is made from LÖVE's runtime, which its button downloads and checks against the hash that ONLR knows. What
+    -- an unpack that was cut short left is taken away; two clicks while it downloads wait for one download
     -- the build's executable shows the window's icon, and the game's name and version
     manifest = read("manifest.lua")
     file = assert(io.open("manifest.lua", "wb"))
@@ -2630,16 +2644,27 @@ end
     os.execute('mkdir -p "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64" && '
       .. 'echo cut > "' .. runtimes .. '/11.5/windows-x86_64/unpacking/love-11.5-win64/love.exe"')
     test.call("onlr.exportWindows")
-    test.call("onlr.exportWindows")
+    test.wait(0.3)
+    check(read("out/Editor-windows-x86_64.zip") == "" and not read(server .. "log.txt"):find("GET /win.zip"),
+      "a Windows build without its runtime downloads nothing")
+    test.call("onlr.downloadWindowsRuntime")
+    test.call("onlr.downloadWindowsRuntime")
     for _ = 1, 300 do
+      test.wait(0.1)
+      if list('ls "' .. runtimes .. '/11.5/windows-x86_64/" 2>/dev/null') == "love\n" then
+        break
+      end
+    end
+    test.wait(0.3)
+    test.call("onlr.exportWindows")
+    for _ = 1, 100 do
       test.wait(0.1)
       if read("out/Editor-windows-x86_64.zip") ~= "" then
         break
       end
     end
-    test.wait(0.3)
     local served = select(2, read(server .. "log.txt"):gsub("GET /win.zip", ""))
-    check(served == 1, "two exports download the Windows runtime once, not " .. served .. " times")
+    check(served == 1, "two clicks of Download download the Windows runtime once, not " .. served .. " times")
     check(list('ls "' .. runtimes .. '/11.5/windows-x86_64/"') == "love\n",
       "the runtime is kept whole, and nothing else:\n" .. list('ls "' .. runtimes .. '/11.5/windows-x86_64/"'))
     os.execute("kill $(cat " .. server .. "pid)")
