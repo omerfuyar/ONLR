@@ -5,6 +5,7 @@
 local onlr = require("onlr")
 local moonshine = require("moonshine")
 
+---A group that draws its node and all under it through moonshine's effects.
 ---@class moonshine.chain : onlr.Component
 ---@field private effects table[] the effects' components, in the order they loaded
 ---@field private built table? moonshine's chain

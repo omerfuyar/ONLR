@@ -2,6 +2,7 @@
 
 local ecs = require("ecs")
 local project = require("project")
+local fs = require("fs")
 local nodeview = require("nodeview")
 
 local shared = {}
@@ -162,6 +163,61 @@ function shared.typeSource(name)
     return { file = path, icon = "fileCode", color = "#56b6c2", word = "ira-script" }
   end
   return { file = path, icon = "fileCode", color = "#98c379", word = "script" }
+end
+
+-- The descriptions read from each type's file, by its path, with the file's size and time that they were read at.
+local docsKept = {} ---@type table<string, { size: integer, modified: integer, docs: { type: string?, properties: table<string, string> } }>
+
+-- The text of the `---` lines just above a line, without the ones of annotations, such as ---@class, joined by spaces; nil without one.
+local function docAbove(lines, at)
+  local parts, i = {}, at - 1
+  while i >= 1 and lines[i]:match("^%s*%-%-%-") do
+    local text = lines[i]:match("^%s*%-%-%-%s*(.-)%s*$")
+    if not text:match("^@") then
+      table.insert(parts, 1, text)
+    end
+    i = i - 1
+  end
+  return #parts > 0 and table.concat(parts, " ") or nil
+end
+
+---A component type's descriptions, from the `---` comments of its file, as LuaCATS writes them and the language server shows them
+---(DESIGN 13.4): the type's, the lines above its ---@class, and each property's, the lines above the line that declares it, such as
+---Player.speed = onlr.property.number(200). The inspector shows them as tooltips. They are read again when the file changes.
+---@param name string
+---@return { type: string?, properties: table<string, string> }?
+function shared.typeDocs(name)
+  local path = project.typeFile(name)
+  if path == "" or not path:match("%.lua$") or path:match("^ira%-scripts/") then
+    return nil
+  end
+  local info = fs.info(project.folder() .. path)
+  if not info then
+    return nil
+  end
+  local kept = docsKept[path]
+  if kept and kept.size == info.size and kept.modified == info.modified then
+    return kept.docs
+  end
+  local text = fs.read(project.folder() .. path)
+  local docs = { properties = {} }
+  if text then
+    local lines = {}
+    for line in (text:gsub("\r\n", "\n") .. "\n"):gmatch("(.-)\n") do
+      lines[#lines + 1] = line
+    end
+    for i, line in ipairs(lines) do
+      if line:match("^%-%-%-@class ") and not docs.type then
+        docs.type = docAbove(lines, i)
+      end
+      local property = line:match("^[%w_]+%.([%w_]+)%s*=%s*onlr%.property%.")
+      if property then
+        docs.properties[property] = docAbove(lines, i)
+      end
+    end
+  end
+  docsKept[path] = { size = info.size, modified = info.modified, docs = docs }
+  return docs
 end
 
 ---A menu of component types, by where each comes from, for Add component, Give values to and Get Component (DESIGN 13.4, 13.9):

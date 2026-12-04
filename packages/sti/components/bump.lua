@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local solid = require("sti.solid")
 
+---The tiles of its node's map that collide are boxes of bump's world, so a bump.body stops at them, as at another solid body.
 ---@class sti.bump : onlr.Component
 ---@field private world table bump's world
 ---@field private boxes table[] the map's boxes in it

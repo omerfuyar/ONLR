@@ -3,6 +3,7 @@
 -- It makes the system, updates it each frame and draws it, which a game does by hand with love.graphics.newParticleSystem.
 local onlr = require("onlr")
 
+---One of LÖVE's particle systems, at its node.
 ---@class particles.emitter : onlr.Component
 ---@field private system love.ParticleSystem?
 ---@field private ended boolean? its node was told particlesEnd, and is not told again until it emits again
@@ -52,7 +53,7 @@ Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)
 Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
 Emitter.relativeRotation = onlr.property.bool(false, { description = "A particle turns to the way it moves" })
 
--- The frames of a sprite sheet, cut by a grid as anim8.animation's is (DESIGN 11.5): a particle goes through them over its life.
+---The frames of a sprite sheet, cut by a grid as anim8.animation's is (DESIGN 11.5): a particle goes through them over its life.
 Emitter.frameWidth = onlr.property.integer(0, {
   min = 0, heading = "Frames", description = "A frame's width, in the image's pixels: 0 is the whole image, one frame",
 })

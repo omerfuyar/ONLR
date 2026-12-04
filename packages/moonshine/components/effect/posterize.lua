@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Draws with fewer colours.
 ---@class moonshine.effect.posterize : onlr.Component
 local Effect = {}
 

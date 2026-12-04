@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Bends the screen as an old tube's glass.
 ---@class moonshine.effect.crt : onlr.Component
 local Effect = {}
 

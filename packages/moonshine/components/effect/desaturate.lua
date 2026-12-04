@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Takes the colour out, toward a tint.
 ---@class moonshine.effect.desaturate : onlr.Component
 local Effect = {}
 

@@ -8,6 +8,7 @@
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
 local data = require("onlr.library.data")
+local curve = require("onlr.library.curve")
 
 ---The options that every kind takes. An option that a kind does not take is an error when the type loads.
 ---@class onlr.PropertyOptions
@@ -68,8 +69,8 @@ local TAKEN = {
   label = true,
   heading = true,
   when = true,
-  min = { integer = true, number = true },
-  max = { integer = true, number = true },
+  min = { integer = true, number = true, curve = true },
+  max = { integer = true, number = true, curve = true },
   angle = { number = true },
   choices = { choice = true },
   stream = { sound = true },
@@ -223,6 +224,28 @@ function property.vector3(x, y, z, options)
   return declare("vector3", { x = x or 0, y = y or 0, z = z or 0 }, options)
 end
 
+---A curve: points from x 0 to 1, each { x = , y = }, with y from options.min to options.max, 0 and 1 when left out, which the
+---inspector shapes with the pointer. The component gets an onlr.Curve, whose at(x) gives the y at an x, smooth through the points:
+---self.fade:at(time / duration). A node file keeps the points as a list of { x = 0, y = 1 }.
+---@param points? {x: number, y: number}[] a line from min to max when left out
+---@param options? onlr.NumberOptions min and max only
+---@return onlr.Curve
+function property.curve(points, options)
+  local min, max = options and options.min or 0, options and options.max or 1
+  points = points or { { x = 0, y = min }, { x = 1, y = max } }
+  if type(points) ~= "table" or #points < 2 then
+    fail("the default of a curve is a list of two points or more, each { x = , y = }")
+  end
+  local copied = {}
+  for i, point in ipairs(points) do
+    if type(point) ~= "table" or type(point.x) ~= "number" or type(point.y) ~= "number" then
+      fail("each point of a curve is { x = , y = }")
+    end
+    copied[i] = { x = point.x, y = point.y }
+  end
+  return declare("curve", copied, options)
+end
+
 ---An image file of the project. The component gets a LÖVE image, which every component that names the file shares.
 ---@param options? onlr.PropertyOptions
 ---@return love.Image?
@@ -374,7 +397,7 @@ property.copy = copyValue
 
 local LUA_TYPES = {
   bool = "boolean", integer = "number", number = "number", string = "string", choice = "string",
-  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table",
+  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table", curve = "table",
 }
 
 local function problem(ctx, name, message)
@@ -437,6 +460,8 @@ function property.convert(decl, value, ctx, name, resolve)
     return group
   elseif kind == "color" or kind == "vector" or kind == "vector3" then
     return copyValue(value)
+  elseif kind == "curve" then
+    return curve.new(value)
   elseif kind == "values" then
     local values = {}
     for field, v in pairs(value) do
@@ -547,6 +572,10 @@ function property.merge(decl, layers, ctx, name)
   end
   if decl.kind == "font" then
     return property.convert(decl, nil, ctx, name, function() return nil end), true
+  end
+  if decl.kind == "curve" then
+    -- a curve is an onlr.Curve also with the default's points, so at() is always there
+    return property.convert(decl, decl.default, ctx, name, function() return nil end), true
   end
   if type(decl.default) == "table" then
     return copyValue(decl.default), true

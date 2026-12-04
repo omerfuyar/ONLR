@@ -3,6 +3,7 @@
 -- destroyed, and none calls a function of a node that is gone.
 local flux = require("flux")
 
+---The tweens of a node.
 ---@class flux.tweens : onlr.Component
 ---@field private group flux.Group
 local Tweens = {}

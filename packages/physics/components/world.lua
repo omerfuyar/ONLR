@@ -3,6 +3,7 @@
 -- It steps the world at the fixed rate, keeps each body and its node in step, and tells the nodes of their contacts.
 local onlr = require("onlr")
 
+---A world of love.physics, as a component of the root.
 ---@class physics.world : onlr.Component
 ---@field private world love.World?
 ---@field private gx number the gravity that the world has

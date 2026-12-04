@@ -117,7 +117,11 @@ A few things to know:
 
 - **Choosing** is shared. A node chosen in the node hierarchy is chosen in the node view and shown in the inspector, and the other way round.
 - **Lists and trees** work alike everywhere: a click chooses, a double click or Return goes to it, and a tree's arrow, or Right and Left, opens or closes. A double click on a node in the node hierarchy frames it in the node view; on a folder in the files panel's tree it shows the folder in the grid; on a node file it opens it in the node view, and on a script in your code editor; on a console message it goes to the file and line that it names.
-- **Numbers in the inspector** are dragged sideways, or typed and ended with Return, Tab or a click elsewhere; Escape drops what you typed. While you drag a number, or a slider beside it, the node view shows each value at once, for every chosen node, and when you let go it is one change, which one Ctrl+Z takes back. A typed number waits for Return, so typing `300` never shows the node at 3 and 30 first. While the game plays, a value changes the running game when you let go.
+- **Numbers in the inspector** are dragged sideways, or typed and ended with Return, Tab or a click elsewhere; Escape drops what you typed. While you drag a number, or a slider beside it, the node view shows each value at once, for every chosen node, and when you let go it is one change, which one Ctrl+Z takes back; Escape before you let go puts the value back. A typed number waits for Return, so typing `300` never shows the node at 3 and 30 first. A number shows at most 3 digits after the point, at its field's right, and typing in it shows the whole number. While the game plays, a value changes the running game when you let go.
+- **The lock** at the start of each row in the inspector keeps the inspector from changing that value: click it, and the value is dimmed until you click it again. It does not stop your scripts or the game, and it is the editor's, so the game never sees it.
+- **The target button** beside a file, a node or a component lists what the property takes: the project's images for an image, the node file's nodes for a node. Type to search the list. **None** clears the value.
+- **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
+- **A colour's swatch** opens a picker, whose field takes a colour typed as `#ff8800`, or short, `f80`.
 - **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
 - **Save** with Ctrl+S. Play saves first.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
@@ -319,11 +323,33 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | `component`              | A node of the same file with a type         | That node's component                  |
 | `vector`                 | Two numbers                                 | A table with `x` and `y`               |
 | `vector3`                | Three numbers                               | A table with `x`, `y` and `z`          |
+| `curve`                  | A curve, shaped with the pointer            | Its points, and `:at(x)`               |
 | `group`, `list`          | Properties together, or rows of one kind    | A table, or a list                     |
 
 - A file is set by dragging it from the files panel onto the property, or with the property's button. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
 - A node is set by dragging it from the node hierarchy or the node view onto the property, or with **Pick** and a click on the node. Escape, in any of ONLR's panels, ends a pick without setting anything.
-- `description` is shown as the property's tooltip, `heading` puts a title above it, and `when` shows it only while another property has a value, as `{ kind = "circle" }`.
+- A `---` comment above the type's `---@class` describes the type, and one above a property describes it: the inspector shows them as tooltips, and your code editor shows them too. `description` takes the place of the comment, `heading` puts a title above the property, and `when` shows it only while another property has a value, as `{ kind = "circle" }`.
+
+  ``` lua
+  ---Jumps when the player presses jump.
+  ---@class jumper : onlr.Component
+  local Jumper = {}
+
+  ---How high a jump goes, in pixels.
+  Jumper.height = onlr.property.number(96)
+  ```
+
+- A `curve` is shaped in the inspector: press the empty part to add a point and drag it, drag a point to move it, and double click a point, or press Delete, to take it away. The script reads its y at an x from 0 to 1 with `at`, as the gallery's `pulse` scales its node through each beat:
+
+  ``` lua
+  Pulse.size = onlr.property.curve({ { x = 0, y = 1 }, { x = 0.3, y = 1.6 }, { x = 1, y = 1 } }, { min = 0.5, max = 2 })
+
+  function Pulse:update(dt)
+    self.clock = ((self.clock or 0) + dt) % self.beat
+    local scale = self.size:at(self.clock / self.beat)
+    self.node.sclX, self.node.sclY = scale, scale
+  end
+  ```
 - `handles = true` on a `vector`, or a list of them, lets the Shape tool drag the points in the node view, as a patrol path's.
 - `angle = true` on a `number` makes it an angle: the inspector shows and takes degrees, and the script gets radians, which LÖVE's functions take, as a node's `rot` is. `angle = { kind = "hinge" }` makes it an angle only while `kind` is `hinge`.
 

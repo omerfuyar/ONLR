@@ -7,6 +7,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
+---Its node's onlr.shape, fixed to the nearest physics.body on its node or above it, as LÖVE fixes a shape to a body.
 ---@class physics.fixture : onlr.Component
 ---@field owner physics.body? the body that it is fixed to
 ---@field fixture love.Fixture?

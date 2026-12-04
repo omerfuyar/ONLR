@@ -3,6 +3,7 @@
 -- theme on its node, and a whole menu shares one on its parent.
 local onlr = require("onlr")
 
+---Colours of SUIT's widgets on its node and every node under it, in place of the game's theme.
 ---@class suit.theme : onlr.Component
 ---@field normal suit.Colors
 ---@field hovered suit.Colors

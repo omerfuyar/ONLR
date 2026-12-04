@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Blurs the screen by averaging pixels: cheap, and square.
 ---@class moonshine.effect.boxblur : onlr.Component
 local Effect = {}
 

@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Blurs the screen, faster than gaussianblur for a large blur.
 ---@class moonshine.effect.fastgaussianblur : onlr.Component
 local Effect = {}
 

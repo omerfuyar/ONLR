@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Multiplies red, green and blue, each by its own factor.
 ---@class moonshine.effect.colorgradesimple : onlr.Component
 local Effect = {}
 

@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local solid = require("sti.solid")
 
+---The tiles of its node's map that collide are fixtures of one static body of Box2D's world, so a physics.body falls onto them and rests.
 ---@class sti.physics : onlr.Component
 ---@field private world physics.world
 ---@field private b love.Body? the static body, while it runs

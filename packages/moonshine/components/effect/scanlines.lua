@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Draws lines across the screen, as an old tube does.
 ---@class moonshine.effect.scanlines : onlr.Component
 local Effect = {}
 

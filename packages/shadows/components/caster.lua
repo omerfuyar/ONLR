@@ -7,6 +7,7 @@ local PolygonShadow = require("shadows.ShadowShapes.PolygonShadow")
 local CircleShadow = require("shadows.ShadowShapes.CircleShadow")
 local World = require("packages.shadows.components.world")
 
+---Its node's onlr.shape blocks light, and casts shadows.
 ---@class shadows.caster : onlr.Component
 ---@field private world shadows.world?
 ---@field private body table? Shädows' Body, which its shadow shape is on

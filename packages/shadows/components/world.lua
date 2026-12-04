@@ -6,6 +6,7 @@ local onlr = require("onlr")
 require("shadows") -- the library, which makes its modules ready to require
 local LightWorld = require("shadows.LightWorld")
 
+---A group that draws its node and all under it, then darkens them where no light reaches.
 ---@class shadows.world : onlr.Component
 ---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld

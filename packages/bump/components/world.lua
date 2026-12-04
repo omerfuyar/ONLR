@@ -5,6 +5,7 @@
 local onlr = require("onlr")
 local bump = require("bump")
 
+---Bump's world, as a component.
 ---@class bump.world : onlr.Component
 local World = {}
 

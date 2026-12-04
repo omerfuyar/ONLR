@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Adds the noise of film, new each frame.
 ---@class moonshine.effect.filmgrain : onlr.Component
 local Effect = {}
 

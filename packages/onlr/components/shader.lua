@@ -9,6 +9,7 @@ local shaders = require("onlr.library.shader")
 ---@field shader love.Shader?
 ---@field values table<string, any>
 
+---Draws its node and all under it through shaders, in passes.
 ---@class onlr.shader : onlr.Component
 ---@field passes onlr.ShaderPass[]
 local Shader = {}
@@ -17,7 +18,7 @@ Shader.covers = onlr.property.choice("draws", {
   choices = { "draws", "picture" },
   description = "How the first pass shades. draws: each draw of the nodes goes through its shader, as a hit's flash needs. picture: the nodes draw into one picture, which its shader shades, as a blur over a level needs. Each later pass shades the picture",
 })
--- Each pass's values by their names, as { amount = 0.5 }; a script sets one as shader.passes[1].values.amount = 1.
+---Each pass's values by their names, as { amount = 0.5 }; a script sets one as shader.passes[1].values.amount = 1.
 Shader.passes = onlr.property.list(onlr.property.group({
   shader = onlr.property.shader({ description = "A GLSL file, in LÖVE's own form, or an ira-shader" }),
   values = onlr.property.values({ description = "The shader's values" }),

@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Wobbles the screen, as a drawing by hand.
 ---@class moonshine.effect.sketch : onlr.Component
 local Effect = {}
 
