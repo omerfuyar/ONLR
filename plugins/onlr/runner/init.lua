@@ -7,6 +7,8 @@
 --   --onlr-port=PORT       where the editor listens, on 127.0.0.1
 --   --onlr-start=PATH      in the game, the node file to run as the first root in place of the manifest's start node
 --   --onlr-size=WxH       in the game, the window's size in place of the manifest's, such as a phone's
+--   --onlr-turn=1         in the game, the window turned on its side: its width and height swapped (DESIGN 14.3)
+--   --onlr-touch=1        in the game, the mouse as one finger (DESIGN 14.3, runner/touch.lua)
 
 local folder = ...
 
@@ -137,6 +139,11 @@ function runner.conf(t)
     t.window.width, t.window.height = tonumber(width), tonumber(height)
     t.window.fullscreen = false
   end
+  -- the Game bar's Turn: the window on its side, so a game whose manifest's orientation is "any" shows both ways (DESIGN 14.3)
+  if options.mode == "game" and options.turn then
+    t.window.width, t.window.height = t.window.height, t.window.width
+    t.window.fullscreen = false
+  end
 end
 
 ---Called from onlr.start.
@@ -146,6 +153,9 @@ function runner.start(onlr)
   if options.mode == "preview" then
     part("preview").start(onlr)
   else
+    if options.touch then
+      part("touch")()
+    end
     part("game").start(onlr, options)
   end
 end

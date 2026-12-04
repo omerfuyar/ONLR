@@ -848,9 +848,10 @@ function Inspector:fileSubject(out)
       onMenu = function(x, y)
         local script = project.typeFile(typeName)
         self.panel:openMenu({
-          -- the type's script opens in the code editor, as the console's links do (DESIGN 13.4)
+          -- the type's file opens where it is edited, as a double click in the files panel opens it: a script in the code editor,
+          -- an ira-script in a graph panel (DESIGN 13.4)
           { label = "Open script", enabled = script ~= "", onClick = function()
-            console.open(script, 1)
+            shared.openFile(script)
           end },
           { line = true },
           -- The order is the node file's, in which the components run too (DESIGN 5).

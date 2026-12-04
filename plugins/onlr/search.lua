@@ -9,8 +9,8 @@ local fs = require("fs")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
-local viewer = require("viewer")
 local files = require("files")
+local shared = require("shared")
 
 local STYLES = ui.styles()
 local LIMIT = 200 -- the most results that show, so a short query in a big project stays quick
@@ -42,17 +42,10 @@ local function eachFile(folder, prefix, out)
   return out
 end
 
--- Opens a file as a double click in the files panel does: a node file in a node view, a script in the code editor, any other in the
--- asset viewer.
+-- Opens a file as a double click in the files panel does: an ira-script in a graph panel, not as its code (shared.openFile).
 local function openFile(path)
   files.reveal(path)
-  if path:match("^nodes/.+%.lua$") then
-    nodeview.openFile(path)
-  elseif path:match("%.lua$") then
-    console.open(path, 1)
-  else
-    viewer.open(project.folder() .. path)
-  end
+  shared.openFile(path)
 end
 
 -- The functions that a script defines, `function Player:jump(` and `local function step(`, with their lines.
@@ -94,8 +87,10 @@ local function build()
           end
         end
       end
-      -- the functions of the project's own code, not of the engine and the packages, which it holds as copies
-      if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua" then
+      -- the functions of the project's own code, not of the engine and the packages, which it holds as copies, nor of the graphs,
+      -- whose code is built from their blocks (DESIGN 6.8)
+      if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua"
+        and not project.graphKind(path) then
         functionsOf(path, items)
       end
       items[#items + 1] = { kind = "File", label = path:match("[^/]*$"), detail = path, open = function()
@@ -106,8 +101,7 @@ local function build()
       local file = project.typeFile(name)
       items[#items + 1] = { kind = "Type", label = name, detail = file, open = function()
         if file ~= "" then
-          files.reveal(file)
-          console.open(file, 1)
+          openFile(file)
         end
       end }
     end

@@ -93,10 +93,6 @@ local function stats(s)
   return text
 end
 
-local sizes = {}
-for i, size in ipairs(runners.SIZES) do
-  sizes[i] = size.label
-end
 
 -- the place of the project's Play size in runners.SIZES; a size that the list lacks shows as the manifest's
 local function sizeIndex()
@@ -107,6 +103,47 @@ local function sizeIndex()
     end
   end
   return 1
+end
+
+-- the Game bar's window button: the size, after the turn icon while Turn is on (DESIGN 14.3)
+local function playLabel()
+  local label = runners.SIZES[sizeIndex()].label
+  if project.setting("playTurned") then
+    return { ui.icon("turn"), " " .. label }
+  end
+  return label
+end
+
+local function playTooltip()
+  local on = {}
+  if project.setting("playTurned") then
+    on[#on + 1] = "turned"
+  end
+  if project.setting("playTouch") then
+    on[#on + 1] = "the mouse as a finger"
+  end
+  return "Window for Play" .. (on[1] and (": " .. table.concat(on, ", ")) or "")
+end
+
+-- the button's menu: the sizes, the chosen one checked, then Turn and Touch, which act at the next Play (DESIGN 14.3)
+local function playMenu()
+  local entries = {}
+  local chosen = sizeIndex()
+  for i, size in ipairs(runners.SIZES) do
+    entries[#entries + 1] = { label = size.label, checked = i == chosen, onClick = function()
+      project.setSetting("playSize", size.size)
+    end }
+  end
+  entries[#entries + 1] = { line = true }
+  local function toggle(name, label, tooltip)
+    local on = project.setting(name) == true
+    entries[#entries + 1] = { label = label, checked = on, tooltip = tooltip, onClick = function()
+      project.setSetting(name, (not on) or nil)
+    end }
+  end
+  toggle("playTurned", "Turn", "Play with the window on its side: its width and height swapped, as a phone turned")
+  toggle("playTouch", "Touch", "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased")
+  return entries
 end
 
 ---Game: Play, Play This Node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
@@ -140,8 +177,10 @@ function Game:view()
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
     ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
     ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
-    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window size for Play", onChange = function(choice)
-      project.setSetting("playSize", runners.SIZES[choice].size)
+    -- the window to play in: its size, and a phone's two ways of trying a game, Turn and Touch, in one menu, since the bar has no
+    -- room for more (DESIGN 14.3); its label shows the size, after the turn icon while Turn is on
+    ui.button(playLabel(), { id = "playSize", width = 136, tooltip = playTooltip(), onClick = function()
+      self.panel:openMenu(playMenu())
     end }),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
 
@@ -152,7 +191,7 @@ function Game:view()
 end
 
 function Game:saveState()
-  -- not read back; a test finds the Window's dropdown here
+  -- not read back; a test finds the window button here
   return { playSize = ui.rect(self.panel, "playSize") }
 end
 

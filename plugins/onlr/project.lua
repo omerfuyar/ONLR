@@ -665,16 +665,24 @@ local function diskChanged()
     return
   end
   local code, reread = false, {}
+  -- the files that are types now: an ira-script that comes or goes changes the types, as a script does (DESIGN 6.1, 13.6)
+  local typeFile = {}
+  for _, file in pairs(p.typeFiles) do
+    typeFile[file] = true
+  end
   for path, change in pairs(changes) do
     if path == "nodes" or path:match("^nodes/") then
       p.nodeFiles = nil
     end
     local info = fs.info(absolute(path))
     if info and info.type == "folder" then
-      code = code or path:match("^components") ~= nil or path:match("^packages") ~= nil
+      code = code or path:match("^components") ~= nil or path:match("^packages") ~= nil or path:match("^ira%-scripts") ~= nil
     elseif isEditorsFile(path) then
       local file = p.files[path]
       local text = format.readFile(absolute(path))
+      if graphKind(path) == "script" and (text ~= nil) ~= (typeFile[path] == true) then
+        code = true
+      end
       if not text then
         -- The file is gone. Changes that are not saved are the user's to keep, and a save writes the file again (DESIGN 13.6).
         local keep = file and file.dirty and ecs.dialog.showMessage(path .. " was deleted",
