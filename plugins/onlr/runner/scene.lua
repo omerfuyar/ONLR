@@ -116,9 +116,11 @@ function scene.bounds(root, idOf)
 end
 
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
----(DESIGN 6.5), and gives the canvas's pixels for a frame. All of LÖVE's drawing state is saved before and restored after, so a
+---(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
+---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
+---nodes then draw as if there were no group. All of LÖVE's drawing state is saved before and restored after, so a
 ---running game's own state stays as it set it.
----@param view table x, y, zoom, width and height; it keeps its canvases
+---@param view table x, y, zoom, width, height and overlays; it keeps its canvases
 ---@param root onlr.Node?
 ---@param hidden fun(node: onlr.Node): boolean a node that the user hid, which draws nothing, nor the nodes under it
 ---@param chosen fun(node: onlr.Node): boolean
@@ -143,6 +145,8 @@ function scene.draw(view, root, hidden, chosen)
   love.graphics.scale(view.zoom)
   love.graphics.translate(-view.x, -view.y)
   local failed = false
+  local overlays = view.overlays or {}
+  local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
   local drawList
   -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
   local function drawEntry(entry)
@@ -156,7 +160,10 @@ function scene.draw(view, root, hidden, chosen)
     if not entry.active or isHidden then
       return
     end
-    if entry.group then
+    if entry.group and overlays.shaders == false then
+      drawList(scene.ordered(node, true, true))
+      return
+    elseif entry.group then
       -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
@@ -173,6 +180,9 @@ function scene.draw(view, root, hidden, chosen)
     end
     for _, r in ipairs(node._records) do
       local c = r.component
+      if r.enabled and c.drawMarks and overlays.marks ~= false then
+        marked[#marked + 1] = node
+      end
       if r.enabled and c.drawEditor then
         -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
         local depth = love.graphics.getStackDepth()
@@ -194,6 +204,28 @@ function scene.draw(view, root, hidden, chosen)
     end
   end
   drawList(root and scene.ordered(root, true) or {})
+  -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5)
+  local done = {}
+  for _, node in ipairs(marked) do
+    if not done[node] then
+      done[node] = true
+      for _, r in ipairs(node._records) do
+        local c = r.component
+        if r.enabled and c.drawMarks then
+          local depth = love.graphics.getStackDepth()
+          love.graphics.push("all")
+          love.graphics.applyTransform(node:_drawTransform())
+          local ok, err = pcall(c.drawMarks, c, chosen(node))
+          while love.graphics.getStackDepth() > depth do
+            love.graphics.pop()
+          end
+          if not ok and scene.mark(node, tostring(err)) then
+            failed = true
+          end
+        end
+      end
+    end
+  end
 
   love.graphics.reset()
   love.graphics.setCanvas(view.swapped)

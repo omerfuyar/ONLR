@@ -96,7 +96,7 @@ end
 -- In the node view, the frame of what it shows.
 -- It is blue and 3 pixels wide, named "Camera" inside its top left, so it is told from the window's frame, which the node view
 -- draws grey and thin, and names above it; the two are often the same rectangle.
-function Camera:drawEditor(chosen)
+function Camera:drawMarks(chosen)
   local w, h = screen(self)
   w, h = w / self.zoom, h / self.zoom
   love.graphics.translate(self.posX, self.posY)

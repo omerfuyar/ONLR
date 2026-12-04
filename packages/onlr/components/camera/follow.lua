@@ -82,7 +82,7 @@ function Follow:lateUpdate(dt)
 end
 
 -- In the node view, the deadzone, around the camera's point.
-function Follow:drawEditor(chosen)
+function Follow:drawMarks(chosen)
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local w, h = self.deadzone.x, self.deadzone.y
   if w <= 0 and h <= 0 then

@@ -196,7 +196,7 @@ end
 
 -- In the node view, a speaker at the node, and for a sound with a place, the circles where it starts to fade and
 -- where it fades no more.
-function Source:drawEditor(chosen)
+function Source:drawMarks(chosen)
   love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
   love.graphics.polygon("fill", -6, -3, -2, -3, 3, -7, 3, 7, -2, 3, -6, 3)
   if chosen and self.positional then

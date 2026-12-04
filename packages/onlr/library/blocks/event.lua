@@ -87,7 +87,8 @@ local types = {
   event("quit", "Quit", "Window", {}, NONE, "Runs when the game is about to close: LÖVE's love.quit"),
   event("loadEditor", "Load in Editor", "Editor", {}, NONE, "Runs once in the editor's preview, not in the game, when the component is made"),
   event("updateEditor", "Update in Editor", "Editor", { "dt" }, DT, "Runs every frame in the editor's preview, not in the game"),
-  event("drawEditor", "Draw in Editor", "Editor", { "chosen" }, { chosen = "bool" }, "Draws in the editor's preview only, such as a gizmo; chosen says whether the node is chosen"),
+  event("drawEditor", "Draw in Editor", "Editor", { "chosen" }, { chosen = "bool" }, "Draws how the component looks in the editor's preview; chosen says whether the node is chosen"),
+  event("drawMarks", "Draw Marks", "Editor", { "chosen" }, { chosen = "bool" }, "Draws what only the editor shows, such as a camera's frame, unless the node view's Marks are off; chosen says whether the node is chosen"),
   -- a function that node:send names (DESIGN 7.2), such as a package's, by the block's value name; its arguments, which its
   -- option arguments names, "other, nx, ny", are its outputs, of no kind of a graph's, as Lua passes them
   {

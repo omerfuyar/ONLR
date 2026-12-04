@@ -79,7 +79,7 @@ end
 
 -- In the node view, the frame of the game's screen, as a camera's (DESIGN 10): the window's frame shows the
 -- manifest's window, which push scales the game into.
-function Screen:drawEditor(chosen)
+function Screen:drawMarks(chosen)
   love.graphics.setColor(0.4, 0.9, 0.5, chosen and 1 or 0.7)
   love.graphics.setLineWidth(2)
   love.graphics.rectangle("line", 0, 0, self.width, self.height)

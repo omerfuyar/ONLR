@@ -180,7 +180,7 @@ end
 
 -- In the node view, the outline shows as a thin green line of one pixel at any zoom, as a collider's does: always on a node that
 -- does not paint it, and when chosen on one that does.
-function Shape:drawEditor(chosen)
+function Shape:drawMarks(chosen)
   if self.node.components.onlr.paint and not chosen then
     return
   end

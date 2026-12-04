@@ -358,7 +358,7 @@ end
 
 -- The node view shows a still picture: the system as it is after it has run for its particles' lifetime, made once
 -- and kept, so it is made again only when a value changes (DESIGN 6.5). It is drawn at the node, also for a world system.
-function Emitter:drawEditor(chosen)
+function Emitter:drawEditor()
   if not self.shown then
     local system = newSystem(self)
     system:start()
@@ -373,6 +373,10 @@ function Emitter:drawEditor(chosen)
     self.shown = system
   end
   love.graphics.draw(self.shown)
+end
+
+-- The emitter's place and its emission area, which only the editor shows (DESIGN 6.5).
+function Emitter:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.9, 1, chosen and 1 or 0.5)
   love.graphics.line(-6, 0, 6, 0)
   love.graphics.line(0, -6, 0, 6)

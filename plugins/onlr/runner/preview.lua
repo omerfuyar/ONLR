@@ -22,6 +22,7 @@ local preview = {}
 ---@class onlr.View
 ---@field id integer the editor's number for it
 ---@field path string the node file
+---@field overlays table? what the editor's node view leaves out: each overlay that is off is false (DESIGN 13.3)
 ---@field x number the point of the world at the view's top left
 ---@field y number
 ---@field zoom number
@@ -162,7 +163,7 @@ local function answer(name)
     file = info.file,
     properties = properties,
     needs = info.needs,
-    shows = info.table.drawEditor ~= nil,
+    shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end
 
@@ -297,6 +298,8 @@ function handlers.view(message)
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  -- what the node view's Overlays bar leaves out (DESIGN 13.3): marks, shaders and motion
+  view.overlays = message.overlays or view.overlays
   if message.hidden then
     view.hidden = {}
     for _, id in ipairs(message.hidden) do
@@ -358,6 +361,11 @@ local MOVES = 30
 -- Calls updateEditor on the components of a view's chosen nodes, when the time of a step has passed, and gives whether one
 -- moved, so the view is drawn again. A component that fails marks its node, and moves no more until its node is made again.
 local function move(view, now)
+  -- with Motion off in the node view's Overlays bar, nothing moves (DESIGN 13.3)
+  if view.overlays and view.overlays.motion == false then
+    view.moved = nil
+    return false
+  end
   local dt = now - (view.moved or now)
   if view.moved and dt < 1 / MOVES then
     return false

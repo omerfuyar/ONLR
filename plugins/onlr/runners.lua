@@ -320,7 +320,7 @@ local function sendView(id)
   if preview and preview.ready and view then
     send(preview, {
       type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
-      width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden,
+      width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays,
     })
     -- the preview draws no view of no size, so such a view owes no frame, also one that it owed before it shrank
     if view.width >= 1 and view.height >= 1 then
@@ -527,7 +527,8 @@ function runners.setGameView(id, view)
   if view then
     runners.gameViews[id] = view
     if game and game.ready then
-      send(game, { type = "view", id = id, x = view.x, y = view.y, zoom = view.zoom, width = view.width, height = view.height, chosen = view.chosen })
+      send(game, { type = "view", id = id, x = view.x, y = view.y, zoom = view.zoom, width = view.width, height = view.height, chosen = view.chosen,
+        overlays = view.overlays })
     end
   elseif runners.gameViews[id] then
     runners.gameViews[id] = nil

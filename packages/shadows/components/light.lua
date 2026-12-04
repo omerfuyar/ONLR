@@ -58,7 +58,7 @@ function Lamp:_sync()
 end
 
 -- In the node view, its reach as a circle, or its beam as an arc.
-function Lamp:drawEditor(chosen)
+function Lamp:drawMarks(chosen)
   local c = self.color
   love.graphics.setColor(c[1], c[2], c[3], chosen and 0.9 or 0.5)
   love.graphics.circle("fill", 0, 0, 4)

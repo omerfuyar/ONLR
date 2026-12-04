@@ -130,19 +130,32 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 
 | Tool  | Key | A drag                                                                                                                                               |
 | ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone.                                                           |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, and so does holding Shift while you drag a chosen node: the move keeps to the axis you went farther along. |
 | Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
 | Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
 | Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
-- **Snap** keeps every tool to its steps, and the number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. Holding Ctrl while dragging turns snapping on or off for that drag.
+- **Snap** keeps every tool to its steps, and the number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. While **Snap** is off, the number is dimmed, and turning **Snap** on lets you type in it; the steps are under **Editor** in the project settings too. Holding Ctrl while dragging turns snapping on or off for that drag.
 - For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
 - The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy, and so does a double click on a node there, or Return; the view glides there.
-- A click chooses the node under the pointer, and Shift adds to the choice. A drag from empty space chooses every node in the rectangle.
+- A click chooses the node under the pointer, and Shift adds to the choice. A click on empty space chooses nothing. A drag from empty space chooses every node in the rectangle.
 - **H** hides the chosen nodes in the node view, and **L** locks them, so a click there does not choose them, as a background that you do not want to move by mistake. Each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone: a closed eye or a shut lock shows the mark. The game still shows them.
 
 The grey rectangle, named "Window", is the game's window: what is outside any camera shows on the screen where it is drawn there.
+
+The **Overlays** bar, at the right of the Game bar, chooses what the node view you clicked last shows. Each icon is lit while it shows; click it to hide or show it in that view only:
+
+| Icon    | Shows                                                                                    |
+| ------- | ---------------------------------------------------------------------------------------- |
+| Grid    | The grid's lines. Snap still keeps to the grid when they are hidden.                     |
+| Window  | The window's frame and its name.                                                         |
+| Axes    | The tool's arrows, ring or grips, and the outlines of the chosen nodes.                  |
+| Target  | The marks that only the editor draws, such as a camera's frame, a light's reach or a shape's outline. |
+| Sparkle | The shaders on their nodes; hidden, the nodes draw plain.                                |
+| Motion  | Animations, particles and moving shaders, which play while their node is chosen; hidden, they stand still. |
+
+Hide the grid, the window, the axes and the marks to see the scene as the game will show it.
 
 ## 3. A first game
 
@@ -418,9 +431,9 @@ A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's siz
 
 Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). A camera under the screen names the game's size in its **Width** and **Height**.
 
-The button at the end of the **Game** bar, **Manifest** at first, opens a menu of sizes. Choosing one plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
+The dropdown on the **Game** bar, **Manifest** at first, lists sizes. Choosing one plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
 
-Below the sizes, the same menu has two entries that try a phone's game, at the next Play, each checked while it is on: **Turn** plays with the window on its side, its width and height swapped, so a game whose **Phone faces** is **Follow the phone** shows both ways (1.4). **Touch** plays with the mouse as one finger: a press, a drag and a release of the left button also call `touchpressed`, `touchmoved` and `touchreleased`, and the mouse's own events say `istouch`, as on a phone. One finger only, so try a pinch on a phone. While **Turn** is on, the button shows its icon before the size; its tooltip names what is on.
+Beside it, two check boxes try a phone's game, at the next Play: **Turn** plays with the window on its side, its width and height swapped, so a game whose **Phone faces** is **Follow the phone** shows both ways (1.4). **Touch** plays with the mouse as one finger: a press, a drag and a release of the left button also call `touchpressed`, `touchmoved` and `touchreleased`, and the mouse's own events say `istouch`, as on a phone. One finger only, so try a pinch on a phone.
 
 ### 6.3 Shaders
 
@@ -501,7 +514,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 - While the game plays, the editor turns brown, and the node hierarchy, the inspector and the node view show the running game: click a node in the node view, or choose it in the hierarchy, to see its values as they change, and change one to try it, or drag it with the move, turn or scale tool. The hierarchy's **Node file** shows the node file again. What you change there is gone at Stop, so a value that you like is set again in the node file.
 - The **Game** bar shows the game's frames a second, and how long a frame spends in `update` and in `draw`.
 - The console shows what the game prints with `print`. An error names its file and line, which a click opens in your code editor, the node and the component that raised it, and often a hint of what it means. The game stops at the error, and the panels show the nodes as the error left them, until Stop.
-- The node view runs your scripts' `drawEditor` and `bounds` if they have them, so a script can draw in the editor what it does not draw in the game, such as a path (DESIGN 6.5).
+- The node view runs your scripts' `drawEditor`, `drawMarks` and `bounds` if they have them: `drawEditor` draws how the component looks there, and `drawMarks` what only the editor shows, such as a path, which the node view's **Marks** icon hides (DESIGN 6.5).
 - Each entry of the console names where it comes from: **game**, **preview**, **export**, **onlr** for the editor itself, or **ecs** and OpenECS's plugins for their own lines. The checkboxes under the search hide a source's entries, or show them again, so you read the game's prints apart from the editor's warnings; each console tab keeps its own.
 - **Show**, beside the search, chooses the lowest level that shows: Error, Warning, Info, which shows what the game prints, or Debug, which adds OpenECS's debug lines; each shows its level and those above it. Each choice says how many entries it shows.
 - The newest entry is at the top of the console. **Sort**, beside **Show**, orders them the oldest first, by level, the errors first, or by where they come from. While you read further down, new entries do not move what you read; back at the top, you see them come. Each console tab keeps its own order, and the setting `console.sort` is the one a new console starts with.
