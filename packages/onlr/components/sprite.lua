@@ -1,11 +1,12 @@
 -- The component type onlr.sprite: an image, or a part of one. Written as a script is.
 local onlr = require("onlr")
 
+---An image, or a part of one.
 ---@class onlr.sprite : onlr.Component
 local Sprite = {}
 
 Sprite.image = onlr.property.image()
--- A LÖVE quad: the part of the image to draw. A width or a height of 0 draws the whole image.
+---A LÖVE quad: the part of the image to draw. A width or a height of 0 draws the whole image.
 Sprite.quad = onlr.property.group({
   x = onlr.property.number(0),
   y = onlr.property.number(0),

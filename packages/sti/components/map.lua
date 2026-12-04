@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local sti = require("sti")
 
+---A map made with Tiled, at its node.
 ---@class sti.map : onlr.Component
 ---@field private loaded sti.Map?
 ---@field private loadedPath string? the map that loaded is, to tell whether a script changed map

@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local mix = require("audio.mix")
 
+---The volumes of the game's kinds of sound, such as music and effects.
 ---@class audio.mixer : onlr.Component
 ---@field master number
 ---@field kinds {name: string, volume: number}[]

@@ -36,7 +36,12 @@ local function typeHeading(typeName)
 end
 local function typeTooltip(typeName)
   local source = shared.typeSource(typeName)
-  return source and ("From " .. source.file) or nil
+  local docs = shared.typeDocs(typeName)
+  local from = source and ("From " .. source.file) or nil
+  if docs and docs.type then
+    return from and (docs.type .. " " .. from) or docs.type
+  end
+  return from
 end
 
 local same, copy = format.same, format.copy
@@ -56,13 +61,18 @@ local function label(text, tooltip)
   return ui.text(text, { width = 110, tooltip = tooltip })
 end
 
--- A number's control: a number field, or an empty text field while the nodes differ. With a width, it keeps that width. A drag
--- sideways gives set each number with live true, which the preview shows at once, and its release the one the history keeps; a typed
--- number waits for Return (DESIGN 13.4).
+-- Every number field is one width, with its number at its right and at most 3 digits after the point, so the inspector's numbers line
+-- up row under row; typing in one shows the whole number (DESIGN 13.4). A colour's four are narrower, so they fit beside its swatch.
+local NUMBER_WIDTH, COLOR_WIDTH, NUMBER_DIGITS = 64, 46, 3
+
+-- A number's control: a number field, or an empty text field while the nodes differ. A drag sideways gives set each number with live
+-- true, which the preview shows at once, and its release the one the history keeps, or Escape the one it started from; a typed number
+-- waits for Return (DESIGN 13.4).
 local function number(id, value, set, decl, width)
   local options = decl and decl.options or {}
+  width = width or NUMBER_WIDTH
   if value == MIXED or type(value) ~= "number" then
-    return ui.field("", { id = id, grow = 1, tooltip = "The nodes differ; Return sets the typed number on all of them", onSubmit = function(text)
+    return ui.field("", { id = id, width = width, grow = 0, align = "end", tooltip = "The nodes differ; Return sets the typed number on all of them", onSubmit = function(text)
       local n = tonumber(text)
       if n then
         set(n)
@@ -70,8 +80,9 @@ local function number(id, value, set, decl, width)
     end })
   end
   return ui.number(value, {
-    id = id, grow = width and 0 or 1, width = width, min = options.min, max = options.max, step = decl and decl.kind == "integer" and 1 or nil,
-    tooltip = (options.degrees and "In degrees; a script reads radians. " or "") .. "Return takes the number; Up and Down change it",
+    id = id, grow = 0, width = width, align = "end", digits = NUMBER_DIGITS, min = options.min, max = options.max,
+    step = decl and decl.kind == "integer" and 1 or nil,
+    tooltip = (options.degrees and "In degrees; a script reads radians. " or "") .. "Return takes the number; Up and Down change it; Escape ends a drag where it started",
     onChange = function(n, dragging)
       if dragging then
         set(n, true)
@@ -165,6 +176,103 @@ local function filePath(id, value, kind, extensions, set, valid)
     end })
 end
 
+-- The values that the user locked, an editor's setting of the project kept in .onlr/editor.lua as the eye and the lock are (DESIGN 13.3,
+-- 13.4): by node file, then node, then the property's key, such as onlr.sprite.color, or posX for a node's own field.
+local function lockedValues()
+  local all = project.setting("lockedValues")
+  return type(all) == "table" and all or {}
+end
+
+-- Whether a value is locked on one of the nodes.
+local function isLocked(file, paths, key)
+  local byNode = lockedValues()[file]
+  for _, path in ipairs(type(byNode) == "table" and paths or {}) do
+    if type(byNode[path]) == "table" and byNode[path][key] then
+      return true
+    end
+  end
+  return false
+end
+
+-- Locks the value on every node, or unlocks it on every node while one has it locked.
+local function toggleLock(file, paths, key)
+  local all = format.copy(lockedValues())
+  local byNode = type(all[file]) == "table" and all[file] or {}
+  local on = not isLocked(file, paths, key)
+  for _, path in ipairs(paths) do
+    local keys = type(byNode[path]) == "table" and byNode[path] or {}
+    keys[key] = on or nil
+    byNode[path] = next(keys) and keys or nil
+  end
+  all[file] = next(byNode) and byNode or nil
+  project.setSetting("lockedValues", all)
+end
+
+---A value's lock, the small lock at its row's start: shut, in the accent colour, while locked, and open and dimmed otherwise.
+---@class onlr.editor.Lock
+---@field on boolean
+---@field element ui.Element
+
+---@return onlr.editor.Lock
+local function lockOf(id, file, paths, key)
+  local on = isLocked(file, paths, key)
+  return { on = on, element = ui.row({ id = id .. ":lock", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
+    toggleLock(file, paths, key)
+  end, tooltip = on and "Locked: the inspector does not change it. A click unlocks it" or "A click locks it, so the inspector does not change it; scripts and the game still do" },
+    { ui.icon(on and "lock" or "lockOpen", { color = on and "accent" or "textDim" }) }) }
+end
+
+-- The list of what a reference takes, as Unity's object picker (DESIGN 13.4): None, then the nodes of the inspector's node file, by
+-- their places in the tree, or the project's files that it takes, in submenus by folder. It is a core menu, so typing searches it.
+-- choose gets the node's path or the file's path, or nil for None.
+local function pickEntries(current, choose, items)
+  local entries = { { label = "None", checked = current == nil, onClick = function()
+    choose(nil)
+  end }, { line = true } }
+  for _, item in ipairs(items) do
+    entries[#entries + 1] = item
+  end
+  if #items == 0 then
+    entries[#entries + 1] = { label = "Nothing in the project fits", enabled = false }
+  end
+  return entries
+end
+
+local function nodeItems(tree, needs, current, choose)
+  local items, depths = {}, {}
+  for _, node in ipairs(tree.order or {}) do
+    local depth = node.parent and (depths[node.parent] or 0) + 1 or 0
+    depths[node] = depth
+    local fits = not needs or node.components[needs] ~= nil
+    items[#items + 1] = { label = ("   "):rep(depth) .. (node.name or node.path), checked = node.path == current, enabled = fits,
+      tooltip = fits and node.path or ("It has no component " .. needs), onClick = function()
+        choose(node.path)
+      end }
+  end
+  return items
+end
+
+-- files: the paths, in order; strip: a folder left out of the submenus, as nodes/ of node files
+local function fileItems(files, current, choose, strip)
+  local root, subs = {}, {}
+  for _, path in ipairs(files) do
+    local shown = strip and path:sub(#strip + 1) or path
+    local menu, at = root, ""
+    for part in (shown:match("^(.*)/[^/]+$") or ""):gmatch("[^/]+") do
+      at = at .. "/" .. part
+      if not subs[at] then
+        subs[at] = { label = part, entries = {} }
+        menu[#menu + 1] = subs[at]
+      end
+      menu = subs[at].entries
+    end
+    menu[#menu + 1] = { label = shown:match("[^/]+$"), tooltip = path, checked = path == current, onClick = function()
+      choose(path)
+    end }
+  end
+  return root
+end
+
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
 ---@field panel ecs.Panel
@@ -183,6 +291,46 @@ Inspector.__index = Inspector
 ---@field nodes onlr.editor.Node[]
 ---@field tree onlr.editor.Tree
 
+-- The button that opens the list of what a reference takes (above), the target as Unity's round button is.
+function Inspector:pickButton(id, entries)
+  return ui.button({ ui.icon("target") }, { id = id .. ":list", tooltip = "Choose from a list of what it takes; typing searches it", onClick = function()
+    self.panel:openMenu(entries())
+  end })
+end
+
+-- The project's files that a file's kind takes, for its list: an image's, a sound's and a font's endings, a node file of nodes/, a shader
+-- of GLSL or an ira-shader, or a file of the endings that the property declares.
+local function filesOfKind(kind, extensions)
+  if kind == "nodeFile" then
+    return project.nodeFiles()
+  end
+  local endings = {}
+  for ending in (PATTERNS[kind] or table.concat(extensions or {}, ";")):gmatch("[^;]+") do
+    endings[#endings + 1] = ending
+  end
+  local files = {}
+  for _, path in ipairs(#endings > 0 and project.filesEnding(endings) or {}) do
+    if kind ~= "shader" or not path:match("%.lua$") or path:match("^ira%-shaders/") then
+      files[#files + 1] = path
+    end
+  end
+  return files
+end
+
+-- A file's field, with the button of its list beside it.
+function Inspector:fileRow(id, value, kind, extensions, set, valid)
+  return ui.row({ gap = 4, grow = 1, align = "center" }, {
+    filePath(id, value, kind, extensions, set, valid),
+    self:pickButton(id, function()
+      return pickEntries(value ~= MIXED and value or nil, function(path)
+        set(path or "")
+      end, fileItems(filesOfKind(kind, extensions), value, function(path)
+        set(path)
+      end, kind == "nodeFile" and "nodes/" or nil))
+    end),
+  })
+end
+
 -- The control of a property's kind. set gets the new value; drops notes the rows that take a dragged file or node.
 function Inspector:control(subject, id, decl, value, set)
   local kind = decl.kind
@@ -196,7 +344,7 @@ function Inspector:control(subject, id, decl, value, set)
   elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
     -- A number with a range shows a slider beside its field, as Unity's Range does; the preview follows its drag, and its release is one
     -- change.
-    local field = number(id, value, set, decl, 64)
+    local field = number(id, value, set, decl)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       ui.slider(value, { id = id .. ":slide", grow = 1, min = options.min, max = options.max, step = kind == "integer" and 1 or nil,
         tooltip = ("From %s to %s; a drag changes it"):format(options.min, options.max), onChange = function(v, dragging)
@@ -234,7 +382,7 @@ function Inspector:control(subject, id, decl, value, set)
         end
         new[i] = n
         set(new, live)
-      end, { kind = "number", options = { min = 0, max = 1 } })
+      end, { kind = "number", options = { min = 0, max = 1 } }, COLOR_WIDTH)
     end
     if value ~= MIXED then
       local function byte(n)
@@ -250,6 +398,21 @@ function Inspector:control(subject, id, decl, value, set)
         end })
     end
     return ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+  elseif kind == "curve" then
+    -- a curve is shaped with the pointer, as Unity's and Godot's curves are, and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
+    -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
+    local points = type(value) == "table" and value or decl.default
+    return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max,
+      tooltip = (value == MIXED and "The nodes differ: a change gives each of them these points. " or "")
+        .. "A press on the empty part adds a point, a drag moves one, and a double click or Delete takes one away; Escape ends a drag where it started",
+      onChange = function(new, dragging)
+        if dragging then
+          set(new, true)
+        end
+      end,
+      onSubmit = function(new)
+        set(new)
+      end })
   elseif kind == "vector" or kind == "vector3" then
     local fields = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
     local vector = type(value) == "table" and value or {}
@@ -285,7 +448,7 @@ function Inspector:control(subject, id, decl, value, set)
       write(new, stream)
     end }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
-      filePath(id, value ~= MIXED and path or MIXED, "sound", nil, function(new)
+      self:fileRow(id, value ~= MIXED and path or MIXED, "sound", nil, function(new)
         write(new ~= "" and new or nil, stream)
       end, known),
       ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", label = "Stream",
@@ -298,7 +461,7 @@ function Inspector:control(subject, id, decl, value, set)
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
     local known = value == nil or value == MIXED or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
     self.drops[#self.drops + 1] = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
-    return filePath(id, value, kind, options.extensions, function(new)
+    return self:fileRow(id, value, kind, options.extensions, function(new)
       set(new ~= "" and new or nil)
     end, known)
   elseif kind == "font" then
@@ -308,7 +471,7 @@ function Inspector:control(subject, id, decl, value, set)
       set({ path = path, size = font.size or options.size or 12 })
     end }
     return ui.row({ gap = 4, grow = 1 }, {
-      filePath(id, value ~= MIXED and font.path or MIXED, "font", nil, function(new)
+      self:fileRow(id, value ~= MIXED and font.path or MIXED, "font", nil, function(new)
         set({ path = new ~= "" and new or nil, size = font.size or options.size or 12 })
       end, known),
       number(id .. ":size", value ~= MIXED and (font.size or options.size or 12) or MIXED, function(n, live)
@@ -326,6 +489,10 @@ function Inspector:control(subject, id, decl, value, set)
     local mine = waiting ~= nil and waiting.id == id
     return ui.row({ id = id, gap = 4, grow = 1, align = "center" }, {
       ui.text(mine and "Click a node..." or shown, { grow = 1, color = mine and "accent" or value and value ~= MIXED and not named and "error" or nil }),
+      self:pickButton(id, function()
+        local current = value ~= MIXED and value or nil
+        return pickEntries(current, set, nodeItems(subject.tree, needs, current, set))
+      end),
       ui.button(mine and "Cancel" or "Pick", {
         id = id .. ":pick",
         tooltip = mine and "End the pick, setting nothing" or "Then click the node, in a node view or in the node hierarchy", keys = mine and "Escape" or nil,
@@ -351,7 +518,11 @@ local function listButton(id, glyph, tooltip, onClick)
 end
 
 -- The rows of a property: one row, or for a group and a list a heading with rows under it. remove, a list's item's ×, ends its row.
-function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
+-- lock: the value's lock, at the row's start, for a component's property and a node's own field; a locked value's controls are dimmed
+-- and take nothing, nor a drop (DESIGN 13.4).
+---@param lock onlr.editor.Lock?
+function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove, lock)
+  local dropsBefore = #self.drops
   local name = title or (decl.options and decl.options.label) or shared.words(decl.name or "")
   local description = decl.options and decl.options.description
   -- a heading that the declaration names shows above the property, to part a type's properties
@@ -421,20 +592,37 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove)
         set(whole)
       end) })
     end
-    local section = ui.section(name, { id = id, gap = 6, grow = remove and 1 or nil, tooltip = description, open = not self.folded[foldKey],
+    if lock and lock.on then
+      inner = { ui.column({ gap = 6, stretch = true, disabled = true }, inner) }
+      self:lockDrops(dropsBefore)
+    end
+    local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = not self.folded[foldKey],
       onChange = function(open)
         self.folded[foldKey] = not open or nil
         self.panel:redraw()
       end }, inner)
-    -- an item that is a group or a list has its × beside its heading
-    out[#out + 1] = remove and ui.row({ gap = 6 }, { section, remove }) or section
+    -- an item that is a group or a list has its × beside its heading, and a property its lock before it
+    out[#out + 1] = (remove or lock) and ui.row({ gap = 6, align = "start" }, { lock and lock.element or false, section, remove or false }) or section
   else
+    local control = self:control(subject, id, decl, value, set)
+    if lock and lock.on then
+      control = ui.row({ grow = 1, align = "center", disabled = true }, { control })
+      self:lockDrops(dropsBefore)
+    end
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      lock and lock.element or false,
       label(name, description),
-      self:control(subject, id, decl, value, set),
+      control,
       mark or false,
       remove or false,
     })
+  end
+end
+
+-- The rows that take a drop, noted since a number of them, belong to a locked value, which takes none.
+function Inspector:lockDrops(since)
+  for i = since + 1, #self.drops do
+    self.drops[i].locked = true
   end
 end
 
@@ -650,20 +838,19 @@ function Inspector:fileSubject(out)
 
   -- the node's own fields are a card, as each component is
   local own = {}
-  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
-    label("Active"),
-    ui.toggle(common(nodes, function(n)
-      return n.active
-    end) == true, { id = key .. ":active", onChange = setField("active") }),
-    fieldMark("active"),
-  })
-  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
-    label("Name"),
-    text(key .. ":name", common(nodes, function(n)
-      return n.name
-    end), setField("name")),
-    fieldMark("name"),
-  })
+  -- a field's row, with its lock at its start, as a property's (DESIGN 13.4)
+  local function ownRow(field, title, control)
+    local lock = lockOf(key .. ":" .. field, file, paths, field)
+    own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
+      lock.element, label(title), lock.on and ui.row({ grow = 1, align = "center", disabled = true }, { control }) or control, fieldMark(field),
+    })
+  end
+  ownRow("active", "Active", ui.toggle(common(nodes, function(n)
+    return n.active
+  end) == true, { id = key .. ":active", onChange = setField("active") }))
+  ownRow("name", "Name", text(key .. ":name", common(nodes, function(n)
+    return n.name
+  end), setField("name")))
   for _, field in ipairs(FIELDS) do
     local value = common(nodes, function(n)
       return n[field[1]]
@@ -672,9 +859,7 @@ function Inspector:fileSubject(out)
     if field[1] == "rot" then
       decl, value, set = inDegrees({ kind = "number" }, value, set)
     end
-    own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
-      label(field[2]), number(key .. ":" .. field[1], value, set, decl), fieldMark(field[1]),
-    })
+    ownRow(field[1], field[2], number(key .. ":" .. field[1], value, set, decl))
   end
   out[#out + 1] = ui.column({ id = key .. ":own", padding = CARD_PADDING, gap = 6, background = CARD }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
@@ -803,11 +988,23 @@ function Inspector:fileSubject(out)
       end
       return true
     end
+    local docs = shared.typeDocs(typeName)
     for _, decl in ipairs(info and info.properties or {}) do
       declared[decl.name] = true
       if holds(decl.options and decl.options.when or {}) then
-        self:rows(subject, body, cid .. ":" .. decl.name, settleAngles(decl, holds), valueOf(decl.name, decl.default),
-          setProperty(decl.name), nil, propertyMark(decl.name))
+        local settled = settleAngles(decl, holds) --[[@as table]]
+        -- a property's description is its option, or the `---` comment above its line in its type's file (DESIGN 13.4)
+        local doc = docs and docs.properties[decl.name]
+        if doc and not (settled.options and settled.options.description) then
+          local options = {}
+          for k, v in pairs(settled.options or {}) do
+            options[k] = v
+          end
+          options.description = doc
+          settled.options = options
+        end
+        self:rows(subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
+          setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
       end
     end
     -- Values of properties that the type does not declare, as the node file writes them.
@@ -1067,7 +1264,9 @@ function Inspector:drop(event)
   for _, row in ipairs(self.drops) do
     local rect = ui.rect(self.panel, row.id)
     if rect and row.type == event.dataType and x >= rect.x - 120 and x <= rect.x + rect.width and y >= rect.y and y <= rect.y + rect.height then
-      if row.type == "file-list" then
+      if row.locked then
+        console.add("The value is locked: its lock, at its row's start, unlocks it.", "warn", nil, "onlr")
+      elseif row.type == "file-list" then
         local path = type(event.value) == "table" and tostring(event.value[1] or ""):gsub("\\", "/") or ""
         local ending = (path:match("%.(%w+)$") or ""):lower()
         local fits = path ~= "" and not row.extensions

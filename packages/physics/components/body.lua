@@ -5,6 +5,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
+---A body of love.physics, as a component.
 ---@class physics.body : onlr.Component
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs

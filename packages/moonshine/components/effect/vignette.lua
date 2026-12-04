@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Darkens the screen's edges.
 ---@class moonshine.effect.vignette : onlr.Component
 local Effect = {}
 

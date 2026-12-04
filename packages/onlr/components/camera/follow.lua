@@ -2,6 +2,7 @@
 -- It moves the camera's own point, posX and posY, in lateUpdate, after the scripts and the physics moved the target.
 local onlr = require("onlr")
 
+---Moves its node's camera to follow a node, as most games' cameras do.
 ---@class onlr.camera.follow : onlr.Component
 local Follow = {}
 

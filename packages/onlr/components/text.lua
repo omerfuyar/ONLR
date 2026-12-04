@@ -1,14 +1,15 @@
 -- The component type onlr.text: a text in a font.
 local onlr = require("onlr")
 
+---A text in a font.
 ---@class onlr.text : onlr.Component
 local Text = {}
 
 Text.text = onlr.property.string("")
--- Without a file, LÖVE's default font at this size.
+---Without a file, LÖVE's default font at this size.
 Text.font = onlr.property.font()
 Text.color = onlr.property.color({ 1, 1, 1, 1 })
--- As the limit and align of love.graphics.printf. A width of 0 wraps nothing.
+---As the limit and align of love.graphics.printf. A width of 0 wraps nothing.
 Text.width = onlr.property.number(0, { min = 0, description = "Where lines wrap" })
 Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" } })
 

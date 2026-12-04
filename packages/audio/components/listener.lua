@@ -3,6 +3,7 @@
 -- from its node's place, such as the player's.
 local onlr = require("onlr")
 
+---Where the game hears from.
 ---@class audio.listener : onlr.Component
 local Listener = {}
 

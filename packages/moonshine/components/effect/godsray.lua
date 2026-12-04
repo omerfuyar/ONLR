@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Rays of light that spread from a point of the screen.
 ---@class moonshine.effect.godsray : onlr.Component
 local Effect = {}
 

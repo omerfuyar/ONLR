@@ -6,6 +6,7 @@
 -- is the straight rectangle around its turned shape, and the game is told so once (DESIGN 11.3).
 local onlr = require("onlr")
 
+---A box of bump, as a component.
 ---@class bump.body : onlr.Component
 ---@field private warned boolean? the game was told that its node is turned
 local Body = {}

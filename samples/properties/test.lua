@@ -32,6 +32,12 @@ check.run(function()
   check.equal(first.offset, { x = 2, y = 3 }, "a vector")
   check.equal(first.facing, { x = 0, y = 0, z = 1 }, "a vector of three")
   check.equal(first.points, { { x = 1, y = 2 } }, "a list of vectors")
+  -- A curve is an onlr.Curve: its points, and at(x), smooth through them and never past them (DESIGN 6.2).
+  check.equal({ first.fade[2].x, first.fade[2].y, #first.fade }, { 0.5, 1, 3 }, "a curve's points")
+  check.equal({ first.fade:at(0), first.fade:at(0.5), first.fade:at(1), first.fade:at(2) }, { 0, 1, 0, 0 }, "a curve's y at its points, and past its end")
+  check.ok(first.fade:at(0.25) > 0 and first.fade:at(0.25) < 1, "a curve between its points")
+  check.ok(second.fade:at(0.5) > 0.49 and second.fade:at(0.5) < 0.51 and second.fade[1].y == 1, "a curve's default, a line down")
+  check.fails(function() onlr.property.curve({ { x = 0, y = 0 } }) end, "two points or more", "a curve of one point")
   check.equal(second.points, {}, "a list's default is empty")
   check.equal(first.gone, nil, "a value that the type no longer declares is not given")
 

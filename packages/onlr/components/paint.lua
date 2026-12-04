@@ -2,6 +2,7 @@
 -- Its properties' names are LÖVE's: mode is "fill" or "line".
 local onlr = require("onlr")
 
+---Draws its node's onlr.shape, filled or as an outline, in a colour.
 ---@class onlr.paint : onlr.Component
 local Paint = {}
 

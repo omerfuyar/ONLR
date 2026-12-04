@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local mix = require("audio.mix")
 
+---A sound of LÖVE's at its node.
 ---@class audio.source : onlr.Component
 ---@field sound love.Source?
 ---@field autoPlay boolean

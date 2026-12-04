@@ -6,6 +6,7 @@
 local onlr = require("onlr")
 local solid = require("sti.solid")
 
+---Tiled's objects become nodes.
 ---@class sti.objects : onlr.Component
 ---@field private spawned onlr.Node[]
 local Objects = {}

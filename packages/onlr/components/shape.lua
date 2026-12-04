@@ -13,6 +13,7 @@ local onlr = require("onlr")
 ---@field radius number a circle's
 ---@field points number[] a polygon's corners or a line's points, x, y, x, y, as love.graphics.polygon takes them
 
+---A node's outline, a rectangle, a circle, a polygon or a line.
 ---@class onlr.shape : onlr.Component
 ---@field private _flat number[]? the points as one list, x, y, x, y, which drawShape fills again at each draw
 ---@field private _mesh love.Mesh? the filled shape, whose UV goes from 0 to 1 across its bounds, made again when the shape changes

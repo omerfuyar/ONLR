@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Blurs the screen.
 ---@class moonshine.effect.gaussianblur : onlr.Component
 local Effect = {}
 

@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Pulls red and blue apart, as a cheap lens does.
 ---@class moonshine.effect.chromasep : onlr.Component
 local Effect = {}
 

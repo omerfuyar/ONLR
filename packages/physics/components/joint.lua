@@ -21,6 +21,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
+---One of Box2D's joints, by its kind.
 ---@class physics.joint : onlr.Component
 ---@field owner physics.body? the body of its node or above it; none for a mouse joint
 ---@field private held physics.body? the other body, while it runs

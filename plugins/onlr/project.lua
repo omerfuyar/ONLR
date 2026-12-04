@@ -2112,6 +2112,27 @@ local function nodeFiles()
   return list
 end
 
+-- The project's files whose endings are among these, such as png, in order, for the inspector's list of what a property takes (DESIGN
+-- 13.4); the packages' own files and the build's are not the project's to pick.
+---@param endings string[]
+---@return string[]
+local function filesEnding(endings)
+  local wanted, list = {}, {}
+  for _, ending in ipairs(endings) do
+    wanted[ending:lower()] = true
+  end
+  if P then
+    walk("", function(path)
+      local ending = path:match("%.([^./]+)$")
+      if ending and wanted[ending:lower()] and not path:match("^packages/") and not path:match("^build/") then
+        list[#list + 1] = path
+      end
+    end)
+  end
+  table.sort(list)
+  return list
+end
+
 -- The node files whose nodes use a graph, which the Script workspace's node view offers (DESIGN 13.9): an ira-script as a component,
 -- an ira-shader by its path in a value, as onlr.shader's passes name it. A node of an instance counts, so a level that holds a door
 -- uses the door's ira-script; each node file is read, as the list of node files is.
@@ -2324,6 +2345,7 @@ local functions = {
     return list
   end },
   nodeFiles = { sig = "value()", doc = "The paths of the project's node files, in order", fn = nodeFiles },
+  filesEnding = { sig = "value(value endings)", doc = "The project's files whose endings are among these, such as { \"png\" }, in order, without the packages' and the build's", fn = filesEnding },
   holderOf = { sig = "value(string path)", doc = "The node file and the node that hold a graph, or nil", fn = function(path)
     local name, node = holderOf(path)
     return name and { file = name, node = node } or nil

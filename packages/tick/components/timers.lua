@@ -3,6 +3,7 @@
 -- destroyed, and none calls a function of a node that is gone.
 local tick = require("tick")
 
+---The timers of a node.
 ---@class tick.timers : onlr.Component
 ---@field private group tick.Group
 local Timers = {}

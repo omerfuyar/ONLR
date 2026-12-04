@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Draws the screen in large pixels.
 ---@class moonshine.effect.pixelate : onlr.Component
 local Effect = {}
 

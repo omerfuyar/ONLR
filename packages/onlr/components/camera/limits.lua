@@ -2,6 +2,7 @@
 -- edges, so the camera never shows what is past them. A view larger than the rectangle is centred on it.
 local onlr = require("onlr")
 
+---Keeps what its node's camera shows inside a rectangle, such as a level's edges, so the camera never shows what is past them.
 ---@class onlr.camera.limits : onlr.Component
 local Limits = {}
 

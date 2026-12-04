@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Makes what is bright shine around it.
 ---@class moonshine.effect.glow : onlr.Component
 local Effect = {}
 

@@ -2202,11 +2202,20 @@ return {
     file:write(part)
     file:close()
     test.wait(0.5)
+    -- the inspector's Name field, found by its id, as each row starts with its value's lock (DESIGN 13.4); left, its left part
+    local function nameField(left)
+      for id, rect in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects) do
+        if id:match(":name$") and not id:find("%.") then
+          return inspector.x + rect.x + (left and 20 or rect.width / 2), inspector.y + rect.y + rect.height / 2
+        end
+      end
+      error("the inspector shows no Name field")
+    end
     -- the instance's first node has the base's new name: renaming it writes a change over that name
     x, y = at(216, 56)
     test.click(x, y)
     test.wait(0.2)
-    test.click(inspector.x + 200, inspector.y + 104)
+    test.click(nameField())
     test.key("Ctrl+A")
     test.text("Mine")
     test.key("Return")
@@ -2215,7 +2224,7 @@ return {
     save()
     check(read("nodes/start.lua"):find('%["p4rt00"%] = {\n            name = "Mine",'), "the instance's change holds the name:\n" .. read("nodes/start.lua"))
     -- typing the base's name again takes the change out: a value that equals its default is left out
-    test.click(inspector.x + 200, inspector.y + 104)
+    test.click(nameField())
     test.key("Ctrl+A")
     test.text("Piece")
     test.key("Return")
@@ -2230,7 +2239,7 @@ return {
       test.click(x, y)
       test.wait(0.2)
       -- the field's left part: once the name differs from the base's, the inspector's Reset mark takes the field's right (DESIGN 13.5)
-      test.click(inspector.x + 150, inspector.y + 116)
+      test.click(nameField(true))
       test.key("Ctrl+A")
       test.text(name)
       test.key("Return")

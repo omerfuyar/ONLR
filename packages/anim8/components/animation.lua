@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local anim8 = require("anim8")
 
+---Plays the frames of a sprite sheet on the node's onlr.sprite.
 ---@class anim8.animation : onlr.Component
 ---@field current string? the name of the animation that plays, or that stopped at its end
 ---@field private built table<string, anim8.Animation> anim8's animations, by their names
@@ -14,15 +15,15 @@ local Animation = {}
 
 Animation.needs = { "onlr.sprite" }
 
--- The grid: how the sprite's image is cut into frames, as anim8.newGrid takes it.
+---The grid: how the sprite's image is cut into frames, as anim8.newGrid takes it.
 Animation.frameWidth = onlr.property.integer(32, { min = 1, heading = "Grid" })
 Animation.frameHeight = onlr.property.integer(32, { min = 1 })
 Animation.left = onlr.property.integer(0, { min = 0, description = "Where the first frame starts, from the image's left" })
 Animation.top = onlr.property.integer(0, { min = 0, description = "Where the first frame starts, from the image's top" })
 Animation.border = onlr.property.integer(0, { min = 0, description = "The space between frames" })
 
--- The animations: each plays its runs of the grid's frames one after another. A run takes the frames of its columns and rows,
--- in rows, as anim8's grid does, each for its duration.
+---The animations: each plays its runs of the grid's frames one after another. A run takes the frames of its columns and rows,
+---in rows, as anim8's grid does, each for its duration.
 Animation.animations = onlr.property.list(onlr.property.group({
   name = onlr.property.string("idle"),
   loop = onlr.property.bool(true, { description = "It starts again at its end. Without, it stops on its last frame and its node is told animationEnd(name)" }),

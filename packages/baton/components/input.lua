@@ -5,6 +5,7 @@
 local onlr = require("onlr")
 local baton = require("baton")
 
+---The controls of a player, as a baton player.
 ---@class baton.input : onlr.Component
 ---@field private player baton.Player?
 ---@field private made table? the properties that the player was made from, to tell whether a script changed one

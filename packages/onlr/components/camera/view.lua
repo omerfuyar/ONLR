@@ -3,19 +3,20 @@
 -- the window by default, shows its point. What is outside its node, such as a score, it does not move.
 local onlr = require("onlr")
 
+---A camera: draws its node and all under it moved, turned and zoomed, so the middle of its screen shows its point.
 ---@class onlr.camera.view : onlr.Component
 ---@field shakeX number? added to its point when it draws, and to nothing else: onlr.camera.shake sets it
 ---@field shakeY number?
 ---@field shakeRot number? added to its angle when it draws
 local Camera = {}
 
--- Its own place, not its node's: the node's place moves the world under it.
--- A script follows the player by setting these in lateUpdate.
+---Its own place, not its node's: the node's place moves the world under it.
+---A script follows the player by setting these in lateUpdate.
 Camera.posX = onlr.property.number(0, { description = "The point, in its node's space, that the middle of its screen shows" })
 Camera.posY = onlr.property.number(0)
 Camera.rot = onlr.property.number(0, { angle = true, description = "Its angle, clockwise" })
 Camera.zoom = onlr.property.number(1, { min = 0.01, description = "2 shows its nodes twice as large" })
--- The size of its screen. 0 is the window's; a game that a library scales names its own size, such as 320 by 180.
+---The size of its screen. 0 is the window's; a game that a library scales names its own size, such as 320 by 180.
 Camera.width = onlr.property.number(0, { min = 0 })
 Camera.height = onlr.property.number(0, { min = 0 })
 

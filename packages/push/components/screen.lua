@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local push = require("push")
 
+---The game drawn at a fixed size, such as 320 by 180, and scaled to the window, with bars where the window's shape differs.
 ---@class push.screen : onlr.Component
 ---@field private applied string the settings that push was set up with
 local Screen = {}

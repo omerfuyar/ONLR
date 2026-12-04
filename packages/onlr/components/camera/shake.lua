@@ -3,6 +3,7 @@
 -- which a follow and limits set, stays still.
 local onlr = require("onlr")
 
+---Shakes its node's camera, as a hit or an explosion does.
 ---@class onlr.camera.shake : onlr.Component
 ---@field private trauma number? from 0 to 1: how hard it shakes now
 ---@field private time number?

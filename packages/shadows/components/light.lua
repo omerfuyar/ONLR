@@ -5,6 +5,7 @@ require("shadows")
 local Light = require("shadows.Light")
 local World = require("packages.shadows.components.world")
 
+---A light at its node, which casters in its way cast shadows from.
 ---@class shadows.light : onlr.Component
 ---@field private world shadows.world?
 ---@field private light table? Shädows' Light
