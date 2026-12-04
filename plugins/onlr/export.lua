@@ -438,9 +438,91 @@ local function androidNeeds()
   return { source = android.source(), sdk = sdk, sdkPlace = sdkPlace, ndk = android.ndk(sdk), jdk = jdk }
 end
 
----Makes the Android build: love-android filled with the game and built by its own Gradle, a debug .apk that installs on a phone
----(DESIGN 14.3).
-local function exportAndroid()
+-- The Export panel that shows now, whose Export button a popup opens below; nil when none shows.
+local shownPanel = nil ---@type ecs.Panel?
+
+-- A popup below the Export panel's element `below` that asks for a few texts, such as a key's password (DESIGN 14.3): a heading, a row
+-- for each field, a secret one for a password, and Cancel and the button `confirm`. check gets the texts, and gives what is wrong, which the
+-- popup shows, or nil, when the popup closes and done gets them. Nothing it asks is kept.
+---@param below string
+---@param heading string
+---@param fields {id: string, label: string, secret: boolean?, text: string?}[]
+---@param confirm string
+---@param check fun(values: table<string, string>): string?
+---@param done fun(values: table<string, string>)
+local function ask(below, heading, fields, confirm, check, done)
+  local panel = shownPanel
+  local r = panel and ui.rect(panel, below)
+  if not panel or not r then
+    return say("The Export panel must show to ask for this.", true)
+  end
+  local scale = ecs.setting.get("ecs.scale") or 1
+  local values, problem = {}, nil ---@type table<string, string>, string?
+  local popup ---@type ecs.Popup?
+  for _, field in ipairs(fields) do
+    values[field.id] = field.text or ""
+  end
+  local function submit()
+    problem = check(values)
+    if problem then
+      return popup and popup:redraw()
+    end
+    if popup then
+      popup:close()
+    end
+    done(values)
+  end
+  local message
+  popup, message = ui.popup(panel, {
+    anchor = { x = 8 * scale, y = r.y * scale, height = r.height * scale },
+    -- as wide as the panel, whose column the popup stands in for
+    width = math.max(240, (ui.rect(panel, "panel") or r).width - 16),
+    height = 96 + 30 * #fields,
+    edit = "ask:" .. fields[1].id,
+    view = function()
+      local children = { ui.text(problem or heading, { style = problem and STYLES.note or STYLES.heading, wrap = true }) }
+      for _, field in ipairs(fields) do
+        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+          ui.text(field.label, { width = 80 }),
+          ui.field(values[field.id], { id = "ask:" .. field.id, grow = 1, secret = field.secret, onChange = function(text)
+            values[field.id] = text
+          end, onSubmit = submit }),
+        })
+      end
+      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+        ui.space(),
+        ui.button("Cancel", { id = "ask:cancel", onClick = function()
+          if popup then
+            popup:close()
+          end
+        end }),
+        ui.button(confirm, { id = "ask:confirm", onClick = submit }),
+      })
+      return ui.column({ padding = 8, gap = 6 }, children)
+    end,
+  })
+  if not popup then
+    say(message or "The popup cannot open.", true)
+  end
+end
+
+-- The Android build that the editor keeps for the project, of android.BUILDS: Try at first (DESIGN 14.3).
+local function chosenBuild()
+  return android.buildOf(project.setting("androidBuild"))
+end
+
+-- The author's key that signs the builds for the stores, which the editor keeps for the project, as a path on this computer (DESIGN
+-- 14.3); nil when none is chosen.
+local function chosenKey()
+  local key = project.setting("androidKey")
+  return type(key) == "string" and key ~= "" and key or nil
+end
+
+---Makes the Android build that Build chooses: love-android filled with the game and built by its own Gradle (DESIGN 14.3). To try on a
+---phone, a debug .apk; for a store, an .aab or a release .apk, signed with the author's key, whose password a popup asks for, unless a
+---test gives it. The password is kept nowhere.
+---@param password string?
+local function exportAndroid(password)
   if android.building() then
     return say("An Android build runs already.", true)
   end
@@ -466,42 +548,123 @@ local function exportAndroid()
     return say(("The game's version %s cannot give Android's version code: its second and third numbers must be under 100."):format(
       tostring(manifest.gameVersion)), true)
   end
+  local build = chosenBuild()
+  local key = chosenKey()
+  if build.signed and not (key and fs.info(key)) then
+    return say(key and ("The key " .. key .. " is not there: choose it again under Key, or make one.")
+      or "A build for a store is signed with your own key: choose it under Key, or make one with Make a key.", true)
+  end
+  if build.signed and not password then
+    return ask("export", "The password of " .. tostring(key):match("([^/\\]+)$"), { { id = "password", label = "Password", secret = true } }, "Sign",
+      function(values)
+        return values.password == "" and "Type the key's password." or nil
+      end, function(values)
+        exportAndroid(values.password)
+      end)
+  end
   local icons, iconError = squareIcons(android.iconSizes())
   if not icons then
     return say(iconError, true)
   end
-  checkShaders(phoneShaders(collect()), function(failing, why)
-    if not failing then
-      return say(why, true)
-    end
-    if #failing > 0 then
-      return say("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
-        .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
-    end
-    local love = exportLove()
-    if not love then
-      return
-    end
-    local ok, err = android.fill(found.source, {
-      love = love, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
-      code = code, orientation = manifest.orientation, icons = icons,
-    })
-    if not ok then
-      return say("love-android could not be filled with the game: " .. tostring(err), true)
-    end
-    say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
-    android.build(found.source, found.sdk, found.jdk, function(text, isError)
-      console.add(text, isError and "error" or "info", nil, "export")
-    end, function(apk, message)
-      if not apk then
-        return say(message or "Gradle's build failed.", true)
+  local function make(alias)
+    checkShaders(phoneShaders(collect()), function(failing, why)
+      if not failing then
+        return say(why, true)
       end
-      local path = love:match("^(.*/)") .. fileName() .. "-android.apk"
-      if not write(path, read(apk) or "") then
-        return say("The .apk could not be written to " .. path, true)
+      if #failing > 0 then
+        return say("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
+          .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
       end
-      say("Wrote " .. path)
+      local love = exportLove()
+      if not love then
+        return
+      end
+      local ok, err = android.fill(found.source, {
+        love = love, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
+        code = code, orientation = manifest.orientation, icons = icons,
+      })
+      if not ok then
+        return say("love-android could not be filled with the game: " .. tostring(err), true)
+      end
+      local path = love:match("^(.*/)") .. fileName() .. build.ending
+      say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
+      -- the variant that records the microphone only when the game does, LÖVE's t.audio.mic, as Android then asks the player (DESIGN 14.3)
+      local record = type(manifest.audio) == "table" and manifest.audio.mic == true
+      android.build(found.source, found.sdk, found.jdk, build, record, function(text, isError)
+        console.add(text, isError and "error" or "info", nil, "export")
+      end, function(made, message)
+        if not made then
+          return say(message or "Gradle's build failed.", true)
+        end
+        if not build.signed then
+          if not write(path, read(made) or "") then
+            return say("The .apk could not be written to " .. path, true)
+          end
+          return say("Wrote " .. path)
+        end
+        say("Signing with the key " .. tostring(key))
+        android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
+          say(signed and ("Wrote " .. path) or signError, not signed)
+        end)
+      end)
     end)
+  end
+  if not build.signed then
+    return make(nil)
+  end
+  -- the key is read before the build, which takes minutes, so a wrong password is said at once
+  android.keyAlias(found.jdk, tostring(key), tostring(password), function(alias, message)
+    if not alias then
+      return say(message, true)
+    end
+    make(alias)
+  end)
+end
+
+-- Makes the author's key with the JDK's keytool (DESIGN 14.3): the popup asks for their name and the password, twice, and the system's
+-- dialog where the file goes; a test gives them. The key is then the project's, under Key.
+---@param path string?
+---@param name string?
+---@param password string?
+local function makeAndroidKey(path, name, password)
+  local jdk = android.jdk()
+  if not jdk then
+    return say("Making a key needs JDK 17, whose keytool makes it. The Export panel says where to get it, under Needs.", true)
+  end
+  local function made(file, author, secret)
+    if not file:match("%.[%w]+$") then
+      file = file .. ".jks"
+    end
+    android.makeKey(jdk, file, author, secret, function(ok, message)
+      if not ok then
+        return say(message, true)
+      end
+      project.setSetting("androidKey", file)
+      say("Made the key " .. file .. ". Keep it, and its password, safe, and copies of both: an app on Google Play is updated only "
+        .. "with the same key, and Google can reset a lost upload key, but other stores cannot.")
+    end)
+  end
+  if path then
+    return made(path, name or "", password or "")
+  end
+  ask("makeKey", "Your key, which signs your games for the stores", {
+    { id = "name", label = "Your name" },
+    { id = "password", label = "Password", secret = true },
+    { id = "repeat", label = "Again", secret = true },
+  }, "Make…", function(values)
+    return values.name == "" and "Type your name or your studio's, which the key's certificate shows."
+      or #values.password < 6 and "A key's password needs 6 characters or more."
+      or values.password ~= values["repeat"] and "The two passwords differ."
+      or nil
+  end, function(values)
+    local ok, message = ecs.dialog.show({ type = "saveFile", filters = { { name = "Key", pattern = "jks" } } }, function(files)
+      if files and files[1] then
+        made(files[1], values.name, values.password)
+      end
+    end)
+    if not ok then
+      say(message or "Cannot show the file dialog.", true)
+    end
   end)
 end
 
@@ -548,7 +711,9 @@ local TARGETS = {
     tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", export = exportLinux },
   { id = "windows", label = "Windows", platform = "windows-x86_64",
     tooltip = "The game with LÖVE, its .exe showing the game's icon and details, in a .zip", export = exportWindows },
-  { id = "android", label = "Android", tooltip = "A debug .apk, which installs on a phone, built by love-android's Gradle", export = exportAndroid },
+  { id = "android", label = "Android", tooltip = "An .apk or an .aab, as Build chooses, built by love-android's Gradle", export = function()
+    exportAndroid()
+  end },
 }
 
 -- The target that the editor keeps for the project, the .love file at first.
@@ -663,6 +828,7 @@ local function needs(target)
 end
 
 function Export:view()
+  shownPanel = self.panel
   local children = {}
   if project.folder() == "" then
     children[1] = ui.text("No project is open.", { style = STYLES.note })
@@ -711,8 +877,40 @@ function Export:view()
         children[#children + 1] = ui.text("com.example is for trying only: give your own, such as com.yourname.game, before Google Play.",
           { style = STYLES.note, wrap = true })
       end
-      children[#children + 1] = ui.text("Which side the phone faces is the project's setting Phone faces. The build is a debug .apk, signed "
-        .. "with Android's debug key, to try on a phone.", { style = STYLES.note, wrap = true })
+      local build = chosenBuild()
+      local buildLabels, buildIndex = {}, 1
+      for i, each in ipairs(android.BUILDS) do
+        buildLabels[i] = each.label
+        buildIndex = each == build and i or buildIndex
+      end
+      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+        ui.text("Build"),
+        ui.dropdown(buildIndex, buildLabels, { id = "androidBuild", grow = 1, tooltip = build.tooltip, onChange = function(choice)
+          project.setSetting("androidBuild", android.BUILDS[choice].id)
+        end }),
+      })
+      if build.signed then
+        -- the author's key, kept as a path on this computer, outside the project unless they put it there (DESIGN 14.3)
+        local key = chosenKey()
+        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+          ui.text("Key"),
+          ui.path(key or "", { id = "androidKey", grow = 1, dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
+            placeholder = "Your key file, such as upload.jks",
+            tooltip = "The key file that signs the build: the same for every update of the game on a store", onSubmit = function(text)
+              project.setSetting("androidKey", text ~= "" and text or nil)
+            end }),
+        })
+        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+          ui.button("Make a key…", { id = "makeKey", tooltip = "Make a new key with the JDK's keytool, once for all your games", onClick = function()
+            makeAndroidKey()
+          end }),
+        })
+        children[#children + 1] = ui.text("The export asks for the key's password each time, and keeps it nowhere. Keep the key file "
+          .. "outside the project, and a copy of it and its password: every update must be signed with the same key.",
+          { style = STYLES.note, wrap = true })
+      end
+      children[#children + 1] = ui.text("Which side the phone faces is the project's setting Phone faces, and whether the game records the "
+        .. "microphone, its setting Microphone.", { style = STYLES.note, wrap = true })
     end
     if target.id == "windows" then
       children[#children + 1] = ui.text("The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.",
@@ -742,7 +940,12 @@ local functions = {
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
-  exportAndroid = { sig = "void()", doc = "Export an Android build", fn = exportAndroid },
+  exportAndroid = { sig = "void()", doc = "Export an Android build, as the Export panel's Build chooses", fn = function()
+    exportAndroid()
+  end },
+  exportAndroidSigned = { sig = "void(string password)", doc = "Export an Android build for a store, signed with the key and this password",
+    fn = exportAndroid },
+  makeAndroidKey = { sig = "void(string path, string name, string password)", doc = "Make a key that signs Android builds", fn = makeAndroidKey },
   downloadAndroid = { sig = "void()", doc = "Download love-android, for Android builds", fn = downloadAndroid },
   downloadLinuxRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Linux builds", fn = function()
     downloadRuntime("linux-x86_64")

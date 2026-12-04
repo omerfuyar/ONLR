@@ -86,6 +86,7 @@ The **Project** panel, under **Panel**, **Project Settings**, in the title bar, 
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
 - **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
 - **Phone faces** is the side that the game holds on a phone (9): **Landscape**, the default, or **Portrait**, each turning with the phone between its two ways up, or **Follow the phone**, which turns to every side.
+- **Microphone** is on for a game that records sound with `love.audio.getRecordingDevices`. A phone then asks the player to allow the microphone; leave it off otherwise, so a phone asks nothing (9).
 
 Under **Editor** are the editor's settings of this project, which the game never sees: **Snap**, the **Grid** size, **X multiplier** and **Y multiplier** of the grid, which make a cell such as 32 by 16, **Turn step** in degrees and **Scale step** (2.1).
 
@@ -518,7 +519,7 @@ Below the folder, **Target** chooses where you export to, and the panel shows on
 
 The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
 
-- **Android**: a `.apk`, which installs on a phone, named as the game with `-android.apk`. ONLR builds it as LÖVE's own Android games are built, with love-android, LÖVE's Android project, and its Gradle. So it needs, under **Needs**:
+- **Android**: a `.apk` or an `.aab`, as **Build** chooses (below). ONLR builds it as LÖVE's own Android games are built, with love-android, LÖVE's Android project, and its Gradle. So it needs, under **Needs**:
   - **love-android 11.5a**: click **Download**, once, about 27 MB.
   - **JDK 17**, Java's kit, exactly 17, such as Eclipse Temurin 17: love-android's Gradle runs on no later one. ONLR finds it in the usual places, or name its folder in the setting `onlr.jdk`.
   - **Android SDK**: install Android Studio and open it once, which installs the SDK. ONLR finds it there, in `ANDROID_SDK_ROOT`, or in the setting `onlr.androidSdk`.
@@ -526,7 +527,21 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
 
   The **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
-  The `.apk` is signed with Android's debug key, to try the game on your own phone; Google Play's `.aab` comes later. The first build takes several minutes, since Gradle downloads what it needs, and the console shows its steps. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
+  **Build** chooses what the export makes:
+  - **Try on a phone (.apk)**: an `.apk` signed with Android's debug key, named as the game with `-android.apk`. Copy it to your phone and open it there to install it; the phone may ask you to allow installing from that app first.
+  - **Google Play (.aab)**: an `.aab`, named with `-android.aab`, which you upload in Google Play's console.
+  - **Other stores (.apk)**: an `.apk` named with `-android-release.apk`, for itch.io and other stores, or to hand out.
+
+  The last two are signed with your own **Key**, a file that proves the game is yours. A store takes an update of a game only when it is signed with the same key, so keep the key and its password safe, with a copy of both, outside the project. To make one, once for all your games:
+  1. Choose **Google Play** or **Other stores** under **Build**, then click **Make a key…**.
+  2. Type your name or your studio's, which the key shows, and a password of 6 characters or more, twice. Click **Make…**.
+  3. Choose where the key file goes, such as `upload.jks` in your documents, not in the project. **Key** shows it.
+
+  A key you have is chosen with the button beside **Key**. Each export asks for the key's password, and ONLR keeps it nowhere. Google Play can reset a lost key, its upload key, from its console; other stores cannot.
+
+  When **Microphone** is on in the project's settings (1.4), the build asks the player to allow the microphone.
+
+  The first build takes several minutes, since Gradle downloads what it needs, and the console shows its steps. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
 
 Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
 

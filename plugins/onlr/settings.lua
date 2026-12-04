@@ -129,6 +129,16 @@ function Settings:view()
           project.setManifest("orientation", ({ nil, "portrait", "any" })[choice])
         end }),
     })
+    -- LÖVE's t.audio.mic: the game records the microphone, which a phone asks the player to allow; an Android build is then
+    -- love-android's variant that records (DESIGN 14.3)
+    local audio = type(manifest.audio) == "table" and manifest.audio or {}
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      label("Microphone"),
+      ui.toggle(audio.mic == true, { id = "audio.mic", tooltip = "LÖVE's t.audio.mic: the game records sound, which a phone asks the player to allow",
+        onChange = function(on)
+          project.setManifest("audio.mic", on or nil)
+        end }),
+    })
     -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
     -- top node scales the game to it (DESIGN 11.10), which one click sets up.
     local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first

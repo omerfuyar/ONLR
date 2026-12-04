@@ -2672,11 +2672,17 @@ return {
       .. " > la/love-android-x/gradle.properties"
       .. " && for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p la/love-android-x/app/src/main/res/drawable-$d"
       .. " && echo love > la/love-android-x/app/src/main/res/drawable-$d/love.png; done"
-      .. " && printf '#!/bin/sh\\nout=app/build/outputs/apk/embedNoRecord/debug\\nmkdir -p $out\\necho \"> Task :app:$1\"\\n"
+      .. " && cat > la/love-android-x/gradlew << 'EOF'\n"
+      -- each task writes its own output, as love-android's Gradle does
+      .. "#!/bin/sh\ncase $1 in\n"
+      .. "  assembleEmbedNoRecordDebug) out=app/build/outputs/apk/embedNoRecord/debug/app-embed-noRecord-debug.apk ;;\n"
+      .. "  bundleEmbedRecordRelease) out=app/build/outputs/bundle/embedRecordRelease/app-embed-record-release.aab ;;\n"
+      .. "  assembleEmbedNoRecordRelease) out=app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk ;;\n"
+      .. "  *) echo \"no task $1\"; exit 1 ;;\nesac\nmkdir -p \"$(dirname \"$out\")\"\necho \"> Task :app:$1\"\n"
       .. "{ echo \"task $1\"; echo \"java $JAVA_HOME\"; echo \"sdk $ANDROID_SDK_ROOT\"; cat gradle.properties;"
-      .. " ls app/src/embed/assets; cksum < app/src/main/res/drawable-xxxhdpi/love.png; } > $out/app-embed-noRecord-debug.apk\\n"
-      .. "echo \"BUILD SUCCESSFUL\"\\n' > la/love-android-x/gradlew"
-      .. " && (cd la && tar -czf ../love-android.tar.gz love-android-x && tar -czf ../love-source.tar.gz love-x)")
+      .. " ls app/src/embed/assets; cksum < app/src/main/res/drawable-xxxhdpi/love.png; } > \"$out\"\n"
+      .. "echo \"BUILD SUCCESSFUL\"\nEOF\n"
+      .. "(cd la && tar -czf ../love-android.tar.gz love-android-x && tar -czf ../love-source.tar.gz love-x)")
     -- the server is a LÖVE program of no modules, which answers each GET with the file of its folder that it names, one at a
     -- time, with LÖVE's LuaSocket. It writes its port when it listens, and each request to log.txt; its pid is timeout's,
     -- which passes on the kill
@@ -2820,6 +2826,30 @@ end
     -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the game's name
     os.execute("cd " .. server .. " && mkdir -p jdk/bin sdk/platform-tools sdk/ndk/25.2.9519653 && echo 'JAVA_VERSION=\"17.0.9\"' > jdk/release"
       .. " && touch jdk/bin/java sdk/ndk/25.2.9519653/source.properties")
+    -- the key's tools, stand-ins that write what they were given: keytool makes a key that holds its password and checks it,
+    -- jarsigner and apksigner add a line that names the key and the password, and zipalign one of its own. The password comes in
+    -- ONLR_KEY_PASSWORD, never on the command line (DESIGN 14.3). The build tools 9.0.0 are older than 34.0.0, whose tools sign
+    do
+      local function tool(path, text)
+        local script = assert(io.open(server .. path, "wb"))
+        script:write("#!/bin/sh\n" .. text)
+        script:close()
+        os.execute("chmod +x " .. server .. path)
+      end
+      os.execute("mkdir -p " .. server .. "sdk/build-tools/34.0.0 " .. server .. "sdk/build-tools/9.0.0 " .. server .. "keys")
+      tool("jdk/bin/keytool", 'case "$*" in *--*) echo "a password on the command line"; exit 1 ;; esac\n'
+        .. 'for a; do case $prev in -keystore) ks=$a ;; -dname) dn=$a ;; esac; prev=$a; done\n'
+        .. 'case "$*" in *-genkeypair*) echo "key $ONLR_KEY_PASSWORD $dn" > "$ks"; exit 0 ;; esac\n'
+        .. 'grep -q "^key $ONLR_KEY_PASSWORD " "$ks" || { echo "keytool error: password was incorrect"; exit 1; }\n'
+        .. 'printf "Alias name: upload\\nCreation date: today\\nEntry type: PrivateKeyEntry\\n"\n')
+      tool("jdk/bin/jarsigner", 'for a; do case $prev in -signedjar) out=$a ;; esac; prev=$a; input=$alias; alias=$a; done\n'
+        .. '{ cat "$input"; echo "jarsigned by $alias with $ONLR_KEY_PASSWORD"; } > "$out"\n')
+      tool("sdk/build-tools/34.0.0/zipalign", 'for a; do input=$out; out=$a; done\n{ cat "$input"; echo aligned; } > "$out"\n')
+      tool("sdk/build-tools/34.0.0/apksigner", 'for a; do case $prev in --out) out=$a ;; --ks-key-alias) alias=$a ;; esac; prev=$a; input=$a; done\n'
+        .. '{ cat "$input"; echo "apksigned by $alias with $ONLR_KEY_PASSWORD"; } > "$out"\n')
+      tool("sdk/build-tools/9.0.0/zipalign", "exit 1\n")
+      tool("sdk/build-tools/9.0.0/apksigner", "exit 1\n")
+    end
     local here = list("pwd"):gsub("\n$", "") .. "/"
     test.setSetting("onlr.jdk", here .. server .. "jdk")
     test.setSetting("onlr.androidSdk", here .. server .. "sdk")
@@ -2872,6 +2902,47 @@ end
     -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
     check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
     check(read("manifest.lua"):find('packageId = "com.example.editor"', 1, true), "the first Android export keeps the package id")
+    -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
+    -- microphone, which the game's settings ask for, signed with jarsigner, and a release .apk aligned and signed with apksigner
+    do
+      local function waitFor(path)
+        for _ = 1, 100 do
+          test.wait(0.1)
+          if read(path) ~= "" then
+            break
+          end
+        end
+        -- the file shows before its program ends, after which the next build may start
+        test.wait(0.5)
+        return read(path)
+      end
+      test.call("onlr.makeAndroidKey", here .. server .. "keys/short", "Ann", "five5")
+      test.wait(0.5)
+      check(read(server .. "keys/short.jks") == "", "a key's password needs 6 characters or more")
+      test.call("onlr.makeAndroidKey", here .. server .. "keys/upload", 'Ann, "Studio"', "secret1")
+      check(waitFor(server .. "keys/upload.jks") == 'key secret1 CN=Ann\\, \\"Studio\\"\n',
+        "Make a key makes a .jks, whose certificate names the author:\n" .. read(server .. "keys/upload.jks"))
+      test.call("onlr.makeAndroidKey", here .. server .. "keys/upload.jks", "Bob", "secret2")
+      test.wait(0.5)
+      check(read(server .. "keys/upload.jks"):find("secret1", 1, true), "a key is never written over")
+      test.call("onlr.setManifest", "audio.mic", true)
+      test.call("onlr.setSetting", "androidBuild", "play")
+      test.call("onlr.exportAndroidSigned", "wrong1")
+      test.wait(1)
+      check(read("out/Editor-android.aab") == "", "a wrong password builds nothing")
+      test.call("onlr.exportAndroidSigned", "secret1")
+      local aab = waitFor("out/Editor-android.aab")
+      check(aab:find("task bundleEmbedRecordRelease", 1, true) and aab:find("jarsigned by upload with secret1", 1, true),
+        "the .aab records the microphone and is signed with the key:\n" .. aab)
+      test.call("onlr.setManifest", "audio.mic", nil)
+      test.call("onlr.setSetting", "androidBuild", "store")
+      test.call("onlr.exportAndroidSigned", "secret1")
+      local release = waitFor("out/Editor-android-release.apk")
+      check(release:find("task assembleEmbedNoRecordRelease", 1, true) and release:find("aligned\napksigned by upload with secret1", 1, true),
+        "the release .apk is aligned, then signed with the newest build tools:\n" .. release)
+      test.call("onlr.setSetting", "androidBuild", nil)
+      test.call("onlr.setSetting", "androidKey", nil)
+    end
     file = assert(io.open("fade.glsl", "wb"))
     file:write(fade)
     file:close()
