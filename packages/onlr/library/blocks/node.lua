@@ -22,7 +22,7 @@ end
 
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   {
     name = "get",
     label = "Get Place",
@@ -145,3 +145,20 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  get = "Gives a node's place: its x, y, turn or scale",
+  set = "Changes a node's place: its x, y, turn or scale",
+  getName = "Gives a node's name",
+  setName = "Changes a node's name",
+  getComponent = "Gives a node's component of a type, to get its properties or call its functions",
+  root = "The root of the tree, the node of the level that plays",
+  top = "The top node, which the project keeps for the whole game, above every level",
+  send = "Calls a function by its name on each component of a node that has it, as node:send",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

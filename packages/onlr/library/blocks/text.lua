@@ -13,7 +13,7 @@ local function quoted(code)
 end
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   -- a pattern's captures, each an output, capture1 and on: a text, or a place for (); found tells whether it matched at all
   {
     name = "match",
@@ -111,3 +111,16 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  match = "Finds a Lua pattern in a text and gives its captures, and whether it was found",
+  replace = "Replaces each match of a Lua pattern in a text, and gives how many it replaced",
+  find = "Where a text or a pattern first is in a text",
+  forEachMatch = "Runs do once for each match of a Lua pattern in a text, with its captures, then done",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

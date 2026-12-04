@@ -335,10 +335,13 @@ function Hierarchy:menu(file, id, x, y)
     { label = "Hide in the view", keys = "H", onClick = nodeview.hideChosen },
     { label = "Lock in the view", keys = "L", onClick = nodeview.lockChosen },
     { line = true },
-    { label = "Move up", enabled = one and at > 1, onClick = function() reorder(file, "up") end },
-    { label = "Move down", enabled = one and at > 0 and at < #siblings, onClick = function() reorder(file, "down") end },
-    { label = "Move out of its parent", enabled = one and node.parent ~= nil and node.parent.parent ~= nil, onClick = function() reorder(file, "out") end },
-    { label = "Move into the node above", enabled = one and at > 1, onClick = function() reorder(file, "in") end },
+    -- the moves take one node, in a submenu as OpenECS's panel menu has its Move (DESIGN 13.4)
+    { label = "Move", enabled = one, entries = {
+      { label = "Up", enabled = one and at > 1, onClick = function() reorder(file, "up") end },
+      { label = "Down", enabled = one and at > 0 and at < #siblings, onClick = function() reorder(file, "down") end },
+      { label = "Out of its parent", enabled = one and node.parent ~= nil and node.parent.parent ~= nil, onClick = function() reorder(file, "out") end },
+      { label = "Into the node above", enabled = one and at > 1, onClick = function() reorder(file, "in") end },
+    } },
     { line = true },
     { label = "Save as node file", enabled = one, onClick = function()
       say(project.saveAsNodeFile(file, id, freePath(node.name)))

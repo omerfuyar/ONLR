@@ -378,7 +378,19 @@ local function openFile(file, paths)
       target = panel
     end
   end
-  ecs.layout.open("onlr.view", { file = file, chosen = paths }, target or next(views), "center")
+  -- A node file opens in the Scene's views, and their workspace shows first, as a panel opens beside a target of the shown workspace:
+  -- so a file opened from the Script workspace, whose view follows its dropdown, shows in the Scene, as Unity opens a scene in its
+  -- Scene view, and the Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the
+  -- workspace named Scene, as the preset names it (DESIGN 13.1).
+  for i = 1, ecs.workspace.getCount() do
+    if (target and target.workspace == i) or (not target and ecs.workspace.getName(i) == "Scene") then
+      ecs.workspace.switch(i)
+    end
+  end
+  local made = ecs.layout.open("onlr.view", { file = file, chosen = paths }, target, target and "center" or nil)
+  if made then
+    ecs.layout.focus(made)
+  end
 end
 
 -- Places
@@ -2141,7 +2153,7 @@ function part.showHolder(file, nodePath)
       end
     end
   end
-  project.choose(file, { nodePath }, true)
+  project.choose(file, { nodePath }, true, true)
   for _, view in pairs(views) do
     if view.picker and view.frameNext and view.file == file and #view.nodes > 0 then
       view.frameNext = nil

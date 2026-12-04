@@ -95,6 +95,28 @@ local function graphTest(test)
   end
   check(shownWorkspace == nil or tostring(shownWorkspace):find("Script", 1, true), "the Script workspace shows: " .. tostring(shownWorkspace))
   check(read("ira-scripts/sum.lua"):find("format = 1", 1, true), "the graph's file is written:\n" .. read("ira-scripts/sum.lua"))
+  -- an ira-script's Needs, under its properties, as a script's needs (DESIGN 6.6, 13.9): Add need offers the types in a core menu
+  do
+    local add = test.panel(graphPanel).state.rects and test.panel(graphPanel).state.rects["need:add"]
+    check(add, "the list has Add need")
+    local panelRect = test.rect(graphPanel)
+    test.click(panelRect.x + add.x + add.width / 2, panelRect.y + add.y + add.height / 2)
+    check(waitUntil(function()
+      return test.menu() ~= nil
+    end, 4), "Add need opens the menu of types")
+    test.text("shape")
+    test.wait(0.1)
+    test.key("Return")
+    test.wait(0.2)
+    test.key("Ctrl+S")
+    test.wait()
+    check(read("ira-scripts/sum.lua"):find('needs = {%s*"onlr.shape"'), "Add need writes the needs:\n" .. read("ira-scripts/sum.lua"))
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    test.key("Ctrl+S")
+    test.wait()
+    check(not read("ira-scripts/sum.lua"):find("needs", 1, true), "Ctrl+Z takes the need off")
+  end
   local board = test.rect(graphPanel)
   local function rects()
     return test.panel(graphPanel).state.rects or {}
@@ -390,6 +412,29 @@ local function scriptTest(test)
   test.key("Shift+F5")
   test.wait(0.5)
   os.remove("played.txt")
+  -- a node file opened while the Script workspace shows opens in the Scene's node views, and the Scene shows, as Unity opens a scene
+  -- in its Scene view; the Script workspace's view stays as it was (DESIGN 13.3)
+  test.call("onlr.openFile", "nodes/doortest.lua")
+  local opened
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/doortest.lua" then
+        opened = panel.id
+      end
+    end
+    return opened ~= nil
+  end, 4), "a node file opened from the Script workspace opens in the Scene's node views")
+  local shown
+  for _, item in ipairs(test.titleBar()) do
+    shown = item.kind == "workspace" and item.label or shown
+  end
+  check(tostring(shown):find("Scene", 1, true), "and the Scene workspace shows: " .. tostring(shown))
+  test.match(test.panel(viewPanel).state.follow, true, "the Script workspace's node view still follows the Scene")
+  test.screenshot("script-opens-scene.png")
+  -- its view closes again, and the Script workspace shows, where the graph is
+  test.call("ecs.layout.close")
+  test.call("ecs.workspace.switch2")
+  test.wait(0.2)
   -- the list's Event holds a submenu for each kind of event, as Keyboard (DESIGN 13.9)
   test.click(board.x + 240, board.y + board.height - 40, 3)
   test.wait(0.2)
@@ -476,9 +521,9 @@ local function shaderTest(test)
   check(waitUntil(function()
     return test.panel(previewPanel).state.shown == true
   end, 8), "the Preview panel shows the shader")
-  check(waitUntil(function()
-    return (state().pictures or 0) >= 1
-  end, 8), "the Output block shows its picture")
+  -- a new Output's colour is one for every pixel, so its picture starts folded (DESIGN 13.9); Drawn Pixel's wire unfolds it, below
+  test.wait(0.5)
+  check((state().pictures or 0) == 0, "a new Output's picture starts folded: " .. tostring(state().pictures))
   local board = test.rect(graphPanel)
   local function rects()
     return state().rects or {}
@@ -499,7 +544,7 @@ local function shaderTest(test)
   check(waitUntil(function()
     return test.menu() ~= nil
   end, 4), "a right click opens the list of blocks")
-  test.text("Image")
+  test.text("Drawn Pixel")
   test.wait(0.1)
   test.key("Return")
   local image
@@ -524,7 +569,26 @@ local function shaderTest(test)
   check(read("ira-shaders/glow.lua"):find('color = "' .. image .. '.color"', 1, true), "Image's colour feeds the Output:\n" .. read("ira-shaders/glow.lua"))
   check(waitUntil(function()
     return (state().pictures or 0) >= 2
-  end, 8), "Image shows its picture too")
+  end, 8), "Drawn Pixel shows its picture too, and the Output, which it reaches")
+  -- a right click on a block opens its menu (DESIGN 13.9): Disconnect takes its wires off, as one change that Ctrl+Z undoes
+  local bx, by = centre(image)
+  test.click(bx, by - rects()[image].height / 2 + 6, 3)
+  check(waitUntil(function()
+    return test.menu() ~= nil
+  end, 4), "a right click on a block opens its menu")
+  local labels = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    labels[#labels + 1] = entry.label
+  end
+  check(table.concat(labels, ", ") == "Duplicate, Copy, Delete, Disconnect, Fold Picture", "the block's menu: " .. table.concat(labels, ", "))
+  test.choose("Disconnect")
+  test.wait(0.2)
+  save()
+  check(not read("ira-shaders/glow.lua"):find(image .. '.color"', 1, true), "Disconnect takes the wire off:\n" .. read("ira-shaders/glow.lua"))
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(read("ira-shaders/glow.lua"):find('color = "' .. image .. '.color"', 1, true), "Ctrl+Z puts it back")
   -- a Get that names no property: the graph does not build, the block is red, and the Preview panel says why
   for id in pairs(rects()) do
     before[id] = true
@@ -1343,6 +1407,12 @@ return {
     test.click(rx, ry)
     test.wait(0.2)
     local hx, hy = inspected("aaaaaa:thing:heading", 0.2)
+    -- the heading shows where its type comes from, its file's picture, and its tooltip names the file (DESIGN 13.4)
+    test.move(hx, hy)
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip ~= nil and tip.text == "From components/thing.lua"
+    end, 4), "the heading's tooltip names its file: " .. tostring(test.tooltip() and test.tooltip().text))
     test.click(hx, hy, 3)
     test.key("Up")
     test.key("Up")
@@ -1578,6 +1648,18 @@ return {
       test.choose("Engine")
       local engine = labels(test.menu())
       check(engine:find("camera", 1, true) and engine:find("sprite", 1, true), "Engine holds camera's submenu and sprite: " .. engine)
+      -- each entry says at its end, dimmed where keys show, where its type comes from: engine, or script for the project's marker
+      local function keysOf(label)
+        for _, entry in ipairs(test.menu() or {}) do
+          if entry.label == label then
+            return entry.keys
+          end
+        end
+      end
+      test.match(keysOf("sprite"), "engine", "Engine's sprite says engine at its end")
+      test.key("Escape")
+      test.choose("My components")
+      test.match(keysOf("marker"), "script", "the project's marker says script at its end")
       test.key("Escape")
       test.key("Escape")
       test.click(inspected("aaaaaa:addComponent"))

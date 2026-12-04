@@ -9,10 +9,10 @@
 local COMPONENT = { name = "component", kind = "onlr.Component", graphs = { "script" } }
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   {
     name = "get",
-    label = "Get",
+    label = "Get Property",
     graphs = { "script", "shader" },
     property = true,
     inputs = { COMPONENT },
@@ -29,7 +29,7 @@ return {
   },
   {
     name = "set",
-    label = "Set",
+    label = "Set Property",
     graphs = { "script" },
     property = true,
     inputs = { COMPONENT, { name = "value", kind = "property" } },
@@ -42,3 +42,14 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  get = "Gives a property of a component: its own when no wire gives one",
+  set = "Changes a property of a component: its own when no wire gives one",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

@@ -128,7 +128,7 @@ local PARTS = { "x", "y", "z", "w" }
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   operator("add", "Add", "+", 0, NUMBERS),
   operator("subtract", "Subtract", "-", 0, NUMBERS),
   operator("multiply", "Multiply", "*", 1, NUMBERS),
@@ -295,3 +295,35 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  add = "Adds a and b: numbers, or vectors and colours part by part",
+  subtract = "Takes b from a",
+  multiply = "Multiplies a by b; a colour times a colour tints it",
+  divide = "Divides a by b",
+  min = "The smaller of a and b",
+  max = "The larger of a and b",
+  clamp = "Keeps value between min and max",
+  equal = "Whether a and b are equal; in an ira-shader 1 when they are, else 0",
+  less = "Whether a is less than b; in an ira-shader 1 when it is, else 0",
+  expression = "A formula typed in its field, such as a * 2 + b: each name in it becomes an input",
+  ["not"] = "True when its value is false, false when it is true",
+  random = "A random number between min and max, a new one each time it runs",
+  ["and"] = "True when a and b are both true",
+  ["or"] = "True when a or b is true",
+  mix = "Blends a into b by t: 0 gives a, 1 gives b, 0.5 half of each",
+  step = "0 while value is below edge, 1 from edge on: a hard edge",
+  smoothstep = "0 below low, 1 above high, and a smooth curve between: a soft edge",
+  sin = "The sine of an angle in radians, from -1 to 1: with Time, a wave",
+  cos = "The cosine of an angle in radians, from -1 to 1",
+  fract = "The part after the point, so 2.75 gives 0.75: makes a pattern repeat",
+  length = "How long a vector is, such as the distance from the middle",
+  split = "Takes a vector or a colour apart into its numbers: x, y, z and w, which are a colour's red, green, blue and alpha",
+  combine = "Makes a vector or a colour from numbers",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

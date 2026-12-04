@@ -5,7 +5,7 @@
 -- delay, has a tick too: the lines that the type's update runs for it each frame (DESIGN 6.8).
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   -- goes on by ifTrue while its condition holds, else by ifFalse
   {
     name = "branch",
@@ -99,3 +99,16 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  branch = "Goes on by ifTrue when its condition holds, else by ifFalse, as Lua's if",
+  sequence = "Runs then1, then then2, and so on, one after another",
+  forEach = "Runs do once for each child of a node, its own when no wire gives one, then done",
+  delay = "Waits so many seconds, then goes on by done. Started again while it waits, it does not start over",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

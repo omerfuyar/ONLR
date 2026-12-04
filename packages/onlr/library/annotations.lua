@@ -14,6 +14,10 @@ local annotations = {}
 ---@field inputs onlr.CallPin[]
 ---@field outputs onlr.CallPin[]
 ---@field file string? an ira-shader's call: the GLSL file of shared/ that holds its function, which the built shader holds
+---@field doc string? what its doc comment says, the block's tooltip (DESIGN 13.9)
+---@field line integer? the line of its function in its file, where Go to Function opens it
+---@field source string? the project's file that holds it, which calls.lua gives: packages/bump/bump.lua
+---@field wiki string? a LÖVE function's page of LÖVE's wiki, love.graphics.draw or Source:play, which calls.lua gives
 ---@field forms onlr.CallForm[]? a function of several forms, its ---@overload lines: each its own pins, the first its own
 ---signature's, which inputs and outputs hold too; the block's values' form names the chosen one by its label
 
@@ -233,7 +237,9 @@ function annotations.read(text, options)
   if options.class and returned then
     locals[returned] = options.class
   end
+  local number = 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    number = number + 1
     local tag = line:match("^%-%-%-%s*(.*)$")
     if tag then
       local class = tag:match("^@class%s+([%w_%.]+)")
@@ -247,6 +253,9 @@ function annotations.read(text, options)
         local f = name and current and not name:match("^_") and funOf(fun)
         if f and f.self then
           local entry = annotations.entry({ "@field" }, current, true, name, nil, returned, locals, options, f)
+          if entry then
+            entry.call.line = number
+          end
           entries[#entries + 1] = entry
         else
           doc[#doc + 1] = tag
@@ -266,6 +275,8 @@ function annotations.read(text, options)
         and not (options.documented and not doc[1]) then
         local entry = annotations.entry(doc, owner, sep == ":", fn, args, returned, locals, options)
         if entry then
+          -- the line of its function, where the block's Go to Function opens the file (DESIGN 13.9)
+          entry.call.line = number
           entries[#entries + 1] = entry
         end
       end
@@ -345,7 +356,15 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
     end
   end
   local inputs, outputs = pinsOf(object, ordered, returns, options)
-  local call = { code = code, label = label, method = isMethod or nil, inputs = inputs, outputs = outputs }
+  -- what the doc's text says, its lines before the tags, which the block's tooltip shows (DESIGN 13.9)
+  local words = {}
+  for _, tag in ipairs(doc) do
+    if tag:sub(1, 1) ~= "@" and tag:match("%S") then
+      words[#words + 1] = tag
+    end
+  end
+  local call = { code = code, label = label, method = isMethod or nil, inputs = inputs, outputs = outputs,
+    doc = words[1] and table.concat(words, " ") or nil }
   -- a function of several forms gives the block a dropdown of them, the first its own (DESIGN 6.8)
   if overloads[1] then
     local forms, seen = {}, {}
@@ -400,8 +419,9 @@ local GLSL = { float = "number", vec2 = "vector", vec3 = "vector3", vec4 = "colo
 ---@return onlr.CallEntry[]
 function annotations.glsl(text, options)
   local entries = {}
-  local documented = false
+  local documented, comment, number = false, nil, 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    number = number + 1
     local returns, name, args = line:match("^%s*([%w_]+)%s+([%a_][%w_]*)%s*%(([^)]*)%)")
     if returns and GLSL[returns] and documented and not name:match("^_") then
       local inputs, ok = {}, true
@@ -418,10 +438,11 @@ function annotations.glsl(text, options)
       end
       if ok and (args:match("^%s*$") or inputs[1]) then
         entries[#entries + 1] = { place = options.place, call = { code = name, label = name, file = options.file, pure = true,
-          inputs = inputs, outputs = { { name = "result", kind = GLSL[returns] } } } }
+          inputs = inputs, outputs = { { name = "result", kind = GLSL[returns] } }, doc = comment, line = number } }
       end
     end
-    documented = line:match("^%s*//") ~= nil
+    comment = line:match("^%s*//%s*(.-)%s*$")
+    documented = comment ~= nil
   end
   return entries
 end

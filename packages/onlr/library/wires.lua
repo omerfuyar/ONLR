@@ -18,6 +18,7 @@ local wires = {}
 ---@field name string its full name, such as "math.add", which graph.types gives; a family's file gives its own, "add"
 ---@field family string? such as "math": graph.types gives it, and a family's file leaves it out
 ---@field label string what the list of blocks and the block's title show, such as "Add"
+---@field doc string? what the block does, which its tooltip and its entry's in the list of blocks show (DESIGN 13.9)
 ---@field graphs string[] the kinds of graph that offer it: "script", "shader", or both
 ---@field inputs onlr.BlockPin[] its value inputs, in order
 ---@field outputs onlr.BlockPin[] its value outputs, in order

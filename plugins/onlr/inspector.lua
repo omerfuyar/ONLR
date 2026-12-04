@@ -28,6 +28,16 @@ local CARD = "hover"
 -- The room inside a card's edges, and between two cards.
 local CARD_PADDING, CARD_GAP = 8, 8
 
+-- A component's heading: a picture of where its type comes from, its file's in the files panel, then its name; and the tooltip that
+-- names its file (DESIGN 13.4). A type that the project does not have shows its name alone.
+local function typeHeading(typeName)
+  local source = shared.typeSource(typeName)
+  return source and { { icon = source.icon, color = source.color }, " " .. typeName } or typeName
+end
+local function typeTooltip(typeName)
+  local source = shared.typeSource(typeName)
+  return source and ("From " .. source.file) or nil
+end
 
 local same, copy = format.same, format.copy
 
@@ -829,7 +839,8 @@ function Inspector:fileSubject(out)
         end })) --[[@as ui.Element]],
       })
     end
-    out[#out + 1] = ui.section(typeName, { id = cid, gap = 6, padding = CARD_PADDING, background = CARD, open = not folded,
+    out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, gap = 6, padding = CARD_PADDING, background = CARD, open = not folded,
+      tooltip = typeTooltip(typeName),
       onChange = function(open)
         self.folded[typeName] = not open or nil
         self.panel:redraw()
@@ -959,7 +970,7 @@ function Inspector:runningSubject(out)
     local cid = key .. ":" .. typeName
     local body = {}
     body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text(typeName, { style = STYLES.heading, grow = 1 }),
+      ui.text(typeHeading(typeName), { style = STYLES.heading, grow = 1, tooltip = typeTooltip(typeName) }),
       ui.toggle(values.enabled == true, { id = cid .. ":enabled", tooltip = "Whether the component is on", onChange = function(on)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
       end }),

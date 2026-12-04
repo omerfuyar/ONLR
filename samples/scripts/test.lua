@@ -145,21 +145,22 @@ check.run(function()
     { "function Door:load()", "ld0000" },
     { "  self.loaded = true", "sl0000" },
     { "function Door:update(dt)", "up0000" },
-    { "  for forEach_fe0000_index, forEach_fe0000_child in ipairs(self.node:getChildren()) do", "fe0000" },
-    { "    local multiply_mu0000 = forEach_fe0000_index * 10", "mu0000" },
-    { "    forEach_fe0000_child.posX = multiply_mu0000", "ns0000" },
+    { "  for index, child in ipairs(self.node:getChildren()) do", "fe0000" },
+    { "    local multiply = index * 10", "mu0000" },
+    { "    child.posX = multiply", "ns0000" },
     { "  do", "st0001" },
-    { "    local get_gt0001 = self.total", "gt0001" },
-    { "    local add_ad0000 = get_gt0001 + dt", "ad0000" },
-    { "    self.total = add_ad0000", "st0001" },
+    { "    local total = self.total", "gt0001" },
+    { "    local add = total + dt", "ad0000" },
+    { "    self.total = add", "st0001" },
     { "  self.a = 1", "sa0000" },
-    { "    local get_ga0000 = self.a", "ga0000" },
-    { "  local getComponent_gc0000 = self.node.components.watch", "gc0000" },
-    { "  local get_gw0000 = getComponent_gc0000.calls", "gw0000" },
-    { "  self.fromScript = get_gw0000", "sf0000" },
+    { "    local a = self.a", "ga0000" },
+    { "    local add2 = a + 1", "ad0001" },
+    { "  local watch = self.node.components.watch", "gc0000" },
+    { "  local calls = watch.calls", "gw0000" },
+    { "  self.fromScript = calls", "sf0000" },
     { "function Door:keypressed(key, scancode, isrepeat)", "kp0000" },
-    { '  local equal_eq0000 = key == "e"', "eq0000" },
-    { "  if equal_eq0000 then", "br0000" },
+    { '  local equal = key == "e"', "eq0000" },
+    { "  if equal then", "br0000" },
     { '    self.node:send("pressed", key)', "sn0000" },
     { "function Door:ping(value)", "ms0000" },
     { "  print(value)", "pr0000" },
@@ -169,7 +170,7 @@ check.run(function()
     check.ok(at, "the Lua holds " .. expected[1] .. "\n" .. tostring(source))
     check.equal(at and lines[at], expected[2], "the block of " .. expected[1])
   end
-  check.ok(lineOf("    local get_ga0000 = self.a") > lineOf("  self.a = 1"), "a Get is built after the Set before it")
+  check.ok(lineOf("    local a = self.a") > lineOf("  self.a = 1"), "a Get is built after the Set before it")
 
   -- Delay and Every build into the type's update, which counts each frame's dt, Every's before Delay's, as the list orders
   -- them; a Delay keeps its done as a function of the component
@@ -192,7 +193,7 @@ check.run(function()
     { "function Timers:wait()", "ms0000" },
     { "  if not self._delay_dl0000 then", "dl0000" },
     { "    self._delay_dl0000.done = function()", "dl0000" },
-    { "      self.fired = add_ad0000", "st0000" },
+    { "      self.fired = add", "st0000" },
   }) do
     local at = timersLine(expected[1])
     check.ok(at, "the Lua holds " .. expected[1] .. "\n" .. tostring(timersSource))
