@@ -1942,6 +1942,31 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 - A build's archive holds one folder, named after the game, and is named after the game and the target: `My game-linux-x86_64.tar.gz` and `My game-windows-x86_64.zip`.
 - A build writes the `.love` file first, into the same folder.
 
+### 14.3 Android
+
+Planned with the owner on 2026-12-04, not built yet. TODO.md, Export, holds the milestones.
+
+- An Android build is made as LÖVE's own Android project, love-android, makes a game's package, so ONLR invents nothing of its own here (OVERVIEW 11). The editor fills the project with the game and runs the project's own Gradle; the author installs Android's tools once, as love-android's README says: JDK 17, the Android SDK with API 34 and the NDK 25.2.9519653, or Android Studio, which brings them.
+- The source is love-android's tag `11.5a`, LÖVE's Android hotfix of 11.5, and its one submodule, LÖVE at the commit that the tag names, in `love/src/jni/love`. The editor downloads both from love-android's and LÖVE's own GitHub as archives at those fixed commits, so the author needs no git and ONLR's releases host nothing. It keeps them in ONLR's data folder, as it keeps runtimes (15.2): `android/11.5a/love-android/`. A download starts from its button in the Export panel (14.4), never by itself.
+- An export copies that folder to a working folder of the project, and fills it:
+  - `app/src/embed/assets/game.love`, the `.love` file (14.1).
+  - `gradle.properties`: `app.name_byte_array`, the manifest's `name` as UTF-8 bytes, so any name shows; `app.application_id`, the package id; `app.version_name`, the manifest's `gameVersion`; `app.version_code`, a whole number from `gameVersion`, its first three numbers as major × 10000 + minor × 100 + patch, so `1.2.3` is 10203, which grows as `gameVersion` grows, while minor and patch stay under 100; `app.orientation`, from the manifest's `orientation` (below).
+  - The icons, from the manifest's `window.icon`, at the sizes that love-android's `drawable` folders hold, each stretched to fit as the Windows build's (14.2). With no icon, LÖVE's stays.
+- Then it runs `gradlew assembleEmbedNoRecordDebug`, which Gradle signs with Android's debug key on the author's computer, so the `.apk` installs on a phone with nothing to manage. Its output goes to the console, under **export**. The package is `My game-android.apk` in the export folder.
+- The package id, such as `com.mystudio.coinrun`, is the app's identity on a phone and on Google Play, and never changes once a game is on Play. It is the manifest's `android.packageId`. The first Android export fills it from the game's name, `com.example.coinrun`, and the Export panel warns that `com.example` is for trying only; it never changes by itself after that, even when the game is renamed.
+- The manifest's `orientation` says how the game faces a phone: `"landscape"`, the default, as LÖVE's own Android app; `"portrait"`; or `"any"`, which follows the phone as the player turns it, so the game gets LÖVE's `resize` and lays itself out again, as a `push.screen` does (11.10). On Android they are `sensorLandscape` and `sensorPortrait`, which take either side, and `fullUser`, which keeps the player's lock of turning. It is no field of `window`, since LÖVE's `t.window` has none, and the engine adds none of its own there (3.2). A computer ignores it.
+- Later, planned with the owner when it comes: an `.aab` for Google Play, with `bundleEmbedNoRecordRelease`, signed with the author's own key, which the author must keep forever; and the variant that records the microphone.
+- The preview, planned with this: the Game bar gets **Touch**, which turns the mouse into one finger while it is on, so a press, a drag and a release become `touchpressed`, `touchmoved` and `touchreleased`, and the mouse's events carry `istouch` true, as LÖVE does on a phone; and **Turn**, beside the window's sizes in the Game bar (12.1), which swaps the window's width and height, so the author sees `"any"` at work.
+
+### 14.4 The Export panel
+
+Planned with the owner on 2026-12-04, not built yet. Today the panel holds the folder and a button for each target (GUIDE 9).
+
+- The panel holds the export's folder, as now, then a dropdown of the targets, `.love` file, Linux, Windows and Android, and below it only the chosen target's section. The editor keeps the chosen target for the project in `.onlr/editor.lua`.
+- A target's section lists what it needs, each with a mark: done, with where it is, or missing, with a **Download** button and its size, for what ONLR downloads, such as LÖVE's Windows runtime and love-android, or a short guide and a link, for what the author installs, such as Android's tools. Nothing downloads without its button; an export whose needs are missing is dimmed, and its tooltip says what is missing.
+- Then the target's own settings, which matter only for it, such as Android's package id; they are kept in the manifest, so they travel with the game. What changes the game itself stays in the project's settings (13.2): the window, its icon and `orientation`.
+- Then one button, Export for the target.
+
 ## 15. LÖVE
 
 ### 15.1 Version
@@ -1954,6 +1979,7 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 - A runtime is LÖVE for one version and one platform, as files in a folder.
 - ONLR's archive holds the runtime of the editor's own platform, which the runners run. On Linux it is the contents of LÖVE's AppImage, unpacked, so it runs without the system's AppImage support.
+- Planned with the owner on 2026-12-04, not built yet: nothing is downloaded by itself, and ONLR's archive ships no LÖVE. Each download shows where it is needed, with a button and its size: a target's runtime in the Export panel (14.4), and the editor's own LÖVE at the first Play, when no setting or variable names one (below), in the Game bar, which dims Play until it is there. So a fresh ONLR needs the internet once before its first Play.
 - The runtime of another platform is downloaded at the first export for it: from LÖVE's releases, and for Linux from ONLR, which hosts the AppImage's contents as a `.tar.gz`, since only Linux unpacks an AppImage. The editor checks the downloaded file against the SHA-256 hash that ONLR ships for it, before it uses anything of it, and keeps the runtime in ONLR's data folder in OpenECS's folder, which `ecs.path.data` gives (OpenECS DESIGN 16), by version and platform: `runtimes/11.5/windows-x86_64/love/` in `~/.local/share/OpenECS/tools/io.github.omerfuyar.ONLR/data/` on Linux. Every version of the editor shares it, so a new version downloads no runtime that an older one has.
 - A download is unpacked by its format, a `.zip` or a `.tar.gz`, into `unpacking/` beside `love/`, and renamed to `love/` when it holds LÖVE, so `love/` is always a whole runtime: an unpack that was cut short, by a crash or a full disk, leaves only `unpacking/`, which the next download takes away. The downloaded archive is removed once it is unpacked.
 - A platform's runtime is downloaded once at a time: an export that asks for it while it downloads waits for the same download.
@@ -1978,6 +2004,7 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
   | `ONLR`, `ONLR.cmd`  | The program that starts the editor: OpenECS with `--preset` naming the archive's preset, and what it is given. `ONLR gallery` opens the gallery, and `--install` adds ONLR to the system's launcher (OpenECS DESIGN 13.9), with the preset's `app.icon`, `plugins/onlr/icon.png`, and its categories, Development and IDE. |
   | `README.md`         | The repository's README as it is at the release: what ONLR is and how to start it.                               |
   | `GUIDE.md`          | The user's guide as it is at the release (17).                                                                   |
+- Planned with the owner on 2026-12-04, not built yet: the archive leaves out `love/`, and the editor downloads its own LÖVE when it first needs it (15.2).
 - On Windows, `ONLR.cmd` is a command file, so a console window shows for a moment when it starts. A shortcut that `--install` makes starts OpenECS without it.
 - `.github/scripts/package.sh` makes an archive: it downloads OpenECS's release and LÖVE's, checks each against its SHA-256 hash, and lays them out with ONLR's files. It runs on Linux for both platforms, since only Linux unpacks LÖVE's AppImage.
 
