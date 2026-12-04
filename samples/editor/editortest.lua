@@ -2523,7 +2523,7 @@ return {
     local server = "../editor-server/"
     -- the runtimes are in the tool's data folder, in OpenECS's folder in the test's home (OpenECS DESIGN 16, 17.5)
     local runtimes = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes"
-    os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 && cd " .. server
+    os.execute("rm -rf " .. server .. ' "' .. runtimes .. '" "' .. runtimes:gsub("runtimes$", "android") .. '" && mkdir -p ' .. server .. "win/love-11.5-win64 && cd " .. server
       .. " && for f in love.dll license.txt; do echo $f > win/love-11.5-win64/$f; done"
       .. " && printf '#!/bin/sh\\n[ \"$1\" = --appimage-extract ] && mkdir -p squashfs-root/bin && for f in AppRun bin/love license.txt; do echo $f > squashfs-root/$f; done\\n' > love.AppImage")
     -- love.exe is the smallest executable of Windows, of one section and no resources, whose icon and details the export
@@ -2532,6 +2532,20 @@ return {
     file:write(smallestExe())
     file:close()
     os.execute("cd " .. server .. " && (cd win && zip -qr ../win.zip love-11.5-win64)")
+    -- love-android's source and LÖVE's, for the Android build: a stand-in project whose gradlew writes what it was given into the
+    -- .apk, so the test checks how the editor fills the project and runs Gradle, without Android's tools (DESIGN 14.3, 16)
+    os.execute("cd " .. server .. " && mkdir -p la/love-android-x/app/src/embed/assets la/love-android-x/love/src/jni"
+      .. " la/love-x/src && echo 'apply' > la/love-android-x/app/build.gradle && touch la/love-android-x/app/src/embed/assets/.gitkeep"
+      .. " && echo 'int main;' > la/love-x/src/love.cpp"
+      .. " && printf 'app.name=LOVE\\napp.application_id=org.love2d.android\\n\\n# No need to modify anything past this line!\\nandroid.useAndroidX=true\\n'"
+      .. " > la/love-android-x/gradle.properties"
+      .. " && for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p la/love-android-x/app/src/main/res/drawable-$d"
+      .. " && echo love > la/love-android-x/app/src/main/res/drawable-$d/love.png; done"
+      .. " && printf '#!/bin/sh\\nout=app/build/outputs/apk/embedNoRecord/debug\\nmkdir -p $out\\necho \"> Task :app:$1\"\\n"
+      .. "{ echo \"task $1\"; echo \"java $JAVA_HOME\"; echo \"sdk $ANDROID_SDK_ROOT\"; cat gradle.properties;"
+      .. " ls app/src/embed/assets; cksum < app/src/main/res/drawable-xxxhdpi/love.png; } > $out/app-embed-noRecord-debug.apk\\n"
+      .. "echo \"BUILD SUCCESSFUL\"\\n' > la/love-android-x/gradlew"
+      .. " && (cd la && tar -czf ../love-android.tar.gz love-android-x && tar -czf ../love-source.tar.gz love-x)")
     -- the server is a LÖVE program of no modules, which answers each GET with the file of its folder that it names, one at a
     -- time, with LÖVE's LuaSocket. It writes its port when it listens, and each request to log.txt; its pid is timeout's,
     -- which passes on the kill
@@ -2593,8 +2607,11 @@ end
     end
     file = assert(io.open(assert(os.getenv("ONLR_RUNTIMES"), "shuild names the file of the runtimes in ONLR_RUNTIMES"), "wb"))
     file:write(("return {\n  [\"windows-x86_64\"] = { url = \"http://127.0.0.1:%s/win.zip\", file = \"win.zip\", sha256 = \"%s\", inside = \"love-11.5-win64/\" },\n"
-      .. "  [\"linux-x86_64\"] = { url = \"http://127.0.0.1:%s/love.AppImage\", file = \"love.AppImage\", sha256 = \"%s\", inside = \"squashfs-root/\" },\n}\n"):format(
-      port, sha("win.zip"), port, sha("love.AppImage")))
+      .. "  [\"linux-x86_64\"] = { url = \"http://127.0.0.1:%s/love.AppImage\", file = \"love.AppImage\", sha256 = \"%s\", inside = \"squashfs-root/\" },\n"
+      .. "  android = {\n"
+      .. "    { name = \"love-android\", url = \"http://127.0.0.1:%s/love-android.tar.gz\", sha256 = \"%s\", size = 1, inside = \"love-android-x/\", into = \"\" },\n"
+      .. "    { name = \"LÖVE\", url = \"http://127.0.0.1:%s/love-source.tar.gz\", sha256 = \"%s\", size = 1, inside = \"love-x/\", into = \"love/src/jni/love/\" },\n"
+      .. "  },\n}\n"):format(port, sha("win.zip"), port, sha("love.AppImage"), port, sha("love-android.tar.gz"), port, sha("love-source.tar.gz")))
     file:close()
 
     -- the Linux build is LÖVE's files with the .love file joined to LÖVE's executable. The build takes the runners' LÖVE when it
@@ -2667,6 +2684,72 @@ end
     check(served == 1, "two clicks of Download download the Windows runtime once, not " .. served .. " times")
     check(list('ls "' .. runtimes .. '/11.5/windows-x86_64/"') == "love\n",
       "the runtime is kept whole, and nothing else:\n" .. list('ls "' .. runtimes .. '/11.5/windows-x86_64/"'))
+    -- the Android build (DESIGN 14.3): a stand-in JDK 17 and Android SDK with its NDK, which the settings name. The build needs
+    -- love-android, which it does not download by itself; its button downloads it, and the build fills it with the game and runs
+    -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the game's name
+    os.execute("cd " .. server .. " && mkdir -p jdk/bin sdk/platform-tools sdk/ndk/25.2.9519653 && echo 'JAVA_VERSION=\"17.0.9\"' > jdk/release"
+      .. " && touch jdk/bin/java sdk/ndk/25.2.9519653/source.properties")
+    local here = list("pwd"):gsub("\n$", "") .. "/"
+    test.setSetting("onlr.jdk", here .. server .. "jdk")
+    test.setSetting("onlr.androidSdk", here .. server .. "sdk")
+    test.call("onlr.exportAndroid")
+    test.wait(0.3)
+    check(read("out/Editor-android.apk") == "" and not read(server .. "log.txt"):find("GET /love%-android"),
+      "an Android build without love-android downloads nothing")
+    test.call("onlr.downloadAndroid")
+    local androidSource = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/android/11.5a/love-android/"
+    for _ = 1, 100 do
+      test.wait(0.1)
+      if read(androidSource .. "app/build.gradle") ~= "" then
+        break
+      end
+    end
+    check(read(androidSource .. "love/src/jni/love/src/love.cpp") ~= "", "LÖVE's source is love-android's submodule")
+    -- the project settings' Phone faces and Window icon
+    test.call("onlr.setManifest", "orientation", "any")
+    test.call("onlr.setManifest", "window.icon", "images/coin.png")
+    -- the sample's manifest holds a comment, so a save asks first: Return chooses Replace, as the user would
+    test.key("Ctrl+S")
+    test.wait(0.3)
+    if test.dialog() then
+      test.key("Return")
+      test.wait(0.3)
+    end
+    -- a phone runs shaders as GLSL ES: the sample's fade.glsl fails as it, so the build is refused; with 1.0, it is made (DESIGN 6.7)
+    test.call("onlr.exportAndroid")
+    test.wait(2)
+    check(read("out/Editor-android.apk") == "", "a shader that fails as GLSL ES refuses the Android build")
+    local fade = read("fade.glsl")
+    file = assert(io.open("fade.glsl", "wb"))
+    file:write((fade:gsub("float one = 1;", "float one = 1.0;")))
+    file:close()
+    test.wait(0.5)
+    test.call("onlr.exportAndroid")
+    for _ = 1, 200 do
+      test.wait(0.1)
+      if read("out/Editor-android.apk") ~= "" then
+        break
+      end
+    end
+    local apk = read("out/Editor-android.apk")
+    check(apk:find("task assembleEmbedNoRecordDebug", 1, true) and apk:find("java " .. here .. server .. "jdk\n", 1, true)
+      and apk:find("sdk " .. here .. server .. "sdk\n", 1, true), "Gradle builds the debug .apk with the JDK and the SDK:\n" .. apk)
+    check(apk:find("app.name_byte_array=69,100,105,116,111,114\n", 1, true) and apk:find("app.application_id=com.example.editor\n", 1, true)
+      and apk:find("app.orientation=fullUser\n", 1, true) and apk:find("app.version_code=100\n", 1, true)
+      and apk:find("app.version_name=0.1.0\n", 1, true) and apk:find("# No need to modify anything past this line!", 1, true)
+      and not apk:find("app.name=", 1, true), "gradle.properties holds the game's name, id, side and version:\n" .. apk)
+    -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
+    check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
+    check(read("manifest.lua"):find('packageId = "com.example.editor"', 1, true), "the first Android export keeps the package id")
+    file = assert(io.open("fade.glsl", "wb"))
+    file:write(fade)
+    file:close()
+    test.call("onlr.setManifest", "orientation", nil)
+    test.call("onlr.setManifest", "window.icon", nil)
+    test.call("onlr.setManifest", "android", nil)
+    save()
+    test.setSetting("onlr.jdk", nil)
+    test.setSetting("onlr.androidSdk", nil)
     os.execute("kill $(cat " .. server .. "pid)")
     local windows = list("unzip -l out/Editor-windows-x86_64.zip")
     check(windows:find(" Editor/Editor.exe\n") and windows:find(" Editor/love.dll\n") and windows:find(" Editor/license.txt\n"),

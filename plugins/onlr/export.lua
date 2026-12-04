@@ -11,6 +11,8 @@ local runtimes = require("runtimes")
 local draw = require("draw")
 local image = require("image")
 local exe = require("exe")
+local android = require("android")
+local runners = require("runners")
 
 local STYLES = ui.styles()
 
@@ -285,11 +287,11 @@ end
 
 local ICON_SIZES = { 16, 24, 32, 48, 64, 256 } -- the sizes that Windows shows an executable's icon at
 
----The game's icon, the manifest's window.icon, at each size that Windows shows: square, centred, and stretched to fit
----(DESIGN 14.2).
+---The game's icon, the manifest's window.icon, at each of the sizes: square, centred, and stretched to fit (DESIGN 14.2, 14.3).
+---@param sizes integer[]
 ---@return {size: integer, pixels: string}[]? icons none when the manifest names no icon; nothing if it cannot be read
 ---@return string? error why the icon cannot be read; nothing if it can
-local function windowsIcons()
+local function squareIcons(sizes)
   local manifest = project.manifest() or {}
   local icon = type(manifest.window) == "table" and manifest.window.icon or nil
   if type(icon) ~= "string" or icon == "" then
@@ -303,7 +305,7 @@ local function windowsIcons()
   local width, height = draw.imageSize(full)
   draw.freeImage(full)
   local icons = {}
-  for _, size in ipairs(ICON_SIZES) do
+  for _, size in ipairs(sizes) do
     local picture = image.load(path, size / math.max(width, height))
     if not picture then
       return nil, "The window's icon, " .. icon .. ", cannot be read."
@@ -344,7 +346,7 @@ local function exportWindows()
   local out = love:match("^(.*/)")
   do
     local name = fileName()
-    local icons, iconError = windowsIcons()
+    local icons, iconError = squareIcons(ICON_SIZES)
     if not icons then
       return say(iconError, true)
     end
@@ -377,6 +379,149 @@ local function exportWindows()
   end
 end
 
+-- The shaders that a phone runs, which must compile as GLSL ES (DESIGN 6.7): the .glsl files of the project and its ira-shaders,
+-- apart from shared/'s, whose calls a shader takes in, and the packages'.
+local function phoneShaders(files)
+  local shaders = {}
+  for _, file in ipairs(files) do
+    local name = file.name
+    if (name:match("%.glsl$") and not name:match("^shared/") and not name:match("^packages/"))
+      or name:match("^ira%-shaders/.+%.lua$") then
+      shaders[#shaders + 1] = name
+    end
+  end
+  return shaders
+end
+
+-- Asks the preview to check each shader as GLSL ES, and gives the ones that fail, once it answered for all, or nil and why when it
+-- cannot (DESIGN 6.7, 12.5).
+local function checkShaders(shaders, done)
+  if #shaders == 0 then
+    return done({})
+  end
+  if not runners.previewReady() then
+    return done(nil, "The shaders cannot be checked as GLSL ES, which a phone runs, since the node preview does not run.")
+  end
+  for _, path in ipairs(shaders) do
+    if not project.shaderInfo(path) then
+      runners.askShader(path)
+    end
+  end
+  local waited = 0
+  local timer
+  timer = ecs.timer.start(0.1, true, function()
+    waited = waited + 0.1
+    local failing, missingAnswer = {}, false
+    for _, path in ipairs(shaders) do
+      local info = project.shaderInfo(path)
+      if not info then
+        missingAnswer = true
+      elseif info.error or info.warning then
+        failing[#failing + 1] = path
+      end
+    end
+    if missingAnswer and waited < 10 then
+      return
+    end
+    timer:stop()
+    if missingAnswer then
+      return done(nil, "The node preview did not check every shader as GLSL ES in ten seconds.")
+    end
+    done(failing)
+  end)
+end
+
+-- What the Android build needs, each found or not (DESIGN 14.3, 14.4).
+local function androidNeeds()
+  local sdk, sdkPlace = android.sdk()
+  local jdk = android.jdk()
+  return { source = android.source(), sdk = sdk, sdkPlace = sdkPlace, ndk = android.ndk(sdk), jdk = jdk }
+end
+
+---Makes the Android build: love-android filled with the game and built by its own Gradle, a debug .apk that installs on a phone
+---(DESIGN 14.3).
+local function exportAndroid()
+  if android.building() then
+    return say("An Android build runs already.", true)
+  end
+  local found = androidNeeds()
+  local missingNeed = not found.source and "love-android's source, which the Export panel downloads under Needs"
+    or not found.jdk and "JDK 17" or not found.sdk and "the Android SDK" or not found.ndk and ("the NDK " .. android.NDK)
+  if missingNeed then
+    return say("The Android build needs " .. missingNeed .. ". The Export panel says where to get it, under Needs.", true)
+  end
+  local manifest = project.manifest() or {}
+  -- the package id, filled once from the game's name, and never changed by itself after (DESIGN 14.3)
+  local id = type(manifest.android) == "table" and manifest.android.packageId or nil
+  if id == nil then
+    id = android.suggestId(manifest.name or fileName())
+    project.setManifest("android.packageId", id)
+  end
+  if not android.validId(id) then
+    return say(("The package id %s is not one that Android takes: two parts or more between dots, each a letter and then letters, "
+      .. "digits or _, such as com.mystudio.coinrun."):format(tostring(id)), true)
+  end
+  local code = android.versionCode(manifest.gameVersion or "")
+  if not code then
+    return say(("The game's version %s cannot give Android's version code: its second and third numbers must be under 100."):format(
+      tostring(manifest.gameVersion)), true)
+  end
+  local icons, iconError = squareIcons(android.iconSizes())
+  if not icons then
+    return say(iconError, true)
+  end
+  checkShaders(phoneShaders(collect()), function(failing, why)
+    if not failing then
+      return say(why, true)
+    end
+    if #failing > 0 then
+      return say("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
+        .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
+    end
+    local love = exportLove()
+    if not love then
+      return
+    end
+    local ok, err = android.fill(found.source, {
+      love = love, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
+      code = code, orientation = manifest.orientation, icons = icons,
+    })
+    if not ok then
+      return say("love-android could not be filled with the game: " .. tostring(err), true)
+    end
+    say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
+    android.build(found.source, found.sdk, found.jdk, function(text, isError)
+      console.add(text, isError and "error" or "info", nil, "export")
+    end, function(apk, message)
+      if not apk then
+        return say(message or "Gradle's build failed.", true)
+      end
+      local path = love:match("^(.*/)") .. fileName() .. "-android.apk"
+      if not write(path, read(apk) or "") then
+        return say("The .apk could not be written to " .. path, true)
+      end
+      say("Wrote " .. path)
+    end)
+  end)
+end
+
+-- Downloads love-android's source, from its button in the Export panel (DESIGN 14.4).
+local function downloadAndroid()
+  if android.downloading() then
+    return
+  end
+  android.download(function(folder, message)
+    if folder then
+      say("love-android " .. android.VERSION .. " is in " .. folder)
+    else
+      say(message or "love-android was not downloaded.", true)
+    end
+  end)
+  if android.downloading() then
+    say("Downloading love-android " .. android.VERSION .. " and LÖVE's source.")
+  end
+end
+
 -- Downloads a platform's runtime, from its button in the Export panel (DESIGN 14.4).
 local function downloadRuntime(platform)
   if runtimes.downloading(platform) then
@@ -403,6 +548,7 @@ local TARGETS = {
     tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", export = exportLinux },
   { id = "windows", label = "Windows", platform = "windows-x86_64",
     tooltip = "The game with LÖVE, its .exe showing the game's icon and details, in a .zip", export = exportWindows },
+  { id = "android", label = "Android", tooltip = "A debug .apk, which installs on a phone, built by love-android's Gradle", export = exportAndroid },
 }
 
 -- The target that the editor keeps for the project, the .love file at first.
@@ -435,7 +581,56 @@ end
 -- that names a folder to use (DESIGN 14.4).
 ---@return table[] rows
 ---@return string? missing what is missing, for the Export button's tooltip
+-- A text whose links name settings, each of which opens the Settings window there (DESIGN 14.4).
+local function guideText(id, spans)
+  return ui.text(spans, { id = id, style = STYLES.note, wrap = true, onLink = function(link)
+    -- OpenECS-std's Settings window, at the setting (ONLR's own part named settings is the project's settings)
+    ecs.service.get("settings.show")(link)
+  end })
+end
+
+local function setting(name)
+  return { text = name, link = name }
+end
+
+-- What the Android build needs: love-android's source, which ONLR downloads, and Android's tools, which the author installs once
+-- (DESIGN 14.3, 14.4).
+local function androidRows()
+  local rows, missingText = {}, nil
+  local found = androidNeeds()
+  local function row(ok, label, detail)
+    rows[#rows + 1] = ui.text({ ok and { text = "✓ ", color = "accent" } or { text = "✗ ", color = "error" }, label }, { wrap = true })
+    if ok then
+      rows[#rows + 1] = ui.text(detail, { style = STYLES.note, wrap = true })
+    elseif not missingText then
+      missingText = label .. " is missing."
+    end
+    return ok
+  end
+  if not row(found.source, "love-android " .. android.VERSION, found.source) then
+    rows[#rows + 1] = ui.button(android.downloading() and "Downloading…" or ("Download " .. megabytes(android.downloadSize())), {
+      id = "download:android", tooltip = "Download love-android, LÖVE's Android project, and LÖVE's source from GitHub, once for every "
+        .. "project and version of ONLR", onClick = downloadAndroid })
+  end
+  if not row(found.jdk, "JDK 17", found.jdk) then
+    rows[#rows + 1] = guideText("guide:jdk", { "Install JDK 17, such as Eclipse Temurin 17: not a later one, which love-android's "
+      .. "Gradle does not run on. Name its folder in the setting ", setting("onlr.jdk"), ", or in JAVA_HOME." })
+  end
+  if not row(found.sdk, "Android SDK", found.sdk) then
+    rows[#rows + 1] = guideText("guide:sdk", { "Install Android Studio, and open it once, which installs the SDK in "
+      .. tostring(found.sdkPlace) .. ". Or name the SDK's folder in the setting ", setting("onlr.androidSdk"), "." })
+  end
+  if not row(found.ndk, "NDK " .. android.NDK, found.ndk) then
+    rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio's SDK Manager, under SDK Tools, tick Show Package Details, then NDK (Side by "
+      .. "side) " .. android.NDK .. ", and Apply." })
+  end
+  return rows, missingText
+end
+
 local function needs(target)
+  if target.id == "android" then
+    return androidRows()
+  end
   if not target.platform then
     return {}
   end
@@ -455,18 +650,14 @@ local function needs(target)
     rows[#rows + 1] = ui.text(folder, { style = STYLES.note, wrap = true })
   else
     missingText = name .. " is missing."
-    local setting = "onlr." .. target.id .. "Runtime"
+    local settingName = "onlr." .. target.id .. "Runtime"
     -- the setting's own message names it already; the guide gives it as a link
     local guide = download and "Or name a folder that holds it, such as a LÖVE you built, in the setting "
-      or message and message:find(setting, 1, true) and (target.id == "linux"
+      or message and message:find(settingName, 1, true) and (target.id == "linux"
         and "Only Linux unpacks LÖVE's AppImage. Name a folder that holds it, such as the AppImage unpacked with --appimage-extract on Linux, in the setting "
         or "ONLR cannot download it here. Name a folder that holds it in the setting ")
       or (message or "") .. " "
-    rows[#rows + 1] = ui.text({ guide, { text = setting, link = setting } }, { id = "guide:" .. target.id, style = STYLES.note, wrap = true,
-      onLink = function(link)
-        -- OpenECS-std's Settings window, at the setting (ONLR's own part named settings is the project's settings)
-        ecs.service.get("settings.show")(link)
-      end })
+    rows[#rows + 1] = guideText("guide:" .. target.id, { guide, setting(settingName) })
   end
   return rows, missingText
 end
@@ -502,6 +693,27 @@ function Export:view()
         children[#children + 1] = row
       end
     end
+    if target.id == "android" then
+      -- its own settings, kept in the manifest: the package id, which the first export fills (DESIGN 14.3, 14.4)
+      local manifest = project.manifest() or {}
+      local id = type(manifest.android) == "table" and manifest.android.packageId or nil
+      children[#children + 1] = ui.text("Android", { style = STYLES.heading })
+      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
+        ui.text("Package id"),
+        ui.field(id or "", { id = "packageId", grow = 1, valid = id == nil or android.validId(id),
+          placeholder = android.suggestId(manifest.name or fileName()),
+          tooltip = "The app's identity on a phone and on Google Play, such as com.mystudio.coinrun; it never changes once the game is on Play",
+          onSubmit = function(text)
+            project.setManifest("android.packageId", text ~= "" and text or nil)
+          end }),
+      })
+      if id == nil or tostring(id):match("^com%.example%.") then
+        children[#children + 1] = ui.text("com.example is for trying only: give your own, such as com.yourname.game, before Google Play.",
+          { style = STYLES.note, wrap = true })
+      end
+      children[#children + 1] = ui.text("Which side the phone faces is the project's setting Phone faces. The build is a debug .apk, signed "
+        .. "with Android's debug key, to try on a phone.", { style = STYLES.note, wrap = true })
+    end
     if target.id == "windows" then
       children[#children + 1] = ui.text("The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.",
         { style = STYLES.note, wrap = true })
@@ -510,7 +722,7 @@ function Export:view()
       tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
     children[#children + 1] = ui.text(status, { wrap = true })
   end
-  return ui.column({ padding = 8, gap = 8 }, children)
+  return ui.scroll({ id = "panel", padding = 8, gap = 8 }, children)
 end
 
 ecs.panel.registerType(ui.panelType({
@@ -530,6 +742,8 @@ local functions = {
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
+  exportAndroid = { sig = "void()", doc = "Export an Android build", fn = exportAndroid },
+  downloadAndroid = { sig = "void()", doc = "Download love-android, for Android builds", fn = downloadAndroid },
   downloadLinuxRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Linux builds", fn = function()
     downloadRuntime("linux-x86_64")
   end },
