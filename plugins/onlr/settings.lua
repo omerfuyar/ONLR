@@ -8,6 +8,7 @@ local shared = require("shared")
 
 local STYLES = ui.styles()
 local FILTERS = { "linear", "nearest" }
+local ORIENTATIONS = { "Landscape", "Portrait", "Follow the phone" } -- the manifest's orientation: landscape, portrait, any
 -- The editor's numbers of the project under Editor, kept in .onlr/editor.lua (DESIGN 13.3).
 local EDITOR = {
   { setting = "grid", title = "Grid", default = 32, min = 1, tooltip = "The grid's size in pixels, which Move and Shape snap to" },
@@ -117,6 +118,15 @@ function Settings:view()
           if path then
             project.setManifest("window.icon", path ~= "" and path or nil)
           end
+        end }),
+    })
+    -- which side a phone shows the game on, the manifest's orientation, which only a phone's build reads (DESIGN 14.3)
+    local orientation = manifest.orientation == "portrait" and 2 or manifest.orientation == "any" and 3 or 1
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      label("Phone faces"),
+      ui.dropdown(orientation, ORIENTATIONS, { id = "orientation", grow = 1,
+        tooltip = "How a phone shows the game: on its side, upright, or turning with the phone, which calls resize", onChange = function(choice)
+          project.setManifest("orientation", ({ nil, "portrait", "any" })[choice])
         end }),
     })
     -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the

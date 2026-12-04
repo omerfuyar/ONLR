@@ -24,7 +24,7 @@ onlr.font = require("onlr.library.font")
 -- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name.
 local OWN = {
   format = true, name = true, id = true, gameVersion = true, loveVersion = true, startNode = true, topNode = true,
-  window = true, defaultFilter = true, fixedRate = true, exclude = true,
+  window = true, defaultFilter = true, fixedRate = true, exclude = true, orientation = true, android = true,
 }
 
 -- The folder of the runner's files, when the editor started the game (DESIGN 12.1).

@@ -85,6 +85,7 @@ The **Project** panel, under **Panel**, **Project Settings**, in the title bar, 
 - **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen. **Window icon** is a picture of the project that the window and the taskbar show, and the Windows build's `.exe` (9); with none, LÖVE's shows.
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
 - **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
+- **Phone faces** is the side that the game holds on a phone (9): **Landscape**, the default, or **Portrait**, each turning with the phone between its two ways up, or **Follow the phone**, which turns to every side.
 
 Under **Editor** are the editor's settings of this project, which the game never sees: **Snap**, the **Grid** size, **X multiplier** and **Y multiplier** of the grid, which make a cell such as 32 by 16, **Turn step** in degrees and **Scale step** (2.1).
 
@@ -510,6 +511,16 @@ Below the folder, **Target** chooses where you export to, and the panel shows on
 - **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which **Needs** lists with ✓ and where it is, or ✗. ONLR downloads nothing by itself: click **Download** beside it, once, and ONLR keeps the runtime for every project and every version of ONLR. On Linux, the LÖVE that the Game bar downloaded is the Linux runtime too. On Windows, ONLR cannot download the Linux runtime, since only Linux unpacks LÖVE's AppImage: name a folder that holds it, unpacked on Linux with `--appimage-extract`, in the setting `onlr.linuxRuntime`, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing.
 
 The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
+
+- **Android**: a `.apk`, which installs on a phone, named as the game with `-android.apk`. ONLR builds it as LÖVE's own Android games are built, with love-android, LÖVE's Android project, and its Gradle. So it needs, under **Needs**:
+  - **love-android 11.5a**: click **Download**, once, about 27 MB.
+  - **JDK 17**, Java's kit, exactly 17, such as Eclipse Temurin 17: love-android's Gradle runs on no later one. ONLR finds it in the usual places, or name its folder in the setting `onlr.jdk`.
+  - **Android SDK**: install Android Studio and open it once, which installs the SDK. ONLR finds it there, in `ANDROID_SDK_ROOT`, or in the setting `onlr.androidSdk`.
+  - **NDK 25.2.9519653**: in Android Studio's SDK Manager, under SDK Tools, tick Show Package Details, then that version of NDK (Side by side), and Apply.
+
+  The **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
+
+  The `.apk` is signed with Android's debug key, to try the game on your own phone; Google Play's `.aab` comes later. The first build takes several minutes, since Gradle downloads what it needs, and the console shows its steps. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
 
 Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
 
