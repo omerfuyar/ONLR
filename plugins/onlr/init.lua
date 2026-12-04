@@ -4,6 +4,9 @@
 
 local ecs = require("ecs")
 
+-- ONLR's icons, registered first, so every panel finds them (DESIGN 13.3)
+require("icons")
+
 -- The plugin's functions, onlr.*, are those of its parts, which each part returns.
 local functions = {}
 for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph" }) do

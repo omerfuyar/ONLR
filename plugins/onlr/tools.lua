@@ -27,6 +27,16 @@ local STEPS = {
   scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale step" },
 }
 
+-- A setting that is on or off, as a button of its icon: in the accent while on and dimmed while off, as the Overlays bar's are, with its
+-- state in its tooltip; a click turns it over (DESIGN 13.3).
+local function onOff(id, icon, label, on, tooltip, change)
+  return ui.button({ ui.icon(icon, { color = on and "accent" or "textDim" }) }, {
+    id = id, tooltip = label .. (on and ": on. " or ": off. ") .. tooltip, onClick = function()
+      change(not on)
+    end,
+  })
+end
+
 ---Transform: the tool, the pivot, and Snap with the chosen tool's step.
 ---@class onlr.editor.Transform
 ---@field panel ecs.Panel
@@ -65,11 +75,10 @@ function Transform:view()
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
-    ui.toggle(project.setting("snap") == true, { id = "snap", label = "Snap",
-      tooltip = "Snap to the step; Ctrl in a drag flips it",
-      onChange = function(on)
-        project.setSetting("snap", on)
-      end }),
+    -- Snap, an icon lit while it is on, as the Overlays bar's are, as the owner chose on 2026-12-05 (DESIGN 13.3)
+    onOff("snap", "onlr.snap", "Snap", project.setting("snap") == true, "Moves, turns and scales keep to the step; Ctrl in a drag flips it", function(on)
+      project.setSetting("snap", on)
+    end),
     -- the chosen tool's step, which Snap keeps to, dimmed and closed while Snap is off, as the owner chose on 2026-12-04 (DESIGN 13.3)
     ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment,
       disabled = project.setting("snap") ~= true, tooltip = step.tooltip .. (project.setting("snap") == true and "" or ": turn on Snap to use it"),
@@ -141,22 +150,20 @@ function Game:view()
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
     ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
     ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
-    -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as check boxes on the
-    -- same row, which act at the next Play, as the owner chose on 2026-12-04 (DESIGN 14.3)
+    -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as icons lit while on, on
+    -- the same row, which act at the next Play, as the owner chose on 2026-12-04 and 2026-12-05 (DESIGN 14.3)
     ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
       onChange = function(choice)
         project.setSetting("playSize", runners.SIZES[choice].size)
       end }),
-    ui.toggle(project.setting("playTurned") == true, { id = "playTurned", label = "Turn",
-      tooltip = "Play with the window on its side: its width and height swapped, as a phone turned",
-      onChange = function(on)
+    onOff("playTurned", "onlr.turnPhone", "Turn", project.setting("playTurned") == true,
+      "Play with the window on its side, its width and height swapped, as a phone turned", function(on)
         project.setSetting("playTurned", on or nil)
-      end }),
-    ui.toggle(project.setting("playTouch") == true, { id = "playTouch", label = "Touch",
-      tooltip = "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased",
-      onChange = function(on)
+      end),
+    onOff("playTouch", "onlr.touch", "Touch", project.setting("playTouch") == true,
+      "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased", function(on)
         project.setSetting("playTouch", on or nil)
-      end }),
+      end),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
 
     running.playing and running.stats and ui.text(stats(running.stats), {
