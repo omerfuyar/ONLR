@@ -516,7 +516,19 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       disable(control)
       self:lockDrops(dropsBefore)
     end
-    out[#out + 1] = property(name, description, { lock and lock.element or false, control, atEnd(mark), atEnd(remove) })
+    -- a value that differs from its type's default shows its name in the accent and a reset after its control, which gives it the
+    -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which puts back
+    -- the base's value, and a list's item has none
+    local reset = false ---@type ui.Element|false
+    if not mark and not remove and not (lock and lock.on) and value ~= MIXED and decl.default ~= nil and not format.same(value, decl.default) then
+      local default = decl.default
+      reset = ui.button({ { icon = "reset" } }, { id = id .. ":default", slot = "end", tooltip = "Reset: back to the type's default",
+        onClick = function()
+          set(format.copy(default))
+        end })
+    end
+    local label = reset and { { text = name, color = "accent" } } or name
+    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) })
   end
 end
 
