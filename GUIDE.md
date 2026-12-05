@@ -254,7 +254,7 @@ return score
 
 3. In the files panel, right click `nodes/` and choose **New**, **Node file**, named `coin`. It opens in a node view of its own.
 4. Choose its first node, `Coin`, and give it `onlr.shape` with the kind **circle** and a radius of 8, `onlr.paint` in yellow, and `coin`.
-5. Go back to `start.lua`'s node view, and drag `nodes/coin.lua` from the files panel into it, twice, at two places. Each is an **instance** of the coin: the coin's nodes, at its own place.
+5. Go back to `start.lua`'s node view, and drag `nodes/coin.lua` from the files panel into it, twice, at two places. While you drag, the coin shows half seen where it will land. Each is an **instance** of the coin: the coin's nodes, at its own place.
 
 An instance shows in the accent colour in the node hierarchy. Its values are the coin's, unless you change them on the instance: set one instance's **Worth** to 5, and only that coin is worth 5. The inspector marks the value, and a click on the mark puts the coin's value back.
 

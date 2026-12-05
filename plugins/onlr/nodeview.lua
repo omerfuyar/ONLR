@@ -1365,6 +1365,40 @@ function View:removePoint()
 end
 
 -- Drops: an image makes a node with a sprite of it, and a node file an instance (DESIGN 13.3).
+-- The place where dropped files land, in the first node's space, snapped as a moved node is (DESIGN 13.3).
+function View:dropPlace(event, tree)
+  local first = self.byPath[tree.first.path]
+  local wx, wy = self:toWorld(event.x / self.scale, event.y / self.scale)
+  local x, y = worldToNode(first and first.place or IDENTITY, wx, wy)
+  return snap(math.floor(x + 0.5), false, "x"), snap(math.floor(y + 0.5), false, "y")
+end
+
+-- Shows, while files are dragged over the view, what their drop makes: each image a sprite and each node file an instance, at the place
+-- where they land, half seen, which the preview draws as a node file of their nodes (DESIGN 13.3). A file from outside the project, which a
+-- drop asks to copy in first, shows nothing; nil, at the drag's leave, takes the ghost away.
+function View:ghostAt(event)
+  local tree = event and not self.live and self.file and type(event.value) == "table" and project.tree(self.file)
+  local children = {}
+  if tree and tree.first then
+    local x, y = self:dropPlace(event, tree)
+    local folder = project.folder()
+    for i, path in ipairs(event.value) do
+      local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or (not path:match("^/") and not path:match("^%a:[/\\]") and path)
+      local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
+      if inside and inside:match("^nodes/.+%.lua$") and inside ~= self.file then
+        -- the instance's first node lands at the place, keeping its own turn and scale, as addInstance sets its place
+        local base = project.file(inside)
+        local data = base and base.data or {}
+        children[#children + 1] = { id = "g" .. i, name = "Ghost", posX = x - (data.posX or 0), posY = y - (data.posY or 0),
+          children = { { id = "i" .. i, instance = { base = inside } } } }
+      elseif inside and IMAGES[ending] then
+        children[#children + 1] = { id = "g" .. i, name = "Ghost", posX = x, posY = y, components = { onlr = { sprite = { image = inside } } } }
+      end
+    end
+  end
+  runners.setGhost(self.id, #children > 0 and format.write({ format = 1, id = "ghost", name = "Ghost", children = children }, "node") or false)
+end
+
 function View:drop(event)
   if self.live then
     console.add("The node view shows the running game; drop files on it after Stop.", "warn", nil, "onlr")
@@ -1377,10 +1411,7 @@ function View:drop(event)
   if not tree.first then
     return
   end
-  local first = self.byPath[tree.first.path]
-  local wx, wy = self:toWorld(event.x / self.scale, event.y / self.scale)
-  local x, y = worldToNode(first and first.place or IDENTITY, wx, wy)
-  x, y = snap(math.floor(x + 0.5), false, "x"), snap(math.floor(y + 0.5), false, "y")
+  local x, y = self:dropPlace(event, tree)
   local made = {}
   for _, path in ipairs(event.value) do
     -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
@@ -1767,6 +1798,10 @@ function View:event(event)
     self.visible = true
   elseif kind == "hidden" then
     self.visible = false
+  elseif kind == "dragOver" then
+    self:ghostAt(event)
+  elseif kind == "dragLeave" then
+    self:ghostAt(nil)
   elseif kind == "drop" then
     self:drop(event)
   elseif self.picker and not self.drag and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")

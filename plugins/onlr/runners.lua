@@ -320,7 +320,7 @@ local function sendView(id)
   if preview and preview.ready and view then
     send(preview, {
       type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
-      width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays,
+      width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays, ghost = view.ghost,
     })
     -- the preview draws no view of no size, so such a view owes no frame, also one that it owed before it shrank
     if view.width >= 1 and view.height >= 1 then
@@ -494,6 +494,18 @@ function runners.setView(id, view)
     if preview then
       preview.owed[id] = nil
     end
+  end
+end
+
+---Sets the ghost of a node view: the node file that files dragged over it would add under its first node, which the preview draws half
+---seen, or false for none (DESIGN 13.3). The view is drawn again.
+---@param id integer the view's number
+---@param text string|false
+function runners.setGhost(id, text)
+  local view = runners.views[id]
+  if view and view.ghost ~= text then
+    view.ghost = text
+    sendView(id)
   end
 end
 
