@@ -23,5 +23,8 @@ and make the same changes:
 2. `init.lua` finds its files under `packages/` too, where a package's folder is, after its own test of `src/`.
 3. `init.lua` preloads `shadows.BodyTransform`, which upstream finds by its path from the game's folder.
 4. `LightWorld.lua` gets `LightWorld:GetCanvas()`, before `LightWorld:Draw()`, which returns `self.Canvas`. Upstream draws the light canvas only at the screen's corner, unturned; the package draws it with the camera's angle too. To offer upstream.
+5. `Shaders.lua`'s `AberrationShader` declares `extern float Aberration;` without upstream's `= 2.0`, which a phone's
+   GLSL ES refuses, and sends 2.0 after it is made. To offer upstream.
 
-Then run the `lights` sample's test, which checks that the library sets no global.
+Then run the `lights` sample's test, which checks that the library sets no global, and that every shader is valid as
+GLSL ES.

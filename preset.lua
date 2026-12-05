@@ -56,7 +56,7 @@ return {
         { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
       },
       { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset",
-        "ecs.app.addToLauncher", "ecs.app.removeFromLauncher" },
+        "ecs.app.toggleLauncher" },
     },
   },
   -- a workspace for each kind of editing, as Blender's are: a file opens in the workspace of its kind, and a future tool, as a tile

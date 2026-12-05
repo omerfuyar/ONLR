@@ -2911,6 +2911,7 @@ end
         end
       end
     end
+    os.remove("out/Editor.love")
     test.call("onlr.exportLinux")
     for _ = 1, 100 do
       test.wait(0.1)
@@ -3044,6 +3045,7 @@ end
     -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
     check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
     check(read("manifest.lua"):find('packageId = "com.example.editor"', 1, true), "the first Android export keeps the package id")
+    check(read("out/Editor.love") == "", "a build leaves only its own file, not the .love file that it is made from")
     -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
     -- microphone, which the game's settings ask for, signed with jarsigner, and a release .apk aligned and signed with apksigner
     do

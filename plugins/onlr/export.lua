@@ -189,8 +189,10 @@ local function prepare()
 end
 
 ---Writes the .love file: a zip archive of the project's folder, with main.lua at its root (DESIGN 14.1).
----@return string? path the .love file
-local function exportLove()
+---@param build? boolean for a build, which takes the file's data and removes the file, so the build is the only file it leaves
+---@return string? path the .love file, removed for a build
+---@return string? data the .love file's data, for a build
+local function exportLove(build)
   local folder = prepare()
   if not folder then
     return nil
@@ -201,8 +203,17 @@ local function exportLove()
     say("The .love file was not written: " .. tostring(err), true)
     return nil
   end
-  say("Wrote " .. path)
-  return path
+  if not build then
+    say("Wrote " .. path)
+    return path
+  end
+  local data = read(path)
+  fs.remove(path)
+  if not data then
+    say("The .love file could not be read back: " .. path, true)
+    return nil
+  end
+  return path, data
 end
 
 -- Why a build cannot be made: its runtime is missing, and where to get it (DESIGN 14.4). A runtime that ONLR downloads is
@@ -239,8 +250,8 @@ local function exportLinux()
   if not runtime then
     return say(missing("Linux", message, download), true)
   end
-  local love = exportLove()
-  if not love then
+  local love, loveData = exportLove(true)
+  if not love or not loveData then
     return
   end
   local out = love:match("^(.*/)")
@@ -254,7 +265,7 @@ local function exportLinux()
       local executable = path:match("^bin/") ~= nil or path:match("%.so") ~= nil
       if path == "bin/love" then
         -- LÖVE runs a .love file that is joined to the end of its executable.
-        data = data .. (read(love) or "")
+        data = data .. loveData
       elseif path == "AppRun" then
         -- LÖVE's own launcher sets where its libraries are, and starts bin/love: the build names it after the game.
         target, executable = name, true
@@ -339,8 +350,8 @@ local function exportWindows()
   if not runtime then
     return say(missing("Windows", message, download), true)
   end
-  local love = exportLove()
-  if not love then
+  local love, loveData = exportLove(true)
+  if not love or not loveData then
     return
   end
   local out = love:match("^(.*/)")
@@ -364,7 +375,7 @@ local function exportWindows()
         if not data then
           return say("LÖVE's love.exe cannot take the game's icon and details: " .. tostring(err), true)
         end
-        files[#files + 1] = { name = name .. "/" .. name .. ".exe", data = data .. (read(love) or "") }
+        files[#files + 1] = { name = name .. "/" .. name .. ".exe", data = data .. loveData }
       elseif lower:match("%.dll$") or lower == "license.txt" then
         -- LÖVE's libraries, and its license.txt, which lists the licences of LÖVE and of the libraries inside it.
         files[#files + 1] = { name = name .. "/" .. path, data = read(runtime .. path) or "" }
@@ -575,12 +586,12 @@ local function exportAndroid(password)
         return say("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
           .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
       end
-      local love = exportLove()
-      if not love then
+      local love, loveData = exportLove(true)
+      if not love or not loveData then
         return
       end
       local ok, err = android.fill(found.source, {
-        love = love, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
+        love = loveData, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
         code = code, orientation = manifest.orientation, icons = icons,
       })
       if not ok then
@@ -706,7 +717,7 @@ end
 -- The targets of an export, in the Export panel's dropdown (DESIGN 14.4): each its label, the platform of its runtime, the
 -- button's tooltip and the function that exports.
 local TARGETS = {
-  { id = "love", label = ".love file", tooltip = "The game as one file, which LÖVE runs anywhere", export = exportLove },
+  { id = "love", label = ".love file", tooltip = "The game as one file, which LÖVE runs anywhere", export = function() exportLove() end },
   { id = "linux", label = "Linux", platform = "linux-x86_64",
     tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", export = exportLinux },
   { id = "windows", label = "Windows", platform = "windows-x86_64",
