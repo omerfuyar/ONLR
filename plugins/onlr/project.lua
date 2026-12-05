@@ -893,8 +893,9 @@ local function open(folder, restoring)
   folder = at
 
   -- The project that is left keeps its layout and what the editor remembers of it, in its own session, written while it is still open, so
-  -- the session names it (DESIGN 13.2).
-  local leaving = P and P.folder ~= folder and P.folder
+  -- the session names it (DESIGN 13.2). A fresh run of OpenECS keeps nothing, so it neither writes a project's session nor opens one.
+  local fresh = ecs.app.isFresh()
+  local leaving = not fresh and P and P.folder ~= folder and P.folder
   if leaving then
     local saved, message = ecs.session.save(leaving .. SESSION_FILE)
     if not saved then
@@ -908,7 +909,7 @@ local function open(folder, restoring)
   -- A project that kept a session opens in it: the editor starts again there, about a second, and that session opens the project. Only a
   -- project opened while the editor restores its own session opens in the layout it has; so does one without a session, and one whose session
   -- does not open, such as in a test, which cannot start again.
-  if not restoring and fs.info(folder .. SESSION_FILE) then
+  if not restoring and not fresh and fs.info(folder .. SESSION_FILE) then
     local opened, message = ecs.session.open(folder .. SESSION_FILE)
     if opened then
       return true
@@ -2276,6 +2277,13 @@ local function choose(file, paths, unrecorded, held)
   ecs.event.emit("onlr.chosen", p.chosen)
 end
 
+-- Where the dialogs of New Project and Open Project start: in the folder that holds the open project, or the one opened last, so a
+-- project beside it is a click away; nil, the system's choice, when there is none (DESIGN 13.2).
+local function besideProject()
+  local last = P and P.folder or recent[1]
+  return last and last:match("^(.*[/\\])[^/\\]+[/\\]?$") or nil
+end
+
 local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
@@ -2285,14 +2293,14 @@ local functions = {
   end },
   close = { sig = "bool()", doc = "Close the project, after asking about unsaved work", fn = close },
   newProject = { sig = "void()", doc = "New Project", fn = function()
-    ecs.dialog.show({ type = "openFolder" }, function(files)
+    ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
         new(files[1])
       end
     end)
   end },
   openProject = { sig = "void()", doc = "Open Project", fn = function()
-    ecs.dialog.show({ type = "openFolder" }, function(files)
+    ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
         open(files[1])
       end

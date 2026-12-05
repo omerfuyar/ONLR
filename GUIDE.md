@@ -47,7 +47,7 @@ To start ONLR from your system's launcher, as any program, run `ONLR --install` 
 
 To work on ONLR itself, or to run it from its repository, see [README.md](https://github.com/omerfuyar/ONLR/blob/dev/README.md).
 
-ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` starts from ONLR's own layout instead.
+ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` runs as on a new computer instead: ONLR's own layout, no projects opened last and none of your settings, and it keeps nothing when it quits, not even an open project's layout.
 
 Each project keeps its own layout, in its `.onlr/session.lua`. When you open another project, ONLR keeps the layout of the one you leave, and starts again in the other's, which takes about a second; a project opened for the first time keeps the layout you have. A new version of ONLR starts with its own layout, and asks once whether to keep your settings. **Window › Add to launcher** puts ONLR in your system's application menu, and **Remove from launcher** takes it out.
 
@@ -326,7 +326,7 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | `curve`                  | A curve, shaped with the pointer            | Its points, and `:at(x)`               |
 | `group`, `list`          | Properties together, or rows of one kind    | A table, or a list                     |
 
-- A file is set by dragging it from the files panel onto the property, or with the property's button. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
+- A file is set by dragging it from the files panel onto the property, or with the property's button. The button's dialog opens at the file that the property holds, else in the folder for its kind, such as `images/`. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
 - A node is set by dragging it from the node hierarchy or the node view onto the property, or with **Pick** and a click on the node. Escape, in any of ONLR's panels, ends a pick without setting anything.
 - A `---` comment above the type's `---@class` describes the type, and one above a property describes it: the inspector shows them as tooltips, and your code editor shows them too. `description` takes the place of the comment, `heading` puts a title above the property, and `when` shows it only while another property has a value, as `{ kind = "circle" }`.
 
@@ -443,7 +443,7 @@ An ira-shader shows what it does as you wire it, before you save:
 
 1. Put the level's nodes under one node, such as `World`, by dragging them onto it in the node hierarchy. A line between rows shows where a node will go before or after, and a box around a row shows it will go inside; a node never shows a place inside itself.
 2. Give `World` the component `onlr.camera.view`. It shows the nodes under it, moved so that the middle of the window shows its point.
-3. Give it `onlr.camera.follow` too, and drag the Player onto its **Target**. The camera follows the player, smoothly. A follow needs a view to move, so adding a follow to a node without one adds the view too. Each card says, in a dim line, what its type needs and what needs it, such as **Needs view** on the follow and **Needed by follow** on the view; a click on a name goes to that card. **Remove component** on the view is dimmed while the follow needs it, and its tooltip says so: remove the follow first.
+3. Give it `onlr.camera.follow` too, and drag the Player onto its **Target**. The camera follows the player, smoothly. A follow needs a view to move, so adding a follow to a node without one adds the view too. Each card says, in a dim line, what its type needs and what needs it, such as **Needs view** on the follow and **Needed by follow** on the view; a click on a name goes to that card. **Remove component** on the view is dimmed while the follow needs it, and its tooltip says so: remove the follow first. When a node lacks a type that one of its components needs, as when a script's `needs` grew after you added it, the name shows as **view (missing)** in the warning colour, with a line that says the game adds it when it loads: **Add** adds it to the node, so you can set it up.
 
 What is not under the camera, such as the score, stays where it is on the screen. `onlr.camera.limits` keeps the camera inside the level's edges, and `onlr.camera.shake` shakes it when a script asks. A click's place in the level is `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
 
