@@ -91,7 +91,7 @@ Shadows.AberrationShader = love.graphics.newShader [[
 	extern vec2 Size;
 	
 	// Offset used for the effect
-	extern float Aberration = 2.0;
+	extern float Aberration; // ONLR: was = 2.0, which GLSL ES, a phone's, does not take; sent below instead
 
 	vec4 effect(vec4 col, Image texture, vec2 texturePos, vec2 screenPos){
 		
@@ -107,6 +107,8 @@ Shadows.AberrationShader = love.graphics.newShader [[
 	}
 	
 ]]
+
+Shadows.AberrationShader:send("Aberration", 2.0) -- ONLR: the value that the declaration gave, which GLSL ES does not take
 
 Shadows.LightShader = love.graphics.newShader [[
 	

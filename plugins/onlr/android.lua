@@ -369,7 +369,7 @@ end
 -- Android's names of the manifest's orientation, each taking either side of the phone (DESIGN 14.3).
 local ORIENTATIONS = { landscape = "sensorLandscape", portrait = "sensorPortrait", any = "fullUser" }
 
----Fills love-android with the game: the .love file, gradle.properties and the icons (DESIGN 14.3).
+---Fills love-android with the game: the .love file, whose data game.love holds, gradle.properties and the icons (DESIGN 14.3).
 ---@param folder string love-android's folder
 ---@param game {love: string, name: string, id: string, version: string, code: integer, orientation: string?, icons: {size: integer, pixels: string}[]?}
 ---@return boolean ok
@@ -389,7 +389,7 @@ function android.fill(folder, game)
       fs.remove(assets .. entry.name)
     end
   end
-  if not fs.write(assets .. "game.love", fs.read(game.love) or "") then
+  if not fs.write(assets .. "game.love", game.love) then
     return false, "the .love file could not be copied into love-android"
   end
   -- the name as UTF-8 bytes, so every name shows; love-android takes one of app.name and app.name_byte_array
