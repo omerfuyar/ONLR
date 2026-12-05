@@ -2277,7 +2277,7 @@ local function choose(file, paths, unrecorded, held)
   ecs.event.emit("onlr.chosen", p.chosen)
 end
 
--- Where the dialogs of New Project and Open Project start: in the folder that holds the open project, or the one opened last, so a
+-- Where the dialogs of New project and Open project start: in the folder that holds the open project, or the one opened last, so a
 -- project beside it is a click away; nil, the system's choice, when there is none (DESIGN 13.2).
 local function besideProject()
   local last = P and P.folder or recent[1]
@@ -2292,14 +2292,14 @@ local functions = {
     new(folder)
   end },
   close = { sig = "bool()", doc = "Close the project, after asking about unsaved work", fn = close },
-  newProject = { sig = "void()", doc = "New Project", fn = function()
+  newProject = { sig = "void()", doc = "New project", fn = function()
     ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
         new(files[1])
       end
     end)
   end },
-  openProject = { sig = "void()", doc = "Open Project", fn = function()
+  openProject = { sig = "void()", doc = "Open project", fn = function()
     ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
         open(files[1])

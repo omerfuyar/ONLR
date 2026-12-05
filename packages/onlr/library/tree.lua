@@ -16,7 +16,7 @@ local tree = {}
 -- The node file that loadRoot asked for, which loads when the frame ends.
 local nextRoot
 
--- The node file that Play This Node names in place of the manifest's start node (DESIGN 12.1).
+-- The node file that Play this node names in place of the manifest's start node (DESIGN 12.1).
 ---@type string?
 tree._startNode = nil
 

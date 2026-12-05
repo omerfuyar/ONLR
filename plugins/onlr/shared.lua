@@ -120,8 +120,8 @@ function shared.words(name)
   return text:sub(1, 1):upper() .. text:sub(2)
 end
 
--- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one of the
--- shown workspace, or opens one there, beside its inspector. The menu's labels are the preset's.
+-- The functions that show the editor's panels (DESIGN 13.2): each gives the focus to the open one of the shown workspace, or opens one
+-- there, beside its inspector. ONLR's panel types name theirs as their `open`, which the core's Panel menu runs.
 local PANELS = {
   showNodeView = { "onlr.view", "the node view" },
   showHierarchy = { "onlr.hierarchy", "the node hierarchy" },

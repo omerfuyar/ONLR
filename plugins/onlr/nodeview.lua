@@ -1,4 +1,4 @@
--- The node view (DESIGN 13.3), and the functions Play, Play This Node, Pause, Step and Stop.
+-- The node view (DESIGN 13.3), and the functions Play, Play this node, Pause, Step and Stop.
 -- A node view shows a view of a node file: the preview draws the nodes into a frame, and the panel draws over it
 -- the grid, the window's frame, the outlines of the chosen nodes and the handles of the tool (DESIGN 12.3).
 -- It draws with gpu: the frame is a texture on the graphics card, which each frame replaces, so drawing the panel copies no pixels (DESIGN 12.4).
@@ -1870,6 +1870,7 @@ end
 ecs.panel.registerType({
   name = "view",
   title = "Node view",
+  open = "onlr.showNodeView",
   surface = "gpu",
   -- the tool and the settings, such as the grid, change every view; other events draw again only the views of their file
   redrawOn = { "onlr.tool", "onlr.settings" },
@@ -2112,7 +2113,7 @@ functions = {
       require("shared").setRunning(true)
     end
   end },
-  playFile = { sig = "void()", doc = "Play This Node", fn = function()
+  playFile = { sig = "void()", doc = "Play this node", fn = function()
     local view = current()
     if runners.play(view and view.file) then
       require("shared").setRunning(true)

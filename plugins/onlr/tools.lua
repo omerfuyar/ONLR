@@ -80,12 +80,12 @@ function Transform:view()
       project.setSetting("snap", on)
     end),
     -- the chosen tool's step, which Snap keeps to, dimmed and closed while Snap is off, as the owner chose on 2026-12-04 (DESIGN 13.3)
-    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment,
+    -- its unit, px, ° or ×, dimmed inside the field, as ui's numbers show one (DESIGN 13.3)
+    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 64, min = step.min, step = step.increment, unit = step.unit,
       disabled = project.setting("snap") ~= true, tooltip = step.tooltip .. (project.setting("snap") == true and "" or ": turn on Snap to use it"),
       onSubmit = function(value)
         project.setSetting(step.setting, value)
       end }),
-    ui.text(step.unit, { id = "unit", style = STYLES.note, disabled = project.setting("snap") ~= true }),
   })
 end
 
@@ -115,7 +115,7 @@ local function sizeIndex()
   return 1
 end
 
----Game: Play, Play This Node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
+---Game: Play, Play this node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
 ---@class onlr.editor.Game
 ---@field panel ecs.Panel
 local Game = {}
@@ -252,24 +252,28 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "transform",
   title = "Transform",
+  open = "onlr.showTransform",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.tool", "onlr.settings" },
   create = Transform.create, view = Transform.view, saveState = Transform.saveState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "game",
   title = "Game",
+  open = "onlr.showGame",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
   create = Game.create, view = Game.view, saveState = Game.saveState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "overlays",
   title = "Overlays",
+  open = "onlr.showOverlays",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.overlays" },
   create = Overlays.create, view = Overlays.view, saveState = Overlays.saveState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "action",
   title = "Action",
+  open = "onlr.showAction",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "history.changed" },
   create = Action.create, view = Action.view, saveState = Action.saveState,
 }))

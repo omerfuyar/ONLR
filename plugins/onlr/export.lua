@@ -13,6 +13,7 @@ local image = require("image")
 local exe = require("exe")
 local android = require("android")
 local runners = require("runners")
+local fields = require("fields")
 
 local STYLES = ui.styles()
 
@@ -769,25 +770,31 @@ local function setting(name)
   return { text = name, link = name }
 end
 
+-- A need of a target (DESIGN 14.4): a notice, done with the folder that holds it below, or an error with what gets it, a download at its
+-- right and the guide below.
+local function need(rows, ok, label, detail, button)
+  rows[#rows + 1] = ui.notice(ok and "done" or "error", label, {}, { not ok and button or false })
+  if ok and detail then
+    rows[#rows + 1] = ui.text(detail, { style = STYLES.note, wrap = true })
+  end
+  return ok
+end
+
 -- What the Android build needs: love-android's source, which ONLR downloads, and Android's tools, which the author installs once
 -- (DESIGN 14.3, 14.4).
 local function androidRows()
   local rows, missingText = {}, nil
   local found = androidNeeds()
-  local function row(ok, label, detail)
-    rows[#rows + 1] = ui.text({ ok and { text = "✓ ", color = "accent" } or { text = "✗ ", color = "error" }, label }, { wrap = true })
-    if ok then
-      rows[#rows + 1] = ui.text(detail, { style = STYLES.note, wrap = true })
-    elseif not missingText then
+  local function row(ok, label, detail, button)
+    if not need(rows, ok, label, detail, button) and not missingText then
       missingText = label .. " is missing."
     end
     return ok
   end
-  if not row(found.source, "love-android " .. android.VERSION, found.source) then
-    rows[#rows + 1] = ui.button(android.downloading() and "Downloading…" or ("Download " .. megabytes(android.downloadSize())), {
+  row(found.source, "love-android " .. android.VERSION, found.source,
+    ui.button(android.downloading() and "Downloading…" or ("Download " .. megabytes(android.downloadSize())), {
       id = "download:android", tooltip = "Download love-android, LÖVE's Android project, and LÖVE's source from GitHub, once for every "
-        .. "project and version of ONLR", onClick = downloadAndroid })
-  end
+        .. "project and version of ONLR", onClick = downloadAndroid }))
   if not row(found.jdk, "JDK 17", found.jdk) then
     rows[#rows + 1] = guideText("guide:jdk", { "Install JDK 17, such as Eclipse Temurin 17: not a later one, which love-android's "
       .. "Gradle does not run on. Name its folder in the setting ", setting("onlr.jdk"), ", or in JAVA_HOME." })
@@ -816,18 +823,14 @@ local function needs(target)
   local rows, missingText = {}, nil
   local name = "LÖVE " .. runtimes.VERSION .. " for " .. target.label
   local folder, message, download = runtimes.find(target.platform)
-  local mark = folder and { text = "✓ ", color = "accent" } or { text = "✗ ", color = "error" }
-  rows[#rows + 1] = ui.text({ mark, name }, { wrap = true })
-  rows[#rows + 1] = download and ui.button(runtimes.downloading(target.platform) and "Downloading…" or
+  need(rows, folder ~= nil, name, folder, download and ui.button(runtimes.downloading(target.platform) and "Downloading…" or
       ("Download" .. (download.size and " " .. megabytes(download.size) or "")),
       { id = "download:" .. target.id, tooltip = "Download LÖVE's runtime for " .. target.label .. " from " .. download.url
         .. ", once for every project and version of ONLR",
         onClick = function()
           downloadRuntime(target.platform)
-        end }) or false
-  if folder then
-    rows[#rows + 1] = ui.text(folder, { style = STYLES.note, wrap = true })
-  else
+        end }) or nil)
+  if not folder then
     missingText = name .. " is missing."
     local settingName = "onlr." .. target.id .. "Runtime"
     -- the setting's own message names it already; the guide gives it as a link
@@ -841,108 +844,109 @@ local function needs(target)
   return rows, missingText
 end
 
-function Export:view()
-  shownPanel = self.panel
-  local children = {}
-  if project.folder() == "" then
-    children[1] = ui.text("No project is open.", { style = STYLES.note })
-  else
-    local target, index = chosenTarget()
-    local labels = {}
-    for i, each in ipairs(TARGETS) do
-      labels[i] = each.label
-    end
-    children = {
-      ui.text("The folder that exports are written to", { style = STYLES.heading }),
-      ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", stretch = true, dialog = "openFolder",
-        tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog", onSubmit = function(text)
-          project.setSetting("exportFolder", text)
+-- The target's own settings, as property rows (DESIGN 14.3): Android's package id, build and key, kept in the manifest and the project's
+-- settings; a note where the target takes a setting from elsewhere.
+local function targetSettings(target)
+  local rows = {}
+  if target.id == "android" then
+    local manifest = project.manifest() or {}
+    local id = type(manifest.android) == "table" and manifest.android.packageId or nil
+    rows[#rows + 1] = ui.property("Package id", {
+      tooltip = "The app's identity on a phone and on Google Play, such as com.mystudio.coinrun; it never changes once the game is on Play" }, {
+      ui.field(id or "", { id = "packageId", valid = id == nil or android.validId(id), placeholder = android.suggestId(manifest.name or fileName()),
+        onSubmit = function(text)
+          project.setManifest("android.packageId", text ~= "" and text or nil)
         end }),
-      ui.row({ gap = 6, align = "center" }, {
-        ui.text("Target"),
-        ui.dropdown(index, labels, { id = "target", grow = 1, tooltip = "Where the game is exported to: only its needs and settings show below",
-          onChange = function(choice)
-            project.setSetting("exportTarget", TARGETS[choice].id)
-          end }),
-      }),
-    }
-    local rows, missingText = needs(target)
-    if #rows > 0 then
-      children[#children + 1] = ui.text("Needs", { style = STYLES.heading })
-      for _, row in ipairs(rows) do
-        children[#children + 1] = row
-      end
+    })
+    if id == nil or tostring(id):match("^com%.example%.") then
+      rows[#rows + 1] = ui.notice("warning", "com.example is for trying only: give your own, such as com.yourname.game, before Google Play.")
     end
-    if target.id == "android" then
-      -- its own settings, kept in the manifest: the package id, which the first export fills (DESIGN 14.3, 14.4)
-      local manifest = project.manifest() or {}
-      local id = type(manifest.android) == "table" and manifest.android.packageId or nil
-      children[#children + 1] = ui.text("Android", { style = STYLES.heading })
-      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-        ui.text("Package id"),
-        ui.field(id or "", { id = "packageId", grow = 1, valid = id == nil or android.validId(id),
-          placeholder = android.suggestId(manifest.name or fileName()),
-          tooltip = "The app's identity on a phone and on Google Play, such as com.mystudio.coinrun; it never changes once the game is on Play",
-          onSubmit = function(text)
-            project.setManifest("android.packageId", text ~= "" and text or nil)
+    local build = chosenBuild()
+    local buildLabels, buildIndex = {}, 1
+    for i, each in ipairs(android.BUILDS) do
+      buildLabels[i] = each.label
+      buildIndex = each == build and i or buildIndex
+    end
+    rows[#rows + 1] = ui.property("Build", { tooltip = build.tooltip }, {
+      ui.dropdown(buildIndex, buildLabels, { id = "androidBuild", onChange = function(choice)
+        project.setSetting("androidBuild", android.BUILDS[choice].id)
+      end }),
+    })
+    if build.signed then
+      -- the author's key, kept as a path on this computer, outside the project unless they put it there (DESIGN 14.3)
+      local key = chosenKey()
+      rows[#rows + 1] = ui.property("Key", { tooltip = "The key file that signs the build: the same for every update of the game on a store" }, {
+        ui.path(key or "", { id = "androidKey", dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
+          placeholder = "Your key file, such as upload.jks", onSubmit = function(text)
+            project.setSetting("androidKey", text ~= "" and text or nil)
           end }),
-      })
-      if id == nil or tostring(id):match("^com%.example%.") then
-        children[#children + 1] = ui.text("com.example is for trying only: give your own, such as com.yourname.game, before Google Play.",
-          { style = STYLES.note, wrap = true })
-      end
-      local build = chosenBuild()
-      local buildLabels, buildIndex = {}, 1
-      for i, each in ipairs(android.BUILDS) do
-        buildLabels[i] = each.label
-        buildIndex = each == build and i or buildIndex
-      end
-      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-        ui.text("Build"),
-        ui.dropdown(buildIndex, buildLabels, { id = "androidBuild", grow = 1, tooltip = build.tooltip, onChange = function(choice)
-          project.setSetting("androidBuild", android.BUILDS[choice].id)
-        end }),
-      })
-      if build.signed then
-        -- the author's key, kept as a path on this computer, outside the project unless they put it there (DESIGN 14.3)
-        local key = chosenKey()
-        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-          ui.text("Key"),
-          ui.path(key or "", { id = "androidKey", grow = 1, dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
-            placeholder = "Your key file, such as upload.jks",
-            tooltip = "The key file that signs the build: the same for every update of the game on a store", onSubmit = function(text)
-              project.setSetting("androidKey", text ~= "" and text or nil)
-            end }),
-        })
-        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-          ui.button("Make a key…", { id = "makeKey", tooltip = "Make a new key with the JDK's keytool, once for all your games", onClick = function()
+        ui.button("Make a key…", { id = "makeKey", slot = "end", tooltip = "Make a new key with the JDK's keytool, once for all your games",
+          onClick = function()
             makeAndroidKey()
           end }),
-        })
-        children[#children + 1] = ui.text("The export asks for the key's password each time, and keeps it nowhere. Keep the key file "
-          .. "outside the project, and a copy of it and its password: every update must be signed with the same key.",
-          { style = STYLES.note, wrap = true })
-      end
-      children[#children + 1] = ui.text("Which side the phone faces is the project's setting Phone faces, and whether the game records the "
-        .. "microphone, its setting Microphone.", { style = STYLES.note, wrap = true })
+      })
+      rows[#rows + 1] = ui.notice("info", "The export asks for the key's password each time, and keeps it nowhere. Keep the key file "
+        .. "outside the project, and a copy of it and its password: every update must be signed with the same key.")
     end
-    if target.id == "windows" then
-      children[#children + 1] = ui.text("The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.",
-        { style = STYLES.note, wrap = true })
-    end
-    children[#children + 1] = ui.button("Export for " .. target.label, { id = "export",
-      tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
+    rows[#rows + 1] = ui.notice("info", "Which side the phone faces is the project's setting Phone faces, and whether the game records the "
+      .. "microphone, its setting Microphone.")
+  elseif target.id == "windows" then
+    rows[#rows + 1] = ui.notice("info", "The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.")
+  end
+  return rows
+end
+
+function Export:view()
+  shownPanel = self.panel
+  if project.folder() == "" then
+    return ui.scroll({ id = "panel", padding = 8, gap = 8 }, { fields.empty("No project is open: open one to export it.") })
+  end
+  local target, index = chosenTarget()
+  local labels = {}
+  for i, each in ipairs(TARGETS) do
+    labels[i] = each.label
+  end
+  local children = {
+    ui.property("Folder", { tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog" }, {
+      ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", dialog = "openFolder", onSubmit = function(text)
+        project.setSetting("exportFolder", text)
+      end }),
+    }),
+    ui.property("Target", { tooltip = "Where the game is exported to: only its needs and settings show below" }, {
+      ui.dropdown(index, labels, { id = "target", onChange = function(choice)
+        project.setSetting("exportTarget", TARGETS[choice].id)
+      end }),
+    }),
+  }
+  local rows, missingText = needs(target)
+  if #rows > 0 then
+    children[#children + 1] = ui.section("Needs", { id = "needs" }, rows)
+  end
+  local settings = targetSettings(target)
+  if #settings > 0 then
+    children[#children + 1] = ui.section("Settings", { id = "settings" }, settings)
+  end
+  children[#children + 1] = ui.button("Export for " .. target.label, { id = "export", stretch = true,
+    tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
+  if status ~= "" then
     children[#children + 1] = ui.text(status, { wrap = true })
   end
   return ui.scroll({ id = "panel", padding = 8, gap = 8 }, children)
 end
 
+function Export:saveState()
+  -- not read back; a test finds the folder's field here
+  return { folder = ui.rect(self.panel, "folder") }
+end
+
 ecs.panel.registerType(ui.panelType({
   name = "export",
   title = "Export",
+  open = "onlr.showExport",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.settings", "onlr.exported" },
   create = Export.create,
   view = Export.view,
+  saveState = Export.saveState,
 }))
 
 local functions = {

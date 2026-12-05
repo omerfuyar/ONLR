@@ -1,27 +1,24 @@
--- The project settings panel: the fields of the project's manifest (DESIGN 3.2), and under Editor the editor's settings of the
--- project (DESIGN 13.2). With no project open, it offers New Project, Open Project and the projects opened last (DESIGN 13.2).
+-- The project settings panel: the fields of the project's manifest (DESIGN 3.2) in sections, and under Editor the editor's settings of
+-- the project (DESIGN 13.2). With no project open, it lists the projects opened last (DESIGN 13.2).
 
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
 local shared = require("shared")
+local fields = require("fields")
 
 local STYLES = ui.styles()
 local FILTERS = { "linear", "nearest" }
 local ORIENTATIONS = { "Landscape", "Portrait", "Follow the phone" } -- the manifest's orientation: landscape, portrait, any
 -- The editor's numbers of the project under Editor, kept in .onlr/editor.lua (DESIGN 13.3).
 local EDITOR = {
-  { setting = "grid", title = "Grid", default = 32, min = 1, tooltip = "The grid's size in pixels, which Move and Shape snap to" },
+  { setting = "grid", title = "Grid", default = 32, min = 1, unit = "px", tooltip = "The grid's size in pixels, which Move and Shape snap to" },
   { setting = "gridX", title = "X multiplier", default = 1, min = 0.01, step = 0.01, tooltip = "The grid's cell is its size times this across" },
   { setting = "gridY", title = "Y multiplier", default = 1, min = 0.01, step = 0.01,
     tooltip = "The grid's cell is its size times this down: 0.5 makes a grid of 32 into cells of 32 by 16" },
-  { setting = "turnStep", title = "Turn step", default = 15, min = 1, step = 1, tooltip = "The angle in degrees that Turn snaps to" },
+  { setting = "turnStep", title = "Turn step", default = 15, min = 1, step = 1, unit = "°", tooltip = "The angle in degrees that Turn snaps to" },
   { setting = "scaleStep", title = "Scale step", default = 0.1, min = 0.01, step = 0.01, tooltip = "The step that Scale snaps a scale to" },
 }
-
-local function label(text)
-  return ui.text(text, { width = 110 })
-end
 
 ---A panel of the project settings.
 ---@class onlr.editor.Settings
@@ -33,164 +30,168 @@ function Settings.create(panel)
   return setmetatable({ panel = panel }, Settings)
 end
 
+-- With no project, the projects opened last, each a button that opens it again; New project and Open project are in the menu File
+-- (DESIGN 13.2).
+local function noProject(out)
+  out[#out + 1] = fields.empty("No project is open. Open one of those opened last, or choose New project or Open project in the menu File.")
+  local recent = {}
+  for i, folder in ipairs(project.recent()) do
+    recent[#recent + 1] = ui.button(folder, { id = "recent" .. i, stretch = true, align = "start", tooltip = "Open this project again", onClick = function()
+      project.open(folder)
+    end })
+  end
+  if #recent > 0 then
+    out[#out + 1] = ui.section("Opened last", { id = "recent", fold = false }, recent)
+  end
+end
+
+-- The manifest's fields in sections by what they are about, each a property row whose control is at the row's right edge, then the
+-- editor's own settings of the project under Editor (DESIGN 13.2). ui keeps which sections are closed.
 function Settings:view()
   local out = {}
-  local manifest = project.folder() ~= "" and project.manifest()
-  out[#out + 1] = ui.row({ gap = 8 }, {
-    ui.button("New project", { id = "new", tooltip = "Make a project in an empty folder", onClick = project.newProject }),
-    ui.button("Open project", { id = "open", tooltip = "Open a project's folder", onClick = project.openProject }),
-  })
+  if project.folder() == "" then
+    noProject(out)
+    return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
+  end
+  local manifest = project.manifest()
+  out[#out + 1] = ui.text(project.folder(), { style = STYLES.note })
   if not manifest then
-    if project.folder() ~= "" then
-      out[#out + 1] = ui.text(project.file("manifest.lua").error or "The manifest does not load.", { color = "error", wrap = true })
-    end
-    out[#out + 1] = ui.text("Opened last", { style = STYLES.heading })
-    for i, folder in ipairs(project.recent()) do
-      out[#out + 1] = ui.button(folder, { id = "recent" .. i, tooltip = "Open this project again", onClick = function()
-        project.open(folder)
-      end })
-    end
-  else
-    local function text(field, title)
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(title),
-        ui.field(tostring(manifest[field] or ""), { id = field, grow = 1, tooltip = "Return writes it to the manifest", onSubmit = function(new)
-          project.setManifest(field, new)
-        end }),
-      })
-    end
-    local function number(field, title, value, least)
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(title),
-        ui.number(value, { id = field, grow = 1, min = least, step = 1, tooltip = "Return writes it to the manifest", onSubmit = function(new)
-          project.setManifest(field, new)
-        end }),
-      })
-    end
-    out[#out + 1] = ui.text(project.folder(), { style = STYLES.note })
-    text("name", "Name")
-    text("id", "Id")
-    text("gameVersion", "Game version")
-    -- Any node file can be the start node (DESIGN 13.3).
-    local files = project.nodeFiles()
-    local function nodeFile(field, title, none)
-      local choices, selected = {}, 0
-      -- "(none)" is chosen only when the field is empty, so a file that is gone shows nothing chosen, and "(none)" clears it
-      if none then
-        choices[1] = "(none)"
-        selected = manifest[field] == nil and 1 or 0
-      end
-      for _, path in ipairs(files) do
-        choices[#choices + 1] = path
-        if path == manifest[field] then
-          selected = #choices
-        end
-      end
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(title),
-        ui.dropdown(selected, choices, { id = field, grow = 1, tooltip = "A node file of the project", onChange = function(choice)
-          local path = choices[choice]
-          project.setManifest(field, path ~= "(none)" and path or nil)
-        end }),
-      })
-    end
-    nodeFile("startNode", "Start node", false)
-    nodeFile("topNode", "Top node", true)
-    local window = type(manifest.window) == "table" and manifest.window or {}
-    number("window.width", "Window width", window.width or 800, 1)
-    number("window.height", "Window height", window.height or 600, 1)
-    for _, field in ipairs({ "resizable", "fullscreen" }) do
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(shared.words(field)),
-        ui.toggle(window[field] == true, { id = "window." .. field, tooltip = "LÖVE's window setting of this name", onChange = function(on)
-          project.setManifest("window." .. field, on or nil)
-        end }),
-      })
-    end
-    -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
-    -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      label("Window icon"),
-      ui.path(type(window.icon) == "string" and window.icon or "", { id = "window.icon", grow = 1, dialog = "openFile",
-        pattern = "png;jpg;jpeg;bmp;tga", tooltip = "An image of the project, which the window, the taskbar and the Windows build show",
-        onSubmit = function(new)
-          local path = new == "" and "" or project.bringIn(new)
-          if path then
-            project.setManifest("window.icon", path ~= "" and path or nil)
-          end
-        end }),
-    })
-    -- which side a phone shows the game on, the manifest's orientation, which only a phone's build reads (DESIGN 14.3)
-    local orientation = manifest.orientation == "portrait" and 2 or manifest.orientation == "any" and 3 or 1
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      label("Phone faces"),
-      ui.dropdown(orientation, ORIENTATIONS, { id = "orientation", grow = 1,
-        tooltip = "How a phone shows the game: on its side, upright, or turning with the phone, which calls resize", onChange = function(choice)
-          project.setManifest("orientation", ({ nil, "portrait", "any" })[choice])
-        end }),
-    })
-    -- LÖVE's t.audio.mic: the game records the microphone, which a phone asks the player to allow; an Android build is then
-    -- love-android's variant that records (DESIGN 14.3)
-    local audio = type(manifest.audio) == "table" and manifest.audio or {}
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      label("Microphone"),
-      ui.toggle(audio.mic == true, { id = "audio.mic", tooltip = "LÖVE's t.audio.mic: the game records sound, which a phone asks the player to allow",
-        onChange = function(on)
-          project.setManifest("audio.mic", on or nil)
-        end }),
-    })
-    -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
-    -- top node scales the game to it (DESIGN 11.10), which one click sets up.
-    local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
-    if top and top.components["push.screen"] then
-      out[#out + 1] = ui.text("The top node's screen scales the game to the window.", { style = STYLES.note, wrap = true })
-    else
-      out[#out + 1] = ui.text("The game draws at its own pixels from the top left, so a larger or full screen window shows empty space "
-        .. "around it. A screen on the top node scales the game to the window.", { style = STYLES.note, wrap = true })
-      out[#out + 1] = ui.button("Scale to the window", { id = "scaleToWindow",
-        tooltip = "Add a push.screen of the window's size to the top node, with the push package and a top node if the project lacks them",
-        onClick = project.scaleToWindow })
-    end
-    local filter = manifest.defaultFilter == "nearest" and 2 or 1
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      label("Default filter"),
-      ui.dropdown(filter, FILTERS, { id = "defaultFilter", grow = 1, tooltip = "How images are scaled: smooth, or nearest for pixel art", onChange = function(choice)
-        project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
-      end }),
-    })
-    number("fixedRate", "Fixed rate", manifest.fixedRate or 60, 1)
-    -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
-    -- 13.3).
-    out[#out + 1] = ui.text("Editor", { style = STYLES.heading })
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      label("Snap"),
-      ui.toggle(project.setting("snap") == true, { id = "editor.snap", tooltip = "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it",
-        onChange = function(on)
-          project.setSetting("snap", on)
-        end }),
-    })
-    for _, each in ipairs(EDITOR) do
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(each.title),
-        ui.number(project.setting(each.setting) or each.default, { id = "editor." .. each.setting, grow = 1, min = each.min, step = each.step,
-          tooltip = each.tooltip, onSubmit = function(new)
-            project.setSetting(each.setting, new)
-          end }),
-      })
+    out[#out + 1] = ui.notice("error", project.file("manifest.lua").error or "The manifest does not load.")
+    return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
+  end
+  local function write(field)
+    return function(new)
+      project.setManifest(field, new)
     end
   end
-  return ui.scroll({ id = "settings", padding = 8, gap = 6 }, out)
+  local function text(field, title, tooltip)
+    return ui.property(title, { tooltip = tooltip }, {
+      ui.field(tostring(manifest[field] or ""), { id = field, tooltip = "Return writes it to the manifest", onSubmit = write(field) }),
+    })
+  end
+  local function number(field, title, value, least, tooltip)
+    return ui.property(title, { tooltip = tooltip }, {
+      ui.number(value, { id = field, min = least, step = 1, tooltip = "Return writes it to the manifest", onSubmit = write(field) }),
+    })
+  end
+  local function switch(field, title, on, tooltip)
+    return ui.property(title, { tooltip = tooltip }, {
+      ui.toggle(on, { id = field, onChange = function(new)
+        project.setManifest(field, new or nil)
+      end }),
+    })
+  end
+  -- a node file of the project, as the inspector's references are (DESIGN 13.4): its path, the dialog and a list by folder; the top
+  -- node may be none, which the list's None and an empty path give
+  local function nodeFile(field, title, none, tooltip)
+    return ui.property(title, { tooltip = tooltip }, {
+      fields.reference(self.panel, field, type(manifest[field]) == "string" and manifest[field] or nil, {
+        kind = "nodeFile", none = none, valid = manifest[field] == nil or project.file(manifest[field]) ~= nil,
+        set = function(path)
+          project.setManifest(field, path ~= "" and path or nil)
+        end,
+      }),
+    })
+  end
+
+  out[#out + 1] = ui.section("Game", { id = "game" }, {
+    text("name", "Name", "The game's name, which its window's title shows"),
+    text("id", "Id", "The name of the game to the system, such as its saved files' folder: a reversed domain or a plain name"),
+    text("gameVersion", "Game version", "The game's own version, which its builds carry"),
+  })
+
+  -- Any node file can be the start node (DESIGN 13.3).
+  out[#out + 1] = ui.section("Nodes", { id = "nodes" }, {
+    nodeFile("startNode", "Start node", false, "The node file that the game starts with"),
+    nodeFile("topNode", "Top node", true, "A node file above every other, which stays while the game changes its node, such as a screen's"),
+  })
+
+  local window = type(manifest.window) == "table" and manifest.window or {}
+  local windowRows = {
+    number("window.width", "Width", window.width or 800, 1, "The window's width in pixels"),
+    number("window.height", "Height", window.height or 600, 1, "The window's height in pixels"),
+    switch("window.resizable", "Resizable", window.resizable == true, "Whether the player may change the window's size"),
+    switch("window.fullscreen", "Fullscreen", window.fullscreen == true, "Whether the game fills the screen"),
+    -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
+    -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
+    ui.property("Icon", { tooltip = "An image of the project, which the window, the taskbar and the Windows build show" }, {
+      fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
+        project.setManifest("window.icon", path ~= "" and path or nil)
+      end }),
+    }),
+  }
+  -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
+  -- top node scales the game to it (DESIGN 11.10), which one click sets up.
+  local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
+  if top and top.components["push.screen"] then
+    windowRows[#windowRows + 1] = ui.notice("done", "The top node's screen scales the game to the window.")
+  else
+    windowRows[#windowRows + 1] = ui.notice("info", "The game draws at its own pixels from the top left, so a larger or full screen window shows "
+      .. "empty space around it. A screen on the top node scales the game to the window.", nil, {
+        ui.button("Scale to the window", { id = "scaleToWindow",
+          tooltip = "Add a push.screen of the window's size to the top node, with the push package and a top node if the project lacks them",
+          onClick = project.scaleToWindow }),
+      })
+  end
+  out[#out + 1] = ui.section("Window", { id = "window" }, windowRows)
+
+  -- which side a phone shows the game on, the manifest's orientation, and LÖVE's t.audio.mic, which a phone asks the player to allow;
+  -- only a phone's build reads them, and a game that records is built with love-android's variant that records (DESIGN 14.3)
+  local orientation = manifest.orientation == "portrait" and 2 or manifest.orientation == "any" and 3 or 1
+  local audio = type(manifest.audio) == "table" and manifest.audio or {}
+  out[#out + 1] = ui.section("Phone", { id = "phone" }, {
+    ui.property("Faces", { tooltip = "How a phone shows the game: on its side, upright, or turning with the phone, which calls resize" }, {
+      ui.dropdown(orientation, ORIENTATIONS, { id = "orientation", onChange = function(choice)
+        project.setManifest("orientation", ({ nil, "portrait", "any" })[choice])
+      end }),
+    }),
+    switch("audio.mic", "Microphone", audio.mic == true, "LÖVE's t.audio.mic: the game records sound, which a phone asks the player to allow"),
+  })
+
+  local filter = manifest.defaultFilter == "nearest" and 2 or 1
+  out[#out + 1] = ui.section("Graphics", { id = "graphics" }, {
+    ui.property("Default filter", { tooltip = "How images are scaled: smooth, or nearest for pixel art" }, {
+      ui.dropdown(filter, FILTERS, { id = "defaultFilter", onChange = function(choice)
+        project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
+      end }),
+    }),
+  })
+
+  out[#out + 1] = ui.section("Logic", { id = "logic" }, {
+    number("fixedRate", "Fixed rate", manifest.fixedRate or 60, 1, "How many times a second fixedUpdate runs"),
+  })
+
+  -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
+  -- 13.3).
+  local editor = {
+    ui.property("Snap", { tooltip = "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it" }, {
+      ui.toggle(project.setting("snap") == true, { id = "editor.snap", onChange = function(on)
+        project.setSetting("snap", on)
+      end }),
+    }),
+  }
+  for _, each in ipairs(EDITOR) do
+    editor[#editor + 1] = ui.property(each.title, { tooltip = each.tooltip }, {
+      ui.number(project.setting(each.setting) or each.default, { id = "editor." .. each.setting, min = each.min, step = each.step, unit = each.unit,
+        onSubmit = function(new)
+          project.setSetting(each.setting, new)
+        end }),
+    })
+  end
+  out[#out + 1] = ui.section("Editor", { id = "editor" }, editor)
+  return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
 end
 
 ecs.panel.registerType(ui.panelType({
   name = "settings",
-  title = "Project",
+  title = "Project settings",
+  open = "onlr.showProjectSettings",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
   create = Settings.create,
   view = Settings.view,
 }))
 
--- The editor that starts with no project shows the Project panel, which lists the projects opened last (DESIGN 13.2).
+-- The editor that starts with no project shows the Project settings panel, which lists the projects opened last (DESIGN 13.2).
 ecs.timer.start(0, false, function()
   if project.folder() == "" then
     shared.show("onlr.settings")
@@ -199,7 +200,7 @@ end)
 
 return {
   functions = {
-    showProjectSettings = { sig = "void()", doc = "Show the Project panel, the project's settings", fn = function()
+    showProjectSettings = { sig = "void()", doc = "Show the Project settings panel, the project's settings", fn = function()
       shared.show("onlr.settings")
     end },
   },

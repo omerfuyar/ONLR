@@ -8,6 +8,7 @@ local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
 local shared = require("shared")
+local fields = require("fields")
 local format = require("format")
 local resolve = require("resolve")
 local runners = require("runners")
@@ -22,11 +23,9 @@ local copied
 -- A value that differs among the chosen nodes: its control shows empty.
 local MIXED = {}
 
--- The colour of a card, which holds a component or the node's own fields: a shade off the panel's, lighter in a dark theme and darker
--- in a light one, as the theme's hover is (DESIGN 13.4). ui rounds a container's background by its radius.
-local CARD = "hover"
--- The room inside a card's edges, and between two cards.
-local CARD_PADDING, CARD_GAP = 8, 8
+-- A card holds a component or the node's own fields: ui's section, a box that folds, or for the node's fields its look alone, as a box
+-- that has no heading (DESIGN 13.4). The room between two cards.
+local CARD_GAP = 8
 
 -- A component's heading: a picture of where its type comes from, its file's in the files panel, then its name; and the tooltip that
 -- names its file (DESIGN 13.4). A type that the project does not have shows its name alone.
@@ -57,8 +56,18 @@ local function common(nodes, get)
   return value
 end
 
-local function label(text, tooltip)
-  return ui.text(text, { width = 110, tooltip = tooltip })
+-- A row of a value: ui's property, its name, then its controls at the row's right edge, the names of a card sharing one width, a lock in
+-- the slot at its start and a mark or a button in the slot at its end (DESIGN 13.4).
+local function property(name, tooltip, children)
+  return ui.property(name, { tooltip = tooltip }, children)
+end
+
+-- An element that goes in a property's slot at its end, such as a value's Reset; false for none.
+local function atEnd(element)
+  if element then
+    element.slot = "end"
+  end
+  return element or false
 end
 
 -- Every number field is one width, with its number at its right and at most 3 digits after the point, so the inspector's numbers line
@@ -148,51 +157,6 @@ local function text(id, value, set, valid)
   end })
 end
 
--- The endings that the system's dialog shows for a kind of file, as LÖVE reads them.
-local PATTERNS = {
-  image = "png;jpg;jpeg;bmp;tga;hdr;pic;exr;dds;ktx",
-  sound = "wav;ogg;oga;ogv;mp3;flac;abc;mod;s3m;xm;it",
-  font = "ttf;otf;fnt",
-  nodeFile = "lua",
-  -- a GLSL file, or an ira-shader, a graph in ira-shaders/ (DESIGN 6.7)
-  shader = "glsl;lua",
-}
-
--- A path that the dialog gave or the user typed, from the project's folder. A game reads only its own folder (DESIGN 3.1),
--- so a file outside it is copied in first, after asking (DESIGN 13.4); nil when the user declines.
-local function fromProject(path)
-  return project.bringIn(path)
-end
-
--- The folder that the dialog of a kind of file starts in, when the field holds no file, as the project keeps that kind (DESIGN 13.4).
-local START_FOLDERS = { image = "images/", sound = "sounds/", font = "fonts/", nodeFile = "nodes/", shader = "shaders/" }
-
--- Where the dialog of a file's field starts: at the file that the field holds, else in the folder of its kind, else in the project's folder.
-local function dialogStart(value, kind)
-  local folder = project.folder()
-  if folder == "" then
-    return nil
-  elseif type(value) == "string" and value ~= "" and fs.info(folder .. value) then
-    return folder .. value
-  elseif START_FOLDERS[kind] and fs.info(folder .. START_FOLDERS[kind]) then
-    return folder .. START_FOLDERS[kind]
-  end
-  return folder
-end
-
--- The field of a file's path, with a button that chooses the file in the system's dialog.
-local function filePath(id, value, kind, extensions, set, valid)
-  local pattern = PATTERNS[kind] or (extensions and table.concat(extensions, ";")) or nil
-  local shown = value ~= MIXED and type(value) == "string" and value or ""
-  return ui.path(shown, { id = id, grow = 1, valid = valid, dialog = "openFile", pattern = pattern, location = dialogStart(shown, kind),
-    tooltip = "Return takes a typed path; the button chooses a file of the project", onSubmit = function(new)
-      local path = new == "" and "" or fromProject(new)
-      if path then
-        set(path)
-      end
-    end })
-end
-
 -- The values that the user locked, an editor's setting of the project kept in .onlr/editor.lua as the eye and the lock are (DESIGN 13.3,
 -- 13.4): by node file, then node, then the property's key, such as onlr.sprite.color, or posX for a node's own field.
 local function lockedValues()
@@ -233,61 +197,10 @@ end
 ---@return onlr.editor.Lock
 local function lockOf(id, file, paths, key)
   local on = isLocked(file, paths, key)
-  return { on = on, element = ui.row({ id = id .. ":lock", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
+  return { on = on, element = ui.row({ id = id .. ":lock", slot = "start", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
     toggleLock(file, paths, key)
   end, tooltip = on and "Locked: the inspector does not change it. A click unlocks it" or "A click locks it, so the inspector does not change it; scripts and the game still do" },
     { ui.icon(on and "lock" or "lockOpen", { color = on and "accent" or "textDim" }) }) }
-end
-
--- The list of what a reference takes, as Unity's object picker (DESIGN 13.4): None, then the nodes of the inspector's node file, by
--- their places in the tree, or the project's files that it takes, in submenus by folder. It is a core menu, so typing searches it.
--- choose gets the node's path or the file's path, or nil for None.
-local function pickEntries(current, choose, items)
-  local entries = { { label = "None", checked = current == nil, onClick = function()
-    choose(nil)
-  end }, { line = true } }
-  for _, item in ipairs(items) do
-    entries[#entries + 1] = item
-  end
-  if #items == 0 then
-    entries[#entries + 1] = { label = "Nothing in the project fits", enabled = false }
-  end
-  return entries
-end
-
-local function nodeItems(tree, needs, current, choose)
-  local items, depths = {}, {}
-  for _, node in ipairs(tree.order or {}) do
-    local depth = node.parent and (depths[node.parent] or 0) + 1 or 0
-    depths[node] = depth
-    local fits = not needs or node.components[needs] ~= nil
-    items[#items + 1] = { label = ("   "):rep(depth) .. (node.name or node.path), checked = node.path == current, enabled = fits,
-      tooltip = fits and node.path or ("It has no component " .. needs), onClick = function()
-        choose(node.path)
-      end }
-  end
-  return items
-end
-
--- files: the paths, in order; strip: a folder left out of the submenus, as nodes/ of node files
-local function fileItems(files, current, choose, strip)
-  local root, subs = {}, {}
-  for _, path in ipairs(files) do
-    local shown = strip and path:sub(#strip + 1) or path
-    local menu, at = root, ""
-    for part in (shown:match("^(.*)/[^/]+$") or ""):gmatch("[^/]+") do
-      at = at .. "/" .. part
-      if not subs[at] then
-        subs[at] = { label = part, entries = {} }
-        menu[#menu + 1] = subs[at]
-      end
-      menu = subs[at].entries
-    end
-    menu[#menu + 1] = { label = shown:match("[^/]+$"), tooltip = path, checked = path == current, onClick = function()
-      choose(path)
-    end }
-  end
-  return root
 end
 
 ---A panel of the inspector.
@@ -308,44 +221,9 @@ Inspector.__index = Inspector
 ---@field nodes onlr.editor.Node[]
 ---@field tree onlr.editor.Tree
 
--- The button that opens the list of what a reference takes (above), the target as Unity's round button is.
-function Inspector:pickButton(id, entries)
-  return ui.button({ ui.icon("target") }, { id = id .. ":list", tooltip = "Choose from a list of what it takes; typing searches it", onClick = function()
-    self.panel:openMenu(entries())
-  end })
-end
-
--- The project's files that a file's kind takes, for its list: an image's, a sound's and a font's endings, a node file of nodes/, a shader
--- of GLSL or an ira-shader, or a file of the endings that the property declares.
-local function filesOfKind(kind, extensions)
-  if kind == "nodeFile" then
-    return project.nodeFiles()
-  end
-  local endings = {}
-  for ending in (PATTERNS[kind] or table.concat(extensions or {}, ";")):gmatch("[^;]+") do
-    endings[#endings + 1] = ending
-  end
-  local files = {}
-  for _, path in ipairs(#endings > 0 and project.filesEnding(endings) or {}) do
-    if kind ~= "shader" or not path:match("%.lua$") or path:match("^ira%-shaders/") then
-      files[#files + 1] = path
-    end
-  end
-  return files
-end
-
--- A file's field, with the button of its list beside it.
+-- A file's field, with the button of its list beside it: ONLR's reference row (DESIGN 13.4).
 function Inspector:fileRow(id, value, kind, extensions, set, valid)
-  return ui.row({ gap = 4, grow = 1, align = "center" }, {
-    filePath(id, value, kind, extensions, set, valid),
-    self:pickButton(id, function()
-      return pickEntries(value ~= MIXED and value or nil, function(path)
-        set(path or "")
-      end, fileItems(filesOfKind(kind, extensions), value, function(path)
-        set(path)
-      end, kind == "nodeFile" and "nodes/" or nil))
-    end),
-  })
+  return fields.reference(self.panel, id, value ~= MIXED and value or nil, { kind = kind, extensions = extensions, set = set, valid = valid })
 end
 
 -- The control of a property's kind. set gets the new value; drops notes the rows that take a dragged file or node.
@@ -506,9 +384,9 @@ function Inspector:control(subject, id, decl, value, set)
     local mine = waiting ~= nil and waiting.id == id
     return ui.row({ id = id, gap = 4, grow = 1, align = "center" }, {
       ui.text(mine and "Click a node..." or shown, { grow = 1, color = mine and "accent" or value and value ~= MIXED and not named and "error" or nil }),
-      self:pickButton(id, function()
+      fields.pickButton(self.panel, id, function()
         local current = value ~= MIXED and value or nil
-        return pickEntries(current, set, nodeItems(subject.tree, needs, current, set))
+        return fields.pickEntries(current, set, fields.nodeItems(subject.tree, needs, current, set))
       end),
       ui.button(mine and "Cancel" or "Pick", {
         id = id .. ":pick",
@@ -626,13 +504,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       control = ui.row({ grow = 1, align = "center", disabled = true }, { control })
       self:lockDrops(dropsBefore)
     end
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      lock and lock.element or false,
-      label(name, description),
-      control,
-      mark or false,
-      remove or false,
-    })
+    out[#out + 1] = property(name, description, { lock and lock.element or false, control, atEnd(mark), atEnd(remove) })
   end
 end
 
@@ -734,7 +606,7 @@ function Inspector:shaderValues(subject, out, id, path, values, set)
     else
       control = self:control(subject, id .. "." .. v.name, decl, value, setValue)
     end
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, { label(name, v.description), control })
+    out[#out + 1] = property(name, v.description, { control })
   end
 end
 
@@ -767,7 +639,7 @@ function Inspector:fileSubject(out)
     return
   end
   if not file or #chosenPaths == 0 then
-    out[#out + 1] = ui.text(project.folder() == "" and "No project is open." or "No node is chosen.", { style = STYLES.note })
+    out[#out + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node is chosen.")
     return
   end
   local tree = project.tree(file)
@@ -858,8 +730,8 @@ function Inspector:fileSubject(out)
   -- a field's row, with its lock at its start, as a property's (DESIGN 13.4)
   local function ownRow(field, title, control)
     local lock = lockOf(key .. ":" .. field, file, paths, field)
-    own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
-      lock.element, label(title), lock.on and ui.row({ grow = 1, align = "center", disabled = true }, { control }) or control, fieldMark(field),
+    own[#own + 1] = property(title, nil, {
+      lock.element, lock.on and ui.row({ grow = 1, align = "center", disabled = true }, { control }) or control, atEnd(fieldMark(field)),
     })
   end
   ownRow("active", "Active", ui.toggle(common(nodes, function(n)
@@ -878,7 +750,7 @@ function Inspector:fileSubject(out)
     end
     ownRow(field[1], field[2], number(key .. ":" .. field[1], value, set, decl))
   end
-  out[#out + 1] = ui.column({ id = key .. ":own", padding = CARD_PADDING, gap = 6, background = CARD }, own)
+  out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
   local types = {}
   for typeName in pairs(first.components) do
@@ -996,11 +868,11 @@ function Inspector:fileSubject(out)
     elseif info and info.error then
       body[#body + 1] = ui.text(tostring(info.error), { color = "error", wrap = true })
     elseif not info then
-      body[#body + 1] = ui.text("The preview is down, so the values show without their kinds.", { style = STYLES.note, wrap = true })
+      body[#body + 1] = ui.notice("warning", "The preview is down, so the values show without their kinds.")
     elseif runners.down and not project.typeAnswered(typeName) then
       -- the last answer, kept while the preview answers again (DESIGN 12.5); only a preview that is down says so, as one that starts
       -- again answers within a moment
-      body[#body + 1] = ui.text("The preview is down, so these kinds may be old.", { style = STYLES.note, wrap = true })
+      body[#body + 1] = ui.notice("warning", "The preview is down, so these kinds may be old.")
     end
     -- A property with when shows only while the properties that it names have one of their values (DESIGN 6.2); with chosen nodes
     -- of other values, it shows.
@@ -1065,15 +937,14 @@ function Inspector:fileSubject(out)
     for _, name in ipairs(names) do
       local value = valueOf(name)
       local shown = value == MIXED and "" or type(value) == "table" and "(a table)" or tostring(value)
-      body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-        label(name),
+      body[#body + 1] = property(name, nil, {
         ui.text(shown, { grow = 1, color = info and info.properties and "error" or nil }),
-        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, tooltip = "Give the value to a property", onChange = function(choice)
+        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, slot = "end", tooltip = "Give the value to a property", onChange = function(choice)
           project.giveValues(file, paths, typeName, typeName, name, targets[choice])
         end })) --[[@as ui.Element]],
       })
     end
-    out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, gap = 6, padding = CARD_PADDING, background = CARD, open = not folded,
+    out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, open = not folded,
       tooltip = typeTooltip(typeName),
       onChange = function(open)
         self.folded[typeName] = not open or nil
@@ -1160,9 +1031,9 @@ function Inspector:runningSubject(out)
       node = n
     end
   end
-  out[#out + 1] = ui.text("The running game. A change here is gone at Stop.", { style = STYLES.note, wrap = true })
+  out[#out + 1] = ui.notice("info", "The running game. A change here is gone at Stop.")
   if not node then
-    out[#out + 1] = ui.text("No running node is chosen.", { style = STYLES.note })
+    out[#out + 1] = fields.empty("No running node is chosen.")
     return
   end
   local key = "run" .. node.n
@@ -1177,10 +1048,10 @@ function Inspector:runningSubject(out)
   out[#out + 1] = ui.text(node.name or "(no name)", { style = STYLES.title })
   -- the node's own fields and each component are cards, as a node file's are
   local own = {}
-  own[#own + 1] = ui.row({ gap = 6, align = "center" }, {
-    label("Active"), ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Whether the node runs and draws", onChange = setField("active") }),
+  own[#own + 1] = property("Active", nil, {
+    ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Whether the node runs and draws", onChange = setField("active") }),
   })
-  own[#own + 1] = ui.row({ gap = 6, align = "center" }, { label("Name"), text(key .. ":name", node.name, setField("name")) })
+  own[#own + 1] = property("Name", nil, { text(key .. ":name", node.name, setField("name")) })
   for _, field in ipairs(FIELDS) do
     local value, set = node[field[1]], setField(field[1])
     if field[1] == "rot" then
@@ -1190,9 +1061,9 @@ function Inspector:runningSubject(out)
         inner(math.rad(degrees), live)
       end
     end
-    own[#own + 1] = ui.row({ gap = 6, align = "center" }, { label(field[2]), number(key .. ":" .. field[1], value, set) })
+    own[#own + 1] = property(field[2], nil, { number(key .. ":" .. field[1], value, set) })
   end
-  out[#out + 1] = ui.column({ id = key .. ":own", padding = CARD_PADDING, gap = 6, background = CARD }, own)
+  out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   local types = {}
   for typeName in pairs(node.components or {}) do
     types[#types + 1] = typeName
@@ -1203,18 +1074,16 @@ function Inspector:runningSubject(out)
     local values = node.components[typeName]
     local info = project.typeInfo(typeName)
     local cid = key .. ":" .. typeName
-    local body = {}
-    body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text(typeHeading(typeName), { style = STYLES.heading, grow = 1, tooltip = typeTooltip(typeName) }),
-      ui.toggle(values.enabled == true, { id = cid .. ":enabled", tooltip = "Whether the component is on", onChange = function(on)
+    -- the component's on and off is in its heading, at the right
+    local body = {
+      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", tooltip = "Whether the component is on", onChange = function(on)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
       end }),
-    })
+    }
     for _, decl in ipairs(info and info.properties or {}) do
       local value = values[decl.name]
       if VALUES[decl.kind] then
-        body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-          label(decl.options and decl.options.label or shared.words(decl.name)),
+        body[#body + 1] = property(decl.options and decl.options.label or shared.words(decl.name), nil, {
           self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
             if not live then
               nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
@@ -1223,10 +1092,10 @@ function Inspector:runningSubject(out)
         })
       else
         local shown = type(value) == "table" and (value.path or "(a table)") or value == nil and "(none)" or tostring(value)
-        body[#body + 1] = ui.row({ gap = 6 }, { label(shared.words(decl.name)), ui.text(shown, { grow = 1 }) })
+        body[#body + 1] = property(shared.words(decl.name), nil, { ui.text(shown, { grow = 1 }) })
       end
     end
-    out[#out + 1] = ui.column({ id = cid, padding = CARD_PADDING, gap = 6, background = CARD }, body)
+    out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, tooltip = typeTooltip(typeName) }, body)
   end
 end
 
@@ -1255,9 +1124,9 @@ local function chosenFileSubject(out)
     rows[#rows + 1] = { "Nodes", tostring(count) }
   end
   for _, row in ipairs(rows) do
-    out[#out + 1] = ui.row({ gap = 6 }, { label(row[1]), ui.text(row[2], { grow = 1, wrap = true }) })
+    out[#out + 1] = property(row[1], nil, { ui.text(row[2], { grow = 1, wrap = true }) })
   end
-  out[#out + 1] = ui.text("A double click in the files panel opens it.", { style = STYLES.note })
+  out[#out + 1] = ui.notice("info", "A double click in the files panel opens it.")
 end
 
 function Inspector:view(surface)
@@ -1374,6 +1243,7 @@ end
 local panelType = ui.panelType({
   name = "inspector",
   title = "Inspector",
+  open = "onlr.showInspector",
   stateVersion = STATE_VERSION,
   -- the events whose change the panel shows (DESIGN 13.1); a row's Pick shows that it waits, until a node is clicked (onlr.picking)
   redrawOn = {
