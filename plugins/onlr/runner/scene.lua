@@ -147,6 +147,7 @@ function scene.draw(view, root, hidden, chosen)
   local failed = false
   local overlays = view.overlays or {}
   local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
+  local ghosting = false -- while the ghost draws, whose nodes show no marks
   local drawList
   -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
   local function drawEntry(entry)
@@ -180,7 +181,7 @@ function scene.draw(view, root, hidden, chosen)
     end
     for _, r in ipairs(node._records) do
       local c = r.component
-      if r.enabled and c.drawMarks and overlays.marks ~= false then
+      if r.enabled and c.drawMarks and overlays.marks ~= false and not ghosting then
         marked[#marked + 1] = node
       end
       if r.enabled and c.drawEditor then
@@ -204,6 +205,27 @@ function scene.draw(view, root, hidden, chosen)
     end
   end
   drawList(root and scene.ordered(root, true) or {})
+  -- the ghost of files dragged over the node view, as their drop adds them under the first node: drawn whole on a canvas of its own, then
+  -- half seen over the nodes, so its own parts do not show through each other (DESIGN 13.3)
+  if view.ghost and root then
+    if not view.ghostCanvas or view.ghostCanvas:getWidth() ~= w or view.ghostCanvas:getHeight() ~= h then
+      view.ghostCanvas = love.graphics.newCanvas(w, h)
+    end
+    love.graphics.push("all")
+    love.graphics.setCanvas(view.ghostCanvas)
+    love.graphics.clear(0, 0, 0, 0)
+    love.graphics.applyTransform(root:_drawTransform())
+    ghosting = true
+    drawList(scene.ordered(view.ghost, true))
+    ghosting = false
+    love.graphics.pop()
+    love.graphics.push("all")
+    love.graphics.origin()
+    love.graphics.setBlendMode("alpha", "premultiplied")
+    love.graphics.setColor(0.5, 0.5, 0.5, 0.5)
+    love.graphics.draw(view.ghostCanvas)
+    love.graphics.pop()
+  end
   -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5)
   local done = {}
   for _, node in ipairs(marked) do

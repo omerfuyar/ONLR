@@ -40,6 +40,9 @@ local preview = {}
 ---@field waiting boolean its last frame was sent, and the editor has not taken it yet
 ---@field canvas love.Canvas?
 ---@field swapped love.Canvas?
+---@field ghost onlr.Node? what a file dragged over the node view makes when it drops, drawn half seen under its first node (DESIGN 13.3)
+---@field ghostText string? the node file of the ghost, which the editor sent
+---@field ghostCanvas love.Canvas?
 
 ---@type table<integer, onlr.View>
 local views = {}
@@ -74,6 +77,31 @@ local function forget(view)
     life.finish(view.root, data)
   end
   view.root, view.scope, view.files = nil, nil, nil
+end
+
+-- Makes a view's ghost from the node file that the editor made of the dragged files, as their drop would add them under the view's first
+-- node, or forgets it for false (DESIGN 13.3). It is a node file of its own, kept by a name that no file of the project has.
+local function setGhost(view, text)
+  if (text or nil) == view.ghostText then
+    return
+  end
+  if view.ghost then
+    life.finish(view.ghost, data)
+  end
+  local name = "?ghost/" .. view.id
+  view.ghost, view.ghostText = nil, text or nil
+  data.texts[name] = text or nil
+  data.forget(name)
+  if text then
+    local ok, root = pcall(build.file, name, true)
+    if ok then
+      view.ghost = root
+      for _, entry in ipairs(ordered(root)) do
+        loadEditor(entry.node)
+      end
+    end
+  end
+  view.dirty = true
 end
 
 -- Makes a view's nodes from its node file, as the editor holds it. A file that does not load leaves the view empty.
@@ -286,6 +314,7 @@ function handlers.view(message)
   local view = views[message.id]
   if message.closed then
     if view then
+      setGhost(view, false)
       forget(view)
     end
     views[message.id] = nil
@@ -315,6 +344,9 @@ function handlers.view(message)
   -- a view is made again only for another file, so a file that does not load is not read again at each pan and zoom
   if view.path ~= view.loaded then
     load(view)
+  end
+  if message.ghost ~= nil then
+    setGhost(view, message.ghost)
   end
   view.dirty = true
 end
