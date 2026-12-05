@@ -51,12 +51,21 @@ function wire.write(value)
 end
 
 ---A message as the bytes that are sent.
+---The start of a message as it goes, its line of sizes and its text, which its block follows (DESIGN 12.2).
+---@param message table
+---@param block string?
+---@return string
+function wire.head(message, block)
+  local text = wire.write(message)
+  return ("%d %d\n"):format(#text, block and #block or 0) .. text
+end
+
+---A message as it goes, with its block.
 ---@param message table
 ---@param block string?
 ---@return string
 function wire.pack(message, block)
-  local text = wire.write(message)
-  return ("%d %d\n"):format(#text, block and #block or 0) .. text .. (block or "")
+  return wire.head(message, block) .. (block or "")
 end
 
 ---Reads the first line of what arrived: the sizes of the text and the block, and where the text starts; nil until the line came.
