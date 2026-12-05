@@ -1255,6 +1255,30 @@ return {
     local dropped = read("nodes/start.lua")
     check(dropped:find('name = "Coin",\n      posX = 100,\n      posY = %d+,'), "the dropped image is a node:\n" .. dropped)
     check(dropped:find('image = "images/coin.png"'), "with a sprite of the image")
+    do
+      -- the image field's dialog starts at the image that the field holds, in the project (DESIGN 13.4)
+      local browse
+      waitUntil(function()
+        for key in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects or {}) do
+          browse = key:match("onlr%.sprite:image:browse$") and key or browse
+        end
+        return browse ~= nil
+      end, 4)
+      check(browse ~= nil, "the sprite's image has its dialog's button")
+      if browse then
+        local box, r = test.rect(panelOf(test, "onlr.inspector")), test.panel(panelOf(test, "onlr.inspector")).state.rects[browse]
+        test.click(box.x + r.x + r.width / 2, box.y + r.y + r.height / 2)
+        waitUntil(function()
+          return test.fileDialog() ~= nil
+        end, 4)
+        local shown = test.fileDialog()
+        local location = shown and shown.location or ""
+        check(location:sub(-#"/images/coin.png") == "/images/coin.png", "the image's dialog starts at the image: " .. location)
+        if shown then
+          test.fileDialog({})
+        end
+      end
+    end
     -- the Shape tool scales a node without a shape by its bounds: the coin's left edge, dragged 16 to the left,
     -- doubles its width, and its right edge stays (DESIGN 13.3)
     local coinY = tonumber(dropped:match('name = "Coin",\n      posX = 100,\n      posY = (%d+),'))
@@ -1790,6 +1814,32 @@ return {
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "the added component is undone")
+      do
+        -- a node that lacks a needed type, as when the type's needs grew after its component was added, warns on the card, and Add
+        -- adds what it lacks; nothing is added by itself (DESIGN 6.6, 13.4)
+        local lacking = added:gsub(",?%s*view = {}", "", 1)
+        local written = assert(io.open("nodes/start.lua", "wb"))
+        written:write(lacking)
+        written:close()
+        local addNeeds
+        waitUntil(function()
+          local shown = test.panel(panelOf(test, "onlr.inspector")).state.rects or {}
+          addNeeds = shown["aaaaaa:onlr.camera.follow:addNeeds"]
+          return addNeeds
+        end, 4)
+        check(addNeeds ~= nil, "follow's card warns that the node lacks view:\n" .. lacking)
+        check(read("nodes/start.lua") == lacking, "the warning adds nothing by itself")
+        if addNeeds then
+          test.click(inspected("aaaaaa:onlr.camera.follow:addNeeds"))
+          test.wait(0.2)
+          save()
+          check(read("nodes/start.lua"):find("view = {}", 1, true), "Add adds the view that follow needs:\n" .. read("nodes/start.lua"))
+        end
+        written = assert(io.open("nodes/start.lua", "wb"))
+        written:write(start)
+        written:close()
+        settle()
+      end
       -- an ira-script's Open script opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
       test.call("onlr.newGraph", "ira-scripts/sum.lua")
       -- the new ira-script is a type once the preview has read it
@@ -2071,8 +2121,8 @@ return {
     save()
     check(read("nodes/start.lua") == start, "the added node is undone")
 
-    -- OpenECS-std's History panel, the tab beside the inspector, lists every record: a click on its first row, before every
-    -- change, undoes them all, and Redo brings them back (DESIGN 13.6)
+    -- OpenECS-std's History panel, the tab beside the inspector, lists every record, the newest first: a click on its last row, before
+    -- every change, undoes them all, and Redo brings them back (DESIGN 13.6)
     save()
     local before = read("nodes/start.lua")
     local action = panelOf(test, "onlr.action")
@@ -2085,10 +2135,22 @@ return {
     local list = showTab(test, "history.list", "onlr.inspector", 150)
     -- the History panel shows the project's history, the default, as no panel with one of its own has had the focus (DESIGN 13.6)
     test.match(test.panel(history).state.shown, "onlr", "the History panel shows the project's history")
-    local records = test.panel(history).state.records
-    test.click(list.x + records.x + 60, list.y + records.y + 8)
-    test.wait(0.3)
-    check(done() == 0, "a click on the first row undoes every record: " .. done())
+    do
+      local records = test.panel(history).state.records
+      -- the last row is below the list's end, so the wheel brings it into view
+      for _ = 1, 40 do
+        if test.panel(history).state.before then
+          break
+        end
+        test.wheel(list.x + records.x + 60, list.y + records.y + records.height / 2, -3)
+        test.wait(0.05)
+      end
+      local beforeAll = test.panel(history).state.before
+      check(beforeAll ~= nil, "the History panel shows its last row, before every change")
+      test.click(list.x + beforeAll.x + 60, list.y + beforeAll.y + beforeAll.height / 2)
+      test.wait(0.3)
+      check(done() == 0, "a click on the last row undoes every record: " .. done())
+    end
     check(read("nodes/start.lua") == before, "undoing gives no unsaved file a new text on disk")
     for _ = 1, held do
       test.key("Ctrl+Y")

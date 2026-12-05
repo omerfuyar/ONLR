@@ -164,10 +164,27 @@ local function fromProject(path)
   return project.bringIn(path)
 end
 
+-- The folder that the dialog of a kind of file starts in, when the field holds no file, as the project keeps that kind (DESIGN 13.4).
+local START_FOLDERS = { image = "images/", sound = "sounds/", font = "fonts/", nodeFile = "nodes/", shader = "shaders/" }
+
+-- Where the dialog of a file's field starts: at the file that the field holds, else in the folder of its kind, else in the project's folder.
+local function dialogStart(value, kind)
+  local folder = project.folder()
+  if folder == "" then
+    return nil
+  elseif type(value) == "string" and value ~= "" and fs.info(folder .. value) then
+    return folder .. value
+  elseif START_FOLDERS[kind] and fs.info(folder .. START_FOLDERS[kind]) then
+    return folder .. START_FOLDERS[kind]
+  end
+  return folder
+end
+
 -- The field of a file's path, with a button that chooses the file in the system's dialog.
 local function filePath(id, value, kind, extensions, set, valid)
   local pattern = PATTERNS[kind] or (extensions and table.concat(extensions, ";")) or nil
-  return ui.path(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, dialog = "openFile", pattern = pattern,
+  local shown = value ~= MIXED and type(value) == "string" and value or ""
+  return ui.path(shown, { id = id, grow = 1, valid = valid, dialog = "openFile", pattern = pattern, location = dialogStart(shown, kind),
     tooltip = "Return takes a typed path; the button chooses a file of the project", onSubmit = function(new)
       local path = new == "" and "" or fromProject(new)
       if path then
@@ -928,14 +945,23 @@ function Inspector:fileSubject(out)
         propertyMark("enabled"),
       }),
     }
-    -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4)
+    -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4); a needed type
+    -- that a chosen node lacks, as when the type's needs grew after the component was added, shows in the warning colour, with Add
     local neededBy = project.neededBy(first, typeName)
+    local missing, lacks = {}, {}
+    for _, need in ipairs(info and info.needs or {}) do
+      for _, node in ipairs(nodes) do
+        if not node.components[need] and not lacks[need] then
+          missing[#missing + 1], lacks[need] = need, true
+        end
+      end
+    end
     for _, line in ipairs({ { "Needs ", info and info.needs or {} }, { "Needed by ", neededBy } }) do
       if #line[2] > 0 then
         local spans = { line[1] } ---@type (string|table)[]
         for i, name in ipairs(line[2]) do
           spans[#spans + 1] = i > 1 and ", " or nil
-          spans[#spans + 1] = { text = name, link = name }
+          spans[#spans + 1] = line[1] == "Needs " and lacks[name] and { text = name .. " (missing)", color = "warning" } or { text = name, link = name }
         end
         body[#body + 1] = ui.text(spans, { id = cid .. ":" .. (line[1] == "Needs " and "needs" or "neededBy"), color = "textDim", wrap = true,
           onLink = function(name)
@@ -944,6 +970,17 @@ function Inspector:fileSubject(out)
             ui.reveal(self.panel, "inspector", key .. ":" .. name)
           end })
       end
+    end
+    if #missing > 0 then
+      local names = table.concat(missing, ", ")
+      body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
+        ui.text(("The node lacks %s, which the game adds with its defaults when it loads."):format(names), { color = "warning", wrap = true, grow = 1 }),
+        ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to the chosen nodes that lack it", onClick = function()
+          for _, need in ipairs(missing) do
+            project.addComponent(file, paths, need)
+          end
+        end }),
+      })
     end
     local declared = {}
     if not known[typeName] then
