@@ -315,6 +315,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "search",
   title = "Search",
+  open = "onlr.search",
   create = Search.create,
   view = Search.view,
   saveState = Search.saveState,

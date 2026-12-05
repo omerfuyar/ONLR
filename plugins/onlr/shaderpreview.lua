@@ -158,6 +158,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "preview",
   title = "Preview",
+  open = "onlr.showPreview",
   surface = "gpu",
   redrawOn = { "onlr.shaderGraph", "onlr.changed", "onlr.settings" },
   stateVersion = 1,

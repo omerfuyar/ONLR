@@ -22,7 +22,6 @@ local shared = require("shared")
 -- two never disagree (DESIGN 6.8).
 local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
 
-local STYLES = ui.styles()
 
 -- The type of a pin's drag: its id.
 local PIN = "onlr.pin"
@@ -572,7 +571,7 @@ function Graph:duplicateChosen()
   self:choose(made or {})
 end
 
----Chooses every block of the graph, as Select All does in the node view (DESIGN 13.9).
+---Chooses every block of the graph, as Select all does in the node view (DESIGN 13.9).
 function Graph:selectAll()
   local data = self:graph()
   local ids = {}
@@ -582,7 +581,7 @@ function Graph:selectAll()
   self:choose(ids)
 end
 
----Select Children has nothing to add in a graph, whose blocks have no children: the chosen blocks stay.
+---Select children has nothing to add in a graph, whose blocks have no children: the chosen blocks stay.
 function Graph:selectWithChildren() end
 
 function Graph:choose(ids)
@@ -1322,7 +1321,7 @@ end
 -- The properties' list at the panel's left (DESIGN 13.9): each one's name, kind and default, and a button that adds one. A property
 -- dragged onto the board makes a block that gets it.
 function Graph:propertiesList(data, kind)
-  local rows = { ui.text("Properties", { style = STYLES.heading }) }
+  local rows, properties = {}, {}
   local kinds = PROPERTY_KINDS[kind] or PROPERTY_KINDS.script
   for i, p in ipairs(data.properties or {}) do
     local pid = "property:" .. i
@@ -1332,7 +1331,7 @@ function Graph:propertiesList(data, kind)
         selected = k
       end
     end
-    rows[#rows + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
+    properties[#properties + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
       tooltip = kind == "script" and "Drag onto the board for a block that gets it, and with Alt held at the drop for one that sets it"
         or "Drag onto the board for a block that gets it",
       onDrag = function()
@@ -1357,17 +1356,17 @@ function Graph:propertiesList(data, kind)
       }),
     })
   end
-  rows[#rows + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
+  properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
     onClick = function()
       self:addProperty()
     end })
+  rows[1] = ui.section("Properties", { id = "properties" }, properties)
   -- an ira-script's needs, the types that its component needs on its node, as a script's (DESIGN 6.6, 13.9): the inspector adds
   -- them with it, and keeps them while it is there
   if kind == "script" then
-    rows[#rows + 1] = ui.separator()
-    rows[#rows + 1] = ui.text("Needs", { style = STYLES.heading })
+    local needs = {}
     for i, need in ipairs(data.needs or {}) do
-      rows[#rows + 1] = ui.row({ id = "need:" .. i, gap = 4, align = "center" }, {
+      needs[#needs + 1] = ui.row({ id = "need:" .. i, gap = 4, align = "center" }, {
         ui.text(tostring(need), { grow = 1 }),
         ui.button("×", { id = "need:" .. i .. ":remove", tooltip = "It no longer needs " .. tostring(need), onClick = function()
           self:change("Remove Need", function(d)
@@ -1379,7 +1378,7 @@ function Graph:propertiesList(data, kind)
         end }),
       })
     end
-    rows[#rows + 1] = ui.button("Add need", { id = "need:add", stretch = true,
+    needs[#needs + 1] = ui.button("Add need", { id = "need:add", stretch = true,
       tooltip = "A component that its nodes need, which the inspector adds with it, as a script's needs",
       onClick = function()
         local own = self.file and self.file:match("^ira%-scripts/(.+)%.lua$")
@@ -1400,8 +1399,8 @@ function Graph:propertiesList(data, kind)
           end)
         end))
       end })
+    rows[#rows + 1] = ui.section("Needs", { id = "needs" }, needs)
   end
-  rows[#rows + 1] = ui.separator()
   if kind == "shader" then
     rows[#rows + 1] = ui.button("Copy as GLSL", { id = "copyGlsl", stretch = true,
       tooltip = "Write the shader's built code into a GLSL file of your own; the graph stays as it is",
@@ -1409,18 +1408,18 @@ function Graph:propertiesList(data, kind)
         self:copyAsGlsl()
       end })
   else
-    rows[#rows + 1] = ui.button("Copy as Lua Script", { id = "copyLua", stretch = true,
+    rows[#rows + 1] = ui.button("Copy as Lua script", { id = "copyLua", stretch = true,
       tooltip = "Write the graph's built code into a script of your own, <name>_generated.lua in components/; the graph stays as it is",
       onClick = function()
         self:copyAsLua()
       end })
-    rows[#rows + 1] = ui.button("Convert to Script", { id = "convertLua", stretch = true,
+    rows[#rows + 1] = ui.button("Convert to script", { id = "convertLua", stretch = true,
       tooltip = "Replace the graph with a script of the same name in components/, which its nodes then use; the graph goes to the trash",
       onClick = function()
         self:convertToScript()
       end })
   end
-  return ui.scroll({ id = "properties", width = LIST_WIDTH, grow = 0, padding = 8, gap = 6 }, rows)
+  return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
 end
 
 ---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
@@ -1478,9 +1477,9 @@ function Graph:builtLua(done)
   end)
 end
 
----Copy as Lua Script (DESIGN 13.9): asks for a file's name, components/<name>_generated.lua unless the user chooses another, and writes
+---Copy as Lua script (DESIGN 13.9): asks for a file's name, components/<name>_generated.lua unless the user chooses another, and writes
 ---the ira-script's built Lua there, which the user then owns. The graph stays as it is. A name that the graph's type has is refused, as
----a script and an ira-script of one name stop the project loading (DESIGN 6.1): Convert to Script replaces the graph instead.
+---a script and an ira-script of one name stop the project loading (DESIGN 6.1): Convert to script replaces the graph instead.
 function Graph:copyAsLua()
   local path = self.file
   if not path then
@@ -1500,15 +1499,15 @@ function Graph:copyAsLua()
       end
       local relative = target:sub(1, #folder) == folder and target:sub(#folder + 1) or nil
       if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
-        console.add(("Copy as Lua Script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to Script, which replaces the graph"):format(relative, path, name), "warning", nil, "onlr")
+        console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, name), "warning", nil, "onlr")
         return
       end
       local out = io.open(target, "wb")
       if not out then
-        console.add("Copy as Lua Script cannot write " .. target, "error", nil, "onlr")
+        console.add("Copy as Lua script cannot write " .. target, "error", nil, "onlr")
         return
       end
-      out:write("-- Copied from ", path, " by Copy as Lua Script: this file is yours now, and the graph does not change it.\n",
+      out:write("-- Copied from ", path, " by Copy as Lua script: this file is yours now, and the graph does not change it.\n",
         "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
         code, "\n")
       out:close()
@@ -1517,7 +1516,7 @@ function Graph:copyAsLua()
   end)
 end
 
----Convert to Script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<name>.lua, a script of the graph's
+---Convert to script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<name>.lua, a script of the graph's
 ---type's name, so the nodes that use the graph use the script, and moves the graph to the system's trash, so a mistake can be undone
 ---there. It refuses when that script is there already.
 function Graph:convertToScript()
@@ -1529,10 +1528,10 @@ function Graph:convertToScript()
   local relative = "components/" .. name .. ".lua"
   local folder = project.folder()
   if fs.info(folder .. relative) then
-    console.add(("Convert to Script does not replace %s: %s is there already"):format(path, relative), "warning", nil, "onlr")
+    console.add(("Convert to script does not replace %s: %s is there already"):format(path, relative), "warning", nil, "onlr")
     return
   end
-  local answer = ecs.dialog.showMessage("Convert to Script",
+  local answer = ecs.dialog.showMessage("Convert to script",
     ("Replace the ira-script %s with the script %s? Its nodes then use the script, and the graph goes to the trash."):format(path, relative),
     { "Convert", "Cancel" })
   if answer ~= 1 then
@@ -1541,10 +1540,10 @@ function Graph:convertToScript()
   self:builtLua(function(code)
     local out = io.open(folder .. relative, "wb")
     if not out then
-      console.add("Convert to Script cannot write " .. relative, "error", nil, "onlr")
+      console.add("Convert to script cannot write " .. relative, "error", nil, "onlr")
       return
     end
-    out:write("-- Converted from the ira-script ", path, " by Convert to Script.\n", code, "\n")
+    out:write("-- Converted from the ira-script ", path, " by Convert to script.\n", code, "\n")
     out:close()
     -- the graph is saved first, so the editor holds no change of a file that is gone
     project.saveFile(path)
@@ -1925,8 +1924,8 @@ ecs.panel.registerType({
   destroy = Graph.destroy,
 })
 
--- Delete, Copy, Paste, Duplicate and Select All are the node view's functions, which act on the graph whose panel has the focus, from
--- the menu Edit too; Shift+A is the graph's list of blocks, and Select Children, from the menu, keeps the choice (DESIGN 13.9). Delete
+-- Delete, Copy, Paste, Duplicate and Select all are the node view's functions, which act on the graph whose panel has the focus, from
+-- the menu Edit too; Shift+A is the graph's list of blocks, and Select children, from the menu, keeps the choice (DESIGN 13.9). Delete
 -- is a binding, which typing skips; the keys with Ctrl are read in Graph:event, after ui, so a block's edited field keeps them for its
 -- text, as the node hierarchy's Ctrl+A.
 ecs.key.bind("onlr.graph", "Delete", "onlr.deleteChosen")

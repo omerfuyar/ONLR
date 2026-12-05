@@ -350,30 +350,30 @@ local function scriptTest(test)
   end
   save()
   test.screenshot("script.png")
-  -- Copy as Lua Script writes the built script into components/, where the save dialog starts
+  -- Copy as Lua script writes the built script into components/, where the save dialog starts
   local copy = rects().copyLua
-  check(copy, "an ira-script's panel has Copy as Lua Script")
+  check(copy, "an ira-script's panel has Copy as Lua script")
   test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
   check(waitUntil(function()
     return test.fileDialog() ~= nil
-  end, 8), "Copy as Lua Script asks where to write")
+  end, 8), "Copy as Lua script asks where to write")
   local target = test.fileDialog().location
   check(tostring(target):find("components/door_generated%.lua$"), "the dialog starts at <name>_generated.lua in components/: " .. tostring(target))
   test.fileDialog({ target })
   check(waitUntil(function()
     return read(target):find("keypressed", 1, true) ~= nil
-  end, 4), "Copy as Lua Script writes the built script:\n" .. read(target))
+  end, 4), "Copy as Lua script writes the built script:\n" .. read(target))
   check(read(target):find("Do not rename it to door.lua", 1, true), "and warns against the graph's name:\n" .. read(target))
   os.remove(target)
   -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
   test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
   check(waitUntil(function()
     return test.fileDialog() ~= nil
-  end, 8), "Copy as Lua Script asks again")
+  end, 8), "Copy as Lua script asks again")
   local clash = target:gsub("door_generated%.lua$", "door.lua")
   test.fileDialog({ clash })
   test.wait(0.3)
-  check(read(clash) == "", "Copy as Lua Script does not write the graph's name")
+  check(read(clash) == "", "Copy as Lua script does not write the graph's name")
 
   -- the Script workspace's node view follows the Scene at first; its dropdown chooses a node file of its own, which F5 plays alone,
   -- with the ira-script on its node (DESIGN 13.9)
@@ -480,18 +480,18 @@ local function scriptTest(test)
   save()
   check(count('name = "by"') == 0, "Undo gives the block its pins back")
   os.remove("shared/calc.lua")
-  -- Convert to Script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
+  -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
   local convert = rects().convertLua
-  check(convert, "an ira-script's panel has Convert to Script")
+  check(convert, "an ira-script's panel has Convert to script")
   test.click(board.x + convert.x + convert.width / 2, board.y + convert.y + convert.height / 2)
   check(waitUntil(function()
     return test.dialog() ~= nil
-  end, 4), "Convert to Script asks first")
+  end, 4), "Convert to script asks first")
   check(test.dialog().message:find("components/door.lua", 1, true), "naming the script: " .. tostring(test.dialog().message))
   test.key("Return")
   check(waitUntil(function()
     return read("components/door.lua"):find("keypressed", 1, true) ~= nil and read("ira-scripts/door.lua") == ""
-  end, 8), "Convert to Script replaces the graph with the script")
+  end, 8), "Convert to script replaces the graph with the script")
   check(waitUntil(function()
     return state().file == nil
   end, 4), "and the graph panel shows no graph")
@@ -717,18 +717,18 @@ return {
     check(kept.folder and kept.folder:find("editor/$"), "the session holds the project: " .. tostring(kept.folder))
     -- the projects opened last are ONLR's own, in its data folder, not the session's, so a project's session keeps them (DESIGN 13.2)
     check(test.call("onlr.recent")[1] == kept.folder and kept.recent == nil, "the projects opened last: " .. tostring(test.call("onlr.recent")[1]))
-    -- the title bar holds the editor's menus, then Tools, where OpenECS-std's History is, and one button, the search's box at the
-    -- right: Play, Pause and Step are in the Game bar (DESIGN 13.2, 13.8)
+    -- the title bar holds the editor's menus, then the core's Panel and Window, and one button, the search's box at the right: Play,
+    -- Pause and Step are in the Game bar (DESIGN 13.2, 13.8)
     local parts = {}
     for _, part in ipairs(test.titleBar()) do
       if part.kind == "menu" or part.kind == "button" then
         parts[#parts + 1] = { kind = part.kind, label = part.label, rect = part.rect }
       end
     end
-    test.match(#parts, 7, "the title bar has its six menus and the search's box")
+    test.match(#parts, 6, "the title bar has its five menus and the search's box")
     test.match(parts, {
       { kind = "menu", label = "File" }, { kind = "menu", label = "Edit" }, { kind = "menu", label = "Game" },
-      { kind = "menu", label = "Panel" }, { kind = "menu", label = "Window" }, { kind = "menu", label = "Tools" },
+      { kind = "menu", label = "Panel" }, { kind = "menu", label = "Window" },
       { kind = "button", label = "Search everything" },
     })
     -- the menus' entries have short names, as Unity's: Undo and Redo, not the history's descriptions, and the Game menu's names say
@@ -746,12 +746,13 @@ return {
     end
     local edit, game = menuLabels(parts[2]), menuLabels(parts[3])
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
-    check(game:find("Play This Node", 1, true) and game:find("Restart the Node Preview", 1, true), "the Game menu: " .. game)
+    check(game:find("Play this node", 1, true) and game:find("Restart the node preview", 1, true), "the Game menu: " .. game)
     do
-      -- Panel lists every panel of the editor, and Window holds the layout's entries alone (DESIGN 13.2)
-      local panelMenu, window = menuLabels(parts[4]), menuLabels(parts[5])
-      check(panelMenu:find("^Node View, Node Hierarchy, Inspector") and panelMenu:find("Project Settings, Export$"), "the Panel menu: " .. panelMenu)
-      check(not window:find("Project Settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
+      -- Panel lists every panel type in a submenu for each plugin, ONLR's under onlr, and Window holds the layout's entries alone
+      -- (DESIGN 13.2)
+      local panelMenu, window = ", " .. menuLabels(parts[4]) .. ", ", menuLabels(parts[5])
+      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", files, ", 1, true) and panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
+      check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
     -- the preset puts the asset viewer under the inspector, in the same column
     local inspector, viewer = test.rect(panelOf(test, "onlr.inspector")), test.rect(panelOf(test, "viewer.file"))
@@ -2338,7 +2339,7 @@ return {
     settle()
 
     -- a node file that does not load, such as one with git's conflict marks, shows in its view with its error; a right click on it,
-    -- Select All and Paste do nothing, and raise no error (DESIGN 4.2)
+    -- Select all and Paste do nothing, and raise no error (DESIGN 4.2)
     test.click(at(56, 56))
     test.key("Ctrl+C")
     file = assert(io.open("nodes/start.lua", "wb"))
@@ -2728,15 +2729,14 @@ return {
       return n
     end
     test.match({ count("onlr.export"), count("onlr.settings") }, { 0, 0 }, "Project and Export wait in the Panel menu")
-    local panelMenu = test.setting("ecs.titleMenus")[4]
-    test.match({ panelMenu[#panelMenu - 1][1], panelMenu[#panelMenu][1] }, { "onlr.showProjectSettings", "onlr.showExport" }, "the Panel menu shows them")
+    test.match(test.setting("ecs.titleMenus")[4], { label = "Panel", panels = true }, "the Panel menu is the core's, which lists every type")
     test.call("onlr.showExport")
     test.wait(0.2)
     test.call("onlr.showExport")
     test.wait(0.2)
     test.match(count("onlr.export"), 1, "Export opens once")
-    local export = test.rect(panelOf(test, "onlr.export"))
-    test.click(export.x + 100, export.y + 50)
+    local export, folderField = test.rect(panelOf(test, "onlr.export")), (test.panel(panelOf(test, "onlr.export")).state.own or test.panel(panelOf(test, "onlr.export")).state).folder
+    test.click(export.x + folderField.x + 20, export.y + folderField.y + folderField.height / 2)
     test.key("Ctrl+A")
     test.text("out")
     test.key("Return")

@@ -4,6 +4,7 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local fields = require("fields")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
@@ -489,7 +490,7 @@ function Hierarchy:view()
   end
 
   if shared.running and running.playing then
-    children[#children + 1] = ui.text("The running game. A change here is gone at Stop.", { style = STYLES.note, wrap = true })
+    children[#children + 1] = ui.notice("info", "The running game. A change here is gone at Stop.")
     children[#children + 1] = ui.tree(runningNodes(running.tree, self.openRunning, self.seenRunning), {
       id = "running", open = self.openRunning, selected = shared.runningNode, grow = 1,
       onSelect = shared.chooseRunning,
@@ -502,7 +503,7 @@ function Hierarchy:view()
       end,
     })
   elseif not file then
-    children[#children + 1] = ui.text(project.folder() == "" and "No project is open." or "No node file is open.", { style = STYLES.note })
+    children[#children + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node file is open: a double click on one in the files panel opens it.")
   else
     self:fileTree(file, children)
   end
@@ -548,7 +549,8 @@ end
 
 ecs.panel.registerType(ui.panelType({
   name = "hierarchy",
-  title = "Node Hierarchy",
+  title = "Node hierarchy",
+  open = "onlr.showHierarchy",
   -- the events whose change the panel shows (DESIGN 13.1)
   redrawOn = {
     "onlr.opened", "onlr.closed", "onlr.changed", "onlr.chosen", "onlr.state", "onlr.runningTree", "onlr.settings", "onlr.shown",

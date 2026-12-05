@@ -47,13 +47,13 @@ To start ONLR from your system's launcher, as any program, run `ONLR --install` 
 
 To work on ONLR itself, or to run it from its repository, see [README.md](https://github.com/omerfuyar/ONLR/blob/dev/README.md).
 
-ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project** panel lists the projects opened last. `ONLR --fresh` runs as on a new computer instead: ONLR's own layout, no projects opened last and none of your settings, and it keeps nothing when it quits, not even an open project's layout.
+ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project settings** panel lists the projects opened last. `ONLR --fresh` runs as on a new computer instead: ONLR's own layout, no projects opened last and none of your settings, and it keeps nothing when it quits, not even an open project's layout.
 
 Each project keeps its own layout, in its `.onlr/session.lua`. When you open another project, ONLR keeps the layout of the one you leave, and starts again in the other's, which takes about a second; a project opened for the first time keeps the layout you have. A new version of ONLR starts with its own layout, and asks once whether to keep your settings. **Window › Add to launcher** puts ONLR in your system's application menu; once it is there, the same entry says **Remove from launcher**, and takes it out.
 
 ### 1.3 A new project
 
-1. Choose **File**, then **New Project**, in the title bar, or press **New project** in the **Project** panel, which shows when no project is open, and under **Panel**, **Project Settings**.
+1. Choose **File**, then **New project**, in the title bar. **File**, **Open project** opens one you have; while none is open, the **Project settings** panel lists the projects you opened last, and a click opens one.
 2. Choose an empty folder. The editor makes the project in it and opens it.
 
 The project is a folder that LÖVE runs as it is (DESIGN 3.1):
@@ -75,12 +75,12 @@ The editor has a workspace for each kind of editing, which the menu at the right
 
 ### 1.4 The project's settings
 
-The **Project** panel, under **Panel**, **Project Settings**, in the title bar, shows `manifest.lua` (DESIGN 3.2):
+The **Project settings** panel, under **Panel**, **onlr**, **Project settings**, in the title bar, shows `manifest.lua` (DESIGN 3.2) in sections that fold, **Game**, **Nodes**, **Window**, **Phone**, **Graphics**, **Logic** and **Editor**; a click on a section's heading folds it:
 
 - **Name** is the window's title and the name of the exports.
 - **Id** names the game to the system, such as `com.example.mygame`. LÖVE keeps the game's saved files in a folder of this name, so two games never share one. Change it before players have saved files, since a new Id starts them in an empty folder.
 - **Game version** is your game's own version, such as `0.1.0`, which the Windows build's `.exe` shows in its properties (9).
-- **Start node** is the node file that the game starts with.
+- **Start node** is the node file that the game starts with. Type its path, press the button beside it for the system's dialog, or the target button for a list of your node files by folder.
 - **Top node** is a node file that the game loads once and keeps for the whole game, above every level, such as music that plays on in every level. Most games start without one.
 - **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen. **Window icon** is a picture of the project that the window and the taskbar show, and the Windows build's `.exe` (9); with none, LÖVE's shows.
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
@@ -90,11 +90,11 @@ The **Project** panel, under **Panel**, **Project Settings**, in the title bar, 
 
 Under **Editor** are the editor's settings of this project, which the game never sees: **Snap**, the **Grid** size, **X multiplier** and **Y multiplier** of the grid, which make a cell such as 32 by 16, **Turn step** in degrees and **Scale step** (2.1).
 
-LÖVE draws a game at its own pixels from the window's top left. So a larger window, or a full screen, shows empty space around the game. **Scale to the window**, under Resizable and Fullscreen, scales the game to the window instead (6.2).
+LÖVE draws a game at its own pixels from the window's top left. So a larger window, or a full screen, shows empty space around the game. **Scale to the window**, in the note under **Window**, scales the game to the window instead (6.2).
 
 ## 2. The editor
 
-The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel of the editor, and gives the focus to one that is open in the workspace you are in, or opens one there.
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel by the plugin that gives it, ONLR's under **onlr**, and gives the focus to one that is open in the workspace you are in, or opens one there. Type in a menu to search it.
 
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,7 +126,7 @@ A few things to know:
 - **Save** with Ctrl+S. Play saves first.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
 - **A right click** opens a menu wherever there is one: on a node, on empty space in the node view, on a component's heading in the inspector, and on a file. A component's menu opens its script with **Open script**: a script in your code editor, an ira-script as its blocks in the Script workspace.
-- **The editor's colours** are a theme, the setting `ecs.theme` in the editor's settings, under **Tools** in the title bar: the system's dark or light, `dark`, `light`, two of high contrast, a deeper dark, and a few with colours of their own. Errors and warnings show in the theme's own colours for them.
+- **The editor's colours** are a theme, the setting `ecs.theme` in the editor's settings, under **Panel**, **settings**, **Settings** in the title bar: the system's dark or light, `dark`, `light`, two of high contrast, a deeper dark, and a few with colours of their own. Errors and warnings show in the theme's own colours for them.
 
 ### 2.1 The node view's tools
 
@@ -141,7 +141,7 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
 - **Snap**, the magnet, keeps every tool to its steps; it is lit while it is on, and a click turns it on or off. The number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. While **Snap** is off, the number is dimmed, and turning **Snap** on lets you type in it; the steps are under **Editor** in the project settings too. Holding Ctrl while dragging turns snapping on or off for that drag.
-- For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project panel, under **Editor**. The node view draws the grid's lines where nodes land.
+- For a grid whose cells are not square, such as bricks of 32 by 16, set **Y multiplier** to 0.5 in the Project settings panel, under **Editor**. The node view draws the grid's lines where nodes land.
 - The wheel zooms. A drag with the middle button, or with Alt held, moves the view. **F** fits the view to the chosen nodes, also when they were chosen in the node hierarchy, and so does a double click on a node there, or Return; the view glides there.
 - A click chooses the node under the pointer, and Shift adds to the choice. A click on empty space chooses nothing. A drag from empty space chooses every node in the rectangle.
 - **H** hides the chosen nodes in the node view, and **L** locks them, so a click there does not choose them, as a background that you do not want to move by mistake. Each row of the node hierarchy ends with an eye and a lock, which a click turns for that node alone: a closed eye or a shut lock shows the mark. The game still shows them.
@@ -417,8 +417,8 @@ Under the graph, the files panel shows `ira-scripts/`, locked there, in the **Sh
 - Click the bar at its top and choose a node file, such as a small test with only a door on it. It lists only the node files whose nodes have the ira-script that you are editing, also inside an instance: the view shows it, and **Play** plays that node file alone. Choose **Follow Scene** to go back.
 - A node file that you open while the Script workspace shows, with a double click in the files panel or from the search, opens in the **Scene** workspace, which shows, as Unity opens a scene in its Scene view. The Script workspace stays as it was.
 - An error in an ira-script turns its block red, and its message in the console has a link that opens the graph with the block chosen. The block stays red until you change the graph or play again.
-- **Copy as Lua Script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
-- **Convert to Script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
+- **Copy as Lua script**, under the properties, writes the graph as a script of your own in `components/`, named `<name>_generated.lua` at first. Do not give it the ira-script's own name: a script and an ira-script of one name stop the project loading, and the editor refuses it. You then change it in your code editor; the graph stays as it is.
+- **Convert to script**, under it, replaces the ira-script with a script of the same name in `components/`, after asking: the nodes that use it use the script from then on, and the graph goes to your system's trash, where you can get it back.
 
 An ira-shader shows what it does as you wire it, before you save:
 
@@ -449,7 +449,7 @@ What is not under the camera, such as the score, stays where it is on the screen
 
 ### 6.2 Scaling to the window
 
-A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project panel (**Panel**, **Project Settings**). The editor:
+A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project settings panel (**Panel**, **onlr**, **Project settings**). The editor:
 
 - copies ONLR's `push` package into the project, when it lacks it;
 - makes `nodes/top.lua` the top node, when the project has none;
@@ -549,12 +549,12 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 
 ## 9. Export
 
-The **Export** panel, under **Panel** in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it.
+The **Export** panel, under **Panel**, **onlr**, in the title bar, writes the game into a folder that you name first, such as `out`. A name that starts at no root is a folder in the project, which every export leaves out of itself. The project's own folder is refused, since each export would then hold the ones before it.
 
 Below the folder, **Target** chooses where you export to, and the panel shows only that target: what it needs, its own settings, and one **Export for** button. The project remembers your choice.
 
 - **.love file**: one file, which any LÖVE 11.5 runs. It needs nothing.
-- **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which **Needs** lists with ✓ and where it is, or ✗. ONLR downloads nothing by itself: click **Download** beside it, once, and ONLR keeps the runtime for every project and every version of ONLR. On Linux, the LÖVE that the Game bar downloaded is the Linux runtime too. On Windows, ONLR cannot download the Linux runtime, since only Linux unpacks LÖVE's AppImage: name a folder that holds it, unpacked on Linux with `--appimage-extract`, in the setting `onlr.linuxRuntime`, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing. Each build leaves only its archive, which holds the game, and no `.love` file beside it.
+- **Linux** and **Windows**: the game with LÖVE inside, in a `.tar.gz` or a `.zip`, which runs with nothing installed. Each needs LÖVE's runtime for its system, which the section **Needs** lists: done, with where it is below, or missing, in red. ONLR downloads nothing by itself: click **Download** at its right, once, and ONLR keeps the runtime for every project and every version of ONLR. On Linux, the LÖVE that the Game bar downloaded is the Linux runtime too. On Windows, ONLR cannot download the Linux runtime, since only Linux unpacks LÖVE's AppImage: name a folder that holds it, unpacked on Linux with `--appimage-extract`, in the setting `onlr.linuxRuntime`, which the link under Needs opens. An export whose runtime is missing says so, and writes nothing. Each build leaves only its archive, which holds the game, and no `.love` file beside it.
 
 The Windows build's `.exe` shows your game's icon, the **Window icon** of the project's settings (1.4), and its details: the game's name and its version, which Windows shows in the file's properties. With no window's icon, it keeps LÖVE's. Give the icon at 256 pixels or more, since Windows shows it up to that size, and stretches a smaller one.
 
@@ -573,7 +573,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
   | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
   | Any other | Eclipse Temurin 17, from adoptium.net | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
 
-  The **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
+  Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
   **Build** chooses what the export makes:
   - **Try on a phone (.apk)**: an `.apk` signed with Android's debug key, named as the game with `-android.apk`. Copy it to your phone and open it there to install it; the phone may ask you to allow installing from that app first.
@@ -585,7 +585,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
   2. Type your name or your studio's, which the key shows, and a password of 6 characters or more, twice. Click **Make…**.
   3. Choose where the key file goes, such as `upload.jks` in your documents, not in the project. **Key** shows it.
 
-  A key you have is chosen with the button beside **Key**. Each export asks for the key's password, and ONLR keeps it nowhere. Google Play can reset a lost key, its upload key, from its console; other stores cannot.
+  A key you have is chosen with the folder button in the **Key** row. Each export asks for the key's password, and ONLR keeps it nowhere. Google Play can reset a lost key, its upload key, from its console; other stores cannot.
 
   When **Microphone** is on in the project's settings (1.4), the build asks the player to allow the microphone.
 
