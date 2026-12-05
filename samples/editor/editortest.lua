@@ -2967,7 +2967,7 @@ end
       "the runtime is kept whole, and nothing else:\n" .. list('ls "' .. runtimes .. '/11.5/windows-x86_64/"'))
     -- the Android build (DESIGN 14.3): a stand-in JDK 17 and Android SDK with its NDK, which the settings name. The build needs
     -- love-android, which it does not download by itself; its button downloads it, and the build fills it with the game and runs
-    -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the game's name
+    -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the manifest's id, which Android takes
     os.execute("cd " .. server .. " && mkdir -p jdk/bin sdk/platform-tools sdk/ndk/25.2.9519653 && echo 'JAVA_VERSION=\"17.0.9\"' > jdk/release"
       .. " && touch jdk/bin/java sdk/ndk/25.2.9519653/source.properties")
     -- the key's tools, stand-ins that write what they were given: keytool makes a key that holds its password and checks it,
@@ -3039,13 +3039,13 @@ end
     local apk = read("out/Editor-android.apk")
     check(apk:find("task assembleEmbedNoRecordDebug", 1, true) and apk:find("java " .. here .. server .. "jdk\n", 1, true)
       and apk:find("sdk " .. here .. server .. "sdk\n", 1, true), "Gradle builds the debug .apk with the JDK and the SDK:\n" .. apk)
-    check(apk:find("app.name_byte_array=69,100,105,116,111,114\n", 1, true) and apk:find("app.application_id=com.example.editor\n", 1, true)
+    check(apk:find("app.name_byte_array=69,100,105,116,111,114\n", 1, true) and apk:find("app.application_id=org.onlr.samples.editor\n", 1, true)
       and apk:find("app.orientation=fullUser\n", 1, true) and apk:find("app.version_code=100\n", 1, true)
       and apk:find("app.version_name=0.1.0\n", 1, true) and apk:find("# No need to modify anything past this line!", 1, true)
       and not apk:find("app.name=", 1, true), "gradle.properties holds the game's name, id, side and version:\n" .. apk)
     -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
     check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
-    check(read("manifest.lua"):find('packageId = "com.example.editor"', 1, true), "the first Android export keeps the package id")
+    check(read("manifest.lua"):find('packageId = "org.onlr.samples.editor"', 1, true), "the first Android export keeps the package id")
     check(read("out/Editor.love") == "", "a build leaves only its own file, not the .love file that it is made from")
     -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
     -- microphone, which the game's settings ask for, signed with jarsigner, and a release .apk aligned and signed with apksigner

@@ -134,7 +134,7 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 
 | Tool  | Key | A drag                                                                                                                                               |
 | ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, and so does holding Shift while you drag a chosen node: the move keeps to the axis you went farther along. |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, with a line along it across the view, and so does holding Shift while you drag a chosen node or the middle square: the move keeps to the axis you went farther along first, until you let Shift go. |
 | Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
 | Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
 | Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
@@ -574,7 +574,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
   | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
   | Any other | Eclipse Temurin 17, from adoptium.net | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
 
-  Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
+  Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. It starts as the game's **Id** (1.4) when that has two parts or more between dots, such as `com.yourname.coinrun`, and ONLR keeps it in the manifest once you export; a plain Id, such as `coinrun`, leaves it empty, and **Needs** asks you to type one. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
   **Build** chooses what the export makes:
   - **Try on a phone (.apk)**: an `.apk` signed with Android's debug key, named as the game with `-android.apk`. Copy it to your phone and open it there to install it; the phone may ask you to allow installing from that app first.

@@ -916,15 +916,13 @@ function View:draw(surface)
     local x, y = self:toScreen(gx, gy)
     if tool == "move" then
       -- the arrows along the world's x and y, which a drag moves along their axis alone, as Unity's do; y grows down, as in LÖVE
-      local axis = self.drag and self.drag.kind == "tool" and (self.drag.axis or self.drag.shiftAxis)
+      local axis = self.drag and self.drag.kind == "tool" and (self.drag.shiftAxis or self.drag.axis)
       local xColor, yColor = axis == "x" and "accent" or AXIS_X, axis == "y" and "accent" or AXIS_Y
-      if self.drag and self.drag.shiftAxis then
-        -- the axis that Shift keeps the move to, a line across the view through the gizmo
-        if axis == "x" then
-          gpu.fill(surface, 0, y, w, 1, AXIS_X)
-        else
-          gpu.fill(surface, x, 0, 1, h, AXIS_Y)
-        end
+      -- the axis that a move keeps to, by its arrow or by Shift, a line across the view through the gizmo, as Blender's
+      if axis == "x" then
+        gpu.fill(surface, 0, y, w, 1, AXIS_X)
+      elseif axis == "y" then
+        gpu.fill(surface, x, 0, 1, h, AXIS_Y)
       end
       gpu.line(surface, x, y, x + HANDLE, y, 2, xColor)
       gpu.line(surface, x + HANDLE, y, x + HANDLE - 8, y - 5, 2, xColor)
@@ -1192,9 +1190,15 @@ end
 function View:toolDrag(sx, sy, ctrl, shift)
   local d = self.drag --[[@as table]]
   local wx, wy = self:toWorld(sx, sy)
-  -- Shift keeps a move to the world's axis that the pointer went farther along, as Unity's and Godot's do (DESIGN 13.3)
-  d.shiftAxis = shift and d.tool == "move" and not d.axis and (math.abs(wx - d.startX) >= math.abs(wy - d.startY) and "x" or "y") or nil
-  local axis = d.axis or d.shiftAxis
+  -- Shift keeps a move to the world's axis that the pointer went farther along, as Unity's and Godot's do, with the middle square or a
+  -- node too; the axis stays while Shift is held, as Blender's does, and a new press of Shift chooses again (DESIGN 13.3)
+  local free = d.tool == "move" and (d.axis == nil or d.axis == "both")
+  if not (shift and free) then
+    d.shiftAxis = nil
+  elseif not d.shiftAxis and (wx ~= d.startX or wy ~= d.startY) then
+    d.shiftAxis = math.abs(wx - d.startX) >= math.abs(wy - d.startY) and "x" or "y"
+  end
+  local axis = d.shiftAxis or d.axis
   local cx, cy = d.centerX, d.centerY
   local angle = math.atan2(wy - cy, wx - cx) - math.atan2(d.startY - cy, d.startX - cx)
   local from = math.sqrt((d.startX - cx) ^ 2 + (d.startY - cy) ^ 2)
