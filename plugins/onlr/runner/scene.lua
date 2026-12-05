@@ -9,6 +9,11 @@ local scene = {}
 -- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
 -- A canvas holds colours multiplied by their alpha, as gpu's textures do, so they stay so.
 local swap
+-- The draw that asks for each node's place, so it is worked out once a draw: counted down, as the game's own draws count up, so a
+-- view of the running game never takes a place that the game worked out before its nodes moved (DESIGN 8.2).
+local stamp = 0
+-- How far past the view's edges, in the screen's pixels, a node still draws, for a shader that reads pixels beside its own (DESIGN 12.4).
+local MARGIN = 64
 
 local function swapShader()
   return love.graphics.newShader([[
@@ -55,13 +60,29 @@ function scene.ordered(root, groups, inside)
     above = above._parent
   end
   walk(root, z, true, true)
-  table.sort(list, function(a, b)
-    if a.z ~= b.z then
-      return a.z < b.z
+  -- The walk gives the tree's order, so the nodes of each z are put together in it, and the zs in their order: a tree of thousands
+  -- of nodes and a few zs is ordered in one pass, where a sort of them all took 3 ms of a view of the running game (DESIGN 12.6).
+  local byZ, zs = {}, {}
+  for _, entry in ipairs(list) do
+    local same = byZ[entry.z]
+    if not same then
+      same = {}
+      byZ[entry.z] = same
+      zs[#zs + 1] = entry.z
     end
-    return a.seq < b.seq
-  end)
-  return list
+    same[#same + 1] = entry
+  end
+  if #zs < 2 then
+    return list
+  end
+  table.sort(zs)
+  local ordered = {}
+  for _, at in ipairs(zs) do
+    for _, entry in ipairs(byZ[at]) do
+      ordered[#ordered + 1] = entry
+    end
+  end
+  return ordered
 end
 
 ---Notes on a node what went wrong with it, once; true the first time.
@@ -78,8 +99,9 @@ function scene.mark(node, message)
   return true
 end
 
--- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3).
-local function boundsOf(node, active, idOf)
+-- The rectangle of a node's bounds in its own space, all its components' together, as left, top, right and bottom, or nothing for a
+-- node with none. A bounds that fails marks the node.
+local function rectOf(node)
   local x1, y1, x2, y2
   for _, r in ipairs(node._records) do
     local c = r.component
@@ -93,6 +115,12 @@ local function boundsOf(node, active, idOf)
       end
     end
   end
+  return x1, y1, x2, y2
+end
+
+-- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3).
+local function boundsOf(node, active, idOf)
+  local x1, y1, x2, y2 = rectOf(node)
   local a, b, c, d, tx, ty = node:_world()
   return {
     path = idOf(node),
@@ -147,6 +175,89 @@ function scene.boundsUnder(changed, idOf)
   return nodes
 end
 
+-- Where a node draws in the node view: its bounds (DESIGN 12.3), as a rectangle in the world, and whether it draws marks, which
+-- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4). It keeps the node's place
+-- and its bounds in its own space too, as the editor gets them.
+local function extentOf(node)
+  local x1, y1, x2, y2 = rectOf(node)
+  local a, b, c, d, tx, ty = node:_world()
+  local place = { a, b, c, d, tx, ty }
+  if not x1 then
+    return { always = true, place = place }
+  end
+  local marks = false
+  for _, r in ipairs(node._records) do
+    marks = marks or r.enabled and r.component.drawMarks ~= nil
+  end
+  -- the four corners in the world, and the rectangle around them
+  local ax, ay = a * x1 + c * y1 + tx, b * x1 + d * y1 + ty
+  local bx, by = a * x2 + c * y1 + tx, b * x2 + d * y1 + ty
+  local cx, cy = a * x2 + c * y2 + tx, b * x2 + d * y2 + ty
+  local dx, dy = a * x1 + c * y2 + tx, b * x1 + d * y2 + ty
+  local left, right = math.min(ax, bx, cx, dx), math.max(ax, bx, cx, dx)
+  local top, bottom = math.min(ay, by, cy, dy), math.max(ay, by, cy, dy)
+  return {
+    left = left, right = right, top = top, bottom = bottom, marks = marks, place = place, rect = { x1, y1, x2 - x1, y2 - y1 },
+  }
+end
+
+-- The rectangle of the world that a view shows, and past its edges as far as a node still draws, as left, top, right and bottom.
+local function viewRect(view)
+  local margin = MARGIN / view.zoom
+  return view.x - margin, view.y - margin, view.x + view.width / view.zoom + margin, view.y + view.height / view.zoom + margin
+end
+
+---The bounds of the nodes of a view of the running game (DESIGN 12.6): of those whose bounds are in the view or near its edges, a node
+---with no bounds by its place, and of the chosen ones, in the order of drawing, then of the nodes above them, each with only what the
+---node view reads of it. Each node's rectangle in the world goes into a new view.extents, so the draw that follows passes over the
+---nodes out of the view, as the preview's do (DESIGN 12.4).
+---@param view table x, y, zoom, width and height
+---@param root onlr.Node
+---@param idOf fun(node: onlr.Node): string
+---@param chosen fun(node: onlr.Node): boolean
+function scene.boundsInView(view, root, idOf, chosen)
+  local left, top, right, bottom = viewRect(view)
+  local extents = setmetatable({}, { __mode = "k" })
+  view.extents = extents
+  local nodes, sent, sentOf = {}, {}, {}
+  local function add(node, extent)
+    nodes[#nodes + 1] = {
+      path = idOf(node),
+      parent = node._parent and idOf(node._parent),
+      place = extent.place,
+      rect = extent.rect,
+      errors = node._errors,
+      posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+    }
+    sent[#nodes], sentOf[node] = node, true
+  end
+  for _, entry in ipairs(scene.ordered(root)) do
+    local node = entry.node
+    local extent = extentOf(node)
+    extents[node] = extent
+    local inside
+    if extent.always then
+      local x, y = extent.place[5], extent.place[6]
+      inside = x >= left and x <= right and y >= top and y <= bottom
+    else
+      inside = extent.right >= left and extent.left <= right and extent.bottom >= top and extent.top <= bottom
+    end
+    if inside or chosen(node) then
+      add(node, extent)
+    end
+  end
+  -- the nodes above them, out of the view, whose places a drag reads, and which say whether a node moves with its parent (13.3); last,
+  -- as nothing of them is under the pointer
+  for i = 1, #nodes do
+    local above = sent[i]._parent
+    while above and not sentOf[above] do
+      add(above, extents[above] or extentOf(above))
+      above = above._parent
+    end
+  end
+  return nodes
+end
+
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
 ---(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
@@ -156,6 +267,9 @@ end
 ---@param root onlr.Node?
 ---A view that sets keepOrder keeps the order of drawing in view.orders, and draws from it until the view drops it (view.orders = nil),
 ---which the preview does when the order may have changed: so a pan of a view of thousands of nodes does not sort them again.
+---A view that sets extents, a table with weak keys, draws only the nodes whose bounds are in the view, and keeps each node's rectangle
+---in the world in it, which the view drops when the node's place or bounds may change, and those of the nodes under it (DESIGN 12.4).
+---Chosen nodes, nodes with no bounds, the nodes that a group's drawTreeEditor draws and every node's marks always draw.
 ---@param hidden (fun(node: onlr.Node): boolean)? a node that the user hid, which draws nothing, nor the nodes under it; nil for none
 ---@param chosen fun(node: onlr.Node): boolean
 ---@return string? pixels nil for a view of no size
@@ -179,9 +293,14 @@ function scene.draw(view, root, hidden, chosen)
   love.graphics.scale(view.zoom)
   love.graphics.translate(-view.x, -view.y)
   local failed = false
+  stamp = stamp - 1
+  -- the world's rectangle that the view shows, and its margin
+  local extents = view.extents
+  local left, top, right, bottom = viewRect(view)
   local overlays = view.overlays or {}
   local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
   local ghosting = false -- while the ghost draws, whose nodes show no marks
+  local grouped = 0 -- how many groups' drawTreeEditor draw the nodes now, which then draw whether they are in the view or not
   local drawList
   -- the order of drawing of the tree, and of each group's own nodes, kept by a view that keeps it
   local orders = view.keepOrder and (view.orders or { inside = {} }) or nil
@@ -196,8 +315,9 @@ function scene.draw(view, root, hidden, chosen)
     orders.top = orders.top or scene.ordered(node, true)
     return orders.top
   end
-  -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
-  local function drawEntry(entry)
+  -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order. A node
+  -- out of the view draws only its marks.
+  local function drawEntry(entry, out)
     local node = entry.node
     local isHidden = false
     if hidden then
@@ -218,7 +338,10 @@ function scene.draw(view, root, hidden, chosen)
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
       local ok, err = pcall(entry.group.drawTreeEditor, entry.group, function()
+        -- a group may draw its nodes elsewhere, or many times, so they all draw
+        grouped = grouped + 1
         drawList(orderedOf(node, true))
+        grouped = grouped - 1
       end)
       while love.graphics.getStackDepth() > depth do
         love.graphics.pop()
@@ -228,17 +351,21 @@ function scene.draw(view, root, hidden, chosen)
       end
       return
     end
+    local transform, isChosen = nil, false
     for _, r in ipairs(node._records) do
       local c = r.component
       if r.enabled and c.drawMarks and overlays.marks ~= false and not ghosting then
         marked[#marked + 1] = node
       end
-      if r.enabled and c.drawEditor then
+      if r.enabled and c.drawEditor and not out then
         -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
         local depth = love.graphics.getStackDepth()
         love.graphics.push("all")
-        love.graphics.applyTransform(node:_drawTransform())
-        local ok, err = pcall(c.drawEditor, c, chosen(node))
+        if not transform then
+          transform, isChosen = node:_drawTransform(stamp), chosen(node)
+        end
+        love.graphics.applyTransform(transform)
+        local ok, err = pcall(c.drawEditor, c, isChosen)
         while love.graphics.getStackDepth() > depth do
           love.graphics.pop()
         end
@@ -248,9 +375,27 @@ function scene.draw(view, root, hidden, chosen)
       end
     end
   end
+  -- Draws a list of entries, but not the nodes out of the view, by where they draw, which the view keeps (DESIGN 12.4): so a view of a
+  -- part of a large level asks little of the rest. A group, which stands for the nodes under it, always draws.
   function drawList(list)
+    local culls = extents and grouped == 0 and not ghosting
     for _, entry in ipairs(list) do
-      drawEntry(entry)
+      local out = false
+      if culls and entry.active and not entry.group then
+        local node = entry.node
+        local extent = extents[node]
+        if not extent then
+          extent = extentOf(node)
+          extents[node] = extent
+        end
+        out = not extent.always and (extent.right < left or extent.left > right or extent.bottom < top or extent.top > bottom)
+          and not chosen(node)
+      end
+      if not out then
+        drawEntry(entry, false)
+      elseif extents[entry.node].marks then
+        drawEntry(entry, true)
+      end
     end
   end
   drawList(root and orderedOf(root, false) or {})

@@ -155,6 +155,21 @@ local function brokenView()
   runner.stopped()
 end
 
+-- A view draws only the nodes whose bounds are in it; a chosen node, and a node with no bounds, always draw (DESIGN 12.4).
+local function outOfView()
+  local runner = editor.start("drawing", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/elsewhere.lua", x = 0, y = 0, zoom = 1, width = 32, height = 32 })
+  local frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "0 0 0 0", "a node whose bounds are out of the view does not draw")
+  check.equal(pixel(block, 32, 17, 17), "255 0 0 255", "a node with no bounds draws")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "e1sewh" } })
+  frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "255 0 0 255", "a chosen node draws")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
 -- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
 local function slowEditor()
@@ -317,6 +332,30 @@ local function game()
   check.ok(named, "the tree holds the new name")
   runner.send({ type = "watch" })
 
+  -- A view of the running game sends the bounds of the nodes in it, and of the nodes above them, not of the others (DESIGN 12.6).
+  local function sent(bounds, n)
+    for _, node in ipairs(bounds.nodes) do
+      if node.path == tostring(n) then
+        return true
+      end
+    end
+    return false
+  end
+  runner.send({ type = "view", id = 1, x = -1000, y = -1000, zoom = 1, width = 50, height = 50, chosen = {} })
+  runner.expect("frame")
+  local far = assert(runner.expect("bounds"), "no bounds of a view of the running game")
+  check.equal(sent(far, byName.Win.n), false, "a node out of the view is not sent")
+  -- Win, which the test moved to 5, 340 above; a frame drawn before the view moved may still come
+  runner.send({ type = "view", id = 1, x = 0, y = 300, width = 200, height = 100 })
+  local near
+  repeat
+    runner.send({ type = "shown", id = 1 })
+    local frame = assert(runner.expect("frame"), "no frame of the moved view")
+    near = assert(runner.expect("bounds"), "no bounds of the moved view")
+  until frame.y == 300
+  check.equal({ sent(near, byName.Win.n), sent(near, tree.nodes[1].n) }, { true, true }, "a node in the view is sent, and the node above it")
+  runner.send({ type = "view", id = 1, closed = true })
+
   -- Stop ends the game.
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "the game ends")
@@ -388,6 +427,7 @@ end
 check.run(function()
   touch()
   preview()
+  outOfView()
   brokenView()
   keptView()
   slowEditor()

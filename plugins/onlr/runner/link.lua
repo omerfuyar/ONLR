@@ -13,7 +13,8 @@ local connection
 local buffer = ""
 
 -- What waits to be sent, the first in front, each as { bytes = text, type = the message's type }, and how many bytes of the first
--- went already. A send never waits: what the system does not take now goes at the next flush, so an editor that stops reading
+-- went already. A message's block waits as an item of its own after its start, so a frame's pixels are sent as they are, not
+-- copied into one text with its start, which costs a 1200 by 650 frame more than a millisecond (DESIGN 12.4). A send never waits: what the system does not take now goes at the next flush, so an editor that stops reading
 -- stops neither the game nor the link (DESIGN 12.2).
 local queue = {}
 local sentOfFirst = 0
@@ -89,13 +90,13 @@ function link.send(message, block)
   if not connection then
     return
   end
-  local bytes = wire.pack(message, block)
+  local bytes = wire.head(message, block)
   local item = { bytes = bytes, type = message.type }
   local replaced = false
   if NEWEST[message.type] then
     -- the first may have started to go, so only the others are replaced
     for i = 2, #queue do
-      if queue[i].type == message.type then
+      if queue[i].type == message.type and not queue[i].block then
         waiting = waiting - #queue[i].bytes
         queue[i], replaced = item, true
         break
@@ -106,6 +107,10 @@ function link.send(message, block)
     queue[#queue + 1] = item
   end
   waiting = waiting + #bytes
+  if block and #block > 0 then
+    queue[#queue + 1] = { bytes = block, type = message.type, block = true }
+    waiting = waiting + #block
+  end
   if waiting > link.LIMIT then
     close()
     return

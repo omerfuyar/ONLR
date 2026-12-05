@@ -46,6 +46,8 @@ local preview = {}
 ---@field ghostCanvas love.Canvas?
 ---@field keepOrder boolean? set by the preview, so scene.draw keeps the order of drawing in orders (DESIGN 12.4)
 ---@field orders table? the kept order of drawing, which the preview drops when the order may have changed
+---@field extents table<onlr.Node, table> where each node draws, as a rectangle in the world, so a view draws only the nodes in it;
+---the preview drops a node's, and those of the nodes under it, when its place or its values change (DESIGN 12.4)
 
 ---@type table<integer, onlr.View>
 local views = {}
@@ -73,6 +75,15 @@ local function loadEditor(node)
   end
 end
 
+-- Drops where a node and the nodes under it draw, which the view's next draw works out again (DESIGN 12.4): after a change of the
+-- node's place or values, or a step of its updateEditor.
+local function dropExtents(view, node)
+  view.extents[node] = nil
+  for _, child in ipairs(node._children) do
+    dropExtents(view, child)
+  end
+end
+
 -- Forgets a view's nodes: the engine lets go of their components and of the files that they held, so a long session does not
 -- keep every view it ever made (DESIGN 12.3). The preview never called their load, so no destroy is called.
 local function forget(view)
@@ -81,6 +92,7 @@ local function forget(view)
   end
   -- the kept order of drawing holds the old nodes too (DESIGN 12.4)
   view.root, view.scope, view.files, view.orders = nil, nil, nil, nil
+  view.extents = setmetatable({}, { __mode = "k" })
 end
 
 -- Makes a view's ghost from the node file that the editor made of the dragged files, as their drop would add them under the view's first
@@ -326,6 +338,7 @@ function handlers.change(message)
         loadEditor(node)
         view.orders = nil
       end
+      dropExtents(view, node)
       view.dirty = true
       view.boundsChanged = view.boundsChanged or {}
       view.boundsChanged[node] = true
@@ -345,7 +358,10 @@ function handlers.view(message)
     return
   end
   if not view then
-    view = { id = message.id, path = message.path, chosen = {}, hidden = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+    view = {
+      id = message.id, path = message.path, chosen = {}, hidden = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0,
+      height = 0, extents = setmetatable({}, { __mode = "k" }),
+    }
     views[message.id] = view
   end
   view.path = message.path or view.path
@@ -432,6 +448,8 @@ local function move(view, now)
     for _, r in ipairs(node and node._active and node._records or {}) do
       local c = r.component
       if r.enabled and c.updateEditor and not c._stopped then
+        -- what the node draws may change with it, such as an animation's frame, or its place
+        dropExtents(view, node)
         local ok, err = pcall(c.updateEditor, c, math.min(dt, 0.1))
         if not ok then
           c._stopped = true
