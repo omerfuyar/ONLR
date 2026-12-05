@@ -434,6 +434,7 @@ An ira-shader shows what it does as you wire it, before you save:
 - **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
 - **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
 - **Open base**, on an instance, opens the node file that it is an instance of.
+- In the inspector, a value that the instance changes has a reset button after it, a round arrow: click it to put back the base's value.
 - An instance changes values and adds components and children. It removes nothing: turn off what it does not want, with the node's **Active** or the component's **Enabled**.
 - A script makes an instance with `onlr.tree.spawn`, as a gun makes a bullet. A `nodeFile` property with `preload = true` loads the node file with the level, so the first spawn does not wait for the disk.
 
