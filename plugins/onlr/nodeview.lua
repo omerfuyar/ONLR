@@ -410,7 +410,8 @@ local function openFile(file, paths)
   -- so a file opened from the Script workspace, whose view follows its dropdown, shows in the Scene, as Unity opens a scene in its
   -- Scene view, and the Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the
   -- workspace named Scene, as the preset names it (DESIGN 13.1).
-  for i = 1, ecs.workspace.getCount() do
+  -- workspaces keep their numbers, which may have gaps, so each number of the ten is asked (OpenECS DESIGN 6.5)
+  for i = 1, 10 do
     if (target and target.workspace == i) or (not target and ecs.workspace.getName(i) == "Scene") then
       ecs.workspace.switch(i)
     end

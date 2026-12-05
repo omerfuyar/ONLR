@@ -748,10 +748,11 @@ return {
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
     check(game:find("Play this node", 1, true) and game:find("Restart the node preview", 1, true), "the Game menu: " .. game)
     do
-      -- Panel lists every panel type in a submenu for each plugin, ONLR's under onlr, and Window holds the layout's entries alone
+      -- Panel lists every panel type in a submenu for each plugin of several, ONLR's under onlr, and a plugin's one type alone, as History;
+      -- Window holds the layout's entries alone
       -- (DESIGN 13.2)
       local panelMenu, window = ", " .. menuLabels(parts[4]) .. ", ", menuLabels(parts[5])
-      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", files, ", 1, true) and panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
+      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", History, ", 1, true) and not panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
       check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
     -- the preset puts the asset viewer under the inspector, in the same column
