@@ -120,7 +120,7 @@ check.run(function()
   check.frames(62)
   check.equal(t.fired, 3, "and goes on when it is on again")
 
-  -- the whole Lua, as Copy as Lua Script writes it: the type, a line for each block, each with its block
+  -- the whole Lua, as Copy as Lua script writes it: the type, a line for each block, each with its block
   local g = graph.read("ira-scripts/door.lua")
   local source, lines = graph.lua(g, "door")
   check.ok(source, "the ira-script builds: " .. tostring(type(lines) == "table" and lines.message))

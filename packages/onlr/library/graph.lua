@@ -782,7 +782,7 @@ local function scriptOf(g, types, name, add)
 end
 
 ---Builds an ira-script's whole Lua (DESIGN 6.8): a component type, as a script's file is (DESIGN 6.1), which the engine loads
----(graph.loadScript) and Copy as Lua Script writes. Its properties are the type's, declared with onlr.property, and its needs;
+---(graph.loadScript) and Copy as Lua script writes. Its properties are the type's, declared with onlr.property, and its needs;
 ---each event that leads on to a block is the type's function of its name, whose arguments are the event's outputs, and whose
 ---lines are the blocks of its flow, in the order that they run: before each flow block, the lines of the values that it needs,
 ---each time, so a Get after a Set reads the new value. The code reads the component as self. A graph that cannot be built

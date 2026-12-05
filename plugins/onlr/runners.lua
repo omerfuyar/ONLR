@@ -162,7 +162,7 @@ end)
 ecs.setting.declare({
   name = "clearOnPlay",
   type = "bool",
-  description = "Whether Play and Play This Node clear the console first, so it shows the new game's output alone",
+  description = "Whether Play and Play this node clear the console first, so it shows the new game's output alone",
   default = true,
 })
 
@@ -406,7 +406,7 @@ end
 
 local builds = {} ---@type table<string, fun(answer: table)>
 
----Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua Script, the whole of it (DESIGN 13.9).
+---Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua script, the whole of it (DESIGN 13.9).
 ---done gets the answer: its code and lines, or its error. A preview that is starting, as after a script's change, is asked once it
 ---has started, and one that is asked and then starts again is asked again; a preview that cannot start gives an error at once.
 ---@param path string
@@ -414,7 +414,7 @@ local builds = {} ---@type table<string, fun(answer: table)>
 function runners.askBuild(path, done)
   runners.ensurePreview()
   if not preview then
-    done({ error = { message = "The node preview is not running: Restart the Node Preview, in the Game menu." } })
+    done({ error = { message = "The node preview is not running: Restart the node preview, in the Game menu." } })
     return
   end
   builds[path] = done
@@ -591,7 +591,7 @@ local function previewEnded(why)
   strikes = strikes + 1
   if strikes >= 2 then
     blocked = true
-    console.add("The preview stopped twice in a row. It starts again when asked: Restart the Node Preview, in the Game menu.", "error", {
+    console.add("The preview stopped twice in a row. It starts again when asked: Restart the node preview, in the Game menu.", "error", {
       { text = "Restart the node preview", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
     }, "preview")
   end
@@ -761,7 +761,7 @@ function fromGame.error(message)
 end
 
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).
----@param startPath string? for Play This Node, the node file to run as the first root
+---@param startPath string? for Play this node, the node file to run as the first root
 ---@return boolean started
 function runners.play(startPath)
   if project.folder() == "" or not project.saveAll() then

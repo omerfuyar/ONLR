@@ -1,5 +1,5 @@
 -- The text family of blocks (DESIGN 6.8): an ira-script's work on texts with Lua's patterns, as string.match, string.find,
--- string.gmatch and string.gsub take them, so Copy as Lua Script gives the same pattern. An ira-shader has no texts, so no
+-- string.gmatch and string.gsub take them, so Copy as Lua script gives the same pattern. An ira-shader has no texts, so no
 -- text blocks.
 
 local wires = require("onlr.library.wires")

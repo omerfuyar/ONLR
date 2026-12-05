@@ -29,7 +29,7 @@ return {
     -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
     ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field", width = 260 } },
     -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
-    -- Unity's File, Edit and a menu of the game; the settings and the panels put themselves under Tools
+    -- Unity's File, Edit and a menu of the game, then the core's Panel and Window
     ["ecs.titleMenus"] = {
       { label = "File", "onlr.newProject", "onlr.openProject", "onlr.save", { "ecs.app.quit", label = "Quit" } },
       {
@@ -37,24 +37,16 @@ return {
         { "history.undo", label = "Undo" }, { "history.redo", label = "Redo" },
         { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
         { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },
-        { "onlr.selectAll", label = "Select All" }, { "onlr.selectWithChildren", label = "Select Children" },
+        { "onlr.selectAll", label = "Select all" }, { "onlr.selectWithChildren", label = "Select children" },
         { "onlr.palette", label = "Search" },
       },
       {
         label = "Game",
-        { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play This Node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
-        "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the Node Preview" },
+        { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play this node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
+        "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the node preview" },
       },
-      -- every panel of the editor: an entry gives the focus to the open one, or opens one (DESIGN 13.2)
-      {
-        label = "Panel",
-        { "onlr.showNodeView", label = "Node View" }, { "onlr.showHierarchy", label = "Node Hierarchy" },
-        { "onlr.showInspector", label = "Inspector" }, { "onlr.showTransform", label = "Transform" }, { "onlr.showGame", label = "Game" },
-        { "onlr.showOverlays", label = "Overlays" },
-        { "onlr.showAction", label = "Action" }, { "onlr.showFiles", label = "Files" }, { "onlr.showConsole", label = "Console" },
-        { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.showPreview", label = "Preview" }, { "onlr.search", label = "Search" },
-        { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
-      },
+      -- every panel type, in a submenu for each plugin: an entry gives the focus to the open one, or opens one (DESIGN 13.2)
+      { label = "Panel", panels = true },
       { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset",
         "ecs.app.toggleLauncher" },
     },

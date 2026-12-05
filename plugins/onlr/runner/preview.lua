@@ -251,7 +251,7 @@ end
 -- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
 -- the error, which names the block that it is about, when there is one.
 -- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect, and an
--- ira-script's the whole script, as Copy as Lua Script writes it: graph.lua's component type with its functions.
+-- ira-script's the whole script, as Copy as Lua script writes it: graph.lua's component type with its functions.
 local function answerBuild(path, kind, block, whole)
   local out = { type = "buildAnswer", path = path }
   local ok, g = pcall(function()
