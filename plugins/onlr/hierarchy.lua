@@ -266,18 +266,6 @@ function Hierarchy:setOpen(path, open)
   self.opened = self.opened + 1
 end
 
--- A new node file's path in nodes/, from a name: the name's own, or with a number after it when that is taken.
-local function freePath(name)
-  local base = (name or ""):gsub("[^%w_%-]+", "_"):lower()
-  base = base ~= "" and base or "node"
-  local path, number = "nodes/" .. base .. ".lua", 1
-  while fs.info(project.folder() .. path) do
-    number = number + 1
-    path = ("nodes/%s_%d.lua"):format(base, number)
-  end
-  return path
-end
-
 -- The menu of a right click on the tree (DESIGN 13.4): about the chosen nodes, which the click chose when it was on a node that was not
 -- chosen, or, beside the nodes, about the file.
 function Hierarchy:menu(file, id, x, y)
@@ -298,7 +286,7 @@ function Hierarchy:menu(file, id, x, y)
       { label = "Add node", onClick = function() add(first.path) end },
       { line = true },
       { label = "New variant", onClick = function()
-        local path = freePath(file:match("([^/]*)%.lua$") .. "_variant")
+        local path = shared.freeNodeFile(file:match("([^/]*)%.lua$") .. "_variant")
         local ok, message = project.newNodeFile(path, file)
         say(ok, message)
         if ok then
@@ -345,7 +333,7 @@ function Hierarchy:menu(file, id, x, y)
     } },
     { line = true },
     { label = "Save as node file", enabled = one, onClick = function()
-      say(project.saveAsNodeFile(file, id, freePath(node.name)))
+      say(project.saveAsNodeFile(file, id, shared.freeNodeFile(node.name)))
     end },
     { label = "Open base", enabled = one and node.instanceOf ~= nil, onClick = function()
       nodeview.openFile(node.instanceOf)

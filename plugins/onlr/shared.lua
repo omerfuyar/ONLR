@@ -294,4 +294,22 @@ function shared.componentMenu(names, choose)
   return entries
 end
 
+---A free path for a node file named after a node, in a folder of the project's that ends with a slash, `nodes/` when it is left out or is
+---not in `nodes/`, as a node file is there (DESIGN 3.1): the name in lower case, with `_` for what is not a letter, a digit, `_` or `-`,
+---and a number after it when that name is taken, as `nodes/ring_2.lua` (DESIGN 13.5).
+---@param name string? the node's name
+---@param dir string? the folder
+---@return string path
+function shared.freeNodeFile(name, dir)
+  dir = dir and dir:match("^nodes/") and dir or "nodes/"
+  local base = (name or ""):gsub("[^%w_%-]+", "_"):lower()
+  base = base ~= "" and base or "node"
+  local path, number = dir .. base .. ".lua", 1
+  while fs.info(project.folder() .. path) do
+    number = number + 1
+    path = ("%s%s_%d.lua"):format(dir, base, number)
+  end
+  return path
+end
+
 return shared

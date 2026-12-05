@@ -433,6 +433,7 @@ An ira-shader shows what it does as you wire it, before you save:
 ## 5. Node files and instances
 
 - **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
+- **Drag a node** from the node hierarchy onto a folder in the files panel to do the same, with the file in that folder of `nodes/`.
 - **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
 - **Open base**, on an instance, opens the node file that it is an instance of.
 - In the inspector, a value that the instance changes has a reset button after it, a round arrow: click it to put back the base's value.

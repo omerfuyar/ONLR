@@ -2070,6 +2070,8 @@ return {
     save()
     check(read("nodes/start.lua") == start, "a drag that Escape ends moves nothing")
 
+    test.wait(0.2)
+
     -- a deleted base breaks only its instance: the rest of the file still shows in the node hierarchy, and A is chosen there; the base back
     -- gives the instance back (DESIGN 9)
     local partText = read("nodes/part.lua")
@@ -2110,6 +2112,37 @@ return {
     check(read("nodes/start.lua") == start and read("nodes/a.lua") == hero, "undoing it puts the node back, and leaves the new file")
     os.remove("nodes/a.lua")
     test.wait(0.3)
+
+    -- a node dragged onto the files panel is saved as a node file in the folder that it lands on, or in nodes/ when that folder is outside
+    -- it, as Save as node file does, and an instance takes its place, as one change (DESIGN 13.5)
+    do
+      local filesRect = showTab(test, "files.tree", "console.log", 30)
+      fromX, fromY = row(3)
+      -- dropped on the tree's top, the project's folder, it goes to nodes/
+      local choiceBefore = test.call("onlr.chosen")
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      test.wait(0.3)
+      save()
+      check(read("nodes/b.lua") ~= "" and read("nodes/start.lua"):find('base = "nodes/b.lua"', 1, true),
+        "B dropped on the files panel becomes nodes/b.lua, an instance in its place:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one change takes the drop back:\n" .. read("nodes/start.lua"))
+      -- undoing it leaves the new file, as the menu's does
+      check(read("nodes/b.lua") ~= "", "the undo leaves nodes/b.lua")
+      os.remove("nodes/b.lua")
+      -- the undo opened another file that it touched, outer.lua, in a node view of its own; the checks below start without it, from
+      -- the choice before and the console
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/outer.lua" then
+          test.call("ecs.layout.close", panel.id)
+        end
+      end
+      test.wait(0.2)
+      test.wait(0.2)
+      test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
+      showTab(test, "console.log", "files.tree", 120)
+    end
 
     -- a right click in the node view's empty space opens its menu, whose first entry adds a node at the pointer (DESIGN 13.3)
     local ex, ey = at(320, 300)

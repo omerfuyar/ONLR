@@ -76,6 +76,22 @@ files.setHandlers({
       return graph.newFile("ira-shaders", path)
     end },
   },
+  -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
+  -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/ (DESIGN 13.5).
+  drops = {
+    ["onlr.node"] = function(value, dir)
+      local node = type(value) == "table" and project.tree(value.file) and project.tree(value.file).index[value.path]
+      if not node then
+        return false, "The dragged node is not there any more."
+      end
+      local path = shared.freeNodeFile(node.name, dir)
+      local ok, message = project.saveAsNodeFile(value.file, value.path, path)
+      if ok then
+        files.reveal(path)
+      end
+      return ok, message
+    end,
+  },
   -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
   -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
   icon = function(path, folder)
