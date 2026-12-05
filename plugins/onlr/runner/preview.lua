@@ -36,13 +36,16 @@ local preview = {}
 ---@field files table<string, boolean>? the node files that its nodes come from: its own and its instances' bases
 ---@field dirty boolean it must be drawn again
 ---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
----@field boundsDue boolean? its nodes changed, so their bounds are sent again
+---@field boundsDue boolean? its nodes changed, so all their bounds are sent again
+---@field boundsChanged table<onlr.Node, boolean>? the nodes that an edit changed, whose bounds and those under them are sent again
 ---@field waiting boolean its last frame was sent, and the editor has not taken it yet
 ---@field canvas love.Canvas?
 ---@field swapped love.Canvas?
 ---@field ghost onlr.Node? what a file dragged over the node view makes when it drops, drawn half seen under its first node (DESIGN 13.3)
 ---@field ghostText string? the node file of the ghost, which the editor sent
 ---@field ghostCanvas love.Canvas?
+---@field keepOrder boolean? set by the preview, so scene.draw keeps the order of drawing in orders (DESIGN 12.4)
+---@field orders table? the kept order of drawing, which the preview drops when the order may have changed
 
 ---@type table<integer, onlr.View>
 local views = {}
@@ -76,7 +79,8 @@ local function forget(view)
   if view.root then
     life.finish(view.root, data)
   end
-  view.root, view.scope, view.files = nil, nil, nil
+  -- the kept order of drawing holds the old nodes too (DESIGN 12.4)
+  view.root, view.scope, view.files, view.orders = nil, nil, nil, nil
 end
 
 -- Makes a view's ghost from the node file that the editor made of the dragged files, as their drop would add them under the view's first
@@ -130,28 +134,41 @@ local function loadAll()
   end
 end
 
--- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3).
+-- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3): all of them, as a list in the order of
+-- drawing, or after edits only those of the edited nodes and of the nodes under them, as changed, which the editor puts in place of
+-- what it has. So a drag in a file of thousands of nodes sends a few of them.
 local function sendBounds(view)
-  view.boundsDue = false
-  send({ type = "bounds", view = view.id, nodes = view.root and scene.bounds(view.root, pathOf) or {} })
+  local message = { type = "bounds", view = view.id }
+  if view.boundsDue or not view.root then
+    message.nodes = view.root and scene.bounds(view.root, pathOf) or {}
+  else
+    message.changed = scene.boundsUnder(view.boundsChanged or {}, pathOf)
+  end
+  view.boundsDue, view.boundsChanged = false, nil
+  send(message)
 end
 
 -- Draws a view into its canvas, and sends its pixels as a frame (DESIGN 12.4).
 local function draw(view)
   view.dirty = false
-  local pixels, failed = scene.draw(view, view.root, function(node)
+  view.keepOrder = true
+  local pixels, failed = scene.draw(view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
-  end, function(node)
+  end or nil, function(node)
     return view.chosen[node._path] == true
   end)
   if not pixels then
     return
   end
-  if failed or view.boundsDue then
-    sendBounds(view)
-  end
   view.waiting = true
   send({ type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, pixels)
+  -- after the frame, so the editor shows it before it reads them
+  if failed then
+    view.boundsDue = true
+  end
+  if view.boundsDue or view.boundsChanged then
+    sendBounds(view)
+  end
 end
 
 -- A declaration as the editor gets it: its kind, default and options, and for a group its fields in their order.
@@ -288,8 +305,12 @@ function handlers.change(message)
           node[field] = value
         elseif field == "z" then
           node._z = value
+          view.orders = nil
+          -- the order of drawing changes, which the editor's list of all the bounds follows
+          view.boundsDue = true
         elseif field == "active" then
           node._active = value and true or false
+          view.orders = nil
         end
       end
       for typeName, values in pairs(message.values or {}) do
@@ -301,10 +322,13 @@ function handlers.change(message)
         end
       end
       if message.values then
+        -- loadEditor may change what the node draws as, such as a group
         loadEditor(node)
+        view.orders = nil
       end
       view.dirty = true
-      view.boundsDue = true
+      view.boundsChanged = view.boundsChanged or {}
+      view.boundsChanged[node] = true
     end
   end
 end
@@ -419,6 +443,10 @@ local function move(view, now)
     end
   end
   view.moved = moved and now or nil
+  if moved then
+    -- an updateEditor may change the order of drawing, such as a node's z (DESIGN 6.5)
+    view.orders = nil
+  end
   return moved
 end
 
@@ -451,7 +479,8 @@ local function run()
       if view.dirty and not view.waiting then
         draw(view)
         busy = true
-      elseif view.boundsDue then
+      elseif (view.boundsDue or view.boundsChanged) and not view.dirty then
+        -- bounds with no frame to come; else they go after the frame that shows them (DESIGN 12.4)
         sendBounds(view)
       end
     end

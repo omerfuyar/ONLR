@@ -824,6 +824,34 @@ end
 
 -- Reading both runners
 
+-- Takes what arrived on a runner's link, and gives each whole message to its handler. What arrives is added to the runner's buffer,
+-- and the messages are read where they lie in it, so a frame is copied once (DESIGN 12.2). A message that has not all arrived waits in
+-- the buffer for the rest, which the watch tells of.
+local function readLink(runner, handlers)
+  local connection = runner.connection
+  if not connection then
+    return
+  end
+  local buf = runner.buffer
+  local got = false
+  while true do
+    local bytes = connection:receive(4 * 1024 * 1024)
+    if not bytes or bytes == "" then
+      break
+    end
+    buf:put(bytes)
+    got = true
+  end
+  if got then
+    link.unpack(buf, function(message, block, size)
+      local handler = handlers[message.type]
+      if handler then
+        handler(message, block, size)
+      end
+    end)
+  end
+end
+
 local function read(runner, handlers)
   local text = runner.process:read() .. runner.process:readErrors()
   if text ~= "" then
@@ -846,38 +874,18 @@ local function read(runner, handlers)
     runner.partial = text:sub(last)
   end
   if not runner.connection then
-    runner.connection = runner.server:accept()
-  end
-  if runner.connection then
-    -- What arrives is added to the runner's buffer, and the messages are read where they lie in it, so a frame is copied once.
-    local buf = runner.buffer
-    local function take()
-      local got = false
-      while true do
-        local bytes = runner.connection:receive(4 * 1024 * 1024)
-        if not bytes or bytes == "" then
-          return got
-        end
-        buf:put(bytes)
-        got = true
-      end
-    end
-    if take() then
-      -- A frame is bigger than what the system holds of a connection, so it arrives in parts while the runner sends on.
-      -- The rest of a message that has started is read now, for a short while, not at the next tick.
-      local need = link.need(buf)
-      local limit = os.clock() + 0.03
-      while need and #buf < need and os.clock() < limit do
-        take()
-      end
-      link.unpack(buf, function(message, block, size)
-        local handler = handlers[message.type]
-        if handler then
-          handler(message, block, size)
+    local connection = runner.server:accept()
+    runner.connection = connection
+    -- net calls this as soon as something arrives, so a frame is read when it comes, not at the timer's next call (DESIGN 12.2)
+    if connection then
+      connection:watch(function()
+        if runner.connection == connection then
+          readLink(runner, handlers)
         end
       end)
     end
   end
+  readLink(runner, handlers)
 end
 
 local function poll()
@@ -917,8 +925,8 @@ local function poll()
   end
 end
 
--- Often, so a frame waits little for the editor to take it.
-ecs.timer.start(0.004, true, poll)
+-- What the runners print, their ends and their links' first connections; the links' messages are read as they arrive, by their watches.
+ecs.timer.start(0.02, true, poll)
 
 ---Whether the preview runs and has connected.
 ---@return boolean
