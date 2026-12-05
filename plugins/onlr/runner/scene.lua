@@ -60,13 +60,29 @@ function scene.ordered(root, groups, inside)
     above = above._parent
   end
   walk(root, z, true, true)
-  table.sort(list, function(a, b)
-    if a.z ~= b.z then
-      return a.z < b.z
+  -- The walk gives the tree's order, so the nodes of each z are put together in it, and the zs in their order: a tree of thousands
+  -- of nodes and a few zs is ordered in one pass, where a sort of them all took 3 ms of a view of the running game (DESIGN 12.6).
+  local byZ, zs = {}, {}
+  for _, entry in ipairs(list) do
+    local same = byZ[entry.z]
+    if not same then
+      same = {}
+      byZ[entry.z] = same
+      zs[#zs + 1] = entry.z
     end
-    return a.seq < b.seq
-  end)
-  return list
+    same[#same + 1] = entry
+  end
+  if #zs < 2 then
+    return list
+  end
+  table.sort(zs)
+  local ordered = {}
+  for _, at in ipairs(zs) do
+    for _, entry in ipairs(byZ[at]) do
+      ordered[#ordered + 1] = entry
+    end
+  end
+  return ordered
 end
 
 ---Notes on a node what went wrong with it, once; true the first time.
@@ -160,24 +176,86 @@ function scene.boundsUnder(changed, idOf)
 end
 
 -- Where a node draws in the node view: its bounds (DESIGN 12.3), as a rectangle in the world, and whether it draws marks, which
--- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4).
+-- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4). It keeps the node's place
+-- and its bounds in its own space too, as the editor gets them.
 local function extentOf(node)
   local x1, y1, x2, y2 = rectOf(node)
+  local a, b, c, d, tx, ty = node:_world()
+  local place = { a, b, c, d, tx, ty }
   if not x1 then
-    return { always = true }
+    return { always = true, place = place }
   end
   local marks = false
   for _, r in ipairs(node._records) do
     marks = marks or r.enabled and r.component.drawMarks ~= nil
   end
-  local a, b, c, d, tx, ty = node:_world()
-  local left, right, top, bottom = math.huge, -math.huge, math.huge, -math.huge
-  for _, corner in ipairs({ { x1, y1 }, { x2, y1 }, { x2, y2 }, { x1, y2 } }) do
-    local x, y = a * corner[1] + c * corner[2] + tx, b * corner[1] + d * corner[2] + ty
-    left, right = math.min(left, x), math.max(right, x)
-    top, bottom = math.min(top, y), math.max(bottom, y)
+  -- the four corners in the world, and the rectangle around them
+  local ax, ay = a * x1 + c * y1 + tx, b * x1 + d * y1 + ty
+  local bx, by = a * x2 + c * y1 + tx, b * x2 + d * y1 + ty
+  local cx, cy = a * x2 + c * y2 + tx, b * x2 + d * y2 + ty
+  local dx, dy = a * x1 + c * y2 + tx, b * x1 + d * y2 + ty
+  local left, right = math.min(ax, bx, cx, dx), math.max(ax, bx, cx, dx)
+  local top, bottom = math.min(ay, by, cy, dy), math.max(ay, by, cy, dy)
+  return {
+    left = left, right = right, top = top, bottom = bottom, marks = marks, place = place, rect = { x1, y1, x2 - x1, y2 - y1 },
+  }
+end
+
+-- The rectangle of the world that a view shows, and past its edges as far as a node still draws, as left, top, right and bottom.
+local function viewRect(view)
+  local margin = MARGIN / view.zoom
+  return view.x - margin, view.y - margin, view.x + view.width / view.zoom + margin, view.y + view.height / view.zoom + margin
+end
+
+---The bounds of the nodes of a view of the running game (DESIGN 12.6): of those whose bounds are in the view or near its edges, a node
+---with no bounds by its place, and of the chosen ones, in the order of drawing, then of the nodes above them, each with only what the
+---node view reads of it. Each node's rectangle in the world goes into a new view.extents, so the draw that follows passes over the
+---nodes out of the view, as the preview's do (DESIGN 12.4).
+---@param view table x, y, zoom, width and height
+---@param root onlr.Node
+---@param idOf fun(node: onlr.Node): string
+---@param chosen fun(node: onlr.Node): boolean
+function scene.boundsInView(view, root, idOf, chosen)
+  local left, top, right, bottom = viewRect(view)
+  local extents = setmetatable({}, { __mode = "k" })
+  view.extents = extents
+  local nodes, sent, sentOf = {}, {}, {}
+  local function add(node, extent)
+    nodes[#nodes + 1] = {
+      path = idOf(node),
+      parent = node._parent and idOf(node._parent),
+      place = extent.place,
+      rect = extent.rect,
+      errors = node._errors,
+      posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+    }
+    sent[#nodes], sentOf[node] = node, true
   end
-  return { left = left, right = right, top = top, bottom = bottom, marks = marks }
+  for _, entry in ipairs(scene.ordered(root)) do
+    local node = entry.node
+    local extent = extentOf(node)
+    extents[node] = extent
+    local inside
+    if extent.always then
+      local x, y = extent.place[5], extent.place[6]
+      inside = x >= left and x <= right and y >= top and y <= bottom
+    else
+      inside = extent.right >= left and extent.left <= right and extent.bottom >= top and extent.top <= bottom
+    end
+    if inside or chosen(node) then
+      add(node, extent)
+    end
+  end
+  -- the nodes above them, out of the view, whose places a drag reads, and which say whether a node moves with its parent (13.3); last,
+  -- as nothing of them is under the pointer
+  for i = 1, #nodes do
+    local above = sent[i]._parent
+    while above and not sentOf[above] do
+      add(above, extents[above] or extentOf(above))
+      above = above._parent
+    end
+  end
+  return nodes
 end
 
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
@@ -218,9 +296,7 @@ function scene.draw(view, root, hidden, chosen)
   stamp = stamp - 1
   -- the world's rectangle that the view shows, and its margin
   local extents = view.extents
-  local margin = MARGIN / view.zoom
-  local left, top = view.x - margin, view.y - margin
-  local right, bottom = view.x + w / view.zoom + margin, view.y + h / view.zoom + margin
+  local left, top, right, bottom = viewRect(view)
   local overlays = view.overlays or {}
   local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
   local ghosting = false -- while the ghost draws, whose nodes show no marks
