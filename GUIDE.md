@@ -561,8 +561,17 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
 - **Android**: a `.apk` or an `.aab`, as **Build** chooses (below). ONLR builds it as LÖVE's own Android games are built, with love-android, LÖVE's Android project, and its Gradle. So it needs, under **Needs**:
   - **love-android 11.5a**: click **Download**, once, about 27 MB.
   - **JDK 17**, Java's kit, exactly 17, such as Eclipse Temurin 17: love-android's Gradle runs on no later one. ONLR finds it in the usual places, or name its folder in the setting `onlr.jdk`.
-  - **Android SDK**: install Android Studio and open it once, which installs the SDK. ONLR finds it there, in `ANDROID_SDK_ROOT`, or in the setting `onlr.androidSdk`.
-  - **NDK 25.2.9519653**: in Android Studio's SDK Manager, under SDK Tools, tick Show Package Details, then that version of NDK (Side by side), and Apply.
+  - **Android SDK**: install Android Studio and open it once, which installs the SDK in `~/Android/Sdk`, or `%LOCALAPPDATA%\Android\Sdk` on Windows. ONLR finds it there, in `ANDROID_SDK_ROOT`, or in the setting `onlr.androidSdk`. Keep the SDK in a folder you can write to: a system package's SDK, such as the AUR's `android-sdk` in `/opt/android-sdk`, is old and owned by root, and Android Studio's SDK Manager then says the SDK is missing, out of date or corrupted. Remove that package, which also sets `ANDROID_HOME`, log in again, and choose `~/Android/Sdk` in Android Studio's **Settings → Languages & Frameworks → Android SDK**.
+  - **NDK 25.2.9519653** and **API 34**: in Android Studio's SDK Manager, under **SDK Platforms**, tick **Android 14.0 (API 34)**, which love-android builds against. Under **SDK Tools**, tick **Show Package Details**, then **NDK (Side by side) 25.2.9519653**, **Android SDK Build-Tools 34**, and **Android SDK Command-line Tools (latest)**, and **Apply**.
+
+  The tools come from your system's packages, or from their sites:
+
+  | System | JDK 17 | Android Studio |
+  | --- | --- | --- |
+  | Arch | `sudo pacman -S jdk17-openjdk` | `yay -S android-studio` (not `android-sdk`) |
+  | Ubuntu | `sudo apt install openjdk-17-jdk` | `sudo snap install android-studio --classic` |
+  | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
+  | Any other | Eclipse Temurin 17, from adoptium.net | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
 
   The **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
