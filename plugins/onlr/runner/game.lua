@@ -146,21 +146,24 @@ local function idOf(node)
   return tostring(numberOf(node))
 end
 
--- Draws a view of the running tree, and sends its nodes' bounds and its frame. The bounds go with each frame, as the game moves
--- its nodes.
+-- Draws a view of the running tree, and sends its frame and the bounds of the nodes in it, with each frame, as the game moves its
+-- nodes. The draw passes over the nodes out of the view, by the bounds worked out for it (DESIGN 12.6).
 local function drawView(view, now)
   view.drawn = now
   local root = onlr.tree.top
-  local pixels = scene.draw(view, root, nil, function(node)
+  local function chosen(node)
     return view.chosen[idOf(node)] == true
-  end)
+  end
+  local nodes = root and scene.boundsInView(view, root, idOf, chosen) or {}
+  local pixels = scene.draw(view, root, nil, chosen)
+  view.extents = nil
   if not pixels then
     return
   end
   view.waiting = true
   link.send({ type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, pixels)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
-  link.send({ type = "bounds", view = view.id, nodes = root and scene.bounds(root, idOf) or {} })
+  link.send({ type = "bounds", view = view.id, nodes = nodes })
 end
 
 local handlers = {}

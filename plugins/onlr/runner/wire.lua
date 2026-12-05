@@ -12,6 +12,16 @@ local function escape(c)
   return ("\\%03d"):format(c:byte())
 end
 
+-- Lua's words, which a key written as a name cannot be.
+local KEYWORDS = {}
+for word in ("and break do else elseif end false for function goto if in local nil not or repeat return then true until while"):gmatch("%a+") do
+  KEYWORDS[word] = true
+end
+
+-- How each key that a text is was written, as a name, such as place=, or in brackets: messages use few keys, many times, such as
+-- each node's in a list of bounds, so each is written once (DESIGN 12.2).
+local keys = {}
+
 ---Writes a value as Lua text: numbers, texts, booleans and tables of them.
 ---@param value any
 ---@return string
@@ -24,6 +34,9 @@ function wire.write(value)
       return "math.huge"
     elseif value == -math.huge then
       return "-math.huge"
+    elseif value == math.floor(value) and math.abs(value) < 1e14 then
+      -- tostring writes a whole number of fewer than 15 digits as it is, and faster than format
+      return tostring(value)
     elseif value == math.floor(value) and math.abs(value) < 2 ^ 53 then
       return ("%.0f"):format(value)
     end
@@ -42,7 +55,18 @@ function wire.write(value)
       local isIndex = type(key) == "number" and key >= 1 and key <= count and key == math.floor(key)
       local written = not isIndex and wire.write(item)
       if written and written ~= "nil" then
-        parts[#parts + 1] = "[" .. wire.write(key) .. "]=" .. written
+        local name = type(key) == "string" and keys[key] or nil
+        if not name then
+          if type(key) == "string" and key:match("^[%a_][%w_]*$") and not KEYWORDS[key] then
+            name = key .. "="
+          else
+            name = "[" .. wire.write(key) .. "]="
+          end
+          if type(key) == "string" then
+            keys[key] = name
+          end
+        end
+        parts[#parts + 1] = name .. written
       end
     end
     return "{" .. table.concat(parts, ",") .. "}"
