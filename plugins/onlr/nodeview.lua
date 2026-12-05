@@ -36,6 +36,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field visible boolean
 ---@field nodes table[] the nodes' bounds, in the order of drawing
 ---@field byPath table<string, table>
+---@field indexOf table<string, integer> where each node is in nodes, by its path, so the bounds that changed go in place (DESIGN 12.3)
 ---@field error string? why the view shows no nodes
 ---@field drag table? what the pointer drags
 ---@field lastClick table? where the last click was, and which node it chose
@@ -886,10 +887,14 @@ function View:draw(surface)
 
   -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline
   local gizmos = self:shows("gizmos")
+  self:isChosen("")
+  local chosenSet = self.chosenSet
   for _, node in ipairs(self.nodes) do
-    local chosen = self:isChosen(node.path)
+    local chosen = chosenSet[node.path] == true
     local color = node.errors and "error" or chosen and "accent" or nil
-    if not gizmos and not node.errors then
+    if node.rect and not color then
+      -- a node with bounds that is neither chosen nor failed has no outline, so a view of thousands of nodes asks little of each
+    elseif not gizmos and not node.errors then
       -- the gizmos are off
     elseif self:isMarked("hidden", node.path) then
       -- a hidden node draws nothing, not even its outline or its marker
@@ -1072,11 +1077,20 @@ runners.onView = function(kind, message, block, size)
         }
         view.error = nil
         view.panel:redraw()
+      elseif kind == "bounds" and message.changed then
+        -- after an edit, the bounds of the edited nodes and of those under them, each in place of what the view had (DESIGN 12.3)
+        for _, node in ipairs(message.changed) do
+          local at = view.indexOf[node.path]
+          if at then
+            view.nodes[at], view.byPath[node.path] = node, node
+          end
+        end
+        view.panel:redraw()
       elseif kind == "bounds" then
         view.nodes = message.nodes or {}
-        view.byPath = {}
-        for _, node in ipairs(view.nodes) do
-          view.byPath[node.path] = node
+        view.byPath, view.indexOf = {}, {}
+        for i, node in ipairs(view.nodes) do
+          view.byPath[node.path], view.indexOf[node.path] = node, i
         end
         if view.frameNext and #view.nodes > 0 then
           view.frameNext = nil
@@ -1086,7 +1100,7 @@ runners.onView = function(kind, message, block, size)
       elseif kind == "error" then
         view.error = tostring(message.message)
         view:dropImage()
-        view.nodes, view.byPath = {}, {}
+        view.nodes, view.byPath, view.indexOf = {}, {}, {}
         view.panel:redraw()
       end
     end
@@ -1745,7 +1759,7 @@ function View.create(panel, saved, version)
   nextId = nextId + 1
   local self = setmetatable({
     panel = panel, id = nextId, x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
-    visible = true, nodes = {}, byPath = {}, overlays = {},
+    visible = true, nodes = {}, byPath = {}, indexOf = {}, overlays = {},
   }, View)
   if version == STATE_VERSION and type(saved) == "table" then
     self.file = saved.file

@@ -78,39 +78,71 @@ function scene.mark(node, message)
   return true
 end
 
----The nodes' bounds, in each node's own space, with its place in the world and its own fields (DESIGN 12.3), in the order of
+-- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3).
+local function boundsOf(node, active, idOf)
+  local x1, y1, x2, y2
+  for _, r in ipairs(node._records) do
+    local c = r.component
+    if c.bounds then
+      local ok, x, y, w, h = pcall(c.bounds, c)
+      if ok and type(x) == "number" and type(h) == "number" then
+        x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
+        x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
+      elseif not ok then
+        scene.mark(node, tostring(x))
+      end
+    end
+  end
+  local a, b, c, d, tx, ty = node:_world()
+  return {
+    path = idOf(node),
+    name = node.name,
+    parent = node._parent and idOf(node._parent),
+    file = node._file,
+    active = active,
+    place = { a, b, c, d, tx, ty },
+    rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
+    errors = node._errors,
+    posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+  }
+end
+
+---Every node's bounds, in each node's own space, with its place in the world and its own fields (DESIGN 12.3), in the order of
 ---drawing, so the panel finds the one that draws last under the pointer.
 ---@param root onlr.Node
 ---@param idOf fun(node: onlr.Node): string what the editor knows a node by: its path of ids, or a running node's number
 function scene.bounds(root, idOf)
   local nodes = {}
   for _, entry in ipairs(scene.ordered(root)) do
-    local node = entry.node
-    local x1, y1, x2, y2
-    for _, r in ipairs(node._records) do
-      local c = r.component
-      if c.bounds then
-        local ok, x, y, w, h = pcall(c.bounds, c)
-        if ok and type(x) == "number" and type(h) == "number" then
-          x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
-          x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
-        elseif not ok then
-          scene.mark(node, tostring(x))
-        end
-      end
+    nodes[#nodes + 1] = boundsOf(entry.node, entry.active, idOf)
+  end
+  return nodes
+end
+
+---The bounds of some nodes and of all under them, in no order, for the editor to put in place of what it has (DESIGN 12.3): after an
+---edit of a node's own fields or values, only its bounds and the places of the nodes under it change.
+---@param changed table<onlr.Node, boolean>
+---@param idOf fun(node: onlr.Node): string
+function scene.boundsUnder(changed, idOf)
+  local nodes, done = {}, {}
+  local function walk(node, active)
+    if done[node] then
+      return
     end
-    local a, b, c, d, tx, ty = node:_world()
-    nodes[#nodes + 1] = {
-      path = idOf(node),
-      name = node.name,
-      parent = node._parent and idOf(node._parent),
-      file = node._file,
-      active = entry.active,
-      place = { a, b, c, d, tx, ty },
-      rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
-      errors = node._errors,
-      posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-    }
+    done[node] = true
+    active = active and node._active
+    nodes[#nodes + 1] = boundsOf(node, active, idOf)
+    for _, child in ipairs(node._children) do
+      walk(child, active)
+    end
+  end
+  for node in pairs(changed) do
+    local active, above = true, node._parent
+    while above do
+      active = active and above._active
+      above = above._parent
+    end
+    walk(node, active)
   end
   return nodes
 end
@@ -122,7 +154,9 @@ end
 ---running game's own state stays as it set it.
 ---@param view table x, y, zoom, width, height and overlays; it keeps its canvases
 ---@param root onlr.Node?
----@param hidden fun(node: onlr.Node): boolean a node that the user hid, which draws nothing, nor the nodes under it
+---A view that sets keepOrder keeps the order of drawing in view.orders, and draws from it until the view drops it (view.orders = nil),
+---which the preview does when the order may have changed: so a pan of a view of thousands of nodes does not sort them again.
+---@param hidden (fun(node: onlr.Node): boolean)? a node that the user hid, which draws nothing, nor the nodes under it; nil for none
 ---@param chosen fun(node: onlr.Node): boolean
 ---@return string? pixels nil for a view of no size
 ---@return boolean failed a component failed, for the first time
@@ -149,27 +183,42 @@ function scene.draw(view, root, hidden, chosen)
   local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
   local ghosting = false -- while the ghost draws, whose nodes show no marks
   local drawList
+  -- the order of drawing of the tree, and of each group's own nodes, kept by a view that keeps it
+  local orders = view.keepOrder and (view.orders or { inside = {} }) or nil
+  view.orders = orders
+  local function orderedOf(node, inside)
+    if not orders then
+      return scene.ordered(node, true, inside)
+    elseif inside then
+      orders.inside[node] = orders.inside[node] or scene.ordered(node, true, true)
+      return orders.inside[node]
+    end
+    orders.top = orders.top or scene.ordered(node, true)
+    return orders.top
+  end
   -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order.
   local function drawEntry(entry)
     local node = entry.node
     local isHidden = false
-    local above = node
-    while above and not isHidden do
-      isHidden = hidden(above)
-      above = above._parent
+    if hidden then
+      local above = node
+      while above and not isHidden do
+        isHidden = hidden(above)
+        above = above._parent
+      end
     end
     if not entry.active or isHidden then
       return
     end
     if entry.group and overlays.shaders == false then
-      drawList(scene.ordered(node, true, true))
+      drawList(orderedOf(node, true))
       return
     elseif entry.group then
       -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
       local ok, err = pcall(entry.group.drawTreeEditor, entry.group, function()
-        drawList(scene.ordered(node, true, true))
+        drawList(orderedOf(node, true))
       end)
       while love.graphics.getStackDepth() > depth do
         love.graphics.pop()
@@ -204,7 +253,7 @@ function scene.draw(view, root, hidden, chosen)
       drawEntry(entry)
     end
   end
-  drawList(root and scene.ordered(root, true) or {})
+  drawList(root and orderedOf(root, false) or {})
   -- the ghost of files dragged over the node view, as their drop adds them under the first node: drawn whole on a canvas of its own, then
   -- half seen over the nodes, so its own parts do not show through each other (DESIGN 13.3)
   if view.ghost and root then

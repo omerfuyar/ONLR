@@ -151,17 +151,16 @@ end
 local function drawView(view, now)
   view.drawn = now
   local root = onlr.tree.top
-  local pixels = scene.draw(view, root, function()
-    return false
-  end, function(node)
+  local pixels = scene.draw(view, root, nil, function(node)
     return view.chosen[idOf(node)] == true
   end)
   if not pixels then
     return
   end
-  link.send({ type = "bounds", view = view.id, nodes = root and scene.bounds(root, idOf) or {} })
   view.waiting = true
   link.send({ type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, pixels)
+  -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
+  link.send({ type = "bounds", view = view.id, nodes = root and scene.bounds(root, idOf) or {} })
 end
 
 local handlers = {}

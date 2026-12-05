@@ -9,8 +9,9 @@ local function pixel(block, width, x, y)
   return ("%d %d %d %d"):format(block:byte(i + 1, i + 4))
 end
 
+-- A node's bounds in a bounds message: in all of them, or in those that a change moved (DESIGN 12.3).
 local function nodeOf(bounds, path)
-  for _, node in ipairs(bounds.nodes) do
+  for _, node in ipairs(bounds.nodes or bounds.changed) do
     if node.path == path then
       return node
     end
@@ -22,10 +23,11 @@ local function preview()
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "preview", "the preview says hello")
 
-  -- A view: which node file to draw, from where, and at what size. The preview answers with bounds and a frame.
+  -- A view: which node file to draw, from where, and at what size. The preview answers with a frame, then all the bounds (DESIGN 12.4).
   runner.send({ type = "view", id = 1, path = "nodes/level.lua", x = 0, y = 500, zoom = 1, width = 320, height = 180 })
-  local bounds = assert(runner.expect("bounds"), "no bounds")
   local frame, block = runner.expect("frame")
+  local bounds = assert(runner.expect("bounds"), "no bounds")
+  check.ok(bounds.nodes and not bounds.changed, "a view of a file that loads gets all the bounds")
   check.equal({ frame.view, frame.width, frame.height, #block }, { 1, 320, 180, 320 * 180 * 4 }, "a frame of the view's size")
   check.equal(pixel(block, 320, 10, 150), "76 153 51 255", "the ground, with red and blue swapped")
   check.equal(pixel(block, 320, 110, 10), "230 128 77 255", "the player's sprite")
@@ -49,11 +51,13 @@ local function preview()
   frame, block = runner.expect("frame")
   check.equal(pixel(block, 320, 100, 10), "230 128 77 255", "the view moved")
 
-  -- A change: one edit of a node, such as a move. Bounds follow, since a node changed.
+  -- A change: one edit of a node, such as a move. The bounds of the node and of those under it follow the frame (DESIGN 12.3).
   runner.send({ type = "change", path = "nodes/level.lua", node = "k3f9pl", fields = { posX = 200, name = "Hero" } })
   runner.send({ type = "shown", id = 1 })
-  bounds = assert(runner.expect("bounds"), "no bounds after a change")
   frame, block = runner.expect("frame")
+  bounds = assert(runner.expect("bounds"), "no bounds after a change")
+  check.ok(bounds.changed and not bounds.nodes, "a change sends only the bounds that it changed")
+  check.equal(nodeOf(bounds, "s9c0re"), nil, "a node that the change did not move is not sent")
   playerNode = assert(nodeOf(bounds, "k3f9pl"))
   check.equal({ playerNode.name, playerNode.place[5] }, { "Hero", 200 }, "the changed node")
   check.equal({ pixel(block, 320, 200, 10), pixel(block, 320, 100, 10) }, { "230 128 77 255", "0 0 0 0" }, "the node moved in the frame")
@@ -177,9 +181,9 @@ local function keptView()
   runner.send({ type = "view", id = 1, path = "nodes/alive.lua", x = 0, y = 0, zoom = 1, width = 16, height = 16 })
   local said = {}
   for i = 1, 4 do
+    runner.expect("frame")
     local bounds = assert(runner.expect("bounds"), "no bounds")
     said[i] = assert(nodeOf(bounds, "al1ve0")).errors[1]
-    runner.expect("frame")
     runner.send({ type = "shown", id = 1 })
     runner.send({ type = "file", path = "nodes/alive.lua" }, text)
   end
@@ -193,16 +197,16 @@ end
 local function animationView()
   local runner = editor.start("animation", "preview")
   runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 0, zoom = 1, width = 160, height = 120 })
+  runner.expect("frame")
   local bounds = assert(runner.expect("bounds"), "no bounds")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 16, 16 }, "the roller shows one frame, not the whole sheet")
-  runner.expect("frame")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "change", path = "nodes/start.lua", node = "r0ller", values = { ["anim8.animation"] = { frameWidth = 8 } } })
+  runner.expect("frame")
   bounds = assert(runner.expect("bounds"), "no bounds after a change")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 8, 16 }, "a changed value makes the frames again")
 
   -- updateEditor: a chosen node moves, so frames come without a change, and stop when it is not chosen (DESIGN 6.5)
-  runner.expect("frame")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "view", id = 1, chosen = { "r0ller" } })
   local frames, pictures = 0, {}
