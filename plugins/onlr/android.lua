@@ -45,6 +45,9 @@ android.SOURCES = {
 ---The NDK that love-android 11.5a names in its app/build.gradle.
 android.NDK = "25.2.9519653"
 
+---The Android platform, the API level, that love-android 11.5a builds against, its compileSdk, with the build tools of the same version.
+android.PLATFORM = "34"
+
 -- The sizes of love-android's icons, by their folders (DESIGN 14.3).
 local ICONS = { mdpi = 48, hdpi = 72, xhdpi = 96, xxhdpi = 144, xxxhdpi = 192 }
 
@@ -181,8 +184,10 @@ function android.jdk()
       "C:/Program Files/Eclipse Adoptium/", "C:/Program Files/Java/", "C:/Program Files/Microsoft/", "C:/Program Files/Zulu/",
       "C:/Program Files/Android/Android Studio/",
     } or { "/usr/lib/jvm/", "/usr/lib64/jvm/", "/opt/", home() .. "/.jdks/", "/opt/android-studio/", home() .. "/android-studio/" }
+    -- a place that is missing is skipped before listing, as fs.list warns of a folder that it cannot read, and the Export panel asks
+    -- again at every redraw
     for _, place in ipairs(places) do
-      for _, entry in ipairs(fs.list(place, "") or {}) do
+      for _, entry in ipairs(fs.info(place) and fs.list(place, "") or {}) do
         if entry.type == "folder" and (entry.name:find("17", 1, true) or entry.name == "jbr") then
           candidates[#candidates + 1] = place .. entry.name .. "/"
         end
@@ -549,7 +554,8 @@ end
 -- The newest of the SDK's build tools, which hold zipalign and apksigner; Gradle installs the version that love-android needs.
 local function buildTools(sdk)
   local newest, newestParts
-  for _, entry in ipairs(fs.list(sdk .. "build-tools/", "") or {}) do
+  local folder = sdk .. "build-tools/"
+  for _, entry in ipairs(fs.info(folder) and fs.list(folder, "") or {}) do
     if entry.type == "folder" and entry.name:match("^%d") then
       local parts = {}
       for number in entry.name:gmatch("%d+") do

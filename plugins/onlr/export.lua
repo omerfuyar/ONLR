@@ -783,11 +783,14 @@ local function androidRows()
   end
   if not row(found.sdk, "Android SDK", found.sdk) then
     rows[#rows + 1] = guideText("guide:sdk", { "Install Android Studio, and open it once, which installs the SDK in "
-      .. tostring(found.sdkPlace) .. ". Or name the SDK's folder in the setting ", setting("onlr.androidSdk"), "." })
+      .. tostring(found.sdkPlace) .. ". Or name the SDK's folder in the setting ", setting("onlr.androidSdk"), ". The SDK's folder "
+      .. "must be one you can write to: a system package's SDK, such as one in /opt, makes the SDK Manager call it missing or out of "
+      .. "date." })
   end
   if not row(found.ndk, "NDK " .. android.NDK, found.ndk) then
-    rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio's SDK Manager, under SDK Tools, tick Show Package Details, then NDK (Side by "
-      .. "side) " .. android.NDK .. ", and Apply." })
+    rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio's SDK Manager, under SDK Platforms, tick Android API "
+      .. android.PLATFORM .. ", which love-android builds against. Under SDK Tools, tick Show Package Details, then NDK (Side by side) "
+      .. android.NDK .. ", Android SDK Build-Tools " .. android.PLATFORM .. " and Android SDK Command-line Tools (latest), and Apply." })
   end
   return rows, missingText
 end
