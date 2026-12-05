@@ -155,6 +155,21 @@ local function brokenView()
   runner.stopped()
 end
 
+-- A view draws only the nodes whose bounds are in it; a chosen node, and a node with no bounds, always draw (DESIGN 12.4).
+local function outOfView()
+  local runner = editor.start("drawing", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/elsewhere.lua", x = 0, y = 0, zoom = 1, width = 32, height = 32 })
+  local frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "0 0 0 0", "a node whose bounds are out of the view does not draw")
+  check.equal(pixel(block, 32, 17, 17), "255 0 0 255", "a node with no bounds draws")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "e1sewh" } })
+  frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "255 0 0 255", "a chosen node draws")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
 -- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
 local function slowEditor()
@@ -388,6 +403,7 @@ end
 check.run(function()
   touch()
   preview()
+  outOfView()
   brokenView()
   keptView()
   slowEditor()
