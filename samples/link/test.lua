@@ -390,6 +390,22 @@ local function game()
     again = assert(runner.expect("bounds"))
   until again.nodes
   check.ok(has(again.nodes, tree.nodes[1].n, "path"), "fresh: all the bounds again")
+  -- a view that grows a little keeps its memory, which has room to grow, as at each step of a divider's drag; one that outgrows it gets
+  -- new memory (DESIGN 12.4)
+  local function frameOf(width, height)
+    runner.send({ type = "view", id = 1, width = width, height = height })
+    local frame
+    repeat
+      runner.send({ type = "shown", id = 1 })
+      frame = assert(runner.expect("frame"), "no frame of the resized view")
+    until frame.width == width and frame.height == height
+    return frame
+  end
+  local first = frameOf(200, 100)
+  local grown = frameOf(210, 110)
+  local outgrown = frameOf(400, 300)
+  check.equal({ grown.memory == first.memory, outgrown.memory ~= first.memory, first.memorySize >= 200 * 100 * 4 * 2 * 1.5 },
+    { true, true, true }, "memory kept while the frames fit, and made again when they outgrow it")
   runner.send({ type = "view", id = 1, closed = true })
 
   -- Stop ends the game.
