@@ -18,5 +18,7 @@ end
 ecs.service.register(functions)
 
 require("panels")
+-- the title bar's menus and its search box (DESIGN 13.2)
+require("menus")
 -- the Preview panel of ira-shaders (DESIGN 13.9)
 require("shaderpreview")

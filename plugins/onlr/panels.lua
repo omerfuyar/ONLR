@@ -5,6 +5,7 @@ local ecs = require("ecs")
 local project = require("project")
 local console = require("console")
 local nodeview = require("nodeview")
+local fs = require("fs")
 local files = require("files")
 local viewer = require("viewer")
 local shared = require("shared")
@@ -20,8 +21,15 @@ ecs.event.subscribe("onlr.said", function(_, text)
   console.add(text, "info", nil, "onlr")
 end)
 
--- Save and the game's keys act on the whole project, so the preset binds them for the whole editor, and the core binds undo and
--- redo, which act on the project's history from every panel (DESIGN 13.1, 13.6).
+-- Save, the search and the game's keys act on the whole project, so the plugin binds them for the whole editor, below the preset and
+-- the user's keys, and OpenECS-std's history binds undo and redo, which act on the project's history from every panel (DESIGN 13.1,
+-- 13.6, OpenECS DESIGN 7.8).
+for key, name in pairs({
+  ["Ctrl+K"] = "onlr.palette", ["Ctrl+S"] = "onlr.save",
+  F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
+}) do
+  ecs.key.bind(nil, key, name)
+end
 -- Backspace deletes as Delete does, for a keyboard without Delete, as on a Mac (DESIGN 13.9)
 ecs.key.bind("onlr.hierarchy", "Delete", "onlr.deleteChosen")
 ecs.key.bind("onlr.hierarchy", "Backspace", "onlr.deleteChosen")
@@ -43,41 +51,51 @@ local function showFolder()
   files.setFolder(project.folder())
 end
 
+-- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
+-- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under it alone, so a .lua
+-- in nodes/ is a node file, and one elsewhere is syntax's Lua source.
+---@param folder string
+---@param path string the name that the user typed, in the folder of its tile
+---@return string path in the kind's folder, with the ending .lua
+local function inFolder(folder, path)
+  path = path:gsub("%.lua$", "") .. ".lua"
+  return path:sub(1, #folder) == folder and path or folder .. path:match("[^/]*$")
+end
+fs.registerKind({ name = "onlr.node", label = "Node file", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
+  shared.openFile, function(path)
+    path = inFolder("nodes/", path)
+    local ok, message = project.newNodeFile(path)
+    if ok then
+      nodeview.openFile(path)
+    end
+    return ok, message
+  end)
+fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
+  shared.openFile, function(path)
+    return project.newScript(inFolder("components/", path))
+  end)
+-- graphs, each in its kind's folder, which open in a graph panel (DESIGN 13.9)
+fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
+  shared.openFile, function(path)
+    return graph.newFile("ira-scripts", path)
+  end)
+fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { "lua" }, folder = "ira-shaders/", icon = "fileShader", color = "#c678dd" },
+  shared.openFile, function(path)
+    return graph.newFile("ira-shaders", path)
+  end)
+-- LÖVE's shaders, which a code editor edits (DESIGN 6.8)
+fs.registerKind({ name = "onlr.glsl", label = "GLSL shader", extensions = { "glsl" }, icon = "fileShader", color = "#c678dd", view = "text" }, shared.openFile)
+-- each package of packages/ (DESIGN 11.2)
+fs.registerKind({ name = "onlr.package", label = "Package", folders = true, folder = "packages/", icon = "folderPackage", color = "accent" })
+
 files.setHandlers({
   -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.
   choose = function(path)
     viewer.show(project.folder() .. path)
     shared.chooseFile(path)
   end,
-  -- A double click opens it where it is edited (shared.openFile)
+  -- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile)
   open = shared.openFile,
-  kinds = {
-    { label = "Node file", make = function(path)
-      path = path:gsub("%.lua$", "") .. ".lua"
-      if not path:match("^nodes/") then
-        path = "nodes/" .. path:match("[^/]*$")
-      end
-      local ok, message = project.newNodeFile(path)
-      if ok then
-        nodeview.openFile(path)
-      end
-      return ok, message
-    end },
-    { label = "Script", make = function(path)
-      path = path:gsub("%.lua$", "") .. ".lua"
-      if not path:match("^components/") then
-        path = "components/" .. path:match("[^/]*$")
-      end
-      return project.newScript(path)
-    end },
-    -- a graph in its kind's folder, which opens in a graph panel (DESIGN 13.9)
-    { label = "Ira-Script", make = function(path)
-      return graph.newFile("ira-scripts", path)
-    end },
-    { label = "Ira-Shader", make = function(path)
-      return graph.newFile("ira-shaders", path)
-    end },
-  },
   -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
   -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
   -- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
@@ -116,23 +134,6 @@ files.setHandlers({
       return ok, message
     end,
   },
-  -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
-  -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
-  icon = function(path, folder)
-    if folder then
-      return path:match("^packages/[^/]+$") and { icon = "folderPackage", color = "accent" } or nil
-    elseif path:match("^nodes/.+%.lua$") then
-      return { icon = "fileNode", color = "accent" }
-    elseif path:match("^components/.+%.lua$") then
-      return { icon = "fileCode", color = "#98c379" }
-    elseif path:match("%.glsl$") or path:match("^ira%-shaders/.+%.lua$") then
-      return { icon = "fileShader", color = "#c678dd" }
-    elseif path:match("^ira%-scripts/.+%.lua$") then
-      return { icon = "fileCode", color = "#56b6c2" }
-    elseif path == "manifest.lua" then
-      return { icon = "fileSettings" }
-    end
-  end,
   rename = project.renameFile,
   deleteNote = function(path)
     local users = project.usersOf(path)

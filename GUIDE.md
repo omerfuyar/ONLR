@@ -53,7 +53,7 @@ Each project keeps its own layout, in its `.onlr/session.lua`. When you open ano
 
 ### 1.3 A new project
 
-1. Choose **File**, then **New project**, in the title bar. **File**, **Open project** opens one you have; while none is open, the **Project settings** panel lists the projects you opened last, and a click opens one.
+1. Choose **File**, then **New project**, in the title bar. **File**, **Open project** opens one you have, and **File**, **Open recent** one you opened before; while none is open, the **Project settings** panel lists the projects you opened last, and a click opens one.
 2. Choose an empty folder. The editor makes the project in it and opens it.
 
 The project is a folder that LÖVE runs as it is (DESIGN 3.1):
@@ -94,7 +94,7 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 ## 2. The editor
 
-The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel by the plugin that gives it, ONLR's under **onlr**, and gives the focus to one that is open in the workspace you are in, or opens one there. Type in a menu to search it.
+The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel by the plugin that gives it, ONLR's under **onlr**, and gives the focus to one that is open in the workspace you are in, or opens one there. The menu **Edit** names the change that **Undo** takes back, such as **Undo: Move**. Type in a menu to search it.
 
 | Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
