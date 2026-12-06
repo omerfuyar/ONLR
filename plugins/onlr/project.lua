@@ -28,6 +28,7 @@ local history = require("history")
 ---@field label string
 ---@field files table<string, {before: string?, after: string?}>
 ---@field chosen {before: onlr.editor.Chosen, after: onlr.editor.Chosen}?
+---@field shows string? the file that the change was made in, which its undo and redo show (DESIGN 13.6)
 
 ---@class onlr.editor.Chosen
 ---@field file string?
@@ -404,8 +405,9 @@ end
 -- The history
 
 -- Tells that files changed: their texts are written again, unless fresh says an edit did it, and only the trees made of them
--- are made again.
-local function emitChanged(paths, history, fresh, kept)
+-- are made again. An undo or a redo names the file that its change was made in as shows, which a panel opens when none shows it
+-- (DESIGN 13.6).
+local function emitChanged(paths, history, fresh, kept, shows)
   local p = assert(P)
   for _, path in ipairs(paths) do
     local file = p.files[path]
@@ -414,7 +416,7 @@ local function emitChanged(paths, history, fresh, kept)
     end
   end
   dropTrees(paths, kept)
-  ecs.event.emit("onlr.changed", { files = paths, history = history or false })
+  ecs.event.emit("onlr.changed", { files = paths, history = history or false, shows = shows })
 end
 
 -- Takes out of the history every record that changed a file, when the file goes back to what is on disk (DESIGN 13.6). A record's
@@ -453,10 +455,12 @@ local function edit(label, fn, merge)
   local p = assert(P)
   local before = {} ---@type table<string, string|false> each touched file's text before the change
   local kept = {} ---@type table<string, boolean>
+  local first ---@type string? the file that the change is made in, the first that it touches; the others keep their names right
   local function touch(path)
     local file = getFile(path)
     if before[path] == nil then
       before[path] = file and file.text or false
+      first = first or path
     end
     return file and file.data
   end
@@ -482,7 +486,7 @@ local function edit(label, fn, merge)
     error(err, 0)
   end
   ---@type onlr.editor.Record
-  local record = { label = label, files = {} }
+  local record = { label = label, files = {}, shows = first }
   local paths = {}
   for path, old in pairs(before) do
     local file = p.files[path]
@@ -533,7 +537,7 @@ function step(record, field)
     end
   end
   table.sort(paths)
-  emitChanged(paths, true, true)
+  emitChanged(paths, true, true, nil, record.shows)
   -- The nodes that were chosen then are chosen again; one that the change took away is not.
   -- A choice is a value: the records keep theirs, and the live one is a copy, which a later change replaces and never changes.
   if record.chosen then
@@ -1782,91 +1786,115 @@ local function moveNodes(file, paths, parentPath, index)
   return changed, message
 end
 
----Writes a node, with all under it, to a new node file, and puts an instance of it in its place (DESIGN 13.5).
+---Writes nodes, each with all under it, to new node files, and puts an instance of each in its place, as one change (DESIGN 13.5):
+---paths[i] goes to newFiles[i]. A node inside another of them goes with that one.
+---@param paths string[]
+---@param newFiles string[]
 ---@return boolean changed
 ---@return string? message
-local function saveAsNodeFile(file, path, newFile)
-  if not isNodeFile(newFile) then
-    return false, "A node file is a Lua file in nodes/."
-  elseif fs.info(absolute(newFile)) then
-    return false, newFile .. " is there already."
+local function saveAsNodeFile(file, paths, newFiles)
+  for i, path in ipairs(paths) do
+    local newFile = newFiles[i]
+    if type(newFile) ~= "string" or not isNodeFile(newFile) then
+      return false, "A node file is a Lua file in nodes/."
+    elseif fs.info(absolute(newFile)) then
+      return false, newFile .. " is there already."
+    end
+    for j = 1, i - 1 do
+      if newFiles[j] == newFile then
+        return false, newFile .. " is given twice."
+      end
+    end
+    ecs.check(type(path) == "string", "A node's path is a string.")
   end
   local message
   local changed = edit("Save as node file", function(touch)
     local data = touch(file)
-    local before = namesBefore(file)
-    local list, t = nodesOf(file, { path })
-    local node = list[1]
-    if not node or not node.own or node == t.first then
-      message = "Only a node of this file's own, other than its first, is saved as a node file."
-      return
-    end
-    local entry = node.raw
-    local children, at = locate(data, entry)
-    -- The nodes that move: the node and all under it.
-    local moved = {}
-    local function mark(n)
-      moved[n.path] = n
-      for _, child in ipairs(n.children) do
-        mark(child)
+    -- A node, with all under it, goes to newFile, and an instance takes its place.
+    local function save(path, newFile)
+      local before = namesBefore(file)
+      local list, t = nodesOf(file, { path })
+      local node = list[1]
+      if not node or not node.own or node == t.first then
+        message = "Only a node of this file's own, other than its first, is saved as a node file."
+        return
       end
-    end
-    mark(node)
-    local instanceId = format.newId(ids(data))
-    local changes = {}
-    -- A value among them that names a node outside them is set by a change of the instance.
-    local function outside(e, key)
-      if type(e.components) == "table" then
-        for typeName, values in pairs(resolve.flatten(e.components, source.space)) do
-          for name in pairs(values) do
-            local leaves = false
-            eachReference(values, name, declOf(typeName, name), function(_, _, value)
-              local head = value:match("^[^/]+")
-              if t.index[value] and not moved[head] then
-                leaves = true
+      local entry = node.raw
+      local children, at = locate(data, entry)
+      -- The nodes that move: the node and all under it.
+      local moved = {}
+      local function mark(n)
+        moved[n.path] = n
+        for _, child in ipairs(n.children) do
+          mark(child)
+        end
+      end
+      mark(node)
+      local instanceId = format.newId(ids(data))
+      local changes = {}
+      -- A value among them that names a node outside them is set by a change of the instance.
+      local function outside(e, key)
+        if type(e.components) == "table" then
+          for typeName, values in pairs(resolve.flatten(e.components, source.space)) do
+            for name in pairs(values) do
+              local leaves = false
+              eachReference(values, name, declOf(typeName, name), function(_, _, value)
+                local head = value:match("^[^/]+")
+                if t.index[value] and not moved[head] then
+                  leaves = true
+                end
+              end)
+              if leaves then
+                changes[key] = changes[key] or {}
+                resolve.component(changes[key], typeName, true)[name] = values[name]
+                values[name] = nil
               end
-            end)
-            if leaves then
-              changes[key] = changes[key] or {}
-              resolve.component(changes[key], typeName, true)[name] = values[name]
-              values[name] = nil
             end
           end
         end
-      end
-      for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-        if not child.instance then
-          outside(child, child.id)
+        for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
+          if not child.instance then
+            outside(child, child.id)
+          end
         end
+      end
+      outside(entry, entry.id)
+      local made = format.copy(entry)
+      made.format = format.FORMAT
+      local p = assert(P)
+      ---@type onlr.editor.File
+      local new = { path = newFile, kind = "node", data = made, dirty = true, handwritten = false, saved = "" }
+      p.files[newFile] = new
+      saveFile(new)
+      children[at] = { id = instanceId, instance = { base = newFile, changes = next(changes) and changes or nil } }
+      p.nodeFiles = nil
+      dropTrees({ file, newFile })
+      -- What named one of the nodes names it through the instance.
+      clearNames(before, touch, function(name)
+        local parts = {}
+        for part in name:gmatch("[^/]+") do
+          parts[#parts + 1] = part
+        end
+        for i, part in ipairs(parts) do
+          if part == entry.id then
+            parts[i] = instanceId
+            return table.concat(parts, "/")
+          elseif moved[part] then
+            table.insert(parts, i, instanceId)
+            return table.concat(parts, "/")
+          end
+        end
+      end)
+    end
+    for i, path in ipairs(paths) do
+      local inside = false
+      for j, other in ipairs(paths) do
+        inside = inside or (j ~= i and path:sub(1, #other + 1) == other .. "/")
+      end
+      if not inside then
+        save(path, newFiles[i])
       end
     end
-    outside(entry, entry.id)
-    local made = format.copy(entry)
-    made.format = format.FORMAT
-    local p = assert(P)
-    ---@type onlr.editor.File
-    local new = { path = newFile, kind = "node", data = made, dirty = true, handwritten = false, saved = "" }
-    p.files[newFile] = new
-    saveFile(new)
-    children[at] = { id = instanceId, instance = { base = newFile, changes = next(changes) and changes or nil } }
-    p.nodeFiles = nil
-    dropTrees({ file, newFile })
-    -- What named one of the nodes names it through the instance.
-    clearNames(before, touch, function(name)
-      local parts = {}
-      for part in name:gmatch("[^/]+") do
-        parts[#parts + 1] = part
-      end
-      for i, part in ipairs(parts) do
-        if part == entry.id then
-          parts[i] = instanceId
-          return table.concat(parts, "/")
-        elseif moved[part] then
-          table.insert(parts, i, instanceId)
-          return table.concat(parts, "/")
-        end
-      end
-    end)
   end)
   return changed, message
 end
@@ -2446,8 +2474,8 @@ local functions = {
   copyNodes = { sig = "int(string file, value paths)", doc = "Copy nodes", fn = copyNodes },
   paste = { sig = "value(string file, string parent)", doc = "Paste the copied nodes under a node; gives their ids", fn = paste },
   moveNodes = { sig = "bool(string file, value paths, string parent, int index)", doc = "Move nodes under another node", fn = moveNodes },
-  saveAsNodeFile = { sig = "bool(string file, string path, string newFile)",
-    doc = "Write a node to a new node file, and put an instance of it in its place", fn = saveAsNodeFile },
+  saveAsNodeFile = { sig = "bool(string file, value paths, value newFiles)",
+    doc = "Write nodes to new node files, paths[i] to newFiles[i], and put an instance of each in its place, as one change", fn = saveAsNodeFile },
   scaleToWindow = { sig = "void()", doc = "Scale the game to the window: a push.screen of the window's size on the top node", fn = function()
     local _, message = scaleToWindow()
     if message then

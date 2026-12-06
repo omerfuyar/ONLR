@@ -22,7 +22,9 @@ end)
 
 -- Save and the game's keys act on the whole project, so the preset binds them for the whole editor, and the core binds undo and
 -- redo, which act on the project's history from every panel (DESIGN 13.1, 13.6).
+-- Backspace deletes as Delete does, for a keyboard without Delete, as on a Mac (DESIGN 13.9)
 ecs.key.bind("onlr.hierarchy", "Delete", "onlr.deleteChosen")
+ecs.key.bind("onlr.hierarchy", "Backspace", "onlr.deleteChosen")
 ecs.key.bind("onlr.hierarchy", "Ctrl+D", "onlr.duplicateChosen")
 ecs.key.bind("onlr.hierarchy", "H", "onlr.hideChosen")
 -- Escape ends a pick of a node in every panel of ONLR's, wherever the focus went while it waits (DESIGN 13.4)
@@ -77,17 +79,39 @@ files.setHandlers({
     end },
   },
   -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
-  -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/ (DESIGN 13.5).
+  -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
+  -- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
   drops = {
     ["onlr.node"] = function(value, dir)
-      local node = type(value) == "table" and project.tree(value.file) and project.tree(value.file).index[value.path]
-      if not node then
+      local t = type(value) == "table" and project.tree(value.file)
+      if not (t and t.index[value.path]) then
         return false, "The dragged node is not there any more."
       end
-      local path = shared.freeNodeFile(node.name, dir)
-      local ok, message = project.saveAsNodeFile(value.file, value.path, path)
+      local chosen = project.chosen()
+      local paths = { value.path }
+      if chosen.file == value.file then
+        for _, path in ipairs(chosen.paths) do
+          if path == value.path then
+            paths = chosen.paths
+          end
+        end
+      end
+      local saved, newFiles, taken = {}, {}, {}
+      for _, path in ipairs(paths) do
+        local inside = false
+        for _, other in ipairs(paths) do
+          inside = inside or path:sub(1, #other + 1) == other .. "/"
+        end
+        local node = t.index[path]
+        if node and not inside then
+          saved[#saved + 1] = path
+          newFiles[#newFiles + 1] = shared.freeNodeFile(node.name, dir, taken)
+          taken[newFiles[#newFiles]] = true
+        end
+      end
+      local ok, message = project.saveAsNodeFile(value.file, saved, newFiles)
       if ok then
-        files.reveal(path)
+        files.reveal(newFiles[1])
       end
       return ok, message
     end,

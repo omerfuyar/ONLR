@@ -278,32 +278,23 @@ function Inspector:control(subject, id, decl, value, set)
       set(choices[choice])
     end })
   elseif kind == "color" then
+    -- the swatch alone fills the row, as its picker has the numbers and a hex field; nodes whose colours differ show it empty, as a
+    -- number field shows empty, and a pick gives each of them the colour (DESIGN 13.4)
+    local function byte(n)
+      return math.floor(math.max(0, math.min(1, tonumber(n) or 1)) * 255 + 0.5)
+    end
     local color = type(value) == "table" and value or { 1, 1, 1, 1 }
-    local parts = {}
-    for i = 1, 4 do
-      parts[i] = number(id .. ":" .. i, value ~= MIXED and (color[i] or 1) or MIXED, function(n, live)
-        local new = copy(color)
-        for j = 1, 4 do
-          new[j] = new[j] or 1
+    local shown = value ~= MIXED and ("#%02x%02x%02x%02x"):format(byte(color[1]), byte(color[2]), byte(color[3]), byte(color[4])) or ""
+    return ui.color(shown, { id = id .. ":pick", alpha = true, grow = 1,
+      tooltip = (value == MIXED and "The nodes differ: a pick gives each of them the colour. " or "")
+        .. "A click opens a picker, with the numbers and the hex text",
+      onChange = function(picked)
+        local new = {}
+        for i = 1, 4 do
+          new[i] = (tonumber(picked:sub(2 * i, 2 * i + 1), 16) or 255) / 255
         end
-        new[i] = n
-        set(new, live)
-      end, { kind = "number", options = { min = 0, max = 1 } })
-    end
-    if value ~= MIXED then
-      local function byte(n)
-        return math.floor(math.max(0, math.min(1, n or 1)) * 255 + 0.5)
-      end
-      parts[5] = ui.color(("#%02x%02x%02x%02x"):format(byte(color[1]), byte(color[2]), byte(color[3]), byte(color[4])), {
-        id = id .. ":pick", alpha = true, tooltip = "A click opens a picker", onChange = function(picked)
-          local new = {}
-          for i = 1, 4 do
-            new[i] = tonumber(picked:sub(2 * i, 2 * i + 1), 16) / 255
-          end
-          set(new)
-        end })
-    end
-    return ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+        set(new)
+      end })
   elseif kind == "curve" then
     -- a curve is shaped with the pointer, as Unity's and Godot's curves are, and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
@@ -522,10 +513,9 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     local reset = false ---@type ui.Element|false
     if not mark and not remove and not (lock and lock.on) and value ~= MIXED and decl.default ~= nil and not format.same(value, decl.default) then
       local default = decl.default
-      reset = ui.button({ { icon = "reset" } }, { id = id .. ":default", slot = "end", tooltip = "Reset: back to the type's default",
-        onClick = function()
-          set(format.copy(default))
-        end })
+      reset = fields.reset(id, "Reset: back to the type's default", function()
+        set(format.copy(default))
+      end)
     end
     local label = reset and { { text = name, color = "accent" } } or name
     out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) })
@@ -639,8 +629,9 @@ local function resetMark(id, reset)
   return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset: the instance changes this value. A click puts back the base's.", onClick = reset })
 end
 
+-- the node's own numbers, each with its default, which a reset gives back (DESIGN 13.4)
 local FIELDS = {
-  { "posX", "Position X" }, { "posY", "Position Y" }, { "rot", "Rotation" }, { "sclX", "Scale X" }, { "sclY", "Scale Y" }, { "z", "Z" },
+  { "posX", "Position X", 0 }, { "posY", "Position Y", 0 }, { "rot", "Rotation", 0 }, { "sclX", "Scale X", 1 }, { "sclY", "Scale Y", 1 }, { "z", "Z", 0 },
 }
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
@@ -751,19 +742,25 @@ function Inspector:fileSubject(out)
 
   -- the node's own fields are a card, as each component is
   local own = {}
-  -- a field's row, with its lock at its start, as a property's (DESIGN 13.4)
-  local function ownRow(field, title, control)
+  -- a field's row, with its lock at its start, as a property's (DESIGN 13.4); a value that differs from its default shows its name in
+  -- the accent and a reset, as a component's property does, unless an instance's mark is there or the nodes differ
+  local function ownRow(field, title, control, value, default)
     local lock = lockOf(key .. ":" .. field, file, paths, field)
     if lock.on then
       disable(control)
     end
-    own[#own + 1] = property(title, nil, {
-      lock.element, control, atEnd(fieldMark(field)),
+    local mark = fieldMark(field)
+    local reset = not mark and not lock.on and default ~= nil and value ~= MIXED and value ~= default and fields.reset(key .. ":" .. field, "Reset: back to the default", function()
+      project.setField(file, paths, field, default)
+    end)
+    own[#own + 1] = property(reset and { { text = title, color = "accent" } } or title, nil, {
+      lock.element, control, atEnd(mark), reset or false,
     })
   end
-  ownRow("active", "Active", ui.toggle(common(nodes, function(n)
+  local active = common(nodes, function(n)
     return n.active
-  end) == true, { id = key .. ":active", onChange = setField("active") }))
+  end)
+  ownRow("active", "Active", ui.toggle(active == true, { id = key .. ":active", onChange = setField("active") }), active, true)
   ownRow("name", "Name", text(key .. ":name", common(nodes, function(n)
     return n.name
   end), setField("name")))
@@ -771,11 +768,11 @@ function Inspector:fileSubject(out)
     local value = common(nodes, function(n)
       return n[field[1]]
     end)
-    local set, decl = setField(field[1]), nil
+    local set, decl, stored = setField(field[1]), nil, value
     if field[1] == "rot" then
       decl, value, set = inDegrees({ kind = "number" }, value, set)
     end
-    ownRow(field[1], field[2], number(key .. ":" .. field[1], value, set, decl))
+    ownRow(field[1], field[2], number(key .. ":" .. field[1], value, set, decl), stored, field[3])
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).

@@ -64,34 +64,43 @@ function Settings:view()
       project.setManifest(field, new)
     end
   end
+  -- a row whose value differs from its default shows its name in the accent and a reset at its end, which leaves the field out of the
+  -- manifest, so its default holds again, as the inspector's rows do (DESIGN 13.2, 13.4)
+  local function row(id, title, tooltip, control, changed, reset)
+    return ui.property(changed and { { text = title, color = "accent" } } or title, { tooltip = tooltip }, {
+      control, changed and fields.reset(id, "Reset: back to the default", reset) or false,
+    })
+  end
+  local function unset(field)
+    return function()
+      project.setManifest(field, nil)
+    end
+  end
   local function text(field, title, tooltip)
     return ui.property(title, { tooltip = tooltip }, {
       ui.field(tostring(manifest[field] or ""), { id = field, tooltip = "Return writes it to the manifest", onSubmit = write(field) }),
     })
   end
-  local function number(field, title, value, least, tooltip)
-    return ui.property(title, { tooltip = tooltip }, {
-      ui.number(value, { id = field, min = least, step = 1, tooltip = "Return writes it to the manifest", onSubmit = write(field) }),
-    })
+  local function number(field, title, value, default, least, tooltip)
+    return row(field, title, tooltip, ui.number(value or default, { id = field, min = least, step = 1, tooltip = "Return writes it to the manifest", onSubmit = write(field) }),
+      value ~= nil and value ~= default, unset(field))
   end
   local function switch(field, title, on, tooltip)
-    return ui.property(title, { tooltip = tooltip }, {
-      ui.toggle(on, { id = field, onChange = function(new)
-        project.setManifest(field, new or nil)
-      end }),
-    })
+    return row(field, title, tooltip, ui.toggle(on, { id = field, onChange = function(new)
+      project.setManifest(field, new or nil)
+    end }), on, unset(field))
   end
   -- a node file of the project, as the inspector's references are (DESIGN 13.4): its path, the dialog and a list by folder; the top
   -- node may be none, which the list's None and an empty path give
+  -- the top node, which may be none, resets to none; the start node has no default, as a game needs one
   local function nodeFile(field, title, none, tooltip)
-    return ui.property(title, { tooltip = tooltip }, {
-      fields.reference(self.panel, field, type(manifest[field]) == "string" and manifest[field] or nil, {
-        kind = "nodeFile", none = none, valid = manifest[field] == nil or project.file(manifest[field]) ~= nil,
-        set = function(path)
-          project.setManifest(field, path ~= "" and path or nil)
-        end,
-      }),
+    local reference = fields.reference(self.panel, field, type(manifest[field]) == "string" and manifest[field] or nil, {
+      kind = "nodeFile", none = none, valid = manifest[field] == nil or project.file(manifest[field]) ~= nil,
+      set = function(path)
+        project.setManifest(field, path ~= "" and path or nil)
+      end,
     })
+    return row(field, title, tooltip, reference, none and manifest[field] ~= nil, unset(field))
   end
 
   out[#out + 1] = ui.section("Game", { id = "game" }, {
@@ -108,17 +117,18 @@ function Settings:view()
 
   local window = type(manifest.window) == "table" and manifest.window or {}
   local windowRows = {
-    number("window.width", "Width", window.width or 800, 1, "The window's width in pixels"),
-    number("window.height", "Height", window.height or 600, 1, "The window's height in pixels"),
+    number("window.width", "Width", window.width, 800, 1, "The window's width in pixels; LÖVE's is 800"),
+    number("window.height", "Height", window.height, 600, 1, "The window's height in pixels; LÖVE's is 600"),
     switch("window.resizable", "Resizable", window.resizable == true, "Whether the player may change the window's size"),
     switch("window.fullscreen", "Fullscreen", window.fullscreen == true, "Whether the game fills the screen"),
     -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
     -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
-    ui.property("Icon", { tooltip = "An image of the project, which the window, the taskbar and the Windows build show" }, {
-      fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
+    (function()
+      local icon = fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
         project.setManifest("window.icon", path ~= "" and path or nil)
-      end }),
-    }),
+      end })
+      return row("window.icon", "Icon", "An image of the project, which the window, the taskbar and the Windows build show", icon, window.icon ~= nil, unset("window.icon"))
+    end)(),
   }
   -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
   -- top node scales the game to it (DESIGN 11.10), which one click sets up.
@@ -140,43 +150,45 @@ function Settings:view()
   local orientation = manifest.orientation == "portrait" and 2 or manifest.orientation == "any" and 3 or 1
   local audio = type(manifest.audio) == "table" and manifest.audio or {}
   out[#out + 1] = ui.section("Phone", { id = "phone" }, {
-    ui.property("Faces", { tooltip = "How a phone shows the game: on its side, upright, or turning with the phone, which calls resize" }, {
+    row("orientation", "Faces", "How a phone shows the game: on its side, upright, or turning with the phone, which calls resize",
       ui.dropdown(orientation, ORIENTATIONS, { id = "orientation", onChange = function(choice)
         project.setManifest("orientation", ({ nil, "portrait", "any" })[choice])
-      end }),
-    }),
+      end }), orientation ~= 1, unset("orientation")),
     switch("audio.mic", "Microphone", audio.mic == true, "LÖVE's t.audio.mic: the game records sound, which a phone asks the player to allow"),
   })
 
   local filter = manifest.defaultFilter == "nearest" and 2 or 1
   out[#out + 1] = ui.section("Graphics", { id = "graphics" }, {
-    ui.property("Default filter", { tooltip = "How images are scaled: smooth, or nearest for pixel art" }, {
+    row("defaultFilter", "Default filter", "How images are scaled: smooth, or nearest for pixel art",
       ui.dropdown(filter, FILTERS, { id = "defaultFilter", onChange = function(choice)
         project.setManifest("defaultFilter", choice == 2 and "nearest" or nil)
-      end }),
-    }),
+      end }), filter ~= 1, unset("defaultFilter")),
   })
 
   out[#out + 1] = ui.section("Logic", { id = "logic" }, {
-    number("fixedRate", "Fixed rate", manifest.fixedRate or 60, 1, "How many times a second fixedUpdate runs"),
+    number("fixedRate", "Fixed rate", manifest.fixedRate, 60, 1, "How many times a second fixedUpdate runs"),
   })
 
   -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
-  -- 13.3).
+  -- 13.3). Each resets to the editor's default, as the manifest's fields do.
+  local snap = project.setting("snap") == true
   local editor = {
-    ui.property("Snap", { tooltip = "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it" }, {
-      ui.toggle(project.setting("snap") == true, { id = "editor.snap", onChange = function(on)
+    row("editor.snap", "Snap", "Whether a drag keeps to the chosen tool's step; Ctrl held in a drag flips it",
+      ui.toggle(snap, { id = "editor.snap", onChange = function(on)
         project.setSetting("snap", on)
-      end }),
-    }),
+      end }), snap, function()
+        project.setSetting("snap", false)
+      end),
   }
   for _, each in ipairs(EDITOR) do
-    editor[#editor + 1] = ui.property(each.title, { tooltip = each.tooltip }, {
-      ui.number(project.setting(each.setting) or each.default, { id = "editor." .. each.setting, min = each.min, step = each.step, unit = each.unit,
+    local value = project.setting(each.setting) or each.default
+    editor[#editor + 1] = row("editor." .. each.setting, each.title, each.tooltip,
+      ui.number(value, { id = "editor." .. each.setting, min = each.min, step = each.step, unit = each.unit,
         onSubmit = function(new)
           project.setSetting(each.setting, new)
-        end }),
-    })
+        end }), value ~= each.default, function()
+        project.setSetting(each.setting, each.default)
+      end)
   end
   out[#out + 1] = ui.section("Editor", { id = "editor" }, editor)
   return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)

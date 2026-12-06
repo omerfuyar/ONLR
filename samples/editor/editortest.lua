@@ -1185,6 +1185,22 @@ return {
     test.setSetting("history.mergeTime", nil)
     test.wait(1.1)
 
+    -- a node's own field that differs from its default has a reset, as a property has: A's Position X of 40 goes back to 0, as one
+    -- change, and its Name, which has no default, has none (DESIGN 13.4)
+    do
+      local rects = test.panel(panelOf(test, "onlr.inspector")).state.rects
+      local reset = rects["aaaaaa:posX:default"]
+      check(reset ~= nil and rects["aaaaaa:name:default"] == nil and rects["aaaaaa:rot:default"] == nil, "Position X has a reset, and Rotation and Name none")
+      test.click(inspector.x + reset.x + reset.width / 2, inspector.y + reset.y + reset.height / 2)
+      test.wait(0.2)
+      save()
+      local reset0 = read("nodes/start.lua")
+      check(not reset0:find("posX = 40,") and reset0 ~= start, "the reset puts back Position X's default:\n" .. reset0)
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one undo takes back the reset:\n" .. read("nodes/start.lua"))
+    end
+
     -- a drag sideways on a number in the inspector shows each value in the preview at once, and the file and the history get only the
     -- release's, as one change (DESIGN 13.4): A's Position X dragged 100 units right moves its red square away before the release
     do
@@ -1238,14 +1254,13 @@ return {
     test.wait(0.3)
     save()
     check(read("nodes/start.lua") == start and read("nodes/outer.lua") == outer, "one undo puts both files back")
-    -- undoing a change of a file that no node view showed opened a view of it, which has the focus
+    -- undoing it opens a view of the file that the change was made in when none shows it, and not of the files that it kept right
+    -- (DESIGN 13.6)
     local opened = false
     for _, panel in ipairs(test.panels()) do
       opened = opened or (panel.type == "onlr.view" and panel.title == "outer.lua")
     end
-    check(opened, "the undo opened a view of the other file")
-    test.call("ecs.layout.close")
-    test.wait(0.2)
+    check(not opened, "the undo opens no view of the other file that it changed")
 
     -- an image dropped into the node view makes a node with a sprite of it
     x, y = at(100, 150)
@@ -1364,10 +1379,11 @@ return {
     test.click(x, y)
     test.key("Ctrl+D")
     test.key("Ctrl+Z")
-    test.key("Delete")
+    -- Backspace deletes as Delete does (DESIGN 13.9)
+    test.key("Backspace")
     save()
     deleted = read("nodes/start.lua")
-    check(not deleted:find('id = "aaaaaa"'), "one undo took the copy and its choice, so A was chosen, and deleted:\n" .. deleted)
+    check(not deleted:find('id = "aaaaaa"'), "one undo took the copy and its choice, so A was chosen, and Backspace deleted it:\n" .. deleted)
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the delete is undone")
@@ -2131,15 +2147,26 @@ return {
       -- undoing it leaves the new file, as the menu's does
       check(read("nodes/b.lua") ~= "", "the undo leaves nodes/b.lua")
       os.remove("nodes/b.lua")
-      -- the undo opened another file that it touched, outer.lua, in a node view of its own; the checks below start without it, from
-      -- the choice before and the console
+      -- the undo opens no view of outer.lua, which the change kept right (DESIGN 13.6)
       for _, panel in ipairs(test.panels()) do
-        if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/outer.lua" then
-          test.call("ecs.layout.close", panel.id)
-        end
+        check(not (panel.type == "onlr.view" and test.panel(panel.id).state.file == "nodes/outer.lua"), "the undo opens no view of outer.lua")
       end
-      test.wait(0.2)
-      test.wait(0.2)
+      -- with A and B chosen, a drag of B saves each of them, as one change
+      test.call("onlr.choose", "nodes/start.lua", { "aaaaaa", "bbbbbb" })
+      test.wait(0.1)
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      test.wait(0.3)
+      save()
+      local both = read("nodes/start.lua")
+      check(read("nodes/a.lua"):find('id = "aaaaaa"', 1, true) and read("nodes/b.lua"):find('id = "bbbbbb"', 1, true)
+        and both:find('base = "nodes/a.lua"', 1, true) and both:find('base = "nodes/b.lua"', 1, true),
+        "a drag of B with A chosen saves both, an instance in each one's place:\n" .. both)
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one change takes both back:\n" .. read("nodes/start.lua"))
+      os.remove("nodes/a.lua")
+      os.remove("nodes/b.lua")
+      test.wait(0.3)
       test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
       showTab(test, "console.log", "files.tree", 120)
     end

@@ -163,6 +163,16 @@ function fields.reference(panel, id, value, options)
   })
 end
 
+---A value's reset, at the end of its row: a value that differs from its default shows one, and its name in the accent, in the inspector
+---and in the Project settings panel alike, as OpenECS-std's Settings window does (DESIGN 13.4).
+---@param id string the control's id, which the button's adds `:default` to
+---@param tooltip string what it puts back, such as "Reset: back to the type's default"
+---@param onClick fun()
+---@return ui.Element
+function fields.reset(id, tooltip, onClick)
+  return ui.button({ { icon = "reset" } }, { id = id .. ":default", slot = "end", tooltip = tooltip, onClick = onClick })
+end
+
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).
 ---@param text string
 ---@param button { label: string, id: string, tooltip: string?, onClick: fun() }?
