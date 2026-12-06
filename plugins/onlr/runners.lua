@@ -26,6 +26,7 @@ local runners = {}
 ---@field sent table<string, string> the node files' texts that it was sent
 ---@field owed table<any, number> the answers that it owes, such as a type's name or a view's number, each with when it was first
 ---owed, by the clock below
+---@field regions table<string, onlr.memory.region> the memory that it shares, where its views' frames lie, by name (DESIGN 12.4)
 ---@field stopping boolean? the editor asked it to end
 
 ---@type onlr.editor.Runner?
@@ -237,7 +238,7 @@ local function start(mode, startPath)
   ---@type onlr.editor.Runner
   return {
     mode = mode, process = started, server = server, buffer = stringBuffer.new(), ready = false, output = {}, partial = "",
-    sent = {}, owed = {},
+    sent = {}, owed = {}, regions = {},
   }
 end
 
@@ -534,13 +535,13 @@ end
 
 ---Sets what a node view that shows the running game shows, and asks the game to draw it (DESIGN 12.6); nil closes it.
 ---@param id integer the view's number
----@param view table? its place, zoom and size, and the chosen running nodes, by their numbers as text
+---@param view table? its place, zoom and size, the chosen running nodes, by their numbers as text, and fresh, to get all its nodes' bounds again
 function runners.setGameView(id, view)
   if view then
     runners.gameViews[id] = view
     if game and game.ready then
       send(game, { type = "view", id = id, x = view.x, y = view.y, zoom = view.zoom, width = view.width, height = view.height, chosen = view.chosen,
-        overlays = view.overlays })
+        overlays = view.overlays, fresh = view.fresh })
     end
   elseif runners.gameViews[id] then
     runners.gameViews[id] = nil
@@ -630,13 +631,31 @@ function fromPreview.hello(message)
   ecs.event.emit("onlr.state")
 end
 
+-- A frame's pixels, from the memory that the runner shares when the frame names it, else its block (DESIGN 12.4). Memory that
+-- does not open turns it off: the runner sends the next frames through the link.
+local function pixelsOf(runner, message, block, size)
+  if message.memory == nil then
+    return block, size
+  end
+  block, size = link.frameBlock(runner.regions, message)
+  if not block then
+    send(runner, { type = "memory", ok = false })
+  end
+  return block, size
+end
+
 function fromPreview.frame(message, block, size)
   local runner = assert(preview)
   runner.owed[message.view] = nil
   strikes = 0
-  -- The runner may draw the next frame while the editor shows this one (DESIGN 12.4).
+  runners.onView("frame", message, pixelsOf(runner, message, block, size))
+  -- after the frame went to the graphics card, as its memory may be written again then; the runner draws the next while the
+  -- editor shows this one (DESIGN 12.4)
   send(runner, { type = "shown", id = message.view })
-  runners.onView("frame", message, block, size)
+end
+
+function fromPreview.memoryGone(message)
+  link.dropMemory(assert(preview).regions, message.name)
 end
 
 -- A picture of an ira-shader (DESIGN 13.9), which the preview may draw again as soon as the editor took it.
@@ -723,9 +742,13 @@ end
 
 -- A frame of a node view that shows the running game, and its nodes' bounds, as the preview's are (DESIGN 12.6).
 function fromGame.frame(message, block, size)
-  send(assert(game), { type = "shown", id = message.view })
   message.live = true
-  runners.onView("frame", message, block, size)
+  runners.onView("frame", message, pixelsOf(assert(game), message, block, size))
+  send(game, { type = "shown", id = message.view })
+end
+
+function fromGame.memoryGone(message)
+  link.dropMemory(assert(game).regions, message.name)
 end
 
 function fromGame.bounds(message)

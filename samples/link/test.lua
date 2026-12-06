@@ -44,12 +44,19 @@ local function preview()
   check.equal(assert(nodeOf(bounds, "s9c0re")).rect ~= nil, true, "a text has bounds")
   check.equal(assert(nodeOf(bounds, "l3v1q0")).rect, nil, "a node that shows nothing has none")
 
-  -- The preview sends a frame only when the editor has shown the last one.
+  -- The frames' pixels lie in memory that the preview shares (DESIGN 12.4).
+  check.ok(frame.memory and runner.memoryFrames == 1, "the frame came through memory")
+  -- The preview draws the next frame while the editor shows the last, and no more: two are on their way at most.
+  runner.send({ type = "view", id = 1, x = 5 })
+  frame = runner.expect("frame")
+  check.equal({ frame and frame.x, frame and frame.slot }, { 5, 1 }, "a second frame, in memory's second slot, before the first was shown")
   runner.send({ type = "view", id = 1, x = 10 })
-  check.equal(runner.expect("frame", 0.3), nil, "no frame before the last one was shown")
+  check.equal(runner.expect("frame", 0.3), nil, "no third frame before the first was shown")
   runner.send({ type = "shown", id = 1 })
   frame, block = runner.expect("frame")
+  check.equal({ frame.x, frame.slot }, { 10, 0 }, "the third goes in the first's slot, when the first was shown")
   check.equal(pixel(block, 320, 100, 10), "230 128 77 255", "the view moved")
+  runner.send({ type = "shown", id = 1 })
 
   -- A change: one edit of a node, such as a move. The bounds of the node and of those under it follow the frame (DESIGN 12.3).
   runner.send({ type = "change", path = "nodes/level.lua", node = "k3f9pl", fields = { posX = 200, name = "Hero" } })
@@ -175,11 +182,14 @@ end
 local function slowEditor()
   local runner = editor.start("coinrun", "preview")
   assert(runner.expect("hello"), "no hello")
+  -- an editor that cannot open the memory turns it off, and the frames come through the link (DESIGN 12.4)
+  runner.send({ type = "memory", ok = false })
   runner.send({ type = "view", id = 1, path = "nodes/level.lua", x = 0, y = 0, zoom = 1, width = 2000, height = 2000 })
   -- longer than a send could wait before
   socket.sleep(6)
   local frame, block = runner.expect("frame", 10)
   check.equal(frame and #block, 2000 * 2000 * 4, "the whole frame arrives after the editor read nothing for six seconds")
+  check.equal(frame.memory, nil, "through the link, as the editor turned memory off")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "view", id = 1, width = 32, height = 32 })
   frame, block = runner.expect("frame")
@@ -332,14 +342,19 @@ local function game()
   check.ok(named, "the tree holds the new name")
   runner.send({ type = "watch" })
 
-  -- A view of the running game sends the bounds of the nodes in it, and of the nodes above them, not of the others (DESIGN 12.6).
-  local function sent(bounds, n)
-    for _, node in ipairs(bounds.nodes) do
-      if node.path == tostring(n) then
+  -- A view of the running game sends the bounds of the nodes in it, and of the nodes above them, not of the others (DESIGN 12.6):
+  -- all of them with its first frame, as nodes, and then those that changed, as changed, with the order of all, as order, when it
+  -- changed.
+  local function has(list, n, key)
+    for _, item in ipairs(list or {}) do
+      if (key and item[key] or item) == tostring(n) then
         return true
       end
     end
     return false
+  end
+  local function sent(bounds, n)
+    return has(bounds.nodes, n, "path") or has(bounds.order, n)
   end
   runner.send({ type = "view", id = 1, x = -1000, y = -1000, zoom = 1, width = 50, height = 50, chosen = {} })
   runner.expect("frame")
@@ -354,6 +369,20 @@ local function game()
     near = assert(runner.expect("bounds"), "no bounds of the moved view")
   until frame.y == 300
   check.equal({ sent(near, byName.Win.n), sent(near, tree.nodes[1].n) }, { true, true }, "a node in the view is sent, and the node above it")
+  check.equal({ near.nodes, has(near.changed, byName.Win.n, "path") }, { nil, true }, "the node that came into the view is sent as changed")
+  runner.send({ type = "shown", id = 1 })
+  runner.expect("frame")
+  local again = assert(runner.expect("bounds"))
+  check.equal({ again.nodes, again.order, has(again.changed, tree.nodes[1].n, "path") }, { nil, nil, false },
+    "a node that did not move is not sent again, nor the order that did not change")
+  -- an editor that lacks some asks them all again
+  runner.send({ type = "view", id = 1, fresh = true })
+  repeat
+    runner.send({ type = "shown", id = 1 })
+    runner.expect("frame")
+    again = assert(runner.expect("bounds"))
+  until again.nodes
+  check.ok(has(again.nodes, tree.nodes[1].n, "path"), "fresh: all the bounds again")
   runner.send({ type = "view", id = 1, closed = true })
 
   -- Stop ends the game.

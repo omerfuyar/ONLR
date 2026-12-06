@@ -5,6 +5,8 @@
 local part = ...
 local socket = require("socket")
 local wire = part("wire")
+local memory = part("memory")
+local ffi = require("ffi")
 
 local link = {}
 
@@ -116,6 +118,53 @@ function link.send(message, block)
     return
   end
   link.flush()
+end
+
+-- How many frames of a view may be on their way to the editor at once: the runner draws the next while the editor shows the last
+-- (DESIGN 12.4). Each has a slot of its own in the view's memory.
+link.IN_FLIGHT = 2
+
+---Whether frames go through memory that the editor shares, until it says that it cannot open it (DESIGN 12.4).
+link.memory = true
+
+---Takes away a view's memory, as when it closes or changes size, and tells the editor, which closes its end.
+---@param view table
+function link.dropMemory(view)
+  local region = view.memory
+  if region then
+    view.memory = nil
+    memory.close(region)
+    link.send({ type = "memoryGone", name = region.name })
+  end
+end
+
+---Sends a view's frame (DESIGN 12.4): its pixels, which data holds, in the view's slot of memory after the last, which the frame
+---names, or after the message on the link when there is no memory. The editor answers each frame with shown, and a slot is written
+---again only after that, as at most IN_FLIGHT frames are on their way.
+---@param view table the view, which keeps its memory and its last slot
+---@param message table the frame's message, its place and size
+---@param data love.ImageData its pixels, released here
+function link.sendFrame(view, message, data)
+  local size = data:getSize()
+  if view.memory and (not link.memory or view.memory.size ~= size * link.IN_FLIGHT) then
+    link.dropMemory(view)
+  end
+  if link.memory and not view.memory then
+    view.memory = memory.create(size * link.IN_FLIGHT)
+    link.memory = view.memory ~= nil
+  end
+  local region = view.memory
+  if not region then
+    local pixels = data:getString()
+    data:release()
+    link.send(message, pixels)
+    return
+  end
+  view.slot = ((view.slot or -1) + 1) % link.IN_FLIGHT
+  ffi.copy(region.ptr + view.slot * size, data:getFFIPointer(), size)
+  data:release()
+  message.memory, message.memorySize, message.slot = region.name, region.size, view.slot
+  link.send(message)
 end
 
 ---Gives the messages that arrived, each as { message, block }, without waiting.

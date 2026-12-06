@@ -1,6 +1,6 @@
 -- The preview (DESIGN 12.3 to 12.5): it draws views of node files for the editor's node views, and answers
 -- what a component type declares. It runs no game: no load, update or event reaches a component.
--- It draws a view only when the editor asked and has taken the view's last frame.
+-- It draws a view only when the editor asked, and while fewer than two of the view's frames are on their way (DESIGN 12.4).
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
 local part = ...
@@ -38,7 +38,9 @@ local preview = {}
 ---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
 ---@field boundsDue boolean? its nodes changed, so all their bounds are sent again
 ---@field boundsChanged table<onlr.Node, boolean>? the nodes that an edit changed, whose bounds and those under them are sent again
----@field waiting boolean its last frame was sent, and the editor has not taken it yet
+---@field inFlight integer how many of its frames the editor has not taken yet, at most link.IN_FLIGHT (DESIGN 12.4)
+---@field memory onlr.memory.region? where its frames' pixels lie, which the editor shares (DESIGN 12.4)
+---@field slot integer? the slot of its memory that its last frame went in
 ---@field canvas love.Canvas?
 ---@field swapped love.Canvas?
 ---@field ghost onlr.Node? what a file dragged over the node view makes when it drops, drawn half seen under its first node (DESIGN 13.3)
@@ -164,16 +166,16 @@ end
 local function draw(view)
   view.dirty = false
   view.keepOrder = true
-  local pixels, failed = scene.draw(view, view.root, next(view.hidden) and function(node)
+  local data, failed = scene.draw(view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
   end or nil, function(node)
     return view.chosen[node._path] == true
   end)
-  if not pixels then
+  if not data then
     return
   end
-  view.waiting = true
-  send({ type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, pixels)
+  view.inFlight = view.inFlight + 1
+  link.sendFrame(view, { type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, data)
   -- after the frame, so the editor shows it before it reads them
   if failed then
     view.boundsDue = true
@@ -353,13 +355,14 @@ function handlers.view(message)
     if view then
       setGhost(view, false)
       forget(view)
+      link.dropMemory(view)
     end
     views[message.id] = nil
     return
   end
   if not view then
     view = {
-      id = message.id, path = message.path, chosen = {}, hidden = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0,
+      id = message.id, path = message.path, chosen = {}, hidden = {}, inFlight = 0, dirty = true, x = 0, y = 0, zoom = 1, width = 0,
       height = 0, extents = setmetatable({}, { __mode = "k" }),
     }
     views[message.id] = view
@@ -395,10 +398,22 @@ end
 handlers.shaderView = shaderview.view
 handlers.shaderShown = shaderview.shown
 
--- The editor has taken the view's last frame.
+-- The editor has taken the view's oldest frame on its way, and its slot of memory may be written again.
 function handlers.shown(message)
-  if views[message.id] then
-    views[message.id].waiting = false
+  local view = views[message.id]
+  if view then
+    view.inFlight = math.max(0, view.inFlight - 1)
+  end
+end
+
+-- The editor cannot open the memory that the frames lie in: they go through the link from now on, and each view is drawn again, as
+-- the editor did not show the frame (DESIGN 12.4).
+function handlers.memory(message)
+  if message.ok == false then
+    link.memory = false
+    for _, view in pairs(views) do
+      view.dirty = true
+    end
   end
 end
 
@@ -490,11 +505,12 @@ local function run()
     end
     local moving = false
     for _, view in pairs(views) do
-      if not view.waiting and move(view, love.timer.getTime()) then
+      -- a chosen node moves only when the editor took every frame, so a slow editor gets fewer steps (DESIGN 6.5)
+      if view.inFlight == 0 and move(view, love.timer.getTime()) then
         view.dirty = true
       end
       moving = moving or view.moved ~= nil
-      if view.dirty and not view.waiting then
+      if view.dirty and view.inFlight < link.IN_FLIGHT then
         draw(view)
         busy = true
       elseif (view.boundsDue or view.boundsChanged) and not view.dirty then

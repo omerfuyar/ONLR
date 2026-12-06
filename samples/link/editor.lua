@@ -1,6 +1,7 @@
 -- The editor's side of the link, for the test: it listens on a free port of 127.0.0.1, starts a runner,
 -- and sends and reads messages as DESIGN 12.2 says.
 local socket = require("socket")
+local ffi = require("ffi")
 
 local editor = {}
 
@@ -9,6 +10,8 @@ local root = love.filesystem.getSource() .. "/../.."
 -- the repository, whose runner the test also loads in part (touch.lua)
 editor.root = root
 local love2d = os.getenv("LOVE") or "love"
+-- the memory that the runner shares, where its frames' pixels lie (DESIGN 12.4)
+local memory = assert(loadfile(root .. "/plugins/onlr/runner/memory.lua"))()
 
 local function escape(c)
   return ("\\%03d"):format(c:byte())
@@ -47,6 +50,24 @@ function editor.start(sample, mode, more)
 
   local runner = { log = log }
   local buffer = ""
+  local regions = {}
+
+  -- A frame's pixels, from the memory that it names, as the editor reads them (DESIGN 12.4); the block of a frame that came through
+  -- the link. runner.memoryFrames counts the frames that came through memory.
+  local function pixelsOf(message, block)
+    if message.type == "memoryGone" and regions[message.name] then
+      memory.close(regions[message.name])
+      regions[message.name] = nil
+    end
+    if message.type ~= "frame" or not message.memory then
+      return block
+    end
+    local region = regions[message.memory] or assert(memory.open(message.memory, message.memorySize), "the frame's memory does not open")
+    regions[message.memory] = region
+    runner.memoryFrames = (runner.memoryFrames or 0) + 1
+    local size = message.width * message.height * 4
+    return ffi.string(region.ptr + message.slot * size, size)
+  end
 
   function runner.send(message, block)
     local text = write(message)
@@ -67,7 +88,8 @@ function editor.start(sample, mode, more)
         buffer = buffer:sub(headerEnd + textSize + blockSize)
         local chunk = assert(loadstring("return " .. text))
         setfenv(chunk, { math = { huge = math.huge } })
-        return chunk(), block
+        local message = chunk()
+        return message, pixelsOf(message, block)
       end
       local left = deadline - socket.gettime()
       if left <= 0 then
