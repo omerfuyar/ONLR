@@ -11,6 +11,59 @@ link.write, link.pack = wire.write, wire.pack
 local HEADER = wire.HEADER
 -- the memory that a runner shares, where its views' frames lie (DESIGN 12.4)
 local memory = assert(loadfile(require("ecs").plugin.folder .. "runner/memory.lua"))()
+-- the bounds of a view of the running game as numbers, which the game writes (DESIGN 12.6)
+local records = assert(loadfile(require("ecs").plugin.folder .. "runner/records.lua"))()
+
+-- A running node's number as the text that the node view knows it by, made once for each number: a game that makes nodes all the
+-- time starts the list again past many.
+local names, nameCount = {}, 0
+local function nameOf(n)
+  local name = names[n]
+  if not name then
+    if nameCount > 100000 then
+      names, nameCount = {}, 0
+    end
+    name = tostring(n)
+    names[n], nameCount = name, nameCount + 1
+  end
+  return name
+end
+
+---Reads the bounds of a frame of a view of the running game from its block (DESIGN 12.6) into what a node view reads, as the preview's
+---text gives it: every node as nodes, for full; else the changed records as changed, and the order of all the nodes' names as order,
+---when it came. A block that does not hold what the message counts gives nothing.
+---@param message table records, order, full and errors
+---@param block ffi.cdata*?
+---@param size integer
+---@return boolean ok
+function link.readBounds(message, block, size)
+  local count, order = tonumber(message.records) or 0, tonumber(message.order) or 0
+  if size ~= (count * records.RECORD + order) * 8 or (size > 0 and not block) then
+    return false
+  end
+  local data = size > 0 and records.doubles(block) or nil
+  local errors = type(message.errors) == "table" and message.errors or nil
+  local list = {}
+  for i = 0, count - 1 do
+    list[i + 1] = records.read(data, i, nameOf, errors)
+  end
+  local ordered = message.order ~= nil
+  message.nodes, message.changed, message.order = nil, nil, nil
+  if message.full then
+    message.nodes = list
+  else
+    message.changed = list
+    -- an order of none is the order of a view that no node is in any more
+    if ordered then
+      local at, names = count * records.RECORD, {}
+      for i = 0, order - 1 do
+        names[i + 1] = nameOf(assert(data)[at + i])
+      end
+      message.order = names
+    end
+  end
+  return true
+end
 
 ---The size of the first message of what arrived, when its first line has arrived.
 ---@param buf string.buffer what arrived and was not read yet

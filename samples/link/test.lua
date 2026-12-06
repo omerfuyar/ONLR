@@ -370,6 +370,13 @@ local function game()
   until frame.y == 300
   check.equal({ sent(near, byName.Win.n), sent(near, tree.nodes[1].n) }, { true, true }, "a node in the view is sent, and the node above it")
   check.equal({ near.nodes, has(near.changed, byName.Win.n, "path") }, { nil, true }, "the node that came into the view is sent as changed")
+  -- each as a record of numbers in the message's block, which the editor reads back
+  local win
+  for _, node in ipairs(near.changed) do
+    win = node.path == tostring(byName.Win.n) and node or win
+  end
+  check.equal({ win.place[5], win.place[6], win.rect, win.posX, win.parent ~= nil }, { 5, 340, { 0, 0, 30, 28 }, 5, true },
+    "a record holds the node's place, its bounds, its fields and its parent")
   runner.send({ type = "shown", id = 1 })
   runner.expect("frame")
   local again = assert(runner.expect("bounds"))
