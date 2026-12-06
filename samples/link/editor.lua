@@ -12,6 +12,33 @@ editor.root = root
 local love2d = os.getenv("LOVE") or "love"
 -- the memory that the runner shares, where its frames' pixels lie (DESIGN 12.4)
 local memory = assert(loadfile(root .. "/plugins/onlr/runner/memory.lua"))()
+-- the bounds of a view of the running game as numbers (DESIGN 12.6)
+local records = assert(loadfile(root .. "/plugins/onlr/runner/records.lua"))()
+
+-- A view of the running game's bounds, read from their block into nodes, or changed and order, as the editor reads them.
+local function readBounds(message, block)
+  if message.type ~= "bounds" or message.records == nil then
+    return
+  end
+  local data = records.doubles(ffi.cast("const char *", block))
+  local list = {}
+  for i = 0, message.records - 1 do
+    list[i + 1] = records.read(data, i, tostring, message.errors)
+  end
+  local order = message.order
+  message.nodes, message.changed, message.order = nil, nil, nil
+  if message.full then
+    message.nodes = list
+  else
+    message.changed = list
+    if order then
+      message.order = {}
+      for i = 0, order - 1 do
+        message.order[i + 1] = tostring(data[message.records * records.RECORD + i])
+      end
+    end
+  end
+end
 
 local function escape(c)
   return ("\\%03d"):format(c:byte())
@@ -89,6 +116,7 @@ function editor.start(sample, mode, more)
         local chunk = assert(loadstring("return " .. text))
         setfenv(chunk, { math = { huge = math.huge } })
         local message = chunk()
+        readBounds(message, block)
         return message, pixelsOf(message, block)
       end
       local left = deadline - socket.gettime()

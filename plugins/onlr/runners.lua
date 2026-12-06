@@ -751,7 +751,11 @@ function fromGame.memoryGone(message)
   link.dropMemory(assert(game).regions, message.name)
 end
 
-function fromGame.bounds(message)
+-- The bounds of a frame of a view of the running game, as numbers in the message's block (DESIGN 12.6).
+function fromGame.bounds(message, block, size)
+  if not link.readBounds(message, block, size) then
+    return
+  end
   message.live = true
   runners.onView("bounds", message)
 end
