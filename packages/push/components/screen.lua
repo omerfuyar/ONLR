@@ -9,8 +9,13 @@ local push = require("push")
 ---@field private applied string the settings that push was set up with
 local Screen = {}
 
-Screen.width = onlr.property.number(320, { min = 1, description = "The game's width, in its own pixels" })
-Screen.height = onlr.property.number(180, { min = 1, description = "The game's height, in its own pixels" })
+Screen.size = onlr.property.choice("fixed", {
+  choices = { "fixed", "window", "expand", "keepWidth", "keepHeight" },
+  description = "How the game's size is found. fixed: width by height. window: the window's size divided by divide, so the game shows more in a larger window. expand: at least width by height, and more on the side where the window's shape is longer, with no bars. keepWidth and keepHeight: that side, and the other as the window's shape gives",
+})
+Screen.width = onlr.property.number(320, { min = 1, description = "The game's width, in its own pixels; window does not read it, and keepHeight reads it only in the node view" })
+Screen.height = onlr.property.number(180, { min = 1, description = "The game's height, in its own pixels; window does not read it, and keepWidth reads it only in the node view" })
+Screen.divide = onlr.property.integer(1, { min = 1, description = "With size window, the game's size is the window's divided by this: 2 makes each pixel of the game a square of 2 by 2" })
 Screen.pixelPerfect = onlr.property.bool(false, { description = "Scales by whole numbers only, so each pixel of the game is a square of the window's; the bars are wider" })
 Screen.stretched = onlr.property.bool(false, { description = "Fills the window, with no bars, and stretches the game where the window's shape differs" })
 Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { description = "The colour of the bars" })
@@ -28,9 +33,33 @@ function Screen:enable()
   self:_setup()
 end
 
--- What push was set up with, so a property that a script changes sets it up again before the next draw.
+---The game's size for a window of a size, by size, width, height and divide (DESIGN 11.10). The editor's node view finds the same
+---size for the manifest's window, so its frame shows the game's screen.
+---@param size string
+---@param width number
+---@param height number
+---@param divide integer
+---@param windowWidth number
+---@param windowHeight number
+---@return integer width, integer height
+function Screen.sizeFor(size, width, height, divide, windowWidth, windowHeight)
+  local w, h = width, height
+  if size == "window" then
+    w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
+  elseif size == "keepWidth" or (size == "expand" and windowWidth * height < windowHeight * width) then
+    h = width * windowHeight / windowWidth
+  elseif size == "keepHeight" or size == "expand" then
+    w = height * windowWidth / windowHeight
+  end
+  return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
+end
+
+-- What push was set up with, so a property that a script changes, or a window that changes its size, sets it up again before the next
+-- draw.
 function Screen:_settings()
-  return ("%s %s %s %s %s"):format(self.width, self.height, self.pixelPerfect, self.stretched, self.canvas)
+  local w, h = love.graphics.getDimensions()
+  return ("%s %s %s %s %s %s %s %s %s"):format(self.size, self.width, self.height, self.divide, self.pixelPerfect, self.stretched, self.canvas,
+    self.size ~= "fixed" and w or "", self.size ~= "fixed" and h or "")
 end
 
 -- Sets push up again when a script changed the settings since.
@@ -44,7 +73,9 @@ function Screen:_setup()
   self.applied = self:_settings()
   -- push sets the window's mode itself; it is given the window's own, so the manifest's window stays as it is.
   local w, h, flags = love.window.getMode()
-  push:setupScreen(self.width, self.height, w, h, {
+  local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
+  onlr.setScreenSize(gameWidth, gameHeight)
+  push:setupScreen(gameWidth, gameHeight, w, h, {
     fullscreen = flags.fullscreen,
     resizable = flags.resizable,
     highdpi = flags.highdpi,
@@ -57,12 +88,24 @@ end
 function Screen:disable()
   if running == self then
     running = nil
+    onlr.setScreenSize(nil, nil)
   end
 end
 
--- LÖVE's event: the window's new size.
+-- LÖVE's event: the window's new size. A size that follows the window sets push up again, for the game's new size.
 function Screen:resize(w, h)
-  push:resize(w, h)
+  if self.size == "fixed" then
+    push:resize(w, h)
+  else
+    self:_fresh()
+  end
+end
+
+---The game's size now, in its own pixels, which size gives for the window.
+---@return integer width, integer height
+function Screen:getGameSize()
+  self:_fresh()
+  return push:getDimensions()
 end
 
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group into push's canvas.
@@ -81,14 +124,15 @@ end
 -- In the node view, the frame of the game's screen, as a camera's (DESIGN 10): the window's frame shows the
 -- manifest's window, which push scales the game into.
 function Screen:drawMarks(chosen)
+  local w, h = self:getGameSize()
   love.graphics.setColor(0.4, 0.9, 0.5, chosen and 1 or 0.7)
   love.graphics.setLineWidth(2)
-  love.graphics.rectangle("line", 0, 0, self.width, self.height)
-  love.graphics.print(("Screen %d × %d"):format(self.width, self.height), 4, 4)
+  love.graphics.rectangle("line", 0, 0, w, h)
+  love.graphics.print(("Screen %d × %d"):format(w, h), 4, 4)
 end
 
 function Screen:bounds()
-  return 0, 0, self.width, self.height
+  return 0, 0, self:getGameSize()
 end
 
 -- Not called by the engine: scripts call these.

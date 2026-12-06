@@ -811,6 +811,48 @@ end
 -- Drawing
 
 -- A rectangle's edges, inside it, as draw.outline draws them; gpu fills only.
+-- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with a push.screen on the top node, the game's screen at the
+-- size that it gives the game for that window. The size is push.screen's Screen.sizeFor, which runs in the game, found again here from
+-- the top node's values and the type's defaults, as the editor runs no game code (DESIGN 11.10).
+local function screenSize(size, width, height, divide, windowWidth, windowHeight)
+  local w, h = width, height
+  if size == "window" then
+    w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
+  elseif size == "keepWidth" or (size == "expand" and windowWidth * height < windowHeight * width) then
+    h = width * windowHeight / windowWidth
+  elseif size == "keepHeight" or size == "expand" then
+    w = height * windowWidth / windowHeight
+  end
+  return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
+end
+
+---@return string name, number width, number height
+local function gameFrame()
+  local manifest = project.manifest()
+  local window = manifest and type(manifest.window) == "table" and manifest.window or {}
+  local ww, wh = tonumber(window.width) or 800, tonumber(window.height) or 600
+  local top = manifest and type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
+  local screen = top and top.components["push.screen"]
+  if not screen then
+    return "Window", ww, wh
+  end
+  local defaults = {}
+  local info = project.typeInfo("push.screen")
+  for _, decl in ipairs(info and info.properties or {}) do
+    defaults[decl.name] = decl.default
+  end
+  local function value(name, fallback)
+    local v = screen.values[name]
+    if v == nil then
+      v = defaults[name]
+    end
+    return v == nil and fallback or v
+  end
+  local w, h = screenSize(value("size", "fixed"), tonumber(value("width", 320)) or 320, tonumber(value("height", 180)) or 180,
+    tonumber(value("divide", 1)) or 1, ww, wh)
+  return "Screen", w, h
+end
+
 local function frameRect(surface, x, y, w, h, thickness, color)
   gpu.fill(surface, x, y, w, thickness, color)
   gpu.fill(surface, x, y + h - thickness, w, thickness, color)
@@ -879,13 +921,13 @@ function View:draw(surface)
     gpu.image(surface, self.image, x, y, f.width * ratio, f.height * ratio)
   end
 
-  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left (DESIGN 13.3).
-  local manifest = project.manifest()
-  local window = manifest and manifest.window or {}
+  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with a push.screen on the
+  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10).
   local x0, y0 = self:toScreen(0, 0)
   if self:shows("frame") then
-    frameRect(surface, x0, y0, (window.width or 800) * self.zoom, (window.height or 600) * self.zoom, 1, "textDim")
-    gpu.text(surface, draw.font("ui"), ("Window %d × %d"):format(window.width or 800, window.height or 600), x0, y0 - 16, 12, "textDim")
+    local name, fw, fh = gameFrame()
+    frameRect(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
+    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, 12, "textDim")
   end
 
   -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline
