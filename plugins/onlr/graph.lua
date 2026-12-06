@@ -2073,7 +2073,8 @@ function part.openFile(path)
   end
   local target = beside and beside.panel
   if not target then
-    for i = 1, ecs.workspace.getCount() do
+    -- workspaces keep their numbers, which may have gaps, so each number of the ten is asked (OpenECS DESIGN 6.5)
+    for i = 1, 10 do
       if ecs.workspace.getName(i) == WORKSPACES[kind] then
         ecs.workspace.switch(i)
       end

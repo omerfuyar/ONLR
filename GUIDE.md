@@ -118,6 +118,7 @@ A few things to know:
 - **Choosing** is shared. A node chosen in the node hierarchy is chosen in the node view and shown in the inspector, and the other way round.
 - **Lists and trees** work alike everywhere: a click chooses, a double click or Return goes to it, and a tree's arrow, or Right and Left, opens or closes. A double click on a node in the node hierarchy frames it in the node view; on a folder in the files panel's tree it shows the folder in the grid; on a node file it opens it in the node view, and on a script in your code editor; on a console message it goes to the file and line that it names.
 - **Numbers in the inspector** are dragged sideways, or typed and ended with Return, Tab or a click elsewhere; Escape drops what you typed. While you drag a number, or a slider beside it, the node view shows each value at once, for every chosen node, and when you let go it is one change, which one Ctrl+Z takes back; Escape before you let go puts the value back. A typed number waits for Return, so typing `300` never shows the node at 3 and 30 first. A number shows at most 3 digits after the point, at its field's right, and typing in it shows the whole number. While the game plays, a value changes the running game when you let go.
+- **A value you changed** from its type's default shows its name in the accent and a round arrow after it: click the arrow to give it the default again.
 - **The lock** at the start of each row in the inspector keeps the inspector from changing that value: click it, and the value is dimmed until you click it again. It does not stop your scripts or the game, and it is the editor's, so the game never sees it.
 - **The target button** beside a file, a node or a component lists what the property takes: the project's images for an image, the node file's nodes for a node. Type to search the list. **None** clears the value.
 - **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
@@ -126,7 +127,7 @@ A few things to know:
 - **Save** with Ctrl+S. Play saves first.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
 - **A right click** opens a menu wherever there is one: on a node, on empty space in the node view, on a component's heading in the inspector, and on a file. A component's menu opens its script with **Open script**: a script in your code editor, an ira-script as its blocks in the Script workspace.
-- **The editor's colours** are a theme, the setting `ecs.theme` in the editor's settings, under **Panel**, **settings**, **Settings** in the title bar: the system's dark or light, `dark`, `light`, two of high contrast, a deeper dark, and a few with colours of their own. Errors and warnings show in the theme's own colours for them.
+- **The editor's colours** are a theme, the setting `ecs.theme` in the editor's settings, under **Panel**, **Settings** in the title bar: the system's dark or light, `dark`, `light`, two of high contrast, a deeper dark, and a few with colours of their own. Errors and warnings show in the theme's own colours for them.
 
 ### 2.1 The node view's tools
 
@@ -134,7 +135,7 @@ The **Transform** bar, over the node view, chooses what a drag in the node view 
 
 | Tool  | Key | A drag                                                                                                                                               |
 | ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, and so does holding Shift while you drag a chosen node: the move keeps to the axis you went farther along. |
+| Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, with a line along it across the view, and so does holding Shift while you drag a chosen node or the middle square: the move keeps to the axis you went farther along first, until you let Shift go. |
 | Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
 | Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
 | Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
@@ -432,8 +433,10 @@ An ira-shader shows what it does as you wire it, before you save:
 ## 5. Node files and instances
 
 - **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
+- **Drag a node** from the node hierarchy onto a folder in the files panel to do the same, with the file in that folder of `nodes/`.
 - **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
 - **Open base**, on an instance, opens the node file that it is an instance of.
+- In the inspector, a value that the instance changes has a reset button after it, a round arrow: click it to put back the base's value.
 - An instance changes values and adds components and children. It removes nothing: turn off what it does not want, with the node's **Active** or the component's **Enabled**.
 - A script makes an instance with `onlr.tree.spawn`, as a gun makes a bullet. A `nodeFile` property with `preload = true` loads the node file with the level, so the first spawn does not wait for the disk.
 
@@ -573,7 +576,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
   | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
   | Any other | Eclipse Temurin 17, from adoptium.net | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
 
-  Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. ONLR suggests one from the game's name, and keeps it in the manifest once you export. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
+  Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. It starts as the game's **Id** (1.4) when that has two parts or more between dots, such as `com.yourname.coinrun`, and ONLR keeps it in the manifest once you export; a plain Id, such as `coinrun`, leaves it empty, and **Needs** asks you to type one. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
   **Build** chooses what the export makes:
   - **Try on a phone (.apk)**: an `.apk` signed with Android's debug key, named as the game with `-android.apk`. Copy it to your phone and open it there to install it; the phone may ask you to allow installing from that app first.

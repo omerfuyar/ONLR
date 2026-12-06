@@ -62,6 +62,16 @@ local function property(name, tooltip, children)
   return ui.property(name, { tooltip = tooltip }, children)
 end
 
+-- Dims a made control and all in it, as ui's disabled does for a container's children when it is made: a locked value's control keeps
+-- its place, so locking moves nothing (DESIGN 13.4).
+local function disable(element)
+  element.disabled = true
+  for _, child in ipairs(element.children or {}) do
+    disable(child)
+  end
+  return element
+end
+
 -- An element that goes in a property's slot at its end, such as a value's Reset; false for none.
 local function atEnd(element)
   if element then
@@ -70,18 +80,19 @@ local function atEnd(element)
   return element or false
 end
 
--- Every number field is one width, with its number at its right and at most 3 digits after the point, so the inspector's numbers line
--- up row under row; typing in one shows the whole number (DESIGN 13.4). A colour's four are narrower, so they fit beside its swatch.
-local NUMBER_WIDTH, COLOR_WIDTH, NUMBER_DIGITS = 64, 46, 3
+-- A number field fills its part of the row, as every field of a property does, sharing it with a vector's or a colour's others, with its
+-- number at its left and at most 3 digits after the point; typing in one shows the whole number (DESIGN 13.4). Beside a slider it keeps a
+-- width, so the slider takes the room.
+local SLIDER_NUMBER_WIDTH, NUMBER_DIGITS = 64, 3
 
 -- A number's control: a number field, or an empty text field while the nodes differ. A drag sideways gives set each number with live
 -- true, which the preview shows at once, and its release the one the history keeps, or Escape the one it started from; a typed number
 -- waits for Return (DESIGN 13.4).
 local function number(id, value, set, decl, width)
   local options = decl and decl.options or {}
-  width = width or NUMBER_WIDTH
+  local grow = width and 0 or 1
   if value == MIXED or type(value) ~= "number" then
-    return ui.field("", { id = id, width = width, grow = 0, align = "end", tooltip = "The nodes differ; Return sets the typed number on all of them", onSubmit = function(text)
+    return ui.field("", { id = id, width = width, grow = grow, tooltip = "The nodes differ; Return sets the typed number on all of them", onSubmit = function(text)
       local n = tonumber(text)
       if n then
         set(n)
@@ -89,7 +100,7 @@ local function number(id, value, set, decl, width)
     end })
   end
   return ui.number(value, {
-    id = id, grow = 0, width = width, align = "end", digits = NUMBER_DIGITS, min = options.min, max = options.max,
+    id = id, grow = grow, width = width, digits = NUMBER_DIGITS, min = options.min, max = options.max,
     step = decl and decl.kind == "integer" and 1 or nil,
     tooltip = (options.degrees and "In degrees; a script reads radians. " or "") .. "Return takes the number; Up and Down change it; Escape ends a drag where it started",
     onChange = function(n, dragging)
@@ -239,7 +250,7 @@ function Inspector:control(subject, id, decl, value, set)
   elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
     -- A number with a range shows a slider beside its field, as Unity's Range does; the preview follows its drag, and its release is one
     -- change.
-    local field = number(id, value, set, decl)
+    local field = number(id, value, set, decl, SLIDER_NUMBER_WIDTH)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       ui.slider(value, { id = id .. ":slide", grow = 1, min = options.min, max = options.max, step = kind == "integer" and 1 or nil,
         tooltip = ("From %s to %s; a drag changes it"):format(options.min, options.max), onChange = function(v, dragging)
@@ -277,7 +288,7 @@ function Inspector:control(subject, id, decl, value, set)
         end
         new[i] = n
         set(new, live)
-      end, { kind = "number", options = { min = 0, max = 1 } }, COLOR_WIDTH)
+      end, { kind = "number", options = { min = 0, max = 1 } })
     end
     if value ~= MIXED then
       local function byte(n)
@@ -500,11 +511,24 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     out[#out + 1] = (remove or lock) and ui.row({ gap = 6, align = "start" }, { lock and lock.element or false, section, remove or false }) or section
   else
     local control = self:control(subject, id, decl, value, set)
+    -- a locked value's control is dimmed and takes nothing, in its own place, so locking moves nothing
     if lock and lock.on then
-      control = ui.row({ grow = 1, align = "center", disabled = true }, { control })
+      disable(control)
       self:lockDrops(dropsBefore)
     end
-    out[#out + 1] = property(name, description, { lock and lock.element or false, control, atEnd(mark), atEnd(remove) })
+    -- a value that differs from its type's default shows its name in the accent and a reset after its control, which gives it the
+    -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which puts back
+    -- the base's value, and a list's item has none
+    local reset = false ---@type ui.Element|false
+    if not mark and not remove and not (lock and lock.on) and value ~= MIXED and decl.default ~= nil and not format.same(value, decl.default) then
+      local default = decl.default
+      reset = ui.button({ { icon = "reset" } }, { id = id .. ":default", slot = "end", tooltip = "Reset: back to the type's default",
+        onClick = function()
+          set(format.copy(default))
+        end })
+    end
+    local label = reset and { { text = name, color = "accent" } } or name
+    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) })
   end
 end
 
@@ -612,7 +636,7 @@ end
 
 -- The mark of a value that an instance's change sets: a click puts back the base's value (DESIGN 13.5).
 local function resetMark(id, reset)
-  return ui.button("Reset", { id = id .. ":reset", tooltip = "The instance changes this value. A click puts back the base's.", color = "accent", onClick = reset })
+  return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset: the instance changes this value. A click puts back the base's.", onClick = reset })
 end
 
 local FIELDS = {
@@ -730,8 +754,11 @@ function Inspector:fileSubject(out)
   -- a field's row, with its lock at its start, as a property's (DESIGN 13.4)
   local function ownRow(field, title, control)
     local lock = lockOf(key .. ":" .. field, file, paths, field)
+    if lock.on then
+      disable(control)
+    end
     own[#own + 1] = property(title, nil, {
-      lock.element, lock.on and ui.row({ grow = 1, align = "center", disabled = true }, { control }) or control, atEnd(fieldMark(field)),
+      lock.element, control, atEnd(fieldMark(field)),
     })
   end
   ownRow("active", "Active", ui.toggle(common(nodes, function(n)

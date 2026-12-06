@@ -748,10 +748,11 @@ return {
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
     check(game:find("Play this node", 1, true) and game:find("Restart the node preview", 1, true), "the Game menu: " .. game)
     do
-      -- Panel lists every panel type in a submenu for each plugin, ONLR's under onlr, and Window holds the layout's entries alone
+      -- Panel lists every panel type in a submenu for each plugin of several, ONLR's under onlr, and a plugin's one type alone, as History;
+      -- Window holds the layout's entries alone
       -- (DESIGN 13.2)
       local panelMenu, window = ", " .. menuLabels(parts[4]) .. ", ", menuLabels(parts[5])
-      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", files, ", 1, true) and panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
+      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", History, ", 1, true) and not panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
       check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
     -- the preset puts the asset viewer under the inspector, in the same column
@@ -2069,6 +2070,8 @@ return {
     save()
     check(read("nodes/start.lua") == start, "a drag that Escape ends moves nothing")
 
+    test.wait(0.2)
+
     -- a deleted base breaks only its instance: the rest of the file still shows in the node hierarchy, and A is chosen there; the base back
     -- gives the instance back (DESIGN 9)
     local partText = read("nodes/part.lua")
@@ -2109,6 +2112,37 @@ return {
     check(read("nodes/start.lua") == start and read("nodes/a.lua") == hero, "undoing it puts the node back, and leaves the new file")
     os.remove("nodes/a.lua")
     test.wait(0.3)
+
+    -- a node dragged onto the files panel is saved as a node file in the folder that it lands on, or in nodes/ when that folder is outside
+    -- it, as Save as node file does, and an instance takes its place, as one change (DESIGN 13.5)
+    do
+      local filesRect = showTab(test, "files.tree", "console.log", 30)
+      fromX, fromY = row(3)
+      -- dropped on the tree's top, the project's folder, it goes to nodes/
+      local choiceBefore = test.call("onlr.chosen")
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      test.wait(0.3)
+      save()
+      check(read("nodes/b.lua") ~= "" and read("nodes/start.lua"):find('base = "nodes/b.lua"', 1, true),
+        "B dropped on the files panel becomes nodes/b.lua, an instance in its place:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one change takes the drop back:\n" .. read("nodes/start.lua"))
+      -- undoing it leaves the new file, as the menu's does
+      check(read("nodes/b.lua") ~= "", "the undo leaves nodes/b.lua")
+      os.remove("nodes/b.lua")
+      -- the undo opened another file that it touched, outer.lua, in a node view of its own; the checks below start without it, from
+      -- the choice before and the console
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/outer.lua" then
+          test.call("ecs.layout.close", panel.id)
+        end
+      end
+      test.wait(0.2)
+      test.wait(0.2)
+      test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
+      showTab(test, "console.log", "files.tree", 120)
+    end
 
     -- a right click in the node view's empty space opens its menu, whose first entry adds a node at the pointer (DESIGN 13.3)
     local ex, ey = at(320, 300)
@@ -2966,7 +3000,7 @@ end
       "the runtime is kept whole, and nothing else:\n" .. list('ls "' .. runtimes .. '/11.5/windows-x86_64/"'))
     -- the Android build (DESIGN 14.3): a stand-in JDK 17 and Android SDK with its NDK, which the settings name. The build needs
     -- love-android, which it does not download by itself; its button downloads it, and the build fills it with the game and runs
-    -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the game's name
+    -- its gradlew, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the manifest's id, which Android takes
     os.execute("cd " .. server .. " && mkdir -p jdk/bin sdk/platform-tools sdk/ndk/25.2.9519653 && echo 'JAVA_VERSION=\"17.0.9\"' > jdk/release"
       .. " && touch jdk/bin/java sdk/ndk/25.2.9519653/source.properties")
     -- the key's tools, stand-ins that write what they were given: keytool makes a key that holds its password and checks it,
@@ -3038,13 +3072,13 @@ end
     local apk = read("out/Editor-android.apk")
     check(apk:find("task assembleEmbedNoRecordDebug", 1, true) and apk:find("java " .. here .. server .. "jdk\n", 1, true)
       and apk:find("sdk " .. here .. server .. "sdk\n", 1, true), "Gradle builds the debug .apk with the JDK and the SDK:\n" .. apk)
-    check(apk:find("app.name_byte_array=69,100,105,116,111,114\n", 1, true) and apk:find("app.application_id=com.example.editor\n", 1, true)
+    check(apk:find("app.name_byte_array=69,100,105,116,111,114\n", 1, true) and apk:find("app.application_id=org.onlr.samples.editor\n", 1, true)
       and apk:find("app.orientation=fullUser\n", 1, true) and apk:find("app.version_code=100\n", 1, true)
       and apk:find("app.version_name=0.1.0\n", 1, true) and apk:find("# No need to modify anything past this line!", 1, true)
       and not apk:find("app.name=", 1, true), "gradle.properties holds the game's name, id, side and version:\n" .. apk)
     -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
     check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
-    check(read("manifest.lua"):find('packageId = "com.example.editor"', 1, true), "the first Android export keeps the package id")
+    check(read("manifest.lua"):find('packageId = "org.onlr.samples.editor"', 1, true), "the first Android export keeps the package id")
     check(read("out/Editor.love") == "", "a build leaves only its own file, not the .love file that it is made from")
     -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
     -- microphone, which the game's settings ask for, signed with jarsigner, and a release .apk aligned and signed with apksigner

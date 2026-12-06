@@ -320,21 +320,16 @@ function android.download(done)
   get(1)
 end
 
----The package id that the first Android export gives a game, from its name: com.example.coinrun (DESIGN 14.3).
----@param name string
----@return string
-function android.suggestId(name)
-  local word = tostring(name):lower():gsub("[^%w]", "")
-  if word == "" then
-    word = "game"
-  elseif word:match("^%d") then
-    word = "game" .. word
-  end
-  return "com.example." .. word
+---The package id that a game starts with, its manifest's id, LÖVE's identity, when Android takes it, such as com.mystudio.coinrun; nil for
+---an id that it does not take, such as coinrun, so the author gives one (DESIGN 14.3).
+---@param id string?
+---@return string?
+function android.suggestId(id)
+  return android.validId(id) and id or nil
 end
 
 ---Whether a package id is one that Android takes: two parts or more, between dots, each a letter and then letters, digits or _.
----@param id string
+---@param id string?
 ---@return boolean
 function android.validId(id)
   if type(id) ~= "string" or not id:find(".", 1, true) then

@@ -545,10 +545,13 @@ local function exportAndroid(password)
     return say("The Android build needs " .. missingNeed .. ". The Export panel says where to get it, under Needs.", true)
   end
   local manifest = project.manifest() or {}
-  -- the package id, filled once from the game's name, and never changed by itself after (DESIGN 14.3)
+  -- the package id, the manifest's own, else its id when Android takes it, written once and never changed by itself after (DESIGN 14.3)
   local id = type(manifest.android) == "table" and manifest.android.packageId or nil
   if id == nil then
-    id = android.suggestId(manifest.name or fileName())
+    id = android.suggestId(manifest.id)
+    if id == nil then
+      return say("The Android build needs a package id, such as com.mystudio.coinrun: type it under Settings.", true)
+    end
     project.setManifest("android.packageId", id)
   end
   if not android.validId(id) then
@@ -805,6 +808,13 @@ local function androidRows()
       .. "must be one you can write to: a system package's SDK, such as one in /opt, makes the SDK Manager call it missing or out of "
       .. "date." })
   end
+  -- the package id, which nothing downloads: the manifest's id when Android takes it, else one typed under Settings (DESIGN 14.3)
+  local manifest = project.manifest() or {}
+  local packageId = type(manifest.android) == "table" and manifest.android.packageId or android.suggestId(manifest.id)
+  if not row(packageId ~= nil, "Package id", packageId) then
+    rows[#rows + 1] = guideText("guide:packageId", { "The game's id, " .. tostring(manifest.id or "none") .. ", is not one that Android takes, "
+      .. "which needs two parts or more between dots: type one under Settings, such as com.yourname." .. tostring(manifest.id or "game") .. "." })
+  end
   if not row(found.ndk, "NDK " .. android.NDK, found.ndk) then
     rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio's SDK Manager, under SDK Platforms, tick Android API "
       .. android.PLATFORM .. ", which love-android builds against. Under SDK Tools, tick Show Package Details, then NDK (Side by side) "
@@ -851,14 +861,15 @@ local function targetSettings(target)
   if target.id == "android" then
     local manifest = project.manifest() or {}
     local id = type(manifest.android) == "table" and manifest.android.packageId or nil
+    local suggested = android.suggestId(manifest.id)
     rows[#rows + 1] = ui.property("Package id", {
       tooltip = "The app's identity on a phone and on Google Play, such as com.mystudio.coinrun; it never changes once the game is on Play" }, {
-      ui.field(id or "", { id = "packageId", valid = id == nil or android.validId(id), placeholder = android.suggestId(manifest.name or fileName()),
+      ui.field(id or "", { id = "packageId", valid = id == nil or android.validId(id), placeholder = suggested or "com.yourname.game",
         onSubmit = function(text)
           project.setManifest("android.packageId", text ~= "" and text or nil)
         end }),
     })
-    if id == nil or tostring(id):match("^com%.example%.") then
+    if tostring(id or suggested or ""):match("^com%.example%.") then
       rows[#rows + 1] = ui.notice("warning", "com.example is for trying only: give your own, such as com.yourname.game, before Google Play.")
     end
     local build = chosenBuild()
