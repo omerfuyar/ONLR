@@ -16,23 +16,21 @@ Camera.posX = onlr.property.number(0, { description = "The point, in its node's 
 Camera.posY = onlr.property.number(0)
 Camera.rot = onlr.property.number(0, { angle = true, description = "Its angle, clockwise" })
 Camera.zoom = onlr.property.number(1, { min = 0.01, description = "2 shows its nodes twice as large" })
----The size of its screen. 0 is the window's; a game that a library scales names its own size, such as 320 by 180.
+---The size of its screen. 0 is the game's screen: the size that a push.screen gives the game, else the window's (onlr.getScreenSize).
 Camera.width = onlr.property.number(0, { min = 0 })
 Camera.height = onlr.property.number(0, { min = 0 })
 
 -- The size of the camera's screen.
 local function screen(self)
   local w, h = self.width, self.height
-  if w <= 0 then
-    w = love.graphics.getWidth()
-  end
-  if h <= 0 then
-    h = love.graphics.getHeight()
+  if w <= 0 or h <= 0 then
+    local sw, sh = onlr.getScreenSize()
+    w, h = w <= 0 and sw or w, h <= 0 and sh or h
   end
   return w, h
 end
 
--- The size of its screen, in pixels: its width and height, or the window's. Divided by zoom, it is the size of what it shows.
+-- The size of its screen, in pixels: its width and height, or the game's screen's. Divided by zoom, it is the size of what it shows.
 ---@return number width, number height
 function Camera:getSize()
   return screen(self)

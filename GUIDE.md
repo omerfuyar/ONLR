@@ -154,7 +154,7 @@ The **Overlays** bar, at the right of the Game bar, chooses what the node view y
 | Icon    | Shows                                                                                    |
 | ------- | ---------------------------------------------------------------------------------------- |
 | Grid    | The grid's lines. Snap still keeps to the grid when they are hidden.                     |
-| Window  | The window's frame and its name.                                                         |
+| Window  | The window's frame and its name, or the game's screen when the top node has a `push.screen`. |
 | Axes    | The tool's arrows, ring or grips, and the outlines of the chosen nodes.                  |
 | Target  | The marks that only the editor draws, such as a camera's frame, a light's reach or a shape's outline. |
 | Sparkle | The shaders on their nodes; hidden, the nodes draw plain.                                |
@@ -458,7 +458,7 @@ A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's siz
 - makes `nodes/top.lua` the top node, when the project has none;
 - gives the top node a `push.screen` of the window's size, so the game keeps the size that it was made at, and is scaled from it, with bars where the window's shape differs.
 
-Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). A camera under the screen names the game's size in its **Width** and **Height**.
+Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). **Size** says how big the game is: **fixed**, its **Width** by **Height**; **window**, the window's size divided by **Divide**, so 2 draws each pixel of the game as 2 by 2 and a larger window shows more; **expand**, at least Width by Height, and more on the longer side of the window, with no bars, as phones of many shapes need; **keepWidth** or **keepHeight**, that side, and the other as the window's shape gives. A camera under the screen takes the game's size by itself, so leave its **Width** and **Height** at 0. The node view's grey frame shows the screen at the game's size, in every node file, named "Screen".
 
 The dropdown on the **Game** bar, **Manifest** at first, lists sizes. Choosing one plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
 

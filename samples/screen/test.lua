@@ -71,6 +71,30 @@ check.run(function()
   check.equal(screen:toGame(40, 0), nil, "a place on a bar is in no place of the game")
   screen:resize(640, 360)
 
+  -- The engine's screen is the game's size, which a camera without a size of its own takes.
+  check.equal({ onlr.getScreenSize() }, { 320, 180 }, "the game's size is the engine's screen")
+
+  -- The ways of sizing, for a window of 640 by 360 and a game of 320 by 180 or of another shape (DESIGN 11.10).
+  local sizeFor = screen.sizeFor
+  check.equal({ sizeFor("fixed", 320, 180, 1, 1000, 300) }, { 320, 180 }, "fixed keeps its size")
+  check.equal({ sizeFor("window", 320, 180, 2, 640, 360) }, { 320, 180 }, "window, divided by 2")
+  check.equal({ sizeFor("window", 320, 180, 3, 1000, 600) }, { 333, 200 }, "window, divided by 3")
+  check.equal({ sizeFor("expand", 320, 180, 1, 800, 360) }, { 400, 180 }, "expand, wider: more across")
+  check.equal({ sizeFor("expand", 320, 180, 1, 640, 480) }, { 320, 240 }, "expand, taller: more down")
+  check.equal({ sizeFor("keepWidth", 320, 180, 1, 640, 480) }, { 320, 240 }, "keepWidth")
+  check.equal({ sizeFor("keepHeight", 320, 180, 1, 800, 360) }, { 400, 180 }, "keepHeight")
+
+  -- A size that follows the window: window divided by 4 makes the game 160 by 90, which the engine's screen and push take, and the red
+  -- square of 10 is the window's 40.
+  screen.size, screen.divide = "window", 4
+  check.frames(1)
+  check.equal({ screen:getGameSize() }, { 160, 90 }, "the game's size follows the window")
+  check.equal({ onlr.getScreenSize() }, { 160, 90 }, "and the engine's screen")
+  shot = capture()
+  check.equal({ color(shot, 38, 38), color(shot, 42, 42) }, { "1 0 0", "0 0 0" }, "the game scaled 4 times")
+  screen.size, screen.divide = "fixed", 1
+  check.frames(1)
+
   -- A second screen is an error that names the first one's node.
   local other = onlr.tree.root
   check.fails(function()

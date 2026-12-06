@@ -75,6 +75,27 @@ function onlr.conf(t)
   end
 end
 
+-- The size of the game's screen, which a component that scales the game sets, such as push.screen, or nil for the window's (DESIGN 10).
+local screenWidth, screenHeight
+
+---Sets the size of the game's screen, in the game's own pixels: a component that draws the game at its own size and scales it to the
+---window calls it, as push.screen does, and nil, nil when it stops, so the window's size holds again (DESIGN 10).
+---@param width number?
+---@param height number?
+function onlr.setScreenSize(width, height)
+  screenWidth, screenHeight = width, height
+end
+
+---The size of the game's screen: the one that a component that scales the game set, else the window's. A camera without a width and
+---a height of its own takes it (DESIGN 10).
+---@return number width, number height
+function onlr.getScreenSize()
+  if screenWidth and screenHeight then
+    return screenWidth, screenHeight
+  end
+  return love.graphics.getDimensions()
+end
+
 ---Starts the engine. Called from main.lua. It sets love.run to the engine's loop, which calls
 ---the steps of onlr.loop; a game that sets its own love.run calls them itself.
 function onlr.start()
