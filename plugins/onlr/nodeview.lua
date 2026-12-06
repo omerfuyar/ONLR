@@ -1969,14 +1969,11 @@ ecs.event.subscribe("onlr.changed", function(_, value)
     end
     view:title()
   end
-  -- Undoing or redoing a change of a file that no node view shows opens a view of it (DESIGN 13.6).
-  if value and value.history then
-    for _, path in ipairs(value.files) do
-      local file = project.file(path)
-      if file and file.kind == "node" and file.data and file.dirty and not viewOf(path) then
-        openFile(path)
-      end
-    end
+  -- Undoing or redoing a change made in a file that no node view shows opens a view of it; the files that it changed only to keep
+  -- their names right stay as they are (DESIGN 13.6).
+  local file = value and value.history and value.shows and project.file(value.shows)
+  if file and file.kind == "node" and file.data and file.dirty and not viewOf(value.shows) then
+    openFile(value.shows)
   end
 end)
 
@@ -2278,7 +2275,7 @@ functions = {
 }
 
 for key, name in pairs({
-  ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
+  ["Delete"] = "onlr.deleteChosen", ["Backspace"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
   ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.toolTurn",
   ["R"] = "onlr.toolScale", ["T"] = "onlr.toolShape", ["F"] = "onlr.frame", ["H"] = "onlr.hideChosen",
   ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",

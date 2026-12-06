@@ -118,12 +118,12 @@ A few things to know:
 - **Choosing** is shared. A node chosen in the node hierarchy is chosen in the node view and shown in the inspector, and the other way round.
 - **Lists and trees** work alike everywhere: a click chooses, a double click or Return goes to it, and a tree's arrow, or Right and Left, opens or closes. A double click on a node in the node hierarchy frames it in the node view; on a folder in the files panel's tree it shows the folder in the grid; on a node file it opens it in the node view, and on a script in your code editor; on a console message it goes to the file and line that it names.
 - **Numbers in the inspector** are dragged sideways, or typed and ended with Return, Tab or a click elsewhere; Escape drops what you typed. While you drag a number, or a slider beside it, the node view shows each value at once, for every chosen node, and when you let go it is one change, which one Ctrl+Z takes back; Escape before you let go puts the value back. A typed number waits for Return, so typing `300` never shows the node at 3 and 30 first. A number shows at most 3 digits after the point, at its field's right, and typing in it shows the whole number. While the game plays, a value changes the running game when you let go.
-- **A value you changed** from its type's default shows its name in the accent and a round arrow after it: click the arrow to give it the default again.
+- **A value you changed** from its default shows its name in the accent and a round arrow after it: click the arrow to give it the default again. It works the same for a node's own fields, such as Position X back to 0, and in the Project settings panel.
 - **The lock** at the start of each row in the inspector keeps the inspector from changing that value: click it, and the value is dimmed until you click it again. It does not stop your scripts or the game, and it is the editor's, so the game never sees it.
 - **The target button** beside a file, a node or a component lists what the property takes: the project's images for an image, the node file's nodes for a node. Type to search the list. **None** clears the value.
 - **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
-- **A colour's swatch** opens a picker, whose field takes a colour typed as `#ff8800`, or short, `f80`.
-- **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
+- **A colour** is a swatch that fills its row: a click opens a picker, with the numbers and a field that takes a colour typed as `#ff8800`, or short, `f80`. With several nodes chosen whose colours differ, the swatch is empty, and a pick gives all of them the colour.
+- **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. Undoing a change of a node file that no node view shows opens it, and not the other files that the change kept right, such as one that names its nodes. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
 - **Save** with Ctrl+S. Play saves first.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
 - **A right click** opens a menu wherever there is one: on a node, on empty space in the node view, on a component's heading in the inspector, and on a file. A component's menu opens its script with **Open script**: a script in your code editor, an ira-script as its blocks in the Script workspace.
@@ -392,7 +392,7 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 6. A right click on a pin takes its wires off.
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
-Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete, Ctrl+C, Ctrl+V, Ctrl+D and Ctrl+A work on blocks, from the menu Edit too, but on the text while you type in a block's field, where Tab goes on to the next field and keeps what you typed; Ctrl+Z takes back any change, and Ctrl+S saves the graph.
+Choosing and moving are the node view's: a click chooses a block, Shift or Ctrl adds one, a drag on empty space chooses with a rectangle, and a drag moves the chosen blocks. The wheel zooms, the middle button moves the view, and F fits it to the chosen blocks. Delete or Backspace, Ctrl+C, Ctrl+V, Ctrl+D and Ctrl+A work on blocks, from the menu Edit too, but on the text while you type in a block's field, where Tab goes on to the next field and keeps what you typed; Ctrl+Z takes back any change, and Ctrl+S saves the graph.
 
 An ira-script runs as a script does, by its events:
 
@@ -433,7 +433,7 @@ An ira-shader shows what it does as you wire it, before you save:
 ## 5. Node files and instances
 
 - **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
-- **Drag a node** from the node hierarchy onto a folder in the files panel to do the same, with the file in that folder of `nodes/`.
+- **Drag a node** from the node hierarchy onto a folder in the files panel to do the same, with the file in that folder of `nodes/`. Drag one of several chosen nodes, and each of them gets a node file of its own, as one change that one Ctrl+Z takes back.
 - **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
 - **Open base**, on an instance, opens the node file that it is an instance of.
 - In the inspector, a value that the instance changes has a reset button after it, a round arrow: click it to put back the base's value.
@@ -612,7 +612,7 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | F                    | Graph panel               | Fit the view to the chosen blocks            |
 | H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
 | Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                       |
-| Delete               | Node view, node hierarchy, graph panel | Delete                          |
+| Delete, Backspace    | Node view, node hierarchy, graph panel | Delete                          |
 | Ctrl+C, Ctrl+V       | Node view, graph panel    | Copy, paste nodes or blocks                  |
 | Ctrl+A               | Node view, node hierarchy, graph panel | Choose every node or block      |
 | Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |

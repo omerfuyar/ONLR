@@ -333,7 +333,7 @@ function Hierarchy:menu(file, id, x, y)
     } },
     { line = true },
     { label = "Save as node file", enabled = one, onClick = function()
-      say(project.saveAsNodeFile(file, id, shared.freeNodeFile(node.name)))
+      say(project.saveAsNodeFile(file, { id }, { shared.freeNodeFile(node.name) }))
     end },
     { label = "Open base", enabled = one and node.instanceOf ~= nil, onClick = function()
       nodeview.openFile(node.instanceOf)

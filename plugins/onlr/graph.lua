@@ -1926,9 +1926,10 @@ ecs.panel.registerType({
 
 -- Delete, Copy, Paste, Duplicate and Select all are the node view's functions, which act on the graph whose panel has the focus, from
 -- the menu Edit too; Shift+A is the graph's list of blocks, and Select children, from the menu, keeps the choice (DESIGN 13.9). Delete
--- is a binding, which typing skips; the keys with Ctrl are read in Graph:event, after ui, so a block's edited field keeps them for its
+-- and Backspace are bindings, which typing skips; the keys with Ctrl are read in Graph:event, after ui, so a block's edited field keeps them for its
 -- text, as the node hierarchy's Ctrl+A.
 ecs.key.bind("onlr.graph", "Delete", "onlr.deleteChosen")
+ecs.key.bind("onlr.graph", "Backspace", "onlr.deleteChosen")
 
 local part = {}
 
@@ -1979,13 +1980,9 @@ ecs.event.subscribe("onlr.changed", function(_, value)
     g:title()
   end
   -- Undoing or redoing a change of a graph that no panel shows opens it, as a node file's opens a node view (DESIGN 13.6).
-  if value and value.history then
-    for _, path in ipairs(value.files or {}) do
-      local file = project.file(path)
-      if file and file.kind == "graph" and file.data and file.dirty and not graphOf(path) then
-        part.openFile(path)
-      end
-    end
+  local file = value and value.history and value.shows and project.file(value.shows)
+  if file and file.kind == "graph" and file.data and file.dirty and not graphOf(value.shows) then
+    part.openFile(value.shows)
   end
 end)
 
