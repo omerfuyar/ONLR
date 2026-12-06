@@ -124,6 +124,9 @@ end
 -- (DESIGN 12.4). Each has a slot of its own in the view's memory.
 link.IN_FLIGHT = 2
 
+---How much larger than its frames a view's memory is made, so it keeps it while the view grows a little (DESIGN 12.4).
+link.ROOM = 1.5
+
 ---Whether frames go through memory that the editor shares, until it says that it cannot open it (DESIGN 12.4).
 link.memory = true
 
@@ -146,11 +149,14 @@ end
 ---@param data love.ImageData its pixels, released here
 function link.sendFrame(view, message, data)
   local size = data:getSize()
-  if view.memory and (not link.memory or view.memory.size ~= size * link.IN_FLIGHT) then
+  local needed = size * link.IN_FLIGHT
+  -- the memory is kept while the frames fit in it, and made with room to grow, so a view that a divider's drag resizes at each step
+  -- does not make and unmap memory at each step, at both ends; a frame of less than a quarter of it gives its memory back
+  if view.memory and (not link.memory or view.memory.size < needed or view.memory.size > needed * 4) then
     link.dropMemory(view)
   end
   if link.memory and not view.memory then
-    view.memory = memory.create(size * link.IN_FLIGHT)
+    view.memory = memory.create(math.ceil(needed * link.ROOM / 65536) * 65536)
     link.memory = view.memory ~= nil
   end
   local region = view.memory
