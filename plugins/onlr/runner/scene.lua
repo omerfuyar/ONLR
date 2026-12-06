@@ -207,29 +207,21 @@ local function viewRect(view)
   return view.x - margin, view.y - margin, view.x + view.width / view.zoom + margin, view.y + view.height / view.zoom + margin
 end
 
----The bounds of the nodes of a view of the running game (DESIGN 12.6): of those whose bounds are in the view or near its edges, a node
----with no bounds by its place, and of the chosen ones, in the order of drawing, then of the nodes above them, each with only what the
----node view reads of it. Each node's rectangle in the world goes into a new view.extents, so the draw that follows passes over the
----nodes out of the view, as the preview's do (DESIGN 12.4).
+---The nodes of a view of the running game whose bounds it sends (DESIGN 12.6): those whose bounds are in the view or near its edges,
+---a node with no bounds by its place, and the chosen ones, in the order of drawing, then the nodes above them. Each node's place and
+---rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height } }, which the bounds are
+---written from, and the draw that follows passes over the nodes out of the view by them, as the preview's do (DESIGN 12.4).
 ---@param view table x, y, zoom, width and height
 ---@param root onlr.Node
----@param idOf fun(node: onlr.Node): string
 ---@param chosen fun(node: onlr.Node): boolean
-function scene.boundsInView(view, root, idOf, chosen)
+---@return onlr.Node[]
+function scene.boundsInView(view, root, chosen)
   local left, top, right, bottom = viewRect(view)
   local extents = setmetatable({}, { __mode = "k" })
   view.extents = extents
-  local nodes, sent, sentOf = {}, {}, {}
-  local function add(node, extent)
-    nodes[#nodes + 1] = {
-      path = idOf(node),
-      parent = node._parent and idOf(node._parent),
-      place = extent.place,
-      rect = extent.rect,
-      errors = node._errors,
-      posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-    }
-    sent[#nodes], sentOf[node] = node, true
+  local nodes, sentOf = {}, {}
+  local function add(node)
+    nodes[#nodes + 1], sentOf[node] = node, true
   end
   for _, entry in ipairs(scene.ordered(root)) do
     local node = entry.node
@@ -243,15 +235,16 @@ function scene.boundsInView(view, root, idOf, chosen)
       inside = extent.right >= left and extent.left <= right and extent.bottom >= top and extent.top <= bottom
     end
     if inside or chosen(node) then
-      add(node, extent)
+      add(node)
     end
   end
   -- the nodes above them, out of the view, whose places a drag reads, and which say whether a node moves with its parent (13.3); last,
   -- as nothing of them is under the pointer
   for i = 1, #nodes do
-    local above = sent[i]._parent
+    local above = nodes[i]._parent
     while above and not sentOf[above] do
-      add(above, extents[above] or extentOf(above))
+      extents[above] = extents[above] or extentOf(above)
+      add(above)
       above = above._parent
     end
   end

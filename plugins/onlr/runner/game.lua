@@ -4,6 +4,8 @@
 local part = ...
 local link = part("link")
 local scene = part("scene")
+local records = part("records")
+local ffi = require("ffi")
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
@@ -146,54 +148,58 @@ local function idOf(node)
   return tostring(numberOf(node))
 end
 
--- Whether a node's bounds are as the editor has them: its place, its rectangle, its parent and its fields of place.
-local function same(a, b)
-  if a.parent ~= b.parent or a.errors or b.errors or a.posX ~= b.posX or a.posY ~= b.posY or a.rot ~= b.rot or a.sclX ~= b.sclX or a.sclY ~= b.sclY then
-    return false
-  end
-  local p, q = a.place, b.place
-  if p[1] ~= q[1] or p[2] ~= q[2] or p[3] ~= q[3] or p[4] ~= q[4] or p[5] ~= q[5] or p[6] ~= q[6] then
-    return false
-  end
-  local r, t = a.rect, b.rect
-  if r == nil or t == nil then
-    return r == t
-  end
-  return r[1] == t[1] and r[2] == t[2] and r[3] == t[3] and r[4] == t[4]
-end
-
--- The bounds of a frame, as the editor gets them (DESIGN 12.6): the first frame of a view sends them all, as nodes; the next, only
--- the nodes whose bounds changed or that came into the view, as changed, and the order of all of them, as order, only when it
--- changed, as when a node came or went. So a game whose nodes stand still sends next to nothing.
-local function boundsMessage(view, nodes)
-  local message = { type = "bounds", view = view.id }
-  local sent, order = view.sent, view.order
-  local byPath, paths = {}, {}
+-- The bounds of a frame, as the editor gets them (DESIGN 12.6), as records of numbers (runner/records.lua) in the message's block,
+-- which records and order count: the first frame of a view, or the next after the editor asked them all again, sends every record, as
+-- full; the next, only the records that changed or came into the view since the last, then the numbers of all the nodes, in the order
+-- of drawing, only when that order changed, as when a node came or went. So a game whose nodes stand still sends next to nothing.
+-- The records are written into one of the view's two buffers, and compared with the other, which holds the last frame's.
+local function boundsMessage(view, nodes, extents)
+  local count = #nodes
+  local current = records.buffer(view.spare, count)
+  local data = current.data
+  local index, errors = {}, nil
   for i, node in ipairs(nodes) do
-    byPath[node.path], paths[i] = node, node.path
-  end
-  view.sent, view.order = byPath, paths
-  if not sent then
-    message.nodes = nodes
-    return message
-  end
-  local changed = {}
-  for _, node in ipairs(nodes) do
-    local before = sent[node.path]
-    if not before or not same(node, before) then
-      changed[#changed + 1] = node
+    local n, parent, extent = numberOf(node), node._parent, extents[node]
+    records.write(data, i - 1, n, parent and numberOf(parent) or -1, extent.place, extent.rect, node, node._errors ~= nil)
+    index[n] = i - 1
+    if node._errors then
+      errors = errors or {}
+      errors[tostring(n)] = node._errors
     end
   end
-  message.changed = changed
-  local reordered = #paths ~= #order
-  for i = 1, reordered and 0 or #paths do
-    if paths[i] ~= order[i] then
+  local last = view.last
+  view.spare, view.last = last and last.buffer, { buffer = current, index = index, count = count }
+  local message = { type = "bounds", view = view.id, errors = errors }
+  if not last then
+    message.full, message.records = true, count
+    return message, ffi.string(data, count * records.BYTES)
+  end
+  -- the changed records, then the order, into a buffer of their own
+  local out = records.buffer(view.out, count + math.ceil(count / records.RECORD))
+  view.out = out
+  local changed, before = 0, last.buffer.data
+  for i = 0, count - 1 do
+    local j = last.index[data[i * records.RECORD]]
+    if not j or not records.same(data, i, before, j) then
+      ffi.copy(out.data + changed * records.RECORD, data + i * records.RECORD, records.BYTES)
+      changed = changed + 1
+    end
+  end
+  local reordered = count ~= last.count
+  for i = 0, reordered and -1 or count - 1 do
+    if data[i * records.RECORD] ~= before[i * records.RECORD] then
       reordered = true
       break
     end
   end
-  message.order = reordered and paths or nil
-  return message
+  local at = changed * records.RECORD
+  if reordered then
+    for i = 0, count - 1 do
+      out.data[at + i] = data[i * records.RECORD]
+    end
+  end
+  message.records, message.order = changed, reordered and count or nil
+  return message, ffi.string(out.data, (at + (reordered and count or 0)) * 8)
 end
 
 -- Draws a view of the running tree, and sends its frame and the bounds of the nodes in it, with each frame, as the game moves its
@@ -204,8 +210,9 @@ local function drawView(view, now)
   local function chosen(node)
     return view.chosen[idOf(node)] == true
   end
-  local nodes = root and scene.boundsInView(view, root, idOf, chosen) or {}
+  local nodes = root and scene.boundsInView(view, root, chosen) or {}
   local data = scene.draw(view, root, nil, chosen)
+  local extents = view.extents
   view.extents = nil
   if not data then
     return
@@ -213,7 +220,7 @@ local function drawView(view, now)
   view.inFlight = view.inFlight + 1
   link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, data)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
-  link.send(boundsMessage(view, nodes))
+  link.send(boundsMessage(view, nodes, extents or {}))
 end
 
 local handlers = {}
@@ -235,7 +242,7 @@ function handlers.view(message)
   view.overlays = message.overlays or view.overlays
   -- the editor lacks some of the nodes' bounds, so the next frame sends them all (DESIGN 12.6)
   if message.fresh then
-    view.sent = nil
+    view.last = nil
   end
   if message.chosen then
     view.chosen = {}
