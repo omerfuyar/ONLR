@@ -207,9 +207,11 @@ local function hiddenList(file)
   return list
 end
 
-function View:sync()
+---@param fresh boolean? a view of the running game asks the bounds of all its nodes again, as it lacks some (DESIGN 12.6)
+function View:sync(fresh)
   if self.live and self.width >= 1 then
     runners.setGameView(self.id, {
+      fresh = fresh,
       x = self.x, y = self.y, zoom = self.zoom * self.scale,
       width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
       overlays = self:drawnOverlays(),
@@ -1077,13 +1079,40 @@ runners.onView = function(kind, message, block, size)
         }
         view.error = nil
         view.panel:redraw()
+      elseif kind == "bounds" and message.order then
+        -- a view of the running game: the nodes whose bounds changed, and the order of all of them, as it changed (DESIGN 12.6)
+        for _, node in ipairs(message.changed or {}) do
+          view.byPath[node.path] = node
+        end
+        local nodes, byPath, indexOf, missing = {}, {}, {}, false
+        for _, path in ipairs(message.order) do
+          local node = view.byPath[path]
+          if node then
+            nodes[#nodes + 1] = node
+            byPath[path], indexOf[path] = node, #nodes
+          else
+            missing = true
+          end
+        end
+        view.nodes, view.byPath, view.indexOf = nodes, byPath, indexOf
+        if missing then
+          view:sync(true)
+        end
+        view.panel:redraw()
       elseif kind == "bounds" and message.changed then
-        -- after an edit, the bounds of the edited nodes and of those under them, each in place of what the view had (DESIGN 12.3)
+        -- after an edit, the bounds of the edited nodes and of those under them, each in place of what the view had (DESIGN 12.3); in a
+        -- view of the running game, those that moved (12.6)
+        local missing = false
         for _, node in ipairs(message.changed) do
           local at = view.indexOf[node.path]
           if at then
             view.nodes[at], view.byPath[node.path] = node, node
+          else
+            missing = true
           end
+        end
+        if missing and view.live then
+          view:sync(true)
         end
         view.panel:redraw()
       elseif kind == "bounds" then

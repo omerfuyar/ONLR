@@ -272,7 +272,7 @@ end
 ---Chosen nodes, nodes with no bounds, the nodes that a group's drawTreeEditor draws and every node's marks always draw.
 ---@param hidden (fun(node: onlr.Node): boolean)? a node that the user hid, which draws nothing, nor the nodes under it; nil for none
 ---@param chosen fun(node: onlr.Node): boolean
----@return string? pixels nil for a view of no size
+---@return love.ImageData? pixels nil for a view of no size; the caller releases them
 ---@return boolean failed a component failed, for the first time
 function scene.draw(view, root, hidden, chosen)
   local w, h = view.width, view.height
@@ -453,10 +453,8 @@ function scene.draw(view, root, hidden, chosen)
     love.graphics.pop()
   end
 
-  local data = view.swapped:newImageData()
-  local pixels = data:getString()
-  data:release()
-  return pixels, failed
+  -- the caller sends them, through memory or the link, and releases them (DESIGN 12.4)
+  return view.swapped:newImageData(), failed
 end
 
 ---The pixels of a canvas as a frame holds them, blue, green, red and alpha, for a picture that is not a view of nodes, such as an

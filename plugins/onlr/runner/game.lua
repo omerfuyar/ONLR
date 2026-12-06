@@ -146,6 +146,56 @@ local function idOf(node)
   return tostring(numberOf(node))
 end
 
+-- Whether a node's bounds are as the editor has them: its place, its rectangle, its parent and its fields of place.
+local function same(a, b)
+  if a.parent ~= b.parent or a.errors or b.errors or a.posX ~= b.posX or a.posY ~= b.posY or a.rot ~= b.rot or a.sclX ~= b.sclX or a.sclY ~= b.sclY then
+    return false
+  end
+  local p, q = a.place, b.place
+  if p[1] ~= q[1] or p[2] ~= q[2] or p[3] ~= q[3] or p[4] ~= q[4] or p[5] ~= q[5] or p[6] ~= q[6] then
+    return false
+  end
+  local r, t = a.rect, b.rect
+  if r == nil or t == nil then
+    return r == t
+  end
+  return r[1] == t[1] and r[2] == t[2] and r[3] == t[3] and r[4] == t[4]
+end
+
+-- The bounds of a frame, as the editor gets them (DESIGN 12.6): the first frame of a view sends them all, as nodes; the next, only
+-- the nodes whose bounds changed or that came into the view, as changed, and the order of all of them, as order, only when it
+-- changed, as when a node came or went. So a game whose nodes stand still sends next to nothing.
+local function boundsMessage(view, nodes)
+  local message = { type = "bounds", view = view.id }
+  local sent, order = view.sent, view.order
+  local byPath, paths = {}, {}
+  for i, node in ipairs(nodes) do
+    byPath[node.path], paths[i] = node, node.path
+  end
+  view.sent, view.order = byPath, paths
+  if not sent then
+    message.nodes = nodes
+    return message
+  end
+  local changed = {}
+  for _, node in ipairs(nodes) do
+    local before = sent[node.path]
+    if not before or not same(node, before) then
+      changed[#changed + 1] = node
+    end
+  end
+  message.changed = changed
+  local reordered = #paths ~= #order
+  for i = 1, reordered and 0 or #paths do
+    if paths[i] ~= order[i] then
+      reordered = true
+      break
+    end
+  end
+  message.order = reordered and paths or nil
+  return message
+end
+
 -- Draws a view of the running tree, and sends its frame and the bounds of the nodes in it, with each frame, as the game moves its
 -- nodes. The draw passes over the nodes out of the view, by the bounds worked out for it (DESIGN 12.6).
 local function drawView(view, now)
@@ -155,15 +205,15 @@ local function drawView(view, now)
     return view.chosen[idOf(node)] == true
   end
   local nodes = root and scene.boundsInView(view, root, idOf, chosen) or {}
-  local pixels = scene.draw(view, root, nil, chosen)
+  local data = scene.draw(view, root, nil, chosen)
   view.extents = nil
-  if not pixels then
+  if not data then
     return
   end
-  view.waiting = true
-  link.send({ type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, pixels)
+  view.inFlight = view.inFlight + 1
+  link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, data)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
-  link.send({ type = "bounds", view = view.id, nodes = nodes })
+  link.send(boundsMessage(view, nodes))
 end
 
 local handlers = {}
@@ -171,15 +221,22 @@ local handlers = {}
 -- A node view that shows the running game: its place, zoom, size and chosen nodes, or closed.
 function handlers.view(message)
   if message.closed then
+    if views[message.id] then
+      link.dropMemory(views[message.id])
+    end
     views[message.id] = nil
     return
   end
-  local view = views[message.id] or { id = message.id, waiting = false, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+  local view = views[message.id] or { id = message.id, inFlight = 0, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
   views[message.id] = view
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
   -- what the node view's Overlays bar leaves out of its marks and shaders (DESIGN 13.3); the running game moves whatever Motion says
   view.overlays = message.overlays or view.overlays
+  -- the editor lacks some of the nodes' bounds, so the next frame sends them all (DESIGN 12.6)
+  if message.fresh then
+    view.sent = nil
+  end
   if message.chosen then
     view.chosen = {}
     for _, id in ipairs(message.chosen) do
@@ -188,10 +245,18 @@ function handlers.view(message)
   end
 end
 
--- The editor has taken the view's last frame.
+-- The editor has taken the view's oldest frame on its way, and its slot of memory may be written again.
 function handlers.shown(message)
-  if views[message.id] then
-    views[message.id].waiting = false
+  local view = views[message.id]
+  if view then
+    view.inFlight = math.max(0, view.inFlight - 1)
+  end
+end
+
+-- The editor cannot open the memory that the frames lie in: they go through the link from now on (DESIGN 12.4).
+function handlers.memory(message)
+  if message.ok == false then
+    link.memory = false
   end
 end
 
@@ -295,9 +360,9 @@ local function frame()
     })
     statsTime, statsFrames, state.updateTime, state.drawTime = now, 1, 0, 0
   end
-  -- the views of the running game, each when the editor took its last frame, at most VIEW_RATE times a second
+  -- the views of the running game, each while fewer than two of its frames are on their way, at most VIEW_RATE times a second
   for _, view in pairs(views) do
-    if not view.waiting and now - view.drawn >= 1 / VIEW_RATE then
+    if view.inFlight < link.IN_FLIGHT and now - view.drawn >= 1 / VIEW_RATE then
       drawView(view, now)
     end
   end
