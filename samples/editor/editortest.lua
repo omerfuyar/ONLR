@@ -2261,15 +2261,15 @@ return {
     -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
     -- the files panel is the first tab beside the console, which the test showed
     local files = showTab(test, "files.tree", "console.log", 30)
-    -- the grid's tiles show pictures of their kinds: ONLR's for the manifest, a shader and a package, and the files panel's for the rest
-    -- (DESIGN 13.7)
+    -- the grid's tiles show pictures of their kinds, which fs keeps: ONLR's for a shader, a package, a script and a node file, and syntax's
+    -- Lua source for the rest, the manifest among them (DESIGN 13.7)
     do
       local function icons(path)
         test.call("files.reveal", path)
         test.wait(0.2)
         return test.panel(panelOf(test, "files.tree")).state.icons or {}
       end
-      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileCode", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
         "the top folder's pictures")
       test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
       test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
@@ -2790,7 +2790,20 @@ return {
       return n
     end
     test.match({ count("onlr.export"), count("onlr.settings") }, { 0, 0 }, "Project and Export wait in the Panel menu")
-    test.match(test.setting("ecs.titleMenus")[4], { label = "Panel", panels = true }, "the Panel menu is the core's, which lists every type")
+    -- the title bar's menus are the preset's, in its order, and the plugin fills File, Edit and Game (DESIGN 13.2)
+    local menus = {}
+    local game ---@type table
+    for _, part in ipairs(test.titleBar()) do
+      if part.kind == "menu" then
+        menus[#menus + 1] = part.label
+        game = part.label == "Game" and part or game
+      end
+    end
+    test.match(menus, { "File", "Edit", "Game", "Panel", "Window" }, "the preset's menus, in its order")
+    test.click(game.rect.x + game.rect.width / 2, game.rect.y + game.rect.height / 2)
+    test.match(test.menu(), { { label = "Play", keys = "F5" }, { label = "Play this node" }, { label = "Pause" }, { label = "Step" }, { label = "Stop" },
+      { label = "Restart the node preview" } }, "the menu Game, with its keys")
+    test.key("Escape")
     test.call("onlr.showExport")
     test.wait(0.2)
     test.call("onlr.showExport")

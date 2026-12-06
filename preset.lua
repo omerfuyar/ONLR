@@ -2,7 +2,7 @@
 -- Run it with: OpenECS/OpenECS --preset preset.lua, and a project's folder after it to open the project.
 ---@type ecs.Preset
 return {
-  format = 3,
+  format = 5,
   name = "onlr",
   version = "0.2.0",
   app = { id = "io.github.omerfuyar.ONLR", name = "ONLR", icon = "plugins/onlr/icon.png", categories = { "Development", "IDE" } },
@@ -10,13 +10,9 @@ return {
   pluginsDir = "plugins",
   -- a project's folder, or a file in it, named on the command line opens the project (DESIGN 13.2)
   open = "onlr.openPath",
-  -- the search over everything's palette, from any panel, on Unity's key for it (DESIGN 13.8), the game's functions, which the Game bar and
-  -- the Game menu show, and save, which acts on the whole project; the core binds undo and redo to OpenECS-std's history (DESIGN 13.1)
-  keys = {
-    ["Ctrl+K"] = "onlr.palette",
-    ["Ctrl+S"] = "onlr.save",
-    F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
-  },
+  -- the title bar's menus, in their order: the plugin onlr fills File, Edit and Game, OpenECS-std's history adds Undo and Redo to
+  -- Edit, and the core gives Panel and Window (DESIGN 13.2, OpenECS DESIGN 6.11)
+  menus = { "File", "Edit", "Game", "Panel", "Window" },
   settings = {
     -- the window opens at 1920 by 1080, the screen that the layout is made for, as the owner chose on 2026-12-04; on a smaller
     -- screen the bars over the node view wrap (DESIGN 13.1)
@@ -26,30 +22,6 @@ return {
     ["ecs.keepSession"] = true,
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
     ["console.show"] = "Info",
-    -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
-    ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field", width = 260 } },
-    -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
-    -- Unity's File, Edit and a menu of the game, then the core's Panel and Window
-    ["ecs.titleMenus"] = {
-      { label = "File", "onlr.newProject", "onlr.openProject", "onlr.save", { "ecs.app.quit", label = "Quit" } },
-      {
-        label = "Edit",
-        { "history.undo", label = "Undo" }, { "history.redo", label = "Redo" },
-        { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
-        { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },
-        { "onlr.selectAll", label = "Select all" }, { "onlr.selectWithChildren", label = "Select children" },
-        { "onlr.palette", label = "Search" },
-      },
-      {
-        label = "Game",
-        { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play this node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
-        "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the node preview" },
-      },
-      -- every panel type, in a submenu for each plugin: an entry gives the focus to the open one, or opens one (DESIGN 13.2)
-      { label = "Panel", panels = true },
-      { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset",
-        "ecs.app.toggleLauncher" },
-    },
   },
   -- a workspace for each kind of editing, as Blender's are: a file opens in the workspace of its kind, and a future tool, as a tile
   -- map's, adds its own when it comes, so the menu holds only what can be used and leaves room for the user's (DESIGN 13.1)
