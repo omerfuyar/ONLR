@@ -712,6 +712,7 @@ check.run(function()
     { "demo.sum", "enemies.bat" }, "a package's ira-script is a type of its name")
   local ok, demo = pcall(component.type, "demo.sum")
   check.ok(ok and demo.properties[1].name == "speed", "the engine loads a package's ira-script as its type: " .. tostring(ok or demo))
+  check.ok(ok and type(demo.table.boost) == "function", "and its Message as a method of the type, which the graph panel's Calls list under the package")
   check.equal(graph.explain("packages/demo/ira-scripts/sum.lua:1: oops"), "packages/demo/ira-scripts/sum.lua:1: oops",
     "an error of a package's ira-script is read as one, though no line of it is a block")
 end)

@@ -76,6 +76,18 @@ return {
       y = 280,
     },
     {
+      flow = {
+        out = "s3tsp0",
+      },
+      id = "b00st0",
+      type = "event.message",
+      values = {
+        name = "boost",
+      },
+      x = 0,
+      y = 480,
+    },
+    {
       id = "mul002",
       type = "math.multiply",
       x = 480,
@@ -95,6 +107,16 @@ return {
       values = {
         name = "offset",
       },
+    },
+    {
+      id = "s3tsp0",
+      type = "property.set",
+      values = {
+        name = "speed",
+        value = 9,
+      },
+      x = 240,
+      y = 480,
     },
     {
       id = "sp33d0",
