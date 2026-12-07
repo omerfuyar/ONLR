@@ -398,7 +398,7 @@ local function phoneShaders(files)
   for _, file in ipairs(files) do
     local name = file.name
     if (name:match("%.glsl$") and not name:match("^shared/") and not name:match("^packages/"))
-      or name:match("^ira%-shaders/.+%.lua$") then
+      or name:match("^ira%-shaders/.+%.lua$") or name:match("^packages/[%w_]+/ira%-shaders/.+%.lua$") then
       shaders[#shaders + 1] = name
     end
   end

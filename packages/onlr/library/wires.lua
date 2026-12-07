@@ -12,6 +12,9 @@ local wires = {}
 ---@field default any? an input's: what its field holds in a new block
 ---@field parents string[]? an output's of a class: the classes that its class comes from, which wires.meet reads
 ---@field graphs string[]? the kinds of graph that show the pin, when not every kind that offers its type: Get's component
+---@field given string? an ira-shader's input's: the GLSL that it is when no wire feeds it, as a pattern's UV is uv, the drawn place, and Sample Image's image tex (DESIGN 6.8)
+---@field givenKind string? the kind of given's code, when not the pin's own
+---@field givenLabel string? what the editor shows in place of a field while no wire feeds the input, such as "the drawn place"
 
 ---A type of block, as data (DESIGN 6.8): what graph.types gives, and what a family's file gives besides its build.
 ---@class onlr.BlockType
@@ -25,7 +28,7 @@ local wires = {}
 ---@field accepts string[]? the kinds that its any pins take; every kind of the graph when left out
 ---@field property boolean? the block names one of the graph's properties, in its values' name, whose kind its "property" pins have
 ---@field result boolean? the block is the graph's result, as an ira-shader's output: a graph has one, and wires.check names a second
----@field declares string? an ira-shader's: a declaration outside effect that its code needs, once, as time's extern
+---@field declares (string|string[]|fun(block: table): string[])? an ira-shader's: the declarations outside effect that its code needs, each once in the shader, as time's extern and a pattern's functions; a function gives them for a block, as a Gradient's that a wire gives a ramp
 ---@field include string? an ira-shader's call's: the GLSL file of shared/ that its function is in, which the shader holds once
 ---@field flowIn boolean? a flow leads into it; an ira-script's only
 ---@field flowOuts string[]? its flow outputs' names, in order; an ira-script's only

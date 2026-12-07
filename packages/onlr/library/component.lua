@@ -142,15 +142,23 @@ function component.space()
   if love.filesystem.getInfo("ira-scripts", "directory") then
     scan("ira-scripts", root, true)
   end
+  -- a package's components/ and ira-scripts/, beside each other, into one space of its name (DESIGN 11.2)
   for _, package in ipairs(love.filesystem.getDirectoryItems("packages")) do
     local dir = "packages/" .. package .. "/components"
-    if component.isName(package) and love.filesystem.getInfo(dir, "directory") then
+    local graphs = "packages/" .. package .. "/ira-scripts"
+    local hasDir, hasGraphs = love.filesystem.getInfo(dir, "directory"), love.filesystem.getInfo(graphs, "directory")
+    if component.isName(package) and (hasDir or hasGraphs) then
       if root.names[package] ~= nil then
         root.names[package] = ("a script has the name of the package %s"):format(package)
       else
         local space = newSpace(package .. ".", package)
         root.names[package] = space
-        scan(dir, space)
+        if hasDir then
+          scan(dir, space)
+        end
+        if hasGraphs then
+          scan(graphs, space, true)
+        end
       end
     end
   end
@@ -243,7 +251,7 @@ local function find(name)
   if type(first) == "table" and first.owner and #parts > 1 then
     local rest = table.concat(parts, "/", 2)
     local dir = "packages/" .. parts[1] .. "/components/"
-    candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua" }
+    candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua", "packages/" .. parts[1] .. "/ira-scripts/" .. rest .. ".lua" }
   else
     local rest = table.concat(parts, "/")
     candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua", "ira-scripts/" .. rest .. ".lua" }

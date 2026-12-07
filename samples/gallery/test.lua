@@ -141,6 +141,23 @@ check.run(function()
       check.equal(pass.values.amount, 0, "a click sets the ira-shader's value")
       press(100, 100)
       check.equal(pass.values.amount, 0.8, "and sets it back")
+      -- the patterns (DESIGN 6.8): each square draws through its ira-shader; the board's first square is its dark colour, the next
+      -- its light one, and the ripple reads the image that its value names
+      for _, name in ipairs({ "Ripple", "Clouds", "Stones", "Board", "Static" }) do
+        check.ok(assert(tree.find(name)).components.onlr.shader.passes[1].shader ~= nil, name .. " draws through its ira-shader")
+      end
+      local shot
+      love.graphics.captureScreenshot(function(data)
+        shot = data
+      end)
+      check.frames(2)
+      local function near(x, y, want, what)
+        local r, g, b = assert(shot):getPixel(x * 1.5, y * 1.5)
+        check.ok(math.abs(r - want[1]) < 0.02 and math.abs(g - want[2]) < 0.02 and math.abs(b - want[3]) < 0.02,
+          ("%s: %.2f %.2f %.2f"):format(what, r, g, b))
+      end
+      near(315, 230, { 0.2, 0.25, 0.35 }, "Checkers' first square is its dark colour")
+      near(343, 230, { 0.85, 0.85, 0.75 }, "and the next its light one")
     elseif root.name == "Ira-scripts" then
       local spinner = assert(tree.find("Spinner"))
       local component = spinner.components.spinner

@@ -17,6 +17,7 @@ local process = require("process")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
+local fields = require("fields")
 
 -- Which kinds a graph's pins have and which wires can join: the engine's own file, which the editor runs as the game does, so the
 -- two never disagree (DESIGN 6.8).
@@ -47,7 +48,7 @@ local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
 -- A value pin's colour by its kind, and a wire's by its output's (DESIGN 13.9); a flow pin and its wire are the theme's text.
 local KINDS = {
   bool = "#E06C75", integer = "#56B6C2", number = "#98C379", string = "#E78FC4", vector = "#E5C07B", vector3 = "#D19A66",
-  color = "#C678DD", image = "#E8935A", node = "#61AFEF", any = "#8C8C8C",
+  color = "#C678DD", image = "#E8935A", node = "#61AFEF", gradient = "#D4A5E8", any = "#8C8C8C",
 }
 -- a component's pin, or another object's, as a LÖVE Source: one indigo for them all, so grey means any alone (DESIGN 13.9)
 local OBJECT = "#8F8CF2"
@@ -60,7 +61,7 @@ local FLOW = "text"
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 local PROPERTY_KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color" },
-  shader = { "bool", "integer", "number", "vector", "vector3", "color", "image" },
+  shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient" },
 }
 
 -- The width of the properties' list, in layout units.
@@ -608,6 +609,8 @@ local function defaultOf(kind)
     return { x = 0, y = 0, z = 0 }
   elseif kind == "color" then
     return { 1, 1, 1, 1 }
+  elseif kind == "gradient" then
+    return { blend = "smooth", stops = { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } } }
   end
 end
 
@@ -726,6 +729,13 @@ local function valueField(id, kind, value, set, width, choices)
     return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, onChange = function(text)
       set(unhex(text))
     end })
+  elseif kind == "gradient" then
+    -- a ramp, as the inspector edits it (DESIGN 13.9): a Gradient block's own, or a property's default
+    return fields.gradient(id, type(value) == "table" and value or nil, function(new, live)
+      if not live then
+        set(new)
+      end
+    end, { width = math.max(width or 200, 160), grow = 0 })
   elseif kind ~= "number" and kind ~= "integer" then
     -- an image, a node, an object of a class or a call's value of no kind: only a wire gives it
     return nil
@@ -811,8 +821,11 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
           end
         end, block.id .. "." .. pin.name)
       end, nil, pin.choices) or nil
-    -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8)
-    if not wired and not field and (pinKind == "node" or pinKind == "onlr.Component") then
+    -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8); an input that its type gives when no wire
+    -- feeds it, as a pattern's UV, names what it is
+    if not wired and pin.givenLabel then
+      field = ui.text(pin.givenLabel, { color = "textDim" })
+    elseif not wired and not field and (pinKind == "node" or pinKind == "onlr.Component") then
       field = ui.text("its own", { color = "textDim" })
     end
     return ui.row({ gap = 6, align = "center" }, { element, ui.text(pin.name), field or false })
@@ -977,6 +990,9 @@ function Graph:blockElement(data, kind, types, kinds, block)
   -- its options: values that no pin carries, a choice as a dropdown and else a field of its kind, such as Message's name (DESIGN 13.9)
   for _, option in ipairs(t.options or {}) do
     local value = block.values and block.values[option.name]
+    if value == nil then
+      value = option.default -- what the engine builds with while the block holds none
+    end
     local function set(new)
       self:change("Change " .. option.name, function(d)
         local b = blockOf(d, block.id)
@@ -1350,10 +1366,16 @@ function Graph:propertiesList(data, kind)
         ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
-        valueField(pid .. ":default", p.kind, p.default, function(value)
+        p.kind ~= "gradient" and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
         end, 80) or false,
       }),
+      -- a gradient's default is a ramp as wide as the list, under its kind
+      p.kind == "gradient" and fields.gradient(pid .. ":default", p.default, function(value, live)
+        if not live then
+          self:setProperty(i, "default", value)
+        end
+      end) or false,
     })
   end
   properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
@@ -1381,10 +1403,10 @@ function Graph:propertiesList(data, kind)
     needs[#needs + 1] = ui.button("Add need", { id = "need:add", stretch = true,
       tooltip = "A component that its nodes need, which the inspector adds with it, as a script's needs",
       onClick = function()
-        local own = self.file and self.file:match("^ira%-scripts/(.+)%.lua$")
+        local own = self.file and project.graphType(self.file)
         local offered = {}
         for _, name in ipairs(project.typeNames()) do
-          local taken = name == (own and own:gsub("/", ".")) or false
+          local taken = name == own
           for _, need in ipairs(data.needs or {}) do
             taken = taken or need == name
           end
@@ -2012,7 +2034,7 @@ ecs.event.subscribe("onlr.saved", function(_, value)
   local changed = false
   for _, path in ipairs(value and value.files or {}) do
     if project.graphKind(path) == "script" then
-      project.setTypeInfo((path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")), nil)
+      project.setTypeInfo(project.graphType(path), nil)
       changed = true
     end
   end

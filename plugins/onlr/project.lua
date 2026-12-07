@@ -163,13 +163,26 @@ local function isNodeFile(path)
   return path:match("^nodes/.+%.lua$") ~= nil
 end
 
--- A graph's kind by its folder (DESIGN 6.8): "script" in ira-scripts/, "shader" in ira-shaders/, or nil for another file.
+-- A graph's kind by its folder (DESIGN 6.8, 11.2): "script" in ira-scripts/, "shader" in ira-shaders/, the project's or a package's,
+-- packages/bump/ira-scripts/, or nil for another file.
 local function graphKind(path)
-  if path:match("^ira%-scripts/.+%.lua$") then
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  if inner:match("^ira%-scripts/.+%.lua$") then
     return "script"
-  elseif path:match("^ira%-shaders/.+%.lua$") then
+  elseif inner:match("^ira%-shaders/.+%.lua$") then
     return "shader"
   end
+end
+
+-- The component type of an ira-script's file, as the engine names it: door for ira-scripts/door.lua, bump.door for
+-- packages/bump/ira-scripts/door.lua (DESIGN 6.8, 11.2); nil for another file.
+local function graphType(path)
+  local package, inner = path:match("^packages/([%w_]+)/ira%-scripts/(.+)%.lua$")
+  if package then
+    return package .. "." .. inner:gsub("/", ".")
+  end
+  local own = path:match("^ira%-scripts/(.+)%.lua$")
+  return own and (own:gsub("/", "."))
 end
 
 -- The files that the editor reads, writes and keeps a history of: the manifest, the node files and the graphs (DESIGN 4, 13.6).
@@ -354,12 +367,14 @@ local function scanTypes()
   end
   scan("components", space, "")
   scan("ira-scripts", space, "", true)
+  -- a package's components/ and ira-scripts/, beside each other, in one space of its name, as the engine reads them (DESIGN 11.2)
   for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
-    if entry.type == "folder" and format.isName(entry.name) and fs.info(absolute("packages/" .. entry.name .. "/components")) then
-      if space[entry.name] == nil then
-        space[entry.name] = {}
-        scan("packages/" .. entry.name .. "/components", space[entry.name], entry.name .. ".")
-      end
+    local dir = "packages/" .. entry.name
+    if entry.type == "folder" and format.isName(entry.name) and space[entry.name] == nil
+      and (fs.info(absolute(dir .. "/components")) or fs.info(absolute(dir .. "/ira-scripts"))) then
+      space[entry.name] = {}
+      scan(dir .. "/components", space[entry.name], entry.name .. ".")
+      scan(dir .. "/ira-scripts", space[entry.name], entry.name .. ".", true)
     end
   end
   table.sort(names)
@@ -2167,8 +2182,7 @@ end
 -- uses the door's ira-script; each node file is read, as the list of node files is.
 -- Whether a node uses a graph: an ira-script as its component, an ira-shader by its path in a value.
 local function usesGraph(node, path)
-  local typeName = path:match("^ira%-scripts/(.+)%.lua$")
-  typeName = typeName and typeName:gsub("/", ".")
+  local typeName = graphType(path)
   local function names(value)
     if value == path then
       return true
@@ -2486,6 +2500,7 @@ local functions = {
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
   newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
   graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
+  graphType = { sig = "value(string path)", doc = "The component type of an ira-script's file, such as door or bump.door, or nil", fn = graphType },
   blockTypes = { sig = "value()", doc = "What the preview answered of the types of blocks, by their names, or nil until it answers", fn = function()
     return P and P.blockTypes
   end },

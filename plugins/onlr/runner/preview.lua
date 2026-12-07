@@ -271,7 +271,7 @@ local function answerBuild(path, kind, block, whole)
       code, lines = graph.glsl(g)
     elseif whole and kind == "script" then
       -- named as the type that the game loads it as: ira-scripts/door.lua is door (DESIGN 6.1)
-      code, lines = graph.lua(g, (path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")))
+      code, lines = graph.lua(g, graph.typeName(path))
     else
       code, lines = graph.build(g, kind)
     end

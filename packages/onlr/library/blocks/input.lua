@@ -1,5 +1,6 @@
 -- The input family of blocks (DESIGN 6.8): what LÖVE gives an ira-shader's effect function, and the engine's time (DESIGN 6.7).
 -- graph.glsl names effect's arguments color, tex, uv and screen, and declares extern number time when a time block is used.
+-- Sample Image reads an image at a place: the drawn one, tex, when no wire gives a property's.
 
 -- A block of an ira-shader that gives one value of GLSL's, an argument of effect or an extern.
 local function given(name, label, output, kind, code, declares)
@@ -29,6 +30,20 @@ local types = {
   given("screen", "Screen", "position", "vector", "screen"),
   -- the seconds that the game has run (DESIGN 6.7)
   given("time", "Time", "seconds", "number", "time", "extern number time;"),
+  -- another image's colour at a place, or the drawn one's at a moved place, as a wave or an outline reads it (DESIGN 6.8)
+  {
+    name = "sample",
+    label = "Sample Image",
+    graphs = { "shader" },
+    inputs = {
+      { name = "image", kind = "image", given = "tex", givenLabel = "the drawn one" },
+      { name = "uv", kind = "vector", given = "uv", givenLabel = "the drawn place" },
+    },
+    outputs = { { name = "color", kind = "color" } },
+    build = function(ctx)
+      return ("Texel(%s, %s)"):format(ctx.inputs.image, ctx.inputs.uv)
+    end,
+  },
 }
 
 -- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
@@ -38,6 +53,7 @@ local DOCS = {
   color = "The colour that the game draws with, love.graphics.setColor's or the node's tint. LÖVE gives it: nothing in the graph sets it",
   screen = "Where on the screen the pixel being drawn is, in pixels from the top left",
   time = "The seconds since the game started: with Sin, something that moves",
+  sample = "The colour of an image at a place: the drawn one when no wire gives one, so a moved UV makes waves, shakes and outlines",
 }
 for _, t in ipairs(types) do
   t.doc = t.doc or DOCS[t.name]

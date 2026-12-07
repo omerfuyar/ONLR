@@ -3,15 +3,18 @@
 -- graph.glsl builds from its graph (DESIGN 6.8), whose externs' notes give its properties as values.
 
 local graph = require("onlr.library.graph")
+local gradient = require("onlr.library.gradient")
 
 ---A value of a shader, as its text declares it, with what the note at the end of its line says (DESIGN 6.7).
 ---@class onlr.ShaderValue
 ---@field name string
----@field type string its type in GLSL, such as "vec4", or LÖVE's "number" and "Image"
+---@field type string its type in GLSL, such as "vec4", or LÖVE's "number" and "Image"; "gradient" for an array of vec4s that its note
+---names a gradient (DESIGN 6.7)
 ---@field color boolean? the note says color: a vec3 or a vec4 that the inspector shows as a colour
 ---@field min number? the least value, from a note such as 0 to 1
 ---@field max number? the most value
----@field default any? the value that it starts with: a number, a boolean, or a list of numbers for a vector
+---@field default any? the value that it starts with: a number, a boolean, a list of numbers for a vector, or a gradient's value
+---@field steps boolean? a gradient's note says steps: its default blends in steps
 ---@field description string? the note's text that is not a word of its own, which the inspector shows with the value
 
 local shader = {}
@@ -61,12 +64,16 @@ local function readNote(value, note)
     local default = word:match("^default%s+(.+)$")
     if word == "color" and (value.type == "vec3" or value.type == "vec4") then
       value.color, known = true, true
+    elseif (word == "gradient" or word == "steps") and value.type == "gradient" then
+      value.steps, known = value.steps or word == "steps", true
     elseif low and tonumber(low) and tonumber(high) then
       value.min, value.max, known = tonumber(low), tonumber(high), true
     elseif default then
       known = true
       if value.type == "bool" then
         value.default = default == "true"
+      elseif value.type == "gradient" then
+        value.default = numbers(default)
       elseif SIZES[value.type] then
         local list = numbers(default)
         if #list == SIZES[value.type] then
@@ -77,6 +84,9 @@ local function readNote(value, note)
       end
     end
   end
+  if value.type == "gradient" and type(value.default) == "table" then
+    value.default = gradient.ofNumbers(value.default, value.steps == true)
+  end
   if known then
     value.description = description ~= "" and description or nil
   elseif note ~= "" then
@@ -84,12 +94,14 @@ local function readNote(value, note)
   end
 end
 
----What a value starts with when nothing sets it: its note's default, white for a colour, and otherwise 0 or false, as GLSL
----gives. nil for an image, which LÖVE draws as white.
+---What a value starts with when nothing sets it: its note's default, white for a colour, black to white for a gradient, and
+---otherwise 0 or false, as GLSL gives. nil for an image, which LÖVE draws as white.
 ---@param value onlr.ShaderValue
 ---@return any
 function shader.start(value)
-  if value.default ~= nil then
+  if value.type == "gradient" then
+    return gradient.plain(value.default)
+  elseif value.default ~= nil then
     return type(value.default) == "table" and { unpack(value.default) } or value.default
   end
   local size = SIZES[value.type]
@@ -108,7 +120,8 @@ function shader.start(value)
 end
 
 ---The values that a shader's text declares, in their order: each extern or uniform outside its functions, of a type that the
----inspector shows, with its note. time is the engine's, and not among them.
+---inspector shows, with its note, and each array of gradient.SIZE vec4s whose note says gradient, as a gradient (DESIGN 6.7).
+---time is the engine's, and not among them.
 ---@param text string
 ---@return onlr.ShaderValue[]
 function shader.values(text)
@@ -122,10 +135,15 @@ function shader.values(text)
       end
     end
   end
-  local list = shader.declared(text)
-  for _, value in ipairs(list) do
-    if notes[value.name] then
-      readNote(value, notes[value.name])
+  local list = {}
+  for _, value in ipairs(shader.declared(text)) do
+    local note = notes[value.name]
+    -- an array that its note does not name a gradient is another array, which a script sends itself
+    if value.type ~= "gradient" or (note and note:match("^%s*gradient")) then
+      if note then
+        readNote(value, note)
+      end
+      list[#list + 1] = value
     end
   end
   return list
@@ -165,12 +183,17 @@ function shader.declared(text)
       while PRECISION[glslType] do
         glslType, declared = declared:match("^([%w_]+)%s+(.*)$")
       end
-      -- each name, but an array, name[4], which the inspector does not show; an initial value, = 1.0, is passed over
+      -- each name, but an array, name[4], which the inspector does not show unless it can be a gradient, vec4 name[11]; an
+      -- initial value, = 1.0, is passed over
       for item in (declared or ""):gmatch("[^,]+") do
         local name, after = item:match("^%s*([%a_][%w_]*)%s*(.*)$")
+        local size = after and tonumber(after:match("^%[%s*(%d+)%s*%]"))
         if name and SHOWN[glslType] and after:sub(1, 1) ~= "[" and name ~= "time" and not seen[name] then
           seen[name] = true
           list[#list + 1] = { name = name, type = glslType }
+        elseif name and glslType == "vec4" and size == gradient.SIZE and not seen[name] then
+          seen[name] = true
+          list[#list + 1] = { name = name, type = "gradient" }
         end
       end
     end
@@ -307,13 +330,25 @@ function shader.send(s, values)
       v = shader.start(value)
     end
     if v ~= nil and shader.has(s, value.name) then
-      s:send(value.name, v)
+      shader.sendValue(s, value, v)
     end
   end
   for name, value in pairs(values) do
     if name ~= "time" and shader.has(s, name) and not shader.isDeclared(s, name) then
       s:send(name, value)
     end
+  end
+end
+
+---Sends one value that a shader's text declares, as its type takes it: a gradient as gradient.SIZE vec4s (gradient.uniform).
+---@param s love.Shader
+---@param value onlr.ShaderValue
+---@param v any
+function shader.sendValue(s, value, v)
+  if value.type == "gradient" then
+    s:send(value.name, unpack(gradient.uniform(v)))
+  else
+    s:send(value.name, v)
   end
 end
 

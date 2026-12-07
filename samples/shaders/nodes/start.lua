@@ -323,6 +323,44 @@ return {
       },
     },
     {
+      id = "r4mp00",
+      name = "Graph ramp",
+      components = {
+        onlr = {
+          shader = {
+            passes = {
+              {
+                shader = "ira-shaders/ramp.lua",
+                values = {
+                  ramp = {
+                    blend = "steps",
+                    stops = { { color = { 1, 0, 0, 1 }, position = 0 }, { color = { 0, 0, 1, 1 }, position = 0.5 } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqr4mp",
+          name = "Graph ramp square",
+          posX = 140,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 32,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
       id = "grd3f0",
       name = "Graph defaulted",
       components = {

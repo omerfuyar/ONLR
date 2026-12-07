@@ -310,6 +310,12 @@ function Inspector:control(subject, id, decl, value, set)
       onSubmit = function(new)
         set(new)
       end })
+  elseif kind == "gradient" then
+    -- a colour ramp, edited as OpenECS-std's ui.gradient draws it, as the game's onlr.Gradient computes it (DESIGN 6.2, 13.4); while
+    -- the nodes differ it shows the default, and a change gives every node the same stops
+    return fields.gradient(id, type(value) == "table" and value or decl.default, set, {
+      tooltip = (value == MIXED and "The nodes differ: a change gives each of them these stops. " or "")
+        .. "A press on the bar adds a stop, a drag moves one, and a drag off it or Delete takes one away" })
   elseif kind == "vector" or kind == "vector3" then
     local fields = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
     local vector = type(value) == "table" and value or {}
@@ -544,6 +550,8 @@ local function valueDecl(v)
     return { name = v.name, kind = "number", options = options }
   elseif v.type == "Image" or v.type == "sampler2D" then
     return { name = v.name, kind = "image", options = options }
+  elseif v.type == "gradient" then
+    return { name = v.name, kind = "gradient", default = v.default, options = options }
   elseif v.color then
     return { name = v.name, kind = "color", options = options }
   end
@@ -552,7 +560,9 @@ end
 
 -- What a value starts with when the node file sets none, as the engine's shader.start gives it.
 local function startOf(v)
-  if v.default ~= nil then
+  if v.type == "gradient" then
+    return copy(v.default or { stops = { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, blend = "smooth" })
+  elseif v.default ~= nil then
     return copy(v.default)
   end
   local size = SIZES[v.type]

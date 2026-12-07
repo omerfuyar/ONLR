@@ -100,7 +100,7 @@ local function sendValues(s, g, time)
   for _, value in ipairs(shaders.values(graph.externs(g))) do
     local start = shaders.start(value)
     if start ~= nil and s:hasUniform(value.name) then
-      pcall(s.send, s, value.name, start)
+      pcall(shaders.sendValue, s, value, start)
     end
   end
   if s:hasUniform("time") then

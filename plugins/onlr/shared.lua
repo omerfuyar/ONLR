@@ -188,7 +188,7 @@ end
 ---@return { type: string?, properties: table<string, string> }?
 function shared.typeDocs(name)
   local path = project.typeFile(name)
-  if path == "" or not path:match("%.lua$") or path:match("^ira%-scripts/") then
+  if path == "" or not path:match("%.lua$") or project.graphKind(path) then
     return nil
   end
   local info = fs.info(project.folder() .. path)
