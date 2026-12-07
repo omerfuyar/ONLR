@@ -52,14 +52,17 @@ local function showFolder()
 end
 
 -- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
--- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under it alone, so a .lua
--- in nodes/ is a node file, and one elsewhere is syntax's Lua source.
+-- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,
+-- wherever it is, so a .lua in nodes/ is a node file, one in a package's components/ a script, and one elsewhere is syntax's Lua source;
+-- a kind with names holds the files of those names before any other, so manifest.lua is the manifest in every folder.
 ---@param folder string
 ---@param path string the name that the user typed, in the folder of its tile
+---@param inPackage boolean? a package's own folder of the kind, packages/<name>/<folder>, keeps the file there too
 ---@return string path in the kind's folder, with the ending .lua
-local function inFolder(folder, path)
+local function inFolder(folder, path, inPackage)
   path = path:gsub("%.lua$", "") .. ".lua"
-  return path:sub(1, #folder) == folder and path or folder .. path:match("[^/]*$")
+  local inside = path:sub(1, #folder) == folder or (inPackage and path:match("^packages/[%w_]+/" .. folder:gsub("%-", "%%-")))
+  return inside and path or folder .. path:match("[^/]*$")
 end
 fs.registerKind({ name = "onlr.node", label = "Node file", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
   shared.openFile, function(path)
@@ -72,9 +75,9 @@ fs.registerKind({ name = "onlr.node", label = "Node file", extensions = { "lua" 
   end)
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
   shared.openFile, function(path)
-    return project.newScript(inFolder("components/", path))
+    return project.newScript(inFolder("components/", path, true))
   end)
--- graphs, each in its kind's folder, which open in a graph panel (DESIGN 13.9)
+-- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
 fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
   shared.openFile, function(path)
     return graph.newFile("ira-scripts", path)
@@ -87,6 +90,8 @@ fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { 
 fs.registerKind({ name = "onlr.glsl", label = "GLSL shader", extensions = { "glsl" }, icon = "fileShader", color = "#c678dd", view = "text" }, shared.openFile)
 -- each package of packages/ (DESIGN 11.2)
 fs.registerKind({ name = "onlr.package", label = "Package", folders = true, folder = "packages/", icon = "folderPackage", color = "accent" })
+-- the manifests, the project's and each package's, by their name in any folder, which a code editor edits (DESIGN 3.2, 11.2)
+fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifest.lua" }, icon = "fileSettings", view = "text" }, shared.openFile)
 
 files.setHandlers({
   -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.

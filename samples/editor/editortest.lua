@@ -2261,15 +2261,15 @@ return {
     -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
     -- the files panel is the first tab beside the console, which the test showed
     local files = showTab(test, "files.tree", "console.log", 30)
-    -- the grid's tiles show pictures of their kinds, which fs keeps: ONLR's for a shader, a package, a script and a node file, and syntax's
-    -- Lua source for the rest, the manifest among them (DESIGN 13.7)
+    -- the grid's tiles show pictures of their kinds, which fs keeps: ONLR's for a shader, a package, a script, a node file and the manifest,
+    -- by its name, and syntax's Lua source for the rest (DESIGN 13.7)
     do
       local function icons(path)
         test.call("files.reveal", path)
         test.wait(0.2)
         return test.panel(panelOf(test, "files.tree")).state.icons or {}
       end
-      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileCode", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
         "the top folder's pictures")
       test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
       test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
