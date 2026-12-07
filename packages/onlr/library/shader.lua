@@ -74,6 +74,9 @@ local function readNote(value, note)
         value.default = default == "true"
       elseif value.type == "gradient" then
         value.default = numbers(default)
+      elseif value.type == "Image" or value.type == "sampler2D" then
+        -- an image's default is a file of the game, such as images/sky.png, which sendValue loads
+        value.default = default
       elseif SIZES[value.type] then
         local list = numbers(default)
         if #list == SIZES[value.type] then
@@ -95,7 +98,7 @@ local function readNote(value, note)
 end
 
 ---What a value starts with when nothing sets it: its note's default, white for a colour, black to white for a gradient, and
----otherwise 0 or false, as GLSL gives. nil for an image, which LÖVE draws as white.
+---otherwise 0 or false, as GLSL gives. An image's default is its path, which sendValue loads; nil for none, which LÖVE draws as white.
 ---@param value onlr.ShaderValue
 ---@return any
 function shader.start(value)
@@ -347,6 +350,12 @@ end
 function shader.sendValue(s, value, v)
   if value.type == "gradient" then
     s:send(value.name, unpack(gradient.uniform(v)))
+  elseif type(v) == "string" then
+    -- an image's default, a path, loaded once with the game's other images (DESIGN 6.7)
+    local ok, image = pcall(require("onlr.library.data").load, "image", v)
+    if ok and image then
+      s:send(value.name, image)
+    end
   else
     s:send(value.name, v)
   end

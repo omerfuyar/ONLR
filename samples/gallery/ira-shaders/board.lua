@@ -27,7 +27,7 @@ return {
         name = "light",
       },
       x = 0,
-      y = 120,
+      y = 140,
     },
     {
       id = "ch3ck0",

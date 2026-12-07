@@ -9,8 +9,8 @@ return {
         color = "d4rk00.result",
       },
       type = "output.color",
-      x = 960,
-      y = 0,
+      x = 1680,
+      y = 1460,
     },
     {
       id = "c3lls0",
@@ -38,7 +38,7 @@ return {
       },
       type = "pattern.gradient",
       x = 240,
-      y = 0,
+      y = 2840,
     },
     {
       id = "sh4de0",
@@ -49,7 +49,7 @@ return {
       values = {
         expression = "0.6 + c * 0.4",
       },
-      x = 480,
+      x = 1140,
       y = 160,
     },
     {
@@ -60,8 +60,8 @@ return {
         z = "sh4de0.result",
       },
       type = "math.combine",
-      x = 720,
-      y = 160,
+      x = 1500,
+      y = 760,
     },
     {
       id = "d4rk00",
@@ -70,8 +70,8 @@ return {
         b = "c0mb1n.xyzw",
       },
       type = "math.multiply",
-      x = 720,
-      y = 0,
+      x = 1500,
+      y = 80,
     },
   },
   format = 1,

@@ -20,7 +20,7 @@ return {
     {
       id = "0utput",
       type = "output.color",
-      x = 480,
+      x = 500,
       y = 0,
       inputs = {
         color = "gr4d00.color",
