@@ -165,6 +165,18 @@ check.run(function()
   check.ok(tint and tint.type == "vec4" and tint.color and table.concat(tint.default, " ") == "0 0 1 1", "a colour property is a colour")
   check.equal(#read.values, 2, "and nothing else: time is the engine's")
 
+  -- a gradient property is an array of vec4s that gradient.uniform fills (DESIGN 6.7): the node's ramp, red then blue in steps
+  at = draw()
+  near(rgb(at, 144, 98), { 255, 0, 0 }, "a gradient's first stop holds until the next, in steps")
+  near(rgb(at, 168, 98), { 0, 0, 255 }, "and the next from its place on")
+  local ramp = shaders.read("ira-shaders/ramp.lua").values[1]
+  check.ok(ramp and ramp.type == "gradient" and #ramp.default.stops == 2 and ramp.default.blend == "smooth",
+    "a gradient property is a value with its default ramp")
+  local declared = shaders.values("extern vec4 colors[11];\nextern vec4 heat[11]; // gradient, steps, default 0 1 0 0 1 1 0 0 1 1: how hot\n")
+  check.equal(#declared, 1, "an array that its note does not name a gradient is a script's to send")
+  check.ok(declared[1].name == "heat" and declared[1].default.blend == "steps" and declared[1].description == "how hot"
+    and table.concat(declared[1].default.stops[2].color, " ") == "0 0 1 1", "a GLSL file's gradient, read from its note")
+
   -- time: the graph of clock.glsl is as red as the part of a second that the game has run
   local timedRed = rgb(draw(), 108, 98)[1]
   local timedWanted = (shaders.time % 1) * 255

@@ -9,6 +9,7 @@
 
 local data = require("onlr.library.data")
 local curve = require("onlr.library.curve")
+local gradient = require("onlr.library.gradient")
 
 ---The options that every kind takes. An option that a kind does not take is an error when the type loads.
 ---@class onlr.PropertyOptions
@@ -17,6 +18,9 @@ local curve = require("onlr.library.curve")
 ---@field heading? string a heading that the inspector shows above the property, to part a type's properties
 ---@field when? table<string, any> the inspector shows the property only while another property of the type has a value: { kind = "circle" },
 ---or one of a list, { kind = { "line", "polygon" } }; the component has it all the same
+
+---@class onlr.GradientOptions : onlr.PropertyOptions
+---@field blend? "smooth"|"steps" how the colours go between the stops: smooth, or each held to the next
 
 ---@class onlr.NumberOptions : onlr.PropertyOptions
 ---@field min? number the least value; the inspector keeps the value between min and max, and with both shows a slider
@@ -77,6 +81,7 @@ local TAKEN = {
   size = { font = true },
   extensions = { file = true },
   handles = { vector = true, list = true },
+  blend = { gradient = true },
   preload = { nodeFile = true },
 }
 
@@ -246,6 +251,29 @@ function property.curve(points, options)
   return declare("curve", copied, options)
 end
 
+---A colour ramp: stops from 0 to 1, each { position = , color = { r, g, b, a } }, blended smooth between them, or with blend = "steps"
+---held to the next, which the inspector shapes as a bar of the colours with a marker for each stop. The component gets an onlr.Gradient,
+---whose at(t) gives the colour at a place: self.ramp:at(age / life). A node file keeps { stops = { ... }, blend = }.
+---@param stops? {position: number, color: number[]}[] black to white when left out
+---@param options? onlr.GradientOptions
+---@return onlr.Gradient
+function property.gradient(stops, options)
+  stops = stops or { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }
+  if type(stops) ~= "table" or #stops < 2 then
+    fail("the default of a gradient is a list of two stops or more, each { position = , color = { r, g, b, a } }")
+  end
+  for _, stop in ipairs(stops) do
+    if type(stop) ~= "table" or type(stop.position) ~= "number" or type(stop.color) ~= "table" then
+      fail("each stop of a gradient is { position = , color = { r, g, b, a } }")
+    end
+  end
+  local blend = options and options.blend
+  if blend ~= nil and blend ~= "smooth" and blend ~= "steps" then
+    fail("a gradient's blend is \"smooth\" or \"steps\"")
+  end
+  return declare("gradient", gradient.plain({ stops = stops, blend = blend }), options)
+end
+
 ---An image file of the project. The component gets a LÖVE image, which every component that names the file shares.
 ---@param options? onlr.PropertyOptions
 ---@return love.Image?
@@ -397,7 +425,7 @@ property.copy = copyValue
 
 local LUA_TYPES = {
   bool = "boolean", integer = "number", number = "number", string = "string", choice = "string",
-  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table", curve = "table",
+  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table", curve = "table", gradient = "table",
 }
 
 local function problem(ctx, name, message)
@@ -462,6 +490,8 @@ function property.convert(decl, value, ctx, name, resolve)
     return copyValue(value)
   elseif kind == "curve" then
     return curve.new(value)
+  elseif kind == "gradient" then
+    return gradient.new(value)
   elseif kind == "values" then
     local values = {}
     for field, v in pairs(value) do
@@ -573,8 +603,8 @@ function property.merge(decl, layers, ctx, name)
   if decl.kind == "font" then
     return property.convert(decl, nil, ctx, name, function() return nil end), true
   end
-  if decl.kind == "curve" then
-    -- a curve is an onlr.Curve also with the default's points, so at() is always there
+  if decl.kind == "curve" or decl.kind == "gradient" then
+    -- a curve is an onlr.Curve, and a gradient an onlr.Gradient, also with the default's, so at() is always there
     return property.convert(decl, decl.default, ctx, name, function() return nil end), true
   end
   if type(decl.default) == "table" then

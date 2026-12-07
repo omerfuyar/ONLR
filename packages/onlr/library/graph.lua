@@ -5,12 +5,16 @@
 -- No function here uses LÖVE while this file loads: conf.lua loads the engine before LÖVE's other modules.
 
 local data = require("onlr.library.data")
+local gradient = require("onlr.library.gradient")
 local wires = require("onlr.library.wires")
 
 local graph = {}
 
+-- The GLSL function that gives a gradient property's colour at a place (gradient.rampFunction), which a shader declares once.
+graph.RAMP = gradient.rampFunction()
+
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "event", "flow", "input", "property", "node", "math", "text", "call", "debug", "output" }
+local FAMILIES = { "event", "flow", "input", "property", "node", "math", "pattern", "text", "call", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -60,15 +64,30 @@ function graph.types()
   return out
 end
 
----A graph's kind by its folder (DESIGN 6.8): "script" in ira-scripts/, "shader" in ira-shaders/, or nil for another file.
+---A graph's kind by its folder (DESIGN 6.8, 11.2): "script" in ira-scripts/, "shader" in ira-shaders/, the project's or a
+---package's, packages/bump/ira-scripts/, or nil for another file.
 ---@param path string
 ---@return "script"|"shader"|nil
 function graph.kind(path)
-  if path:match("^ira%-scripts/") then
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  if inner:match("^ira%-scripts/") then
     return "script"
-  elseif path:match("^ira%-shaders/") then
+  elseif inner:match("^ira%-shaders/") then
     return "shader"
   end
+end
+
+---The component type of an ira-script's file (DESIGN 6.8, 11.2): door for ira-scripts/door.lua, enemies.bat for
+---ira-scripts/enemies/bat.lua, and bump.door for a package's, packages/bump/ira-scripts/door.lua; nil for another file.
+---@param path string
+---@return string?
+function graph.typeName(path)
+  local package, inner = path:match("^packages/([%w_]+)/ira%-scripts/(.+)%.lua$")
+  if package then
+    return package .. "." .. inner:gsub("/", ".")
+  end
+  local own = path:match("^ira%-scripts/(.+)%.lua$")
+  return own and (own:gsub("/", "."))
 end
 
 ---Reads a graph's file, in the sandbox of data files (DESIGN 4), and gives it with its kind.
@@ -78,13 +97,16 @@ end
 function graph.read(path)
   local kind = graph.kind(path)
   if not kind then
-    error(path .. ": a graph is a file in ira-scripts/ or ira-shaders/", 0)
+    error(path .. ": a graph is a file in ira-scripts/ or ira-shaders/, the project's or a package's", 0)
   end
   return data.read(path), kind
 end
 
 -- GLSL's type of each kind of an ira-shader's pins.
 local GLSL = { number = "float", vector = "vec2", vector3 = "vec3", color = "vec4", bool = "bool", image = "Image" }
+-- The kinds of an ira-shader's values that GLSL ES cannot keep in a local, an image and a gradient's array: a block that gives one
+-- gives its code to each block that reads it, as a property's name (DESIGN 6.8).
+local INLINE = { image = true, gradient = true }
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 -- A number as Lua writes it, in the fewest digits that give it back.
@@ -362,8 +384,10 @@ local function pinKind(kinds, id, kind)
 end
 
 -- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, which names
--- gives, converted to the input's kind, else from its value or its type's default as a literal.
-local function context(g, byId, types, kinds, graphKind, block, names)
+-- gives, converted to the input's kind, else from its value or its type's default as a literal, or its type's given code. An
+-- image or a gradient of an ira-shader is the feeding block's code itself (INLINE).
+local context
+function context(g, byId, types, kinds, graphKind, block, names)
   local t = wires.typeOf(types, block)
   local k = kinds[block.id]
   local values = block.values or {}
@@ -374,8 +398,19 @@ local function context(g, byId, types, kinds, graphKind, block, names)
     if id then
       local from = byId[id]
       local ft = wires.typeOf(types, from)
-      fed[pin.name] = names(from, ft, output)
-      inputs[pin.name] = convert(fed[pin.name], pinKind(kinds, id, kinds[id].outputs[output]), want, graphKind)
+      local fromKind = pinKind(kinds, id, kinds[id].outputs[output])
+      if graphKind == "shader" and INLINE[fromKind] then
+        local built = ft.build(context(g, byId, types, kinds, graphKind, from, names))
+        fed[pin.name] = type(built) == "table" and built[output] or built
+      else
+        fed[pin.name] = names(from, ft, output)
+      end
+      inputs[pin.name] = convert(fed[pin.name], fromKind, want, graphKind)
+    elseif pin.given and graphKind == "shader" then
+      -- an input that its type gives when no wire feeds it, as a pattern's UV the drawn place (DESIGN 6.8)
+      inputs[pin.name] = convert(pin.given, pin.givenKind or want, want, graphKind)
+    elseif want == "gradient" then
+      inputs[pin.name] = nil -- the block's own ramp, in its values, which its build reads
     else
       local value = values[pin.name]
       if value == nil then
@@ -440,11 +475,14 @@ local function valueCode(g, byId, types, kinds, graphKind, block, names, read)
   end
   local out = {}
   for _, pin in ipairs(t.outputs) do
-    if not any or read[block.id .. "." .. pin.name] then
+    local kind = pinKind(kinds, block.id, k.outputs[pin.name])
+    if graphKind == "shader" and INLINE[kind] then
+      -- given to each block that reads it, as its code (context)
+    elseif not any or read[block.id .. "." .. pin.name] then
       local code = type(built) == "table" and built[pin.name] or built
       local name = names(block, t, pin.name)
       if graphKind == "shader" then
-        out[#out + 1] = ("%s %s = %s;"):format(GLSL[pinKind(kinds, block.id, k.outputs[pin.name])] or "float", name, code)
+        out[#out + 1] = ("%s %s = %s;"):format(GLSL[kind] or "float", name, code)
       else
         out[#out + 1] = ("local %s = %s"):format(name, code)
       end
@@ -857,13 +895,13 @@ end
 ---@return string? block
 function graph.errorBlock(text)
   text = tostring(text)
-  for path, line in text:gmatch("(ira%-[%w]+s/[^:\n]-%.lua):(%d+):") do
+  for path, line in text:gmatch("([%w_/]*ira%-[%w]+s/[^:\n]-%.lua):(%d+):") do
     local block = graph.blockAt(path, tonumber(line) --[[@as integer]])
     if block then
       return path, block
     end
   end
-  local path, block = text:match("(ira%-[%w]+s/[^:\n]-%.lua): block ([%w_]+):")
+  local path, block = text:match("([%w_/]*ira%-[%w]+s/[^:\n]-%.lua): block ([%w_]+):")
   return path, block
 end
 
@@ -873,7 +911,7 @@ end
 ---@return string
 function graph.explain(message)
   message = tostring(message)
-  local path, line, rest = message:match("^(ira%-scripts/[^:\n]-%.lua):(%d+): (.*)$")
+  local path, line, rest = message:match("^([%w_/]*ira%-scripts/[^:\n]-%.lua):(%d+): (.*)$")
   local block = path and graph.blockAt(path, tonumber(line) --[[@as integer]])
   if block then
     return graph.message(path, { block = block, message = rest })
@@ -882,8 +920,9 @@ function graph.explain(message)
 end
 
 -- GLSL's type of each kind of an ira-shader's properties (DESIGN 6.7, 6.8): a whole number is an int, which property.get makes
--- a float, as the pins' numbers are.
-local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", vector3 = "vec3", color = "vec4", image = "Image" }
+-- a float, as the pins' numbers are, and a gradient an array of vec4s, which gradient.uniform fills.
+local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", vector3 = "vec3", color = "vec4", image = "Image",
+  gradient = "vec4" }
 
 -- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
 local RESERVED = {}
@@ -912,6 +951,8 @@ local function noteOf(p)
   end
   if p.kind == "bool" then
     words[#words + 1] = "default " .. tostring(p.default == true)
+  elseif p.kind == "gradient" then
+    words[#words + 1] = gradient.note(p.default)
   elseif p.kind ~= "image" then
     local size = SIZES[p.kind == "integer" and "number" or p.kind]
     local numbers = numbersOf(p.default == nil and p.kind == "color" and 1 or p.default or 0, size)
@@ -940,14 +981,15 @@ local function externs(g)
       problem = problem or { message = ("the property %s is a %s, which an ira-shader cannot have"):format(name, tostring(p.kind)) }
     else
       local note = noteOf(p)
-      out[#out + 1] = ("extern %s %s;%s"):format(glslType, name, note ~= "" and " // " .. note or "")
+      local array = p.kind == "gradient" and ("[%d]"):format(gradient.SIZE) or ""
+      out[#out + 1] = ("extern %s %s%s;%s"):format(glslType, name, array, note ~= "" and " // " .. note or "")
     end
   end
   return out, problem
 end
 
 -- A value of a kind as a colour, as Unity's Shader Graph previews it (DESIGN 13.9): a number grey, a vector's x red and y
--- green, a vector of three as red, green and blue, and a colour itself.
+-- green, a vector of three as red, green and blue, a colour itself, an image drawn across, and a gradient from left to right.
 local function asColor(code, kind)
   if kind == "number" then
     return ("vec4(vec3(%s), 1.0)"):format(code)
@@ -959,6 +1001,10 @@ local function asColor(code, kind)
     return code
   elseif kind == "bool" then
     return ("vec4(vec3(%s ? 1.0 : 0.0), 1.0)"):format(code)
+  elseif kind == "image" then
+    return ("Texel(%s, uv)"):format(code)
+  elseif kind == "gradient" then
+    return ("onlr_ramp(%s, uv.x)"):format(code)
   end
   error(("a value of the kind %s has no picture"):format(tostring(kind)), 0)
 end
@@ -998,11 +1044,20 @@ local function shaderOf(g, types, root, output)
     local t = wires.typeOf(types, root)
     local result
     if output then
-      result = asColor(names(root, t, output), pinKind(kinds, root.id, kinds[root.id].outputs[output]))
+      local kind = pinKind(kinds, root.id, kinds[root.id].outputs[output])
+      local code = names(root, t, output)
+      if INLINE[kind] then
+        local built = t.build(context(g, byId, types, kinds, "shader", root, names))
+        code = type(built) == "table" and built[output] or built
+      end
+      result = asColor(code, kind)
     else
       result = t.build(context(g, byId, types, kinds, "shader", root, names))
     end
     out.code[#out.code + 1] = "return " .. result .. ";"
+    if output and pinKind(kinds, root.id, kinds[root.id].outputs[output]) == "gradient" then
+      out.ramp = true
+    end
     out.lines[#out.lines + 1] = root.id
   end)
   if not ok then
@@ -1016,13 +1071,28 @@ local function shaderOf(g, types, root, output)
   for _, line in ipairs(head) do
     add(line)
   end
+  -- each declaration that a needed block's type gives, once: time's extern, or the functions that a pattern calls
   local declared = {}
-  for _, block in ipairs(g.blocks) do
-    local declares = needed[block.id] and wires.typeOf(types, block).declares
-    if declares and not declared[declares] then
-      declared[declares] = true
-      add(declares)
+  local function declare(declares, block)
+    if type(declares) == "function" then
+      declares = declares(block)
     end
+    for _, line in ipairs(type(declares) == "table" and declares or { declares }) do
+      if not declared[line] then
+        declared[line] = true
+        for part in (line .. "\n"):gmatch("([^\n]*)\n") do
+          add(part, block and block.id)
+        end
+      end
+    end
+  end
+  for _, block in ipairs(g.blocks) do
+    if needed[block.id] then
+      declare(wires.typeOf(types, block).declares, block)
+    end
+  end
+  if out.ramp then
+    declare(graph.RAMP)
   end
   -- the GLSL files of shared/ whose functions the blocks call, each once, before effect (DESIGN 6.8)
   for _, block in ipairs(g.blocks) do

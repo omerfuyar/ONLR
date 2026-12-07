@@ -323,6 +323,55 @@ check.run(function()
   compiles(source, "Equal's and Less's shader")
   check.equal(wires.kinds(compare, types, "script").ls0000.outputs.result, "bool", "in an ira-script they give a toggle")
 
+  -- the pattern family and Sample Image (DESIGN 6.8): a UV that no wire gives is the drawn place, and an image the drawn one; a
+  -- Gradient's own ramp is built into the code, and a gradient property's is an array that onlr_ramp reads; each function once
+  local patterns = {
+    format = 1,
+    properties = {
+      { name = "fire", kind = "gradient", default = { stops = { { position = 0, color = { 1, 0, 0, 1 } }, { position = 1, color = { 1, 1, 0, 1 } } }, blend = "steps" } },
+      { name = "other", kind = "image" },
+    },
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "m1x003.result" } },
+      { id = "n01se0", type = "pattern.noise", x = 0, y = 0, values = { octaves = "3" } },
+      { id = "va1ue0", type = "pattern.valueNoise", x = 0, y = 0 },
+      { id = "c3lls0", type = "pattern.cells", x = 0, y = 0 },
+      { id = "ch3ck0", type = "pattern.checkers", x = 0, y = 0 },
+      { id = "gr4d00", type = "pattern.gradient", x = 0, y = 0, inputs = { value = "n01se0.value" },
+        values = { shape = "Radial", ramp = { stops = { { position = 0, color = { 0, 0, 1, 1 } }, { position = 0.5, color = { 0, 1, 0, 1 } }, { position = 1, color = { 1, 0, 0, 1 } } } } } },
+      { id = "f1re00", type = "property.get", x = 0, y = 0, values = { name = "fire" } },
+      { id = "gr4d01", type = "pattern.gradient", x = 0, y = 0, inputs = { ramp = "f1re00.value", value = "c3lls0.distance" } },
+      { id = "0ther0", type = "property.get", x = 0, y = 0, values = { name = "other" } },
+      { id = "s4mp10", type = "input.sample", x = 0, y = 0, inputs = { image = "0ther0.value" } },
+      { id = "s4mp11", type = "input.sample", x = 0, y = 0, inputs = { uv = "uv0000.uv" } },
+      { id = "uv0000", type = "input.uv", x = 0, y = 0 },
+      { id = "m1x001", type = "math.mix", x = 0, y = 0, inputs = { a = "gr4d00.color", b = "gr4d01.color", t = "c3lls0.cell" } },
+      { id = "m1x002", type = "math.mix", x = 0, y = 0, inputs = { a = "ch3ck0.color", b = "s4mp10.color", t = "va1ue0.value" } },
+      { id = "m1x003", type = "math.mix", x = 0, y = 0, inputs = { a = "m1x001.result", b = "m1x002.result", t = "s4mp11.color" } },
+    },
+  }
+  check.equal(wires.check(patterns, types, "shader"), {}, "the pattern blocks wire together")
+  source = graph.glsl(patterns)
+  for _, line in ipairs({
+    "extern vec4 fire[11]; // gradient, steps, default 0 1 0 0 1 1 1 1 0 1\n",
+    "extern Image other;\n",
+    "  float noise = (onlr_noise((uv) * 8.0 * 1.0) * 1.0 + onlr_noise((uv) * 8.0 * 2.0) * 0.5 + onlr_noise((uv) * 8.0 * 4.0) * 0.25) / 1.75;\n",
+    "  vec4 gradient2 = onlr_ramp(fire, cells);\n",
+    "  vec4 sampleImage = Texel(other, uv);\n",
+    "  vec4 sampleImage2 = Texel(tex, uvValue);\n",
+    "vec4 onlr_ramp(vec4 g[11], float t) {\n",
+  }) do
+    check.ok(source and source:find(line, 1, true), "the pattern shader holds " .. line .. tostring(source))
+  end
+  local _, hashes = (source or ""):gsub("float onlr_hash%(", "")
+  check.equal(hashes, 1, "a function that several blocks call is declared once")
+  compiles(source, "the pattern blocks' shader")
+  for _, id in ipairs({ "n01se0", "va1ue0", "c3lls0", "ch3ck0", "gr4d00", "gr4d01", "s4mp10", "f1re00", "0ther0" }) do
+    compiles(graph.blockGlsl(patterns, id), id .. "'s picture")
+  end
+  check.equal(graph.blockGlsl(patterns, "f1re00"):match(".*return ([^;]*);"), "onlr_ramp(fire, uv.x)", "a gradient shows from left to right")
+  check.ok(not graph.blockGlsl(patterns, "gr4d00"):find("onlr_ramp", 1, true), "a Gradient's own ramp needs no onlr_ramp")
+
   -- an expression's names are its inputs, and a call is maths: Lua's math in an ira-script, GLSL's in an ira-shader (DESIGN 6.8)
   local tokens, names = wires.expression("a * 2 + sin(t) - pi")
   check.equal(names, { "a", "t" }, "an expression's names are its inputs, in order; a call and pi are none")
@@ -653,4 +702,16 @@ check.run(function()
   check.ok(graph.blockGlsl(half, "uv0000"), "a block's picture builds when what it needs does")
   check.equal(graph.message("ira-shaders/wave.lua", problem), "ira-shaders/wave.lua: block z0ne00: the graph has no property gone",
     "an error's text names the file and the block")
+
+  -- a package's ira-script, beside its scripts (DESIGN 11.2): the sample's own package, packages/demo/, whose
+  -- ira-scripts/sum.lua is the type demo.sum, as a script of its components/ would be
+  local component = require("onlr.library.component")
+  check.equal({ graph.kind("packages/demo/ira-scripts/sum.lua"), graph.kind("packages/demo/ira-shaders/glow.lua") },
+    { "script", "shader" }, "a package's graphs are graphs")
+  check.equal({ graph.typeName("packages/demo/ira-scripts/sum.lua"), graph.typeName("ira-scripts/enemies/bat.lua") },
+    { "demo.sum", "enemies.bat" }, "a package's ira-script is a type of its name")
+  local ok, demo = pcall(component.type, "demo.sum")
+  check.ok(ok and demo.properties[1].name == "speed", "the engine loads a package's ira-script as its type: " .. tostring(ok or demo))
+  check.equal(graph.explain("packages/demo/ira-scripts/sum.lua:1: oops"), "packages/demo/ira-scripts/sum.lua:1: oops",
+    "an error of a package's ira-script is read as one, though no line of it is a block")
 end)

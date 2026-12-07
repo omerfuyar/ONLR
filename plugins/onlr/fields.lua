@@ -1,6 +1,6 @@
 -- ONLR's own elements, made of ui's (DESIGN 13.1): what every panel of ONLR shows alike that ui, which knows nothing of a project, does not
--- give. A reference to a file of the project, as the inspector, the Project settings panel and Export show it (DESIGN 13.4), and a panel's empty
--- state.
+-- give. A reference to a file of the project, as the inspector, the Project settings panel and Export show it (DESIGN 13.4), a gradient's
+-- editor, as the inspector and the graph panel show it (DESIGN 13.4, 13.9), and a panel's empty state.
 
 local ui = require("ui")
 local fs = require("fs")
@@ -116,7 +116,7 @@ function fields.filesOfKind(kind, extensions)
   end
   local files = {}
   for _, path in ipairs(#endings > 0 and project.filesEnding(endings) or {}) do
-    if kind ~= "shader" or not path:match("%.lua$") or path:match("^ira%-shaders/") then
+    if kind ~= "shader" or not path:match("%.lua$") or project.graphKind(path) == "shader" then
       files[#files + 1] = path
     end
   end
@@ -181,6 +181,98 @@ function fields.empty(text, button)
   return ui.column({ gap = 8 }, {
     ui.text(text, { style = STYLES.note, wrap = true }),
     button and ui.button(button.label, { id = button.id, tooltip = button.tooltip, onClick = button.onClick }) or false,
+  })
+end
+
+-- The chosen stop of each gradient's editor, by its id, which ui.gradient leaves to its caller.
+local chosenStops = {}
+
+local function byte(v)
+  return math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5)
+end
+
+-- A gradient's value, { stops = { { position = , color = { r, g, b, a } } }, blend = }, as ui.gradient's stops, in the same order.
+local function uiStops(value)
+  local out = {}
+  for i, stop in ipairs(type(value) == "table" and type(value.stops) == "table" and value.stops or {}) do
+    local c = type(stop.color) == "table" and stop.color or {}
+    out[i] = { position = tonumber(stop.position) or 0,
+      color = ("#%02X%02X%02X%02X"):format(byte(c[1] or 1), byte(c[2] or 1), byte(c[3] or 1), byte(c[4] or 1)) }
+  end
+  return out
+end
+
+-- ui.gradient's stops as a gradient's value, with its blend.
+local function valueOf(stops, blend)
+  local out = {}
+  for i, stop in ipairs(stops) do
+    local r, g, b, a = tostring(stop.color):match("^#(%x%x)(%x%x)(%x%x)(%x?%x?)$")
+    out[i] = { position = stop.position, color = r and { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255,
+      a ~= "" and tonumber(a, 16) / 255 or 1 } or { 1, 1, 1, 1 } }
+  end
+  return { stops = out, blend = blend == "steps" and "steps" or "smooth" }
+end
+
+---A gradient's editor (DESIGN 13.4, 13.9): OpenECS-std's ramp, whose stops are dragged along it, added by a press on it and taken away by a
+---drag off it or Delete, then the chosen stop's colour and place and the blend, smooth or in steps. set gets each new value, with live true
+---while a drag gives it, as the inspector's slider does.
+---@param id string
+---@param value table? the gradient, as a node file keeps it
+---@param set fun(value: table, live: boolean?)
+---@param options {width: number?, grow: number?, tooltip: string?}?
+---@return ui.Element
+function fields.gradient(id, value, set, options)
+  options = options or {}
+  local stops = uiStops(value)
+  if #stops < 2 then
+    stops = { { position = 0, color = "#000000FF" }, { position = 1, color = "#FFFFFFFF" } }
+  end
+  local blend = type(value) == "table" and value.blend == "steps" and "steps" or "smooth"
+  local chosen = chosenStops[id]
+  if chosen and not stops[chosen] then
+    chosen = nil
+  end
+  local function give(new, live)
+    set(valueOf(new, blend), live)
+  end
+  local row = {}
+  local stop = chosen and stops[chosen]
+  if stop then
+    row[#row + 1] = ui.color(stop.color, { id = id .. ":color", alpha = true, grow = 1, tooltip = "The chosen stop's colour",
+      onChange = function(picked)
+        local new = uiStops(valueOf(stops, blend))
+        new[chosen].color = picked
+        give(new)
+      end })
+    row[#row + 1] = ui.number(stop.position, { id = id .. ":position", width = 56, tooltip = "The chosen stop's place, from 0 to 1",
+      onSubmit = function(n)
+        local new = uiStops(valueOf(stops, blend))
+        new[chosen].position = math.max(0, math.min(1, n))
+        give(new)
+      end })
+  else
+    row[#row + 1] = ui.text("Choose a stop", { color = "textDim", grow = 1 })
+  end
+  row[#row + 1] = ui.selector(blend == "steps" and 2 or 1, { "Smooth", "Steps" }, { id = id .. ":blend",
+    tooltips = { "Each colour blends into the next", "Each colour holds until the next stop" },
+    onChange = function(choice)
+      set(valueOf(stops, choice == 2 and "steps" or "smooth"))
+    end })
+  return ui.column({ gap = 4, grow = options.grow or 1, width = options.width }, {
+    ui.gradient(stops, { id = id, grow = 1, selected = chosen, look = blend == "steps" and "steps" or nil,
+      tooltip = options.tooltip or "A press on the bar adds a stop, a drag moves one, and a drag off it or Delete takes one away",
+      onSelect = function(index)
+        chosenStops[id] = index
+      end,
+      onChange = function(new, dragging)
+        if dragging then
+          give(new, true)
+        end
+      end,
+      onSubmit = function(new)
+        give(new)
+      end }),
+    ui.row({ gap = 4, align = "center" }, row),
   })
 end
 

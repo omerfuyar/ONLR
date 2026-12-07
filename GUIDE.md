@@ -325,6 +325,7 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | `vector`                 | Two numbers                                 | A table with `x` and `y`               |
 | `vector3`                | Three numbers                               | A table with `x`, `y` and `z`          |
 | `curve`                  | A curve, shaped with the pointer            | Its points, and `:at(x)`               |
+| `gradient`               | A bar of colours, a marker for each stop    | Its stops, and `:at(t)`, a colour      |
 | `group`, `list`          | Properties together, or rows of one kind    | A table, or a list                     |
 
 - A file is set by dragging it from the files panel onto the property, or with the property's button. The button's dialog opens at the file that the property holds, else in the folder for its kind, such as `images/`. A file from outside the project is copied into it first, since a LÖVE game reads only its own folder.
@@ -349,6 +350,20 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
     self.clock = ((self.clock or 0) + dt) % self.beat
     local scale = self.size:at(self.clock / self.beat)
     self.node.sclX, self.node.sclY = scale, scale
+  end
+  ```
+
+- A `gradient` is a ramp of colours, shaped in the inspector as in Unity and Godot: press the bar to add a stop in the colour shown there, drag a marker along it to move a stop, and drag a marker down off the bar, or press Delete, to take it away; a ramp keeps two. A press on a marker chooses its stop: the row under the bar shows its colour, which a click opens in the picker, and its place from 0 to 1. **Smooth** blends each colour into the next, **Steps** holds each until the next stop, as a toon shade's bands. The script reads the colour at a place from 0 to 1 with `at`, as a spark that cools over its life:
+
+  ``` lua
+  Spark.heat = onlr.property.gradient({
+    { position = 0, color = { 1, 1, 0.6, 1 } },
+    { position = 0.5, color = { 1, 0.4, 0, 1 } },
+    { position = 1, color = { 0.3, 0, 0, 0 } },
+  })
+
+  function Spark:draw()
+    love.graphics.setColor(self.heat:at(self.age / self.life))
   end
   ```
 - `handles = true` on a `vector`, or a list of them, lets the Shape tool drag the points in the node view, as a patrol path's.
@@ -388,7 +403,7 @@ A graph is a script or a shader made of blocks joined by wires, in place of code
 2. A right click on the board opens the list of blocks, a menu with a submenu for each family, such as **Math** and **Flow**: click one, and it is added where you clicked. Type while it is open, such as `noise`, and it shows only what matches, from every submenu; Return adds the first. Shift+A over the board opens the same menu, and adds the block at the board's middle. Each block's title has its family's colour, such as green for maths.
 3. Drag from a pin to a pin to wire them. A dot is a value, in its kind's colour: green for a number, red for a toggle, yellow for a vector, purple for a colour. A block such as **Add** works on any kind: its grey pins take the kind of the wires into it, so it adds numbers, or vectors. A pin that cannot take the wire does not light up.
 4. Drop a wire on empty space, and the same menu opens with only the blocks that can take it, so typing searches only those; the one you choose is added where you dropped the wire, and wired.
-5. An input without a wire shows a field: type its value there.
+5. An input without a wire shows a field: type its value there. Some say what they are without one, dimmed, such as a pattern's **uv**, "the drawn place".
 6. A right click on a pin takes its wires off.
 7. **Add property**, in the list at the left, adds a property, which the inspector will show on each component of the graph: give it a name, a kind and a default. Drag it onto the board for a block that gets it.
 
@@ -508,7 +523,9 @@ An image's path among the values, such as `"images/noise.png"`, gives that image
 
 A shader's `extern number time` gets the seconds that the game has run, so a shader moves without a script; in the node view it moves while its node is chosen. A shader that does not compile stops the game with its file and its line, as an error of a script does, and the inspector shows the error above the values. One that a phone could not run works on your computer: the console and the inspector warn of it. The gallery's room Shaders shows a flash, a gray, and a banner that bends and grays in two passes.
 
-**An ira-shader.** A shader made of blocks in the graph panel (4.5), in `ira-shaders/`, is used as a `.glsl` file is: drag it onto a pass's **Shader**. Its properties are its values in the inspector, with their defaults and ranges, and a script sets them by their names, as above; a **vector3** property is a `vec3`, three numbers, for a direction or a colour without its alpha. Wire what LÖVE gives, from the **Input** blocks, **Image**, **UV**, **Color**, **Screen** and **Time**, through the maths, into the one **Output** block, whose colour is what the shader draws: Image times Color into Output draws as without a shader. **Split** takes a vector or a colour apart into its numbers, `x` to `w`, a colour's red being `x`, and **Combine** puts numbers together. **UV** goes from 0 to 1 across a sprite's image and across a shape's bounds alike, so a graph looks the same on both. **Equal** and **Less** give 1 or 0, so a **Multiply** by one keeps a colour only where it holds. An **Expression** holds a line of maths in GLSL, such as `sin(y * 10 - t * 4)`, whose names are its inputs and whose calls are GLSL's, such as `mix`, `step` and `fract`; write `mod(a, b)` and `pow(a, b)`, as GLSL has no `%` or `^`. A graph that cannot be built stops the game with its file and the block that is wrong, such as `ira-shaders/bands.lua: block c4k8wd: the graph has no property gone`. The gallery's room Ira-shaders shows moving bands on a sprite and a disc, which a click turns off and on.
+**An ira-shader.** A shader made of blocks in the graph panel (4.5), in `ira-shaders/`, is used as a `.glsl` file is: drag it onto a pass's **Shader**. Its properties are its values in the inspector, with their defaults and ranges, and a script sets them by their names, as above; a **vector3** property is a `vec3`, three numbers, for a direction or a colour without its alpha. Wire what LÖVE gives, from the **Input** blocks, **Image**, **UV**, **Color**, **Screen** and **Time**, through the maths, into the one **Output** block, whose colour is what the shader draws: Image times Color into Output draws as without a shader. **Split** takes a vector or a colour apart into its numbers, `x` to `w`, a colour's red being `x`, and **Combine** puts numbers together. **UV** goes from 0 to 1 across a sprite's image and across a shape's bounds alike, so a graph looks the same on both. **Equal** and **Less** give 1 or 0, so a **Multiply** by one keeps a colour only where it holds. **Sample Image** reads an image's colour at a place: without wires, the drawn sprite where it is drawn; wire a **UV** that maths moved into its **uv** for waves, shakes and outlines, and a **Get Property** of an `image` into its **image** to read another picture. An **Expression** holds a line of maths in GLSL, such as `sin(y * 10 - t * 4)`, whose names are its inputs and whose calls are GLSL's, such as `mix`, `step` and `fract`; write `mod(a, b)` and `pow(a, b)`, as GLSL has no `%` or `^`. A graph that cannot be built stops the game with its file and the block that is wrong, such as `ira-shaders/bands.lua: block c4k8wd: the graph has no property gone`. The gallery's room Ira-shaders shows moving bands on a sprite and a disc, which a click turns off and on, a ripple, and the patterns below.
+
+**Patterns.** The **Pattern** family makes a pattern at each place of what is drawn, its **uv**, which is the drawn place when no wire gives one, so a block alone fills the sprite or the shape: **Noise**, smooth noise from 0 to 1, as clouds or smoke, whose **scale** is how many bumps across and whose **octaves**, 1 to 8, add finer bumps; **Value Noise**, blockier, as static; **Cells**, as stones or scales, the **distance** to each cell's middle and a number of each **cell**'s own; and **Checkers** of two colours. Add time to the **uv** to make one drift. A number becomes colours through a **Gradient**: wire it into its **value**, and shape its ramp on the block, as the inspector's (4.3). Without a **value**, a Gradient goes across its **shape**: **Linear** from left to right, **Radial** out from the middle, **Angle** around it. A property of the kind **gradient**, whose **Get Property** you wire into the block's **ramp**, gives each node its own ramp in the inspector; a shader's gradient holds up to eight stops, and a block's own ramp any number.
 
 ## 7. Packages
 
@@ -533,6 +550,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 - To add one, copy its folder from ONLR's `packages/`, beside the editor, into your project's `packages/`, such as `packages/bump/`. Its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. The editor does not yet add packages itself; Scale to the window is the one exception (6.2).
 - Each package has a sample in ONLR's repository, `samples/`, and a room in the gallery, which show it at work.
 - A body of `bump` or `physics`, a light or a caster of `shadows`, and `sti`'s collisions find their package's world, and add one to the level's root node when there is none. The top node loads before any level, so one of these in the top node file needs its world there too: put a `bump.world`, `physics.world` or `shadows.world` on the top node, or the game stops with an error that says so. The levels' bodies then collide in that world as well (DESIGN 11.3).
+- A package may ship graphs beside its scripts: `packages/<name>/ira-scripts/door.lua` is the component **Packages › <name> › door**, and `packages/<name>/ira-shaders/` holds ira-shaders, which a pass names by their paths. A double click opens one in a graph panel.
 - A package's library is loaded by its own name, as its author documents it: `require("bump")`. ONLR renames nothing, so the library's own documentation holds.
 - Any other library works as in any LÖVE game: copy it into `packages/` and `require` it.
 

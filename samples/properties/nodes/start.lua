@@ -23,6 +23,13 @@ return {
             "images/dot.png",
             "images/dot.png",
           },
+          ramp = {
+            blend = "steps",
+            stops = {
+              { color = { 0, 1, 0, 1 }, position = 0.5 },
+              { color = { 1, 1, 1, 1 }, position = 0 },
+            },
+          },
           fade = {
             {
               x = 0,

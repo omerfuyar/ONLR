@@ -38,6 +38,12 @@ check.run(function()
   check.ok(first.fade:at(0.25) > 0 and first.fade:at(0.25) < 1, "a curve between its points")
   check.ok(second.fade:at(0.5) > 0.49 and second.fade:at(0.5) < 0.51 and second.fade[1].y == 1, "a curve's default, a line down")
   check.fails(function() onlr.property.curve({ { x = 0, y = 0 } }) end, "two points or more", "a curve of one point")
+  -- A gradient is an onlr.Gradient: its stops in the order of their places, and at(t), blended or held in steps (DESIGN 6.2).
+  check.equal({ first.ramp.stops[1].position, first.ramp.blend }, { 0, "steps" }, "a gradient's stops, in order")
+  check.equal({ first.ramp:at(0.25) }, { 1, 1, 1, 1 }, "in steps, a stop's colour holds until the next")
+  check.equal({ first.ramp:at(0.75) }, { 0, 1, 0, 1 }, "and the last's after it")
+  check.equal({ second.ramp:at(0.5) }, { 0.5, 0, 0.5, 1 }, "a gradient's default, blended")
+  check.fails(function() onlr.property.gradient({ { position = 0, color = { 0, 0, 0, 1 } } }) end, "two stops or more", "a gradient of one stop")
   check.equal(second.points, {}, "a list's default is empty")
   check.equal(first.gone, nil, "a value that the type no longer declares is not given")
 
