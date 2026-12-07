@@ -67,8 +67,16 @@ local PROPERTY_KINDS = {
 -- The width of the properties' list, in layout units.
 local LIST_WIDTH = 220
 
--- The size of a block's picture of an ira-shader, in layout units (DESIGN 13.9).
-local PICTURE = 64
+-- The size of a block's picture of an ira-shader that the preview draws, in layout units, which the block shows as wide as itself
+-- (DESIGN 13.9).
+local PICTURE = 96
+
+-- A clear square, which keeps a block's picture's place until the preview sends it.
+local blank
+local function blankPicture()
+  blank = blank or draw.newImage(1, 1, "")
+  return blank
+end
 
 local function isLight()
   local panel = tostring(ecs.setting.get("ecs.colorPanel") or "#000000")
@@ -1072,25 +1080,19 @@ function Graph:blockElement(data, kind, types, kinds, block)
   for _, output in ipairs(t.outputs or {}) do
     rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "out", output)
   end
-  -- an ira-shader's block shows a picture of its value, which its arrow folds (DESIGN 13.9)
+  -- an ira-shader's block shows a picture of its value as wide as the block, which the eye at its title's end hides (DESIGN 13.9); until
+  -- the preview sends it, a blank square of the same size keeps its place
   if kind == "shader" then
     local folded = self:isFolded(data, block)
-    local picture = not folded and self.pictures[block.id]
-    if picture then
-      rows[#rows + 1] = ui.image(picture, { id = block.id .. ":picture", width = PICTURE, height = PICTURE })
-    elseif not folded then
-      rows[#rows + 1] = ui.space({ id = block.id .. ":picture", width = PICTURE, height = PICTURE })
+    if not folded then
+      rows[#rows + 1] = ui.image(self.pictures[block.id] or blankPicture(), { id = block.id .. ":picture", fill = true })
     end
-    -- a small arrow under the picture, as Shader Graph's
-    rows[#rows + 1] = ui.row({ stretch = true }, {
-      ui.space({ grow = 1 }),
-      ui.button(folded and "▾" or "▴", { id = block.id .. ":fold", tooltip = folded and "Show the picture of its value" or "Fold its picture",
-        onClick = function()
-          self.folded[block.id] = not folded
-          self.panel:redraw()
-        end }),
-      ui.space({ grow = 1 }),
-    })
+    rows[#rows + 1] = ui.button({ ui.icon(folded and "eyeClosed" or "eye") }, { id = block.id .. ":fold", slot = "title",
+      tooltip = folded and "Show the picture of its value" or "Hide the picture of its value",
+      onClick = function()
+        self.folded[block.id] = not folded
+        self.panel:redraw()
+      end })
   end
   -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
   local problem = self.problem and self.problem.block == block.id and self.problem.message
@@ -1163,8 +1165,16 @@ function Graph:addOffer(data, kind, types, offer, bx, by, fromPin, pin)
     return
   end
   local made
-  self:change("Add Block", function(d)
+  self:change(offer.newProperty and "Add Property" or "Add Block", function(d)
+    if offer.newProperty then
+      d.properties = d.properties or {}
+      d.properties[#d.properties + 1] = format.copy(offer.newProperty)
+    end
     made = newBlock(d, offer.name, offer.t, bx, by, offer.call)
+    if offer.property then
+      made.values = made.values or {}
+      made.values.name = offer.property
+    end
     if fromPin and pin and pin ~= "" then
       join(d, fromPin, made.id .. pin)
     end
@@ -1205,7 +1215,15 @@ local function pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
     return nil
   end
   local copy = format.copy(data)
+  if offer.newProperty then
+    copy.properties = copy.properties or {}
+    copy.properties[#copy.properties + 1] = offer.newProperty
+  end
   local made = newBlock(copy, offer.name, offer.t, bx, by)
+  if offer.property then
+    made.values = made.values or {}
+    made.values.name = offer.property
+  end
   local t = wires.typeOf({ [offer.name] = offer.t }, made) --[[@as onlr.BlockType]]
   local sides = {}
   for _, input in ipairs(t.inputs or {}) do
@@ -1245,6 +1263,41 @@ function Graph:openList(px, py, bx, by, fromPin)
       offers[#offers + 1] = offer
     end
   end
+  -- a wire dropped on empty space is offered each property that it can carry, as Get and its name, else a new property of its kind,
+  -- since only a property gives some kinds, such as an image or a gradient (DESIGN 13.9)
+  local properties = {}
+  local getType = fromPin and types["property.get"]
+  if getType then
+    for _, p in ipairs(data.properties or {}) do
+      local offer = { name = "property.get", t = getType, label = "Get " .. p.name, property = p.name }
+      offer.pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
+      if offer.pin then
+        properties[#properties + 1] = offer
+      end
+    end
+    local id, _, name = parsePin(fromPin)
+    local pinKind = kinds[id] and kinds[id].inputs[name]
+    if not properties[1] and pinKind then
+      for _, propertyKind in ipairs(PROPERTY_KINDS[kind] or {}) do
+        if propertyKind == pinKind then
+          local taken = {}
+          for _, p in ipairs(data.properties or {}) do
+            taken[p.name] = true
+          end
+          local n, base = 1, pinKind == "vector3" and "vector" or pinKind
+          while taken[base .. n] do
+            n = n + 1
+          end
+          local new = { name = base .. n, kind = pinKind, default = defaultOf(pinKind) }
+          local offer = { name = "property.get", t = getType, label = ("New %s property"):format(pinKind), property = new.name, newProperty = new }
+          offer.pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
+          if offer.pin then
+            properties[1] = offer
+          end
+        end
+      end
+    end
+  end
   table.sort(offers, function(a, b)
     if (a.t.order or 0) ~= (b.t.order or 0) then
       return (a.t.order or 0) < (b.t.order or 0)
@@ -1258,6 +1311,13 @@ function Graph:openList(px, py, bx, by, fromPin)
     end }
   end
   local entries = {}
+  -- the properties first, each a block of its own
+  for _, offer in ipairs(properties) do
+    entries[#entries + 1] = entryOf(offer)
+  end
+  if properties[1] and offers[1] then
+    entries[#entries + 1] = { line = true }
+  end
   local families, callsMenu = {}, nil
   for _, offer in ipairs(offers) do
     if offer.call then
@@ -1366,16 +1426,21 @@ function Graph:propertiesList(data, kind)
         ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
-        p.kind ~= "gradient" and valueField(pid .. ":default", p.kind, p.default, function(value)
+        p.kind ~= "gradient" and p.kind ~= "image" and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
         end, 80) or false,
       }),
-      -- a gradient's default is a ramp as wide as the list, under its kind
+      -- a gradient's default is a ramp as wide as the list, under its kind, and an image's a file of the project, as the inspector picks
+      -- one (DESIGN 13.4)
       p.kind == "gradient" and fields.gradient(pid .. ":default", p.default, function(value, live)
         if not live then
           self:setProperty(i, "default", value)
         end
       end) or false,
+      p.kind == "image" and fields.reference(self.panel, pid .. ":default", p.default, { kind = "image", tooltip = "The image it holds until a component gives another",
+        set = function(path)
+          self:setProperty(i, "default", path ~= "" and path or nil)
+        end }) or false,
     })
   end
   properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",

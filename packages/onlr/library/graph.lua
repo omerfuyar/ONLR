@@ -953,7 +953,12 @@ local function noteOf(p)
     words[#words + 1] = "default " .. tostring(p.default == true)
   elseif p.kind == "gradient" then
     words[#words + 1] = gradient.note(p.default)
-  elseif p.kind ~= "image" then
+  elseif p.kind == "image" then
+    -- an image's default is a path of the project, which the engine loads (DESIGN 6.7)
+    if type(p.default) == "string" and p.default ~= "" and not p.default:find("[,:\n]") then
+      words[#words + 1] = "default " .. p.default
+    end
+  else
     local size = SIZES[p.kind == "integer" and "number" or p.kind]
     local numbers = numbersOf(p.default == nil and p.kind == "color" and 1 or p.default or 0, size)
     for i, n in ipairs(numbers) do

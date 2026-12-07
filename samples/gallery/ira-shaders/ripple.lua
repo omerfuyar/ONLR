@@ -9,20 +9,20 @@ return {
         color = "s4mpl0.color",
       },
       type = "output.color",
-      x = 1200,
-      y = 0,
+      x = 1240,
+      y = 400,
     },
     {
       id = "uv0000",
       type = "input.uv",
       x = 0,
-      y = 0,
+      y = 400,
     },
     {
       id = "t1me00",
       type = "input.time",
       x = 0,
-      y = 160,
+      y = 800,
     },
     {
       id = "sp1it0",
@@ -52,8 +52,8 @@ return {
         x = "w4ve00.result",
       },
       type = "math.combine",
-      x = 720,
-      y = 80,
+      x = 840,
+      y = 800,
     },
     {
       id = "m0ved0",
@@ -62,8 +62,8 @@ return {
         b = "c0mb1n.xy",
       },
       type = "math.add",
-      x = 720,
-      y = 0,
+      x = 840,
+      y = 300,
     },
     {
       id = "p1ct00",
@@ -71,8 +71,8 @@ return {
       values = {
         name = "picture",
       },
-      x = 720,
-      y = 240,
+      x = 840,
+      y = 1160,
     },
     {
       id = "s4mpl0",
@@ -81,13 +81,14 @@ return {
         uv = "m0ved0.result",
       },
       type = "input.sample",
-      x = 960,
+      x = 1040,
       y = 0,
     },
   },
   format = 1,
   properties = {
     {
+      default = "images/sheet.png",
       kind = "image",
       name = "picture",
       options = {

@@ -36,7 +36,7 @@ return {
       id = "4m0unt",
       type = "property.get",
       x = 720,
-      y = 360,
+      y = 560,
       values = {
         name = "amount",
       },
@@ -45,7 +45,7 @@ return {
       id = "4m0vnt",
       type = "math.multiply",
       x = 960,
-      y = 240,
+      y = 260,
       inputs = {
         a = "4m0unt.value",
         b = "sm00th.result",
@@ -55,7 +55,7 @@ return {
       id = "c0l0r0",
       type = "input.color",
       x = 0,
-      y = 120,
+      y = 220,
     },
     {
       id = "c0mb1n",
@@ -132,7 +132,7 @@ return {
       id = "sm00th",
       type = "math.smoothstep",
       x = 720,
-      y = 240,
+      y = 260,
       inputs = {
         value = "ex0000.result",
       },
@@ -145,7 +145,7 @@ return {
       id = "sp1a00",
       type = "math.split",
       x = 1200,
-      y = 120,
+      y = 300,
       inputs = {
         value = "mu1t00.result",
       },
@@ -163,7 +163,7 @@ return {
       id = "sp1sc0",
       type = "math.split",
       x = 0,
-      y = 360,
+      y = 520,
       inputs = {
         value = "uv0000.uv",
       },
@@ -172,7 +172,7 @@ return {
       id = "t1me00",
       type = "input.time",
       x = 0,
-      y = 480,
+      y = 820,
     },
     {
       id = "t1nt00",
@@ -187,7 +187,7 @@ return {
       id = "uv0000",
       type = "input.uv",
       x = 0,
-      y = 240,
+      y = 320,
     },
   },
 }
