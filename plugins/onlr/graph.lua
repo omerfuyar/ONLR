@@ -2103,13 +2103,15 @@ function part.openFile(path)
   ecs.layout.open("onlr.graph", { file = path, kind = kind }, target, target and "center" or nil)
 end
 
----Makes a graph in its kind's folder, ira-scripts or ira-shaders, from the name that the files panel's New menu was given, and opens it.
+---Makes a graph in its kind's folder, ira-scripts or ira-shaders, the project's or a package's, from the name that the files panel's New
+---menu was given, and opens it.
 ---@param folder string
 ---@param path string
 ---@return boolean ok, string? message
 function part.newFile(folder, path)
   path = path:gsub("%.lua$", "") .. ".lua"
-  if not path:match("^" .. folder:gsub("%-", "%%-") .. "/") then
+  local pattern = folder:gsub("%-", "%%-") .. "/"
+  if not (path:match("^" .. pattern) or path:match("^packages/[%w_]+/" .. pattern)) then
     path = folder .. "/" .. path:match("[^/]*$")
   end
   local ok, message = project.newGraph(path)
