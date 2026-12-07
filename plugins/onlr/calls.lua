@@ -207,6 +207,7 @@ function calls.entries(kind)
   types(engine .. "components", "onlr.", { "Engine" }, true)
   -- each package's definitions, called as require("bump").newWorld, and its component types (DESIGN 11.2)
   local packages = folder ~= "" and fs.list(folder .. "packages", "") or {}
+  local graphs = {}
   table.sort(packages, function(a, b)
     return a.name < b.name
   end)
@@ -216,6 +217,11 @@ function calls.entries(kind)
       files[#files + 1] = { path = ("packages/%s/%s.lua"):format(name, name), module = ('require("%s")'):format(name),
         package = name, place = { "Packages", name }, documented = true }
       types(("packages/%s/components"):format(name), name .. ".", { "Packages", name }, true)
+      -- its ira-scripts, types of its names beside its scripts, whose Messages are listed with its calls (DESIGN 11.2)
+      local dir = ("packages/%s/ira-scripts"):format(name)
+      for _, file in ipairs(fs.info(folder .. dir) and luaFiles(folder, dir, name .. ".", {}) or {}) do
+        graphs[#graphs + 1] = { file = file, place = { "Packages", name } }
+      end
     end
   end
   -- the project's modules in shared/, each as require gives it, and its component types
@@ -253,6 +259,11 @@ function calls.entries(kind)
   -- the ira-scripts' Messages, methods of their types
   for _, file in ipairs(folder ~= "" and fs.info(folder .. "ira-scripts") and luaFiles(folder, "ira-scripts", "", {}) or {}) do
     for _, entry in ipairs(messages(folder, file, { "My code", "ira-scripts/" .. file.name:gsub("%.", "/") })) do
+      out[#out + 1] = entry
+    end
+  end
+  for _, graph in ipairs(graphs) do
+    for _, entry in ipairs(messages(folder, graph.file, graph.place)) do
       out[#out + 1] = entry
     end
   end
