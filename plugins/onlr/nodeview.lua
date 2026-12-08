@@ -1955,6 +1955,16 @@ function View:destroy()
     scene = nil
     refollow()
   end
+  -- a node file still unsaved when its view closes was discarded, as OpenECS asks first (DESIGN 13.6): the editor reads it back from
+  -- disk, unless another view that marks it shows it. A view that follows the Scene, or shows the running game, asked nothing.
+  if self.file and not self.follow and not self.live then
+    for _, other in pairs(views) do
+      if other.file == self.file and not other.follow and not other.live then
+        return
+      end
+    end
+    project.discard(self.file)
+  end
 end
 
 ecs.panel.registerType({

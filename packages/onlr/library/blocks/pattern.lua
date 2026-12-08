@@ -4,9 +4,11 @@
 
 local gradient = require("onlr.library.gradient")
 
--- a number from 0 to 1 for each place, the same each time, from which the others are made
+-- a number from 0 to 1 for each place, the same each time, from which the others are made. The place is wrapped to 289 first, so a
+-- far place, such as a UV that time moves on, keeps the fraction that the hash needs: a float of 32 bits has none left above about
+-- 8 million, where the hash gave 0 for every place (DESIGN 6.8). So the patterns repeat every 289 whole places.
 local HASH = [[float onlr_hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
+  p = fract(mod(p, 289.0) * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }]]

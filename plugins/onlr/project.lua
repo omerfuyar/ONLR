@@ -2326,6 +2326,20 @@ local function besideProject()
   return last and last:match("^(.*[/\\])[^/\\]+[/\\]?$") or nil
 end
 
+-- Puts a file back as it is on disk, and takes its records out of the history: when a panel that showed it closes with its changes
+-- unsaved, as OpenECS closes it only after the user chose Discard (DESIGN 13.6).
+local function discard(path)
+  local p = P
+  local file = p and p.files[path]
+  if not p or not file or not file.dirty then
+    return
+  end
+  dropHistory(path)
+  p.files[path] = nil
+  getFile(path)
+  emitChanged({ path }, true)
+end
+
 local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
@@ -2334,6 +2348,7 @@ local functions = {
     new(folder)
   end },
   close = { sig = "bool()", doc = "Close the project, after asking about unsaved work", fn = close },
+  discard = { sig = "void(string path)", doc = "Put a file back as it is on disk, without the editor's changes that are not saved", fn = discard },
   newProject = { sig = "void()", doc = "New project", fn = function()
     ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
