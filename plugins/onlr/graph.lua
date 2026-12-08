@@ -1982,6 +1982,16 @@ function Graph:destroy()
     lastOf[self.kind] = nil
   end
   graphs[self.panel] = nil
+  -- OpenECS closes a panel with unsaved work only after the user chose Save or Discard: a graph still unsaved was discarded, so the
+  -- editor reads it back from disk, unless another graph panel shows it (DESIGN 13.6)
+  if self.file then
+    for _, other in pairs(graphs) do
+      if other.file == self.file then
+        return
+      end
+    end
+    project.discard(self.file)
+  end
 end
 
 -- The panel type registers its functions itself, with ui's show and event, as ui.panelType does, so it sees a drop's Alt before ui
