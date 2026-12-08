@@ -120,6 +120,38 @@ check.run(function()
       love.event.push("keypressed", "space", "space", false)
       check.frames(2)
       check.ok(line.components.onlr.text.text:find("^Marks"), "Space at the end goes to the next line")
+    elseif root.name == "Save" then
+      -- S saves, the player walks onto a coin and takes it, and L puts the place and the coins back, with the coin
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
+      love.event.push("keypressed", "s", "s", false)
+      check.frames(2)
+      local player = assert(tree.find("Player"))
+      local x = player.posX
+      player.components.bump.body:move(assert(tree.find("Coin")):toWorld(0, 0))
+      check.frames(2)
+      check.equal(tree.find("Coin"), nil, "the player takes a coin")
+      check.equal(player.components.keeper.coins, 1, "and counts it")
+      love.event.push("keypressed", "l", "l", false)
+      check.frames(2)
+      player = assert(tree.find("Player"))
+      check.equal(player.posX, x, "L puts the player back where it was saved")
+      check.equal(player.components.keeper.coins, 0, "with its coins")
+      check.ok(tree.find("Coin") ~= nil, "and the coin, not yet taken then")
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
+    elseif root.name == "Language" then
+      -- the texts hold ids, in English at first; a click on Deutsch makes every text German, and English back
+      local greeting = assert(assert(tree.find("Greeting")).components.onlr.text)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "the greeting is the English of its id")
+      assert(tree.find("Deutsch")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hallo, [wave]Reisender[/wave]!", "Deutsch makes it German")
+      check.ok(tree.find("Count").components.onlr.text.text:find("^Du hast 3"), "and the script's own text, with its value")
+      check.equal(tree.find("Suit").components.suit.label.text, "Ein Knopf von SUIT", "and SUIT's label")
+      assert(tree.find("English")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "English makes it English again")
     elseif root.name == "States" then
       -- the player walks near the guard, which sees it and chases; a hit makes it hurt, from any state
       local guard, player = assert(tree.find("Guard")), assert(tree.find("Player"))

@@ -51,6 +51,13 @@ local gradient = require("onlr.library.gradient")
 ---@class onlr.FileOptions : onlr.PropertyOptions
 ---@field extensions? string[] the endings of the files that the inspector offers, such as { "json", "lua" }
 
+---@class onlr.StringOptions : onlr.PropertyOptions
+---@field pick? "property"|"name" the inspector offers what to choose: "property", the properties of its node's components, as
+---player.coins; "name", the names of the files of folder, without their endings, as de for languages/de.lua
+---@field folder? string the project's folder whose files pick = "name" offers, such as "languages"
+---@field translate? boolean the node file keeps an id, such as menu.start, and the component gets its text in the game's language,
+---from the translator that a package gives, set again when the language changes (DESIGN 7.4)
+
 ---@class onlr.NodeFileOptions : onlr.PropertyOptions
 ---@field preload? boolean the node file, and the files that it names, load with the component's own node file,
 ---so a spawn of it reads nothing from disk
@@ -90,6 +97,9 @@ local TAKEN = {
   blend = { gradient = true },
   columns = { curve = true },
   preload = { nodeFile = true },
+  pick = { string = true },
+  folder = { string = true },
+  translate = { string = true },
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).
@@ -177,10 +187,16 @@ function property.number(default, options)
 end
 
 ---@param default? string empty when left out
----@param options? onlr.PropertyOptions
+---@param options? onlr.StringOptions
 ---@return string
 function property.string(default, options)
   expect("string", default, "string")
+  if options and options.pick ~= nil and options.pick ~= "property" and options.pick ~= "name" then
+    fail("the option pick of a string is \"property\" or \"name\"")
+  end
+  if options and (options.pick == "name") ~= (type(options.folder) == "string") then
+    fail("a string whose pick is \"name\" names its folder, and only such a string")
+  end
   return declare("string", default or "", options)
 end
 

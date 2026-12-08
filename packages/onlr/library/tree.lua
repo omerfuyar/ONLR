@@ -83,6 +83,8 @@ function tree._endFrame()
     end
     tree.root = nil
     makeRoot(path, index)
+    -- a snapshot that onlr.save.restore put back sets the new root's nodes before they start (DESIGN 7.3)
+    require("onlr.library.save")._rootLoaded()
     life.takeOut(data)
     data.collect()
   end
@@ -183,6 +185,8 @@ function tree.spawn(path, x, y, parent)
   life.guard("onlr.tree.spawn")
   parent = parentOf(parent, "onlr.tree.spawn")
   local node = build.file(path)
+  -- a spawned node is a scope of its own, whose nodes a save finds by their ids in its file (DESIGN 7.3)
+  node._spawned = path
   node.posX, node.posY = x or node.posX, y or node.posY
   nodes.attach(node, parent)
   if nodes.inTree(node) then

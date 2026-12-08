@@ -25,6 +25,8 @@ onlr.richtext = require("onlr.library.richtext")
 -- curve.new(points) makes a curve, as a curve property gives one, whose at(x) a script reads; an ira-script's Curve block makes its own
 -- so (DESIGN 6.2, 6.8)
 onlr.curve = require("onlr.library.curve")
+-- save.snapshot() gives what the onlr.saved components keep, as a plain table, and save.restore(snapshot) puts it back (DESIGN 7.3)
+onlr.save = require("onlr.library.save")
 
 -- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name.
 local OWN = {
@@ -99,6 +101,25 @@ function onlr.getScreenSize()
     return screenWidth, screenHeight
   end
   return love.graphics.getDimensions()
+end
+
+local translate = require("onlr.library.translate")
+
+---Sets the function that turns an id of a translated property into a text in the game's language, or nil for none, and sets every
+---translated property of the game again, but those that a script has set since. A package of translation calls it, as
+---smiti18n.language does when it starts and when its language changes (DESIGN 7.4).
+---@param fn (fun(id: string, ...): string?)?
+function onlr.setTranslator(fn)
+  translate.set(fn)
+end
+
+---The text of an id in the game's language, from the translator that a package gave, or the id when there is none or it knows no
+---such id: a script's own text, such as onlr.translate("hud.score", { score = 5 }) for a translator that fills in values.
+---@param id string such as "menu.start"
+---@param ... any what the translator takes beside the id
+---@return string
+function onlr.translate(id, ...)
+  return translate.text(id, ...)
 end
 
 ---Starts the engine. Called from main.lua. It sets love.run to the engine's loop, which calls

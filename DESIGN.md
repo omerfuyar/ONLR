@@ -62,7 +62,7 @@ What every part of ONLR keeps to, the engine, the editor, the packages and what 
 
 All of the game's logic. A script may call any function of LÖVE (6.3).
 
-What LÖVE or a library already does has no part of the engine for it: the user's scripts call the library, through a package's components (11.2) or as its own documentation says (11.1). Turning keys and buttons into a game's actions is baton's (11.9), and menus inside the game are SUIT's (11.13). Saving the game is the package binser's, with `love.filesystem`, as the owner approved on 2026-12-08; it is not built yet (TODO, Libraries).
+What LÖVE or a library already does has no part of the engine for it: the user's scripts call the library, through a package's components (11.2) or as its own documentation says (11.1). Turning keys and buttons into a game's actions is baton's (11.9), and menus inside the game are SUIT's (11.13). Saving the game is data, as the rest is: `onlr.saved` says what a save keeps of its node, the engine takes the snapshot and puts it back, and the package binser keeps it in LÖVE's save folder (7.3, 11.15), as the owner chose on 2026-12-08.
 
 ### 0.3 Not in the design
 
@@ -467,6 +467,9 @@ return Player
   | `angle`       | `number`                  | `true`: the value is an angle in radians, or radians a second, which the inspector shows and takes in degrees, as it does a node's `rot` (13.4); the component and the node file have radians, as LÖVE's functions take them. A table in `when`'s form, `{ kind = "hinge" }`, makes it an angle only while those properties have those values, as a joint's `lower` is an angle for a hinge and a slide in pixels for a prismatic joint. Inside a `group` or a `list`, the table names the component's properties too. |
   | `handles`     | `vector`, `list` of `vector` | `true`: the node view's Shape tool drags the point, or each point of the list, in the node's space, and adds and removes a list's points (13.3), as a polygon's corners or a script's patrol path need. |
   | `preload`     | `nodeFile`                | The node file loads with the component's own, so a spawn of it waits for no file (below). |
+| `pick`        | `string`                  | What the inspector offers in a dropdown, in place of a text field: `"property"`, the properties of its node's components that a save keeps, as `player.coins`, as `onlr.saved`'s list does (7.3, 10); `"name"`, the names of the files of the project's `folder`, without their endings, as `smiti18n.language`'s `language` offers `de` for `languages/de.lua` (11.16). A value that is not offered shows as it is. |
+| `folder`      | `string` with `pick = "name"`, which needs it | The project's folder whose files' names the dropdown offers, such as `"languages"`. |
+| `translate`   | `string`                  | `true`: the node file keeps an id, such as `menu.start`, and the component gets its text in the game's language, set again when the language changes (7.4). The inspector says so in the field's tooltip. |
 
 - An option that the kind does not take, such as a misspelt one, is an error when the type loads.
 - A type's descriptions are its `---` comments, as LuaCATS writes them and the language server shows them, so one text serves the code editor and the inspector: the lines above its `---@class` describe the type, which the inspector shows as its heading's tooltip, and the lines above a property's line describe the property, which the inspector shows as its name's tooltip when it has no `description` (13.4). The editor reads them from the type's file, again when the file changes (`shared.typeDocs`). Every type of the engine and of the packages has one. Their limits, as they are now: a field of a `group` has only its `description`, as its line is inside the group's; and an ira-script's type and properties have none, as a graph is no Lua file (6.8).
@@ -891,6 +894,8 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 | `component:isEnabled()`, `component:setEnabled(enabled)`                                                             | Whether the component is on (6.4), and turns it on or off.                                                  |
 | `onlr.richtext.parse(text)`, `rich:draw(font, limit, align, scale, time, shown, appeared)`, `onlr.richtext.plain(text)` | A text's marks, parsed once, and drawing it with them; its text without them (10.1). |
 | `onlr.font.sharp(font)`, `onlr.font.apply(font)`                                                                     | The font at the size that the drawing shows it, and the scale to draw it at; `apply` also sets that scale (10). |
+| `onlr.save.snapshot()`, `onlr.save.restore(snapshot)`                                                                | What the game's `onlr.saved` components keep now, as a plain table, and putting it back (7.3).              |
+| `onlr.translate(id, ...)`, `onlr.setTranslator(fn)`                                                                  | The text of an id in the game's language; and what a package of translation gives the engine (7.4).          |
 
 - A node's fields are `name`, its place, `posX` to `sclY`, and `components`, which holds the components themselves (6.1). A script reads and sets them as plain fields: `self.node.posX = 10`. No function stands before a component: `self.node.components.onlr.sprite`.
 - What the engine must act on when it changes is read and changed through functions, as the values of LÖVE's own objects are: whether a node is active or paused, its `z`, its parent and children, and whether a component is enabled. So a change that does more than set a value is always a call, and never looks like a plain assignment. A node file holds them as plain values (5), apart from whether a node is paused, which only a script sets.
@@ -906,6 +911,58 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 - `node:addComponent` takes the properties' values as the component gets them, such as a LÖVE image. An image, a sound and a font may also be given as a node file holds them, such as a path.
 - `node:send` is a call, as `body:move(x, y)` is: it reaches every component of the node that runs, paused or not, and one that was made in the same frame.
 - `node:send` is how a component makes an event of its own. The engine calls `keypressed` in every component when LÖVE reports a key; in the same way, a component that finds a contact calls `self.node:send("contact", other)`, and every component of that node that defines `contact(other)` is called. The name is agreed between the two components, and the engine does not know it.
+
+### 7.3 Saving
+
+What a save keeps is data on the nodes, as everything else of a game is: a node with `onlr.saved` (10) is kept by a save, and the component says what of it, so the author writes no code to save a level's state. The engine gives the snapshot and puts it back, and a package turns it into bytes and keeps them, as `binser`'s save does (11.15), since the engine knows no library (0.1). Planned with the owner on 2026-12-08, who chose a component that holds what is saved over a mark on each property's declaration, so one place says what a node keeps.
+
+``` lua
+-- in nodes/level.lua: the player keeps its place and its coins, and a coin stays taken
+components = {
+  player = { speed = 200 },
+  onlr = {
+    saved = { properties = { "player.coins" } },
+  },
+},
+
+-- any script
+local save = require("binser.save")
+save.write("slot1")   -- keeps the game in the save folder, as slot1.sav
+save.read("slot1")    -- loads the saved root, and sets its saved nodes back before they start
+```
+
+- `onlr.save.snapshot()` gives what every `onlr.saved` of the tree keeps now, as a plain table of numbers, texts, booleans and tables, which any library can write: the root's node file, and for the top node and the root, each saved node's place, whether it is on and the properties that it names, the nodes of their files that were destroyed, and the spawned nodes that are saved.
+- `onlr.save.restore(snapshot)` loads the snapshot's root in place of the root when the frame ends, as `onlr.tree.loadRoot` does (5), then, before any of its components starts: sets each saved node's place and properties, as a script does after a spawn (6.4), and turns it on or off; destroys the nodes that were destroyed; and spawns the saved spawned nodes again, where they were, with what they kept. The top node stays, and gets what the snapshot keeps of it: its saved nodes' values, its destroyed nodes, and its saved spawned nodes, in place of those that it holds now. So `start`, and all that comes after, finds the saved values, and `load` the file's.
+- A node is found in a save by its path of ids in the node file that made it (9): the top node's file, the root's, or for a node that `onlr.tree.spawn` made, that node's own file, as each spawned node is a scope of its own, kept under the node that it was spawned in. So the ids that the editor gives are what keeps a save right, and a save outlives a change of a node file that keeps its nodes' ids.
+- A saved node that is destroyed is noted, when its `onlr.saved` has `exists`, in the file that made it, so a taken coin stays taken in every later save, also after a read. A spawned node is kept when its own `onlr.saved` has `exists`; the saved nodes under it are kept with it.
+- A property is named by its type and its name, `player.coins`, and a save keeps values and paths: `bool`, `integer`, `number`, `string`, `choice`, `color`, `vector`, `vector3`, `file`, `nodeFile`, and `group` and `list` of those (6.2). A property of another kind, an image, a node or a curve, a component that the node lacks, or a property that its type does not declare, is an error that names the node and the property, when the snapshot is taken. A value goes back through the same conversion as a node file's.
+- The limits, as they are now:
+  - A field that a script keeps in `self` and declares no property for, such as a timer's count, is not saved: what must be saved is a property.
+  - A node that `onlr.tree.newNode` made, and one under it, has no id: a save does not keep it, nor a node spawned under it.
+  - A spawned node that is not saved takes the saved nodes under it with it: they are not kept.
+  - A curve, a gradient, a reference and a shader's values are not saved (above).
+  - A save keeps one root: a game whose rooms each keep their own state saves each room before it leaves it, under a name of its own.
+  - Whether a node is paused is not saved, as no node file holds it (6.4).
+### 7.4 Translation
+
+A text that the player reads is held as an id, such as `menu.start`, and the game shows it in the player's language. A string property declared with `translate = true` keeps the id in the node file, and its component gets the language's text: `onlr.text`'s `text`, the texts of SUIT's button, label and checkbox (11.13), and any script's own. A package gives the engine the texts, as `smiti18n.language` does (11.16), since the engine knows no library (0.1). Planned with the owner on 2026-12-08, who chose a property's option, so every text shares one way, and dotted ids, which stay when a word of a language changes.
+
+``` lua
+-- components/hud.lua
+Hud.greeting = onlr.property.string("hud.hello", { translate = true })
+
+-- languages/de.lua
+return { de = { hud = { hello = "Hallo" }, menu = { start = "Starten" } } }
+```
+
+- `onlr.setTranslator(fn)` gives the engine the function that turns an id into a text, or `nil` for none, and sets every translated property of the game again from its ids. A package calls it when its language starts, and again when it changes. So a node file's ids, a type's default, and the ids that a script gives `node:addComponent`, become texts when their component gets its values, and again at each change of the language.
+- An id that the translator does not know, and every id while there is no translator, shows as it is, so a missing text is seen, and an empty one stays empty. A translation holds marks (10.1), which move with its words.
+- A text that a script sets is the script's: a change of the language leaves it, and sets only the properties whose texts are still those that the engine gave. A script that makes a text, such as a score, makes it with `onlr.translate(id, ...)`, which gives the text of an id now, with what the translator takes beside it, such as smiti18n's values for its `%{name}`s: `onlr.translate("hud.score", { score = 5 })`. Made each frame, it follows the language.
+- A `list` or a `group` of such strings is translated item by item.
+- The limits, as they are now:
+  - The node view shows the ids, as the preview has no language: the top node, which holds it, is not loaded there (6.5).
+  - The inspector edits the id as a text, and does not show its translation, nor offer the ids that the languages hold.
+  - A translated text that a script has set does not come back to its id: the script sets it again, or `onlr.translate`s it.
 
 ## 8. The loop
 
@@ -1068,7 +1125,7 @@ return {
 
 ## 10. The engine's components
 
-The engine has ten component types: `onlr.shape`, a node's outline, three that draw, one that types a text, one that draws through a shader, and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
+The engine has eleven component types: `onlr.shape`, a node's outline, three that draw, one that types a text, one that draws through a shader, `onlr.saved`, which says what a save keeps (7.3), and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
 
 | Type          | Is                                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------------- |
@@ -1078,6 +1135,7 @@ The engine has ten component types: `onlr.shape`, a node's outline, three that d
 | `onlr.shape`  | A node's outline: a rectangle, a circle, a polygon or a line. It draws nothing in the game.          |
 | `onlr.paint`  | Draws its node's `onlr.shape`, filled or as an outline, in a colour.                                 |
 | `onlr.shader` | Draws its node and all under it through shaders, in passes (6.7): the first on each draw alone or on all of them as one picture, and each later one on the picture. |
+| `onlr.saved`  | What a save keeps of its node: its place, whether it is on, whether it exists, and properties of its components (7.3). |
 | `onlr.camera.view` | A view: it draws its node and all under it as a group (5), moved, turned and zoomed so that the middle of its screen shows its point. |
 | `onlr.camera.follow` | Moves its node's camera to follow a node, smoothly, with a deadzone.                          |
 | `onlr.camera.limits` | Keeps what its node's camera shows inside a rectangle, such as a level's edges.               |
@@ -1098,7 +1156,7 @@ Their properties use LÖVE's names wherever LÖVE has one:
 |               | `quad`            | `group` of `x`, `y`, `width` and `height`     | 0          | The part of the image to draw, as a LÖVE quad. A `width` or a `height` of 0 draws the whole image. |
 |               | `origin`          | `vector`                                      | 0, 0       | The point of the image, in its pixels, that is at the node's place. The node turns and scales around it. |
 |               | `color`           | `color`                                       | white      | What the image is multiplied by, as `love.graphics.setColor` does.                               |
-| `onlr.text`   | `text`            | `string`                                      | empty      | The text.                                                                                        |
+| `onlr.text`   | `text`            | `string`, translated                          | empty      | The text: an id, which shows in the game's language (7.4), or a text that no language knows, which shows as it is. |
 |               | `font`            | `font`                                        | LÖVE's default, 12 | The font.                                                                                |
 |               | `color`           | `color`                                       | white      | The text's colour.                                                                               |
 |               | `width`           | `number`                                      | 0          | Where lines wrap, as the limit of `love.graphics.printf`. 0 wraps nothing.                       |
@@ -1118,6 +1176,10 @@ Their properties use LÖVE's names wherever LÖVE has one:
 |               | `color`           | `color`                                       | white      | The shape's colour.                                                                              |
 | `onlr.shader` | `covers`          | `choice` of draws and picture                 | draws      | How the first pass shades. `draws`: each draw of its nodes goes through the shader alone, as a hit's flash or an outline needs. `picture`: its nodes draw into one picture, which then draws through the shader, as a blur or a ripple over a whole level needs. |
 |               | `passes`          | `list` of a `group`: `shader`, and `values` (6.2) | empty   | The shaders, in the order that they shade, each with its values: a GLSL file or an ira-shader. |
+| `onlr.saved`  | `place`           | `bool`                                        | true       | The node's place, turn, scale and `z`.                                                           |
+|               | `active`          | `bool`                                        | false      | Whether the node is on, as `node:setActive` sets it. The inspector names it On or off.           |
+|               | `exists`          | `bool`                                        | true       | A node of a file that is destroyed stays destroyed, as a taken coin; a spawned node is spawned again (7.3). |
+|               | `properties`      | `list` of `string`, with `pick`               | empty      | The properties that the save keeps, each its type and its name, such as `player.coins`: the inspector offers those of the node's components that a save keeps (6.2). |
 | `onlr.camera.view` | `posX`, `posY`    | `number`                                      | 0          | The point, in its node's space, that the middle of its screen shows.                             |
 |               | `rot`             | `number`                                      | 0          | Its angle, clockwise. What it shows turns the other way.                                         |
 |               | `zoom`            | `number`                                      | 1          | How large the camera shows its nodes: 2 is twice as large.                                       |
@@ -1250,8 +1312,8 @@ A library becomes one of ONLR's packages only when it keeps every rule below, ch
 The libraries were checked against these rules on 2026-12-08, each against its code, its licence and its last commits, and the owner decided:
 
 - **Kept:** bump for collision of boxes, beside `physics` for every other shape (11.3, 11.4); STI for tile maps (11.7); anim8 (11.5); flux and tick (11.8); baton (11.9); push (11.10); SUIT (11.13); Shädows (11.14).
-- **Built:** lua-state-machine, for state machines (11.17), on 2026-12-08.
-- **Approved, not built yet** (TODO, Libraries): binser, for saving the game (0.2); smiti18n, for translation; Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
+- **Built:** binser, for saving the game (0.2, 7.3, 11.15), smiti18n, for translation (7.4, 11.16), and lua-state-machine, for state machines (11.17), on 2026-12-08.
+- **Approved, not built yet** (TODO, Libraries): Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
 - **Left out**, with the rule each breaks:
 
   | Library | Rule | Why |
@@ -1300,7 +1362,7 @@ return {
 - The package's `version` is its own, and grows whenever ONLR changes the package, such as a component of it, even with the same library; its `license` is that of ONLR's files in it. The library's own version, where it comes from and its licence are in `library`, so the editor can tell a newer package from a newer library, and offer either (below). A library that names no version gives its last commit.
 
 - The manifest and `init.lua` stay two files. The editor reads the manifest as any data file (4.1), which cannot load the library. So the manifest describes the package and holds none of its code.
-- `library/` holds the library's code. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget, where they do what the package needs. Where they do not, ONLR changes the library's code itself, in the package's `library/`, rather than working around it in a component or waiting for the library's author: a library that sets a global, a fault, or a function that the package needs and the library lacks, such as flux's `stop` of a group (11.8). ONLR maintains such a copy, and keeps no change for its author; decided by the owner on 2026-12-08. A change keeps every rule of this section, and the library's own documentation true: it adds and fixes, and renames or changes no documented function, so a user who knows the library still knows it (11.1). Each change is marked in its code with `ONLR:`, and a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, so the copy can still take its author's newer versions. `flux`, `tick`, `push`, `moonshine`, `suit`, `sti`, `shadows` and `statemachine` are so (11.7, 11.8, 11.10, 11.11, 11.13, 11.14, 11.17). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation, or its `ONLR.md`, does not give.
+- `library/` holds the library's code. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget, where they do what the package needs. Where they do not, ONLR changes the library's code itself, in the package's `library/`, rather than working around it in a component or waiting for the library's author: a library that sets a global, a fault, or a function that the package needs and the library lacks, such as flux's `stop` of a group (11.8). ONLR maintains such a copy, and keeps no change for its author; decided by the owner on 2026-12-08. A change keeps every rule of this section, and the library's own documentation true: it adds and fixes, and renames or changes no documented function, so a user who knows the library still knows it (11.1). Each change is marked in its code with `ONLR:`, and a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, so the copy can still take its author's newer versions. `flux`, `tick`, `push`, `moonshine`, `suit`, `sti`, `shadows`, `binser` and `statemachine` are so (11.7, 11.8, 11.10, 11.11, 11.13, 11.14, 11.15, 11.17). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation, or its `ONLR.md`, does not give.
 - A component type is one file, since its name is its file's (6.1). The names start with the package's: `bump.body` is `packages/bump/components/body.lua`. A package's ira-script is a type of the same names, read with its scripts into one space, so a script and an ira-script of one name are refused in a package as in the project, and Add component shows it beside the package's scripts, with the package's mark (13.4). Decided with the owner on 2026-12-07, so a package can ship a component as a graph; built that day, tested by `samples/graphs`, whose own package, `packages/demo/`, git keeps. The files panel shows a package's graph and script as the project's, as their kinds' folders match at any depth (13.7). A graph's Calls list a package's ira-scripts' Messages under the package, as `sum:boost` under Packages › demo, as they list the project's under My code (6.8); built on 2026-12-08. The types are written as scripts are (6), and the editor offers every one of them (13.4).
 - A node file of a package is named by its path, as the project's are: `packages/bump/nodes/box.lua`.
 - A package adds nothing to the engine and changes nothing in it. A game uses a package's library with its components, without them, or both.
@@ -1704,6 +1766,7 @@ end
 | `suit.imagebutton` | A button that is an image, with others while hovered and held.         | `clicked()`                 |
 
 - A widget's top left corner is at its node's place. A text's widget has a `width` and a `height`, where 0 fits the text, a `font`, and its text's `align` and `valign`, as SUIT names them.
+- The texts of a button, a label and a checkbox are translated (7.4): each holds an id, or a text that no language knows, which shows as it is. A text field's `text` is what the player types, and is not.
 - A script reads and sets the values, such as `checkbox.checked` or `input.text`, which the widget shows from the next frame. A change by the pointer or the keyboard sets the value, then tells the node (11.3). A script that wants a menu's button calls nothing: its node's script has `clicked`.
 - `getState()` gives SUIT's state, `normal`, `hovered`, `active` while the pointer holds it, or `hit` in the frame of a click; `isHovered()` whether the pointer is over it. A text field's `grabFocus()` gives it the keyboard, and `hasFocus()` says whether it has it. `get()` gives the game's SUIT, for what the widgets do not do.
 - The game has one SUIT, which every widget asks, in the tree's order. SUIT ends its frame once a frame, after every widget asked: it reads the mouse's button then, and forgets the keys.
@@ -1753,6 +1816,69 @@ end
   - The cookie's place does not grow with its node's scale, as the radius does not.
   - A polygon is meant to be convex, as a physics fixture's is (11.4); a concave one is not tested.
   - Each caster that moves makes the shadows of the lights that reach it again, which is slow for many moving casters.
+
+### 11.15 Saving the game
+
+`binser` wraps bakpakin's binser, which turns Lua's values into bytes and back, as the engine's snapshot needs (7.3). It has no component: `onlr.saved`, the engine's, says what a save keeps, as `onlr.shape` says what a body collides with (10), and the package's module `binser.save` writes and reads it, so a script saves the game in one call:
+
+``` lua
+local save = require("binser.save")
+
+function Menu:keypressed(key)
+  if key == "f5" then
+    save.write("slot1")
+  elseif key == "f9" and not save.read("slot1") then
+    print("nothing is saved yet")
+  end
+end
+```
+
+| Function                  | Does                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `save.write(slot)`        | Keeps `onlr.save.snapshot()` as `<slot>.sav` in LÖVE's save folder, in place of a save of that name.   |
+| `save.read(slot)`         | Puts the save back with `onlr.save.restore` (7.3), and returns true; false, with nothing changed, when there is none. |
+| `save.exists(slot)`       | Whether there is a save of that name.                                                                  |
+| `save.remove(slot)`       | Deletes it, when it is there.                                                                          |
+
+- A save's name is a text without slashes, such as `slot1` or `auto`, so every save is a file of the save folder, which LÖVE keeps for each game by its `identity`, the manifest's `id` (3.2). A file of another game, or one that is no save, is an error that names it.
+- A script calls the library itself for what it keeps apart from the nodes, such as the settings of the game: `love.filesystem.write("settings.bin", binser.serialize(settings))`. binser keeps numbers, texts, booleans, `nil`, tables, and the classes and resources that a script registers.
+- `library/` is ONLR's own copy of binser (11.2): its `writeFile`, `appendFile` and `readFile` opened their files with Lua's `io.open`, which cannot write inside a `.love`, and read from the folder that LÖVE started in; in LÖVE they go through `love.filesystem`, in the save folder. `packages/binser/library/ONLR.md` says how to change a newer version the same way, and the `save` sample's test checks them (16).
+- The limits, as they are now:
+  - binser keeps a function as its bytecode, which a read loads and runs. A snapshot holds none, but a save file that someone else made is code: a game reads only its own saves.
+  - A save is written at once, on the frame that asks: a large one waits for the disk.
+  - There is no list of the saves, nor a time of each: a script keeps them, such as with `love.filesystem.getDirectoryItems` and `getInfo`'s `modtime`.
+### 11.16 Translation
+
+`smiti18n` wraps Oval-Tutu's smiti18n, a fork of kikito's i18n.lua, which keeps a game's texts by dotted ids in each language, with plural forms, values filled into a text and a fallback language. Its one type, `smiti18n.language`, is the game's language, on the top node, so it outlives the levels (5): it loads every Lua file of the project's `languages/`, each the texts of one language, as the owner chose on 2026-12-08, and gives the engine its translator, so every translated property shows that language's text (7.4).
+
+| Property   | Is                                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `language` | The language that the game shows: the name of a file of `languages/`, such as `de` for `languages/de.lua`, which the inspector offers in a dropdown (6.2). A script changes it as a field. |
+| `fallback` | The language whose text shows where `language` has none, `en` by default.                             |
+
+``` lua
+-- languages/de.lua: one language, by its name, then its texts by their ids
+return {
+  de = {
+    menu = { start = "Starten", quit = "Beenden" },
+    hud = { score = "Punkte: %{score}" },
+  },
+}
+
+-- a script of the options menu
+local language = onlr.tree.findComponent("smiti18n.language")
+language.language = "de"   -- every translated text is German from the next frame
+```
+
+- A script that sets `language` or `fallback` changes the texts in the next frame, as a field of every package does (11.3), and the language's node is told `languageChanged(language)`. A language whose file the folder lacks is an error that names the file.
+- `getLanguages()` gives the names of the folder's files, such as `{ "de", "en", "tr" }`, for a menu of languages.
+- Turned off, the component takes the translator back, and the texts show their ids.
+- smiti18n's own functions are the script's, through `require("smiti18n")`: a plural by `count`, a list of languages in their order of preference, numbers, money and dates written as a language writes them. `onlr.translate(id, values)` gives its text with values (7.4).
+- `library/` holds the files of smiti18n's folder `smiti18n/`, as its author ships them: it keeps every rule of 11.2, and reads its files with `love.filesystem`, inside a `.love` too, so ONLR changes nothing in it. Its repository's `locales/`, a phrase book of 650 phrases of games in 53 languages, is not shipped: a game's texts are its own.
+- The limits, as they are now:
+  - The languages' files load once, when the component first loads: a file changed while the game runs shows at the next run.
+  - smiti18n reads a list of a language's file by its keys, not by numbers: `hud.tips.jump`, not `hud.tips.1`.
+  - The node view and the inspector show ids (7.4).
 
 ### 11.17 State machines
 
@@ -2283,6 +2409,8 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 - The editor's test checks the Android export (14.3) without Java, the Android SDK or the network of Google's Gradle: it serves a stand-in of love-android and of LÖVE's source, whose `gradlew` is a script that writes, into the place of each task's output, the task it was given, `JAVA_HOME`, `ANDROID_SDK_ROOT`, the project's `gradle.properties`, the files of its assets and the checksum of its icon. The JDK and the SDK are folders, named by `onlr.jdk` and `onlr.androidSdk`, which hold only what ONLR looks for, and scripts in place of `keytool` and `jarsigner`, and of `zipalign` and `apksigner` in `build-tools/34.0.0/`, which write what they were given, and the password from `ONLR_KEY_PASSWORD`; the tools of an older `build-tools/9.0.0/` fail. It checks that the export without love-android downloads nothing, that a shader that fails as GLSL ES stops the export and names its file, and then the `.apk`'s name, package id, orientation, version code and icon, and that the package id is kept in the manifest; then that Make a key refuses a password of 5 characters, makes a `.jks` whose certificate names the author, escaped, and never writes over one, that a wrong password builds nothing, that a game that records the microphone makes the `.aab` of the variant that records, signed with jarsigner, and that a release `.apk` is aligned, then signed with the newest build tools. So the checks do not cover a real build: whether love-android's Gradle, with the JDK and the NDK that 14.3 names, builds the game, and whether the real tools sign it, is checked by hand.
 - The inspector saves the rectangles of its elements that have ids in its state, as `rects`, such as `aaaaaa:thing:speed` for A's speed, so the editor's test finds a row by its id, not by a place that changes with every new row. ui does not tell how far a panel is scrolled, so the test brings a row up by folding the sections above it.
 - `samples/gallery` is the demonstration, not a test of one part: a project of rooms, one node file each in `nodes/rooms/`, named by its number in the bar and its name, as `12_sound.lua`, one number each, so a room's file and its place in the game agree, that shows what the engine, its packages and the editor do. A bar in its top node goes from room to room, by its buttons or Page Up and Page Down; each room's root has a `room` component with the room's title and what it shows. A significant feature that a game shows goes into the gallery in the same piece of work as the feature: into the room of its part, as the tile map room shows sti's collisions and objects, or a room of its own, a node file whose name orders it among the others, with nothing else to change. A feature of the editor alone, such as a key of the node hierarchy, has no room, since the gallery is a game. Its test only keeps it working: it visits every room, runs it, and checks a few things in each. It has no test of the editor, since an editor test cannot read the preview's nodes.
+- `samples/save` tests saving (7.3, 11.15): it changes a player's place and coins, takes a coin, closes a door, changes the top node's settings and spawns a saved bullet and an unsaved spark, saves, loads another root, reads the save, and checks that each comes back as `onlr.saved` says, before the nodes start, that a coin taken before a read stays taken in the next save, the errors of what a save cannot keep, and ONLR's binser's files in the save folder.
+- `samples/language` tests translation (7.4, 11.16): the top node's and the root's texts, a script's default and a list are translated when they load, follow a change of the language, fall back, keep their marks, leave a text that a script set, translate what `addComponent` and a new root make, and show their ids without a translator; a language that the folder lacks is an error, and the library sets no global.
 - `samples/statemachine` tests state machines (11.17): a guard's machine starts in its initial state, fires events from one state, a list of them and `*`, refuses others, tells its node `stateChanged`, takes the library's callbacks that refuse and wait, makes itself again when a script adds an event, refuses a name that the library's machine has, and ONLR's copy of the library's `can` and `todot`.
 - One sample has thousands of nodes. It is the measure of speed: its test reports the time of a frame.
 - A change that breaks a sample changes the sample in the same piece of work.
