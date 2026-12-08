@@ -1,6 +1,7 @@
 -- Checks the shadows package (DESIGN 11.14): the library sets no global; a lamp lights the ground near it and not far
 -- from it; a wall casts a shadow behind it; a lamp follows its node and takes its colour; a wall turned off casts
--- none; and a camera above the world moves and zooms the light with the world.
+-- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and group, the
+-- world's quality, and a light's cookie reach Shädows.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -152,6 +153,58 @@ check.run(function()
   mark:destroy()
   assert(tree.find("Ground")):setActive(true)
   check.frames(1)
+
+  -- A caster's transmission is the light that passes through it: a red glass casts a red shadow.
+  caster.transmission = { 1, 0, 0, 1 }
+  check.frames(1)
+  local tr, tg, tb = rgb(58, 30)
+  check.ok(tr > 100 and tg < 30 and tb < 30, ("a red glass casts a red shadow: %d %d %d"):format(tr, tg, tb))
+  caster.transmission = { 0, 0, 0, 1 }
+  check.frames(1)
+  dark(58, 30, "a black one blocks all light again")
+
+  -- Groups: a light that ignores the wall's group casts no shadow from it, and the others still do.
+  caster.group = 2
+  light.ignores = { 2 }
+  check.frames(1)
+  bright(58, 30, "a light that ignores the wall's group is not blocked by it")
+  caster.group = 1
+  check.frames(1)
+  dark(58, 30, "and a wall of another group blocks it")
+  light.ignores = {}
+
+  -- The world's quality: low still lights and shadows the same places, at a lower cost.
+  world.quality = "low"
+  check.frames(1)
+  check.equal(world:get():GetSettings():GetQuality(), "low", "the world's quality reaches Shädows")
+  bright(34, 30, "at low quality the lamp lights")
+  dark(58, 30, "and the wall casts its shadow")
+  world.quality = "high"
+
+  -- A cookie: a picture, black at its left and white at its right, whose longest side spans the light's reach, 240 pixels,
+  -- lights the lamp's right and not its left. Its place moves and turns it along the node's axes.
+  local data = love.image.newImageData(2, 1)
+  data:setPixel(0, 0, 0, 0, 0, 1)
+  data:setPixel(1, 0, 1, 1, 1, 1)
+  local cookie = love.graphics.newImage(data)
+  cookie:setFilter("nearest", "nearest")
+  light.cookie = cookie
+  check.frames(1)
+  dark(20, 58, "a cookie's black blocks the light")
+  bright(40, 58, "and its white lets it through")
+  light.cookiePlace.offset.x = -40
+  check.frames(1)
+  bright(20, 58, "a cookie moved left along the node's x lights there")
+  light.cookiePlace.offset.x = 0
+  light.cookiePlace.angle = math.pi / 2
+  light.cookiePlace.offset.y = 20
+  check.frames(1)
+  dark(30, 45, "a cookie turned a quarter clockwise is black above, to its moved middle")
+  bright(30, 58, "and white below it")
+  light.cookie = nil
+  light.cookiePlace.angle, light.cookiePlace.offset.y = 0, 0
+  check.frames(1)
+  bright(20, 58, "without its cookie the lamp lights all around")
 
   -- While the top node loads, there is no root to add a world to: a caster or a light that finds none above it says so
   -- (DESIGN 11.14).

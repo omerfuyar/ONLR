@@ -7,11 +7,11 @@ return {
   -- The library's own version, where it comes from, and its licence. Shädows names no version: this is the commit
   -- that ONLR's copy was made from, changed as library/ONLR.md says.
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
-  version = "0.2.0",
+  version = "0.3.0",
   license = "0BSD",
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
-    version = "ccb3597",
+    version = "2567484",
     source = "https://github.com/matiasah/shadows",
     license = "MIT",
   },

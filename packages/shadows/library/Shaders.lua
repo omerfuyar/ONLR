@@ -84,6 +84,16 @@ Shadows.DarkenShader = love.graphics.newShader [[
 	
 ]]
 
+Shadows.ReceiverShader = love.graphics.newShader [[
+	extern Image Lighting;
+
+	vec4 effect(vec4 color, Image receiver, vec2 tc, vec2 sc) {
+		vec4 surface = Texel(receiver, tc) * color;
+		vec3 illumination = Texel(Lighting, tc).rgb;
+		return vec4(surface.rgb * illumination, surface.a);
+	}
+]]
+
 -- https://love2d.org/forums/viewtopic.php?t=81014#p189754
 Shadows.AberrationShader = love.graphics.newShader [[
 	
@@ -103,11 +113,10 @@ Shadows.AberrationShader = love.graphics.newShader [[
 		vec4 green = texture2D(texture, texturePos);
 		vec4 blue = texture2D(texture, texturePos + offset);
 		
-		return vec4(red.r, green.g, blue.b, 1E0); //final color with alpha of 1
+		return vec4(red.r, green.g, blue.b, green.a);
 	}
 	
 ]]
-
 Shadows.AberrationShader:send("Aberration", 2.0) -- ONLR: the value that the declaration gave, which GLSL ES does not take
 
 Shadows.LightShader = love.graphics.newShader [[
@@ -138,6 +147,27 @@ Shadows.LightShader = love.graphics.newShader [[
 		return vec4(0.0, 0.0, 0.0, 0.0);
 	}
 	
+]]
+
+Shadows.CookieShader = love.graphics.newShader [[
+	extern Image Cookie;
+	extern bool CookiePremultiplied;
+	extern float DpiScale;
+	extern vec2 CookieCenter;
+	extern vec2 CookieSize;
+	extern vec2 CookieRotation;
+
+	vec4 effect(vec4 color, Image texture, vec2 tc, vec2 pc) {
+		vec2 delta = pc / DpiScale - CookieCenter;
+		vec2 localPosition = vec2(
+			dot(delta, CookieRotation),
+			dot(delta, vec2(-CookieRotation.y, CookieRotation.x)));
+		vec2 uv = localPosition / CookieSize + vec2(0.5);
+		if (uv.x < 0.0 || uv.y < 0.0 || uv.x >= 1.0 || uv.y >= 1.0)
+			return vec4(0.0, 0.0, 0.0, 1.0);
+		vec4 mask = Texel(Cookie, uv);
+		return vec4(CookiePremultiplied ? mask.rgb : mask.rgb * mask.a, 1.0);
+	}
 ]]
 
 Shadows.OccluderSeedShader = love.graphics.newShader [[
@@ -281,20 +311,29 @@ Shadows.PenumbraShader = love.graphics.newShader [[
 		float lod = max(log2(max(radius * DpiScale / 4.0, 1.0)), 0.0);
 		vec4 sum = vec4(0.0);
 		float weights = 0.0;
+		vec4 fallbackSum = vec4(0.0);
+		float fallbackWeights = 0.0;
 		for (int x = -4; x <= 4; x++) {
 			for (int y = -4; y <= 4; y++) {
 				vec2 offset = vec2(x, y) / 4.0;
 				float weight = exp(-2.0 * dot(offset, offset));
 				vec2 sampleCoord = tc + offset * radius / Size;
 				vec4 sampleColor = vec4(1.0);
+				float coverage = 0.0;
 				if (sampleCoord.x >= 0.0 && sampleCoord.y >= 0.0 &&
-					sampleCoord.x < 1.0 && sampleCoord.y < 1.0)
+					sampleCoord.x < 1.0 && sampleCoord.y < 1.0) {
+					coverage = Texel(Occluders, sampleCoord).a;
 					sampleColor = textureLod(Texture, sampleCoord, lod);
+				}
+				fallbackSum += sampleColor * weight;
+				fallbackWeights += weight;
+				if (coverage > 0.0) weight = 0.0;
 				sum += sampleColor * weight;
 				weights += weight;
 			}
 		}
-		return mix(sum / weights, original, occluderCoverage) * color;
+		vec4 filtered = weights > 0.0 ? sum / weights : fallbackSum / fallbackWeights;
+		return mix(filtered, original, occluderCoverage) * color;
 	}
 ]]
 

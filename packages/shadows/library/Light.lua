@@ -1,17 +1,21 @@
 ---@module Implements a local light with cached shadow and illumination canvases.
 setfenv(1, setmetatable({}, { __index = _G })) -- ONLR: was module("shadows.Light", package.seeall), which set the global shadows
 
-Object                             = require("shadows.Object")
+Object                                          = require("shadows.Object")
 
-Shadows                            = require("shadows")
-Transform                          = require("shadows.Transform")
+Shadows                                         = require("shadows")
+Transform                                       = require("shadows.Transform")
+local Mask                                      = require("shadows.Mask")
 
 --- @class Light: Object
 --- @field World LightWorld? World that owns this light.
+--- @field Settings Settings? Shared settings object from the owning world.
 --- @field ID integer? Index in the world's light table.
 --- @field Transform Transform Light position and rotation.
 --- @field Radius number Light radius in world units.
 --- @field Arc number Angular coverage in degrees.
+--- @field LightMask integer Light-group membership selected by cameras; defaults to 1. Use SetLightMask.
+--- @field ShadowMask integer Occluder groups accepted by this light; defaults to Mask.ALL. Use SetShadowMask.
 --- @field SizeRadius number Effective source radius for penumbras in world units; defaults to 10.
 --- @field Blur boolean Whether to apply contact-hardening penumbras; defaults to true.
 --- @field R number Red color channel in the 0-1 range; defaults to 1.
@@ -19,9 +23,16 @@ Transform                          = require("shadows.Transform")
 --- @field B number Blue color channel in the 0-1 range; defaults to 1.
 --- @field A number Alpha color channel in the 0-1 range; defaults to 1.
 --- @field Image love.Texture? Optional custom light texture.
+--- @field Cookie love.Texture? Optional RGB/alpha illumination mask; defaults to nil, configured through SetCookie.
+--- @field CookieX number Cookie center offset along the light's local x-axis; defaults to 0.
+--- @field CookieY number Cookie center offset along the light's local y-axis; defaults to 0.
+--- @field CookieAngle number Cookie rotation relative to the light in degrees; defaults to 0.
+--- @field CookieScaleX number Positive horizontal multiplier on the diameter-fitted texture; defaults to 1.
+--- @field CookieScaleY number Positive vertical multiplier on the diameter-fitted texture; defaults to 1.
 --- @field Canvas love.Canvas? Cached light canvas.
 --- @field ShadowCanvas love.Canvas? Cached shadow canvas.
 --- @field private ShadowRenderCanvas love.Canvas? Multisampled shadow render target.
+--- @field private TransmissionCanvas love.Canvas? Temporary union mask for transmissive shape shadows.
 --- @field Shapes table? Cached projected shadow draw calls.
 --- @field Changed boolean? Whether shadow geometry and all rendering stages need regeneration.
 --- @field ShadowChanged boolean? Whether shadow pixels changed without invalidating all cached geometry.
@@ -38,20 +49,50 @@ Transform                          = require("shadows.Transform")
 --- @field private PreviousX number? Last updated world x-coordinate.
 --- @field private PreviousY number? Last updated world y-coordinate.
 --- @field private PreviousZ number? Last updated world height.
+--- @field private ShadowRenderCount integer Completed shadow-canvas redraws over this renderer's lifetime; defaults to 0.
+--- @field private GeometryRebuildCount integer Completed shape/layer geometry generations over this renderer's lifetime; defaults to 0.
+--- @field private ShadowDrawCount integer Executed cached shadow draw calls over this renderer's lifetime; defaults to 0.
+--- @field private CanvasAllocationCount integer Successful canvas allocations, including penumbra buffers; defaults to 0.
+--- @field private SampledShadowRenderCount integer Redraw total sampled by the previous world update; defaults to 0.
+--- @field private SampledGeometryRebuildCount integer Geometry total sampled by the previous world update; defaults to 0.
+--- @field private SampledShadowDrawCount integer Draw total sampled by the previous world update; defaults to 0.
+--- @field private SampledCanvasAllocationCount integer Allocation total sampled by the previous world update; defaults to 0.
 --- @field private __index Light Instance method lookup.
 --- @field private __type string Runtime type name.
-Light                              = setmetatable({}, Object)
-Light.__index                      = Light
-Light.__type                       = "Light"
+Light                                           = setmetatable({}, Object)
+Light.__index                                   = Light
+Light.__type                                    = "Light"
 
-Light.Arc                          = 360
-Light.Radius                       = 0
-Light.SizeRadius                   = 10
-Light.Blur                         = true
+Light.Arc                                       = 360
+Light.LightMask                                 = 1
+Light.ShadowMask                                = Mask.ALL
+Light.Radius                                    = 0
+Light.SizeRadius                                = 10
+Light.Blur                                      = true
+Light.CookieX, Light.CookieY, Light.CookieAngle = 0, 0, 0
+Light.CookieScaleX, Light.CookieScaleY          = 1, 1
+Light.ShadowRenderCount                         = 0
+Light.GeometryRebuildCount                      = 0
+Light.ShadowDrawCount                           = 0
+Light.CanvasAllocationCount                     = 0
+Light.SampledShadowRenderCount                  = 0
+Light.SampledGeometryRebuildCount               = 0
+Light.SampledShadowDrawCount                    = 0
+Light.SampledCanvasAllocationCount              = 0
 
-Light.R, Light.G, Light.B, Light.A = 1, 1, 1, 1
+Light.R, Light.G, Light.B, Light.A              = 1, 1, 1, 1
 
-halfPi                             = math.pi * 0.5
+halfPi                                          = math.pi * 0.5
+
+---@type love.Shader
+local TransmissionShader                        = love.graphics.newShader [[
+	extern vec3 Transmission;
+
+	vec4 effect(vec4 color, Image mask, vec2 uv, vec2 pixel) {
+		float coverage = Texel(mask, uv).a;
+		return vec4(mix(vec3(1.0), Transmission, coverage), 1.0) * color;
+	}
+]]
 
 --- @description Creates and registers a light with the supplied world.
 --- @param World LightWorld? Owning world.
@@ -60,6 +101,8 @@ halfPi                             = math.pi * 0.5
 function Light:new(World, Radius)
 	-- Class constructor
 	if World and Radius then
+		assert(type(Radius) == "number" and Radius > 0 and Radius < math.huge,
+			"Light radius must be finite and positive")
 		local self = setmetatable({}, Light)
 
 		self.Transform = Transform:new()
@@ -74,20 +117,38 @@ function Light:new(World, Radius)
 	end
 end
 
+--- @description Allocates a canvas using this light world's rendering quality.
+--- @param Width number Canvas width in logical pixels.
+--- @param Height number Canvas height in logical pixels.
+--- @param Options table? Additional LÖVE canvas settings.
+--- @return love.Canvas canvas New canvas.
+function Light:NewCanvas(Width, Height, Options)
+	local canvasOptions = { dpiscale = self.Settings.ShadowScale }
+	if Options then
+		for name, value in pairs(Options) do
+			canvasOptions[name] = value
+		end
+	end
+	local canvas = love.graphics.newCanvas(Width, Height, canvasOptions)
+	self.CanvasAllocationCount = self.CanvasAllocationCount + 1
+	return canvas
+end
+
 --- @description Creates shadow and illumination canvases when they do not exist.
 --- @return nil
 function Light:InitCanvas()
 	if not self.Canvas then
-		self.Canvas = love.graphics.newCanvas(self.Radius * 2, self.Radius * 2)
+		self.Canvas = self:NewCanvas(self.Radius * 2, self.Radius * 2)
 	end
 
 	if not self.ShadowCanvas then
-		self.ShadowCanvas = love.graphics.newCanvas(self.Radius * 2, self.Radius * 2, { mipmaps = "manual" })
+		self.ShadowCanvas = self:NewCanvas(self.Radius * 2, self.Radius * 2, { mipmaps = "manual" })
 		self.ShadowCanvas:setMipmapFilter("linear")
 	end
 
 	if not self.ShadowRenderCanvas then
-		self.ShadowRenderCanvas = love.graphics.newCanvas(self.Radius * 2, self.Radius * 2, { msaa = 4 })
+		self.ShadowRenderCanvas = self:NewCanvas(self.Radius * 2, self.Radius * 2,
+			{ msaa = self.Settings.ShadowMSAA })
 	end
 
 	if not self.Shapes then
@@ -101,10 +162,11 @@ end
 --- @description Releases references to the cached light and shadow canvases.
 --- @return nil
 function Light:DestroyCanvas()
-	if self.Canvas and self.World then self.World.UpdateCanvas = true end
+	if self.Canvas and self.World then self.World:InvalidateLight(self) end
 	self.Canvas = nil
 	self.ShadowCanvas = nil
 	self.ShadowRenderCanvas = nil
+	self.TransmissionCanvas = nil
 	self.Shapes = nil
 	self.Penumbra = nil
 end
@@ -151,11 +213,12 @@ function Light:GenerateShadows(x, y, z, Layer)
 			end
 
 			-- Is the light in the draw range?
-			if dx * dx + dy * dy + dz * dz <= SqrRadius then
+			if dx * dx + dy * dy + dz * dz <= SqrRadius and self:CanCastShadow(Shape) then
 				if Shape:GetChanged() or Body:GetChanged() or self.Changed or not preBodyShapes[Shape] then
 					local ShadowList = {}
 
 					Shape:GenerateShadows(ShadowList, Body, 0, 0, dz, self)
+					self.GeometryRebuildCount = self.GeometryRebuildCount + 1
 
 					newBodyShapes[Shape] = ShadowList
 				else
@@ -180,6 +243,53 @@ function Light:GetCanvasCenter()
 	local x, y, z = self.Transform:GetPosition()
 
 	return self.Radius, self.Radius, z
+end
+
+---@description Applies transmission once to the union of one shape's projected shadow draws.
+---@param self Light Renderer accumulating the shape shadow.
+---@param ShadowList table Projected draw calls for one shape.
+---@param Layer number Current shadow layer.
+---@param Red number Red transmission channel.
+---@param Green number Green transmission channel.
+---@param Blue number Blue transmission channel.
+---@return nil
+local function DrawTransmissiveShadows(self, ShadowList, Layer, Red, Green, Blue)
+	local VisibleShadows = {}
+	for _, Shadow in pairs(ShadowList) do
+		if (not Shadow.Layer or Shadow.Layer == Layer) and Shadow:IsVisible(self.ShadowRenderCanvas) then
+			VisibleShadows[#VisibleShadows + 1] = Shadow
+		end
+	end
+	if #VisibleShadows == 0 then return end
+
+	if not self.TransmissionCanvas then
+		local width, height = self.ShadowRenderCanvas:getDimensions()
+		self.TransmissionCanvas = self:NewCanvas(width, height, { msaa = self.Settings.ShadowMSAA })
+	end
+
+	love.graphics.push("all")
+	love.graphics.setCanvas(self.TransmissionCanvas)
+	love.graphics.setScissor()
+	love.graphics.setStencilTest()
+	love.graphics.setShader()
+	love.graphics.clear(0, 0, 0, 0)
+	love.graphics.setBlendMode("alpha", "alphamultiply")
+	love.graphics.setColor(1, 1, 1, 1)
+	for _, Shadow in ipairs(VisibleShadows) do
+		Shadow:Draw(Layer)
+		self.ShadowDrawCount = self.ShadowDrawCount + 1
+	end
+
+	love.graphics.setCanvas(self.ShadowRenderCanvas)
+	love.graphics.origin()
+	love.graphics.setScissor()
+	love.graphics.setStencilTest()
+	love.graphics.setBlendMode("multiply", "premultiplied")
+	love.graphics.setColor(1, 1, 1, 1)
+	TransmissionShader:send("Transmission", { Red, Green, Blue })
+	love.graphics.setShader(TransmissionShader)
+	love.graphics.draw(self.TransmissionCanvas, 0, 0)
+	love.graphics.pop()
 end
 
 --- @description Resolves the multisampled shadow target into the mipmapped visibility canvas.
@@ -221,8 +331,20 @@ function Light:GenerateDarkness(x, y, z)
 		-- Draw the shadow shapes		
 		for Body, BodyShapes in pairs(Shapes) do
 			for Shape, ShadowList in pairs(BodyShapes) do
-				for _, Shadow in pairs(ShadowList) do
-					Shadow:Draw(MinAltitude)
+				local TransmissionR, TransmissionG, TransmissionB = Shape:GetTransmission()
+				if TransmissionR > 0 or TransmissionG > 0 or TransmissionB > 0 then
+					DrawTransmissiveShadows(self, ShadowList, MinAltitude,
+						TransmissionR, TransmissionG, TransmissionB)
+				else
+					love.graphics.setBlendMode("subtract", "alphamultiply")
+					love.graphics.setColor(1, 1, 1, 1)
+					for _, Shadow in pairs(ShadowList) do
+						if (not Shadow.Layer or Shadow.Layer == MinAltitude)
+							and Shadow:IsVisible(self.ShadowRenderCanvas) then
+							Shadow:Draw(MinAltitude)
+							self.ShadowDrawCount = self.ShadowDrawCount + 1
+						end
+					end
 				end
 			end
 		end
@@ -241,7 +363,7 @@ function Light:GenerateDarkness(x, y, z)
 			end
 
 			-- As long as this body is on top of the layer
-			Body:DrawRadius(x, y, z, self.Radius)
+			Body:DrawRadius(x, y, z, self.Radius, self)
 		end
 
 		newShapes[Layer] = Shapes
@@ -250,36 +372,17 @@ function Light:GenerateDarkness(x, y, z)
 	self.Shapes = newShapes
 end
 
---- @description Initializes or releases canvases according to world visibility.
+--- @description Retains a shared light cache while its canvas bounds intersect any registered camera.
 --- @return boolean visible Whether the light should be rendered.
 function Light:GetUpdateVisibility()
-	-- World's position
-	local wx, wy, wz = self.World:GetPosition()
-
-	-- Light's position
-	local x, y, z = self:GetPosition()
-
-	-- Delta
-	local dx = (wx + self.World:GetWidth() * 0.5) - x
-	local dy = (wy + self.World:GetHeight() * 0.5) - y
-	local Distance = math.sqrt(dx * dx + dy * dy)
-
-	if self:GetCanvasDestroyed() then
-		-- If the distance is lower than the light's radius + world's border radius
-		if Distance <= (self.World:GetBorderRadius() + self.Radius) * wz then
-			-- Must be initialized
-			self:InitCanvas()
+	for _, Camera in ipairs(self.World.Cameras) do
+		if Camera:IsLightVisible(self) then
+			if self:GetCanvasDestroyed() then self:InitCanvas() end
 			return true
 		end
-	else
-		-- If the distance is higher than the light's radius + world's border radius
-		if Distance > (self.World:GetBorderRadius() + self.Radius) * wz then
-			self:DestroyCanvas()
-			return false
-		end
 	end
-
-	return not self:GetCanvasDestroyed()
+	self:DestroyCanvas()
+	return false
 end
 
 ---@description Rebuilds shadow pixels with the caller's world-to-canvas transform.
@@ -300,6 +403,31 @@ function Light:RenderShadowCanvas(x, y, z)
 	love.graphics.setColor(1, 1, 1, 1)
 	self.World:DrawSprites(self)
 	self:ResolveShadowCanvas()
+	self.ShadowRenderCount = self.ShadowRenderCount + 1
+end
+
+---@description Returns completed shadow redraws and shape/layer geometry rebuilds for this renderer.
+---@return integer shadowRedraws Lifetime shadow-canvas redraw count.
+---@return integer geometryRebuilds Lifetime geometry generation count, including empty results.
+function Light:GetDebugCounts()
+	return self.ShadowRenderCount, self.GeometryRebuildCount
+end
+
+---@description Samples work completed since this renderer's previous world update, including pending allocations.
+---@return integer shadowRedraws Shadow redraws since the previous sample.
+---@return integer geometryRebuilds Geometry generations since the previous sample.
+---@return integer shadowDrawCalls Cached draw executions since the previous sample.
+---@return integer canvasAllocations Successful allocations since the previous sample.
+function Light:SampleFrameWork()
+	local redraws = self.ShadowRenderCount - self.SampledShadowRenderCount
+	local rebuilds = self.GeometryRebuildCount - self.SampledGeometryRebuildCount
+	local draws = self.ShadowDrawCount - self.SampledShadowDrawCount
+	local allocations = self.CanvasAllocationCount - self.SampledCanvasAllocationCount
+	self.SampledShadowRenderCount = self.ShadowRenderCount
+	self.SampledGeometryRebuildCount = self.GeometryRebuildCount
+	self.SampledShadowDrawCount = self.ShadowDrawCount
+	self.SampledCanvasAllocationCount = self.CanvasAllocationCount
+	return redraws, rebuilds, draws, allocations
 end
 
 --- @description Updates cached canvases when the light or its world has changed.
@@ -330,6 +458,7 @@ function Light:Update()
 		love.graphics.origin()
 
 		self:DrawLight(z)
+		self:ApplyCookie()
 
 		if self.Penumbra then
 			self.Penumbra:Apply(self)
@@ -344,13 +473,40 @@ function Light:Update()
 		love.graphics.setBlendMode("alpha", "alphamultiply")
 		love.graphics.setShader()
 
-		-- Tell the world it needs to update it's canvas
+		self.World:InvalidateLight(self)
 		self.Changed = nil
 		self.ShadowChanged = nil
 		self.AppearanceChanged = nil
 		self.PenumbraChanged = nil
-		self.World.UpdateCanvas = true
 	end
+end
+
+---@description Multiplies illumination by a centered cookie without changing its existing alpha or shadow buffers.
+---@return nil
+function Light:ApplyCookie()
+	if not self.Cookie then return end
+	local width, height = self.Cookie:getDimensions()
+	local zoom = (self.Star and select(3, self.Camera:GetPosition())) or 1
+	local x, y = self:GetCanvasCenter()
+	local angle = math.rad(self:GetAngle())
+	local c, s = math.cos(angle), math.sin(angle)
+	local rotation = math.rad(self:GetAngle() + self.CookieAngle)
+	local fit = self.Radius * 2 / math.max(width, height) * zoom
+	local shader = Shadows.CookieShader
+	shader:send("Cookie", self.Cookie)
+	shader:send("CookiePremultiplied", self.Cookie:typeOf("Canvas"))
+	shader:send("DpiScale", require("shadows.DPI").getCanvasScale(self.Canvas))
+	shader:send("CookieCenter", {
+		x + (c * self.CookieX - s * self.CookieY) * zoom,
+		y + (s * self.CookieX + c * self.CookieY) * zoom,
+	})
+	shader:send("CookieSize", { width * fit * self.CookieScaleX, height * fit * self.CookieScaleY })
+	shader:send("CookieRotation", { math.cos(rotation), math.sin(rotation) })
+	love.graphics.setShader(shader)
+	love.graphics.setBlendMode("multiply", "premultiplied")
+	love.graphics.setColor(1, 1, 1, 1)
+	love.graphics.rectangle("fill", 0, 0, self.Canvas:getDimensions())
+	love.graphics.setShader()
 end
 
 ---@description Draws unshadowed illumination into the active local-light canvas.
@@ -425,7 +581,8 @@ end
 function Light:GeneratePenumbra(Rebuild)
 	if self.Blur and self.SizeRadius > 0 then
 		if not self.Penumbra then
-			self.Penumbra = require("shadows.Penumbra"):new(self.ShadowCanvas)
+			self.Penumbra = require("shadows.Penumbra"):new(
+				self.ShadowCanvas, self.Settings.PenumbraScale, self.Settings.ShadowMSAA, self)
 			Rebuild = true
 		end
 		if Rebuild ~= false then
@@ -443,6 +600,61 @@ end
 --- @return nil
 function Light:SetWorld(World)
 	self.World = World
+	self.Settings = World.Settings
+end
+
+---@description Sets camera-selectable light groups and invalidates previous and newly selected compositions.
+---@param mask integer Unsigned 32-bit membership mask; 0 hides the light from all cameras.
+---@return Light light This light, for chaining.
+function Light:SetLightMask(mask)
+	mask = Mask.validate(mask)
+	if self.LightMask ~= mask then
+		local previous = self.LightMask
+		self.LightMask = mask
+		if self.World then
+			if self.Star then
+				for _, camera in ipairs(self.World.Cameras) do
+					if Mask.matches(camera.LightMask, previous) or Mask.matches(camera.LightMask, mask) then
+						camera.UpdateCanvas = true
+					end
+				end
+			else
+				self.World:InvalidateLight(self)
+			end
+		end
+	end
+	return self
+end
+
+---@description Returns this light's camera-selectable group membership.
+---@return integer mask Unsigned membership mask.
+function Light:GetLightMask()
+	return self.LightMask
+end
+
+---@description Selects which occluder groups can cast this light's shadows.
+---@param mask integer Unsigned 32-bit selection mask; 0 disables registered occluders.
+---@return Light light This light, for chaining.
+function Light:SetShadowMask(mask)
+	mask = Mask.validate(mask)
+	if self.ShadowMask ~= mask then
+		self.ShadowMask = mask
+		self.ShadowChanged = true
+	end
+	return self
+end
+
+---@description Returns the occluder groups accepted by this light.
+---@return integer mask Unsigned selection mask.
+function Light:GetShadowMask()
+	return self.ShadowMask
+end
+
+---@description Tests a shape's effective occluder groups without changing its geometry or height.
+---@param Shape Shadow Shape whose body inheritance or override is resolved.
+---@return boolean casts Whether this light accepts the shape as an occluder.
+function Light:CanCastShadow(Shape)
+	return Mask.matches(self.ShadowMask, Shape:GetShadowMask())
 end
 
 --- @description Returns the owning light world.
@@ -451,11 +663,11 @@ function Light:GetWorld()
 	return self.World
 end
 
---- @description Sets the light's local rotation in degrees.
---- @param Angle number Rotation angle.
+--- @description Sets the light's world rotation in degrees.
+--- @param Angle number World rotation angle.
 --- @return Light light This light, for chaining.
 function Light:SetAngle(Angle)
-	self.Transform:SetLocalRotation(Angle)
+	self.Transform:SetRotation(Angle)
 
 	return self
 end
@@ -472,7 +684,7 @@ end
 --- @param z number? Height; defaults to the current height.
 --- @return Light light This light, for chaining.
 function Light:SetPosition(x, y, z)
-	self.Transform:SetLocalPosition(x, y, z)
+	self.Transform:SetPosition(x, y, z)
 
 	return self
 end
@@ -543,10 +755,71 @@ function Light:GetImage()
 	return self.Image
 end
 
+---@description Sets or clears an illumination cookie without changing the light radius or rebuilding shadows.
+---@param Texture love.Texture? Two-dimensional Image or Canvas mask; nil disables cookies. Canvas pixels are premultiplied.
+---@return Light light This light, for chaining.
+function Light:SetCookie(Texture)
+	assert(Texture == nil or (type(Texture) == "userdata" and Texture:typeOf("Texture")
+		and Texture:getTextureType() == "2d"), "Cookie must be a two-dimensional texture or nil")
+	assert(Texture == nil or Texture ~= self.Canvas, "Cookie cannot sample the light's own illumination canvas")
+	if self.Cookie ~= Texture then
+		self.Cookie = Texture
+		self.AppearanceChanged = true
+	end
+	return self
+end
+
+---@description Returns the optional illumination mask.
+---@return love.Texture? texture Cookie texture, or nil when disabled.
+function Light:GetCookie()
+	return self.Cookie
+end
+
+---@description Sets light-relative cookie placement, rotation, and positive scale multipliers without rebuilding shadows.
+---@param x number? Local x-offset in world units; defaults to 0.
+---@param y number? Local y-offset in world units; defaults to 0.
+---@param angle number? Rotation relative to the light in degrees; defaults to 0.
+---@param scaleX number? Positive horizontal scale; defaults to 1.
+---@param scaleY number? Positive vertical scale; defaults to scaleX.
+---@return Light light This light, for chaining.
+function Light:SetCookieTransform(x, y, angle, scaleX, scaleY)
+	if x == nil then x = 0 end
+	if y == nil then y = 0 end
+	if angle == nil then angle = 0 end
+	if scaleX == nil then scaleX = 1 end
+	if scaleY == nil then scaleY = scaleX end
+	assert(type(x) == "number" and x > -math.huge and x < math.huge
+		and type(y) == "number" and y > -math.huge and y < math.huge
+		and type(angle) == "number" and angle > -math.huge and angle < math.huge,
+		"Cookie offsets and angle must be finite numbers")
+	assert(type(scaleX) == "number" and scaleX > 0 and scaleX < math.huge
+		and type(scaleY) == "number" and scaleY > 0 and scaleY < math.huge,
+		"Cookie scales must be finite positive numbers")
+	if self.CookieX ~= x or self.CookieY ~= y or self.CookieAngle ~= angle
+		or self.CookieScaleX ~= scaleX or self.CookieScaleY ~= scaleY then
+		self.CookieX, self.CookieY, self.CookieAngle = x, y, angle
+		self.CookieScaleX, self.CookieScaleY = scaleX, scaleY
+		self.AppearanceChanged = true
+	end
+	return self
+end
+
+---@description Returns the light-relative cookie offset, rotation, and scale multipliers.
+---@return number x Local x-offset in world units.
+---@return number y Local y-offset in world units.
+---@return number angle Rotation relative to the light in degrees.
+---@return number scaleX Horizontal scale multiplier.
+---@return number scaleY Vertical scale multiplier.
+function Light:GetCookieTransform()
+	return self.CookieX, self.CookieY, self.CookieAngle, self.CookieScaleX, self.CookieScaleY
+end
+
 --- @description Sets the light radius and invalidates its canvas when changed.
 --- @param Radius number New radius in world units.
 --- @return nil
 function Light:SetRadius(Radius)
+	assert(type(Radius) == "number" and Radius > 0 and Radius < math.huge,
+		"Light radius must be finite and positive")
 	if Radius ~= self.Radius then
 		self.Radius = Radius
 		self.Changed = true
@@ -563,8 +836,8 @@ end
 --- @return nil
 function Light:Remove()
 	if self.World then
+		self.World:InvalidateLight(self)
 		self.World.Lights[self.ID] = nil
-		self.World.UpdateCanvas = true
 		self.World = nil
 		self.ID = nil
 

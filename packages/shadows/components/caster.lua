@@ -1,10 +1,12 @@
 -- The component type shadows.caster: its node's onlr.shape blocks light, and casts shadows (DESIGN 11.14). The node's outline
 -- is the one that paints, collides and casts, so the user sizes it once. A rectangle, a circle and a convex polygon cast; a line
 -- casts nothing. It belongs to the nearest shadows.world on its node or above it, and follows its node's place, angle and scale.
+local onlr = require("onlr")
 require("shadows") -- the library, which makes its modules ready to require
 local Body = require("shadows.Body")
 local PolygonShadow = require("shadows.ShadowShapes.PolygonShadow")
 local CircleShadow = require("shadows.ShadowShapes.CircleShadow")
+local Mask = require("shadows.Mask")
 local World = require("packages.shadows.components.world")
 
 ---Its node's onlr.shape blocks light, and casts shadows.
@@ -14,9 +16,19 @@ local World = require("packages.shadows.components.world")
 ---@field private shadow table? Shädows' shadow shape
 ---@field private kind string? the shape's kind that the shadow shape was made for
 ---@field private placed number[]? the points in the world that it was last given
+---@field private given number[]? the transmission's red, green and blue and the group that its shadow shape was given last
 local Caster = {}
 
 Caster.needs = { "onlr.shape" }
+
+Caster.transmission = onlr.property.color({ 0, 0, 0, 1 }, {
+  description = "The light that passes through it, as through glass: black blocks all, as a wall, white lets all through, and a colour tints its shadow. Its alpha is not used",
+})
+Caster.group = onlr.property.integer(1, {
+  min = 1,
+  max = 32,
+  description = "Its group, from 1 to 32: a shadows.light whose ignores lists it casts no shadow from it",
+})
 
 function Caster:enable()
   self.world = World.find(self, "shadows.caster")
@@ -29,7 +41,25 @@ function Caster:_clear()
   if self.body then
     self.body:Remove()
   end
-  self.body, self.shadow, self.kind, self.placed = nil, nil, nil, nil
+  self.body, self.shadow, self.kind, self.placed, self.given = nil, nil, nil, nil, nil
+end
+
+-- Gives the shadow shape the transmission and the group when they changed, or when the shape is new.
+function Caster:_look()
+  local given = self.given or {}
+  self.given = given
+  local t, group = self.transmission, self.group
+  if given[1] ~= t[1] or given[2] ~= t[2] or given[3] ~= t[3] then
+    self.shadow:SetTransmission(t[1], t[2], t[3])
+    given[1], given[2], given[3] = t[1], t[2], t[3]
+  end
+  if given[4] ~= group then
+    if group ~= math.floor(group) or group < 1 or group > 32 then
+      error(("shadows.caster on %s: its group is a whole number from 1 to 32, not %s"):format(self.node.name, tostring(group)), 0)
+    end
+    self.shadow:SetShadowMask(Mask.group(group - 1))
+    given[4] = group
+  end
 end
 
 function Caster:disable()
@@ -111,6 +141,7 @@ function Caster:_sync()
     placed[i] = nil
   end
   if not moved then
+    self:_look()
     return
   end
   if remake then
@@ -131,6 +162,7 @@ function Caster:_sync()
   else
     self.shadow:SetVertices(unpack(placed))
   end
+  self:_look()
 end
 
 ---Not called by the engine: scripts call it. Shädows' shadow shape, for what the component does not do; nil for a shape that
