@@ -672,6 +672,47 @@ local function shaderTest(test)
   test.wait(0.2)
 end
 
+-- After Play and Stop, the node view shows its file again, and a click chooses a node there: the view dropped the running game's
+-- nodes, so it asks the preview for all of its file's bounds, which the preview sends only as they change (DESIGN 12.3, 12.6).
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function playStopTest(test, waitUntil)
+  -- The view has moved since the test began, so it is fitted to A, which it then shows in its middle.
+  local function chooseA()
+    test.call("onlr.showNodeView")
+    test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
+    test.call("onlr.frame")
+    test.call("onlr.choose", "nodes/start.lua", {})
+    test.wait(0.3)
+    local view = test.rect(panelOf(test, "onlr.view"))
+    local x, y = view.x + view.width / 2, view.y + view.height / 2
+    return waitUntil(function()
+      test.click(x, y)
+      test.wait(0.2)
+      return (test.call("onlr.chosen").paths or {})[1] == "aaaaaa"
+    end, 5)
+  end
+  check(chooseA(), "a click chooses A before Play")
+  test.call("onlr.play")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return true
+      end
+    end
+    return false
+  end, 10), "the node view shows the running game")
+  test.call("onlr.stop")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return false
+      end
+    end
+    return true
+  end, 10), "after Stop, the node view shows its file again")
+  check(chooseA(), "after Stop, a click in the node view chooses A again")
+end
+
 -- File's New project asks for a folder, starting beside the open project, and makes a project in it, which it opens: its manifest
 -- names the folder as the game's name, and as its id in lowercase letters and digits; then the sample is opened again (DESIGN 13.2)
 -- A function of its own, as the test's run holds as many locals as Lua allows.
@@ -1355,7 +1396,8 @@ return {
         end, 4)
         local shown = test.fileDialog()
         local location = shown and shown.location or ""
-        check(location:sub(-#"/images/coin.png") == "/images/coin.png", "the image's dialog starts at the image: " .. location)
+        -- the systems' open dialogs start in a folder, which OpenECS gives for a file (OpenECS DESIGN 7.7)
+        check(location:sub(-#"/images/") == "/images/", "the image's dialog starts in the image's folder: " .. location)
         if shown then
           test.fileDialog({})
         end
@@ -3336,6 +3378,7 @@ end
     scriptTest(test)
     shaderTest(test)
 
+    playStopTest(test, waitUntil)
     newProjectTest(test, save, waitUntil)
 
     -- no panel failed

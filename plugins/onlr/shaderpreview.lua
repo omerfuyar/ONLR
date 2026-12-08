@@ -1,5 +1,6 @@
 -- The Preview panel (DESIGN 13.9): the ira-shader of the graph panel that had the focus last, drawn by the preview on a picture, a
--- checker until the user chooses an image of the project, at the panel's size. Its foot chooses the picture and pauses time. A graph
+-- checker until the user chooses an image of the project, at the panel's size. Its foot chooses the picture and sets the graph's time,
+-- which the blocks' pictures show too: it pauses it, sets it back to 0, takes typed seconds, and starts it again after a loop. A graph
 -- that does not build keeps its last picture, which the preview dims, with the error under it.
 
 local ecs = require("ecs")
@@ -14,12 +15,17 @@ local graph = require("graph")
 -- The height of the panel's foot, in layout units.
 local FOOT = 36
 
+-- The seconds after which time starts again at 0, at first, so it never grows without end (DESIGN 13.9).
+local LOOP = 10
+
 ---@class onlr.editor.ShaderPreview
 ---@field panel ecs.Panel
 ---@field id integer its number at the preview
 ---@field image string? the picture that the shader draws on, a path of the project; the checker when nil
 ---@field paused boolean time stands still
 ---@field time number the seconds of time that the last frame was drawn at
+---@field loop number the seconds after which time starts again at 0; 0 never
+---@field clocked string? the graph and the settings that it gave the preview's clock last
 ---@field picture draw.image? the last frame
 ---@field problem string? why the shader does not build
 ---@field asked string? what it asked of the preview last
@@ -28,11 +34,12 @@ local Preview = {}
 Preview.__index = Preview
 
 function Preview.create(panel, saved)
-  local self = setmetatable({ panel = panel, id = runners.newShaderView(), paused = false, time = 0, scale = 1 }, Preview)
+  local self = setmetatable({ panel = panel, id = runners.newShaderView(), paused = false, time = 0, loop = LOOP, scale = 1 }, Preview)
   if type(saved) == "table" then
     self.image = type(saved.image) == "string" and saved.image or nil
     self.paused = saved.paused == true
     self.time = tonumber(saved.time) or 0
+    self.loop = math.max(0, tonumber(saved.loop) or LOOP)
   end
   return self
 end
@@ -66,9 +73,24 @@ function Preview:onFrame(kind, message, block, size)
   self.panel:redraw()
 end
 
+-- Sets the graph's time in the preview, whose pictures all show it: whether it stands still and its loop, when they or the graph
+-- changed, and seconds, when the user set them.
+function Preview:clock(path, time)
+  local key = table.concat({ path, tostring(self.paused), self.loop }, "|")
+  if key == self.clocked and time == nil then
+    return
+  end
+  self.clocked = key
+  if time then
+    self.time = time
+  end
+  runners.setShaderClock(path, { paused = self.paused, loop = self.loop, time = time })
+end
+
 -- Asks the preview to draw the shader at the panel's size, on its picture, when any of them changed.
 function Preview:ask(path, width, height)
-  local key = table.concat({ path, width, height, self.image or "", tostring(self.paused) }, "|")
+  self:clock(path)
+  local key = table.concat({ path, width, height, self.image or "" }, "|")
   if key == self.asked then
     return
   end
@@ -78,7 +100,7 @@ function Preview:ask(path, width, height)
     self.problem = nil
   end
   runners.setShaderView(self.id, {
-    kind = "shader", path = path, image = self.image, width = width, height = height, paused = self.paused, time = self.time,
+    kind = "shader", path = path, image = self.image, width = width, height = height,
   }, function(kind, message, block, size)
     self:onFrame(kind, message, block, size)
   end)
@@ -137,13 +159,28 @@ function Preview:view(surface)
         self.paused = not self.paused
         self.panel:redraw()
       end }),
-    ui.text(("%.1f s"):format(self.time), { id = "time", color = "textDim" }),
+    ui.button({ ui.icon("reset") }, { id = "reset", tooltip = "Set time back to 0", onClick = function()
+      self:clock(path, 0)
+      self.panel:redraw()
+    end }),
+    ui.number(math.floor(self.time * 10 + 0.5) / 10, { id = "time", width = 56, min = 0, step = 0.1, unit = "s",
+      tooltip = "The seconds of time that the pictures show; type a time to go to it", onSubmit = function(value)
+        self:clock(path, value)
+        self.panel:redraw()
+      end }),
+    ui.text("loop", { color = "textDim" }),
+    ui.number(self.loop, { id = "loop", width = 56, min = 0, step = 1, unit = "s",
+      tooltip = "Time starts again at 0 after these seconds; 0 lets it run on", onSubmit = function(value)
+        self.loop = math.max(0, value)
+        self:clock(path)
+        self.panel:redraw()
+      end }),
   })
   return ui.column({ id = "root", grow = 1 }, rows)
 end
 
 function Preview:saveState()
-  return { image = self.image, paused = self.paused, time = self.time, problem = self.problem, shown = self.picture ~= nil }
+  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop, problem = self.problem, shown = self.picture ~= nil }
 end
 
 function Preview:destroy()
