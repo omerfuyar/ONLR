@@ -177,6 +177,26 @@ check.run(function()
   check.ok(declared[1].name == "heat" and declared[1].default.blend == "steps" and declared[1].description == "how hot"
     and table.concat(declared[1].default.stops[2].color, " ") == "0 0 1 1", "a GLSL file's gradient, read from its note")
 
+  -- a curve property is an array of vec4s that curve.uniform fills, and a Curve block's own curve is built into the code (DESIGN
+  -- 6.7, 6.8): red is the node's curve, 1 held in a step to the middle, then straight from 0 to 1; green the block's own, which
+  -- the game's onlr.Curve computes the same
+  local curves = require("onlr.library.curve")
+  local own = curves.new({ { x = 0, y = 0.2, blend = "steps" }, { x = 0.5, y = 0.8, slope = 0 }, { x = 1, y = 1 } })
+  at = draw()
+  for _, x in ipairs({ 14, 30, 41, 50, 60, 70 }) do
+    local u = (x + 0.5 - 10) / 64
+    local wanted = { (u < 0.5 and 1 or (u - 0.5) / 0.5) * 255, own:at(u) * 255 }
+    local got = rgb(at, x, 138)
+    check.ok(math.abs(got[1] - wanted[1]) <= 2 and math.abs(got[2] - wanted[2]) <= 2,
+      ("a curve in a shader, at %.2f: %d %d against %.1f %.1f"):format(u, got[1], got[2], wanted[1], wanted[2]))
+  end
+  local bend = shaders.read("ira-shaders/curved.lua").values[1]
+  check.ok(bend and bend.type == "curve" and #bend.default == 2 and bend.default[2].y == 1, "a curve property is a value with its default")
+  declared = shaders.values("extern vec4 sizes[9];\nextern vec4 fade[9]; // curve, default 0 1 steps auto 0.5 0.5 1 0: how it fades\n")
+  check.equal(#declared, 1, "an array that its note does not name a curve is a script's to send")
+  check.ok(declared[1].name == "fade" and declared[1].default[1].blend == "steps" and declared[1].default[2].slope == nil
+    and #declared[1].default == 3 and declared[1].description == "how it fades", "a GLSL file's curve, read from its note")
+
   -- time: the graph of clock.glsl is as red as the part of a second that the game has run
   local timedRed = rgb(draw(), 108, 98)[1]
   local timedWanted = (shaders.time % 1) * 255

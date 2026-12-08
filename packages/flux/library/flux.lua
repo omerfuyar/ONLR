@@ -74,9 +74,21 @@ local function makesetter(field, checkfn, errmsg)
   end
 end
 
-tween.ease  = makesetter("_ease",
-                         function(x) return flux.easing[x] end,
-                         "bad easing type '$x'")
+-- ONLR: ease takes a function of the progress from 0 to 1, or a table with at(p), such as ONLR's onlr.Curve, beside an easing's
+-- name; it was makesetter("_ease", function(x) return flux.easing[x] end, "bad easing type '$x'")
+local easeByName = makesetter("_ease",
+                              function(x) return flux.easing[x] end,
+                              "bad easing type '$x'")
+function tween:ease(x)
+  if type(x) == "function" then
+    self._ease = x
+    return self
+  elseif type(x) == "table" and type(x.at) == "function" then
+    self._ease = function(p) return x:at(p) end
+    return self
+  end
+  return easeByName(self, x)
+end
 tween.delay = makesetter("_delay",
                          function(x) return type(x) == "number" end,
                          "bad delay time; expected number")
@@ -162,7 +174,7 @@ function flux:update(deltatime)
       end
       t.progress = t.progress + t.rate * deltatime
       local p = t.progress
-      local x = p >= 1 and 1 or flux.easing[t._ease](p)
+      local x = p >= 1 and 1 or (type(t._ease) == "function" and t._ease or flux.easing[t._ease])(p) -- ONLR: an ease of a function
       for k, v in pairs(t.vars) do
         t.obj[k] = v.start + x * v.diff
       end

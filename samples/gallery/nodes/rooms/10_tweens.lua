@@ -6,7 +6,7 @@ return {
   name = "Tweens",
   components = {
     room = {
-      about = "flux.tweens slides each box, with an ease of its own; tick.timers gives it a new colour now and then. The ring beats by a curve.",
+      about = "flux.tweens slides each box, with an ease of its own, the last by a curve drawn in the inspector; tick.timers gives it a new colour now and then. The ring beats by a curve.",
       title = "Tweens and timers (flux, tick)",
     },
   },
@@ -59,6 +59,16 @@ return {
       components = {
         bouncer = { ease = "expoout", to = { x = 0, y = 240 } },
         onlr = { paint = {}, shape = { height = 30, kind = "circle", radius = 15, width = 30 } },
+      },
+    },
+    {
+      id = "tw07x0",
+      name = "Drawn ease",
+      posX = 80,
+      posY = 320,
+      components = {
+        bouncer = { ease = "curve" },
+        onlr = { paint = {}, shape = { height = 30, width = 30 } },
       },
     },
     {

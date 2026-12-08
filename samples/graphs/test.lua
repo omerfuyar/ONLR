@@ -372,6 +372,39 @@ check.run(function()
   check.equal(graph.blockGlsl(patterns, "f1re00"):match(".*return ([^;]*);"), "onlr_ramp(fire, uv.x)", "a gradient shows from left to right")
   check.ok(not graph.blockGlsl(patterns, "gr4d00"):find("onlr_ramp", 1, true), "a Gradient's own ramp needs no onlr_ramp")
 
+  -- a Curve block's own curve is a function of its own, built into the code, and a curve property's an array that onlr_curve reads;
+  -- each function once, and both compile as GLSL ES (DESIGN 6.8)
+  local curves = {
+    format = 1,
+    properties = { { name = "fade", kind = "curve", default = { { x = 0, y = 1 }, { x = 1, y = 0, blend = "steps", slope = -1 } } } },
+    blocks = {
+      { id = "0utput", type = "output.color", x = 0, y = 0, inputs = { color = "cv0wn0.value" } },
+      { id = "f4de00", type = "property.get", x = 0, y = 0, values = { name = "fade" } },
+      { id = "cvp000", type = "math.curve", x = 0, y = 0, inputs = { curve = "f4de00.value" } },
+      { id = "cv0wn0", type = "math.curve", x = 0, y = 0, inputs = { value = "cvp000.value" },
+        values = { curve = { { x = 0, y = 0, blend = "linear" }, { x = 0.5, y = 1, slope = 2 }, { x = 1, y = 0.5 } } } },
+    },
+  }
+  check.equal(wires.check(curves, types, "shader"), {}, "the curve blocks wire together")
+  source = graph.glsl(curves)
+  for _, line in ipairs({
+    "extern vec4 fade[9]; // curve, default 0 1 1 0 steps -1\n",
+    "  float curve = onlr_curve(fade, uv.x);\n",
+    "  float curve2 = onlr_curve_cv0wn0(curve);\n",
+    "float onlr_curve(vec4 c[9], float x) {\n",
+    "  if (x <= 0.5) return onlr_segment(vec4(0.0, 0.0, 2.0, 1.0), vec4(0.5, 1.0, 2.0, 0.0), x);\n",
+  }) do
+    check.ok(source and source:find(line, 1, true), "the curve shader holds " .. line .. tostring(source))
+  end
+  local _, segments = (source or ""):gsub("float onlr_segment%(", "")
+  check.equal(segments, 1, "the function of a way between points is declared once")
+  compiles(source, "the curve blocks' shader")
+  for _, id in ipairs({ "cvp000", "cv0wn0", "f4de00" }) do
+    compiles(graph.blockGlsl(curves, id), id .. "'s picture")
+  end
+  check.equal(graph.blockGlsl(curves, "f4de00"):match(".*return ([^;]*);"), "vec4(vec3(onlr_curve(fade, uv.x)), 1.0)",
+    "a curve shows from left to right")
+
   -- an expression's names are its inputs, and a call is maths: Lua's math in an ira-script, GLSL's in an ira-shader (DESIGN 6.8)
   local tokens, names = wires.expression("a * 2 + sin(t) - pi")
   check.equal(names, { "a", "t" }, "an expression's names are its inputs, in order; a call and pi are none")

@@ -4,6 +4,7 @@
 -- list of four, and in an ira-shader both are GLSL's vectors, whose operators and functions work on each number.
 
 local wires = require("onlr.library.wires")
+local curve = require("onlr.library.curve")
 
 -- How many numbers each kind of an ira-script's that has several holds: a vector's x and y, and a colour's four.
 local COUNTS = { vector = 2, color = 4 }
@@ -294,6 +295,31 @@ local types = {
       }
     end,
   },
+  -- a number through a curve that the author draws, as Godot's and Unity's curve blocks remap one: the block's own curve, built into
+  -- the code as a function of its own, or a curve property's, which a Get gives (DESIGN 6.8)
+  {
+    name = "curve",
+    label = "Curve",
+    graphs = SHADER,
+    declares = function(block)
+      if block.inputs and block.inputs.curve then
+        return { curve.SEGMENT, curve.curveFunction() }
+      end
+      local own = block.values and block.values.curve
+      return { curve.SEGMENT, curve.code(type(own) == "table" and own or nil, "onlr_curve_" .. block.id) }
+    end,
+    inputs = {
+      { name = "curve", kind = "curve", default = { { x = 0, y = 0 }, { x = 1, y = 1 } } },
+      { name = "value", kind = "number", given = "uv.x", givenKind = "number", givenLabel = "the drawn place's x" },
+    },
+    outputs = { { name = "value", kind = "number" } },
+    build = function(ctx)
+      if ctx.fed.curve then
+        return ("onlr_curve(%s, %s)"):format(ctx.inputs.curve, ctx.inputs.value)
+      end
+      return ("onlr_curve_%s(%s)"):format(ctx.id, ctx.inputs.value)
+    end,
+  },
 }
 
 -- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
@@ -321,6 +347,8 @@ local DOCS = {
   length = "How long a vector is, such as the distance from the middle",
   split = "Takes a vector or a colour apart into its numbers: x, y, z and w, which are a colour's red, green, blue and alpha",
   combine = "Makes a vector or a colour from numbers",
+  curve = "Gives the curve's y at Value's x, from 0 to 1: the drawn place's x when no wire gives one. Shape the curve in the block, "
+    .. "or give it a curve property with a wire",
 }
 for _, t in ipairs(types) do
   t.doc = t.doc or DOCS[t.name]

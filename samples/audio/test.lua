@@ -83,6 +83,27 @@ check.run(function()
   songNode:setPaused(false)
   check.equal(song:isPlaying(), true, "and it plays on when resumed")
 
+  -- A fade curve: the sound's volume over the distance to the listener, from reference to max, in place of OpenAL's model.
+  local humSource = humNode.components.audio.source
+  humSource.falloff = "curve"
+  humSource.fade[1].blend = "steps"
+  humSource.fade[1].y, humSource.fade[2].y = 0.5, 0
+  check.frames(1)
+  local ex, ey = love.audio.getPosition()
+  humNode.posX, humNode.posY = ex + 20, ey
+  check.frames(1)
+  near(hum:getVolume(), humSource.volume * 0.5, "nearer than reference, the volume is the curve's left")
+  check.equal(hum:getRolloff(), 0, "and OpenAL fades it no more")
+  humNode.posX = ex + 300
+  check.frames(1)
+  near(hum:getVolume(), humSource.volume * 0.5, "a step holds until the next point")
+  humSource.fade[1].blend = nil
+  check.frames(1)
+  near(hum:getVolume(), humSource.volume * 0.5 * (1 - 250 / 350), "smooth from reference to max, as onlr.Curve's at gives it " .. table.concat({ love.audio.getPosition() }, " ") .. " " .. table.concat({ humNode:toWorld(0, 0) }, " "))
+  humSource.falloff = "model"
+  check.frames(1)
+  check.equal(hum:getRolloff(), humSource.rolloff, "the model fades it again")
+
   -- The listener: LÖVE's, at its node, with its distance model.
   local ears = assert(tree.find("Ears"))
   local lx, ly = love.audio.getPosition()

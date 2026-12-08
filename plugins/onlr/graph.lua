@@ -48,7 +48,8 @@ local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
 -- A value pin's colour by its kind, and a wire's by its output's (DESIGN 13.9); a flow pin and its wire are the theme's text.
 local KINDS = {
   bool = "#E06C75", integer = "#56B6C2", number = "#98C379", string = "#E78FC4", vector = "#E5C07B", vector3 = "#D19A66",
-  color = "#C678DD", image = "#E8935A", node = "#61AFEF", gradient = "#D4A5E8", any = "#8C8C8C",
+  color = "#C678DD", image = "#E8935A", node = "#61AFEF", gradient = "#D4A5E8", curve = "#A5D4E8",
+  any = "#8C8C8C",
 }
 -- a component's pin, or another object's, as a LÖVE Source: one indigo for them all, so grey means any alone (DESIGN 13.9)
 local OBJECT = "#8F8CF2"
@@ -61,7 +62,7 @@ local FLOW = "text"
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 local PROPERTY_KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color" },
-  shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient" },
+  shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient", "curve" },
 }
 
 -- The width of the properties' list, in layout units.
@@ -619,6 +620,8 @@ local function defaultOf(kind)
     return { 1, 1, 1, 1 }
   elseif kind == "gradient" then
     return { blend = "smooth", stops = { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } } }
+  elseif kind == "curve" then
+    return { { x = 0, y = 0 }, { x = 1, y = 1 } }
   end
 end
 
@@ -744,6 +747,10 @@ local function valueField(id, kind, value, set, width, choices)
         set(new)
       end
     end, { width = math.max(width or 200, 160), grow = 0 })
+  elseif kind == "curve" then
+    -- a curve, as the inspector shapes it (DESIGN 13.9): a Curve block's own, or a property's default; the release gives it
+    return ui.curve(type(value) == "table" and value or { { x = 0, y = 0 }, { x = 1, y = 1 } }, { id = id, smooth = true,
+      width = math.max(width or 160, 160), height = 64, grow = 0, onSubmit = set })
   elseif kind ~= "number" and kind ~= "integer" then
     -- an image, a node, an object of a class or a call's value of no kind: only a wire gives it
     return nil
@@ -1426,7 +1433,7 @@ function Graph:propertiesList(data, kind)
         ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
-        p.kind ~= "gradient" and p.kind ~= "image" and valueField(pid .. ":default", p.kind, p.default, function(value)
+        p.kind ~= "gradient" and p.kind ~= "curve" and p.kind ~= "image" and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
         end, 80) or false,
       }),
@@ -1437,6 +1444,9 @@ function Graph:propertiesList(data, kind)
           self:setProperty(i, "default", value)
         end
       end) or false,
+      p.kind == "curve" and valueField(pid .. ":default", "curve", p.default, function(value)
+        self:setProperty(i, "default", value)
+      end, LIST_WIDTH - 16) or false,
       p.kind == "image" and fields.reference(self.panel, pid .. ":default", p.default, { kind = "image", tooltip = "The image it holds until a component gives another",
         set = function(path)
           self:setProperty(i, "default", path ~= "" and path or nil)

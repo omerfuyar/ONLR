@@ -4,16 +4,18 @@
 
 local graph = require("onlr.library.graph")
 local gradient = require("onlr.library.gradient")
+local curve = require("onlr.library.curve")
 
 ---A value of a shader, as its text declares it, with what the note at the end of its line says (DESIGN 6.7).
 ---@class onlr.ShaderValue
 ---@field name string
----@field type string its type in GLSL, such as "vec4", or LÖVE's "number" and "Image"; "gradient" for an array of vec4s that its note
----names a gradient (DESIGN 6.7)
+---@field type string its type in GLSL, such as "vec4", or LÖVE's "number" and "Image"; "gradient" or "curve" for an array of vec4s that
+---its note names a gradient or a curve (DESIGN 6.7)
 ---@field color boolean? the note says color: a vec3 or a vec4 that the inspector shows as a colour
 ---@field min number? the least value, from a note such as 0 to 1
 ---@field max number? the most value
----@field default any? the value that it starts with: a number, a boolean, a list of numbers for a vector, or a gradient's value
+---@field default any? the value that it starts with: a number, a boolean, a list of numbers for a vector, or a gradient's or a curve's
+---value
 ---@field steps boolean? a gradient's note says steps: its default blends in steps
 ---@field description string? the note's text that is not a word of its own, which the inspector shows with the value
 
@@ -66,6 +68,8 @@ local function readNote(value, note)
       value.color, known = true, true
     elseif (word == "gradient" or word == "steps") and value.type == "gradient" then
       value.steps, known = value.steps or word == "steps", true
+    elseif word == "curve" and value.type == "curve" then
+      known = true
     elseif low and tonumber(low) and tonumber(high) then
       value.min, value.max, known = tonumber(low), tonumber(high), true
     elseif default then
@@ -74,6 +78,9 @@ local function readNote(value, note)
         value.default = default == "true"
       elseif value.type == "gradient" then
         value.default = numbers(default)
+      elseif value.type == "curve" then
+        -- a curve's default holds words too, each point's way: curve.ofNote reads it
+        value.default = curve.ofNote(default)
       elseif value.type == "Image" or value.type == "sampler2D" then
         -- an image's default is a file of the game, such as images/sky.png, which sendValue loads
         value.default = default
@@ -97,13 +104,20 @@ local function readNote(value, note)
   end
 end
 
----What a value starts with when nothing sets it: its note's default, white for a colour, black to white for a gradient, and
+---What a value starts with when nothing sets it: its note's default, white for a colour, black to white for a gradient, a line from 0
+---to 1 for a curve, and
 ---otherwise 0 or false, as GLSL gives. An image's default is its path, which sendValue loads; nil for none, which LÖVE draws as white.
 ---@param value onlr.ShaderValue
 ---@return any
 function shader.start(value)
   if value.type == "gradient" then
     return gradient.plain(value.default)
+  elseif value.type == "curve" then
+    local points = {}
+    for i, p in ipairs(type(value.default) == "table" and value.default or { { x = 0, y = 0 }, { x = 1, y = 1 } }) do
+      points[i] = curve.point(p)
+    end
+    return points
   elseif value.default ~= nil then
     return type(value.default) == "table" and { unpack(value.default) } or value.default
   end
@@ -123,7 +137,8 @@ function shader.start(value)
 end
 
 ---The values that a shader's text declares, in their order: each extern or uniform outside its functions, of a type that the
----inspector shows, with its note, and each array of gradient.SIZE vec4s whose note says gradient, as a gradient (DESIGN 6.7).
+---inspector shows, with its note, each array of gradient.SIZE vec4s whose note says gradient, as a gradient, and each of curve.SIZE
+---vec4s whose note says curve, as a curve (DESIGN 6.7).
 ---time is the engine's, and not among them.
 ---@param text string
 ---@return onlr.ShaderValue[]
@@ -141,8 +156,8 @@ function shader.values(text)
   local list = {}
   for _, value in ipairs(shader.declared(text)) do
     local note = notes[value.name]
-    -- an array that its note does not name a gradient is another array, which a script sends itself
-    if value.type ~= "gradient" or (note and note:match("^%s*gradient")) then
+    -- an array that its note does not name a gradient or a curve is another array, which a script sends itself
+    if (value.type ~= "gradient" and value.type ~= "curve") or (note and note:match("^%s*" .. value.type)) then
       if note then
         readNote(value, note)
       end
@@ -186,7 +201,8 @@ function shader.declared(text)
       while PRECISION[glslType] do
         glslType, declared = declared:match("^([%w_]+)%s+(.*)$")
       end
-      -- each name, but an array, name[4], which the inspector does not show unless it can be a gradient, vec4 name[11]; an
+      -- each name, but an array, name[4], which the inspector does not show unless it can be a gradient, vec4 name[11], or a curve,
+      -- vec4 name[9]; an
       -- initial value, = 1.0, is passed over
       for item in (declared or ""):gmatch("[^,]+") do
         local name, after = item:match("^%s*([%a_][%w_]*)%s*(.*)$")
@@ -197,6 +213,9 @@ function shader.declared(text)
         elseif name and glslType == "vec4" and size == gradient.SIZE and not seen[name] then
           seen[name] = true
           list[#list + 1] = { name = name, type = "gradient" }
+        elseif name and glslType == "vec4" and size == curve.SIZE and not seen[name] then
+          seen[name] = true
+          list[#list + 1] = { name = name, type = "curve" }
         end
       end
     end
@@ -343,13 +362,16 @@ function shader.send(s, values)
   end
 end
 
----Sends one value that a shader's text declares, as its type takes it: a gradient as gradient.SIZE vec4s (gradient.uniform).
+---Sends one value that a shader's text declares, as its type takes it: a gradient as gradient.SIZE vec4s (gradient.uniform), and a
+---curve as curve.SIZE (curve.uniform).
 ---@param s love.Shader
 ---@param value onlr.ShaderValue
 ---@param v any
 function shader.sendValue(s, value, v)
   if value.type == "gradient" then
     s:send(value.name, unpack(gradient.uniform(v)))
+  elseif value.type == "curve" then
+    s:send(value.name, unpack(curve.uniform(type(v) == "table" and v or shader.start(value))))
   elseif type(v) == "string" then
     -- an image's default, a path, loaded once with the game's other images (DESIGN 6.7)
     local ok, image = pcall(require("onlr.library.data").load, "image", v)

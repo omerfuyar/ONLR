@@ -1,6 +1,6 @@
 -- onlr.shader with ira-shaders: graphs of blocks that build GLSL when the game loads them (DESIGN 6.8): bands of a shared GLSL
 -- function, a ripple that samples the drawn sprite at a moved place, and the patterns: noise, cells, checkers and value noise, each
--- through a gradient.
+-- through a gradient, and two skies through Curve blocks.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -8,7 +8,7 @@ return {
   name = "Ira-shaders",
   components = {
     room = {
-      about = "An ira-shader is a graph of blocks that builds GLSL when the game loads it. Bands, of a GLSL function of shared/bands.glsl, move down a sprite and a shape; a click turns the hero's off and on. Ripple samples an image at a moved place. The squares are Noise, Cells, Checkers and Value Noise, each through a Gradient's colours.",
+      about = "An ira-shader is a graph of blocks that builds GLSL when the game loads it. Bands, of a GLSL function of shared/bands.glsl, move down a sprite and a shape; a click turns the hero's off and on. Ripple samples an image at a moved place. The squares are Noise, Cells, Checkers and Value Noise, each through a Gradient's colours. The skies go through Curve blocks: one curve that each sky shapes, smooth or in steps, and one of the block's own that darkens their sides.",
       title = "Ira-shaders (graphs)",
     },
   },
@@ -90,6 +90,47 @@ return {
           paint = {},
           shader = { passes = { { shader = "ira-shaders/board.lua" } } },
           shape = { height = 110, width = 140 },
+        },
+      },
+    },
+    {
+      id = "ig08x0",
+      name = "Sky",
+      posX = 20,
+      posY = 250,
+      components = {
+        onlr = {
+          paint = {},
+          shader = { passes = { { shader = "ira-shaders/sky.lua" } } },
+          shape = { height = 80, width = 120 },
+        },
+      },
+    },
+    {
+      id = "ig09x0",
+      name = "Banded sky",
+      posX = 160,
+      posY = 250,
+      components = {
+        onlr = {
+          paint = {},
+          shader = {
+            passes = {
+              {
+                shader = "ira-shaders/sky.lua",
+                values = {
+                  light = {
+                    { blend = "steps", x = 0, y = 0 },
+                    { blend = "steps", x = 0.25, y = 0.35 },
+                    { blend = "steps", x = 0.5, y = 0.65 },
+                    { x = 0.75, y = 1 },
+                    { x = 1, y = 1 },
+                  },
+                },
+              },
+            },
+          },
+          shape = { height = 80, width = 120 },
         },
       },
     },

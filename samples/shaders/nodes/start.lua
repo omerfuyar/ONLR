@@ -361,6 +361,45 @@ return {
       },
     },
     {
+      id = "cvr000",
+      name = "Graph curve",
+      components = {
+        onlr = {
+          shader = {
+            passes = {
+              {
+                shader = "ira-shaders/curved.lua",
+                values = {
+                  bend = {
+                    { blend = "steps", x = 0, y = 1 },
+                    { blend = "linear", x = 0.5, y = 0 },
+                    { x = 1, y = 1 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqcvr0",
+          name = "Graph curve square",
+          posX = 10,
+          posY = 130,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 64,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
       id = "grd3f0",
       name = "Graph defaulted",
       components = {

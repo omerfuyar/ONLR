@@ -9,7 +9,13 @@ return {
       id = "m0ver1",
       name = "One",
       components = {
-        mover = {},
+        mover = {
+          hop = {
+            { blend = "steps", x = 0, y = 0.25 },
+            { blend = "linear", x = 0.5, y = 0.25 },
+            { x = 1, y = 1 },
+          },
+        },
       },
     },
     {
