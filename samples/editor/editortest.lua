@@ -646,6 +646,45 @@ local function shaderTest(test)
   test.wait(0.2)
 end
 
+-- File's New project asks for a folder, starting beside the open project, and makes a project in it, which it opens: its manifest
+-- names the folder as the game's name, and as its id in lowercase letters and digits; then the sample is opened again (DESIGN 13.2)
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function newProjectTest(test, save, waitUntil)
+  save()
+  local here = assert(os.getenv("PWD"), "the test runs in a folder")
+  local beside = here:match("^(.*/)[^/]+/?$")
+  local made = beside .. "New Game 2/"
+  os.execute(("rm -rf '%s'"):format(made))
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    return test.fileDialog() ~= nil
+  end), "New project asks for a folder")
+  local asked = test.fileDialog()
+  check(asked.type == "openFolder", "New project asks for a folder, not a file: " .. tostring(asked.type))
+  check(asked.location and asked.location:gsub("/$", "") == beside:gsub("/$", ""), "the dialog starts beside the open project: " .. tostring(asked.location))
+  test.fileDialog({ made })
+  check(waitUntil(function()
+    return read(made .. "nodes/start.lua") ~= ""
+  end), "New project writes the start node")
+  local manifest = read(made .. "manifest.lua")
+  for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1920",
+    "height = 1080" }) do
+    check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
+  end
+  check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
+  check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
+  for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
+    local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
+    check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
+    if handle then
+      handle:close()
+    end
+  end
+  test.call("onlr.open", here)
+  test.wait(0.5)
+  os.execute(("rm -rf '%s'"):format(made))
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -3270,6 +3309,8 @@ end
     graphTest(test)
     scriptTest(test)
     shaderTest(test)
+
+    newProjectTest(test, save, waitUntil)
 
     -- no panel failed
     for _, panel in ipairs(test.panels()) do
