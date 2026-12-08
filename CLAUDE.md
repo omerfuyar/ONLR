@@ -11,9 +11,8 @@ ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is
 | File                       | What it holds                                                                                  |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | [README.md](README.md)     | Short introduction.                                                                            |
-| [OVERVIEW.md](OVERVIEW.md) | What ONLR is: its users, scope, principles and product decisions.                              |
-| [DESIGN.md](DESIGN.md)     | How ONLR is built: the project's files, the engine, the runner and the link, the editor, export. |
-| [GUIDE.md](GUIDE.md)       | The user's guide: how to make a game with ONLR, step by step.                                  |
+| [DESIGN.md](DESIGN.md)     | ONLR's rules (section 0: principles, what stays in the user's code, what is not in the design), and how ONLR is built: the project's files, the engine, the runner and the link, the editor, export. |
+| [GUIDE.md](GUIDE.md)       | The user's guide: what ONLR is, its scope and glossary, and how to make a game with it, step by step. |
 | [TODO.md](TODO.md)         | Open questions and pending tasks.                                                              |
 | `packages/`                | The engine, in `packages/onlr/`, which every project holds as its `packages/onlr/` (DESIGN.md, section 8.3), and the packages that ONLR ships, such as `packages/bump/` (DESIGN.md, section 11.2). |
 | `plugins/`                 | The editor's plugin, `onlr`, with a file for each part and the runner's files in `onlr/runner/` (DESIGN.md, sections 12.1 and 13.1). The panels that know nothing of ONLR, `files`, `viewer` and `console`, are OpenECS-std's. |
@@ -27,7 +26,7 @@ ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is
 | `.luarc.json`              | How the Lua language server checks the repository's Lua files.                                 |
 | `LICENSE.md`               | The license, 0BSD.                                                                              |
 
-Before you propose or change anything, read the Contents of OVERVIEW.md and DESIGN.md, then every section the task touches.
+Before you propose or change anything, read DESIGN.md's section 0 and its Contents, and GUIDE.md's section 1.1, then every section the task touches.
 
 ## Current stage
 
@@ -37,9 +36,9 @@ The plan is done, and the implementation has started. Build it in small mileston
 
 **The project**
 
-- LÖVE is never changed, and ONLR ships no changed LÖVE (OVERVIEW 11). Do not propose a design that needs one.
+- LÖVE is never changed, and ONLR ships no changed LÖVE (DESIGN 0.1). Do not propose a design that needs one.
 - Think from the editor's side too. A node file is read, written and tracked by the editor, not by a person: choose its format for that.
-- Composition over inheritance, everywhere: in the engine, in the editor and in what users are given (OVERVIEW 11).
+- Composition over inheritance, everywhere: in the engine, in the editor and in what users are given (DESIGN 0.1).
 - Never be afraid of removing code and breaking things. ONLR has no users yet: delete a concept, a format or a whole design when a better one is found, and keep nothing for compatibility. Give versions little thought.
 - OpenECS changes often. Know what it and its standard plugins can do, and read them again before you rely on them: [DESIGN.md](https://github.com/omerfuyar/OpenECS/blob/dev/DESIGN.md), [GUIDE.md](https://github.com/omerfuyar/OpenECS/blob/dev/GUIDE.md) and [OpenECS-std's DESIGN.md](https://github.com/omerfuyar/OpenECS-std/blob/dev/DESIGN.md). Do not bind ONLR's design to it: only DESIGN.md's section on the editor depends on OpenECS, and it links to OpenECS's documents and repeats nothing of theirs.
 - OpenECS, OpenECS-std and OpenECS-examples are the owner's too. When a fix or a feature belongs in one of them, make it there instead of working around it in ONLR:
@@ -49,7 +48,7 @@ The plan is done, and the implementation has started. Build it in small mileston
   - Write nothing of ONLR's into OpenECS's documents.
   - Ask first when the change is a matter of taste for other tools, such as a new look or a default; note it in TODO.md, Tasks, until the owner answers.
 - The user of ONLR knows LÖVE, or learns it. Keep LÖVE's names and ways, so what they know stays true. They never see OpenECS's internals.
-- Before recommending a library for the engine, check LÖVE first, as OpenECS's file says of SDL. Dependencies stay few (OVERVIEW 9).
+- Before recommending a library for the engine, check LÖVE first, as OpenECS's file says of SDL. Dependencies stay few (DESIGN 0.1, 11.2).
 - The packages wrap third-party libraries, and must work together as one. Before changing a package, read DESIGN 11.2 and 11.3, which say what every package does and how a library is adapted, and study the library and LÖVE until the best way is clear. Adapt a library through its public functions and the ways it offers to be extended, else ONLR's marked copy; never a workaround, such as replacing one of LÖVE's functions, reading a library's undocumented fields, or a value hardcoded for one case. A change that breaks a rule fixes the package, not the rule.
 
 **Working with the owner**

@@ -273,6 +273,7 @@ function Map:setAtlasTiles(index, tileset, coords, gid)
     local firstgid = tileset.firstgid
     for i = 1, #tileset.tiles do
         local tile = tileset.tiles[i]
+        local terrain -- ONLR: was the global terrain, which every tile of an image collection set
         if tile.terrain then
             terrain = {}
 

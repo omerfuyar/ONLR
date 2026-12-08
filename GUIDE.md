@@ -4,7 +4,8 @@ This guide shows how to make a game with ONLR, step by step. It is written for s
 
 **See also:**
 
-- What ONLR is, and what it leaves to LÖVE, is in [OVERVIEW.md](https://github.com/omerfuyar/ONLR/blob/dev/OVERVIEW.md).
+- The rules that every part of ONLR keeps to, and what it leaves out, are in DESIGN 0.
+- Words that this guide uses are explained in the glossary at its end.
 - LÖVE's own functions are in [LÖVE's wiki](https://love2d.org/wiki/Main_Page). A script of ONLR calls them as any LÖVE game does.
 
 ---
@@ -22,20 +23,34 @@ This guide shows how to make a game with ONLR, step by step. It is written for s
 9. Export
 10. Keys
 
+- Glossary
+
 ---
 
 ## 1. Starting
 
 ### 1.1 What ONLR is
 
+ONLR is an editor and an engine for 2D games that run on [LÖVE](https://love2d.org). Its name means "ONLR Not Love Runtime": LÖVE stays the runtime, and ONLR never changes it. A game made with ONLR is a `.love` file that any LÖVE runs.
+
 A LÖVE game is code: `love.load`, `love.update` and `love.draw`, and whatever they call. ONLR adds **nodes** and **components** to it.
 
-- A **node** is a thing in the game, such as the player, a coin or the score. It has a place, an angle, a scale and a name, and it may hold other nodes, its children, which move with it.
-- A **component** is what a node does or shows. A node that draws a picture has `onlr.sprite`; a node that the player moves has your script `player`. A node holds any number of components, one of each type.
-- A **node file** holds nodes: a level, a menu, or a coin. The game starts with one of them, and a node file can hold another, such as a level that holds ten coins.
-- A **script** is a component type that you write: a Lua file in `components/`. It has the functions that LÖVE has, such as `update(dt)`, `draw()` and `keypressed(key)`, and LÖVE calls them for each node that has it.
+- A **node** is a thing in the game, such as the player, a coin or the score. It has a place, an angle, a scale and a name, and it may hold other nodes, its children, which move, turn and scale with it.
+- A **component** is what a node does or shows. A node that draws a picture has `onlr.sprite`; a node that the player moves has your script `player`. A node holds any number of components, one of each type, so one node is a whole player: its picture, its body and its script.
+- A **node file** holds one node with all that is under it: a level, a menu, or a coin. The game runs one of them at a time, the **root**, and starts with the one that the project names. A node file can hold others as **instances**, such as a level that holds ten coins, each of which may change what it took from the coin (5).
+- A **script** is a component type that you write: a Lua file in `components/`. It has the functions that LÖVE has, such as `update(dt)`, `draw()` and `keypressed(key)`, and LÖVE calls them for each node that has it. A script declares its properties, which the inspector shows and a node file keeps, and may call any function of LÖVE (4). An **ira-script** is a script made in the editor as a graph of blocks, and an **ira-shader** a shader made so (4.5).
 
-The editor is where you arrange nodes, give them components, and set their values. You write the scripts in your own code editor. The game is still a LÖVE game: `love mygame` runs it, and every function of LÖVE works in it.
+What each part gives:
+
+- **LÖVE** gives the window, drawing, sound, input, physics, files and the game's loop. ONLR brings no renderer, physics or sound of its own: LÖVE draws everything, in the editor too.
+- **The engine**, a Lua library in each project, gives nodes and components, read from the project's files; the life of a component, from its load to its end; node files inside node files; a few components that almost every game uses, such as a sprite, a text, a shape and a camera; and the graphs' code.
+- **The packages** wrap libraries that LÖVE games use, such as bump for collision or baton for input, as components (7). A script may also call a library itself, as its own documentation says.
+- **The editor** is where you arrange nodes, give them components and set their values; play the game, in a window of its own, with what it prints and its errors in the console; and export it (2, 8, 9).
+- **Your code** holds the game's logic. You write scripts in your own code editor: ONLR has none.
+
+The game is still a LÖVE game: `love mygame` runs its folder without the editor, so it works in git, on another computer and with any tool for LÖVE games. ONLR opens only projects that it made, since another game has no nodes to edit.
+
+The editor runs on Linux and Windows, and ONLR is made for LÖVE 11.5. A game exports as a `.love` file, which any LÖVE 11.5 runs, and as a build that runs with nothing installed, for Linux on x86_64, for Windows, and for Android (9).
 
 ### 1.2 Getting ONLR
 
@@ -642,3 +657,65 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | F2                   | Node hierarchy            | Rename                                       |
 | Ctrl+F               | Node hierarchy, console   | Search                                       |
 | Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |
+
+## Glossary
+
+**Asset.** A file of a project that a game shows or plays, such as an image, a sound or a font.
+
+**Base.** The node file that an instance is made from.
+
+**Build.** A game with LÖVE inside, for one platform.
+
+**Callback.** A function that a game defines and LÖVE calls, such as `love.update`.
+
+**Component.** A part of a node that gives it what it shows or does, with its own properties.
+
+**Definition file.** A file that tells a code editor the fields of a table or the parameters of a function.
+
+**Editor.** The half of ONLR in which you arrange nodes, run the game and export it.
+
+**Engine.** The half of ONLR that runs inside the game: a Lua library that adds nodes and components to LÖVE.
+
+**Graph.** Blocks joined by wires, made in the editor, from which the engine builds a script or a shader.
+
+**Group.** A node that draws with all under it as one, through one of its components, such as a camera.
+
+**Inspector.** The panel that shows and changes the properties of the chosen node's components.
+
+**Instance.** A node that was made from another node file.
+
+**Ira-script.** A script made as a graph.
+
+**Ira-shader.** A shader made as a graph.
+
+**LÖVE.** A free framework that runs 2D games written in Lua.
+
+**`.love` file.** An archive of a game's files, which LÖVE runs.
+
+**Manifest.** A data file that describes the folder it is in: the project's, which describes the whole game, and one for the engine and for each package.
+
+**Node.** A thing of a game, with a name, a place, components and children.
+
+**Node file.** A file that holds one node with all that is under it, such as a level or a coin.
+
+**OpenECS.** The program that gives the editor its windows, panels and plugins.
+
+**Package.** A library as ONLR includes it: the library, its licence, its components, which show it in the inspector, and its node files.
+
+**Panel.** A rectangular area of the editor's window.
+
+**Project.** The folder of a game made with ONLR.
+
+**Property.** A named value of a component, of one kind, which the inspector shows and a node file keeps.
+
+**Root.** The node that the game runs under the top node, with all that is under it, until a script loads another.
+
+**Script.** A Lua file, written by you, that returns a component.
+
+**Shader.** A small program that the graphics card runs for each pixel that LÖVE draws, to change its colour.
+
+**Target.** What an export makes: a `.love` file, or a build for one platform.
+
+**Top node.** The node that the game loads once and keeps, above every root.
+
+**Variant.** A node file that is an instance of another node file.

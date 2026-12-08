@@ -1,6 +1,6 @@
 -- Checks the sti package (DESIGN 11.7): a map of Tiled loads, draws its layers where its node draws, animates its
 -- tiles, keeps a layer that is not visible from drawing, draws only the layers that it names, and turns places of the
--- world into tiles and back.
+-- world into tiles and back; the library sets no global.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -132,6 +132,17 @@ check.run(function()
   wrong("coin.worth", 1, "the object Door's property coin.worth names no component of Door", "a component that the instance lacks")
   wrong("zone.speed", 1, "the object Door's property zone.speed names no property", "a property that the type lacks")
   wrong("zone.worth", "many", "zone.worth is a string, and the property a number", "a value of another kind")
+
+  -- The library sets no global (DESIGN 11.2, rule 4): ONLR's copy makes the tiles of an image collection, each with its
+  -- terrain, without the global terrain that STI set (packages/sti/library/ONLR.md).
+  local image = { getWidth = function() return 16 end, getHeight = function() return 16 end }
+  local tiles = { { id = 0, width = 16, height = 16, terrain = { 0, 0, 0, 0 } }, { id = 1, width = 16, height = 16 } }
+  map:setAtlasTiles(1, { image = image, firstgid = 1000, tiles = tiles, terrains = { { name = "grass" } } },
+    { { x = 0, y = 0 }, { x = 0, y = 0 } }, 1000)
+  check.equal(rawget(_G, "terrain"), nil, "the library sets no global")
+  check.equal(map.tiles[1000].terrain[1].name, "grass", "a tile keeps its terrain")
+  check.equal(map.tiles[1001].terrain, nil, "and a tile without one takes none of the tile before it")
+  map.tiles[1000], map.tiles[1001] = nil, nil
 
   -- The node view loads its own map, once.
   love.graphics.push("all")
