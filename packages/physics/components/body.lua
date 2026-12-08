@@ -9,6 +9,7 @@ local find = require("physics.find")
 ---@class physics.body : onlr.Component
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs
+---@field paused true? its node is paused, so its body is not active (nodePaused)
 ---@field fixtures physics.fixture[] the fixtures fixed to it, which their own components add
 ---@field joints table[] the joints that hold it, which their own components add
 ---@field private x number where the node was when the body and it were last in step
@@ -82,6 +83,23 @@ function Body:disable()
     self.b:destroy()
   end
   self.b = nil
+  self.paused = nil
+end
+
+-- A node that setPaused pauses holds its body where it is: Box2D leaves it out of its steps and its contacts, and it keeps its speed,
+-- which it goes on with when the node is resumed (DESIGN 6.4, 11.4).
+function Body:nodePaused()
+  self.paused = true
+  if self.b then
+    self.b:setActive(false)
+  end
+end
+
+function Body:nodeResumed()
+  self.paused = nil
+  if self.b then
+    self.b:setActive(true)
+  end
 end
 
 ---The body of love.physics, for all that LÖVE's own functions do: applyForce, setLinearVelocity and the rest.

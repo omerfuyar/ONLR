@@ -98,12 +98,17 @@ function World:fixedUpdate(dt)
   end
   -- contacts that came between two steps, such as when a body was taken out
   tell(self.contacts)
+  -- a paused body stays as it is, and its node with it
   for _, body in ipairs(self.bodies) do
-    body:_push(dt)
+    if not body.paused then
+      body:_push(dt)
+    end
   end
   self.world:update(dt)
   for _, body in ipairs(self.bodies) do
-    body:_pull()
+    if not body.paused then
+      body:_pull()
+    end
   end
   tell(self.contacts)
 end

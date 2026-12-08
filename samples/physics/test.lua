@@ -58,6 +58,28 @@ check.run(function()
   check.frames(1)
   check.ok(hook.components.physics.joint:get() ~= nil, "and comes back with it")
 
+  -- A paused node holds its body where it is, through nodePaused, and it goes on with its speed when resumed (DESIGN 6.4).
+  local drop = tree.newNode("Paused ball")
+  drop.posX, drop.posY = 3000, 0
+  drop:addComponent("onlr.shape", { kind = "circle", radius = 4 })
+  drop:addComponent("physics.body", { type = "dynamic" })
+  drop:addComponent("physics.fixture")
+  check.frames(10)
+  local falling = assert(drop.components.physics.body:get())
+  local _, speed = falling:getLinearVelocity()
+  check.ok(speed > 0, "the ball falls: " .. speed)
+  drop:setPaused(true)
+  local heldAt = drop.posY
+  check.frames(10)
+  check.equal(drop.posY, heldAt, "a paused node's body stays where it is")
+  check.equal(falling:isActive(), false, "Box2D leaves it out")
+  drop:setPaused(false)
+  local _, kept = falling:getLinearVelocity()
+  check.equal(kept, speed, "and keeps its speed")
+  check.frames(2)
+  check.ok(drop.posY > heldAt, "resumed, it falls on")
+  drop:destroy()
+
   -- A fixture takes its node's onlr.shape: a line of two points is an edge, and of more a chain, both of which collide.
   local function lineOf(name, points)
     local node = tree.newNode(name)

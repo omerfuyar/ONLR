@@ -303,6 +303,7 @@ The engine calls the functions that a type has, all of them optional (DESIGN 6.3
 | `draw()`                | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.            |
 | LÖVE's callbacks        | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it. |
 | `enable()`, `disable()` | When the component starts and stops running, such as when it, or its node, is turned off.                |
+| `nodePaused()`, `nodeResumed()` | When its node, or one above it, is paused with `node:setPaused` and resumed: hold what runs by itself, such as a sound. |
 | `destroy()`             | Once, when the node is destroyed or the level is replaced.                                               |
 
 Code outside the functions runs in the editor too, when it draws the node view. So a script does its work in its functions, and the top of the file only declares.
@@ -389,7 +390,7 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | Destroy a node                               | `node:destroy()`; ask `node:isDestroyed()` before using a node that you kept |
 | Go to another level                          | `onlr.tree.loadRoot("nodes/level2.lua")`                                     |
 | Turn a node or a component off and on        | `node:setActive(false)`, `component:setEnabled(false)`                       |
-| Pause a node and all under it                | `node:setPaused(true)`: it still draws                                       |
+| Pause a node and all under it                | `node:setPaused(true)`: it still draws, its sounds pause and its bodies hold |
 | Call a function on every component of a node | `node:send("hit", 10)` calls `hit(10)` in each that has it                   |
 | A point of the node in the world             | `node:toWorld(0, 0)`                                                         |
 

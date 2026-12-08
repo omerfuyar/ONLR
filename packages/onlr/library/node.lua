@@ -259,7 +259,8 @@ function Node:isPaused()
 end
 
 ---Pauses or resumes the node, with all under it. A paused node still draws, and its components get
----no start, events, fixedUpdate, update or lateUpdate. Pausing calls neither enable nor disable.
+---no start, events, fixedUpdate, update or lateUpdate. Pausing calls neither enable nor disable: each running component gets
+---nodePaused, and nodeResumed when it is resumed, so it holds what runs by itself, such as a sound (DESIGN 6.4).
 ---A node file does not hold it: every node starts unpaused.
 ---@param paused boolean
 function Node:setPaused(paused)

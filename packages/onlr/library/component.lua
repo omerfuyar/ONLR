@@ -12,7 +12,8 @@ local component = {}
 
 ---What every component has. A type also defines the functions it wants called, here in the order
 ---of a component's life: load(), enable(), start(), then each frame any callback of LÖVE,
----fixedUpdate(dt), update(dt), lateUpdate(dt) and draw(), and at its end disable() and destroy().
+---fixedUpdate(dt), update(dt), lateUpdate(dt) and draw(), and at its end disable() and destroy(). nodePaused() and nodeResumed() are
+---called when its node, or a node above it, is paused or resumed while it runs (node:setPaused).
 ---A type that has drawTree(draw) draws its node and all under it as a group: the engine calls it
 ---in place of drawing them, and draw draws them, so it sets up before and ends after.
 ---For the editor: loadEditor(), which the node view calls once a node's components are made and after each change of
@@ -52,7 +53,7 @@ local RESERVED = { enabled = true, node = true, needs = true, isEnabled = true, 
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
-for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy bounds drawEditor drawMarks
+for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy nodePaused nodeResumed bounds drawEditor drawMarks
   drawTreeEditor loadEditor updateEditor quit]]):gmatch("%a+") do
   CALLED[name] = true
 end
