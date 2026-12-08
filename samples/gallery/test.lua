@@ -120,6 +120,26 @@ check.run(function()
       love.event.push("keypressed", "space", "space", false)
       check.frames(2)
       check.ok(line.components.onlr.text.text:find("^Marks"), "Space at the end goes to the next line")
+    elseif root.name == "Save" then
+      -- S saves, the player walks onto a coin and takes it, and L puts the place and the coins back, with the coin
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
+      love.event.push("keypressed", "s", "s", false)
+      check.frames(2)
+      local player = assert(tree.find("Player"))
+      local x = player.posX
+      player.components.bump.body:move(assert(tree.find("Coin")):toWorld(0, 0))
+      check.frames(2)
+      check.equal(tree.find("Coin"), nil, "the player takes a coin")
+      check.equal(player.components.keeper.coins, 1, "and counts it")
+      love.event.push("keypressed", "l", "l", false)
+      check.frames(2)
+      player = assert(tree.find("Player"))
+      check.equal(player.posX, x, "L puts the player back where it was saved")
+      check.equal(player.components.keeper.coins, 0, "with its coins")
+      check.ok(tree.find("Coin") ~= nil, "and the coin, not yet taken then")
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game

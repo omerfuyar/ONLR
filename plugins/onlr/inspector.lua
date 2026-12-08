@@ -168,6 +168,48 @@ local function text(id, value, set, valid)
   end })
 end
 
+-- The kinds of property that a save keeps, as the engine's onlr.save does (DESIGN 7.3).
+local SAVED_KINDS = {
+  bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true,
+  group = true, list = true, file = true, nodeFile = true,
+}
+
+-- A dropdown of the properties of the first chosen node's components, as type.property, that a save keeps.
+local function propertyPick(subject, id, value, set)
+  local names = {}
+  local node = subject.nodes[1]
+  local types = {}
+  for typeName in pairs(node and node.components or {}) do
+    if typeName ~= "onlr.saved" then
+      types[#types + 1] = typeName
+    end
+  end
+  table.sort(types)
+  for _, typeName in ipairs(types) do
+    local info = project.typeInfo(typeName)
+    for _, decl in ipairs(info and info.properties or {}) do
+      if SAVED_KINDS[decl.kind] then
+        names[#names + 1] = typeName .. "." .. decl.name
+      end
+    end
+  end
+  local selected = 0
+  for i, name in ipairs(names) do
+    if name == value then
+      selected = i
+    end
+  end
+  if selected == 0 and type(value) == "string" and value ~= "" and value ~= MIXED then
+    table.insert(names, 1, value)
+    selected = 1
+  end
+  return ui.dropdown(selected, names, { id = id, grow = 1,
+    tooltip = #names == 0 and "The node has no component with a property that a save keeps"
+      or "A property of the node's components: values and paths, not images or nodes", onChange = function(i)
+      set(names[i])
+    end })
+end
+
 -- The values that the user locked, an editor's setting of the project kept in .onlr/editor.lua as the eye and the lock are (DESIGN 13.3,
 -- 13.4): by node file, then node, then the property's key, such as onlr.sprite.color, or posX for a node's own field.
 local function lockedValues()
@@ -269,6 +311,10 @@ function Inspector:control(subject, id, decl, value, set)
     })
   elseif kind == "integer" or kind == "number" then
     return number(id, value, set, decl)
+  elseif kind == "string" and options.pick == "property" then
+    -- the properties of the chosen nodes' components that a save keeps, as type.property, such as onlr.saved's list (DESIGN 10, 13.4):
+    -- those of the first node, as a dropdown; a name that it lacks shows as it is, at the top
+    return propertyPick(subject, id, value, set)
   elseif kind == "string" then
     return text(id, value, set)
   elseif kind == "choice" then

@@ -32,6 +32,8 @@ local property = require("onlr.library.property")
 ---@field package _id string? its id in its node file
 ---@field package _path string? its path of ids from the node file that was loaded
 ---@field package _file string? the node file that wrote it
+---@field package _spawned string? the node file that onlr.tree.spawn made it of, as a whole: a save's scope (DESIGN 7.3)
+---@field package _scopeWas onlr.Node? the scope that its onlr.saved found when it loaded, for a save to note it destroyed
 ---@field package _componentOrder string[]? the types that its components run in the order of, from its node file (DESIGN 5)
 ---@field package _layers table? its components' values, while its node file is made
 ---@field package _errors string[]? what was wrong with it, in the node view
