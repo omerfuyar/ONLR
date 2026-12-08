@@ -164,6 +164,28 @@ check.run(function()
       guard:send("mousepressed", 0, 0, 1)
       check.frames(1)
       check.equal(machine:getState(), "hurt", "a hit makes it hurt")
+    elseif root.name == "Paths" then
+      -- a click walks the ball round the swamp, which costs more, to the far side; a right click puts a wall, and takes it
+      local level, walker = assert(tree.find("Level")), assert(tree.find("Walker"))
+      local grid = level.components.onlr.grid
+      local screen = assert(tree.findComponent("push.screen"))
+      local tx, ty = grid:toWorld(18, 4)
+      local cx, cy = screen:toReal(tx, ty)
+      walker:send("mousepressed", cx, cy, 1)
+      local path = assert(walker.components.astar.mover:getPath(), "a click walks the walker")
+      local swamp = false
+      for i = 1, #path, 2 do
+        swamp = swamp or grid:get(grid:toCell(path[i], path[i + 1])) == 2
+      end
+      check.ok(not swamp, "round the swamp, which costs more than going round")
+      check.frames(240)
+      local wx, wy = walker:toWorld(0, 0)
+      check.ok(math.abs(wx - tx) < 1e-6 and math.abs(wy - ty) < 1e-6, "and it gets there")
+      local rx, ry = screen:toReal(grid:toWorld(2, 1))
+      level:send("mousepressed", rx, ry, 2)
+      check.equal(grid:get(2, 1), 1, "a right click puts a wall")
+      level:send("mousepressed", rx, ry, 2)
+      check.equal(grid:get(2, 1), 0, "and takes it")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
