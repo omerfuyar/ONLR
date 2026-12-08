@@ -102,6 +102,24 @@ check.run(function()
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
       local say = tree.find("Button").components.suit
       check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+    elseif root.name == "Text" then
+      -- the box's first line typed to its [wait], which Space moves past, and the hint shows while it waits
+      local line = assert(tree.find("Line"))
+      local typing, hint = line.components.onlr.typing, assert(tree.find("Hint"))
+      for _ = 1, 300 do
+        if typing:isWaiting() then
+          break
+        end
+        check.frames(1)
+      end
+      check.ok(typing:isWaiting() and hint:isActive(), "the dialogue waits for Space, with its hint")
+      love.event.push("keypressed", "space", "space", false)
+      check.frames(2)
+      check.ok(not typing:isWaiting() and not hint:isActive(), "Space types on")
+      love.event.push("keypressed", "space", "space", false)
+      love.event.push("keypressed", "space", "space", false)
+      check.frames(2)
+      check.ok(line.components.onlr.text.text:find("^Marks"), "Space at the end goes to the next line")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
