@@ -9,7 +9,7 @@ local Text = {}
 
 ---Marks: [color=#ff4040]...[/color], [shake]...[/shake], [wave]...[/wave], [rainbow]...[/rainbow], [fade]...[/fade], and for
 ---onlr.typing [pause=0.5], [wait], [speed=2]...[/speed] and [voice=sounds/x.wav]...[/voice]. [[ is a plain [.
-Text.text = onlr.property.string("")
+Text.text = onlr.property.string("", { translate = true })
 ---Without a file, LÖVE's default font at this size.
 Text.font = onlr.property.font()
 Text.color = onlr.property.color({ 1, 1, 1, 1 })

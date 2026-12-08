@@ -103,6 +103,25 @@ function onlr.getScreenSize()
   return love.graphics.getDimensions()
 end
 
+local translate = require("onlr.library.translate")
+
+---Sets the function that turns an id of a translated property into a text in the game's language, or nil for none, and sets every
+---translated property of the game again, but those that a script has set since. A package of translation calls it, as
+---smiti18n.language does when it starts and when its language changes (DESIGN 7.4).
+---@param fn (fun(id: string, ...): string?)?
+function onlr.setTranslator(fn)
+  translate.set(fn)
+end
+
+---The text of an id in the game's language, from the translator that a package gave, or the id when there is none or it knows no
+---such id: a script's own text, such as onlr.translate("hud.score", { score = 5 }) for a translator that fills in values.
+---@param id string such as "menu.start"
+---@param ... any what the translator takes beside the id
+---@return string
+function onlr.translate(id, ...)
+  return translate.text(id, ...)
+end
+
 ---Starts the engine. Called from main.lua. It sets love.run to the engine's loop, which calls
 ---the steps of onlr.loop; a game that sets its own love.run calls them itself.
 function onlr.start()

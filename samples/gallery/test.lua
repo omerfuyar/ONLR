@@ -140,6 +140,18 @@ check.run(function()
       check.ok(tree.find("Coin") ~= nil, "and the coin, not yet taken then")
       love.event.push("keypressed", "r", "r", false)
       check.frames(2)
+    elseif root.name == "Language" then
+      -- the texts hold ids, in English at first; a click on Deutsch makes every text German, and English back
+      local greeting = assert(assert(tree.find("Greeting")).components.onlr.text)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "the greeting is the English of its id")
+      assert(tree.find("Deutsch")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hallo, [wave]Reisender[/wave]!", "Deutsch makes it German")
+      check.ok(tree.find("Count").components.onlr.text.text:find("^Du hast 3"), "and the script's own text, with its value")
+      check.equal(tree.find("Suit").components.suit.label.text, "Ein Knopf von SUIT", "and SUIT's label")
+      assert(tree.find("English")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "English makes it English again")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game

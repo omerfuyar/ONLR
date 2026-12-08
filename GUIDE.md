@@ -626,6 +626,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | `physics`   | LÖVE's physics: bodies that fall, collide, bounce, turn and join                         | `world`, `body`, `fixture`, `joint`    |
 | `push`      | The game drawn at a fixed size and scaled to the window                                  | `screen`                               |
 | `shadows`   | Lights that cast shadows                                                                 | `world`, `light`, `caster`             |
+| `smiti18n`  | Translation: the game's texts in the player's language                                    | `language`                             |
 | `sti`       | Tile maps made with [Tiled](https://www.mapeditor.org), and their collisions and objects | `map`, `bump`, `physics`, `objects`    |
 | `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
 | `tick`      | Timers                                                                                   | `timers`                               |
@@ -638,6 +639,11 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
   1. **Place** keeps where the node is, **On or off** whether it is on, and **Exists** that it is still there: a coin with **Exists** that the player took stays taken when the save is read. A node that a script spawned is spawned again, where it was, when it has **Exists**.
   2. **Properties** lists what of its components the save keeps: **+** adds a row, whose dropdown offers the properties of the node's components, such as `player.coins`. Numbers, texts, colours, vectors and paths can be saved; images, nodes and curves cannot. What a script keeps in `self` without a property is not saved, so make it a property.
   3. A script saves with `require("binser.save").write("slot1")`, and reads it back with `read("slot1")`, which returns false when there is no such save. Reading loads the saved level, and sets the saved values before its scripts' `start`. The top node's saved nodes, such as the settings, are kept too. The gallery's room 21 shows it: S saves, L loads.
+- To translate the game, add the `smiti18n` package:
+  1. Make a folder `languages/` with a file for each language, named by it, such as `languages/en.lua` and `languages/de.lua`. Each returns its texts by ids: `return { de = { menu = { start = "Starten" } } }`.
+  2. Give the top node a **smiti18n › language** component. **Language** is the one that the game shows, chosen from the files of `languages/`, such as `de`, and **Fallback** the one whose text shows where it has none.
+  3. In a text's **Text**, and a SUIT button's or label's, write an id, such as `menu.start`. The game shows its text in the language; the editor shows the id, and the field's tooltip says so. An id that no language knows shows as it is.
+  4. A script changes the language with `onlr.tree.findComponent("smiti18n.language").language = "tr"`, and every text follows. A script's own text is `onlr.translate("hud.score", { score = 5 })`, for a text `"Score: %{score}"`; a property of a script declared with `{ translate = true }` is translated as a text's is. The gallery's Translation room shows it.
 - A package may ship graphs beside its scripts: `packages/<name>/ira-scripts/door.lua` is the component **Packages › <name> › door**, and `packages/<name>/ira-shaders/` holds ira-shaders, which a pass names by their paths. The files panel shows them as the project's graphs, and a package's scripts as its scripts; a double click opens one in a graph panel, and **New**, **Ira-Script** on the package's `ira-scripts/` makes one there.
 - A package's library is loaded by its own name, as its author documents it: `require("bump")`. ONLR renames nothing, so the library's own documentation holds.
 - Any other library works as in any LÖVE game: copy it into `packages/` and `require` it.

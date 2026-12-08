@@ -10,6 +10,7 @@ local component = require("onlr.library.component")
 local property = require("onlr.library.property")
 local nodes = require("onlr.library.node")
 local instances = require("onlr.library.instances")
+local translate = require("onlr.library.translate")
 
 local build = {}
 
@@ -235,6 +236,10 @@ local function assign(node, ctx)
       local value, set = property.merge(p.decl, propLayers, vctx, p.name)
       if set then
         c[p.name] = value
+      end
+      -- a translated property holds ids, which become the language's texts (DESIGN 7.4)
+      if translate.has(p.decl) then
+        translate.give(c, p.name, p.decl)
       end
     end
     for _, layer in ipairs(byType[name]) do
