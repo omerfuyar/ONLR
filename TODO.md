@@ -1,6 +1,6 @@
 # ONLR TODO
 
-What is not decided yet, and work that is waiting. When an item is settled, write the decision into [OVERVIEW.md](OVERVIEW.md) or [DESIGN.md](DESIGN.md), where it belongs, and remove it from here.
+What is not decided yet, and work that is waiting. When an item is settled, write the decision into [DESIGN.md](DESIGN.md), and into [GUIDE.md](GUIDE.md) when a user sees it, and remove it from here.
 
 ## Next
 
@@ -35,7 +35,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 ## Engine
 
-- **Components for sound, animation and particles.** Ideas. Libraries come first (OVERVIEW 9): anim8 animates a sprite through its `quad` (DESIGN 11.5), and peachy, for Aseprite's files, could too; ripple for sounds and their volumes; and LÖVE's own particle systems, now `particles.emitter` (DESIGN 11.6), whose settings Hot Particles edits, as a panel of the editor could. A sound property streams by its value, `{ path, stream = true }` (DESIGN 6.2), and a node under the top node plays music for the whole game (DESIGN 5).
+- **Components for sound, animation and particles.** Ideas. Libraries come first (DESIGN 11.2): anim8 animates a sprite through its `quad` (DESIGN 11.5), and peachy, for Aseprite's files, could too; ripple for sounds and their volumes; and LÖVE's own particle systems, now `particles.emitter` (DESIGN 11.6), whose settings Hot Particles edits, as a panel of the editor could. A sound property streams by its value, `{ path, stream = true }` (DESIGN 6.2), and a node under the top node plays music for the whole game (DESIGN 5).
 - **Shaders: what is left open.** Shaders are designed (DESIGN 6.7, and `onlr.shader` in 10). Open:
   - Setting the shader back after each component's draw (DESIGN 6.3). The owner chose it, and wants it decided again later: what it costs on a large tree, measured, and whether a component should keep its shader for the next one on purpose, such as a script that shades the nodes drawn after it.
   - `time` on phones whose pixel shaders lack high precision (DESIGN 6.7): sending it as a part of a period, such as an hour, keeps its digits, but a shader that moves with it jumps once in that period.
@@ -166,7 +166,14 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 ## Libraries
 
-- **The first set of packages, chosen on 2026-11-17 and built on 2026-11-18.** Each is a package in `packages/`, with components that compose as OVERVIEW 9 says:
+- **The owner's decisions of 2026-12-08** (DESIGN 11.2, where each library that was left out is listed with the rule that it breaks). Collision stays bump for boxes and `physics` for every other shape, and slick is left out by rule 3; STI stays, and LDtk is left out; anim8, flux, tick, baton, push, SUIT and Shädows are kept. To build, each planned with the owner first, asking what the engine should give that several packages share, as `onlr.shape` is (DESIGN 0.1, principle 14), such as a grid that tile maps and pathfinding both read:
+  - **binser**, saving the game (DESIGN 0.2), MIT, small and finished, with no FFI.
+  - **smiti18n**, translation, MIT, maintained: a fork of kikito's i18n.lua.
+  - **lua-state-machine**, state machines, MIT, about 160 lines.
+  - **Jumper**, pathfinding, MIT, finished.
+  - **Typing and effects in `onlr.text`** (DESIGN 10), in place of SYSL-Text, which would be a second system of text (rule 3).
+
+- **The first set of packages, chosen on 2026-11-17 and built on 2026-11-18.** Each is a package in `packages/`, with components that compose as DESIGN 11.2 says:
 
   | Job                  | Package wraps        | Its components                                                                                   |
   | -------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -174,7 +181,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
   | Physics              | `love.physics` (built) | A world, bodies, shapes and joints (DESIGN 11.4). No library. What a script changes after the start, a moving fixture's node and Box2D's other joints and loops are built. A mouse joint drags a body towards its node, which a script moves. Open: the limits that DESIGN 11.4 lists, such as the gear joint. |
   | Particles            | LÖVE's particle systems (built) | `particles.emitter` on a node, its settings as properties (DESIGN 11.6). No library. A script's change of a property reaches the system by itself. Open: the limits that DESIGN 11.6 lists. |
   | Animation            | anim8 (built)        | `anim8.animation` beside `onlr.sprite`, which sets the sprite's `quad` each frame (DESIGN 11.5). Runs of frames, each with its duration, and making the animations again when a script changes them, are built. What DESIGN 11.5 still lists stays as it is. |
-  | Tile maps from Tiled | STI (built)          | `sti.map` on a node, which draws its layers where the node draws (DESIGN 11.7). `sti.bump` and `sti.physics` make the tiles that Tiled marks `collidable` collide, and `sti.objects` makes objects that name a node file into its instances. An object's rectangle and its properties of Tiled are given to its instance. A script that changes `map` loads the other map, with its tiles and objects. Open: the limits that DESIGN 11.7 lists, such as boxes that do not follow a moving map; parallax; and an object's values given before its instance's `load`, which needs the engine: an `onlr.tree.spawn` that takes the changes of an instance (DESIGN 9), so the package lays them over the node file as a node file's instance does, references too. |
+  | Tile maps from Tiled | STI (built)          | `sti.map` on a node, which draws its layers where the node draws (DESIGN 11.7). Shipped as ONLR's own copy, which sets no global (`packages/sti/library/ONLR.md`), to offer upstream. `sti.bump` and `sti.physics` make the tiles that Tiled marks `collidable` collide, and `sti.objects` makes objects that name a node file into its instances. An object's rectangle and its properties of Tiled are given to its instance. A script that changes `map` loads the other map, with its tiles and objects. Open: the limits that DESIGN 11.7 lists, such as boxes that do not follow a moving map; parallax; and an object's values given before its instance's `load`, which needs the engine: an `onlr.tree.spawn` that takes the changes of an instance (DESIGN 9), so the package lays them over the node file as a node file's instance does, references too. |
   | Tweens and timers    | flux and tick (built) | `flux.tweens` and `tick.timers` on a node, each a group of the library's own that ends with its node (DESIGN 11.8). tick, by flux's author, was chosen over a timer of ONLR's own and over hump's timer, which would bring hump's tweens beside flux. Open: the limits that DESIGN 11.8 lists. |
   | Input actions        | baton (built)        | `baton.input` on a node: its controls and pairs as properties, its joystick by number (DESIGN 11.9). A script's change of them binds them again by itself. Open: the limits that DESIGN 11.9 lists; the inspector listening for a key to bind. |
   | Scaling to the window | push (built)        | `push.screen`, a group on the top node that draws the game at a fixed size and scales it to the window (DESIGN 11.10). Open: the limits that DESIGN 11.10 lists; a camera under the screen could take the screen's size itself, without its `width` and `height`. |
@@ -207,8 +214,8 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 - **The second round, weighed on 2026-11-18.** Sound was built first, as `audio`, then SUIT, then Shädows (all above). Of each:
   - **In-game interface: SUIT, built on 2026-11-18** (above). Slab was left out: about 18,000 lines, made for a tool's windows and docking rather than a game's menus, and it sets globals.
   - **Light and shadows: Shädows, built on 2026-11-18** (above). The owner chose to ship ONLR's own copy, changed so that it sets no global, rather than to relax the rule or to write lights of ONLR's own. Measured, it set one global, `shadows`, through Lua's `module`; the names such as `Object` and `Light` were the modules' own. `packages/shadows/library/ONLR.md` says how to change a newer version the same way.
-- **The camera's helpers, built on 2026-11-18.** `onlr.camera.view` stays the one view: gamera and hump's camera do what it does, and STALKER-X, which does more, has no licence file and needs hump. What they do better came as components of the engine beside the camera, which a game combines: `onlr.camera.follow`, `onlr.camera.limits` and `onlr.camera.shake` (DESIGN 10). They are the engine's, since nearly every game with a camera follows something (OVERVIEW 9). They are in a folder with the camera, which is `onlr.camera.view`, since a type cannot also be a folder of types; physics's shapes and joints, and moonshine's effects, are in folders too. Open: the limits that DESIGN 10 lists. A game may still use any camera library in its scripts.
-- **How a library was chosen.** A library works in a project as it is, and a package is made for it only when it is chosen (OVERVIEW 9). A library fits ONLR when it keeps the rules of DESIGN 11.2, which a candidate is checked against before it is proposed.
+- **The camera's helpers, built on 2026-11-18.** `onlr.camera.view` stays the one view: gamera and hump's camera do what it does, and STALKER-X, which does more, has no licence file and needs hump. What they do better came as components of the engine beside the camera, which a game combines: `onlr.camera.follow`, `onlr.camera.limits` and `onlr.camera.shake` (DESIGN 10). They are the engine's, since nearly every game with a camera follows something (DESIGN 11.2). They are in a folder with the camera, which is `onlr.camera.view`, since a type cannot also be a folder of types; physics's shapes and joints, and moonshine's effects, are in folders too. Open: the limits that DESIGN 10 lists. A game may still use any camera library in its scripts.
+- **How a library was chosen.** A library works in a project as it is, and a package is made for it only when it is chosen (DESIGN 11.2). A library fits ONLR when it keeps the rules of DESIGN 11.2, which a candidate is checked against before it is proposed.
 
   The candidates, by job:
 
@@ -232,7 +239,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
   Whichever library gives bodies, its world is a component of what a root has one of, and contacts reach scripts with `node:send`, as DESIGN 11.3 shows.
 
-  Licences, checked on 2026-11-17: bump, anim8, peachy, gamera, push, shove, flux, tick, baton, ripple, Slab, shadows, binser, json.lua, love-loader, lovebird, lurker and breezefield are MIT; STI, hump, HC, moonshine and SUIT are MIT too, though GitHub does not read their files; bitser is ISC; tween.lua is BSD-2-Clause; slick is MPL-2.0. light_world's repository is gone.
+  Licences, checked on 2026-11-17: bump, anim8, peachy, gamera, push, shove, flux, tick, baton, ripple, Slab, shadows, binser, json.lua, love-loader, lovebird, lurker and breezefield are MIT; STI, hump, HC, moonshine and SUIT are MIT too, though GitHub does not read their files; bitser is ISC; tween.lua is BSD-3-Clause; slick is MPL-2.0. light_world's repository is gone.
 
   Libraries of entities and of classes, such as tiny-ecs, Concord, middleclass and classic, overlap ONLR's own nodes and components. A user may still use them in scripts, and no package is made for them.
 - **A bump package's details.** DESIGN 11.3 shows its outline as a sample, and `samples/coinrun` holds one that works: its body has `solid`, and other bodies pass through one that is not solid.
