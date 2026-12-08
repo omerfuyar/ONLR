@@ -208,14 +208,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
   - **In-game interface: SUIT, built on 2026-11-18** (above). Slab was left out: about 18,000 lines, made for a tool's windows and docking rather than a game's menus, and it sets globals.
   - **Light and shadows: Shädows, built on 2026-11-18** (above). The owner chose to ship ONLR's own copy, changed so that it sets no global, rather than to relax the rule or to write lights of ONLR's own. Measured, it set one global, `shadows`, through Lua's `module`; the names such as `Object` and `Light` were the modules' own. `packages/shadows/library/ONLR.md` says how to change a newer version the same way.
 - **The camera's helpers, built on 2026-11-18.** `onlr.camera.view` stays the one view: gamera and hump's camera do what it does, and STALKER-X, which does more, has no licence file and needs hump. What they do better came as components of the engine beside the camera, which a game combines: `onlr.camera.follow`, `onlr.camera.limits` and `onlr.camera.shake` (DESIGN 10). They are the engine's, since nearly every game with a camera follows something (OVERVIEW 9). They are in a folder with the camera, which is `onlr.camera.view`, since a type cannot also be a folder of types; physics's shapes and joints, and moonshine's effects, are in folders too. Open: the limits that DESIGN 10 lists. A game may still use any camera library in its scripts.
-- **How a library was chosen.** A library works in a project as it is, and a package is made for it only when it is chosen (OVERVIEW 9). A library fits ONLR when:
-  - it is Lua that LuaJIT runs in LÖVE 11.5, with no compiled module, so an export runs on every platform without a build;
-  - it does not take `love.run` and does not replace LÖVE's callbacks. Adding to `love.handlers` is fine (DESIGN 8.1);
-  - it returns a module and sets no global;
-  - its licence lets a game ship it: MIT, zlib or ISC;
-  - it is maintained, or small and finished.
-
-  The rules on `love.run` and on globals change if most useful libraries break them.
+- **How a library was chosen.** A library works in a project as it is, and a package is made for it only when it is chosen (OVERVIEW 9). A library fits ONLR when it keeps the rules of DESIGN 11.2, which a candidate is checked against before it is proposed.
 
   The candidates, by job:
 
