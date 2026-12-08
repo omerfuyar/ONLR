@@ -1143,6 +1143,15 @@ Their properties use LÖVE's names wherever LÖVE has one:
 
 A package is a folder in `packages/`, named as the library is loaded. It holds what a project holds, in the same folders.
 
+A library becomes one of ONLR's packages only when it keeps every rule below, checked against its code and its licence before it is proposed. These rules are the owner's, written here on 2026-12-08; a library that breaks one is left out, or shipped as ONLR's own copy changed to keep it (below), never kept as an exception.
+
+1. **It works as components.** Its job is shown as components that compose with the engine's and the other packages' on nodes (11.3). A framework that tells the author how to write a game, its own objects, scenes or loop, is no package: ONLR's nodes and components are that.
+2. **It runs everywhere LÖVE does.** It is plain Lua that LÖVE 11's LuaJIT runs, with no compiled module and no binding to a native library, so the exported `.love` runs with LÖVE on every platform that LÖVE runs on, without a build.
+3. **One system for each job.** It does no job that the engine or another package does, as LDtk's levels beside `sti`'s maps, or a second collision of boxes beside `bump`. A better library for a job replaces the package that does it.
+4. **It leaves LÖVE alone.** It does not take `love.run`, replace LÖVE's callbacks or LÖVE's functions, or set a global; it returns a module. Adding to `love.handlers` is fine (8.1).
+5. **A game may ship it.** Its licence is MIT, zlib or ISC, or one as free.
+6. **It is kept.** It is maintained, or small and finished.
+
 | In `packages/bump/`     | Is                                                              | Read by                                   |
 | ----------------------- | --------------------------------------------------------------- | ----------------------------------------- |
 | `manifest.lua`          | The manifest, which describes the package (4.1).                | The editor. The game never loads it.      |
