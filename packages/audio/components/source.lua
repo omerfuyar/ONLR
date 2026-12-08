@@ -1,4 +1,4 @@
--- The component type audio.source: a sound of LÖVE's at its node. It plays, loops and pauses with its node, and may
+-- The component type audio.source: a sound of LÖVE's at its node. It plays, loops, and pauses when its node is turned off or paused, and may
 -- play from the node's place. Its sound is decoded whole when it loads, for short sounds such as a jump or a coin, or
 -- streamed as it plays, for music and other long sounds.
 local onlr = require("onlr")
@@ -16,7 +16,7 @@ local mix = require("audio.mix")
 ---@field attenuation {reference: number, max: number}
 ---@field rolloff number
 ---@field private copies love.Source[]? what playNew plays, until each ends
----@field private held love.Source[]? what disable paused, which enable plays on
+---@field private held love.Source[]? what disable or nodePaused paused, which enable or nodeResumed plays on
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
 ---@field private started boolean? it has been enabled once, so autoPlay is done
 ---@field private applied table? the values last given to LÖVE
@@ -112,6 +112,26 @@ function Source:load()
   }
 end
 
+-- Pauses what plays and keeps it, to play on later: when its node is turned off or paused. What was kept already stays kept.
+local function hold(self)
+  local held = self.held or {}
+  for _, source in ipairs({ self.sound, unpack(self.copies) }) do
+    if source:isPlaying() then
+      source:pause()
+      held[#held + 1] = source
+    end
+  end
+  self.held = held
+end
+
+-- Plays on what hold kept.
+local function playOn(self)
+  for _, source in ipairs(self.held or {}) do
+    source:play()
+  end
+  self.held = nil
+end
+
 function Source:enable()
   if not self.sound then
     return
@@ -123,25 +143,25 @@ function Source:enable()
     end
     return
   end
-  for _, source in ipairs(self.held or {}) do
-    source:play()
-  end
-  self.held = nil
+  playOn(self)
 end
 
 -- A node turned off pauses its sounds, and they play on when it is on again.
 function Source:disable()
-  if not self.sound then
-    return
+  if self.sound then
+    hold(self)
   end
-  local held = {}
-  for _, source in ipairs({ self.sound, unpack(self.copies) }) do
-    if source:isPlaying() then
-      source:pause()
-      held[#held + 1] = source
-    end
+end
+
+-- A node that setPaused pauses pauses its sounds too, and they play on when it is resumed (DESIGN 6.4, 11.12).
+function Source:nodePaused()
+  if self.sound then
+    hold(self)
   end
-  self.held = held
+end
+
+function Source:nodeResumed()
+  playOn(self)
 end
 
 function Source:destroy()

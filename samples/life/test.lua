@@ -105,9 +105,21 @@ check.run(function()
   c.components.log:setEnabled(false)
   check.equal(log.take(), { "C.disable" }, "setEnabled(false)")
 
-  -- A paused node still draws, and gets no update or event. Pausing calls neither enable nor disable.
+  -- A paused node still draws, and gets no update or event. Pausing calls neither enable nor disable: each running component
+  -- gets nodePaused at once, in the reverse of the tree's order, and nodeResumed in the tree's order (DESIGN 6.4).
   root:setPaused(true)
   check.equal(a:isPaused(), true, "a node under a paused node")
+  local told = log.take()
+  check.equal(told[1], "A1.nodePaused", "nodePaused, children first")
+  check.equal(told[#told], "Root.nodePaused", "nodePaused, the paused node last")
+  check.ok(not table.concat(told, " "):find("[BC]%.") and not table.concat(told, " "):find("Resumed"), "only running components are told: " .. table.concat(told, " "))
+  root:setPaused(true)
+  check.equal(log.take(), {}, "pausing twice tells nothing")
+  -- one turned on under a paused node is told at once; one turned off while paused gets disable alone
+  c.components.log:setEnabled(true)
+  check.equal(log.take(), { "C.enable", "C.nodePaused" }, "turned on under a paused node")
+  c.components.log:setEnabled(false)
+  check.equal(log.take(), { "C.disable" }, "turned off while paused")
   love.event.push("keypressed", "x", "x", false)
   check.frames(2)
   lines = log.take()
@@ -117,6 +129,10 @@ check.run(function()
   check.ok(text:find("Root.draw", 1, true) and text:find("A1.draw", 1, true), "a paused node draws")
   check.ok(not text:find("able", 1, true), "pausing calls neither enable nor disable")
   root:setPaused(false)
+  told = log.take()
+  check.equal(told[1], "Root.nodeResumed", "nodeResumed, parents first")
+  check.equal(told[#told], "A1.nodeResumed", "nodeResumed, children last")
+  check.ok(not table.concat(told, " "):find("C.", 1, true), "one that was turned off while paused is not resumed")
   check.frames(2)
   check.ok(table.concat(log.take(), " "):find("Root.update", 1, true), "resumed")
 

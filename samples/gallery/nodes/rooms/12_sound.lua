@@ -1,4 +1,4 @@
--- LÖVE's sound: buttons that play sounds, music that a checkbox pauses, and a hum that moves from ear to ear.
+-- LÖVE's sound: buttons that play sounds, music that a checkbox pauses, and a hum that moves from ear to ear, which a checkbox pauses with its node.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -6,7 +6,7 @@ return {
   name = "Sound",
   components = {
     room = {
-      about = "audio.source, decoded whole or streamed, and audio.listener. The hum slides past the listener, from the left to the right. The slider sets the music's kind in the top node's audio.mixer.",
+      about = "audio.source, decoded whole or streamed, and audio.listener. The hum slides past the listener, from the left to the right. The slider sets the music's kind in the top node's audio.mixer. Pause the hum holds its sound and its slide.",
       title = "Sound (love.audio)",
     },
   },
@@ -78,6 +78,18 @@ return {
           slider = { value = 1, width = 160, height = 16 },
         },
         volume = { kind = "music" },
+      },
+    },
+    {
+      id = "p4use2",
+      name = "Pause the hum",
+      posX = 60,
+      posY = 180,
+      components = {
+        suit = {
+          checkbox = { checked = false, height = 28, text = "Pause the hum", width = 160 },
+        },
+        switch = { pause = true, target = "h0m012" },
       },
     },
     {

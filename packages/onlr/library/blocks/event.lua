@@ -54,6 +54,8 @@ local types = {
   event("lateUpdate", "Late Update", "Frame", { "dt" }, DT, "Runs every frame after every component's update, as for a camera that follows"),
   event("draw", "Draw", "Frame", {}, NONE, "Runs every frame to draw, at the node's place, turn and scale"),
   event("disable", "Disable", "Frame", {}, NONE, "Runs each time the component is turned off"),
+  event("nodePaused", "Node Paused", "Frame", {}, NONE, "Runs when its node, or a node above it, is paused while the component runs: hold what runs by itself, such as a sound"),
+  event("nodeResumed", "Node Resumed", "Frame", {}, NONE, "Runs when its node is resumed after Node Paused"),
   event("destroy", "Destroy", "Frame", {}, NONE, "Runs once, when the component or its node is destroyed"),
   event("keypressed", "Key Pressed", "Keyboard", { "key", "scancode", "isrepeat" }, KEY, "Runs when a key is pressed: LÖVE's love.keypressed"),
   event("keyreleased", "Key Released", "Keyboard", { "key", "scancode" }, KEY, "Runs when a key is released: LÖVE's love.keyreleased"),

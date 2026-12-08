@@ -75,6 +75,13 @@ check.run(function()
   check.equal(song:isPlaying(), false, "a node turned off pauses its sound")
   songNode:setActive(true)
   check.equal(song:isPlaying(), true, "and it plays on")
+  -- A node that setPaused pauses pauses its sounds too, through nodePaused, and they play on when it is resumed (DESIGN 6.4).
+  songNode:setPaused(true)
+  check.equal(song:isPlaying(), false, "a paused node pauses its sound")
+  check.frames(2)
+  check.equal(song:isPlaying(), false, "and it stays paused")
+  songNode:setPaused(false)
+  check.equal(song:isPlaying(), true, "and it plays on when resumed")
 
   -- The listener: LÖVE's, at its node, with its distance model.
   local ears = assert(tree.find("Ears"))

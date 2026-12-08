@@ -88,6 +88,13 @@ check.run(function()
       tree.find("Music volume"):send("changed", 0.25)
       check.equal(tree.findComponent("audio.mixer"):getVolume("music"), 0.25, "the slider sets the music's volume in the mixer")
       tree.find("Music volume"):send("changed", 1)
+      local hum = assert(tree.find("Hum"))
+      tree.find("Pause the hum"):send("changed", true)
+      local heldAt = hum.posX
+      check.frames(5)
+      check.ok(hum.posX == heldAt and not hum.components.audio.source:isPlaying(), "Pause the hum holds its slide and its sound")
+      tree.find("Pause the hum"):send("changed", false)
+      check.ok(hum.components.audio.source:isPlaying(), "and they go on")
     elseif root.name == "Interface" then
       tree.find("Size"):send("changed", 50)
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")

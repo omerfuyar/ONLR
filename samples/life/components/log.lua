@@ -4,7 +4,7 @@ local log = require("shared.log")
 ---@class log : onlr.Component
 local Log = {}
 
-for _, name in ipairs({ "load", "enable", "start", "fixedUpdate", "update", "lateUpdate", "draw", "disable", "destroy", "keypressed" }) do
+for _, name in ipairs({ "load", "enable", "start", "fixedUpdate", "update", "lateUpdate", "draw", "disable", "destroy", "nodePaused", "nodeResumed", "keypressed" }) do
   Log[name] = function(self)
     log.add(self.node.name .. "." .. name)
   end

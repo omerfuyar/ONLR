@@ -18,7 +18,7 @@ local calls = {}
 -- family's, and those that take a function or give values to the engine.
 local EVENTS = {
   load = true, enable = true, start = true, fixedUpdate = true, update = true, lateUpdate = true, draw = true,
-  drawTree = true, disable = true, destroy = true, loadEditor = true, updateEditor = true, drawEditor = true,
+  drawTree = true, disable = true, destroy = true, nodePaused = true, nodeResumed = true, loadEditor = true, updateEditor = true, drawEditor = true,
   drawMarks = true, drawTreeEditor = true, bounds = true,
 }
 do
