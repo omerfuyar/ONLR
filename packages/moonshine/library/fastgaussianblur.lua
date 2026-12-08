@@ -89,10 +89,10 @@ return function(moonshine)
   local shader = build_shader(taps, offset, offset_type, sigma)
 
   local function draw(buffer)
-    shader:send('direction', {1 / love.graphics.getWidth(), 0})
+    shader:send('direction', {1 / moonshine.getWidth(), 0}) -- ONLR: was love.graphics', the window's
     moonshine.draw_shader(buffer, shader)
 
-    shader:send('direction', {0, 1 / love.graphics.getHeight()})
+    shader:send('direction', {0, 1 / moonshine.getHeight()}) -- ONLR: was love.graphics', the window's
     moonshine.draw_shader(buffer, shader)
   end
 

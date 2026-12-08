@@ -44,11 +44,11 @@ return function(moonshine)
   setters.radius_y = function(v) radius_y = tonumber(v) end
 
   local draw = function(buffer)
-    shader:send('direction', {1 / love.graphics.getWidth(), 0})
+    shader:send('direction', {1 / moonshine.getWidth(), 0}) -- ONLR: was love.graphics', the window's
     shader:send('radius', math.floor(radius_x + .5))
     moonshine.draw_shader(buffer, shader)
 
-    shader:send('direction', {0, 1 / love.graphics.getHeight()})
+    shader:send('direction', {0, 1 / moonshine.getHeight()}) -- ONLR: was love.graphics', the window's
     shader:send('radius', math.floor(radius_y + .5))
     moonshine.draw_shader(buffer, shader)
   end

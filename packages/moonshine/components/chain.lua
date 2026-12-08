@@ -114,40 +114,9 @@ function Chain:_ready(w, h)
   self:_settle()
 end
 
--- While moonshine makes and runs its effects, the window's size is the size of what the chain draws into: some effects
--- measure with love.graphics.getWidth, and glow makes a canvas of the window's size (DESIGN 11.11). The functions are
--- swapped only around moonshine's own work, not around the group's nodes, and are made once, so a frame makes no garbage.
-local graphics = love.graphics
-local realWidth, realHeight, realDimensions, realCanvas = graphics.getWidth, graphics.getHeight, graphics.getDimensions, graphics.newCanvas
-local measuredWidth, measuredHeight = 0, 0
-local function width()
-  return measuredWidth
-end
-local function height()
-  return measuredHeight
-end
-local function dimensions()
-  return measuredWidth, measuredHeight
-end
-local function newCanvas(w, ...)
-  if w == nil then
-    return realCanvas(measuredWidth, measuredHeight)
-  end
-  return realCanvas(w, ...)
-end
-
-local function measure(w, h)
-  measuredWidth, measuredHeight = w, h
-  graphics.getWidth, graphics.getHeight, graphics.getDimensions, graphics.newCanvas = width, height, dimensions, newCanvas
-end
-
-local function unmeasure()
-  graphics.getWidth, graphics.getHeight, graphics.getDimensions, graphics.newCanvas = realWidth, realHeight, realDimensions, realCanvas
-end
-
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group.
 -- moonshine draws the scene into canvases of the size of what it draws into: the window, or push's canvas when a
--- push.screen holds it, and its effects measure with that size. It draws its result where the drawing is, so the group's nodes are drawn with the drawing's
+-- push.screen holds it, and its effects measure with that size, the chain's, through ONLR's copy (library/ONLR.md). It draws its result where the drawing is, so the group's nodes are drawn with the drawing's
 -- place, and the result with none, or they would be moved twice.
 ---@param draw fun()
 function Chain:drawTree(draw)
@@ -162,12 +131,7 @@ function Chain:drawTree(draw)
   else
     w, h = love.graphics.getDimensions()
   end
-  measure(w, h)
-  local ok, err = pcall(self._ready, self, w, h)
-  if not ok then
-    unmeasure()
-    error(err, 0)
-  end
+  self:_ready(w, h)
 
   local ox, oy = love.graphics.transformPoint(0, 0)
   local ax, ay = love.graphics.transformPoint(1, 0)
@@ -176,16 +140,12 @@ function Chain:drawTree(draw)
   placed:setMatrix(ax - ox, bx - ox, 0, ox, ay - oy, by - oy, 0, oy, 0, 0, 1, 0, 0, 0, 0, 1)
   love.graphics.push()
   love.graphics.origin()
-  ok, err = pcall(self.built.draw, function()
-    unmeasure()
+  local ok, err = pcall(self.built.draw, function()
     love.graphics.push()
     love.graphics.applyTransform(placed)
     draw()
     love.graphics.pop()
-    measure(w, h)
   end)
-  -- the window's own functions come back, also when an effect or a node failed
-  unmeasure()
   love.graphics.pop()
   if not ok then
     error(err, 0)

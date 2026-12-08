@@ -17,4 +17,4 @@ the same changes:
 3. A tween's `ease` takes a function of the progress from 0 to 1, or a table with `at(p)`, such as an `onlr.Curve` that the
    inspector shapes, beside an easing's name; `update` calls a function of its own in place of `flux.easing`'s.
 
-To offer upstream. Then run the `tweens` sample's test.
+Then run the `tweens` sample's test.

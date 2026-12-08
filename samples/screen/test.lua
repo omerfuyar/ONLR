@@ -1,5 +1,6 @@
 -- Checks the push package (DESIGN 11.10): the game draws at its own size and is scaled to the window, places turn
--- between the window and the game, the bars of a window of another shape, and one screen for a game.
+-- between the window and the game, the bars of a window of another shape, drawn in their colour and not as the game's
+-- background, and one screen for a game.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -54,6 +55,8 @@ check.run(function()
   check.frames(1)
   shot = capture()
   check.equal({ screen:get():getWidth(), color(shot, 80, 180) }, { 160, "0 1 0" }, "a size and a colour that a script sets")
+  -- The bars are drawn in their colour, not LÖVE's background: inside the game, where nothing draws, it stays black.
+  check.equal(color(shot, 320, 180), "0 0 0", "the bars' colour is not the game's background")
   screen.width = 320
   screen.borderColor = { 0, 0, 0, 1 }
   check.frames(1)
