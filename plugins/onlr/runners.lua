@@ -70,6 +70,10 @@ runners.onView = function() end
 ---@type table<integer, table>
 runners.shaderViews = {}
 
+---The time of each ira-shader's pictures, by its path, as the Preview panel set it (DESIGN 13.9): { paused, loop, time? }.
+---@type table<string, table>
+runners.shaderClocks = {}
+
 local shaderNumber = 0
 
 ---A number for a new picture of an ira-shader.
@@ -322,7 +326,10 @@ local function sendView(id)
     send(preview, {
       type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
       width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays, ghost = view.ghost,
+      fresh = view.fresh,
     })
+    -- a view that dropped its nodes asks all their bounds once (DESIGN 12.3)
+    view.fresh = nil
     -- the preview draws no view of no size, so such a view owes no frame, also one that it owed before it shrank
     if view.width >= 1 and view.height >= 1 then
       owe(preview, id)
@@ -512,7 +519,7 @@ end
 
 ---Sets a picture of an ira-shader that the preview draws (DESIGN 13.9), and asks for it; nil closes it.
 ---@param id integer the picture's number
----@param view table? its kind, "shader" or "blocks", its graph's path, its picture's path, its size, whether time stands still,
+---@param view table? its kind, "shader" or "blocks", its graph's path, its picture's path, its size,
 ---and the blocks to draw; and listen, which gets each of its messages: "frame", with its block and size as onView's, or "error"
 ---@param listen fun(type: string, message: table, block: ffi.cdata*?, size: integer?)?
 function runners.setShaderView(id, view, listen)
@@ -522,7 +529,7 @@ function runners.setShaderView(id, view, listen)
     if preview and preview.ready then
       send(preview, {
         type = "shaderView", id = id, kind = view.kind, path = view.path, image = view.image, width = view.width,
-        height = view.height, paused = view.paused, time = view.time, blocks = view.blocks,
+        height = view.height, blocks = view.blocks,
       })
     end
   elseif runners.shaderViews[id] then
@@ -530,6 +537,16 @@ function runners.setShaderView(id, view, listen)
     if preview and preview.ready then
       send(preview, { type = "shaderView", id = id, closed = true })
     end
+  end
+end
+
+---Sets a graph's time in the preview: whether it stands still, its loop in seconds, 0 for none, and its seconds when the user set them.
+---@param path string the ira-shader
+---@param clock { paused: boolean, loop: number, time: number? }
+function runners.setShaderClock(path, clock)
+  runners.shaderClocks[path] = { paused = clock.paused, loop = clock.loop }
+  if preview and preview.ready then
+    send(preview, { type = "shaderClock", path = path, paused = clock.paused, loop = clock.loop, time = clock.time })
   end
 end
 
@@ -611,6 +628,9 @@ function fromPreview.hello(message)
   sendFiles()
   for id in pairs(runners.views) do
     sendView(id)
+  end
+  for path, clock in pairs(runners.shaderClocks) do
+    runners.setShaderClock(path, clock)
   end
   for id, view in pairs(runners.shaderViews) do
     runners.setShaderView(id, view)

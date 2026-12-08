@@ -11,7 +11,7 @@ return {
       name = "echoes",
     },
     {
-      default = "lamp of room 17",
+      default = "lamp of room 18",
       kind = "string",
       name = "title",
     },

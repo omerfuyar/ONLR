@@ -25,8 +25,6 @@ local RATES = { shader = 30, blocks = 10 }
 ---@field width integer the picture's size in pixels, or each block's
 ---@field height integer
 ---@field blocks string[]? the blocks to draw, by their ids, for the kind blocks
----@field paused boolean? time stands still
----@field time number the seconds of its time
 ---@field drawn number? when it was drawn last
 ---@field timed boolean? its shader uses time
 ---@field dirty boolean it must be drawn again
@@ -36,6 +34,26 @@ local RATES = { shader = 30, blocks = 10 }
 ---@field failed boolean? the graph does not build now, so the last pictures show, dimmed
 ---@field canvas love.Canvas?
 ---@field swapped love.Canvas?
+
+---The time of an ira-shader's pictures: one for each graph, which the Preview panel sets and every picture of the graph shows, the
+---Preview panel's and the blocks', so they agree (DESIGN 13.9).
+---@class onlr.ShaderClock
+---@field time number its seconds
+---@field paused boolean it stands still
+---@field loop number the seconds after which it starts again at 0; 0 never
+---@field ticked number? when it moved last, while a picture of it moves with time
+
+---@type table<string, onlr.ShaderClock>
+local clocks = {}
+
+local function clockOf(path)
+  local clock = clocks[path]
+  if not clock then
+    clock = { time = 0, paused = false, loop = 0 }
+    clocks[path] = clock
+  end
+  return clock
+end
 
 ---@type table<integer, onlr.ShaderView>
 local views = {}
@@ -170,7 +188,7 @@ local function drawWith(view, s, x, y, w, h)
   local fit = math.min(w / pw, h / ph)
   local dw, dh = pw * fit, ph * fit
   love.graphics.draw(backImage(), love.graphics.newQuad(0, 0, w, h, 16, 16), x, y)
-  view.timed = sendValues(s, view.graph, view.time) or view.timed
+  view.timed = sendValues(s, view.graph, clockOf(view.path).time) or view.timed
   love.graphics.setShader(s)
   love.graphics.draw(picture, x + (w - dw) / 2, y + (h - dh) / 2, 0, fit, fit)
   love.graphics.setShader()
@@ -214,7 +232,7 @@ local function draw(view)
   love.graphics.pop()
   view.drawn = love.timer.getTime()
   view.waiting = true
-  send({ type = "shaderFrame", id = view.id, width = w, height = h, time = view.time, blocks = view.kind == "blocks" and view.blocks or nil },
+  send({ type = "shaderFrame", id = view.id, width = w, height = h, time = clockOf(view.path).time, blocks = view.kind == "blocks" and view.blocks or nil },
     scene.pixels(view.canvas, view.swapped))
 end
 
@@ -228,17 +246,13 @@ function shaderview.view(message)
     return
   end
   if not view then
-    view = { id = message.id, path = message.path, kind = message.kind == "blocks" and "blocks" or "shader", time = 0, width = 0, height = 0, dirty = true, waiting = false }
+    view = { id = message.id, path = message.path, kind = message.kind == "blocks" and "blocks" or "shader", width = 0, height = 0, dirty = true, waiting = false }
     views[message.id] = view
   end
   local rebuild = view.path ~= message.path or (view.kind == "blocks" and message.blocks ~= nil)
   view.path = message.path or view.path
   view.image = message.image
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
-  view.paused = message.paused == true
-  if message.time then
-    view.time = message.time
-  end
   if message.blocks then
     view.blocks = message.blocks
   end
@@ -246,6 +260,27 @@ function shaderview.view(message)
     build(view)
   end
   view.dirty = true
+end
+
+---What the Preview panel sets of a graph's time: whether it stands still, its loop, and its seconds when the user set them, such as 0 at
+---its reset. Every picture of the graph is drawn again at that time.
+---@param message table
+function shaderview.clock(message)
+  local clock = clockOf(message.path)
+  clock.paused = message.paused == true
+  clock.loop = math.max(0, tonumber(message.loop) or 0)
+  if tonumber(message.time) then
+    clock.time = math.max(0, tonumber(message.time))
+  end
+  if clock.loop > 0 then
+    clock.time = clock.time % clock.loop
+  end
+  clock.ticked = nil
+  for _, view in pairs(views) do
+    if view.path == message.path then
+      view.dirty = true
+    end
+  end
 end
 
 ---The editor has taken a view's last frame.
@@ -275,12 +310,29 @@ end
 ---@return boolean moving one moves with time
 function shaderview.step(now)
   local busy, moving = false, false
+  -- each graph's time moves on once a frame while a picture of it moves with time, and starts again at 0 after its loop
+  local running = {}
   for _, view in pairs(views) do
-    if view.timed and not view.paused then
+    if view.timed and not clockOf(view.path).paused then
+      running[view.path] = true
+    end
+  end
+  for path, clock in pairs(clocks) do
+    if running[path] then
+      clock.time = clock.time + (now - (clock.ticked or now))
+      if clock.loop > 0 then
+        clock.time = clock.time % clock.loop
+      end
+      clock.ticked = now
+    else
+      clock.ticked = nil
+    end
+  end
+  for _, view in pairs(views) do
+    if running[view.path] then
       moving = true
       local due = 1 / RATES[view.kind]
       if not view.waiting and now - (view.drawn or now) >= due then
-        view.time = view.time + (now - view.drawn)
         view.dirty = true
       end
     end

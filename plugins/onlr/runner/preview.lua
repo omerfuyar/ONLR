@@ -391,12 +391,17 @@ function handlers.view(message)
   if message.ghost ~= nil then
     setGhost(view, message.ghost)
   end
+  -- the editor's view dropped the nodes that it had, so it gets all their bounds, not only those that changed (DESIGN 12.3)
+  if message.fresh then
+    view.boundsDue = true
+  end
   view.dirty = true
 end
 
 -- A picture of an ira-shader, for the Preview panel or a graph panel's blocks, and the editor's taking of its frame (DESIGN 13.9).
 handlers.shaderView = shaderview.view
 handlers.shaderShown = shaderview.shown
+handlers.shaderClock = shaderview.clock
 
 -- The editor has taken the view's oldest frame on its way, and its slot of memory may be written again.
 function handlers.shown(message)

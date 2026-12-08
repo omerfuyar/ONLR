@@ -207,7 +207,8 @@ local function hiddenList(file)
   return list
 end
 
----@param fresh boolean? a view of the running game asks the bounds of all its nodes again, as it lacks some (DESIGN 12.6)
+---@param fresh boolean? the view dropped its nodes, so it asks the bounds of all of them again, as the preview and the game send only
+---those that changed since (DESIGN 12.3, 12.6)
 function View:sync(fresh)
   if self.live and self.width >= 1 then
     runners.setGameView(self.id, {
@@ -224,7 +225,7 @@ function View:sync(fresh)
   runners.setView(self.id, {
     path = self.file, x = self.x, y = self.y, zoom = self.zoom * self.scale,
     width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
-    hidden = hiddenList(self.file), overlays = self:drawnOverlays(),
+    hidden = hiddenList(self.file), overlays = self:drawnOverlays(), fresh = fresh,
   })
 end
 
@@ -252,7 +253,7 @@ function View:show(file)
   self:dropImage()
   self.nodes, self.byPath, self.error = {}, {}, nil
   self:title()
-  self:sync()
+  self:sync(true)
   self.panel:redraw()
   if not self.picker then
     refollow()
@@ -285,7 +286,8 @@ function View:setLive(on)
   self:dropImage()
   self.frame, self.nodes, self.byPath, self.error = nil, {}, {}, nil
   self:title()
-  self:sync()
+  -- the view dropped the nodes that it had, of the game or of the file, so it asks all of them again (DESIGN 12.3)
+  self:sync(true)
   self.panel:redraw()
 end
 
