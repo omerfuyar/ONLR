@@ -50,7 +50,7 @@ static const SHUFlag FLAGS[] = {
 };
 
 /// @brief The packages that a sample holds beside the engine, by the sample's name.
-static const char *const SAMPLE_PACKAGES[][2] = {{"coinrun", "bump"}, {"physics", "physics"}, {"animation", "anim8"}, {"particles", "particles"}, {"tilemap", "sti"}, {"tilemap", "bump"}, {"tilemap", "physics"}, {"tweens", "flux"}, {"tweens", "tick"}, {"input", "baton"}, {"screen", "push"}, {"effects", "moonshine"}, {"audio", "audio"}, {"interface", "suit"}, {"interface", "push"}, {"lights", "shadows"}, {"gallery", "bump"}, {"gallery", "physics"}, {"gallery", "anim8"}, {"gallery", "particles"}, {"gallery", "sti"}, {"gallery", "flux"}, {"gallery", "tick"}, {"gallery", "baton"}, {"gallery", "push"}, {"gallery", "moonshine"}, {"gallery", "audio"}, {"gallery", "suit"}, {"gallery", "shadows"}};
+static const char *const SAMPLE_PACKAGES[][2] = {{"coinrun", "bump"}, {"physics", "physics"}, {"animation", "anim8"}, {"particles", "particles"}, {"tilemap", "sti"}, {"tilemap", "bump"}, {"tilemap", "physics"}, {"tweens", "flux"}, {"tweens", "tick"}, {"input", "baton"}, {"screen", "push"}, {"effects", "moonshine"}, {"audio", "audio"}, {"interface", "suit"}, {"interface", "push"}, {"lights", "shadows"}, {"statemachine", "statemachine"}, {"gallery", "bump"}, {"gallery", "physics"}, {"gallery", "anim8"}, {"gallery", "particles"}, {"gallery", "sti"}, {"gallery", "flux"}, {"gallery", "tick"}, {"gallery", "baton"}, {"gallery", "push"}, {"gallery", "moonshine"}, {"gallery", "audio"}, {"gallery", "suit"}, {"gallery", "shadows"}, {"gallery", "statemachine"}};
 
 #pragma endregion Setup
 
