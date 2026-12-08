@@ -230,9 +230,10 @@ function property.vector3(x, y, z, options)
 end
 
 ---A curve: points from x 0 to 1, each { x = , y = }, with y from options.min to options.max, 0 and 1 when left out, which the
----inspector shapes with the pointer. The component gets an onlr.Curve, whose at(x) gives the y at an x, smooth through the points:
----self.fade:at(time / duration). A node file keeps the points as a list of { x = 0, y = 1 }.
----@param points? {x: number, y: number}[] a line from min to max when left out
+---inspector shapes with the pointer. A point may have blend, the way to the next point, "smooth", the default, "linear" or "steps", and
+---slope, its own slope in place of the automatic one. The component gets an onlr.Curve, whose at(x) gives the y at an x:
+---self.fade:at(time / duration). A node file keeps the points as a list of { x = 0, y = 1 }, with blend and slope when they are set.
+---@param points? onlr.CurvePoint[] a line from min to max when left out
 ---@param options? onlr.NumberOptions min and max only
 ---@return onlr.Curve
 function property.curve(points, options)
@@ -246,7 +247,13 @@ function property.curve(points, options)
     if type(point) ~= "table" or type(point.x) ~= "number" or type(point.y) ~= "number" then
       fail("each point of a curve is { x = , y = }")
     end
-    copied[i] = { x = point.x, y = point.y }
+    if point.blend ~= nil and point.blend ~= "smooth" and point.blend ~= "linear" and point.blend ~= "steps" then
+      fail("a curve point's blend is \"smooth\", \"linear\" or \"steps\"")
+    end
+    if point.slope ~= nil and type(point.slope) ~= "number" then
+      fail("a curve point's slope is a number")
+    end
+    copied[i] = curve.point(point)
   end
   return declare("curve", copied, options)
 end

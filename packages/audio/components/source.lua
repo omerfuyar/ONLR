@@ -15,6 +15,8 @@ local mix = require("audio.mix")
 ---@field positional boolean
 ---@field attenuation {reference: number, max: number}
 ---@field rolloff number
+---@field falloff "model"|"curve"
+---@field fade onlr.Curve
 ---@field private copies love.Source[]? what playNew plays, until each ends
 ---@field private held love.Source[]? what disable or nodePaused paused, which enable or nodeResumed plays on
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
@@ -40,21 +42,42 @@ Source.attenuation = onlr.property.group({
   reference = onlr.property.number(100, { min = 0 }),
   max = onlr.property.number(1000, { min = 0 }),
 }, { description = "In pixels: nearer than reference it is at its volume; farther, it fades, until max. As setAttenuationDistances" })
-Source.rolloff = onlr.property.number(1, { min = 0, description = "How fast it fades with distance. 0 does not fade" })
+Source.falloff = onlr.property.choice("model", {
+  choices = { "model", "curve" },
+  description = "How it fades between reference and max: model, by the audio.listener's distanceModel and rolloff, as OpenAL fades it; curve, by fade",
+})
+Source.rolloff = onlr.property.number(1, { min = 0, description = "How fast it fades with distance. 0 does not fade", when = { falloff = "model" } })
+Source.fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } }, {
+  description = "Its volume over the distance to the listener, from reference at the left to max at the right, times volume. Nearer it is the curve's left, farther its right",
+  when = { falloff = "curve" },
+})
 
 -- What the component is, for its errors.
 local function where(self)
   return ("audio.source on %s"):format(self.node.name)
 end
 
--- Its volume, times its kind's in the mixer that runs.
+-- Whether its volume falls off by its fade curve, which it computes itself, in place of OpenAL's distance model (DESIGN 11.12).
+local function curved(self)
+  return self.positional and self.falloff == "curve"
+end
+
+-- Its volume, times its kind's in the mixer that runs, and with a fade curve, times the curve's y at the distance to the listener.
 ---@param self audio.source
 local function volumeOf(self)
+  local volume = self.volume
+  if curved(self) then
+    local x, y = self.node:toWorld(0, 0)
+    local lx, ly = love.audio.getPosition()
+    local reference, max = self.attenuation.reference, self.attenuation.max
+    local distance = math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
+    volume = volume * math.max(self.fade:at(max > reference and (distance - reference) / (max - reference) or (distance > reference and 1 or 0)), 0)
+  end
   local mixer = mix.mixer
   if self.kind == "" or not mixer then
-    return self.volume
+    return volume
   end
-  return self.volume * mixer:volumeOf(self.kind, where(self))
+  return volume * mixer:volumeOf(self.kind, where(self))
 end
 
 -- Gives a source the properties that a script may change while it plays.
@@ -64,7 +87,8 @@ local function settle(self, source)
   source:setPitch(self.pitch)
   if self.positional then
     source:setAttenuationDistances(self.attenuation.reference, self.attenuation.max)
-    source:setRolloff(self.rolloff)
+    -- a fade curve is its own volume, so OpenAL fades it no more: a rolloff of 0
+    source:setRolloff(curved(self) and 0 or self.rolloff)
   end
 end
 
@@ -109,6 +133,7 @@ function Source:load()
     reference = self.attenuation.reference,
     max = self.attenuation.max,
     rolloff = self.rolloff,
+    falloff = self.falloff,
   }
 end
 
@@ -191,12 +216,12 @@ function Source:update()
   end
   local volume = volumeOf(self)
   if a.volume ~= volume or a.pitch ~= self.pitch or a.reference ~= self.attenuation.reference
-    or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff then
+    or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff or a.falloff ~= self.falloff then
     settle(self, source)
     for _, copy in ipairs(self.copies) do
       settle(self, copy)
     end
-    a.volume, a.pitch, a.rolloff = volume, self.pitch, self.rolloff
+    a.volume, a.pitch, a.rolloff, a.falloff = volume, self.pitch, self.rolloff, self.falloff
     a.reference, a.max = self.attenuation.reference, self.attenuation.max
   end
   if a.looping ~= self.looping then

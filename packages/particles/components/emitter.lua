@@ -45,9 +45,14 @@ Emitter.radialAcceleration = range(0, 0, { description = "Away from the emitter"
 Emitter.tangentialAcceleration = range(0, 0, { description = "Around the emitter" })
 Emitter.linearDamping = range(0, 0)
 
-Emitter.sizes = onlr.property.list(onlr.property.number(1, { min = 0 }), { description = "Up to 8 sizes, which a particle goes through in its life. Empty is 1", heading = "Look" })
-Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1 })
-Emitter.colors = onlr.property.list(onlr.property.color(), { description = "Up to 8 colours, which a particle goes through in its life. Empty is white" })
+Emitter.size = onlr.property.number(1, { min = 0, heading = "Look", description = "A particle's size: its image's scale at the top of sizes" })
+Emitter.sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
+  description = "A particle's size over its life, from its birth at the left to its end at the right, times size. LÖVE reads it at 8 even places and blends straight between them",
+})
+Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "How much of sizes each particle may skip: 0 goes through all of it, 1 a random part" })
+Emitter.colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
+  description = "A particle's colour and alpha over its life, from its birth at the left to its end at the right. LÖVE reads it at 8 even places and blends straight between them",
+})
 Emitter.rotation = range(0, 0, { description = "Each particle's angle at its start" }, true)
 Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)
 Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
@@ -109,6 +114,11 @@ local function framesOf(self)
   return frames
 end
 
+-- How many sizes and colours LÖVE's system takes, which it spreads evenly over a particle's life, and the lists that hold them, kept
+-- so setting a system makes no garbage
+local SAMPLES = 8
+local sizes, colors = {}, {}
+
 -- Sets a system's settings from the properties.
 ---@param self particles.emitter
 ---@param system love.ParticleSystem
@@ -128,21 +138,15 @@ local function settle(self, system)
   system:setRadialAcceleration(self.radialAcceleration.min, self.radialAcceleration.max)
   system:setTangentialAcceleration(self.tangentialAcceleration.min, self.tangentialAcceleration.max)
   system:setLinearDamping(self.linearDamping.min, self.linearDamping.max)
-  if #self.sizes > 8 then
-    error("particles.emitter: a system takes up to 8 sizes", 0)
+  -- the curve and the ramp read at LÖVE's 8 even places of a particle's life, between which LÖVE blends straight (DESIGN 11.6)
+  for i = 0, SAMPLES - 1 do
+    local t = i / (SAMPLES - 1)
+    sizes[i + 1] = self.size * self.sizes:at(t)
+    local r, g, b, a = self.colors:at(t)
+    colors[i * 4 + 1], colors[i * 4 + 2], colors[i * 4 + 3], colors[i * 4 + 4] = r, g, b, a
   end
-  system:setSizes(unpack(#self.sizes > 0 and self.sizes or { 1 }))
+  system:setSizes(unpack(sizes))
   system:setSizeVariation(self.sizeVariation)
-  if #self.colors > 8 then
-    error("particles.emitter: a system takes up to 8 colours", 0)
-  end
-  local colors = {}
-  for _, c in ipairs(#self.colors > 0 and self.colors or { { 1, 1, 1, 1 } }) do
-    colors[#colors + 1] = c[1]
-    colors[#colors + 1] = c[2]
-    colors[#colors + 1] = c[3]
-    colors[#colors + 1] = c[4] or 1
-  end
   system:setColors(unpack(colors))
   system:setRotation(self.rotation.min, self.rotation.max)
   system:setSpin(self.spin.min, self.spin.max)
@@ -154,7 +158,7 @@ end
 -- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
 local SET_FROM = {
   "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
-  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "sizes", "sizeVariation",
+  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "size", "sizes", "sizeVariation",
   "colors", "rotation", "spin", "spinVariation", "relativeRotation", "frameWidth", "frameHeight", "columns", "rows",
 }
 

@@ -6,7 +6,7 @@ return {
   name = "Particles",
   components = {
     room = {
-      about = "particles.emitter: a fountain in the world, a ring in its node's space, and balls from a sprite sheet that roll through its frames as they fall. A click makes a burst, which ends itself.",
+      about = "particles.emitter: a fountain in the world, whose drops grow, then shrink and fade by a curve and a gradient, a ring in its node's space, and balls from a sprite sheet that roll through its frames as they fall. A click makes a burst, which ends itself.",
       title = "Particles",
     },
     spawner = {
@@ -22,12 +22,24 @@ return {
       components = {
         particles = {
           emitter = {
-            colors = { { 0.4, 0.7, 1, 1 }, { 0.4, 0.7, 1, 0 } },
+            colors = {
+              blend = "smooth",
+              stops = {
+                { color = { 0.85, 0.95, 1, 1 }, position = 0 },
+                { color = { 0.4, 0.7, 1, 1 }, position = 0.4 },
+                { color = { 0.2, 0.3, 0.9, 0 }, position = 1 },
+              },
+            },
             direction = -1.5708,
             emissionRate = 120,
             linearAcceleration = { max = { x = 0, y = 300 }, min = { x = 0, y = 300 } },
             particleLifetime = { max = 1.4, min = 1 },
-            sizes = { 1.2, 0.4 },
+            size = 1.4,
+            sizes = {
+              { x = 0, y = 0.4 },
+              { x = 0.3, y = 1 },
+              { x = 1, y = 0.25 },
+            },
             speed = { max = 260, min = 200 },
             spread = 0.4,
           },
@@ -50,7 +62,7 @@ return {
             image = "images/sheet.png",
             particleLifetime = { max = 1.6, min = 1.6 },
             rows = "1",
-            sizes = { 2 },
+            size = 2,
             speed = { max = 60, min = 60 },
             spread = 0.6,
           },
@@ -65,7 +77,13 @@ return {
       components = {
         particles = {
           emitter = {
-            colors = { { 1, 0.9, 0.4, 1 }, { 1, 0.5, 0.2, 0 } },
+            colors = {
+              blend = "smooth",
+              stops = {
+                { color = { 1, 0.9, 0.4, 1 }, position = 0 },
+                { color = { 1, 0.5, 0.2, 0 }, position = 1 },
+              },
+            },
             emissionArea = { distribution = "borderellipse", dx = 60, dy = 60 },
             emissionRate = 80,
             particleLifetime = { max = 0.6, min = 0.4 },

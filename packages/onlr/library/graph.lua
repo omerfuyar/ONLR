@@ -6,12 +6,15 @@
 
 local data = require("onlr.library.data")
 local gradient = require("onlr.library.gradient")
+local curve = require("onlr.library.curve")
 local wires = require("onlr.library.wires")
 
 local graph = {}
 
 -- The GLSL function that gives a gradient property's colour at a place (gradient.rampFunction), which a shader declares once.
 graph.RAMP = gradient.rampFunction()
+-- The GLSL functions that give a curve property's y at an x (curve.curveFunction), each of which a shader declares once.
+graph.CURVE = { curve.SEGMENT, curve.curveFunction() }
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
 local FAMILIES = { "event", "flow", "input", "property", "node", "math", "pattern", "text", "call", "debug", "output" }
@@ -104,9 +107,9 @@ end
 
 -- GLSL's type of each kind of an ira-shader's pins.
 local GLSL = { number = "float", vector = "vec2", vector3 = "vec3", color = "vec4", bool = "bool", image = "Image" }
--- The kinds of an ira-shader's values that GLSL ES cannot keep in a local, an image and a gradient's array: a block that gives one
--- gives its code to each block that reads it, as a property's name (DESIGN 6.8).
-local INLINE = { image = true, gradient = true }
+-- The kinds of an ira-shader's values that GLSL ES cannot keep in a local, an image and a gradient's or a curve's array: a block
+-- that gives one gives its code to each block that reads it, as a property's name (DESIGN 6.8).
+local INLINE = { image = true, gradient = true, curve = true }
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 -- A number as Lua writes it, in the fewest digits that give it back.
@@ -385,7 +388,7 @@ end
 
 -- What a block's build gets (onlr.BlockBuild): each input's code, from the local of the block that feeds it, which names
 -- gives, converted to the input's kind, else from its value or its type's default as a literal, or its type's given code. An
--- image or a gradient of an ira-shader is the feeding block's code itself (INLINE).
+-- image, a gradient or a curve of an ira-shader is the feeding block's code itself (INLINE).
 local context
 function context(g, byId, types, kinds, graphKind, block, names)
   local t = wires.typeOf(types, block)
@@ -409,8 +412,8 @@ function context(g, byId, types, kinds, graphKind, block, names)
     elseif pin.given and graphKind == "shader" then
       -- an input that its type gives when no wire feeds it, as a pattern's UV the drawn place (DESIGN 6.8)
       inputs[pin.name] = convert(pin.given, pin.givenKind or want, want, graphKind)
-    elseif want == "gradient" then
-      inputs[pin.name] = nil -- the block's own ramp, in its values, which its build reads
+    elseif want == "gradient" or want == "curve" then
+      inputs[pin.name] = nil -- the block's own ramp or curve, in its values, which its build reads
     else
       local value = values[pin.name]
       if value == nil then
@@ -920,9 +923,10 @@ function graph.explain(message)
 end
 
 -- GLSL's type of each kind of an ira-shader's properties (DESIGN 6.7, 6.8): a whole number is an int, which property.get makes
--- a float, as the pins' numbers are, and a gradient an array of vec4s, which gradient.uniform fills.
+-- a float, as the pins' numbers are, and a gradient and a curve arrays of vec4s, which gradient.uniform and curve.uniform fill.
 local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "vec2", vector3 = "vec3", color = "vec4", image = "Image",
-  gradient = "vec4" }
+  gradient = "vec4", curve = "vec4" }
+local ARRAYS = { gradient = gradient.SIZE, curve = curve.SIZE }
 
 -- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
 local RESERVED = {}
@@ -953,6 +957,8 @@ local function noteOf(p)
     words[#words + 1] = "default " .. tostring(p.default == true)
   elseif p.kind == "gradient" then
     words[#words + 1] = gradient.note(p.default)
+  elseif p.kind == "curve" then
+    words[#words + 1] = curve.note(p.default)
   elseif p.kind == "image" then
     -- an image's default is a path of the project, which the engine loads (DESIGN 6.7)
     if type(p.default) == "string" and p.default ~= "" and not p.default:find("[,:\n]") then
@@ -986,7 +992,7 @@ local function externs(g)
       problem = problem or { message = ("the property %s is a %s, which an ira-shader cannot have"):format(name, tostring(p.kind)) }
     else
       local note = noteOf(p)
-      local array = p.kind == "gradient" and ("[%d]"):format(gradient.SIZE) or ""
+      local array = ARRAYS[p.kind] and ("[%d]"):format(ARRAYS[p.kind]) or ""
       out[#out + 1] = ("extern %s %s%s;%s"):format(glslType, name, array, note ~= "" and " // " .. note or "")
     end
   end
@@ -994,7 +1000,8 @@ local function externs(g)
 end
 
 -- A value of a kind as a colour, as Unity's Shader Graph previews it (DESIGN 13.9): a number grey, a vector's x red and y
--- green, a vector of three as red, green and blue, a colour itself, an image drawn across, and a gradient from left to right.
+-- green, a vector of three as red, green and blue, a colour itself, an image drawn across, and a gradient from left to right, and a
+-- curve's y from left to right, as grey.
 local function asColor(code, kind)
   if kind == "number" then
     return ("vec4(vec3(%s), 1.0)"):format(code)
@@ -1010,6 +1017,8 @@ local function asColor(code, kind)
     return ("Texel(%s, uv)"):format(code)
   elseif kind == "gradient" then
     return ("onlr_ramp(%s, uv.x)"):format(code)
+  elseif kind == "curve" then
+    return ("vec4(vec3(onlr_curve(%s, uv.x)), 1.0)"):format(code)
   end
   error(("a value of the kind %s has no picture"):format(tostring(kind)), 0)
 end
@@ -1060,8 +1069,11 @@ local function shaderOf(g, types, root, output)
       result = t.build(context(g, byId, types, kinds, "shader", root, names))
     end
     out.code[#out.code + 1] = "return " .. result .. ";"
-    if output and pinKind(kinds, root.id, kinds[root.id].outputs[output]) == "gradient" then
+    local shown = output and pinKind(kinds, root.id, kinds[root.id].outputs[output])
+    if shown == "gradient" then
       out.ramp = true
+    elseif shown == "curve" then
+      out.curve = true
     end
     out.lines[#out.lines + 1] = root.id
   end)
@@ -1098,6 +1110,9 @@ local function shaderOf(g, types, root, output)
   end
   if out.ramp then
     declare(graph.RAMP)
+  end
+  if out.curve then
+    declare(graph.CURVE)
   end
   -- the GLSL files of shared/ whose functions the blocks call, each once, before effect (DESIGN 6.8)
   for _, block in ipairs(g.blocks) do

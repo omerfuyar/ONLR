@@ -45,9 +45,12 @@ function Listener:disable()
   end
 end
 
--- After the scripts, the physics and the camera's follow moved what it hears from.
+-- After the scripts, the physics and the camera's follow moved what it hears from. Only the listener that runs: a second one,
+-- which its enable refused, moves nothing.
 function Listener:lateUpdate()
-  apply(self)
+  if running == self then
+    apply(self)
+  end
 end
 
 function Listener:drawMarks(chosen)

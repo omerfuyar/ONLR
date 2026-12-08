@@ -165,6 +165,10 @@ check.run(function()
       end
       near(315, 230, { 0.2, 0.25, 0.35 }, "Checkers' first square is its dark colour")
       near(343, 230, { 0.85, 0.85, 0.75 }, "and the next its light one")
+      -- the banded sky's curve holds in steps: its top quarter is the Gradient's first colour all down, at its middle, where its
+      -- own Curve darkens nothing
+      near(220, 255, { 0.05, 0.05, 0.2 }, "a curve property in steps holds the sky's top band")
+      near(220, 268, { 0.05, 0.05, 0.2 }, "all down the band")
     elseif root.name == "Ira-scripts" then
       local spinner = assert(tree.find("Spinner"))
       local component = spinner.components.spinner

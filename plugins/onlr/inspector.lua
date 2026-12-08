@@ -301,7 +301,8 @@ function Inspector:control(subject, id, decl, value, set)
     local points = type(value) == "table" and value or decl.default
     return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max,
       tooltip = (value == MIXED and "The nodes differ: a change gives each of them these points. " or "")
-        .. "A press on the empty part adds a point, a drag moves one, and a double click or Delete takes one away; Escape ends a drag where it started",
+        .. "A press on the empty part adds a point, a drag moves one, and a double click or Delete takes one away; a right click on a point "
+        .. "makes its way to the next smooth, straight or in steps, and a chosen point's handles bend its slope; Escape ends a drag where it started",
       onChange = function(new, dragging)
         if dragging then
           set(new, true)
@@ -539,7 +540,7 @@ end
 local SIZES = { vec2 = 2, vec3 = 3, vec4 = 4 }
 
 -- A value's own declaration, as a property's, from what the preview read of its shader (DESIGN 6.7): its note's range and
--- description; a colour of a vec3 or vec4 with color; an image of a sampler.
+-- description; a colour of a vec3 or vec4 with color; an image of a sampler; a gradient and a curve of their arrays.
 local function valueDecl(v)
   local options = { min = v.min, max = v.max, description = v.description }
   if v.type == "bool" then
@@ -552,6 +553,8 @@ local function valueDecl(v)
     return { name = v.name, kind = "image", options = options }
   elseif v.type == "gradient" then
     return { name = v.name, kind = "gradient", default = v.default, options = options }
+  elseif v.type == "curve" then
+    return { name = v.name, kind = "curve", default = v.default or { { x = 0, y = 0 }, { x = 1, y = 1 } }, options = options }
   elseif v.color then
     return { name = v.name, kind = "color", options = options }
   end
@@ -562,6 +565,8 @@ end
 local function startOf(v)
   if v.type == "gradient" then
     return copy(v.default or { stops = { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, blend = "smooth" })
+  elseif v.type == "curve" then
+    return copy(v.default or { { x = 0, y = 0 }, { x = 1, y = 1 } })
   elseif v.default ~= nil then
     return copy(v.default)
   end
