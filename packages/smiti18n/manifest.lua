@@ -1,0 +1,17 @@
+-- The package's manifest. Data only: the editor reads it, and the game never loads it.
+---@type onlr.Package
+return {
+  format = 1,
+  name = "smiti18n",
+  description = "Translation: the game's texts in the player's language",
+  -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
+  version = "0.1.0",
+  license = "0BSD",
+  -- The library that it wraps, as its author ships it in library/: the files of its folder smiti18n/, at commit 7246ba7.
+  library = {
+    version = "0.9.5",
+    source = "https://github.com/Oval-Tutu/smiti18n",
+    license = "MIT",
+  },
+  -- Its component types are the files of components/: components/language.lua is smiti18n.language.
+}

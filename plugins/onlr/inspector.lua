@@ -311,10 +311,42 @@ function Inspector:control(subject, id, decl, value, set)
     })
   elseif kind == "integer" or kind == "number" then
     return number(id, value, set, decl)
+  elseif kind == "string" and options.pick == "name" then
+    -- the names of the files of a folder of the project, without their endings, such as a language's (DESIGN 6.2, 11.16)
+    local names = {}
+    for _, entry in ipairs(project.folder() ~= "" and fs.list(project.folder() .. options.folder, "") or {}) do
+      local name = entry.type ~= "folder" and entry.name:match("^(.+)%.[^.]+$")
+      if name then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    local selected = 0
+    for i, name in ipairs(names) do
+      if name == value then
+        selected = i
+      end
+    end
+    if selected == 0 and type(value) == "string" and value ~= "" then
+      table.insert(names, 1, value)
+      selected = 1
+    end
+    return ui.dropdown(selected, names, { id = id, grow = 1,
+      tooltip = #names == 0 and ("The folder %s/ has no files yet"):format(options.folder)
+        or ("One of the files of %s/, by its name"):format(options.folder), onChange = function(i)
+        set(names[i])
+      end })
   elseif kind == "string" and options.pick == "property" then
     -- the properties of the chosen nodes' components that a save keeps, as type.property, such as onlr.saved's list (DESIGN 10, 13.4):
     -- those of the first node, as a dropdown; a name that it lacks shows as it is, at the top
     return propertyPick(subject, id, value, set)
+  elseif kind == "string" and options.translate == true then
+    -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
+    return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
+      tooltip = "An id of a text in the languages' files, such as menu.start: the game shows its text in the game's language. Return takes it",
+      onSubmit = function(new)
+        set(new)
+      end })
   elseif kind == "string" then
     return text(id, value, set)
   elseif kind == "choice" then

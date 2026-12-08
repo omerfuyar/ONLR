@@ -6,6 +6,9 @@ return {
   id = "t0p000",
   name = "Top",
   components = {
+    smiti18n = {
+      language = {},
+    },
     audio = {
       mixer = {
         kinds = { { name = "music", volume = 1 }, { name = "effects", volume = 1 } },

@@ -9,6 +9,7 @@
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
 local property = require("onlr.library.property")
+local translate = require("onlr.library.translate")
 
 ---@class onlr.Node
 ---@field name string
@@ -182,6 +183,10 @@ function nodes.assign(r, values)
     end
     if value ~= nil then
       c[p.name] = value
+    end
+    -- a translated property's ids, a script's as a node file's, become the language's texts (DESIGN 7.4)
+    if translate.has(decl) then
+      translate.give(c, p.name, decl)
     end
   end
   if values and values.enabled == false then
