@@ -6,7 +6,7 @@ return {
   name = "Lights",
   components = {
     room = {
-      about = "shadows.world darkens the room. A white lamp circles the shapes, and a red beam sweeps; a box, a circle and a polygon cast shadows.",
+      about = "shadows.world darkens the room. A lamp circles and a red beam sweeps; shapes cast shadows, a glass a blue one, and a cookie lights a window's panes.",
       title = "Light and shadows (shadows)",
     },
     shadows = {
@@ -92,6 +92,29 @@ return {
         },
       },
     },
+    -- Glass lets blue light through, so its shadow is blue.
+    {
+      id = "gl4s15",
+      name = "Glass",
+      posX = 480,
+      posY = 200,
+      components = {
+        onlr = {
+          paint = {
+            color = { 0.5, 0.85, 1, 0.5 },
+          },
+          shape = {
+            height = 70,
+            width = 8,
+          },
+        },
+        shadows = {
+          caster = {
+            transmission = { 0.1, 0.7, 0.9, 1 },
+          },
+        },
+      },
+    },
     -- The lamp is a child of a node that turns, so it circles the middle.
     {
       id = "sw1n15",
@@ -129,6 +152,24 @@ return {
           },
         },
         spin = { speed = 0.4 },
+      },    },
+    -- A light through a window: its cookie is the window's frame.
+    {
+      id = "w1nd15",
+      name = "Window",
+      posX = 570,
+      posY = 120,
+      components = {
+        shadows = {
+          light = {
+            color = { 1, 0.9, 0.6, 1 },
+            cookie = "images/window.png",
+            cookiePlace = {
+              angle = 0.3,
+            },
+            radius = 70,
+          },
+        },
       },
     },
   },

@@ -18,6 +18,11 @@ World.color = onlr.property.color({ 0, 0, 0, 1 }, {
   description = "The colour where no light reaches, which the scene is multiplied by: black is dark, white is no darkness",
 })
 
+World.quality = onlr.property.choice("high", {
+  choices = { "low", "medium", "high" },
+  description = "How sharp its shadows are, and what they cost: low draws them at half the size without smoothing their edges, for a weak GPU such as a phone's; medium at three quarters; high at full size, smoothed",
+})
+
 -- Shädows' world, made when it is first needed: its lights and casters may load before it on the same node.
 ---@return table
 function World:_world()
@@ -76,6 +81,9 @@ function World:drawTree(draw)
     lit:Resize(side, side)
     self.side = side
   end
+  if lit:GetSettings():GetQuality() ~= self.quality then
+    lit:SetQuality(self.quality)
+  end
   lit:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
   lit:SetPosition(cx - half, cy - half, scale)
   for _, member in ipairs(self.members) do
@@ -101,7 +109,7 @@ function World:drawTree(draw)
   love.graphics.scale(1 / scale)
   love.graphics.setBlendMode("multiply", "premultiplied")
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(lit:GetCanvas(), 0, 0)
+  love.graphics.draw(lit:GetCamera().Canvas, 0, 0)
   love.graphics.pop()
 
   love.graphics.push("all")

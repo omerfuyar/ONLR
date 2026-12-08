@@ -74,6 +74,13 @@ function love.load()
 
   image("samples/speed/images/dot.png", 4, 4, { 1, 1, 1 }, circle(2, 2, 2))
 
+  -- the gallery's window, a shadows.light's cookie: four panes that let the light through, in a frame that blocks it
+  image("samples/gallery/images/window.png", 32, 32, { 1, 1, 1 }, function(x, y)
+    local function pane(v)
+      return v > 3 and v < 29 and math.abs(v - 16) > 1.5
+    end
+    return pane(x) and pane(y)
+  end)
   image("samples/coinrun/images/player.png", 32, 48, { 0.3, 0.5, 0.9 })
   image("samples/coinrun/images/shadow.png", 32, 8, { 0, 0, 0, 0.4 }, function(x, y)
     return ((x - 16) / 16) ^ 2 + ((y - 4) / 4) ^ 2 <= 1

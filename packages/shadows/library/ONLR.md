@@ -1,7 +1,7 @@
 # ONLR's copy of Shädows
 
-These are the files of [Shädows](https://github.com/matiasah/shadows)'s `src/shadows/`, at commit `ccb3597`
-(2026-11-16), with its licence. They are changed so that the library sets no global, as every library in ONLR must
+These are the files of [Shädows](https://github.com/matiasah/shadows)'s `src/shadows/`, at commit `2567484`
+(2026-11-27), with its licence. They are changed so that the library sets no global, as every library in ONLR must
 (TODO.md, Libraries), and so that it loads from a package's folder. ONLR maintains them.
 
 Each change is marked with a comment that starts with `ONLR:`. To take a newer version, copy its `src/shadows/` here
@@ -22,9 +22,11 @@ and make the same changes:
 
 2. `init.lua` finds its files under `packages/` too, where a package's folder is, after its own test of `src/`.
 3. `init.lua` preloads `shadows.BodyTransform`, which upstream finds by its path from the game's folder.
-4. `LightWorld.lua` gets `LightWorld:GetCanvas()`, before `LightWorld:Draw()`, which returns `self.Canvas`. Upstream draws the light canvas only at the screen's corner, unturned; the package draws it with the camera's angle too. To offer upstream.
-5. `Shaders.lua`'s `AberrationShader` declares `extern float Aberration;` without upstream's `= 2.0`, which a phone's
+4. `Shaders.lua`'s `AberrationShader` declares `extern float Aberration;` without upstream's `= 2.0`, which a phone's
    GLSL ES refuses, and sends 2.0 after it is made. To offer upstream.
+
+Until `ccb3597`, `LightWorld.lua` got a `GetCanvas()` too, so the package could draw the light turned with a camera.
+Since `2e08991`, upstream gives it: a world's `GetCamera()` is its `LightCamera`, whose `Canvas` is documented.
 
 Then run the `lights` sample's test, which checks that the library sets no global, and that every shader is valid as
 GLSL ES.
