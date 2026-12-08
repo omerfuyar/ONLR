@@ -22,7 +22,7 @@ return {
     {
       id = "0utput",
       type = "output.color",
-      x = 1200,
+      x = 1260,
       y = 0,
       inputs = {
         color = "mu1t00.result",
@@ -31,8 +31,8 @@ return {
     {
       id = "edg300",
       type = "math.curve",
-      x = 720,
-      y = 260,
+      x = 480,
+      y = 280,
       values = {
         curve = {
           { x = 0, y = 0.35 },
@@ -82,7 +82,7 @@ return {
     {
       id = "mu1t00",
       type = "math.multiply",
-      x = 960,
+      x = 1020,
       y = 0,
       inputs = {
         a = "gr4d00.color",
@@ -93,7 +93,7 @@ return {
       id = "sp1t00",
       type = "math.split",
       x = 240,
-      y = 160,
+      y = 260,
       inputs = {
         value = "uv0000.uv",
       },
@@ -102,7 +102,7 @@ return {
       id = "uv0000",
       type = "input.uv",
       x = 0,
-      y = 160,
+      y = 260,
     },
   },
 }

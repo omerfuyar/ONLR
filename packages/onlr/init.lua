@@ -20,6 +20,9 @@ onlr.loop = require("onlr.library.loop")
 onlr.tree = require("onlr.library.tree")
 onlr.property = require("onlr.library.property")
 onlr.font = require("onlr.library.font")
+-- curve.new(points) makes a curve, as a curve property gives one, whose at(x) a script reads; an ira-script's Curve block makes its own
+-- so (DESIGN 6.2, 6.8)
+onlr.curve = require("onlr.library.curve")
 
 -- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name.
 local OWN = {

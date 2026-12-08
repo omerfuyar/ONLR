@@ -45,13 +45,18 @@ Emitter.radialAcceleration = range(0, 0, { description = "Away from the emitter"
 Emitter.tangentialAcceleration = range(0, 0, { description = "Around the emitter" })
 Emitter.linearDamping = range(0, 0)
 
-Emitter.size = onlr.property.number(1, { min = 0, heading = "Look", description = "A particle's size: its image's scale at the top of sizes" })
-Emitter.sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
-  description = "A particle's size over its life, from its birth at the left to its end at the right, times size. LÖVE reads it at 8 even places and blends straight between them",
+Emitter.size = onlr.property.number(1, {
+  min = 0, heading = "Look", label = "Size multiplier", description = "Size over time is multiplied by it: a particle's image's scale where that curve is at 1. A script's size",
 })
-Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "How much of sizes each particle may skip: 0 goes through all of it, 1 a random part" })
+-- the curve's grid has a line at each of the 8 places where LÖVE reads it
+Emitter.sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
+  label = "Size over time", columns = 7,
+  description = "A particle's size over its life, from its birth at the left to its end at the right, times Size multiplier. LÖVE reads it at the grid's 8 lines and blends straight between them. A script's sizes",
+})
+Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "How much of Size over time each particle may skip: 0 goes through all of it, 1 a random part" })
 Emitter.colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
-  description = "A particle's colour and alpha over its life, from its birth at the left to its end at the right. LÖVE reads it at 8 even places and blends straight between them",
+  label = "Color over time",
+  description = "A particle's colour and alpha over its life, from its birth at the left to its end at the right. LÖVE reads it at 8 even places and blends straight between them. A script's colors",
 })
 Emitter.rotation = range(0, 0, { description = "Each particle's angle at its start" }, true)
 Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)

@@ -175,25 +175,29 @@ local function lockedValues()
   return type(all) == "table" and all or {}
 end
 
--- Whether a value is locked on one of the nodes.
+-- Whether a value is locked on one of the nodes; key is one value's, or a list of a row's values, such as a node's Position's.
 local function isLocked(file, paths, key)
   local byNode = lockedValues()[file]
   for _, path in ipairs(type(byNode) == "table" and paths or {}) do
-    if type(byNode[path]) == "table" and byNode[path][key] then
-      return true
+    for _, each in ipairs(type(key) == "table" and key or { key }) do
+      if type(byNode[path]) == "table" and byNode[path][each] then
+        return true
+      end
     end
   end
   return false
 end
 
--- Locks the value on every node, or unlocks it on every node while one has it locked.
+-- Locks the value, or each of a row's, on every node, or unlocks them on every node while one has one locked.
 local function toggleLock(file, paths, key)
   local all = format.copy(lockedValues())
   local byNode = type(all[file]) == "table" and all[file] or {}
   local on = not isLocked(file, paths, key)
   for _, path in ipairs(paths) do
     local keys = type(byNode[path]) == "table" and byNode[path] or {}
-    keys[key] = on or nil
+    for _, each in ipairs(type(key) == "table" and key or { key }) do
+      keys[each] = on or nil
+    end
     byNode[path] = next(keys) and keys or nil
   end
   all[file] = next(byNode) and byNode or nil
@@ -217,7 +221,8 @@ end
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
 ---@field panel ecs.Panel
----@field folded table<string, true> the folded components and sections, by type and by row
+---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
+---without either a component and a heading's section open and a group's and a list's folded
 ---@field drops table[] the rows of the last draw that take a dragged file or node
 ---@field scale number the surface's pixels for each layout unit, at the last draw
 ---@field lock { file: string, paths: string[] }? the nodes that it keeps showing while others are chosen
@@ -299,7 +304,7 @@ function Inspector:control(subject, id, decl, value, set)
     -- a curve is shaped with the pointer, as Unity's and Godot's curves are, and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
     local points = type(value) == "table" and value or decl.default
-    return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max,
+    return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max, columns = options.columns,
       tooltip = (value == MIXED and "The nodes differ: a change gives each of them these points. " or "")
         .. "A press on the empty part adds a point, a drag moves one, and a double click or Delete takes one away; a right click on a point "
         .. "makes its way to the next smooth, straight or in steps, and a chosen point's handles bend its slope; Escape ends a drag where it started",
@@ -429,14 +434,10 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
   local dropsBefore = #self.drops
   local name = title or (decl.options and decl.options.label) or shared.words(decl.name or "")
   local description = decl.options and decl.options.description
-  -- a heading that the declaration names shows above the property, to part a type's properties
-  local heading = decl.options and decl.options.heading
-  if type(heading) == "string" and heading ~= "" then
-    out[#out + 1] = ui.text(heading, { style = STYLES.heading })
-  end
   if decl.kind == "group" or decl.kind == "list" then
-    -- a group and a list fold, as a component does, under a heading whose click folds them; the inspector keeps what is folded by
-    -- the property's place in its type, such as onlr.shape:points, so it stays folded for every node (DESIGN 13.4)
+    -- a group and a list fold, as a component does, under a heading whose click unfolds them, folded until the user opens them; the
+    -- inspector keeps what is open by the property's place in its type, such as onlr.shape:points, so it stays open for every node
+    -- (DESIGN 13.4)
     local foldKey = id:gsub("^[^:]*:", "")
     local inner = {}
     if mark then
@@ -500,9 +501,9 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       inner = { ui.column({ gap = 6, stretch = true, disabled = true }, inner) }
       self:lockDrops(dropsBefore)
     end
-    local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = not self.folded[foldKey],
+    local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
       onChange = function(open)
-        self.folded[foldKey] = not open or nil
+        self.folded[foldKey] = not open
         self.panel:redraw()
       end }, inner)
     -- an item that is a group or a list has its × beside its heading, and a property its lock before it
@@ -644,9 +645,12 @@ local function resetMark(id, reset)
   return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset: the instance changes this value. A click puts back the base's.", onClick = reset })
 end
 
--- the node's own numbers, each with its default, which a reset gives back (DESIGN 13.4)
+-- the node's own numbers as rows of one to three fields, a vector's parts side by side, each field with its default, which a reset
+-- gives back (DESIGN 13.4)
 local FIELDS = {
-  { "posX", "Position X", 0 }, { "posY", "Position Y", 0 }, { "rot", "Rotation", 0 }, { "sclX", "Scale X", 1 }, { "sclY", "Scale Y", 1 }, { "z", "Z", 0 },
+  { "Position", { "posX", 0 }, { "posY", 0 }, { "z", 0 } },
+  { "Rotation", { "rot", 0 } },
+  { "Scale", { "sclX", 1 }, { "sclY", 1 } },
 }
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
@@ -726,18 +730,25 @@ function Inspector:fileSubject(out)
     end
   end
 
+  -- the mark of a row whose field, or one of whose fields, an instance changes: a click puts back the base's (DESIGN 13.5)
   local function fieldMark(field)
+    local names = type(field) == "table" and field or { field }
     for _, node in ipairs(nodes) do
-      if node.changed[field] then
-        return resetMark(key .. ":" .. field, function()
-          local changes = {}
-          for _, other in ipairs(nodes) do
-            if not other.own then
-              changes[other.path] = { [field] = other.base[field] }
+      for _, name in ipairs(names) do
+        if node.changed[name] then
+          return resetMark(key .. ":" .. names[1], function()
+            local changes = {}
+            for _, other in ipairs(nodes) do
+              if not other.own then
+                changes[other.path] = {}
+                for _, each in ipairs(names) do
+                  changes[other.path][each] = other.base[each]
+                end
+              end
             end
-          end
-          project.setFields(file, changes, "Put back " .. field)
-        end)
+            project.setFields(file, changes, "Put back " .. table.concat(names, ", "))
+          end)
+        end
       end
     end
   end
@@ -759,14 +770,30 @@ function Inspector:fileSubject(out)
   local own = {}
   -- a field's row, with its lock at its start, as a property's (DESIGN 13.4); a value that differs from its default shows its name in
   -- the accent and a reset, as a component's property does, unless an instance's mark is there or the nodes differ
+  -- field is a field's name, or for a row of a vector's parts, such as Position, the list of its fields, with their values and defaults
+  -- in lists: the row has one lock, one mark and one reset, for all of its fields
   local function ownRow(field, title, control, value, default)
-    local lock = lockOf(key .. ":" .. field, file, paths, field)
+    local names = type(field) == "table" and field or { field }
+    local values = type(field) == "table" and value or { value }
+    local defaults = type(field) == "table" and default or { default }
+    local lock = lockOf(key .. ":" .. names[1], file, paths, field)
     if lock.on then
       disable(control)
     end
     local mark = fieldMark(field)
-    local reset = not mark and not lock.on and default ~= nil and value ~= MIXED and value ~= default and fields.reset(key .. ":" .. field, "Reset: back to the default", function()
-      project.setField(file, paths, field, default)
+    local differs = false
+    for i in ipairs(names) do
+      differs = differs or (defaults[i] ~= nil and values[i] ~= MIXED and values[i] ~= defaults[i])
+    end
+    local reset = not mark and not lock.on and differs and fields.reset(key .. ":" .. names[1], "Reset: back to the default", function()
+      local changes = {}
+      for _, path in ipairs(paths) do
+        changes[path] = {}
+        for i, name in ipairs(names) do
+          changes[path][name] = defaults[i]
+        end
+      end
+      project.setFields(file, changes, "Reset " .. title)
     end)
     own[#own + 1] = property(reset and { { text = title, color = "accent" } } or title, nil, {
       lock.element, control, atEnd(mark), reset or false,
@@ -779,15 +806,21 @@ function Inspector:fileSubject(out)
   ownRow("name", "Name", text(key .. ":name", common(nodes, function(n)
     return n.name
   end), setField("name")))
-  for _, field in ipairs(FIELDS) do
-    local value = common(nodes, function(n)
-      return n[field[1]]
-    end)
-    local set, decl, stored = setField(field[1]), nil, value
-    if field[1] == "rot" then
-      decl, value, set = inDegrees({ kind = "number" }, value, set)
+  for _, row in ipairs(FIELDS) do
+    local names, stored, defaults, parts = {}, {}, {}, {}
+    for i = 2, #row do
+      local name = row[i][1]
+      local value = common(nodes, function(n)
+        return n[name]
+      end)
+      local set, decl = setField(name), nil
+      names[#names + 1], stored[#stored + 1], defaults[#defaults + 1] = name, value, row[i][2]
+      if name == "rot" then
+        decl, value, set = inDegrees({ kind = "number" }, value, set)
+      end
+      parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
     end
-    ownRow(field[1], field[2], number(key .. ":" .. field[1], value, set, decl), stored, field[3])
+    ownRow(names, row[1], #parts > 1 and ui.row({ gap = 4, grow = 1 }, parts) or parts[1], stored, defaults)
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
@@ -937,8 +970,27 @@ function Inspector:fileSubject(out)
       return true
     end
     local docs = shared.typeDocs(typeName)
+    -- A heading that a declaration names starts a section, which folds, as a component does, and holds the properties up to the next
+    -- heading, to part a type's properties, as the emitter's Emission and Motion; it is open until the user folds it, and stays so for
+    -- every node of the type (DESIGN 13.4).
+    local into, heading, headingRows = body, nil, nil
+    local function endSection()
+      if heading and headingRows and headingRows[1] then
+        local foldKey = typeName .. "#" .. heading
+        body[#body + 1] = ui.section(heading, { id = cid .. "#" .. heading, gap = 6, open = not self.folded[foldKey], onChange = function(open)
+          self.folded[foldKey] = not open or nil
+          self.panel:redraw()
+        end }, headingRows)
+      end
+    end
     for _, decl in ipairs(info and info.properties or {}) do
       declared[decl.name] = true
+      local named = decl.options and decl.options.heading
+      if type(named) == "string" and named ~= "" then
+        endSection()
+        heading, headingRows = named, {}
+        into = headingRows
+      end
       if holds(decl.options and decl.options.when or {}) then
         local settled = settleAngles(decl, holds) --[[@as table]]
         -- a property's description is its option, or the `---` comment above its line in its type's file (DESIGN 13.4)
@@ -951,10 +1003,11 @@ function Inspector:fileSubject(out)
           options.description = doc
           settled.options = options
         end
-        self:rows(subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
+        self:rows(subject, into, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
           setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
       end
     end
+    endSection()
     -- Values of properties that the type does not declare, as the node file writes them.
     local extra = {}
     for _, node in ipairs(nodes) do

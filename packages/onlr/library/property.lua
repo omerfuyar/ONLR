@@ -29,6 +29,12 @@ local gradient = require("onlr.library.gradient")
 ---inspector shows and takes in degrees (DESIGN 6.2). A table in when's form, { kind = "hinge" }, makes it an angle only while
 ---the properties that it names have one of their values
 
+---@class onlr.CurveOptions : onlr.PropertyOptions
+---@field min? number the y at the bottom of the inspector's curve, 0 when left out; its points stay between min and max
+---@field max? number the y at its top, 1 when left out
+---@field columns? integer how many equal parts the lines of the curve's grid cut it into across, 4 when left out, as an emitter's 7
+---puts a line at each of the 8 places where LÖVE reads it
+
 ---@class onlr.PointOptions : onlr.PropertyOptions
 ---@field handles? boolean the node view's Shape tool drags the point, or each point of a list, in the node's space
 
@@ -82,6 +88,7 @@ local TAKEN = {
   extensions = { file = true },
   handles = { vector = true, list = true },
   blend = { gradient = true },
+  columns = { curve = true },
   preload = { nodeFile = true },
 }
 
@@ -103,6 +110,9 @@ local function declare(kind, default, options, extra)
     if kinds ~= true and not (kinds and kinds[kind]) then
       fail(("a %s takes no option %s"):format(kind, tostring(name)))
     end
+  end
+  if options.columns ~= nil and (type(options.columns) ~= "number" or options.columns < 1 or options.columns % 1 ~= 0) then
+    fail(("the option columns of a %s is a whole number of 1 or more"):format(kind))
   end
   for _, option in ipairs({ "when", "angle" }) do
     local value = options[option]
@@ -234,7 +244,7 @@ end
 ---slope, its own slope in place of the automatic one. The component gets an onlr.Curve, whose at(x) gives the y at an x:
 ---self.fade:at(time / duration). A node file keeps the points as a list of { x = 0, y = 1 }, with blend and slope when they are set.
 ---@param points? onlr.CurvePoint[] a line from min to max when left out
----@param options? onlr.NumberOptions min and max only
+---@param options? onlr.CurveOptions
 ---@return onlr.Curve
 function property.curve(points, options)
   local min, max = options and options.min or 0, options and options.max or 1
