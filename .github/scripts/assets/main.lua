@@ -57,7 +57,7 @@ local function tone(frequency, seconds)
 end
 
 function love.load()
-  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/maps samples/audio/sounds")
+  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/maps samples/audio/sounds samples/text/sounds samples/gallery/sounds")
 
   image("samples/properties/images/dot.png", 4, 4, { 1, 0, 0 })
   wav("samples/properties/sounds/beep.wav", 0.05, tone(880, 0.05))
@@ -65,6 +65,9 @@ function love.load()
   wav("samples/audio/sounds/hum.wav", 0.5, tone(110, 0.5))
   wav("samples/audio/sounds/song.wav", 1, tone(330, 1))
   wav("samples/audio/sounds/wide.wav", 0.2, tone(440, 0.2), 2)
+  -- a blip for each letter that onlr.typing types
+  wav("samples/text/sounds/blip.wav", 0.04, tone(990, 0.04))
+  wav("samples/gallery/sounds/blip.wav", 0.04, tone(990, 0.04))
 
   image("samples/loading/images/one.png", 2, 2, { 1, 0, 0 })
   image("samples/loading/images/two.png", 2, 2, { 0, 1, 0 })

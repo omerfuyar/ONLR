@@ -889,6 +889,7 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 | `node:toWorld(x, y)`, `node:toLocal(x, y)`                                                                           | Turn a point of the node's space into the world's, and back.                                                |
 | `node:setWorldPosition(x, y)`                                                                                        | Moves the node to a point of the world, whatever its parents' places are.                                   |
 | `component:isEnabled()`, `component:setEnabled(enabled)`                                                             | Whether the component is on (6.4), and turns it on or off.                                                  |
+| `onlr.richtext.parse(text)`, `rich:draw(font, limit, align, scale, time, shown, appeared)`, `onlr.richtext.plain(text)` | A text's marks, parsed once, and drawing it with them; its text without them (10.1). |
 | `onlr.font.sharp(font)`, `onlr.font.apply(font)`                                                                     | The font at the size that the drawing shows it, and the scale to draw it at; `apply` also sets that scale (10). |
 
 - A node's fields are `name`, its place, `posX` to `sclY`, and `components`, which holds the components themselves (6.1). A script reads and sets them as plain fields: `self.node.posX = 10`. No function stands before a component: `self.node.components.onlr.sprite`.
@@ -957,13 +958,14 @@ Each file of the engine holds one thing. The engine is laid out as a package is 
 | `library/curve.lua`                                 | `onlr.Curve`, what a `curve` property gives a component: its points and `at(x)` (6.2); a curve as a shader's array and as GLSL (6.7, 6.8).                |
 | `library/gradient.lua`                              | `onlr.Gradient`, what a `gradient` property gives a component: its stops, its blend and `at(t)` (6.2); a gradient as a shader's array and as GLSL (6.7, 6.8). |
 | `library/font.lua`                                  | `onlr.font`: fonts at the size that the drawing shows them (10).                                                                                           |
+| `library/richtext.lua`                              | `onlr.richtext`: a text's marks, parsed, laid out and drawn (10.1).                                                                                        |
 | `library/shader.lua`                                | Shaders (6.7): loading a GLSL file or an ira-shader, reading its values, checking it as GLSL ES, and `time`.                                              |
 | `library/graph.lua`                                 | Graphs (6.8): reading a graph, building its code, loading an ira-script as a component type, and naming the block of a line of it. `onlr` does not join it: a game uses a graph through its component or its shader, never the builder, which the preview runs for the editor (12.5). |
 | `library/wires.lua`                                 | The kinds of a graph's pins, and which wires can join (6.8). It requires nothing, so the editor loads it from the project's engine (13.9).                 |
 | `library/blocks/`                                   | The types of blocks (6.8), a file for each family: each type's pins and the code that it builds: `event.lua`, `flow.lua`, `input.lua`, `property.lua`, `node.lua`, `math.lua`, `pattern.lua`, `text.lua`, `call.lua`, `debug.lua` and `output.lua`. |
 | `library/data.lua`                                  | Reading data files (4), and loading the files that properties name.                                                                                        |
 | `library/formats.lua`                               | The definitions of the data files' formats (4.3). Only a code editor reads it.                                                                             |
-| `components/`                                       | The engine's components (10), one in each file: `sprite.lua`, `text.lua`, `shape.lua`, `paint.lua`, `shader.lua`, and the camera's in `camera/`: `view.lua`, `follow.lua`, `limits.lua` and `shake.lua`.                                                   |
+| `components/`                                       | The engine's components (10), one in each file: `sprite.lua`, `text.lua`, `typing.lua`, `shape.lua`, `paint.lua`, `shader.lua`, and the camera's in `camera/`: `view.lua`, `follow.lua`, `limits.lua` and `shake.lua`.                                                   |
 | `license.txt`                                       | The engine's licence, which an export holds (14.1).                                                                                                        |
 
 - The engine is in `packages/` as a package is, with its components in `components/`. So the editor finds the engine's components and a package's in one way. ONLR's repository keeps it so too: its `packages/` holds the engine and the packages that ONLR ships, with the same files that a project holds. Its source carries its own definitions (4.3), so it needs no definitions file.
@@ -1066,12 +1068,13 @@ return {
 
 ## 10. The engine's components
 
-The engine has nine component types: `onlr.shape`, a node's outline, three that draw, one that draws through a shader, and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
+The engine has ten component types: `onlr.shape`, a node's outline, three that draw, one that types a text, one that draws through a shader, and the camera's four in the folder `camera/`: the view, and three that help it. A folder of types (6.1) keeps a family together, so `onlr.camera.follow` is found beside `onlr.camera.view`. They are written as scripts are, with the functions of section 7 and LÖVE alone.
 
 | Type          | Is                                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------------- |
 | `onlr.sprite` | An image, or a part of one.                                                                         |
-| `onlr.text`   | A text in a font.                                                                                   |
+| `onlr.text`   | A text in a font, with marks that colour and move parts of it (10.1).                               |
+| `onlr.typing` | Types its node's text letter by letter, with a sound, and tells its node (10.1).                     |
 | `onlr.shape`  | A node's outline: a rectangle, a circle, a polygon or a line. It draws nothing in the game.          |
 | `onlr.paint`  | Draws its node's `onlr.shape`, filled or as an outline, in a colour.                                 |
 | `onlr.shader` | Draws its node and all under it through shaders, in passes (6.7): the first on each draw alone or on all of them as one picture, and each later one on the picture. |
@@ -1100,6 +1103,11 @@ Their properties use LÖVE's names wherever LÖVE has one:
 |               | `color`           | `color`                                       | white      | The text's colour.                                                                               |
 |               | `width`           | `number`                                      | 0          | Where lines wrap, as the limit of `love.graphics.printf`. 0 wraps nothing.                       |
 |               | `align`           | `choice` of left, center, right and justify   | left       | How the lines lie within `width`.                                                                |
+| `onlr.typing` | `speed`           | `number`                                      | 30         | Letters a second. 0 shows the text at once.                                                      |
+|               | `sound`           | `sound`                                       |            | Played for each letter that is not a space or a sign.                                            |
+|               | `soundEvery`      | `integer`                                     | 2          | Letters for each sound: 1 plays it for every letter.                                             |
+|               | `pitch`           | `group` of `min` and `max`                    | 0.9, 1.1   | Each sound's pitch is chosen between them, so it does not drone.                                 |
+|               | `playOnStart`     | `bool`                                        | true       | Types the text when the component starts. Otherwise the text shows whole until a script calls `play`. |
 | `onlr.shape`  | `kind`            | `choice` of rectangle, circle, polygon and line | rectangle | The shape. The inspector shows only the properties of the chosen kind (6.2).                   |
 |               | `width`, `height` | `number`                                      | 32         | A rectangle's size.                                                                              |
 |               | `radius`          | `number`                                      | 16         | A circle's.                                                                                      |
@@ -1145,7 +1153,7 @@ Their properties use LÖVE's names wherever LÖVE has one:
   - A `picture`, and each pass after the first, costs a canvas of the screen's size: two at most.
   - A picture holds colours multiplied by their alpha, and LÖVE's blending multiplies them again, so a half-transparent edge, such as an image's soft border, darkens a little in a picture. A shader that knows it divides its colour by its alpha first.
   - An instance's change to one pass's value is a change of the whole list of passes, as a `list`'s change is (9): the instance keeps every pass as it was then, and a later change of its base's passes does not reach it.
-- A sprite, a text and a paint have `drawEditor` (6.3), as they look; a shape, a camera's view and its limits have `drawMarks`, as only the editor shows them; and all but the paint have `bounds`. `onlr.paint`'s node is chosen by its shape's bounds; the camera's follow draws its deadzone as a mark and has no `bounds`, and its shake shows nothing. A camera's `drawMarks` draws the frame of what it shows, in blue and 3 pixels wide, named "Camera" inside its top left, at the same size at any zoom.
+- A sprite, a text and a paint have `drawEditor` (6.3), as they look, and a text's `updateEditor` moves its effects while its node is chosen (10.1); a typing has none, as typing is seen in the game; a shape, a camera's view and its limits have `drawMarks`, as only the editor shows them; and all but the paint have `bounds`. `onlr.paint`'s node is chosen by its shape's bounds; the camera's follow draws its deadzone as a mark and has no `bounds`, and its shake shows nothing. A camera's `drawMarks` draws the frame of what it shows, in blue and 3 pixels wide, named "Camera" inside its top left, at the same size at any zoom.
 - The camera's helpers are components beside `onlr.camera.view` on its node, which need it (6.6), and a game takes those that it wants. They change the camera's own properties, so a script can do all that they do, and they leave it to one when it sets the camera itself.
   - `onlr.camera.follow` moves the camera's `posX` and `posY` in `lateUpdate` (6.4), after the scripts and the physics moved its target. Its smoothing is the same at any frame rate. `snap()` puts the camera on its target at once, as when the follow starts, a level begins, or the player is put elsewhere.
   - `onlr.camera.limits` moves the camera's point so that all it shows, at its zoom and its angle, is inside its rectangle; a view larger than the rectangle is centred on it. It does so in `lateUpdate`, and `clamp()` does it at once: the follow calls it after each move, so the two agree whichever updates first. In the node view it draws its rectangle, orange.
@@ -1157,6 +1165,57 @@ Their properties use LÖVE's names wherever LÖVE has one:
   - A shake can show past the limits by its amplitude.
   - `camera:toWorld` and `toScreen` take no shake, so a click during a shake is off by it.
   - The follow and the limits run in `lateUpdate`; a script that sets the camera in its own `lateUpdate` after them is not limited until the next frame.
+
+### 10.1 Marks and typing
+
+A text holds marks: tags in square brackets that colour and move parts of it, and tell typing where to pause and wait. `onlr.text` draws them, and `onlr.typing`, beside it, types the text letter by letter, as a game's dialogue needs. Planned with the owner and built on 2026-12-08, in place of the SYSL-Text package (11.2), whose marks they follow: square tags, as SYSL-Text and Godot write them, with named values, as Godot's.
+
+``` text
+Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[/shake].[wait] [speed=0.3]...[/speed]
+```
+
+- A tag opens with `[name]` and closes with `[/name]`, which ends the last open tag of that name; a tag that is never closed goes to the text's end. A tag takes a main value after `=`, and named values after a space, each optional: `[wave]`, `[wave=4]`, `[wave amplitude=4 frequency=2]`. A value left out is the default below; one that is not a number where a number is wanted is the default too.
+- `[[` is a plain `[`. A tag of a name that is none of these, such as `[1]`, or that is written wrong, such as `[wave spread]`, is plain text, as Godot shows it, so a text that holds brackets shows them.
+- Spans of letters nest, and add up: a `[wave]` inside a `[shake]` moves its letters by both. Of two colours, speeds or voices, the inner one wins.
+
+| Tag        | Main value  | Named values, and their defaults                              | Does                                                                                          |
+| ---------- | ----------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `color`    | `color`     |                                                               | Colours its letters: `#rgb`, `#rrggbb` or `#rrggbbaa`, multiplied by the text's `color`.      |
+| `shake`    | `amplitude` | `amplitude` 1.5 pixels, `frequency` 15                        | Each letter jitters, smoothly, by LÖVE's noise, as `onlr.camera.shake` moves (10).            |
+| `wave`     | `amplitude` | `amplitude` 3 pixels, `frequency` 1 a second, `spread` 0.5    | The letters bob on a wave, each `spread` radians behind the one before.                       |
+| `rainbow`  | `frequency` | `frequency` 0.5 a second, `spread` 0.08                       | The letters' colours go round the rainbow, each `spread` of a turn behind the one before.     |
+| `fade`     | `time`      | `time` 0.25 seconds                                           | Each letter fades in over its time from when it shows: as it is typed, or when the text appears. |
+| `pause`    | `seconds`   | 0.5                                                           | Typing stops for that long.                                                                   |
+| `wait`     |             |                                                               | Typing stops until a script calls `advance`.                                                  |
+| `speed`    | `speed`     | 1                                                             | Its letters type that many times as fast.                                                     |
+| `voice`    | `sound`     |                                                               | Its letters play that sound file, such as `sounds/king.wav`, in place of the typing's `sound`. |
+
+- The names of the values are the camera's shake's, `amplitude` and `frequency` (0.1, principle 13), and offsets are in the node's pixels, so a text's shake and a camera's are set alike.
+- `onlr.richtext` is the shared part, so whatever draws a text reads its marks in one way: `onlr.text`, a script's own dialogue box, and a translated text, whose translations keep their marks. `onlr.richtext.parse(text)` gives an `onlr.RichText`: the text's letters as UTF-8 characters, its `plain` text, each letter's colour and effects, and what typing does before each letter, its `stops`, `speeds` and `voices`. A text is parsed once, and the same text gives the same table while something holds it, so a text that is drawn at each frame makes no garbage. `rich:draw(font, limit, align, scale, time, shown, appeared)` sets the font and draws it as `love.graphics.printf` would, in the colour that is set. `onlr.richtext.plain(text)` gives the text without its marks, which `onlr.text`'s `bounds` measures.
+- A text whose letters neither move nor fade, and that shows whole, draws with one `love.graphics.printf` of LÖVE's coloured text, as fast as a text without marks. Otherwise each letter draws on its own, where `printf` would have put it: the lines that LÖVE's `getWrap` gives, each letter at the width of what comes before it on its line, aligned as `printf` aligns, a line by its width without the spaces at its end, and a justified line with each space's share of the room floored, as LÖVE 11 does. `samples/text` checks that both ways give the same pixels in every align. A text's letters are laid out once for each font, and again when its `width` or `align` changes.
+- The font is the sharp one (10, `onlr.font`), so marks and typing keep a text sharp under a scale, a camera's zoom and the node view's.
+- `onlr.text` keeps its own clock, `time`, which its `update` moves, and notes when each letter is first shown, for `fade`. Its field `shown`, which is no property, is how many letters show, from the first, and all of them when it is `nil`: `onlr.typing` sets it, as `onlr.camera.shake` sets the camera's `shakeX`.
+- `onlr.typing` needs `onlr.text` (6.6). It types at `speed` letters a second, each letter after the one before by `1 / (speed × the [speed] of the letter)`, waits at each `[pause]`, and stops at each `[wait]`. It plays `sound` for each letter that is not a space or a sign, `%s` or `%p`, every `soundEvery` of them, from the first: it stops the sound and plays it again, so a blip is cut by the next one, at a pitch chosen between `pitch.min` and `pitch.max`. A `[voice]`'s sound is loaded once for each typing, with `love.audio.newSource`, as a script loads one.
+- It tells its node with `node:send` (7.2): `typed(letter)` for each letter shown, `waiting()` at a `[wait]`, and `finished()` when the whole text shows. So a script beside it shows a hint while it waits, or opens the next line when it finishes.
+- It reads no keys: the game's script moves it on, from a key, a baton action (11.9), a touch or a SUIT button, as the owner chose on 2026-12-08, as a game's keys are its own (0.2).
+
+  | Function of `onlr.typing` | Does                                                                                         |
+  | ------------------------- | -------------------------------------------------------------------------------------------- |
+  | `play(text)`              | Types a text from its start: sets `onlr.text`'s `text` to it, or, without one, types the text that it has again. |
+  | `advance()`               | At a `[wait]`, types on. While typing, shows at once the rest up to the next `[wait]`, where it waits, or to the end. When finished, does nothing. |
+  | `skip()`                  | Shows the whole text at once, past every `[wait]`, and finishes; no `waiting` is told.      |
+  | `isWaiting()`, `isFinished()` | Whether it stopped at a `[wait]`, and whether the whole text shows.                      |
+
+- A script that sets `onlr.text`'s `text` itself, without `play`, shows it at once, and the typing is finished, without `finished()`. With `playOnStart` off, the text shows whole until a script calls `play`. Turned off, a typing shows its text whole. A `speed` of 0 shows the text at once at `play`.
+- In the node view a text shows every letter, still, and its effects move while its node is chosen, by its `updateEditor` (6.5), as a chosen animation plays. Typing is not shown there: it is seen in the game.
+- `samples/text` tests the marks, their drawing by pixels, and typing; the gallery's room Text shows them, with a dialogue box whose script moves its lines on with Space.
+- The limits, as they are now:
+  - Only these effects. Effects of the game's own, written as these are, that a tag names; a tag that changes the size or the font; and an image inside a text are not built (TODO, Engine).
+  - A named value that a tag does not take, such as a misspelt one, is passed over, as Godot does, and the default stands.
+  - An offset of an effect is not put on a whole pixel, so a waving letter of a pixel font is drawn between pixels.
+  - Each moving letter is a draw of LÖVE's own, which LÖVE batches when they share a font; a text of thousands of moving letters costs as many.
+  - SUIT's label and button draw their text through SUIT, so a mark shows there as it is written (11.13; TODO, Libraries).
+  - A sound that `[voice]` names that is no file is an error when its first letter is typed.
 
 ## 11. Libraries
 
@@ -1191,7 +1250,7 @@ A library becomes one of ONLR's packages only when it keeps every rule below, ch
 The libraries were checked against these rules on 2026-12-08, each against its code, its licence and its last commits, and the owner decided:
 
 - **Kept:** bump for collision of boxes, beside `physics` for every other shape (11.3, 11.4); STI for tile maps (11.7); anim8 (11.5); flux and tick (11.8); baton (11.9); push (11.10); SUIT (11.13); Shädows (11.14).
-- **Approved, not built yet** (TODO, Libraries): binser, for saving the game (0.2); smiti18n, for translation; lua-state-machine, for state machines; Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s own (10), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
+- **Approved, not built yet** (TODO, Libraries): binser, for saving the game (0.2); smiti18n, for translation; lua-state-machine, for state machines; Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
 - **Left out**, with the rule each breaks:
 
   | Library | Rule | Why |
@@ -1659,6 +1718,7 @@ end
   - A widget that its node's `setPaused` pauses still draws, as it was, and takes no pointer.
   - SUIT's keyboard reads one key a frame, and all the text typed in it, which ONLR's copy of SUIT adds together (11.2): two keys pressed in one frame, such as two Backspaces, act once. A held Backspace repeats only when the game turns LÖVE's key repeat on, `love.keyboard.setKeyRepeat(true)`.
   - SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
+  - A widget's text draws through SUIT's theme, so a text's marks (10.1) show there as they are written.
 
 ### 11.14 Light and shadows
 

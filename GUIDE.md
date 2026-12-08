@@ -17,7 +17,7 @@ This guide shows how to make a game with ONLR, step by step. It is written for s
 3. A first game
 4. Scripts and graphs
 5. Node files and instances
-6. The camera, the window and shaders
+6. The camera, the window, shaders and text
 7. Packages
 8. Playing and fixing
 9. Export
@@ -473,7 +473,7 @@ An ira-shader shows what it does as you wire it, before you save:
 - An instance changes values and adds components and children. It removes nothing: turn off what it does not want, with the node's **Active** or the component's **Enabled**.
 - A script makes an instance with `onlr.tree.spawn`, as a gun makes a bullet. A `nodeFile` property with `preload = true` loads the node file with the level, so the first spawn does not wait for the disk.
 
-## 6. The camera, the window and shaders
+## 6. The camera, the window, shaders and text
 
 ### 6.1 A camera
 
@@ -546,6 +546,68 @@ A shader's `extern number time` gets the seconds that the game has run, so a sha
 **Patterns.** The **Pattern** family makes a pattern at each place of what is drawn, its **uv**, which is the drawn place when no wire gives one, so a block alone fills the sprite or the shape: **Noise**, smooth noise from 0 to 1, as clouds or smoke, whose **scale** is how many bumps across and whose **octaves**, 1 to 8, add finer bumps; **Value Noise**, blockier, as static; **Cells**, as stones or scales, the **distance** to each cell's middle and a number of each **cell**'s own; and **Checkers** of two colours. Add time to the **uv** to make one drift. A number becomes colours through a **Gradient**: wire it into its **value**, and shape its ramp on the block, as the inspector's (4.3). Without a **value**, a Gradient goes across its **shape**: **Linear** from left to right, **Radial** out from the middle, **Angle** around it. A property of the kind **gradient**, whose **Get Property** you wire into the block's **ramp**, gives each node its own ramp in the inspector; a shader's gradient holds up to eight stops, and a block's own ramp any number.
 
 **Curves.** A **Curve** block, in the **Math** family, gives its curve's value at its **value**, from 0 to 1, as Godot's and Unity's curve blocks remap a number: shape the curve on the block, as the inspector's, with its smooth, straight and stepped ways and its handles, and set its range under it, **y from** and **to**, for values past 0 and 1. A vector or a colour goes through it number by number, as through **Add**. An ira-script has the same block, which reads its own curve or a curve property's. Without a **value**, it reads the drawn place's x, so the block alone shows its curve across. A noise through a Curve gets a harder or a softer edge; a curve into a Gradient's **value** moves where its colours fall. A property of the kind **curve**, whose **Get Property** you wire into the block's **curve**, gives each node its own curve in the inspector, as the gallery's two skies have, one smooth and one in steps; a shader's curve holds up to eight points, and a block's own any number. A GLSL file declares one as `extern vec4 fade[9]; // curve`.
+
+### 6.4 Text and dialogue
+
+`onlr.text` draws a text. Marks in square brackets colour and move parts of it, and write nothing: type them into the inspector's **Text**, as `The door is [color=#ff4040]locked[/color].`
+
+| Mark                                   | Does                                                         |
+| -------------------------------------- | ------------------------------------------------------------ |
+| `[color=#ff4040]...[/color]`           | Colours the letters.                                         |
+| `[shake]...[/shake]`                   | The letters jitter, as if scared.                            |
+| `[wave]...[/wave]`                     | The letters bob on a wave.                                   |
+| `[rainbow]...[/rainbow]`               | The letters' colours go round the rainbow.                   |
+| `[fade]...[/fade]`                     | Each letter fades in as it shows.                            |
+| `[pause=0.5]`                          | Typing stops for half a second.                              |
+| `[wait]`                               | Typing stops until your script moves it on.                  |
+| `[speed=2]...[/speed]`                 | The letters type twice as fast; `0.5` is half as fast.       |
+| `[voice=sounds/king.wav]...[/voice]`   | The letters type with that sound, for another speaker.       |
+
+A mark takes values by their names, each optional, such as `[wave amplitude=6 frequency=2]` for a bigger, quicker wave, or a main value after `=`: `[shake=3]` shakes 3 pixels. Marks inside marks add up. `[[` writes a `[`, and brackets that are no mark, such as `[1]`, show as they are. In the node view the text shows still, and its marks move while the node is chosen. DESIGN 10.1 lists every value.
+
+**Dialogue.** Give the text's node `onlr.typing` too, and the text types itself, letter by letter: **Speed** is letters a second, **Sound** plays for each letter, every **Sound every** letters, at a **Pitch** between its min and max, so it does not drone. It reads no keys: your script moves it on, so any key, a gamepad's button or a touch does it.
+
+1. Make a node `Line` with `onlr.text`, `onlr.typing`, and a script `talk`. Turn off its **Play on start**, as the script plays the lines.
+2. Write `talk`:
+
+``` lua
+---@class talk : onlr.Component
+local Talk = {}
+
+local LINES = {
+  "Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The road is long.[wait] Rest here.",
+  "[shake]Who's there?[/shake]",
+}
+
+function Talk:start()
+  self.line = 1
+  self.node.components.onlr.typing:play(LINES[1])
+end
+
+function Talk:keypressed(key)
+  local typing = self.node.components.onlr.typing
+  if key ~= "space" then
+    return
+  end
+  if typing:isFinished() and self.line < #LINES then
+    self.line = self.line + 1
+    typing:play(LINES[self.line])
+  else
+    typing:advance()
+  end
+end
+
+-- what onlr.typing tells the node
+function Talk:waiting()
+  print("Press Space")
+end
+
+return Talk
+```
+
+3. Play. The line types with its pause, stops at `[wait]` until Space, and Space while it types shows the rest at once.
+
+`advance()` moves on past a `[wait]`, or shows the rest of the text up to the next one; `skip()` shows it all. The node is told `typed(letter)` for each letter, `waiting()` at a `[wait]` and `finished()` at the end, so a script there shows a hint or opens the next line. Setting the text's `text` yourself shows it at once. The gallery's room Text shows the marks and a dialogue box.
 
 ## 7. Packages
 
