@@ -152,6 +152,18 @@ check.run(function()
       assert(tree.find("English")):send("clicked")
       check.frames(2)
       check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "English makes it English again")
+    elseif root.name == "States" then
+      -- the player walks near the guard, which sees it and chases; a hit makes it hurt, from any state
+      local guard, player = assert(tree.find("Guard")), assert(tree.find("Player"))
+      local machine = guard.components.statemachine.machine
+      check.equal(machine:getState(), "idle", "the guard starts idle")
+      player.posX, player.posY = guard.posX - 60, guard.posY
+      check.frames(2)
+      check.equal(machine:getState(), "chase", "it sees the player near and chases")
+      check.equal(assert(tree.find("State")).components.onlr.text.text, "chase", "its label follows stateChanged")
+      guard:send("mousepressed", 0, 0, 1)
+      check.frames(1)
+      check.equal(machine:getState(), "hurt", "a hit makes it hurt")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game

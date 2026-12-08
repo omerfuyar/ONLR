@@ -1312,8 +1312,8 @@ A library becomes one of ONLR's packages only when it keeps every rule below, ch
 The libraries were checked against these rules on 2026-12-08, each against its code, its licence and its last commits, and the owner decided:
 
 - **Kept:** bump for collision of boxes, beside `physics` for every other shape (11.3, 11.4); STI for tile maps (11.7); anim8 (11.5); flux and tick (11.8); baton (11.9); push (11.10); SUIT (11.13); Shädows (11.14).
-- **Built:** binser, for saving the game (0.2, 7.3, 11.15), and smiti18n, for translation (7.4, 11.16), on 2026-12-08.
-- **Approved, not built yet** (TODO, Libraries): lua-state-machine, for state machines; Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
+- **Built:** binser, for saving the game (0.2, 7.3, 11.15), smiti18n, for translation (7.4, 11.16), and lua-state-machine, for state machines (11.17), on 2026-12-08.
+- **Approved, not built yet** (TODO, Libraries): Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
 - **Left out**, with the rule each breaks:
 
   | Library | Rule | Why |
@@ -1362,7 +1362,7 @@ return {
 - The package's `version` is its own, and grows whenever ONLR changes the package, such as a component of it, even with the same library; its `license` is that of ONLR's files in it. The library's own version, where it comes from and its licence are in `library`, so the editor can tell a newer package from a newer library, and offer either (below). A library that names no version gives its last commit.
 
 - The manifest and `init.lua` stay two files. The editor reads the manifest as any data file (4.1), which cannot load the library. So the manifest describes the package and holds none of its code.
-- `library/` holds the library's code. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget, where they do what the package needs. Where they do not, ONLR changes the library's code itself, in the package's `library/`, rather than working around it in a component or waiting for the library's author: a library that sets a global, a fault, or a function that the package needs and the library lacks, such as flux's `stop` of a group (11.8). ONLR maintains such a copy, and keeps no change for its author; decided by the owner on 2026-12-08. A change keeps every rule of this section, and the library's own documentation true: it adds and fixes, and renames or changes no documented function, so a user who knows the library still knows it (11.1). Each change is marked in its code with `ONLR:`, and a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, so the copy can still take its author's newer versions. `flux`, `tick`, `push`, `moonshine`, `suit`, `sti`, `shadows` and `binser` are so (11.7, 11.8, 11.10, 11.11, 11.13, 11.14, 11.15). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation, or its `ONLR.md`, does not give.
+- `library/` holds the library's code. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget, where they do what the package needs. Where they do not, ONLR changes the library's code itself, in the package's `library/`, rather than working around it in a component or waiting for the library's author: a library that sets a global, a fault, or a function that the package needs and the library lacks, such as flux's `stop` of a group (11.8). ONLR maintains such a copy, and keeps no change for its author; decided by the owner on 2026-12-08. A change keeps every rule of this section, and the library's own documentation true: it adds and fixes, and renames or changes no documented function, so a user who knows the library still knows it (11.1). Each change is marked in its code with `ONLR:`, and a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, so the copy can still take its author's newer versions. `flux`, `tick`, `push`, `moonshine`, `suit`, `sti`, `shadows`, `binser` and `statemachine` are so (11.7, 11.8, 11.10, 11.11, 11.13, 11.14, 11.15, 11.17). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation, or its `ONLR.md`, does not give.
 - A component type is one file, since its name is its file's (6.1). The names start with the package's: `bump.body` is `packages/bump/components/body.lua`. A package's ira-script is a type of the same names, read with its scripts into one space, so a script and an ira-script of one name are refused in a package as in the project, and Add component shows it beside the package's scripts, with the package's mark (13.4). Decided with the owner on 2026-12-07, so a package can ship a component as a graph; built that day, tested by `samples/graphs`, whose own package, `packages/demo/`, git keeps. The files panel shows a package's graph and script as the project's, as their kinds' folders match at any depth (13.7). A graph's Calls list a package's ira-scripts' Messages under the package, as `sum:boost` under Packages › demo, as they list the project's under My code (6.8); built on 2026-12-08. The types are written as scripts are (6), and the editor offers every one of them (13.4).
 - A node file of a package is named by its path, as the project's are: `packages/bump/nodes/box.lua`.
 - A package adds nothing to the engine and changes nothing in it. A game uses a package's library with its components, without them, or both.
@@ -1880,6 +1880,39 @@ language.language = "de"   -- every translated text is German from the next fram
   - smiti18n reads a list of a language's file by its keys, not by numbers: `hud.tips.jump`, not `hud.tips.1`.
   - The node view and the inspector show ids (7.4).
 
+### 11.17 State machines
+
+`statemachine` wraps kyleconroy's lua-state-machine, which keeps a state and the events that move it, after Jake Gordon's javascript-state-machine. Its one type, `statemachine.machine`, is a node's state machine: the states that a guard, a door or a menu goes through, such as idle, chase and hurt, whose events the inspector lists as data, and a script fires. The owner chose on 2026-12-08 to leave it all to the package: the engine holds no state of a node, and what follows a state is a script.
+
+| Property  | Is                                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------------------- |
+| `initial` | The state that the machine starts in. Read when it loads (11.3).                                       |
+| `events`  | Each event: its `name`, the states that it is fired `from`, one, several parted by commas, such as `idle, patrol`, or `*` for any, and the state that it goes `to`. An event of one name may be listed again with other states, as lua-state-machine takes it. |
+
+``` lua
+-- components/guard.lua: fires the events, and follows the state
+function Guard:update()
+  local machine = self.node.components.statemachine.machine
+  if self:seesPlayer() then
+    machine:fire("see")       -- false, and nothing changes, when the state is not one that see is fired from
+  end
+end
+
+function Guard:stateChanged(event, from, to)
+  self.node.components.anim8.animation:play(to)
+end
+```
+
+- `fire(event, ...)` fires an event: the machine goes to its state, and its node is told `stateChanged(event, from, to)` (11.3). It returns false, and changes nothing, when the event is not fired from the state that the machine is in, or a callback of the library refused it; an event that the machine lacks is an error that names it. `getState()`, `is(state)` and `can(event)` read it.
+- `get()` gives lua-state-machine's machine, for all of its own functions and callbacks: an event's method, `fsm:see()`, `onbefore<event>` that returns false to refuse, `onleave<state>` that returns the library's `ASYNC` and waits for `transition(event)`, as a door that waits for its animation to end.
+- The machine is made when the component loads, so another component's `start` may fire its events. A script that changes `events` makes the machine again, in the state that it is in, with the callbacks that a script gave it, in the next frame or when it next calls the component (11.3).
+- An event cannot be named as a function or a field of the library's machine, such as `is` or `current`, which it would hide: that is an error that names it.
+- `library/` is ONLR's own copy of lua-state-machine (11.2): its `can` failed for an event that the machine lacks, and its `todot`, which writes the machine as a Graphviz graph, wrote with `io.open`; in LÖVE it writes into the save folder. `packages/statemachine/library/ONLR.md` lists the changes, and the `statemachine` sample's test checks them (16).
+- The limits, as they are now:
+  - The initial state is lua-state-machine's: it is set without an event, so no `stateChanged` is told for it. A script reads `getState()` in its `start`.
+  - A machine has no time of its own: a state that ends after a while is a timer's, such as `tick.timers` (11.8), that fires an event.
+  - The node view shows nothing of the machine: no picture of its states and events.
+
 ## 12. The runner and the link
 
 ### 12.1 The runner
@@ -2378,6 +2411,7 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 - `samples/gallery` is the demonstration, not a test of one part: a project of rooms, one node file each in `nodes/rooms/`, named by its number in the bar and its name, as `12_sound.lua`, one number each, so a room's file and its place in the game agree, that shows what the engine, its packages and the editor do. A bar in its top node goes from room to room, by its buttons or Page Up and Page Down; each room's root has a `room` component with the room's title and what it shows. A significant feature that a game shows goes into the gallery in the same piece of work as the feature: into the room of its part, as the tile map room shows sti's collisions and objects, or a room of its own, a node file whose name orders it among the others, with nothing else to change. A feature of the editor alone, such as a key of the node hierarchy, has no room, since the gallery is a game. Its test only keeps it working: it visits every room, runs it, and checks a few things in each. It has no test of the editor, since an editor test cannot read the preview's nodes.
 - `samples/save` tests saving (7.3, 11.15): it changes a player's place and coins, takes a coin, closes a door, changes the top node's settings and spawns a saved bullet and an unsaved spark, saves, loads another root, reads the save, and checks that each comes back as `onlr.saved` says, before the nodes start, that a coin taken before a read stays taken in the next save, the errors of what a save cannot keep, and ONLR's binser's files in the save folder.
 - `samples/language` tests translation (7.4, 11.16): the top node's and the root's texts, a script's default and a list are translated when they load, follow a change of the language, fall back, keep their marks, leave a text that a script set, translate what `addComponent` and a new root make, and show their ids without a translator; a language that the folder lacks is an error, and the library sets no global.
+- `samples/statemachine` tests state machines (11.17): a guard's machine starts in its initial state, fires events from one state, a list of them and `*`, refuses others, tells its node `stateChanged`, takes the library's callbacks that refuse and wait, makes itself again when a script adds an event, refuses a name that the library's machine has, and ONLR's copy of the library's `can` and `todot`.
 - One sample has thousands of nodes. It is the measure of speed: its test reports the time of a frame.
 - A change that breaks a sample changes the sample in the same piece of work.
 
