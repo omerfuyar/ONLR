@@ -1,6 +1,6 @@
 # ONLR Technical Design
 
-This document explains how ONLR is built: its parts, the project's files, the engine, the link between editor and game, and export. Read [OVERVIEW.md](OVERVIEW.md) first; this document uses its words and does not repeat it.
+This document explains how ONLR is built: its parts, the project's files, the engine, the link between editor and game, and export. What ONLR is, and how a user works with it, is in [GUIDE.md](GUIDE.md), whose words this document uses; section 0 holds the rules that every part keeps to.
 
 **How to read it:**
 
@@ -14,6 +14,7 @@ This document explains how ONLR is built: its parts, the project's files, the en
 
 ## Contents
 
+0. Rules
 1. Conventions
 2. Parts
 3. Projects
@@ -35,6 +36,39 @@ This document explains how ONLR is built: its parts, the project's files, the en
 - Glossary
 
 ---
+
+## 0. Rules
+
+What every part of ONLR keeps to, the engine, the editor, the packages and what users are given. A design that breaks one of them is changed, not the rule. The rules that a library keeps to become a package are in 11.2.
+
+### 0.1 Principles
+
+1. **LÖVE is unchanged.** ONLR uses LÖVE's own executables, and a game needs nothing else to run. ONLR ships no changed LÖVE.
+2. **A project is a LÖVE game.** LÖVE runs the folder without the editor (3.1).
+3. **LÖVE stays in reach.** A script uses LÖVE's names and may call all of LÖVE (6.3).
+4. **Data, not generated code.** The editor writes data, and a fixed engine reads it. The only code in a project is the user's, the engine's and that of its libraries. A graph is data too: the engine builds its code in memory, and no file of it is written (6.8).
+5. **One renderer.** LÖVE draws everything the user sees of a game, in the editor too (12.3).
+6. **The engine's components are written as the user's are.** They use only what a script can use (2.1).
+7. **Parts stand alone.** The engine knows no library and nothing of the editor, and a library does not know the engine. The editor knows a game by its files and by what LÖVE tells it (12.5).
+8. **Files are Lua tables.** Every data file of ONLR is a Lua file that returns a table, with definitions that guide a code editor (4).
+9. **Few dependencies.** A library is included only when it earns its place (11.2).
+10. **Easy to set up.** One archive holds everything that making and running a game needs, and nothing is installed (15.3).
+11. **Do not lose what is not understood.** A field or a component that the editor does not know is kept when it writes a file (4.2).
+12. **Composition, not inheritance.** A node is what its components make it, and a node file is made of nodes and of instances of other node files. No component type inherits another.
+13. **One way for one job.** Every package is used the same way. One job is one component type, and its variants are a choice in it, whose inspector shows only what the chosen one uses, such as a shape's kind; different jobs are types of their own, in a folder when they are a family. Values use LÖVE's names, and the same meaning has the same name in every package, such as `origin` for the point that is at the node's place.
+14. **One owner per value.** A value that two components of a node would hold is held by one, and the others read it there, such as a node's outline, which drawing, physics, shadows and collision share. So a change is made once.
+
+### 0.2 What stays in the user's code
+
+All of the game's logic. A script may call any function of LÖVE (6.3).
+
+What LÖVE or a library already does has no part of the engine for it: the user's scripts call the library, through a package's components (11.2) or as its own documentation says (11.1). Turning keys and buttons into a game's actions is baton's (11.9), and menus inside the game are SUIT's (11.13). Saving the game is the package binser's, with `love.filesystem`, as the owner approved on 2026-12-08; it is not built yet (TODO, Libraries).
+
+### 0.3 Not in the design
+
+- Changing LÖVE, or shipping a changed LÖVE.
+- A code editor. Users write scripts in their own.
+- Opening a game that was not made with ONLR as a project. Such a game has no nodes to edit.
 
 ## 1. Conventions
 
@@ -436,7 +470,7 @@ return Player
 
 - An option that the kind does not take, such as a misspelt one, is an error when the type loads.
 - A type's descriptions are its `---` comments, as LuaCATS writes them and the language server shows them, so one text serves the code editor and the inspector: the lines above its `---@class` describe the type, which the inspector shows as its heading's tooltip, and the lines above a property's line describe the property, which the inspector shows as its name's tooltip when it has no `description` (13.4). The editor reads them from the type's file, again when the file changes (`shared.typeDocs`). Every type of the engine and of the packages has one. Their limits, as they are now: a field of a `group` has only its `description`, as its line is inside the group's; and an ira-script's type and properties have none, as a graph is no Lua file (6.8).
-- One job is one type (OVERVIEW 11), and its variants are a `choice` with `when` on the properties of each, as `onlr.shape`'s `kind` is (10) and a joint's is (11.4), not a type for each variant. A node holds one component of a type (5), so a node of two shapes holds the second on a child node.
+- One job is one type (0.1), and its variants are a `choice` with `when` on the properties of each, as `onlr.shape`'s `kind` is (10) and a joint's is (11.4), not a type for each variant. A node holds one component of a type (5), so a node of two shapes holds the second on a child node.
 - A node file keeps a colour as a list of four numbers, a vector as a table of `x` and `y`, and a `vector3` as one of `x`, `y` and `z`. A value of another kind than its property's is an error, as a path that names no file is (below).
 - A node file keeps a file as its path, and a font as a table of its `path` and its `size`. It keeps a sound as its path while it streams as the type says, and otherwise as a table of its `path` and `stream`, `{ path = "sounds/song.ogg", stream = true }`; a script gives either. It keeps a node, and a component, as the node's id, or as a path of ids when the node is inside an instance (9). When the file loads, the engine gives the component the node or the component itself.
 - The engine loads each file once, and components that name the same file share it. A sound is the exception: each component gets its own source, so two can play at once. When a root replaces another, the engine keeps the files that the new root names too, and lets go of the others. It lets go of files at no other time: a file that a destroyed node named stays loaded until the root changes.
@@ -778,7 +812,7 @@ return {
   An `image`, a `gradient` and a `curve` are no values that GLSL ES keeps in a local: a Get of such a property gives each block that reads it its code, the property's name, in place of a line of its own (`INLINE` in `graph.lua`), so `Texel(picture, uv)`, `onlr_ramp(fire, t)` and `onlr_curve(fade, x)` read the `extern` itself. Their pins join only their own kind (6.2). A block's picture of one shows the image drawn across, the ramp from left to right, or the curve's y from left to right, as grey.
 - `graph.glsl(g)` gives an ira-shader's whole GLSL, which the engine compiles (6.7) and Copy as GLSL writes (13.9), and for each of its lines its block's id, none for the wrapper's lines; or nil and the problem, which names its block. It holds an `extern` for each property, with its note (6.7), then a type's declaration that a block it needs has, once, as `time`'s `extern number time;` (a type's field `declares`), then `vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)`, whose lines are those of the blocks that the Output block needs, in `graph.build`'s order, and `return` of its input. A block that the Output block does not need is not built. Its numbers are written with a point, so it is GLSL ES 1.00 as a phone takes it.
 - `graph.blockGlsl(g, id, output)` gives a shader of one block's value, for its picture in the graph panel (13.9): only the blocks that it needs, with every property's `extern`, returning its output, its first when none is named, as a colour, as Unity's Shader Graph shows a value: a `number` `v` as `vec4(vec3(v), 1.0)`, a `vector` as `vec4(v, 0.0, 1.0)`, a `vector3` as `vec4(v, 1.0)`, a `color` as it is, an `image` as `Texel(image, uv)` and a `gradient` as `onlr_ramp(g, uv.x)`. The Output block's is the whole shader. It fails only on a problem of the blocks that it needs, so a block's picture shows while another block of the graph is wrong.
-- When the engine loads a graph, it builds its code once, as text in memory, and compiles it: an ira-script's Lua with Lua's `load`, into a component type as a script's (6.1), and an ira-shader's GLSL with `love.graphics.newShader`. So a frame runs compiled code, as fast as a script or a GLSL file that does the same, and never reads a block. Nothing is written into the project, so a graph has one file (OVERVIEW 11).
+- When the engine loads a graph, it builds its code once, as text in memory, and compiles it: an ira-script's Lua with Lua's `load`, into a component type as a script's (6.1), and an ira-shader's GLSL with `love.graphics.newShader`. So a frame runs compiled code, as fast as a script or a GLSL file that does the same, and never reads a block. Nothing is written into the project, so a graph has one file (0.1).
 - The built code is plain to read, a line for each block, each local named after what it holds (above). Copy as Lua script and Copy as GLSL write it into a file of the user's, and Convert to script replaces an ira-script with it (13.9).
 - The engine keeps, for each line of the built code, the block that it came from. An error in a graph's code names the graph's file and the block, and the error that the game sends names the block's id (12.2). So the console's link opens the graph in a graph panel with the block chosen. An ira-shader's error when it compiles names its block in the same way, and so does a graph that cannot be built, such as one whose wire joins pins that cannot meet.
 - The engine loads an ira-script with `graph.loadScript(path, name)`: it builds its Lua with `graph.lua`, loads it with Lua's `load` under the graph's file's name, and keeps each line's block. So an error at run time reads `ira-scripts/door.lua:12: attempt to index ...`, line 12 of the built Lua, and its stack names the same lines. `graph.blockAt(path, line)` gives a line's block; `graph.errorBlock(text)` gives the file and the block that an error's message, or its stack, names first, from such a line or from a graph that cannot be built, `ira-scripts/door.lua: block c4k8wd: the graph has no property gone`; and `graph.explain(message)` gives a message whose first place is such a line in that second form. The runner adds the block to the error that it sends (12.2).
@@ -1096,7 +1130,7 @@ Their properties use LÖVE's names wherever LÖVE has one:
   - A text that a node stretches more on one axis is sharp along the larger one only.
   - Lines that wrap, of a `width`, are measured with the sharp font, so they may break a little apart from where `bounds` says.
   - Under push's canvas (11.10), the scale of the canvas is not in the drawing, so the text is as sharp as the game's own size.
-- One value has one owner (OVERVIEW 11): `onlr.shape` holds a node's outline, and what uses an outline reads it there, each time it uses it. `onlr.paint` draws it, `physics.fixture` collides with it (11.4), a shadow caster casts a shadow of it (11.14), and `bump.body` takes its rectangle (11.3). So the user sizes a wall once, and its look, its collision and its shadow follow. Each needs `onlr.shape` (6.6).
+- One value has one owner (0.1): `onlr.shape` holds a node's outline, and what uses an outline reads it there, each time it uses it. `onlr.paint` draws it, `physics.fixture` collides with it (11.4), a shadow caster casts a shadow of it (11.14), and `bump.body` takes its rectangle (11.3). So the user sizes a wall once, and its look, its collision and its shadow follow. Each needs `onlr.shape` (6.6).
 - `shape:outline()` gives the shape in its node's space, the origin taken off a rectangle and a circle, as LÖVE's functions take it: a rectangle's `x`, `y`, `width` and `height`, a circle's `x`, `y` and `radius`, or the `points` as one list, x, y, x, y. `shape:drawShape(mode)` draws it with LÖVE in the colour that is set; a polygon of fewer than 3 corners, or a line of fewer than 2 points, draws nothing. `outline` makes a new table at each call, for what reads the shape now and then, such as a body when it starts; `drawShape`, which draws at each frame, makes none: a rectangle and a circle draw from the shape's values, and a polygon's or a line's points go into one list that the shape keeps and fills again.
 - While a shader is set, as an `onlr.shader` of the node or a node above it sets it (6.7), a filled shape draws as a mesh, a fan as `love.graphics.polygon` fills, whose UV goes from 0 to 1 across the shape's bounds, so a shader's `uv` goes across a shape as across a sprite's image, and a graph by `uv` looks the same on both. A circle has LÖVE's count of corners for its radius at a scale of 1. The shape keeps its mesh, and makes it again only when its values change. Without a shader the UV shows nowhere, and LÖVE's own `rectangle`, `circle` and `polygon` draw it, which LÖVE batches into few draws. The limit: a mesh is a draw of its own, so 5000 shapes under one shader take about 12 ms a frame to draw, against about 7 ms with LÖVE's batched shapes, measured offscreen on the owner's computer; shapes without a shader keep their speed. An outline has no UV, as a line has no inside.
 - In the node view, an outline that no `onlr.paint` draws shows as a thin green line of one pixel at any zoom, as a collider's does in Unity, so a node of a shape alone is seen and chosen; on a node that paints it, the line shows when the node is chosen.
@@ -1143,6 +1177,8 @@ Their properties use LÖVE's names wherever LÖVE has one:
 
 A package is a folder in `packages/`, named as the library is loaded. It holds what a project holds, in the same folders.
 
+ONLR includes a library as a package when it is widely used and simple to understand, and keeps the rules below. Fewer is better: each one included is one to keep working (0.1). For a job that a library does well, ONLR includes the library before it writes its own, and the engine gets a component of its own only for a job that no such library does, or for what nearly every game uses, such as sprites, text and cameras (10). A system of LÖVE's own that is hard to compose, whose objects the game makes, keeps in step with its own and ends, such as its physics and its particles, is wrapped as a package with no library inside (11.4). A package's components are a help, not a wall: a script may use the library through them, call the library itself, or both.
+
 A library becomes one of ONLR's packages only when it keeps every rule below, checked against its code and its licence before it is proposed. These rules are the owner's, written here on 2026-12-08; a library that breaks one is left out, or shipped as ONLR's own copy changed to keep it (below), never kept as an exception.
 
 1. **It works as components.** Its job is shown as components that compose with the engine's and the other packages' on nodes (11.3). A framework that tells the author how to write a game, its own objects, scenes or loop, is no package: ONLR's nodes and components are that.
@@ -1151,6 +1187,29 @@ A library becomes one of ONLR's packages only when it keeps every rule below, ch
 4. **It leaves LÖVE alone.** It does not take `love.run`, replace LÖVE's callbacks or LÖVE's functions, or set a global; it returns a module. Adding to `love.handlers` is fine (8.1).
 5. **A game may ship it.** Its licence is MIT, zlib or ISC, or one as free.
 6. **It is kept.** It is maintained, or small and finished.
+
+The libraries were checked against these rules on 2026-12-08, each against its code, its licence and its last commits, and the owner decided:
+
+- **Kept:** bump for collision of boxes, beside `physics` for every other shape (11.3, 11.4); STI for tile maps (11.7); anim8 (11.5); flux and tick (11.8); baton (11.9); push (11.10); SUIT (11.13); Shädows (11.14).
+- **Approved, not built yet** (TODO, Libraries): binser, for saving the game (0.2); smiti18n, for translation; lua-state-machine, for state machines; Jumper, for pathfinding. Typing and effects of a text are `onlr.text`'s own (10), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
+- **Left out**, with the rule each breaks:
+
+  | Library | Rule | Why |
+  | ------- | ---- | --- |
+  | slick | 3 | Collision beside bump and `physics`: bump does boxes, and `physics` every other shape. Its licence is MPL-2.0 too. |
+  | LDtk's loaders | 3, 4, 6 | Levels beside STI's maps. One is archived and sets a global; the other cannot read a file inside a `.love`; LDtk's releases stopped in January 2024. |
+  | bitser | 2, 3 | Its buffers use LuaJIT's FFI, which its README calls slow where the JIT is off, as on Android and iOS, and not endian-safe. binser does its job. |
+  | Talkies | 1, 4 | Sets the global `msgFifo`; one queue of dialogue for the whole game, laid out in the window's space, which calls `setDefaultFilter` while it draws. |
+  | Love-Dialogue | 1, 3, 5 | Its own characters, frames, tweens and transitions, beside anim8 and flux; no licence file. |
+  | Erogodic | 5, 6 | No licence file, only a "public domain" badge; no commit since 2020. |
+  | narrator | 2 | Parsing Ink's `.ink` files needs lpeg, a compiled module. |
+  | Shöve | 4 | Replaces LÖVE's `setCanvas`, and sets the default filter for the whole game. A fork of push by another author, not its successor. |
+  | Retained interface libraries | 1, 3 | Each keeps its own tree of widgets and their layout, beside ONLR's nodes. SUIT's widgets keep their state on their nodes. |
+  | Scene managers, such as roomy | 1, 4 | Their own scenes, beside a root (5); roomy's `hook` replaces LÖVE's callbacks. |
+  | lovebird | 4 | Replaces the global `print`. Its job is the editor's console and inspector while the game plays (12.6). |
+  | lurker | 4 | Replaces `love.update`, `love.draw` and `love.keypressed`. Its job is the editor's, which reads a changed file again (12.5). |
+  | jprof | 4 | Sets the global `_prefix`, and needs the global `PROF_CAPTURE`. Measuring is OpenECS's profiler's, and the measure skill's. |
+  | love-loader, lily | 3 | Loading in a thread is the engine's own job, when it loads a root (6.2; TODO, Engine). Both keep the other rules, so either could serve the engine. |
 
 | In `packages/bump/`     | Is                                                              | Read by                                   |
 | ----------------------- | --------------------------------------------------------------- | ----------------------------------------- |
@@ -1181,11 +1240,11 @@ return {
 - The package's `version` is its own, and grows whenever ONLR changes the package, such as a component of it, even with the same library; its `license` is that of ONLR's files in it. The library's own version, where it comes from and its licence are in `library`, so the editor can tell a newer package from a newer library, and offer either (below). A library that names no version gives its last commit.
 
 - The manifest and `init.lua` stay two files. The editor reads the manifest as any data file (4.1), which cannot load the library. So the manifest describes the package and holds none of its code.
-- `library/` holds what the library's author ships. A newer version of the library replaces that folder and nothing else. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget. When those cannot do what a rule of ONLR's needs, such as a library that sets a global, or what every package does (11.3), the package ships ONLR's own copy, changed only as far as that needs. Each change is marked in its code with `ONLR:`, a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, and a change that fixes the library is offered to its author when the library is maintained. `shadows` is so (11.14). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation does not give.
+- `library/` holds what the library's author ships. A newer version of the library replaces that folder and nothing else. A package adapts its library with the library's public functions and the ways that it offers to be extended, such as SUIT's `draw` of a widget. When those cannot do what a rule of ONLR's needs, such as a library that sets a global, or what every package does (11.3), the package ships ONLR's own copy, changed only as far as that needs. Each change is marked in its code with `ONLR:`, a note in `library/`, `ONLR.md`, says what was changed and how to change a newer version the same way, and a change that fixes the library is offered to its author when the library is maintained. `shadows` is so (11.14), and `sti` (11.7). A package never replaces one of LÖVE's functions, nor reads or writes a library's fields that its documentation does not give.
 - A component type is one file, since its name is its file's (6.1). The names start with the package's: `bump.body` is `packages/bump/components/body.lua`. A package's ira-script is a type of the same names, read with its scripts into one space, so a script and an ira-script of one name are refused in a package as in the project, and Add component shows it beside the package's scripts, with the package's mark (13.4). Decided with the owner on 2026-12-07, so a package can ship a component as a graph; built that day, tested by `samples/graphs`, whose own package, `packages/demo/`, git keeps. The files panel shows a package's graph and script as the project's, as their kinds' folders match at any depth (13.7). A graph's Calls list a package's ira-scripts' Messages under the package, as `sum:boost` under Packages › demo, as they list the project's under My code (6.8); built on 2026-12-08. The types are written as scripts are (6), and the editor offers every one of them (13.4).
 - A node file of a package is named by its path, as the project's are: `packages/bump/nodes/box.lua`.
 - A package adds nothing to the engine and changes nothing in it. A game uses a package's library with its components, without them, or both.
-- A package may wrap a system of LÖVE's own instead of a library (OVERVIEW 9), as `physics` wraps `love.physics` (11.4). It has no `library/`, no `init.lua` and no definitions file, since a script calls LÖVE as it always does. A module that its components share is a file of the package's own, which they require by its path: `physics/find.lua` is `require("physics.find")`. Its manifest has no `library`.
+- A package may wrap a system of LÖVE's own instead of a library (above), as `physics` wraps `love.physics` (11.4). It has no `library/`, no `init.lua` and no definitions file, since a script calls LÖVE as it always does. A module that its components share is a file of the package's own, which they require by its path: `physics/find.lua` is `require("physics.find")`. Its manifest has no `library`.
 - The editor copies a package into a project when the user adds it, and deletes its folder when the user removes it. In the project, the package is the project's own copy, and an export holds it.
 - The editor adds a package from ONLR's own, or from a folder that the user chooses, so anyone can make one. ONLR's own are in its `packages/`, beside the engine (2.2), each as a project holds it.
 - The user does not change a package in the project, as they do not change the engine (3.1). To change one of its components, they copy it into `components/` under another name. When ONLR ships a newer version of a package that a project holds, the editor offers it, and updating replaces the package's folder whole.
@@ -1294,7 +1353,7 @@ What the sample shows is what every package does. The packages are made by diffe
 - **What a root has one of** is a component of the root (5): here `bump.world`. It is made with the root and ends with it, so each root has its own, and its node file keeps its settings. It is not a module that lives through the whole game. A component that needs it finds it with `onlr.tree.findComponent`, and adds it to the root when the tree has none. A second world, of a node file that is held in another, is not used.
 - **While the top node loads** there is no root yet (5), so a component of the top node, or of a node under it, that finds no world has no root to add one to: that is an error that names the component, its node and the world, and says to put the world on the top node. So a game whose top node holds a body, such as a player who outlives the levels, puts the world on the top node too. `onlr.tree.findComponent` finds the top node's world first, so every root's bodies collide in it, and a world in a root's file is not used. The physics, shadows and sti packages do the same (11.4, 11.7, 11.14). The samples' tests check each with `check.whileTopLoads` (16).
 - **What the library must be told** is told by the component, in its `enable` and `disable` (6.4), and in its `nodePaused` and `nodeResumed` when its node is paused.
-- **A value has one owner** (OVERVIEW 11): the box is the node's `onlr.shape`, which the body needs and reads each time it uses it, so a paint draws the same box that collides, and a script that resizes the shape resizes the box. The node's scale sizes the box. bump's boxes do not turn, so a turned node's box is the straight rectangle around its turned shape, which collides where its corners are not, and the body prints once, naming its node, that it collides so; a shape of another kind is an error that names the node. bump asks for each box to be added to its world; the body does that while it runs, so the user does not, and a node that is turned off collides with nothing.
+- **A value has one owner** (0.1): the box is the node's `onlr.shape`, which the body needs and reads each time it uses it, so a paint draws the same box that collides, and a script that resizes the shape resizes the box. The node's scale sizes the box. bump's boxes do not turn, so a turned node's box is the straight rectangle around its turned shape, which collides where its corners are not, and the body prints once, naming its node, that it collides so; a shape of another kind is an error that names the node. bump asks for each box to be added to its world; the body does that while it runs, so the user does not, and a node that is turned off collides with nothing.
 - **Where a node is** has one truth: the node's own place (5). A library that keeps a place of its own, as bump does for each box, holds a copy, and the package's component keeps the copy in step. After `move`, the node takes the library's answer. When a script sets the node's place itself, the component tells the library, in its `update`. The body compares the box, read from the shape's values, with its copy at each frame, and makes no garbage when they are the same.
 - **What a script asks of the library** is a function of the component: `body:move(x, y)`. Each public function, of a component and of the definitions (11.2), has a `---` comment, with its `---@param` and `---@return` lines, so a graph's Calls list it (6.8), and a helper of the file, without one, stays its own. The script names the body in `needs` (6.6), so its node always has one.
 - **What the library reports** reaches scripts with `node:send`, as a function that the script defines: `contact(other)`. Both nodes of a contact are told.
@@ -1412,6 +1471,7 @@ end
 
 - `layers` names the layers that the node draws, in that order; empty, it draws every visible layer. So a game puts its player between a map's layers: one node draws the ground, and a node drawn after the player draws the treetops (5). A named layer draws even when Tiled hides it; a name that the map lacks is an error.
 - Animated tiles move on in the component's `update`.
+- `library/` is ONLR's own copy of STI (11.2): its `Map:setAtlasTiles` set the global `terrain` while it made an image collection's tiles, which the copy keeps local. `packages/sti/library/ONLR.md` says how to change a newer version the same way, and the `tilemap` sample's test checks that no global is set (16).
 - `toTile(x, y)` gives the column and the row, from 1, of the tile at a place in the world, and `toWorld(column, row)` the place of a tile's corner, so a script finds what is under a node: `map:get():getTileProperties("ground", map:toTile(x, y))`.
 - `get()` gives STI's map, for all of STI's own functions: its layers by name with their objects, the properties that Tiled gives tiles, layers and objects, `setLayerTile`, and layers that a script draws.
 - The node view draws the map as the game does, loaded once and kept until a value changes (6.5).
@@ -1554,7 +1614,7 @@ end
 | `audio.listener` | Where the game hears from: LÖVE's one listener, at its node.                                             |
 | `audio.mixer`    | The game's volumes: every sound's, and that of each kind of sound, such as music and effects.            |
 
-- Streaming is part of the `sound` property's value (6.2): the inspector shows a Stream toggle beside the file. Music is a source with Stream, `autoPlay` and `looping` on, not a type of its own (OVERVIEW 11). By default a source waits for a script.
+- Streaming is part of the `sound` property's value (6.2): the inspector shows a Stream toggle beside the file. Music is a source with Stream, `autoPlay` and `looping` on, not a type of its own (0.1). By default a source waits for a script.
 - Its properties are LÖVE's setters' names: `sound`, `autoPlay`, `looping`, `volume` and `pitch`, its `kind` (below), and for a sound with a place `positional`, `attenuation`, a group of `reference` and `max` as `setAttenuationDistances` takes them, and `rolloff`. A value that a script or a tween changes, such as music's `volume` that flux fades out (11.8), reaches LÖVE in the next frame.
 - A script calls `play()`, `pause()`, `stop()`, `isPlaying()`, `seek(seconds)`, `tell()` and `getDuration()`, which are LÖVE's, and `get()` for LÖVE's source itself, such as for `setFilter`. `play` plays on a sound that plays already, as LÖVE does; `playNew()` plays a new copy over those that play, as shots and footsteps need, and gives its source. `stop` stops the copies too.
 - When a sound plays to its end, its node is told `soundEnd()` (11.3), and not at `stop`. A node that plays a last sound and goes destroys itself there.
@@ -2035,7 +2095,7 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the Game bar's Touch and Turn, and the builds for the stores, Google Play's `.aab` and a release `.apk`, signed with the author's key.
 
-- An Android build is made as LÖVE's own Android project, love-android, makes a game's package, so ONLR invents nothing of its own here (OVERVIEW 11). `plugins/onlr/android.lua` fills the project with the game and runs the project's own Gradle; the author installs Android's tools once, as love-android's README says: JDK 17, the Android SDK, and the NDK 25.2.9519653, or Android Studio, which brings the SDK and the NDK.
+- An Android build is made as LÖVE's own Android project, love-android, makes a game's package, so ONLR invents nothing of its own here (0.1). `plugins/onlr/android.lua` fills the project with the game and runs the project's own Gradle; the author installs Android's tools once, as love-android's README says: JDK 17, the Android SDK, and the NDK 25.2.9519653, or Android Studio, which brings the SDK and the NDK.
 - The source is love-android's tag `11.5a`, LÖVE's Android hotfix of 11.5, and its one submodule, LÖVE at the commit that the tag names, in `love/src/jni/love`. The editor downloads both from GitHub as archives at those fixed commits, about 29 MB, each checked against the SHA-256 hash that ONLR ships, so the author needs no git and ONLR's releases host nothing. The download starts from its button in the Export panel (14.4), never by itself, and is unpacked into `unpacking/` and renamed into place whole, as a runtime is (15.2): `android/11.5a/love-android/` in ONLR's data folder. The two links of the archive, in a library's build folder that Android's build does not use, are left out.
 - Every project builds in that one folder, so LÖVE's native code, which the first build compiles for many minutes, is compiled once, not for each project, and one Android build runs at a time. The files that an export changes, `gradle.properties` and the icons, are kept as love-android has them in `android/11.5a/original/`, and each export starts from them. An export fills the folder:
   - `app/src/embed/assets/game.love`, the `.love` file (14.1), in place of what the folder held.
@@ -2096,7 +2156,7 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 
 ### 15.3 ONLR's archive
 
-- ONLR ships as one archive for each platform, which the user unpacks anywhere: `onlr-0.1.0-linux-x86_64.tar.gz` and `onlr-0.1.0-windows-x86_64.zip`. Nothing is installed (OVERVIEW 2).
+- ONLR ships as one archive for each platform, which the user unpacks anywhere: `onlr-0.1.0-linux-x86_64.tar.gz` and `onlr-0.1.0-windows-x86_64.zip`. Nothing is installed (0.1).
 - It holds the repository's own layout, so the plugin finds what it needs where it does in the repository: `plugins/onlr/`, `packages/` with the engine, `preset.lua`, LÖVE's definitions in `dependencies/love2d/library/` (4.3), and `LICENSE.md`. Beside them:
   | Folder or file      | What it holds                                                                                                    |
   | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -2136,7 +2196,7 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 - ONLR, its editor and its engine share one version, which `preset.lua` and the engine's manifest name (8.3). It is semantic versioning: before 1.0.0, a minor release may break anything, and a patch release only fixes.
 - Each release of ONLR holds one release of OpenECS, which the release workflow names, and the version of LÖVE that it serves (15.1). Between releases ONLR works on OpenECS's `dev`, so a release of ONLR waits for a release of OpenECS that holds what `dev` gave it.
 - A release is a tag `vMAJOR.MINOR.PATCH`, such as `v0.1.0`, on `main`, which names `preset.lua`'s version. The tag starts `.github/workflows/release.yml`, which makes the archives (15.3) and their checksums, `SHA256SUMS`, and drafts a release whose description is `.github/release-notes/TAG.md`. It drafts it only of a commit whose checks, the samples' tests and the Lua check, passed: a commit that changed documents alone skips them (16), so Checks is run by hand on `main` before such a tag. A version below 1.0.0 is a pre-release. The owner reads the draft, and publishes it.
-- The repository's GUIDE.md always describes `dev`. A release ships its own copy, as it is at the release's commit, in its archive (15.3), so the guide that a user of a release reads describes what they have. It ships README.md so too, not a README written for the archive, and no other document: README.md and GUIDE.md link to OVERVIEW.md, DESIGN.md and TODO.md on GitHub, on `dev`, so the same files read well in the repository and in an archive.
+- The repository's GUIDE.md always describes `dev`. A release ships its own copy, as it is at the release's commit, in its archive (15.3), so the guide that a user of a release reads describes what they have. It ships README.md so too, not a README written for the archive, and no other document: README.md and GUIDE.md link to DESIGN.md and TODO.md on GitHub, on `dev`, so the same files read well in the repository and in an archive.
 - A file's `format` is a number that changes when an older engine or editor cannot read the newer file (4.1). Nothing converts a file of an older format: while ONLR has no users, a new format may break projects.
 - `dev` is the default branch, where work is merged. `main` holds what is stable: it changes only through a pull request from `dev`, which the owner merges.
 

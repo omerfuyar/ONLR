@@ -15,7 +15,7 @@ OpenECS's review skill (`../OpenECS/.claude/skills/review/SKILL.md`) holds the m
 | Export | `export.lua`, `runtimes.lua` | 14, 15 |
 | Packages | `packages/*/components/`, ONLR's edits of a library | 11 |
 | Samples and build | `samples/`, `shuild.c`, `.github/` | 16, 17 |
-| Documents | OVERVIEW, DESIGN, GUIDE, README, hints and descriptions | all |
+| Documents | DESIGN, GUIDE, README, hints and descriptions | all |
 
 - Prove speed with the measure skill, and what a user sees with the verify skill's screenshots.
 - In the packages, check each against what every package does, DESIGN 11.3, and how it adapts its library, 11.2: a rule that a package breaks is a finding, as is a workaround such as a replaced function of LÖVE's or a library's undocumented field.

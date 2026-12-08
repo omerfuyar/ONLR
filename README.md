@@ -8,9 +8,8 @@ LÖVE stays unchanged as the runtime for every exported game built with ONLR. Yo
 
 ## Documents
 
-- [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
-- [OVERVIEW.md](https://github.com/omerfuyar/ONLR/blob/dev/OVERVIEW.md): what ONLR is.
-- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md): how it is built.
+- [GUIDE.md](GUIDE.md): what ONLR is, and how to make a game with it, step by step.
+- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md): its rules, and how it is built.
 - [TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/TODO.md): what is open.
 
 
