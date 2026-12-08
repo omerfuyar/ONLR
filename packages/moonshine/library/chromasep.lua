@@ -34,8 +34,8 @@ return function(moonshine)
   }
 
   local draw = function(buffer, effect)
-    local dx = math.cos(angle) * radius / love.graphics.getWidth()
-    local dy = math.sin(angle) * radius / love.graphics.getHeight()
+    local dx = math.cos(angle) * radius / moonshine.getWidth() -- ONLR: was love.graphics', the window's
+    local dy = math.sin(angle) * radius / moonshine.getHeight() -- ONLR: was love.graphics', the window's
     shader:send("direction", {dx,dy})
     moonshine.draw_shader(buffer, shader)
   end

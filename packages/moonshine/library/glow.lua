@@ -58,7 +58,7 @@ return function(moonshine)
     threshold:send("min_luma", math.max(0, math.min(1, tonumber(v) or 0.5)))
   end
 
-  local scene = love.graphics.newCanvas()
+  local scene = moonshine.newCanvas() -- ONLR: was love.graphics', the window's
   local draw = function(buffer)
     local front, back = buffer() -- scene so far is in `back'
     scene, back = back, scene    -- save it for second draw below
@@ -70,7 +70,7 @@ return function(moonshine)
     love.graphics.draw(scene)
 
     -- 2nd pass: apply blur shader in x
-    blurshader:send('direction', {1 / love.graphics.getWidth(), 0})
+    blurshader:send('direction', {1 / moonshine.getWidth(), 0}) -- ONLR: was love.graphics', the window's
     love.graphics.setCanvas(back)
     love.graphics.clear()
     love.graphics.setShader(blurshader)
@@ -86,7 +86,7 @@ return function(moonshine)
     love.graphics.draw(scene) -- original scene
 
     -- second pass of light blurring
-    blurshader:send('direction', {0, 1 / love.graphics.getHeight()})
+    blurshader:send('direction', {0, 1 / moonshine.getHeight()}) -- ONLR: was love.graphics', the window's
     love.graphics.setShader(blurshader)
     love.graphics.draw(back)
 

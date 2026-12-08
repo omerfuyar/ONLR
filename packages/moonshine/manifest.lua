@@ -5,7 +5,7 @@ return {
   name = "moonshine",
   description = "Screen effects: blur, glow, vignette, CRT and more, drawn over a node and all under it",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
-  version = "0.2.0",
+  version = "0.3.0",
   license = "0BSD",
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   -- moonshine names no version: this is its last commit.

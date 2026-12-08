@@ -144,7 +144,7 @@ function suit:keypressed(key)
 end
 
 function suit:textinput(char)
-	self.textchar = char
+	self.textchar = (self.textchar or "") .. char -- ONLR: was = char, which kept only the last text of a frame
 end
 
 function suit:textedited(text, start, length)

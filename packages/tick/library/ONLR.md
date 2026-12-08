@@ -16,4 +16,4 @@ the same changes:
 2. The group gets `stop()`, which stops every event, as each item's own `stop` does, and `count`, the items that are not
    stopped.
 
-To offer upstream. Then run the `tweens` sample's test.
+Then run the `tweens` sample's test.

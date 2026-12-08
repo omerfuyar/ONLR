@@ -1,6 +1,6 @@
 -- Checks the sti package (DESIGN 11.7): a map of Tiled loads, draws its layers where its node draws, animates its
 -- tiles, keeps a layer that is not visible from drawing, draws only the layers that it names, and turns places of the
--- world into tiles and back; the library sets no global.
+-- world into tiles and back; the library sets no global, and makes no canvas that the map does not draw through.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -27,6 +27,12 @@ check.run(function()
   local node = assert(onlr.tree.find("Map"))
   local component = node.components.sti.map
   local map = assert(component:get(), "the map is loaded")
+  -- ONLR's copy makes STI's canvas only for STI's own draw, which the component does not call (library/ONLR.md)
+  check.equal(map.canvas, nil, "a map makes no canvas that it does not draw through")
+  love.graphics.push("all")
+  map:draw()
+  love.graphics.pop()
+  check.ok(map.canvas ~= nil, "STI's own draw makes it when it draws")
 
   check.equal(map.width, 4, "the map is 4 tiles wide")
   local x, y, w, h = component:bounds()

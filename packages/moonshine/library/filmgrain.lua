@@ -39,8 +39,8 @@ return function(moonshine)
     }]]
 
   shader:send("noisetex", noisetex)
-  shader:send("tex_ratio", {love.graphics.getWidth() / noisetex:getWidth(),
-                            love.graphics.getHeight() / noisetex:getHeight()})
+  shader:send("tex_ratio", {moonshine.getWidth() / noisetex:getWidth(), -- ONLR: was love.graphics', the window's
+                            moonshine.getHeight() / noisetex:getHeight()}) -- ONLR: was love.graphics', the window's
 
   local setters = {}
   for _,k in ipairs{"opacity", "size"} do

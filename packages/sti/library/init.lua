@@ -891,6 +891,11 @@ end
 -- @param sy Scale on Y
 function Map:draw(tx, ty, sx, sy)
 	local current_canvas = lg.getCanvas()
+	-- ONLR: the canvas is made when the map first draws through it, at the size that resize asked for
+	if not self.canvas then
+		self.canvas = lg.newCanvas(self.canvasWidth, self.canvasHeight)
+		self.canvas:setFilter("nearest", "nearest")
+	end
 	lg.setCanvas(self.canvas)
 	lg.clear()
 
@@ -1110,8 +1115,9 @@ function Map:resize(w, h)
 		w = w or lg.getWidth()
 		h = h or lg.getHeight()
 
-		self.canvas = lg.newCanvas(w, h)
-		self.canvas:setFilter("nearest", "nearest")
+		-- ONLR: was the canvas made here, at once, which a map that never calls draw, as ONLR's, did not need
+		self.canvasWidth, self.canvasHeight = w, h
+		self.canvas = nil
 	end
 end
 

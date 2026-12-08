@@ -71,7 +71,7 @@ end
 
 function Screen:_setup()
   self.applied = self:_settings()
-  -- push sets the window's mode itself; it is given the window's own, so the manifest's window stays as it is.
+  -- keepwindow, ONLR's setting of push (library/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
   local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
   onlr.setScreenSize(gameWidth, gameHeight)
@@ -82,6 +82,7 @@ function Screen:_setup()
     pixelperfect = self.pixelPerfect,
     stretched = self.stretched,
     canvas = self.canvas,
+    keepwindow = true,
   })
 end
 
@@ -142,8 +143,8 @@ end
 ---@return boolean
 function Screen:hasCanvas()
   self:_fresh()
-  ---@diagnostic disable-next-line: invisible
-  return push._canvas == true
+  -- push draws into a canvas exactly when it was set up with canvas
+  return self.canvas == true
 end
 
 -- The place in the game of a place in the window, such as the mouse's, or nil on the bars:
