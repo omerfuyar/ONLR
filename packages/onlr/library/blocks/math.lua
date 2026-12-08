@@ -295,12 +295,13 @@ local types = {
       }
     end,
   },
-  -- a number through a curve that the author draws, as Godot's and Unity's curve blocks remap one: the block's own curve, built into
-  -- the code as a function of its own, or a curve property's, which a Get gives (DESIGN 6.8)
+  -- a value through a curve that the author draws, as Godot's and Unity's curve blocks remap one: a number, or each number of a vector
+  -- or a colour, as the other blocks of maths take any; the block's own curve, built into the code once, or a curve property's, which
+  -- a Get gives (DESIGN 6.8). An ira-shader builds its own curve as a function of its own, and an ira-script as a curve at its top.
   {
     name = "curve",
     label = "Curve",
-    graphs = SHADER,
+    graphs = { "script", "shader" },
     declares = function(block)
       if block.inputs and block.inputs.curve then
         return { curve.SEGMENT, curve.curveFunction() }
@@ -308,16 +309,30 @@ local types = {
       local own = block.values and block.values.curve
       return { curve.SEGMENT, curve.code(type(own) == "table" and own or nil, "onlr_curve_" .. block.id) }
     end,
+    heads = function(block)
+      if block.inputs and block.inputs.curve then
+        return {}
+      end
+      local own = block.values and block.values.curve
+      return { ("local curve_%s = onlr.curve.new(%s)"):format(block.id, curve.lua(type(own) == "table" and own or nil)) }
+    end,
     inputs = {
       { name = "curve", kind = "curve", default = { { x = 0, y = 0 }, { x = 1, y = 1 } } },
-      { name = "value", kind = "number", given = "uv.x", givenKind = "number", givenLabel = "the drawn place's x" },
+      { name = "value", kind = "any", default = 0, given = "uv.x", givenKind = "number", givenLabel = "the drawn place's x" },
     },
-    outputs = { { name = "value", kind = "number" } },
+    outputs = { { name = "value", kind = "any" } },
+    accepts = NUMBERS,
     build = function(ctx)
-      if ctx.fed.curve then
-        return ("onlr_curve(%s, %s)"):format(ctx.inputs.curve, ctx.inputs.value)
+      if ctx.graph == "shader" then
+        if ctx.fed.curve then
+          return ("onlr_curve(%s, %s)"):format(ctx.inputs.curve, ctx.inputs.value)
+        end
+        return ("onlr_curve_%s(%s)"):format(ctx.id, ctx.inputs.value)
       end
-      return ("onlr_curve_%s(%s)"):format(ctx.id, ctx.inputs.value)
+      local own = ctx.fed.curve and ctx.inputs.curve or "curve_" .. ctx.id
+      return each(ctx, { "value" }, function(value)
+        return ("%s:at(%s)"):format(own, value)
+      end)
     end,
   },
 }

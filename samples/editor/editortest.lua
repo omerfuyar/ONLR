@@ -1295,13 +1295,16 @@ return {
     -- change, and its Name, which has no default, has none (DESIGN 13.4)
     do
       local rects = test.panel(panelOf(test, "onlr.inspector")).state.rects
+      -- Position's x, y and z are one row, as Scale's x and y are (DESIGN 13.4)
+      check(rects["aaaaaa:posX"] and rects["aaaaaa:posY"] and rects["aaaaaa:z"] and rects["aaaaaa:posX"].y == rects["aaaaaa:posY"].y
+        and rects["aaaaaa:posY"].y == rects["aaaaaa:z"].y and rects["aaaaaa:sclX"].y == rects["aaaaaa:sclY"].y, "a node's vectors are rows")
       local reset = rects["aaaaaa:posX:default"]
-      check(reset ~= nil and rects["aaaaaa:name:default"] == nil and rects["aaaaaa:rot:default"] == nil, "Position X has a reset, and Rotation and Name none")
+      check(reset ~= nil and rects["aaaaaa:name:default"] == nil and rects["aaaaaa:rot:default"] == nil, "Position has a reset, and Rotation and Name none")
       test.click(inspector.x + reset.x + reset.width / 2, inspector.y + reset.y + reset.height / 2)
       test.wait(0.2)
       save()
       local reset0 = read("nodes/start.lua")
-      check(not reset0:find("posX = 40,") and reset0 ~= start, "the reset puts back Position X's default:\n" .. reset0)
+      check(not reset0:find("posX = 40,") and reset0 ~= start, "the reset puts back Position's default:\n" .. reset0)
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "one undo takes back the reset:\n" .. read("nodes/start.lua"))
@@ -1738,7 +1741,9 @@ return {
     fold("aaaaaa:onlr.paint")
     fold("aaaaaa:onlr.shape")
 
-    -- a list's heading has an Add button, also when no instance marks its value: Add on A's Tags adds a tag, as one change
+    -- a list starts folded, and a click on its heading opens it (DESIGN 13.4); its Add adds a tag, also when no instance marks its
+    -- value, as one change
+    fold("aaaaaa:thing:tags")
     test.click(inspected("aaaaaa:thing:tags:add"))
     test.wait(0.2)
     save()
@@ -2695,6 +2700,12 @@ return {
     local function shown(id)
       return test.panel(panelOf(test, "onlr.inspector")).state.rects[id] ~= nil
     end
+    -- the list of passes and each pass start folded, and open at a click on their headings (DESIGN 13.4)
+    check(waitUntil(function()
+      return shown("sh4d00:onlr.shader:passes:heading")
+    end), "the inspector shows the shader's passes")
+    fold("sh4d00:onlr.shader:passes")
+    fold("sh4d00:onlr.shader:passes#1")
     check(waitUntil(function()
       return shown(values .. ".amount")
     end), "the inspector shows the shader's values")

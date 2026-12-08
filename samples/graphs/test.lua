@@ -3,6 +3,7 @@
 -- component as self, and an ira-shader's compiles in LÖVE, also as GLSL ES, which a phone runs: its lines, its whole shader
 -- (graph.glsl) and each block's picture (graph.blockGlsl). A graph that cannot be built names its block.
 local check = require("check")
+local onlr = require("onlr")
 local graph = require("onlr.library.graph")
 local wires = require("onlr.library.wires")
 
@@ -389,8 +390,8 @@ check.run(function()
   source = graph.glsl(curves)
   for _, line in ipairs({
     "extern vec4 fade[9]; // curve, default 0 1 1 0 steps -1\n",
-    "  float curve = onlr_curve(fade, uv.x);\n",
-    "  float curve2 = onlr_curve_cv0wn0(curve);\n",
+    "  vec4 curve = onlr_curve(fade, vec4(uv.x));\n",
+    "  vec4 curve2 = onlr_curve_cv0wn0(curve);\n",
     "float onlr_curve(vec4 c[9], float x) {\n",
     "  if (x <= 0.5) return onlr_segment(vec4(0.0, 0.0, 2.0, 1.0), vec4(0.5, 1.0, 2.0, 0.0), x);\n",
   }) do
@@ -404,6 +405,47 @@ check.run(function()
   end
   check.equal(graph.blockGlsl(curves, "f4de00"):match(".*return ([^;]*);"), "vec4(vec3(onlr_curve(fade, uv.x)), 1.0)",
     "a curve shows from left to right")
+
+  -- a curve's range is in its note after its word, which the shader reads as a number's (DESIGN 6.7)
+  local ranged = copy(curves)
+  ranged.properties[1].options = { min = -1, max = 2 }
+  check.ok(graph.glsl(ranged):find("extern vec4 fade[9]; // curve, -1 to 2, default 0 1 1 0 steps -1\n", 1, true),
+    "a curve's range is in its note")
+
+  -- an ira-script's Curve block: its own curve, made once at the script's top, or a curve property's, which a Get gives; a vector
+  -- goes through it part by part, as the other blocks of maths take any (DESIGN 6.8)
+  local curving = {
+    format = 1,
+    properties = {
+      { name = "fade", kind = "curve", default = { { x = 0, y = 2 }, { x = 1, y = -1, blend = "linear" } }, options = { min = -1, max = 2 } },
+      { name = "place", kind = "vector", default = { x = 0.25, y = 1 } },
+      { name = "out", kind = "vector", default = { x = 0, y = 0 } },
+      { name = "faded", kind = "number", default = 0 },
+    },
+    blocks = {
+      { id = "upd4te", type = "event.update", x = 0, y = 0, flow = { out = "s3tcv1" } },
+      { id = "g3tpl4", type = "property.get", x = 0, y = 0, values = { name = "place" } },
+      { id = "cvown0", type = "math.curve", x = 0, y = 0, inputs = { value = "g3tpl4.value" },
+        values = { curve = { { x = 0, y = 0, blend = "steps" }, { x = 0.5, y = 1 }, { x = 1, y = 1 } } } },
+      { id = "s3tcv1", type = "property.set", x = 0, y = 0, values = { name = "out" }, inputs = { value = "cvown0.value" },
+        flow = { out = "s3tcv2" } },
+      { id = "g3tf4d", type = "property.get", x = 0, y = 0, values = { name = "fade" } },
+      { id = "cvf4d0", type = "math.curve", x = 0, y = 0, inputs = { curve = "g3tf4d.value" }, values = { value = 0.5 } },
+      { id = "s3tcv2", type = "property.set", x = 0, y = 0, values = { name = "faded" }, inputs = { value = "cvf4d0.value" } },
+    },
+  }
+  check.equal(wires.check(curving, types, "script"), {}, "a Curve block is an ira-script's too")
+  local curvingLua = assert(graph.lua(curving, "curving"))
+  for _, line in ipairs({
+    'local curve_cvown0 = onlr.curve.new({ { x = 0, y = 0, blend = "steps" }, { x = 0.5, y = 1 }, { x = 1, y = 1 } })\n',
+    'Curving.fade = onlr.property.curve({ { x = 0, y = 2 }, { x = 1, y = -1, blend = "linear" } }, { max = 2, min = -1 })\n',
+  }) do
+    check.ok(curvingLua:find(line, 1, true), "the curving script holds " .. line .. curvingLua)
+  end
+  local Curving = assert(load(curvingLua, "curving"))()
+  self = { place = { x = 0.25, y = 1 }, out = { x = 0, y = 0 }, faded = 0, fade = onlr.curve.new(curving.properties[1].default) }
+  Curving.update(self, 0)
+  check.equal({ self.out.x, self.out.y, self.faded }, { 0, 1, 0.5 }, "a vector goes through the curve part by part, and a property's curve")
 
   -- an expression's names are its inputs, and a call is maths: Lua's math in an ira-script, GLSL's in an ira-shader (DESIGN 6.8)
   local tokens, names = wires.expression("a * 2 + sin(t) - pi")

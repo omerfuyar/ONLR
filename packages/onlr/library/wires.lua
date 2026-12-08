@@ -38,6 +38,8 @@ local wires = {}
 ---@field scope string? the flow output whose blocks its value outputs reach: an event's out, a For Each Child's do (DESIGN 6.8)
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
+---@field heads? fun(block: table): string[] a type of an ira-script's: the lines that a block of it holds once at the script's top, before
+---its functions, as a Curve block's own curve
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
 ---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
 ---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers

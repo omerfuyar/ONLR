@@ -617,6 +617,8 @@ local function declaration(p)
   elseif kind == "vector" then
     local v = type(default) == "table" and default or {}
     args[1], args[2] = luaNumber(tonumber(v.x or v[1]) or 0), luaNumber(tonumber(v.y or v[2]) or 0)
+  elseif kind == "curve" then
+    args[1] = curve.lua(default)
   elseif not OPTIONS_ONLY[kind] then
     error(("the property %s is a %s, which an ira-script cannot have"):format(tostring(p.name), tostring(kind)), 0)
   end
@@ -670,6 +672,20 @@ local function scriptOf(g, types, name, add)
         add("")
       end
       add(("%s.needs = { %s }"):format(T, table.concat(needs, ", ")))
+    end
+    -- the lines that a block's type holds once at the script's top, before its functions, as a Curve block's own curve (DESIGN 6.8)
+    local heads = {}
+    for _, block in ipairs(type(g.blocks) == "table" and g.blocks or {}) do
+      local t = wires.typeOf(types, block)
+      for _, line in ipairs(t and t.heads and t.heads(block) or {}) do
+        heads[#heads + 1] = { line, block.id }
+      end
+    end
+    if heads[1] then
+      add("")
+      for _, head in ipairs(heads) do
+        add(head[1], head[2])
+      end
     end
 
     -- the blocks that a flow leads on to: its values first, then its own lines, with the flows of its outputs in their
@@ -950,7 +966,11 @@ local function noteOf(p)
   if p.kind == "color" then
     words[#words + 1] = "color"
   end
-  if (p.kind == "number" or p.kind == "integer") and tonumber(options.min) and tonumber(options.max) then
+  -- a curve's range comes after its word, which names the array (DESIGN 6.7): curve, -1 to 2, default 0 0 1 1
+  if p.kind == "curve" then
+    words[#words + 1] = "curve"
+  end
+  if (p.kind == "number" or p.kind == "integer" or p.kind == "curve") and tonumber(options.min) and tonumber(options.max) then
     words[#words + 1] = noteNumber(options.min) .. " to " .. noteNumber(options.max)
   end
   if p.kind == "bool" then
@@ -958,7 +978,7 @@ local function noteOf(p)
   elseif p.kind == "gradient" then
     words[#words + 1] = gradient.note(p.default)
   elseif p.kind == "curve" then
-    words[#words + 1] = curve.note(p.default)
+    words[#words + 1] = (curve.note(p.default):gsub("^curve, ", ""))
   elseif p.kind == "image" then
     -- an image's default is a path of the project, which the engine loads (DESIGN 6.7)
     if type(p.default) == "string" and p.default ~= "" and not p.default:find("[,:\n]") then

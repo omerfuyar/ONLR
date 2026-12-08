@@ -17,6 +17,7 @@
 local Curve = {}
 Curve.__index = Curve
 
+---@class onlr.curve
 local curve = {}
 
 -- The most points that a shader's curve holds, and the size of the array of vec4s that holds them: one for each point, and the count.
@@ -172,8 +173,23 @@ curve.SEGMENT = table.concat({
   "}",
 }, "\n")
 
+-- The GLSL overloads of a curve's function for a vec2, a vec3 and a vec4, which put each of their numbers through the curve, as GLSL's
+-- own functions work on each number (DESIGN 6.8): head is the parameters before x, such as "vec4 c[9], ", and pass their arguments.
+local function overloads(name, head, pass)
+  local lines = {}
+  for n = 2, 4 do
+    local parts = {}
+    for i = 1, n do
+      parts[i] = ("%s(%sx.%s)"):format(name, pass, ("xyzw"):sub(i, i))
+    end
+    lines[#lines + 1] = ("vec%d %s(%svec%d x) { return vec%d(%s); }"):format(n, name, head, n, n, table.concat(parts, ", "))
+  end
+  return table.concat(lines, "\n")
+end
+
 ---The GLSL function that gives a shader's curve's y at an x, from the array that curve.uniform fills, as Curve:at does: the points
----past the count repeat the last one, so the array's last vec4 is the curve's last point. It calls curve.SEGMENT's onlr_segment.
+---past the count repeat the last one, so the array's last vec4 is the curve's last point; and its overloads for a vec2, a vec3 and a
+---vec4, which put each number through it. It calls curve.SEGMENT's onlr_segment.
 ---@return string
 function curve.curveFunction()
   local lines = { ("float onlr_curve(vec4 c[%d], float x) {"):format(curve.SIZE), "  if (x <= c[0].x) return c[0].y;",
@@ -183,11 +199,12 @@ function curve.curveFunction()
   end
   lines[#lines + 1] = ("  return c[%d].y;"):format(curve.POINTS - 1)
   lines[#lines + 1] = "}"
+  lines[#lines + 1] = overloads("onlr_curve", ("vec4 c[%d], "):format(curve.SIZE), "c, ")
   return table.concat(lines, "\n")
 end
 
 ---The GLSL function of a Curve block's own curve, its points built into the code, so it holds any number (DESIGN 6.8): named
----onlr_curve_ and the block's id. It calls curve.SEGMENT's onlr_segment.
+---onlr_curve_ and the block's id, with its overloads for a vec2, a vec3 and a vec4. It calls curve.SEGMENT's onlr_segment.
 ---@param points onlr.CurvePoint[]?
 ---@param name string
 ---@return string
@@ -202,7 +219,24 @@ function curve.code(points, name)
   end
   lines[#lines + 1] = ("  return %s;"):format(float(last.y))
   lines[#lines + 1] = "}"
+  lines[#lines + 1] = overloads(name, "", "")
   return table.concat(lines, "\n")
+end
+
+---A curve's points as Lua's code, which an ira-script's Curve block builds its own curve from: { { x = 0, y = 0 }, { x = 1, y = 1 } },
+---with blend and slope where they are set.
+---@param points onlr.CurvePoint[]?
+---@return string
+function curve.lua(points)
+  local made = curve.new(type(points) == "table" and #points >= 2 and points or { { x = 0, y = 0 }, { x = 1, y = 1 } })
+  local parts = {}
+  for i, p in ipairs(made) do
+    local fields = { "x = " .. noteNumber(p.x), "y = " .. noteNumber(p.y) }
+    fields[#fields + 1] = p.blend and ("blend = %q"):format(p.blend) or nil
+    fields[#fields + 1] = p.slope and "slope = " .. noteNumber(p.slope) or nil
+    parts[i] = "{ " .. table.concat(fields, ", ") .. " }"
+  end
+  return "{ " .. table.concat(parts, ", ") .. " }"
 end
 
 ---The words of a shader's note that give a curve (DESIGN 6.7): curve, and its default, each point's x and y, then its way when it is not

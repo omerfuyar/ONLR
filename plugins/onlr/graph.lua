@@ -61,7 +61,7 @@ local FLOW = "text"
 
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 local PROPERTY_KINDS = {
-  script = { "bool", "integer", "number", "string", "vector", "color" },
+  script = { "bool", "integer", "number", "string", "vector", "color", "curve" },
   shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient", "curve" },
 }
 
@@ -705,8 +705,42 @@ local function unhex(text)
   return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a ~= "" and tonumber(a, 16) / 255 or 1 }
 end
 
--- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour.
-local function valueField(id, kind, value, set, width, choices)
+-- A curve's field, as the inspector shapes it, from the y at its bottom to the y at its top, range's min and max, 0 and 1 when left out;
+-- with setRange, two numbers under it set them, and setRange gets the points too, each kept between the new two (DESIGN 13.9).
+local function curveField(id, value, set, width, range, setRange)
+  local points = type(value) == "table" and value or { { x = 0, y = 0 }, { x = 1, y = 1 } }
+  range = type(range) == "table" and range or {}
+  local min, max = tonumber(range.min) or 0, tonumber(range.max) or 1
+  local function setBoth(low, high)
+    if low >= high then
+      return
+    end
+    local kept = {}
+    for i, point in ipairs(points) do
+      kept[i] = format.copy(point)
+      kept[i].y = math.max(low, math.min(high, tonumber(point.y) or 0))
+    end
+    setRange(low, high, kept)
+  end
+  return ui.column({ gap = 4 }, {
+    ui.curve(points, { id = id, smooth = true, width = math.max(width or 160, 160), height = 64, grow = 0, min = min, max = max,
+      onSubmit = set }),
+    setRange and ui.row({ gap = 4, align = "center" }, {
+      ui.text("y from", { color = "textDim" }),
+      ui.number(min, { id = id .. ":min", width = 52, tooltip = "The y at the curve's bottom; its points stay above it", onSubmit = function(n)
+        setBoth(n, max)
+      end }),
+      ui.text("to", { color = "textDim" }),
+      ui.number(max, { id = id .. ":max", width = 52, tooltip = "The y at the curve's top; its points stay under it", onSubmit = function(n)
+        setBoth(min, n)
+      end }),
+    }) or false,
+  })
+end
+
+-- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour; a curve's from
+-- range to range, which setRange sets (curveField).
+local function valueField(id, kind, value, set, width, choices, range, setRange)
   if type(choices) == "table" then
     -- a call's text of an alias, as love.FilterMode's: a dropdown of its texts, and an empty one for a value that may be left out
     local selected = 0
@@ -749,13 +783,41 @@ local function valueField(id, kind, value, set, width, choices)
     end, { width = math.max(width or 200, 160), grow = 0 })
   elseif kind == "curve" then
     -- a curve, as the inspector shapes it (DESIGN 13.9): a Curve block's own, or a property's default; the release gives it
-    return ui.curve(type(value) == "table" and value or { { x = 0, y = 0 }, { x = 1, y = 1 } }, { id = id, smooth = true,
-      width = math.max(width or 160, 160), height = 64, grow = 0, onSubmit = set })
+    return curveField(id, value, set, width, range, setRange)
   elseif kind ~= "number" and kind ~= "integer" then
     -- an image, a node, an object of a class or a call's value of no kind: only a wire gives it
     return nil
   end
   return ui.number(tonumber(value) or 0, { id = id, width = width or 64, step = kind == "integer" and 1 or nil, onSubmit = set })
+end
+
+-- The field of a property's default, which a component starts with, as the properties' list and a Get Property block show it, the two
+-- alike (DESIGN 13.9): a gradient's ramp, a curve with its range, which the property's options keep, as a script's min and max, an
+-- image's file of the project, as the inspector picks one, and else the field of its kind.
+function Graph:defaultField(index, p, id, width)
+  if p.kind == "gradient" then
+    return fields.gradient(id, p.default, function(value, live)
+      if not live then
+        self:setProperty(index, "default", value)
+      end
+    end, width and { width = width, grow = 0 } or nil)
+  elseif p.kind == "image" then
+    return fields.reference(self.panel, id, p.default, { kind = "image", tooltip = "The image it holds until a component gives another",
+      set = function(path)
+        self:setProperty(index, "default", path ~= "" and path or nil)
+      end })
+  end
+  return valueField(id, p.kind, p.default, function(value)
+    self:setProperty(index, "default", value)
+  end, width, nil, p.options, function(min, max, points)
+    self:change("Change Property", function(d)
+      local q = d.properties and d.properties[index]
+      if q then
+        q.options = type(q.options) == "table" and q.options or {}
+        q.options.min, q.options.max, q.default = min, max, points
+      end
+    end)
+  end)
 end
 
 -- The view
@@ -826,6 +888,8 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
   if side == "flowIn" then
     return ui.row({ gap = 6, align = "center" }, { element, ui.space({ grow = 1 }) })
   elseif side == "in" then
+    -- a curve's range is in the block's values beside it, curveRange (DESIGN 13.9)
+    local rangeKey = pin.name .. "Range"
     local field = not wired and valueField(block.id .. ":value:" .. pin.name, pinKind == "any" and "number" or pinKind,
       block.values and block.values[pin.name], function(value)
         self:change("Change " .. pin.name, function(d)
@@ -835,7 +899,15 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
             b.values[pin.name] = value
           end
         end, block.id .. "." .. pin.name)
-      end, nil, pin.choices) or nil
+      end, nil, pin.choices, block.values and block.values[rangeKey], function(min, max, points)
+        self:change("Change " .. pin.name .. "'s range", function(d)
+          local b = blockOf(d, block.id)
+          if b then
+            b.values = b.values or {}
+            b.values[rangeKey], b.values[pin.name] = { min = min, max = max }, points
+          end
+        end)
+      end) or nil
     -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8); an input that its type gives when no wire
     -- feeds it, as a pattern's UV, names what it is
     if not wired and pin.givenLabel then
@@ -1083,6 +1155,13 @@ function Graph:blockElement(data, kind, types, kinds, block)
           end
         end)
       end })
+    -- a property of the graph's own shows its default under its name, as the properties' list does, and either edits it (DESIGN 13.9)
+    local index = not other and block.values and block.values.name
+    for i, p in ipairs(index and data.properties or {}) do
+      if p.name == index then
+        rows[#rows + 1] = self:defaultField(i, p, block.id .. ":default", 160) or false
+      end
+    end
   end
   for _, output in ipairs(t.outputs or {}) do
     rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "out", output)
@@ -1252,6 +1331,19 @@ local function pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
   end
 end
 
+-- A new property of a kind, named after its kind and a number that no property of the graph has, as curve1, with the kind's default.
+local function newProperty(data, kind)
+  local taken = {}
+  for _, p in ipairs(data.properties or {}) do
+    taken[p.name] = true
+  end
+  local n, base = 1, kind == "vector3" and "vector" or kind
+  while taken[base .. n] do
+    n = n + 1
+  end
+  return { name = base .. n, kind = kind, default = defaultOf(kind) }
+end
+
 -- The list of blocks, as a right click opens it on empty space (DESIGN 13.9): one of the core's menus, as a panel's tab has, with
 -- Search first, a submenu for each family of blocks, and in an ira-script Calls, whose submenus are where each comes from,
 -- Calls › LÖVE › audio › Source.
@@ -1287,15 +1379,7 @@ function Graph:openList(px, py, bx, by, fromPin)
     if not properties[1] and pinKind then
       for _, propertyKind in ipairs(PROPERTY_KINDS[kind] or {}) do
         if propertyKind == pinKind then
-          local taken = {}
-          for _, p in ipairs(data.properties or {}) do
-            taken[p.name] = true
-          end
-          local n, base = 1, pinKind == "vector3" and "vector" or pinKind
-          while taken[base .. n] do
-            n = n + 1
-          end
-          local new = { name = base .. n, kind = pinKind, default = defaultOf(pinKind) }
+          local new = newProperty(data, pinKind)
           local offer = { name = "property.get", t = getType, label = ("New %s property"):format(pinKind), property = new.name, newProperty = new }
           offer.pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
           if offer.pin then
@@ -1313,11 +1397,23 @@ function Graph:openList(px, py, bx, by, fromPin)
   end)
   local function entryOf(offer)
     -- its tooltip says what the block does, as the block's own does (DESIGN 13.9)
-    return { label = offer.label, tooltip = offer.t.doc or (offer.call and offer.call.doc) or nil, onClick = function()
+    return { label = offer.label, tooltip = offer.tooltip or offer.t.doc or (offer.call and offer.call.doc) or nil, onClick = function()
       self:addOffer(assert(data), kind, types, offer, bx, by, fromPin, offer.pin)
     end }
   end
   local entries = {}
+  -- on empty space, New property first: a submenu of the graph's kinds of property, each of which adds one of its kind and a Get
+  -- Property block of it where the click was, as a wire dropped there offers one of the wire's kind (DESIGN 13.9)
+  if not fromPin and types["property.get"] then
+    local newEntries = {}
+    for _, propertyKind in ipairs(PROPERTY_KINDS[kind] or {}) do
+      local new = newProperty(data, propertyKind)
+      newEntries[#newEntries + 1] = entryOf({ name = "property.get", t = types["property.get"], label = propertyKind, property = new.name,
+        newProperty = new, pin = "", tooltip = ("Adds a %s property, %s, and a block that gets it"):format(propertyKind, new.name) })
+    end
+    entries[#entries + 1] = { label = "New property", entries = newEntries }
+    entries[#entries + 1] = { line = true }
+  end
   -- the properties first, each a block of its own
   for _, offer in ipairs(properties) do
     entries[#entries + 1] = entryOf(offer)
@@ -1437,20 +1533,8 @@ function Graph:propertiesList(data, kind)
           self:setProperty(i, "default", value)
         end, 80) or false,
       }),
-      -- a gradient's default is a ramp as wide as the list, under its kind, and an image's a file of the project, as the inspector picks
-      -- one (DESIGN 13.4)
-      p.kind == "gradient" and fields.gradient(pid .. ":default", p.default, function(value, live)
-        if not live then
-          self:setProperty(i, "default", value)
-        end
-      end) or false,
-      p.kind == "curve" and valueField(pid .. ":default", "curve", p.default, function(value)
-        self:setProperty(i, "default", value)
-      end, LIST_WIDTH - 16) or false,
-      p.kind == "image" and fields.reference(self.panel, pid .. ":default", p.default, { kind = "image", tooltip = "The image it holds until a component gives another",
-        set = function(path)
-          self:setProperty(i, "default", path ~= "" and path or nil)
-        end }) or false,
+      -- a gradient's, a curve's and an image's default is under its kind, as wide as the list
+      (p.kind == "gradient" or p.kind == "curve" or p.kind == "image") and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
     })
   end
   properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
