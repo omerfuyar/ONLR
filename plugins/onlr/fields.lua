@@ -18,6 +18,8 @@ local PATTERNS = {
   nodeFile = "lua",
   -- a GLSL file, or an ira-shader, a graph in ira-shaders/ (DESIGN 6.7)
   shader = "glsl;lua",
+  -- a tileset, a data file of tilesets/ (DESIGN 11.7)
+  tileset = "lua",
 }
 fields.PATTERNS = PATTERNS
 
@@ -102,7 +104,7 @@ function fields.fileItems(files, current, choose, strip)
 end
 
 ---The project's files that a kind takes, for a reference's list: an image's, a sound's and a font's endings, a node file of nodes/, a
----shader of GLSL or an ira-shader, or a file of the endings given.
+---shader of GLSL or an ira-shader, a tileset of tilesets/, or a file of the endings given.
 ---@param kind string
 ---@param extensions string[]?
 ---@return string[]
@@ -116,7 +118,11 @@ function fields.filesOfKind(kind, extensions)
   end
   local files = {}
   for _, path in ipairs(#endings > 0 and project.filesEnding(endings) or {}) do
-    if kind ~= "shader" or not path:match("%.lua$") or project.graphKind(path) == "shader" then
+    if kind == "tileset" then
+      if (path:match("^packages/[%w_]+/(.*)$") or path):match("^tilesets/") then
+        files[#files + 1] = path
+      end
+    elseif kind ~= "shader" or not path:match("%.lua$") or project.graphKind(path) == "shader" then
       files[#files + 1] = path
     end
   end

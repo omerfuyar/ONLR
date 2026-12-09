@@ -447,7 +447,7 @@ function Inspector:control(subject, id, decl, value, set)
           write(path, on)
         end }),
     })
-  elseif kind == "image" or kind == "shader" or kind == "file" or kind == "nodeFile" then
+  elseif kind == "image" or kind == "shader" or kind == "tileset" or kind == "file" or kind == "nodeFile" then
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
     local known = value == nil or value == MIXED or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
     self.drops[#self.drops + 1] = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
@@ -981,20 +981,32 @@ function Inspector:fileSubject(out)
     -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4); a needed type
     -- that a chosen node lacks, as when the type's needs grew after the component was added, shows in the warning colour, with Add
     local neededBy = project.neededBy(first, typeName)
+    -- a need of one of many, such as bump.body's onlr.shape or onlr.grid, is met by any of them, and lacking all, the first is added
     local missing, lacks = {}, {}
     for _, need in ipairs(info and info.needs or {}) do
+      local names = type(need) == "table" and need or { need }
       for _, node in ipairs(nodes) do
-        if not node.components[need] and not lacks[need] then
-          missing[#missing + 1], lacks[need] = need, true
+        local has = false
+        for _, one in ipairs(names) do
+          has = has or node.components[one] ~= nil
+        end
+        if not has and not lacks[names[1]] then
+          missing[#missing + 1] = names[1]
+          for _, one in ipairs(names) do
+            lacks[one] = true
+          end
         end
       end
     end
     for _, line in ipairs({ { "Needs ", info and info.needs or {} }, { "Needed by ", neededBy } }) do
       if #line[2] > 0 then
         local spans = { line[1] } ---@type (string|table)[]
-        for i, name in ipairs(line[2]) do
+        for i, need in ipairs(line[2]) do
           spans[#spans + 1] = i > 1 and ", " or nil
-          spans[#spans + 1] = line[1] == "Needs " and lacks[name] and { text = name .. " (missing)", color = "warning" } or { text = name, link = name }
+          for j, name in ipairs(type(need) == "table" and need or { need }) do
+            spans[#spans + 1] = j > 1 and " or " or nil
+            spans[#spans + 1] = line[1] == "Needs " and lacks[name] and { text = name .. " (missing)", color = "warning" } or { text = name, link = name }
+          end
         end
         body[#body + 1] = ui.text(spans, { id = cid .. ":" .. (line[1] == "Needs " and "needs" or "neededBy"), color = "textDim", wrap = true,
           onLink = function(name)

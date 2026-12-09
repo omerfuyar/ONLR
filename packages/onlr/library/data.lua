@@ -149,9 +149,10 @@ local function need(path)
 end
 
 ---A loaded file, by its kind, and the key under which it is held.
----kind is "image", "font", "sound", "shader" or "node". A sound is the source that each component clones,
----a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), and a node file is its table.
----@param kind "image"|"font"|"sound"|"shader"|"node"
+---kind is "image", "font", "sound", "shader", "tileset" or "node". A sound is the source that each component clones,
+---a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), a tileset its file read with its
+---image (11.7), and a node file is its table.
+---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams
 ---@return any value
@@ -186,13 +187,23 @@ function data.load(kind, path, option)
     entry = loaded[key] or (need(path) or get(key, function()
       return require("onlr.library.shader").load(path --[[@as string]])
     end))
+  elseif kind == "tileset" then
+    -- a tileset's file, with its image, which the tileset holds as long as it is loaded (DESIGN 11.7)
+    key = "tileset:" .. tostring(path)
+    entry = loaded[key] or (need(path) or get(key, function()
+      local t = data.read(path --[[@as string]])
+      if type(t.image) ~= "string" or not data.exists(t.image) then
+        error(("%s: its image %s is no file of the game"):format(path, tostring(t.image)), 0)
+      end
+      return require("onlr.library.tileset").new(t, path --[[@as string]], (data.load("image", t.image)))
+    end))
   else
     key = "node:" .. tostring(path)
     entry = loaded[key] or get(key, function()
       return data.read(path --[[@as string]])
     end)
   end
-  if kind == "image" or kind == "sound" or kind == "shader" then
+  if kind == "image" or kind == "sound" or kind == "shader" or kind == "tileset" then
     data.paths[entry.value] = path
   elseif kind == "font" and not data.paths[entry.value] then
     data.paths[entry.value] = { path = path, size = option }
@@ -231,7 +242,8 @@ end
 ---@param path string? only the files of this path
 function data.forget(path)
   for key in pairs(loaded) do
-    if not path or key:find(":" .. path, 1, true) then
+    -- a tileset holds its image, so it is read again with any file that changed, as its image may be the one
+    if not path or key:find(":" .. path, 1, true) or key:match("^tileset:") then
       loaded[key] = nil
     end
   end

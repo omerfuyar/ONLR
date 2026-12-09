@@ -1419,7 +1419,16 @@ local function neededBy(node, typeName)
   for name in pairs(node and node.components or {}) do
     local info = P and P.types[name]
     for _, need in ipairs(info and info.needs or {}) do
-      if need == typeName and name ~= typeName then
+      -- a need of one of many names it only while the node has no other of them (DESIGN 6.6)
+      local named, others = false, false
+      for _, one in ipairs(type(need) == "table" and need or { need }) do
+        if one == typeName then
+          named = true
+        elseif node.components[one] then
+          others = true
+        end
+      end
+      if named and not others and name ~= typeName then
         list[#list + 1] = name
       end
     end
@@ -1441,7 +1450,14 @@ local function addComponent(file, paths, typeName)
         seen[name] = true
         local info = P and P.types[name]
         for _, need in ipairs(info and info.needs or {}) do
-          add(need, seen)
+          -- of a need of one of many, the first, when the node has none of them (DESIGN 6.6)
+          local names, has = type(need) == "table" and need or { need }, false
+          for _, one in ipairs(names) do
+            has = has or node.components[one] ~= nil
+          end
+          if not has or #names == 1 then
+            add(names[1], seen)
+          end
         end
         if not node.components[name] then
           resolve.component(target(node, true), name, true)
@@ -1963,7 +1979,7 @@ local function newGraph(path)
   return true
 end
 
--- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push and a new map sti (DESIGN 11.2,
+-- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
 -- 11.10, 13.10), and makes its types known.
 ---@param name string such as "push"
 ---@return boolean done
@@ -2534,7 +2550,7 @@ local functions = {
   end },
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
-  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as sti, into the project when it lacks it", fn = addPackage },
+  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = addPackage },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a map, so it is read and shown", fn = function(path)
     getFile(path)
     emitChanged({ path }, true)

@@ -131,8 +131,8 @@ local function preload(path, ctx, name, seen)
     elseif kind == "font" then
       property.load(ctx, name, "font", type(value) == "table" and value.path or nil,
         type(value) == "table" and value.size or decl.options.size or 12)
-    elseif kind == "shader" and value then
-      property.load(ctx, name, "shader", value)
+    elseif (kind == "shader" or kind == "tileset") and value then
+      property.load(ctx, name, kind, value)
     elseif kind == "values" and type(value) == "table" then
       -- a text among a shader's values is an image's path
       for _, item in pairs(value) do

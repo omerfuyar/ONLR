@@ -174,7 +174,7 @@ function nodes.assign(r, values)
   for _, p in ipairs(r.type.properties) do
     local decl, value = p.decl, values and values[p.name]
     local kind = decl.kind
-    if value ~= nil and (kind == "image" or kind == "sound") and _G.type(value) == "string" then
+    if value ~= nil and (kind == "image" or kind == "sound" or kind == "tileset") and _G.type(value) == "string" then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
     elseif value ~= nil and (kind == "font" or kind == "sound") and _G.type(value) == "table" and not value.typeOf then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
@@ -207,7 +207,17 @@ function Node:removeComponent(type)
   for _, r in ipairs(self._records) do
     if not r.removing then
       for _, need in ipairs(r.type.needs) do
-        if need == type then
+        -- a need of one of many is met while the node keeps another of them (DESIGN 6.6)
+        local others = false
+        local named = false
+        for _, one in ipairs(component.oneOf(need)) do
+          if one == type then
+            named = true
+          elseif self._byType[one] then
+            others = true
+          end
+        end
+        if named and not others then
           error(("the node %s's %s needs its %s"):format(self.name, r.type.name, type), 2)
         end
       end

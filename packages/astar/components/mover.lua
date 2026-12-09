@@ -8,7 +8,7 @@ local onlr = require("onlr")
 ---@field private at integer the index of the x of the point that it walks to
 local Mover = {}
 
-Mover.finder = onlr.property.component("astar.finder", { description = "The finder whose map it walks on. Empty: the game's first astar.finder" })
+Mover.finder = onlr.property.component("astar.finder", { description = "The finder whose grids it walks on. Empty: the game's first astar.finder" })
 Mover.speed = onlr.property.number(80, { min = 0, description = "How far it walks in a second, in the world" })
 
 -- The finder: the property's, else the game's first.
@@ -23,7 +23,7 @@ end
 -- Not called by the engine: scripts call these.
 
 ---Finds the cheapest path from where the node is to a place in the world, and walks it. Returns false, and stops, when there is
----none: the place is outside the map or blocked, or no way leads there.
+---none: the place is outside the grids or blocked, or no way leads there.
 ---@param x number
 ---@param y number
 ---@return boolean found

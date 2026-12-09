@@ -126,7 +126,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
 
-The **Tile** workspace has panels of its own, the map view, the palette with its tiles and node files, and the layers, which 2.2 shows.
+The **Tile** workspace, which painted maps, does not work while painting moves into the node view (2.2).
 
 A tooltip names the keys of what it shows, dimmed after its text.
 
@@ -138,7 +138,7 @@ A few things to know:
 - **A value you changed** from its default shows its name in the accent and a round arrow after it: click the arrow to give it the default again. It works the same for a node's own fields, such as Position back to 0, 0, 0, and in the Project settings panel.
 - **The lock** at the start of each row in the inspector keeps the inspector from changing that value: click it, and the value is dimmed until you click it again. It does not stop your scripts or the game, and it is the editor's, so the game never sees it.
 - **The target button** beside a file, a node or a component lists what the property takes: the project's images for an image, the node file's nodes for a node. Type to search the list. **None** clears the value.
-- **Open**, the button after the target, shows the kind of the file, as the files panel does, and opens it where it is edited: a node file in Scene, an ira-script in Script, an ira-shader in Shader, a map in Tile, a script in your code editor, an image, a sound or a font in the asset viewer. Hover it to read where. On a node or a component, it chooses that node. It is dimmed while the value is empty.
+- **Open**, the button after the target, shows the kind of the file, as the files panel does, and opens it where it is edited: a node file in Scene, an ira-script in Script, an ira-shader in Shader, a script or a tileset in your code editor, an image, a sound or a font in the asset viewer. Hover it to read where. On a node or a component, it chooses that node. It is dimmed while the value is empty.
 - **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
 - **A colour** is a swatch that fills its row: a click opens a picker, with the numbers and a field that takes a colour typed as `#ff8800`, or short, `f80`. With several nodes chosen whose colours differ, the swatch is empty, and a pick gives all of them the colour.
 - **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. Undoing a change of a node file that no node view shows opens it, and not the other files that the change kept right, such as one that names its nodes. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
@@ -180,27 +180,29 @@ The **Overlays** bar, at the right of the Game bar, chooses what the node view y
 
 Hide the grid, the window, the axes and the marks to see the scene as the game will show it.
 
-### 2.2 Tile maps
+### 2.2 Tiles
 
-A level's tiles are a map, which the **Tile** workspace paints and the `sti` package draws. Show the workspace with Alt+W, then 4, or by opening a map.
+A level's tiles are nodes: each layer of tiles, such as the ground, the walls or the treetops, is a node with an **onlr › grid**, drawn by its **Z** as every node is, so the player walks between the ground and the treetops by its own Z. Coins, doors and enemies are nodes of the level too, instances of their node files, which you place, choose and move in the node view as any node.
 
-1. Make a map: a right click in the files panel, **New**, **Map**, and a name. It goes into `maps/`, 20 by 15 cells of 16 pixels, with one empty layer, and the project gets the `sti` package. A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File › Import map…**: a `.tmx`, a `.tmj` or one that Tiled exported as Lua. Its tilesets and their pictures come with it, into `maps/`.
-2. Give it tiles: **New tileset** over the palette, at the right, takes a picture of the project, such as `images/tiles.png`, and cuts it into tiles of the map's cell size, which you may change, with a **Margin** around the picture and **Spacing** between tiles when it has them.
-3. Choose a tile in the palette, or drag over a few for a stamp of many, and paint in the map view with the tools of the bar over it:
+1. Make a tileset: a file in `tilesets/`, such as `tilesets/forest.lua`, which names a picture of the project and the size of its tiles. Its tiles are numbered from 1, from the picture's top left along its rows. Give a tile `properties` to say what it is: `collidable`, true, makes it a wall for bodies and paths, and `cost` is what a step into it costs a path. A tile may play an `animation` of tiles, each with its seconds.
 
-   | Tool      | Key | Does |
-   | --------- | --- | ---- |
-   | Brush     | B   | Puts the stamp where you click or drag. |
-   | Erase     | E   | Takes the tiles where you click or drag. |
-   | Fill      | F   | Fills the tiles alike that touch the one you click, with the stamp. |
-   | Rectangle | R   | Fills the rectangle that you drag, with the stamp. |
-   | Pick      | I   | Takes the tiles that you click or drag over as the stamp. A right click picks with any tool. |
+   ``` lua
+   return {
+     format = 1,
+     image = "images/forest.png",
+     tileWidth = 16,
+     tileHeight = 16,
+     tiles = {
+       { tile = 2, properties = { collidable = true } },
+       { tile = 5, properties = { cost = 4 } },
+     },
+   }
+   ```
+2. Give a node an **onlr › grid**: its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
+3. For walls that stop bodies, give the same node a **bump › body**, or a **physics › body** whose **Type** is `static` and a **physics › fixture**: each cell whose tile is `collidable` collides. With a `kinematic` body, moving the node moves its tiles as a platform.
+4. A script reads and sets cells: `grid:get(column, row)`, `grid:set(column, row, tile)`, `grid:toTile(x, y)` for the cell at a place of the world, and `grid:getProperties(column, row)` for its tile's properties, where `grid` is `self.node.components.onlr.grid`. A wall that a script puts stops a body at once.
 
-   The middle button, or Alt with a drag, moves the view, and the wheel zooms. The line at the view's foot names the cell under the pointer, its tile, and the layer that you paint on.
-4. The **Layers** panel, at the left, lists the map's layers, the top one first; you paint on the one chosen. **+ Tiles** adds a layer of tiles, **+ Objects** one of objects, and the arrows move it over or under the others. The eye hides a layer in the map view alone, and the lock keeps the tools off it: neither changes the game.
-5. The inspector, under the palette, shows what you chose last: the map, whose **Width** and **Height** add or take cells at its right and bottom; a layer, with its name, **Visible**, which the game reads, and its opacity; or the tiles chosen in the palette. Each has **Properties**: **Add property** offers `collidable`, which makes a tile solid for `sti.bump`, `sti.physics` and `astar`, and `cost`, a step's cost for `astar`, then a text, a number or an on-and-off of your own, which a script reads with STI's `getTileProperties`.
-6. Put coins, enemies and doors on the map as objects: **+ Objects** adds an object layer, whose tools are **Select** (S) and **Place** (P). Over the palette, **Nodes** shows the project's node files; click one, then click on the map to put it there, or drag a rectangle, which sizes the node's rectangle shape, such as a door's zone. Hold Ctrl to put it on a cell's corner or middle. Select chooses objects, Shift more of them, a drag moves them, Ctrl again snaps, and Delete takes them away. The inspector shows a chosen object's node with its components: change a value there, such as a coin's worth, and this object alone keeps it. In the game, an **sti › objects** beside the **sti › map** makes each object its node.
-7. Put the map in a level: give a node an **sti › map** whose **Map** names it. Undo, Redo and Save work as everywhere, and the node views show each change at once.
+The **Tile** workspace painted maps of the `sti` package, which is gone: until painting moves into the node view, with a palette, and **File › Import map…** turns Tiled's maps into grids and tilesets, write a grid's cells in the inspector. The gallery's Tile map room shows a level of grids.
 
 ## 3. A first game
 
@@ -641,7 +643,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | Package     | For                                                                                      | Its components                         |
 | ----------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
 | `anim8`     | Animations of a sprite sheet                                                             | `animation`                            |
-| `astar`     | Pathfinding: the cheapest path through a Tiled map's tiles, and walkers that follow it   | `finder`, `mover`                      |
+| `astar`     | Pathfinding: the cheapest path through the tiles of grids, and walkers that follow it    | `finder`, `mover`                      |
 | `audio`     | LÖVE's sound, as sources and a listener on nodes, and a mixer of the volumes by kind     | `source`, `listener`, `mixer`          |
 | `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls               | `input`                                |
 | `binser`    | Saving the game: what the engine's `onlr.saved` keeps, in LÖVE's save folder              | none: `require("binser.save")`         |
@@ -654,13 +656,12 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | `shadows`   | Lights that cast shadows                                                                 | `world`, `light`, `caster`             |
 | `smiti18n`  | Translation: the game's texts in the player's language                                    | `language`                             |
 | `statemachine` | State machines: a node's states, and the events that move it between them            | `machine`                              |
-| `sti`       | Tile maps made with [Tiled](https://www.mapeditor.org), and their collisions and objects | `map`, `bump`, `physics`, `objects`    |
 | `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
 | `tick`      | Timers                                                                                   | `timers`                               |
 
 - To add one, copy its folder from ONLR's `packages/`, beside the editor, into your project's `packages/`, such as `packages/bump/`. Its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. The editor does not yet add packages itself; Scale to the window is the one exception (6.2).
 - Each package has a sample in ONLR's repository, `samples/`, and a room in the gallery, which show it at work.
-- A body of `bump` or `physics`, a light or a caster of `shadows`, and `sti`'s collisions find their package's world, and add one to the level's root node when there is none. The top node loads before any level, so one of these in the top node file needs its world there too: put a `bump.world`, `physics.world` or `shadows.world` on the top node, or the game stops with an error that says so. The levels' bodies then collide in that world as well (DESIGN 11.3).
+- A body of `bump` or `physics`, and a light or a caster of `shadows`, find their package's world, and add one to the level's root node when there is none. The top node loads before any level, so one of these in the top node file needs its world there too: put a `bump.world`, `physics.world` or `shadows.world` on the top node, or the game stops with an error that says so. The levels' bodies then collide in that world as well (DESIGN 11.3).
 - With `shadows`, a level's node holds a `shadows.world`, which darkens all under it but where its lights reach; a node with a `shadows.light` is a lamp, and one with an `onlr.shape` and a `shadows.caster` casts shadows. A caster's **Transmission** is the light that passes through it: a cyan one is a pane of glass with a cyan shadow. A light's **Cookie** is a picture that it shines through, such as a window's frame, which **Cookie place** moves, turns and stretches. To keep a player's own body from darkening the torch that they carry, give the player's caster another **Group**, such as 2, and list 2 in the torch's **Ignores**. On a phone, set the world's **Quality** to `low`: its shadows cost a quarter as much, with softer edges. The gallery's room 15 shows each.
 - To save the game, add the `binser` package, then give each node that a save should keep an **onlr › saved** component:
   1. **Place** keeps where the node is, **On or off** whether it is on, and **Exists** that it is still there: a coin with **Exists** that the player took stays taken when the save is read. A node that a script spawned is spawned again, where it was, when it has **Exists**.
@@ -673,10 +674,10 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
   4. A script changes the language with `onlr.tree.findComponent("smiti18n.language").language = "tr"`, and every text follows. A script's own text is `onlr.translate("hud.score", { score = 5 })`, for a text `"Score: %{score}"`; a property of a script declared with `{ translate = true }` is translated as a text's is. The gallery's Translation room shows it.
 - For a node that goes through states, such as a guard that is idle, chases and is hurt, add the `statemachine` package and give the node a **statemachine › machine**. Set its **Initial** state, and list its **Events**: each a **Name**, the states it is fired **From**, such as `idle, patrol`, or `*` for any, and the state it goes **To**. A script fires one with `self.node.components.statemachine.machine:fire("see")`, which does nothing from a state that the event does not name, and the node's scripts get `stateChanged(event, from, to)`, where they change what the state shows, such as an animation. The gallery's State machines room shows a guard.
 - For a walker that finds its way round walls, add the `astar` package:
-  1. Make the level's map in the Tile workspace (2.2), or in [Tiled](https://www.mapeditor.org), and give the level's node an **sti › map** that names it (the `sti` package). What a tile is, its properties say: give the wall's tile in its tileset `collidable`, true, and the swamp's tile `cost`, 4, and the road's `cost`, 0.5. A tile without `cost` costs 1, and a place without a tile is open. A whole layer may have `cost` or `collidable` too, for its tiles that say nothing.
-  2. Give the same node an **astar › finder**. **Layers** names the layers that it reads, such as `ground` and `walls`; empty, it reads them all. A collidable tile of any of them blocks the way; the cost is the top one's. **Diagonal** lets a path step to the tiles at the corners. While the node is chosen, the node view marks the blocked tiles red and writes the costs that are not 1 on their tiles.
+  1. Make the level's tiles as grids (2.2): a level's node, with a node under it for each layer, such as Ground and Walls. What a tile is, its properties in its tileset say: give the wall's tile `collidable`, true, the swamp's tile `cost`, 4, and the road's `cost`, 0.5. A tile without `cost` costs 1, and a cell without a tile is open.
+  2. Give the level's node an **astar › finder**. It reads every grid under it, or those that **Grids** names, which lie on one another with cells of one size. A collidable tile of any of them blocks the way; the cost is that of the top one, by Z, that names one. **Diagonal** lets a path step to the cells at the corners. While the node is chosen, the node view marks the blocked cells red and writes the costs that are not 1 on their cells.
   3. Give the walker an **astar › mover**, with its **Speed**. A script sends it with `self.node.components.astar.mover:moveTo(x, y)`, a place in the world, which returns false when no way leads there; the walker goes round the walls, round a swamp unless going round costs more, along the road, and its scripts get `arrived()` at the end.
-  4. A script puts a wall with STI's own `map:setLayerTile("walls", column, row, 2)`, where `map` is `self.node.components.sti.map:get()` and 2 the wall's number in the map, its gid, or 0 for no tile. The next path goes round it, and a body of `sti.bump` or `sti.physics` stops at it at once. The gallery's Paths room shows it: a click walks the ball, and a right click puts or takes a wall.
+  4. A script puts a wall with `walls:set(column, row, 2)`, where `walls` is the Walls node's `components.onlr.grid` and 2 the wall's tile, or 0 for none. The next path goes round it, and a body of the grid's node stops at it at once. The gallery's Paths room shows it: a click walks the ball, and a right click puts or takes a wall.
 - A package may ship graphs beside its scripts: `packages/<name>/ira-scripts/door.lua` is the component **Packages › <name> › door**, and `packages/<name>/ira-shaders/` holds ira-shaders, which a pass names by their paths. The files panel shows them as the project's graphs, and a package's scripts as its scripts; a double click opens one in a graph panel, and **New**, **Ira-Script** on the package's `ira-scripts/` makes one there.
 - A package's library is loaded by its own name, as its author documents it: `require("bump")`. ONLR renames nothing, so the library's own documentation holds.
 - Any other library works as in any LÖVE game: copy it into `packages/` and `require` it.
