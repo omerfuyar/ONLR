@@ -1867,6 +1867,18 @@ return {
     save()
     check(read("nodes/start.lua") == start, "Escape in the Transform bar ends the pick:\n" .. read("nodes/start.lua"))
 
+    -- Open, beside a reference's target button, opens what it names (DESIGN 13.4): a node's chooses B, which Ctrl+Z takes back; a file's
+    -- that holds none is dimmed, and a click on it does nothing
+    test.click(inspected("aaaaaa:thing:target:open", 0.5))
+    test.wait(0.2)
+    test.match(chosen(), { "bbbbbb" }, "a node reference's Open chooses the node that it names")
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    test.match(chosen(), { "aaaaaa" }, "and Ctrl+Z chooses A again")
+    test.click(inspected("aaaaaa:thing:picture:open", 0.5))
+    test.wait(0.2)
+    test.match(chosen(), { "aaaaaa" }, "an empty file reference's Open does nothing")
+
     do
       -- Add component, at the inspector's end, opens a core menu of the types, by where each comes from: My components, the project's
       -- marker, and Engine, onlr's, with a submenu for camera. Typing searches every submenu, Return adds the first match, and Escape
@@ -1970,7 +1982,7 @@ return {
         written:close()
         settle()
       end
-      -- an ira-script's Open script opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
+      -- an ira-script's Open graph, in place of Open script, opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
       test.call("onlr.newGraph", "ira-scripts/sum.lua")
       -- the new ira-script is a type once the preview has read it
       for _ = 1, 40 do
@@ -1985,9 +1997,9 @@ return {
       test.wait(0.3)
       local sx, sy = inspected("aaaaaa:sum:heading", 0.2)
       test.click(sx, sy, 3)
-      test.choose("Open script")
+      test.choose("Open graph")
       test.wait(0.5)
-      test.match(test.panel(panelOf(test, "onlr.graph", 2)).state.file, "ira-scripts/sum.lua", "an ira-script's Open script opens its graph")
+      test.match(test.panel(panelOf(test, "onlr.graph", 2)).state.file, "ira-scripts/sum.lua", "an ira-script's Open graph opens its graph")
       test.call("ecs.workspace.switch1")
       test.wait(0.3)
       test.key("Ctrl+Z")
