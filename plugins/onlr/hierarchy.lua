@@ -266,6 +266,16 @@ function Hierarchy:setOpen(path, open)
   self.opened = self.opened + 1
 end
 
+-- A node of a layer of tiles (DESIGN 11.7, 13.4): onlr.grid, with the project's first tileset.
+local function grid()
+  local tileset = ""
+  for _, path in ipairs(require("fields").filesOfKind("tileset")) do
+    tileset = path
+    break
+  end
+  return { name = "Grid", components = { onlr = { grid = { tileset = tileset } } } }
+end
+
 -- The menu of a right click on the tree (DESIGN 13.4): about the chosen nodes, which the click chose when it was on a node that was not
 -- chosen, or, beside the nodes, about the file.
 function Hierarchy:menu(file, id, x, y)
@@ -274,8 +284,8 @@ function Hierarchy:menu(file, id, x, y)
   local paths = id and project.chosen().paths or {}
   local node = id and tree.index[id]
   local one = #paths == 1
-  local function add(parent)
-    local made = project.addNode(file, parent, {})
+  local function add(parent, entry)
+    local made = project.addNode(file, parent, entry or {})
     if made then
       self:setOpen(parent, true)
       project.choose(file, { made })
@@ -284,6 +294,7 @@ function Hierarchy:menu(file, id, x, y)
   if not node then
     self.panel:openMenu({
       { label = "Add node", onClick = function() add(first.path) end },
+      { label = "Add grid", onClick = function() add(first.path, grid()) end },
       { line = true },
       { label = "New variant", onClick = function()
         local path = shared.freeNodeFile(file:match("([^/]*)%.lua$") .. "_variant")
@@ -307,6 +318,7 @@ function Hierarchy:menu(file, id, x, y)
   end
   self.panel:openMenu({
     { label = "Add child", enabled = one, onClick = function() add(id) end },
+    { label = "Add grid", enabled = one, onClick = function() add(id, grid()) end },
     { label = "Rename", keys = "F2", enabled = one, onClick = function() self:rename(file, id) end },
     { label = "Duplicate", keys = "Ctrl+D", enabled = not isFirst, onClick = function()
       local made = project.duplicate(file, paths)

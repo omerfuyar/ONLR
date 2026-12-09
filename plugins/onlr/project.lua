@@ -1979,6 +1979,23 @@ local function newGraph(path)
   return true
 end
 
+-- Makes a tileset in tilesets/ (DESIGN 11.7): tiles of 16 pixels of an image that its author names, as a code editor writes it.
+local function newTileset(path)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  if not inner:match("^tilesets/.+%.lua$") then
+    return false, "A tileset is a Lua file in tilesets/."
+  elseif fs.info(absolute(path)) then
+    return false, path .. " is there already."
+  end
+  local text = "-- A tileset (DESIGN 11.7): image names a picture of the project, such as images/tiles.png, cut into tiles of tileWidth by\n" ..
+    "-- tileHeight, numbered from 1 along its rows. tiles gives a tile properties, such as collidable and cost, and an animation.\n" ..
+    "---@type onlr.TilesetFile\n" .. format.write({ format = 1, image = "", tileWidth = 16, tileHeight = 16, tiles = {} }, "data")
+  fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
+  format.writeFile(absolute(path), text)
+  emitChanged({ path }, true)
+  return true
+end
+
 -- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
 -- 11.10, 13.10), and makes its types known.
 ---@param name string such as "push"
@@ -2549,9 +2566,10 @@ local functions = {
     end
   end },
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
+  newTileset = { sig = "bool(string path)", doc = "Make a tileset in tilesets/, whose image a code editor names", fn = newTileset },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
   addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = addPackage },
-  added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a map, so it is read and shown", fn = function(path)
+  added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)
     getFile(path)
     emitChanged({ path }, true)
   end },

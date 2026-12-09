@@ -65,6 +65,39 @@ local function smallestExe()
   return headers .. ("\0"):rep(0x200 - #headers) .. "\195" .. ("\0"):rep(0x1FF)
 end
 
+-- Import (DESIGN 13.10): a map of Tiled's, as .tmx and as .tmj with a tileset of its own file, comes in as the same node file of nodes/,
+-- a node for each layer: the layer of tiles a node with onlr.grid, its rows of tiles in cells, and the object layer, hidden, a node
+-- whose object names a node file and is an instance of it. Its tileset comes in once, as a tileset of tilesets/ with its tile's
+-- properties and its image named where it is in the project; the map's properties are told as left. New tileset makes one.
+local function importTest(test)
+  local here = assert(os.getenv("PWD"), "the test runs in a folder") .. "/"
+  check(test.call("onlr.importMapFile", here .. "tiled/level.tmx") == "nodes/level.lua", "the .tmx comes in as nodes/level.lua")
+  check(test.call("onlr.importMapFile", here .. "tiled/level.tmj") == "nodes/level 2.lua", "the .tmj comes in beside it")
+  local level = read("nodes/level.lua")
+  local function withoutIds(text)
+    return (text:gsub('id = "%w+"', "id"):gsub("%[\"%w+\"%] = ", ""))
+  end
+  check(withoutIds(level) == withoutIds(read("nodes/level 2.lua")), "the .tmx and the .tmj of one map come in as the same node file:\n" ..
+    level .. "\n" .. read("nodes/level 2.lua"))
+  check(level:find('name = "Level"', 1, true) and level:find('name = "ground"', 1, true), "the map's node and its layer's")
+  check(level:find('tileset = "tilesets/tiles.lua"', 1, true) and level:find('columns = 3', 1, true) and level:find('rows = 2', 1, true),
+    "the layer of tiles is a grid of the map's size, of the tileset:\n" .. level)
+  check(level:find('"1 2 0",', 1, true) and level:find('"0 1 2",', 1, true), "the layer's tiles, a row on a line")
+  check(level:find('name = "things"', 1, true) and level:find("active = false", 1, true) and level:find("z = 1", 1, true),
+    "the object layer is a node over the tiles, hidden as it is in Tiled")
+  check(level:find('base = "nodes/part.lua"', 1, true) and level:find("posX = 16", 1, true) and level:find('name = "Goal"', 1, true),
+    "the object that names a node file is an instance of it, at its place, by its name")
+  local tileset = read("tilesets/tiles.lua")
+  check(tileset:find('image = "tiled/tiles.png"', 1, true) and tileset:find("tileWidth = 16", 1, true),
+    "the tileset of its own file is a tileset of tilesets/, whose image stays where it is in the project:\n" .. tileset)
+  check(tileset:find("collidable = true", 1, true) and tileset:find("cost = 3", 1, true) and tileset:find("tile = 1,", 1, true),
+    "the tile's properties, by its number from 1")
+  check(read("tilesets/tiles 2.lua") == "", "the second map's tileset is the first one, not a copy")
+  check(read("packages/sti/manifest.lua") == "", "Import brings no package")
+  check(test.call("onlr.newTileset", "tilesets/rocks.lua") and read("tilesets/rocks.lua"):find("tileWidth = 16", 1, true),
+    "New tileset makes a tileset in tilesets/")
+end
+
 local function graphTest(test)
   local function save()
     test.key("Ctrl+S")
@@ -2147,8 +2180,9 @@ return {
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Lead"'), "F2 renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save()
-    -- so does Rename, the second entry of the node's menu
+    -- so does Rename, the third entry of the node's menu, after Add child and Add grid
     test.click(rx, ry, 3)
+    test.key("Down")
     test.key("Down")
     test.key("Return")
     test.wait()
@@ -3398,6 +3432,7 @@ end
     check(not spoiled, "a node file changes nothing of the editor's string")
 
     graphTest(test)
+    importTest(test)
     scriptTest(test)
     shaderTest(test)
 

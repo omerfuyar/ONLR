@@ -184,7 +184,7 @@ Hide the grid, the window, the axes and the marks to see the scene as the game w
 
 A level's tiles are nodes: each layer of tiles, such as the ground, the walls or the treetops, is a node with an **onlr › grid**, drawn by its **Z** as every node is, so the player walks between the ground and the treetops by its own Z. Coins, doors and enemies are nodes of the level too, instances of their node files, which you place, choose and move in the node view as any node.
 
-1. Make a tileset: a file in `tilesets/`, such as `tilesets/forest.lua`, which names a picture of the project and the size of its tiles. Its tiles are numbered from 1, from the picture's top left along its rows. Give a tile `properties` to say what it is: `collidable`, true, makes it a wall for bodies and paths, and `cost` is what a step into it costs a path. A tile may play an `animation` of tiles, each with its seconds.
+1. Make a tileset: a right click in the files panel, **New**, **Tileset**, and a name, makes a file in `tilesets/`, such as `tilesets/forest.lua`, which opens in your code editor; name a picture of the project in its `image`, and the size of its tiles. Its tiles are numbered from 1, from the picture's top left along its rows. Give a tile `properties` to say what it is: `collidable`, true, makes it a wall for bodies and paths, and `cost` is what a step into it costs a path. A tile may play an `animation` of tiles, each with its seconds.
 
    ``` lua
    return {
@@ -198,11 +198,19 @@ A level's tiles are nodes: each layer of tiles, such as the ground, the walls or
      },
    }
    ```
-2. Give a node an **onlr › grid**: its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
+2. Make a layer: **Add grid** in the node hierarchy's menu adds a node with an **onlr › grid** of your first tileset, or give a node one with **Add component**. Its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
 3. For walls that stop bodies, give the same node a **bump › body**, or a **physics › body** whose **Type** is `static` and a **physics › fixture**: each cell whose tile is `collidable` collides. With a `kinematic` body, moving the node moves its tiles as a platform.
 4. A script reads and sets cells: `grid:get(column, row)`, `grid:set(column, row, tile)`, `grid:toTile(x, y)` for the cell at a place of the world, and `grid:getProperties(column, row)` for its tile's properties, where `grid` is `self.node.components.onlr.grid`. A wall that a script puts stops a body at once.
 
-The **Tile** workspace painted maps of the `sti` package, which is gone: until painting moves into the node view, with a palette, and **File › Import map…** turns Tiled's maps into grids and tilesets, write a grid's cells in the inspector. The gallery's Tile map room shows a level of grids.
+A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File › Import map…**: a `.tmx`, a `.tmj` or one that Tiled exported as Lua. It becomes a node file in `nodes/`, which opens in Scene:
+
+- each layer is a node, the first lowest: a layer of tiles a grid, and an object layer a node of its objects;
+- an object whose custom property `node`, of the kind file, names a node file of your project, such as `nodes/coin.lua`, is an instance of it, and its other properties, named as `coin.worth`, set its components' values; other objects are nodes with a shape, a sprite or a text;
+- its tilesets go into `tilesets/` with their tiles' properties and animations, and their pictures into `images/`.
+
+What a node file cannot hold, such as a layer's parallax or a tile's collision shapes, is named in the console. Tiled's isometric and hexagonal maps, infinite maps and compressed layers do not come in, and the console says what to change in Tiled.
+
+The **Tile** workspace painted maps of the `sti` package, which is gone: until painting moves into the node view, with a palette, write a grid's cells in the inspector. The gallery's Tile map room shows a level of grids.
 
 ## 3. A first game
 
