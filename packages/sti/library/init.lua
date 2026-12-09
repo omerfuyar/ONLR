@@ -1277,10 +1277,17 @@ function Map:setLayerTile(layer, x, y, gid)
 
 	if instance then
 		self:swapTile(instance, tile)
-	else
-		self:addNewLayerTile(layer, tile, x, y)
+	elseif tile then
+		-- ONLR: was addNewLayerTile(layer, tile, x, y), without its chunk, so a tile put where there was none failed, and
+		-- gid 0 where there was none, too
+		self:addNewLayerTile(layer, nil, tile, x, y)
 	end
 	layer.data[y][x] = tile
+
+	-- ONLR: tells whoever loaded the map that a tile changed, so what collides with it follows
+	if self.onTileChanged then
+		self.onTileChanged(layer, x, y)
+	end
 end
 
 --- Swap a tile in a spritebatch

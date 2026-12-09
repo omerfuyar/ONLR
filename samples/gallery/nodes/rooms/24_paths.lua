@@ -1,5 +1,5 @@
--- Pathfinding: a level's onlr.grid of walls, a swamp and a road, whose astar.finder finds the cheapest path, and a walker whose
--- astar.mover walks it: round the swamp, which costs 4 times open ground, and along the road, which costs half.
+-- Pathfinding: a level's Tiled map of walls, a swamp and a road, whose astar.finder finds the cheapest path, and a walker whose
+-- astar.mover walks it: round the swamp, whose tiles cost 4 times open ground, and along the road, whose tiles cost half.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +7,7 @@ return {
   name = "Paths",
   components = {
     room = {
-      about = "onlr.grid and astar: a click walks the ball there, round walls and the swamp, along the road. A right click puts or takes a wall.",
+      about = "astar reads the Tiled map: a click walks the ball there, round collidable walls and the swamp, whose tiles cost 4, along the road, which costs 0.5. A right click puts or takes a wall.",
       title = "Paths",
     },
   },
@@ -18,37 +18,9 @@ return {
       posX = 32,
       posY = 64,
       components = {
-        astar = {
-          finder = {
-            costs = {
-              { cell = 0, cost = 1 },
-              { cell = 2, cost = 4 },
-              { cell = 3, cost = 0.5 },
-            },
-          },
-        },
-        cells = {},
-        onlr = {
-          grid = {
-            cellSize = { x = 24, y = 24 },
-            columns = 24,
-            rows = 12,
-            cells = {
-              "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
-              "0 0 0 0 0 0 1 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0 0",
-              "0 0 1 1 1 0 1 0 0 0 0 2 2 2 2 2 2 0 0 0 1 0 0 0",
-              "0 0 0 0 1 0 1 0 0 0 0 2 2 2 2 2 2 0 0 0 1 0 0 0",
-              "0 0 0 0 1 0 1 0 0 0 0 2 2 2 2 2 2 0 0 0 1 0 0 0",
-              "3 3 3 3 3 3 3 3 3 3 0 0 2 2 2 2 0 0 0 0 1 0 0 0",
-              "0 0 0 0 1 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 1 0 0 0",
-              "0 0 0 0 1 0 0 0 0 3 0 0 1 1 1 1 1 1 1 1 1 0 0 0",
-              "0 0 0 0 1 0 1 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
-              "0 0 0 0 0 0 1 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3",
-              "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
-              "0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
-            },
-          },
-        },
+        astar = { finder = {} },
+        sti = { map = { map = "maps/paths.lua" } },
+        walls = {},
       },
     },
     {

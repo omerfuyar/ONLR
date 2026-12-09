@@ -57,7 +57,7 @@ local function tone(frequency, seconds)
 end
 
 function love.load()
-  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/maps samples/audio/sounds samples/text/sounds samples/gallery/sounds")
+  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/maps samples/audio/sounds samples/text/sounds samples/gallery/sounds samples/paths/maps samples/gallery/maps")
 
   image("samples/properties/images/dot.png", 4, 4, { 1, 0, 0 })
   wav("samples/properties/sounds/beep.wav", 0.05, tone(880, 0.05))
@@ -126,6 +126,24 @@ function love.load()
     return 0, 0, 1, 1
   end)
   write("samples/tilemap/maps/tiles.png", tiles:encode("png"):getString())
+
+  -- The pathfinding tilesets: ground, a wall, a swamp, a road and thorns, in a row of tiles of a size, each inset by a pixel
+  -- of dark ground, as the paths sample's and the gallery's Paths room's maps take them (DESIGN 11.18).
+  local TERRAIN = { { 0.2, 0.24, 0.2 }, { 0.45, 0.45, 0.5 }, { 0.25, 0.4, 0.3 }, { 0.55, 0.45, 0.3 }, { 0.5, 0.2, 0.3 } }
+  local function terrain(path, size, count)
+    local data = love.image.newImageData(size * count, size)
+    data:mapPixel(function(x, y)
+      local kind, inner = math.floor(x / size), x % size
+      if inner == 0 or inner == size - 1 or y == 0 or y == size - 1 then
+        return 0.12, 0.14, 0.12, 1
+      end
+      local color = TERRAIN[kind + 1]
+      return color[1], color[2], color[3], 1
+    end)
+    write(path, data:encode("png"):getString())
+  end
+  terrain("samples/paths/maps/terrain.png", 10, 5)
+  terrain("samples/gallery/maps/terrain.png", 24, 4)
 
   love.event.quit(0)
 end

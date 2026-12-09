@@ -9,6 +9,8 @@ local solid = require("sti.solid")
 ---@field private world physics.world
 ---@field private b love.Body? the static body, while it runs
 ---@field private applied string? the friction, restitution and sensor that its fixtures have
+---@field private sx number the node's scale across, which the fixtures were made at
+---@field private sy number the node's scale down
 local Physics = {}
 
 Physics.needs = { "sti.map" }
@@ -31,6 +33,18 @@ function Physics:load()
   self.world = world
 end
 
+-- A fixture of the body for a rectangle, scaled as the node.
+local function add(self, r)
+  local sx, sy = self.sx, self.sy
+  local shape = love.physics.newRectangleShape((r.x + r.width / 2) * sx, (r.y + r.height / 2) * sy, r.width * sx, r.height * sy)
+  local fixture = love.physics.newFixture(self.b, shape)
+  fixture:setFriction(self.friction)
+  fixture:setRestitution(self.restitution)
+  fixture:setSensor(self.sensor)
+  -- the world's contacts name a fixture's owner's node (packages/physics/components/world.lua)
+  fixture:setUserData({ owner = self, tile = r })
+end
+
 -- Each time it starts to run: a static body at the node's place and angle, and a rectangle for each tile, scaled as the node.
 function Physics:enable()
   local node = self.node
@@ -40,16 +54,10 @@ function Physics:enable()
   local sx, sy = math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2), math.sqrt((bx - x) ^ 2 + (by - y) ^ 2)
   local b = love.physics.newBody(self.world:get(), x, y, "static")
   b:setAngle(math.atan2(ay - y, ax - x))
+  self.b, self.sx, self.sy = b, sx, sy
   for _, r in ipairs(solid.rectangles(solid.mapOf(node, "sti.physics"))) do
-    local shape = love.physics.newRectangleShape((r.x + r.width / 2) * sx, (r.y + r.height / 2) * sy, r.width * sx, r.height * sy)
-    local fixture = love.physics.newFixture(b, shape)
-    fixture:setFriction(self.friction)
-    fixture:setRestitution(self.restitution)
-    fixture:setSensor(self.sensor)
-    -- the world's contacts name a fixture's owner's node (packages/physics/components/world.lua)
-    fixture:setUserData({ owner = self, tile = r })
+    add(self, r)
   end
-  self.b = b
   self.applied = ("%s %s %s"):format(self.friction, self.restitution, self.sensor)
 end
 
@@ -79,6 +87,24 @@ end
 ---@return love.Body?
 function Physics:getBody()
   return self.b
+end
+
+-- The map's node was told that a script changed a tile with setLayerTile: that tile's fixtures are made again, so a wall that a
+-- script puts stops a body at the next step (DESIGN 11.7).
+function Physics:tileChanged(layer, column, row)
+  if not self.b then
+    return
+  end
+  for _, fixture in ipairs(self.b:getFixtures()) do
+    local t = fixture:getUserData().tile
+    if t.layer == layer and t.column == column and t.row == row then
+      fixture:destroy()
+    end
+  end
+  local map = solid.mapOf(self.node, "sti.physics")
+  for _, r in ipairs(solid.tile(map, map.layers[layer], column, row)) do
+    add(self, r)
+  end
 end
 
 -- The map's node was told that a script loaded another map: the tiles are made again from it.
