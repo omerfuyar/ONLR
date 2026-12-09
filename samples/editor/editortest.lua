@@ -834,33 +834,56 @@ local function playStopTest(test, waitUntil)
   check(chooseA(), "after Stop, a click in the node view chooses A again")
 end
 
--- File's New project asks for a folder, starting beside the open project, and makes a project in it, which it opens: its manifest
--- names the folder as the game's name, and as its id in lowercase letters and digits; then the sample is opened again (DESIGN 13.2)
+-- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
+-- it, whose folder takes the game's name in small letters; the window is 1280 by 720 and pixel art at first, and every package of
+-- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
+-- copy offers Update, Remove is refused while a node uses the package, and Remove unused takes the rest. The sample opens again.
 -- A function of its own, as the test's run holds as many locals as Lua allows.
 local function newProjectTest(test, save, waitUntil)
   save()
   local here = assert(os.getenv("PWD"), "the test runs in a folder")
   local beside = here:match("^(.*/)[^/]+/?$")
-  local made = beside .. "New Game 2/"
+  local made = beside .. "new-game-2/"
   os.execute(("rm -rf '%s'"):format(made))
+  local function shown(type)
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == type and pcall(test.rect, panel.id) then
+        return panel.id
+      end
+    end
+  end
   test.call("onlr.newProject")
   check(waitUntil(function()
-    return test.fileDialog() ~= nil
-  end), "New project asks for a folder")
-  local asked = test.fileDialog()
-  check(asked.type == "openFolder", "New project asks for a folder, not a file: " .. tostring(asked.type))
-  check(asked.location and asked.location:gsub("/$", "") == beside:gsub("/$", ""), "the dialog starts beside the open project: " .. tostring(asked.location))
-  test.fileDialog({ made })
+    return test.call("onlr.folder") == "" and shown("onlr.start") ~= nil
+  end), "New project closes the project and shows the Start panel")
+  local id = shown("onlr.start")
+  local panel = test.rect(id)
+  local function at(name)
+    local r = assert(test.panel(id).state.rects[name], "the Start panel shows " .. name)
+    return panel.x + r.x + r.width / 2, panel.y + r.y + r.height / 2
+  end
+  test.click(at("name"))
+  test.key("Ctrl+A")
+  test.text("New Game 2")
+  test.click(at("location"))
+  test.key("Ctrl+A")
+  test.text(beside)
+  test.click(at("none"))
+  test.wait(0.1)
+  test.click(at("package:push"))
+  test.wait(0.1)
+  test.click(at("create"))
   check(waitUntil(function()
-    return read(made .. "nodes/start.lua") ~= ""
-  end), "New project writes the start node")
+    return test.call("onlr.folder") == made
+  end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
   local manifest = read(made .. "manifest.lua")
-  for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1920",
-    "height = 1080" }) do
+  for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
+    "height = 720" }) do
     check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
   end
   check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
   check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
+  check(read(made .. "packages/push/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
   for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
     local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
     check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
@@ -868,6 +891,58 @@ local function newProjectTest(test, save, waitUntil)
       handle:close()
     end
   end
+  check(not shown("onlr.start"), "the Start panel goes when a project opens")
+
+  -- the Packages panel: Add bump with its button
+  test.call("onlr.showPackages")
+  check(waitUntil(function()
+    local p = shown("onlr.packages")
+    return p and test.panel(p).state.rects.Addbump ~= nil
+  end), "the Packages panel offers to add bump")
+  local packagesId = shown("onlr.packages")
+  local function click(name)
+    local r = assert(test.panel(packagesId).state.rects[name], "the Packages panel shows " .. name)
+    local p = test.rect(packagesId)
+    test.click(p.x + r.x + r.width / 2, p.y + r.y + r.height / 2)
+  end
+  click("Addbump")
+  check(waitUntil(function()
+    return read(made .. "packages/bump/manifest.lua") ~= ""
+  end), "Add copies bump into the project")
+  -- a node with bump.body uses bump, so Remove is refused, and Remove unused keeps it
+  local start = read(made .. "nodes/start.lua")
+  local file = assert(io.open(made .. "nodes/start.lua", "w"))
+  file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = { bump = { body = {} } },', 1)))
+  file:close()
+  check(waitUntil(function()
+    local uses = test.call("onlr.packageUses", "bump")
+    return #uses == 1 and uses[1].file == "nodes/start.lua"
+  end), "the start node uses bump: " .. #test.call("onlr.packageUses", "bump") .. "\n" .. read(made .. "nodes/start.lua"))
+  check(not test.call("onlr.removePackage", "bump"), "Remove is refused while a node uses the package")
+  -- an older copy of push offers Update, which puts ONLR's back
+  local pushManifest = read(made .. "packages/push/manifest.lua")
+  file = assert(io.open(made .. "packages/push/manifest.lua", "w"))
+  file:write((pushManifest:gsub('version = "[%d.]+"', 'version = "0.0.1"', 1)))
+  file:close()
+  local function entry(name)
+    for _, e in ipairs(test.call("onlr.packages")) do
+      if e.name == name then
+        return e
+      end
+    end
+  end
+  check(entry("push").older, "an older copy is told")
+  check(test.call("onlr.updatePackage", "push") and read(made .. "packages/push/manifest.lua") == pushManifest, "Update puts ONLR's copy back")
+  -- push is used by nothing: Remove unused asks, and takes it
+  click("removeUnused")
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 4), "Remove unused asks first")
+  check(test.dialog().message:find("push", 1, true) and not test.dialog().message:find("bump", 1, true), "naming the unused: " .. test.dialog().message)
+  test.key("Return")
+  check(waitUntil(function()
+    return read(made .. "packages/push/manifest.lua") == "" and read(made .. "packages/bump/manifest.lua") ~= ""
+  end), "Remove unused takes push and keeps bump")
   test.call("onlr.open", here)
   test.wait(0.5)
   os.execute(("rm -rf '%s'"):format(made))

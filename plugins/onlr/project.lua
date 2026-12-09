@@ -72,6 +72,7 @@ ecs.event.declare("changed", "Node files or graphs changed, by an edit, an undo 
 ecs.event.declare("chosen", "The chosen nodes changed")
 ecs.event.declare("tool", "The node view's tool changed")
 ecs.event.declare("types", "The project's component types changed")
+ecs.event.declare("packages", "A package came into the project, went or was updated (DESIGN 11.2)")
 ecs.event.declare("saved", "Node files were saved")
 ecs.event.declare("disk", "A file of the project changed on disk")
 ecs.event.declare("said", "The project has a line for the console")
@@ -1016,7 +1017,10 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
-local function new(folder)
+-- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height, pixelArt and the names of ONLR's
+-- packages to copy in; nil for the folder's name, 1280 by 720, pixel art and no package
+local function new(folder, settings)
+  settings = settings or {}
   folder = whole(folder)
   if folder:sub(-1) ~= "/" then
     folder = folder .. "/"
@@ -1026,7 +1030,7 @@ local function new(folder)
     say(folder .. " is not empty, so no project is made in it")
     return false
   end
-  local name = folder:match("([^/]+)/$") or "game"
+  local name = settings.name and settings.name ~= "" and settings.name or folder:match("([^/]+)/$") or "game"
   local function write(path, text)
     format.writeFile(folder .. path, text)
   end
@@ -1035,7 +1039,8 @@ local function new(folder)
   write("conf.lua", 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n')
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
-    startNode = "nodes/start.lua", window = { width = 1920, height = 1080 }, defaultFilter = "nearest",
+    startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
+    defaultFilter = settings.pixelArt == false and "linear" or "nearest",
   }, "manifest"))
   write(".gitignore", ".onlr/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
@@ -1048,6 +1053,11 @@ local function new(folder)
   end
   write("nodes/start.lua", format.write({ format = format.FORMAT, id = format.newId({}), name = "Start" }, "node"))
   copyFolder(home() .. "packages/onlr", folder .. "packages/onlr")
+  for _, package in ipairs(settings.packages or {}) do
+    if package ~= "onlr" and package:match("^[%w_]+$") and fs.info(home() .. "packages/" .. package .. "/manifest.lua") then
+      copyFolder(home() .. "packages/" .. package, folder .. "packages/" .. package)
+    end
+  end
   addLove(folder)
   return open(folder)
 end
@@ -2009,10 +2019,10 @@ end
 ---@return boolean done
 ---@return string? message why it is not
 local function addPackage(name)
-  if fs.info(absolute("packages/" .. name .. "/components")) then
+  if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
     return true
   end
-  if not fs.info(home() .. "packages/" .. name .. "/components") then
+  if not fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
     return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
   end
   copyFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
@@ -2238,6 +2248,172 @@ local function filesEnding(endings)
   return list
 end
 
+-- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, and what of the project uses one.
+
+-- A package's manifest, read as data, or nil.
+local function packageManifest(folder)
+  local text = format.readFile(folder .. "manifest.lua")
+  local ok, data = pcall(format.read, text or "", "manifest.lua")
+  return ok and type(data) == "table" and data or nil
+end
+
+-- Whether a version, "1.2.3", is older than another.
+local function older(a, b)
+  local x, y = {}, {}
+  for n in tostring(a):gmatch("%d+") do
+    x[#x + 1] = tonumber(n)
+  end
+  for n in tostring(b):gmatch("%d+") do
+    y[#y + 1] = tonumber(n)
+  end
+  for i = 1, math.max(#x, #y) do
+    if (x[i] or 0) ~= (y[i] or 0) then
+      return (x[i] or 0) < (y[i] or 0)
+    end
+  end
+  return false
+end
+
+-- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, and whether
+-- the project's is older than ONLR's.
+---@return { name: string, ours: table?, theirs: table?, older: boolean }[]
+local function packages()
+  local byName, list = {}, {}
+  local function add(name, key, manifest)
+    if name == "onlr" or not manifest then
+      return
+    end
+    if not byName[name] then
+      byName[name] = { name = name, older = false }
+      list[#list + 1] = byName[name]
+    end
+    byName[name][key] = manifest
+  end
+  for _, entry in ipairs(fs.list(home() .. "packages", "") or {}) do
+    if entry.type == "folder" then
+      add(entry.name, "ours", packageManifest(home() .. "packages/" .. entry.name .. "/"))
+    end
+  end
+  if P then
+    for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
+      if entry.type == "folder" then
+        add(entry.name, "theirs", packageManifest(absolute("packages/" .. entry.name .. "/")) or { name = entry.name })
+      end
+    end
+  end
+  for _, entry in ipairs(list) do
+    entry.older = entry.ours ~= nil and entry.theirs ~= nil and older(entry.theirs.version, entry.ours.version)
+  end
+  table.sort(list, function(a, b)
+    return a.name < b.name
+  end)
+  return list
+end
+
+-- What of the project uses a package, each a file and how: a node of a node file with one of its component types, or a file of the
+-- project's own, outside packages/, that requires it, a graph that names one of its types, or one that names one of its files.
+---@param name string
+---@return { file: string, how: string }[]
+local function packageUses(name)
+  local uses = {}
+  if not P then
+    return uses
+  end
+  local prefix = name .. "."
+  local seen = {}
+  local function use(file, how)
+    if not seen[file] then
+      seen[file] = true
+      uses[#uses + 1] = { file = file, how = how }
+    end
+  end
+  for _, file in ipairs(nodeFiles()) do
+    for _, node in ipairs(tree(file).order or {}) do
+      for typeName in pairs(node.components) do
+        if typeName:sub(1, #prefix) == prefix then
+          use(file, typeName .. " on " .. (node.name or node.path))
+        end
+      end
+    end
+  end
+  local own = "packages/" .. name .. "/"
+  local quoted = name:gsub("%p", "%%%0")
+  walk("", function(path)
+    -- the packages' own files, the engine's too, are not the project's uses: they name one another in their comments and definitions
+    if seen[path] or not path:match("%.lua$") or path:match("^packages/") or path:match("^build/") then
+      return
+    end
+    local text = format.readFile(absolute(path)) or ""
+    if text:match("require%s*%(?%s*[\"']" .. quoted .. "[\"'.]") then
+      use(path, "requires " .. name)
+    elseif text:match("[\"']" .. quoted .. "%.[%w_]+[\"']") and (path:match("ira%-scripts/") or path:match("ira%-shaders/")) then
+      use(path, "names a type of " .. name)
+    elseif text:find(own, 1, true) then
+      use(path, "names a file of " .. name)
+    end
+  end)
+  table.sort(uses, function(a, b)
+    return a.file < b.file
+  end)
+  return uses
+end
+
+-- After a package came, went or changed: its types known again, and the preview started again, as it loads them when it starts.
+local function packagesChanged()
+  scanTypes()
+  forgetTypes(assert(P))
+  require("runners").restartPreview()
+  ecs.event.emit("onlr.types")
+  ecs.event.emit("onlr.packages")
+end
+
+-- Replaces a package of ONLR's in the project with ONLR's version, edits in its folder lost (DESIGN 11.2).
+---@return boolean done
+---@return string? message
+local function updatePackage(name)
+  if not P or not name:match("^[%w_]+$") or name == "onlr" then
+    return false, "No such package."
+  end
+  if not fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+    return false, ("ONLR has no package %s; it is the project's own."):format(name)
+  end
+  removeFolder(absolute("packages/" .. name))
+  copyFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  packagesChanged()
+  return true
+end
+
+-- Removes a package from the project, refused while anything uses it (DESIGN 11.2).
+---@return boolean done
+---@return string? message
+local function removePackage(name)
+  if not P or not name:match("^[%w_]+$") or name == "onlr" then
+    return false, "No such package."
+  end
+  if not fs.info(absolute("packages/" .. name)) then
+    return true
+  end
+  local uses = packageUses(name)
+  if #uses > 0 then
+    return false, ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
+  end
+  removeFolder(absolute("packages/" .. name))
+  packagesChanged()
+  return true
+end
+
+-- The project's packages that nothing uses, which Remove unused takes away.
+---@return string[]
+local function unusedPackages()
+  local list = {}
+  for _, entry in ipairs(packages()) do
+    if entry.theirs and #packageUses(entry.name) == 0 then
+      list[#list + 1] = entry.name
+    end
+  end
+  return list
+end
+
 -- The node files whose nodes use a graph, which the Script workspace's node view offers (DESIGN 13.9): an ira-script as a component,
 -- an ira-shader by its path in a value, as onlr.shader's passes name it. A node of an instance counts, so a level that holds a door
 -- uses the door's ira-script; each node file is read, as the list of node files is.
@@ -2405,18 +2581,11 @@ local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
   end },
-  create = { sig = "void(string folder)", doc = "Make a new project in an empty folder, and open it", fn = function(folder)
-    new(folder)
+  create = { sig = "bool(string folder, value settings)", doc = "Make a new project in an empty folder, and open it\n@param settings name, width, height, pixelArt and packages, a list of ONLR's packages' names", fn = function(folder, settings)
+    return new(folder, settings)
   end },
   close = { sig = "bool()", doc = "Close the project, after asking about unsaved work", fn = close },
   discard = { sig = "void(string path)", doc = "Put a file back as it is on disk, without the editor's changes that are not saved", fn = discard },
-  newProject = { sig = "void()", doc = "New project", fn = function()
-    ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
-      if files and files[1] then
-        new(files[1])
-      end
-    end)
-  end },
   openProject = { sig = "void()", doc = "Open project", fn = function()
     ecs.dialog.show({ type = "openFolder", location = besideProject() }, function(files)
       if files and files[1] then
@@ -2575,7 +2744,18 @@ local functions = {
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
   newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = newTileset },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
-  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = addPackage },
+  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = function(name)
+    local ok, why = addPackage(name)
+    if ok then
+      ecs.event.emit("onlr.packages")
+    end
+    return ok, why
+  end },
+  packages = { sig = "value()", doc = "ONLR's packages and the project's: name, ours and theirs, their manifests, and whether the project's is older", fn = packages },
+  packageUses = { sig = "value(string name)", doc = "What of the project uses a package: a list of file and how", fn = packageUses },
+  updatePackage = { sig = "bool(string name)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },
+  removePackage = { sig = "bool(string name)", doc = "Remove a package from the project, refused while anything uses it", fn = removePackage },
+  unusedPackages = { sig = "value()", doc = "The project's packages that nothing uses", fn = unusedPackages },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)
     getFile(path)
     emitChanged({ path }, true)
