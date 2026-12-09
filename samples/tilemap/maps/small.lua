@@ -95,7 +95,7 @@ return {
           height = 0,
           rotation = 0,
           visible = true,
-          properties = { node = "nodes/flag.lua" },
+          properties = { node = "../nodes/flag.lua" },
         },
       },
     },

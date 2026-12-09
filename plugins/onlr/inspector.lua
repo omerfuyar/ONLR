@@ -272,6 +272,8 @@ end
 ---@field shown ui.Element? the elements of the last draw
 local Inspector = {}
 Inspector.__index = Inspector
+-- for the Tile workspace's part, whose objects' components show as a node's (DESIGN 13.10)
+Inspector.typeHeading, Inspector.typeTooltip = typeHeading, typeTooltip
 
 ---What an inspector shows: the chosen nodes of a node file.
 ---@class onlr.editor.Subject
@@ -1314,7 +1316,7 @@ function Inspector:view(surface)
   local out = {}
   if self.kind == "tile" then
     -- the Tile workspace's inspector shows its map, layer or tiles (DESIGN 13.10)
-    require("tilepanels").inspect(out)
+    require("tilepanels").inspect(out, self)
   elseif self.lock then
     self:fileSubject(out)
   elseif shared.running and nodeview.running().playing then

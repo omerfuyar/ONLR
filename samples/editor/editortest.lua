@@ -580,6 +580,51 @@ local function tileTest(test)
   test.wait(0.5)
   test.screenshot("tile.png")
   check(not read("maps/room.lua"):find("visible = false", 1, true), "the eye hides a layer in the editor alone, not in the map")
+
+  -- objects (DESIGN 13.10): the Nodes tab chooses part.lua, Place drags a rectangle on a new object layer, which names the node from the
+  -- map's folder as Tiled writes a file, and sizes its instance's rectangle; Select moves it with Ctrl to a cell's corner or middle;
+  -- the inspector keeps a component's value as the object's property; Delete takes it
+  local addObjects = test.panel(shown("onlr.layers")).state.addObjects
+  test.click(layers.x + addObjects.x + addObjects.width / 2, layers.y + addObjects.y + addObjects.height / 2)
+  test.wait(0.2)
+  local bar = test.rect(shown("onlr.tilesets"))
+  local tab = test.panel(shown("onlr.tilesets")).state.paletteTab
+  test.click(bar.x + tab.x + tab.width * 0.75, bar.y + tab.y + tab.height / 2)
+  test.wait(0.2)
+  local cells = test.panel(shown("onlr.palette")).state.nodes or {}
+  local partCell = cells["nodes/part.lua"]
+  check(partCell, "the Nodes tab lists the project's node files")
+  palette = test.rect(shown("onlr.palette"))
+  test.click(palette.x + partCell.x, palette.y + partCell.y)
+  test.wait(0.1)
+  viewId = shown("onlr.map")
+  view, state = test.rect(viewId), test.panel(viewId).state
+  local function at(wx, wy)
+    return view.x + (wx - state.x) * state.zoom, view.y + (wy - state.y) * state.zoom
+  end
+  local fx, fy = at(32, 32)
+  local tx, ty = at(80, 64)
+  test.drag(fx, fy, tx, ty)
+  test.wait(0.2)
+  save()
+  local room = read("maps/room.lua")
+  check(room:find('properties = { node = "../nodes/part.lua" }', 1, true) and room:find('shape = "rectangle"', 1, true)
+    and room:find("width = 48", 1, true), "Place puts a rectangle that names the node file from the map:\n" .. room)
+  check(waitUntil(function()
+    return test.panel(viewId).state.objects == 1
+  end, 8), "the map view draws the object as its node, an instance that the preview made")
+  test.key("S")
+  fx, fy = at(50, 50)
+  tx, ty = at(55, 50)
+  test.drag(fx, fy, tx, ty, "Ctrl")
+  test.wait(0.2)
+  save()
+  check(read("maps/room.lua"):find("x = 40,", 1, true), "Select with Ctrl moves the object to a cell's corner or middle:\n" .. read("maps/room.lua"))
+  test.screenshot("objects.png")
+  test.key("Delete")
+  test.wait(0.2)
+  save()
+  check(not read("maps/room.lua"):find("part.lua", 1, true), "Delete takes the chosen object")
   for _, path in ipairs({ "maps/level.lua", "maps/level 2.lua", "maps/room.lua", "maps/tiles.png" }) do
     os.remove(path)
   end

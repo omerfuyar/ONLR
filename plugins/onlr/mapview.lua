@@ -1,5 +1,5 @@
--- The Tile workspace's drawn panels (DESIGN 13.10): the map view, where the tools act on a map that the preview draws as the game does,
--- and the palette, a tileset's image whose tiles a click or a drag chooses as the stamp. tile.lua holds their state and makes the edits;
+-- The Tile workspace's drawn panels (DESIGN 13.10): the map view, where the tools act on a map and its objects, which the preview draws as the game does,
+-- and the palette, a tileset's image whose tiles a click or a drag chooses as the stamp, or the node files that Place puts. tile.lua holds their state and makes the edits;
 -- tilepanels.lua holds the panels of ui: the Tools bar, the layers, the tileset bar and the inspector's part.
 
 local ecs = require("ecs")
@@ -101,31 +101,117 @@ end
 ---@field error string?
 ---@field hover integer[]? the cell under the pointer: its column and row from 1
 ---@field drag table? what the pointer drags
+---@field nodes table[] the bounds of the nodes that the preview drew, the objects' instances among them (DESIGN 12.3)
+---@field byPath table<string, table> those bounds by their nodes' paths
 local MapView = {}
 MapView.__index = MapView
 
 local views = {} ---@type table<ecs.Panel, onlr.editor.MapView>
+local palettes = {} ---@type table<ecs.Panel, onlr.editor.Palette>
 local strokes = 0
 
--- The names of the layers that the view draws, in the map's order: every layer but those that the eye hid (DESIGN 13.10).
-local function shownLayers(path)
-  local names = {}
-  for _, layer in ipairs(tile.data(path) and assert(tile.data(path)).layers or {}) do
-    if not tile.isMarked("hidden", path, layer.id) and layer.type ~= "group" then
-      names[#names + 1] = layer.name
-    end
+-- Whether the view draws a layer: every layer but those that the eye hid (DESIGN 13.10).
+local function shown(path)
+  return function(layer)
+    return not tile.isMarked("hidden", path, layer.id)
   end
-  return names
 end
 
 function MapView:sync()
-  if not self.file or self.width < 1 then
+  if not self.file or self.width < 1 or not tile.data(self.file) then
     return
   end
+  local chosen = {}
+  for i, id in ipairs(tile.chosen(self.file)) do
+    chosen[i] = "o" .. id
+  end
   runners.setView(self.id, {
-    map = self.file, layers = shownLayers(self.file), x = self.x, y = self.y, zoom = self.zoom * self.scale,
-    width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = {}, hidden = {}, overlays = {},
+    text = tile.viewNode(self.file, shown(self.file)), x = self.x, y = self.y, zoom = self.zoom * self.scale,
+    width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = chosen, hidden = {}, overlays = {},
   })
+end
+
+-- Objects
+
+-- The rectangle in the world that an object covers: its instance's, from the bounds that the preview sent, else its own shape's, as
+-- Tiled draws it; a point is a small square around it. Rotation is not followed.
+function MapView:objectRect(data, o, layer)
+  local ox, oy = (data.offsetx or 0) + (layer.offsetx or 0), (data.offsety or 0) + (layer.offsety or 0)
+  local key = "o" .. o.id
+  local x1, y1, x2, y2
+  for _, n in ipairs(self.nodes or {}) do
+    if n.rect and (n.path == key or n.path:sub(1, #key + 1) == key .. "/") then
+      local p, r = n.place, n.rect
+      for _, corner in ipairs({ { r[1], r[2] }, { r[1] + r[3], r[2] }, { r[1], r[2] + r[4] }, { r[1] + r[3], r[2] + r[4] } }) do
+        local wx, wy = p[1] * corner[1] + p[3] * corner[2] + p[5], p[2] * corner[1] + p[4] * corner[2] + p[6]
+        x1, y1 = math.min(x1 or wx, wx), math.min(y1 or wy, wy)
+        x2, y2 = math.max(x2 or wx, wx), math.max(y2 or wy, wy)
+      end
+    end
+  end
+  if x1 then
+    return x1, y1, x2, y2
+  end
+  local x, y = o.x + ox, o.y + oy
+  if o.gid then
+    return x, y - o.height, x + o.width, y
+  elseif (o.shape == "polygon" or o.shape == "polyline") and o[o.shape] then
+    x1, y1, x2, y2 = x, y, x, y
+    for _, pt in ipairs(o[o.shape]) do
+      x1, y1 = math.min(x1, x + pt.x), math.min(y1, y + pt.y)
+      x2, y2 = math.max(x2, x + pt.x), math.max(y2, y + pt.y)
+    end
+    return x1, y1, x2, y2
+  elseif (o.width or 0) > 0 or (o.height or 0) > 0 then
+    return x, y, x + (o.width or 0), y + (o.height or 0)
+  end
+  local r = 5 / self.zoom
+  return x - r, y - r, x + r, y + r
+end
+
+-- Whether an object's instance, or a node under it, has bounds.
+function MapView:hasRect(id)
+  local key = "o" .. id
+  for _, n in ipairs(self.nodes) do
+    if n.rect and (n.path == key or n.path:sub(1, #key + 1) == key .. "/") then
+      return true
+    end
+  end
+  return false
+end
+
+-- The objects that Select acts on: those of the object layers that the view shows and that are not locked, the top one first.
+function MapView:objects()
+  local data = tile.data(self.file)
+  local out = {}
+  local layers = data and data.layers or {}
+  for i = #layers, 1, -1 do
+    local layer = layers[i]
+    if layer.type == "objectgroup" and not tile.isMarked("hidden", self.file, layer.id) and not tile.isMarked("locked", self.file, layer.id) then
+      for j = #(layer.objects or {}), 1, -1 do
+        out[#out + 1] = { object = layer.objects[j], layer = layer }
+      end
+    end
+  end
+  return out
+end
+
+-- The object under a point of the panel, and its layer: the one drawn last.
+function MapView:objectAt(sx, sy)
+  local data = tile.data(self.file)
+  local wx, wy = self:toWorld(sx, sy)
+  for _, e in ipairs(self:objects()) do
+    local x1, y1, x2, y2 = self:objectRect(data, e.object, e.layer)
+    if wx >= x1 and wx <= x2 and wy >= y1 and wy <= y2 then
+      return e.object, e.layer
+    end
+  end
+end
+
+-- A place of the world at the nearest corner or middle of a cell, as Ctrl puts an object (DESIGN 13.10).
+local function snap(data, wx, wy)
+  local hx, hy = data.tilewidth / 2, data.tileheight / 2
+  return math.floor(wx / hx + 0.5) * hx, math.floor(wy / hy + 0.5) * hy
 end
 
 function MapView:title()
@@ -249,7 +335,7 @@ function MapView:draw(surface)
         end
       end
       cells(c, r, columns, rows, "accent")
-    elseif self.hover then
+    elseif self.hover and not tile.onObjects() then
       local c, r = self.hover[1], self.hover[2]
       if (tool == "brush" or tool == "rectangle" or tool == "fill") and stamp then
         local columns, rows = tool == "brush" and stamp.width or 1, tool == "brush" and stamp.height or 1
@@ -262,6 +348,68 @@ function MapView:draw(surface)
       else
         cells(c, r, 1, 1, tool == "erase" and "error" or "accent")
       end
+    end
+  end
+
+  -- the objects: those that name no node, as Tiled outlines them, the chosen ones' rectangles, and Select's and Place's drags
+  if data then
+    local chosen = {}
+    for _, id in ipairs(tile.chosen(self.file)) do
+      chosen[id] = true
+    end
+    for _, layer in ipairs(data.layers or {}) do
+      if layer.type == "objectgroup" and not tile.isMarked("hidden", self.file, layer.id) then
+        local ox, oy = (data.offsetx or 0) + (layer.offsetx or 0), (data.offsety or 0) + (layer.offsety or 0)
+        for _, o in ipairs(layer.objects or {}) do
+          local drawn = self.byPath["o" .. o.id]
+          if drawn and not self:hasRect(o.id) then
+            -- an instance that draws nothing is a marker at its place, as the node view shows such a node (DESIGN 13.3)
+            local x, y = self:toScreen(o.x + ox, o.y + oy)
+            gpu.circle(surface, x, y, 6, 2, "#7fb2ffd0")
+            gpu.fill(surface, x - 1, y - 1, 3, 3, "#7fb2ffd0")
+          elseif not drawn then
+            local x, y = self:toScreen(o.x + ox, o.y + oy)
+            local w, h = (o.width or 0) * self.zoom, (o.height or 0) * self.zoom
+            local color = "#7fb2ffd0"
+            if (o.shape == "polygon" or o.shape == "polyline") and o[o.shape] then
+              local pts = o[o.shape]
+              for i = 1, #pts - (o.shape == "polyline" and 1 or 0) do
+                local a, b = pts[i], pts[i % #pts + 1]
+                gpu.line(surface, x + a.x * self.zoom, y + a.y * self.zoom, x + b.x * self.zoom, y + b.y * self.zoom, 2, color)
+              end
+            elseif o.shape == "ellipse" and w > 0 and h > 0 then
+              local steps = 24
+              for i = 0, steps - 1 do
+                local a1, a2 = i / steps * math.pi * 2, (i + 1) / steps * math.pi * 2
+                gpu.line(surface, x + w / 2 + math.cos(a1) * w / 2, y + h / 2 + math.sin(a1) * h / 2,
+                  x + w / 2 + math.cos(a2) * w / 2, y + h / 2 + math.sin(a2) * h / 2, 2, color)
+              end
+            elseif o.gid then
+              drawTile(surface, self.file, data, o.gid, x, y - h, w, h)
+            elseif w > 0 or h > 0 then
+              gpu.fill(surface, x, y, w, h, "#7fb2ff30")
+              gpu.outline(surface, x, y, w, h, 2, color)
+            else
+              gpu.circle(surface, x, y, 5, 2, color)
+            end
+          end
+          if chosen[o.id] then
+            local x1, y1, x2, y2 = self:objectRect(data, o, layer)
+            local sx1, sy1 = self:toScreen(x1, y1)
+            local sx2, sy2 = self:toScreen(x2, y2)
+            gpu.outline(surface, sx1 - 2, sy1 - 2, sx2 - sx1 + 4, sy2 - sy1 + 4, 2, "accent")
+          end
+        end
+      end
+    end
+    local d = self.drag
+    if d and (d.kind == "box" or d.kind == "place") then
+      local x1, y1 = self:toScreen(math.min(d.from[1], d.to[1]), math.min(d.from[2], d.to[2]))
+      local x2, y2 = self:toScreen(math.max(d.from[1], d.to[1]), math.max(d.from[2], d.to[2]))
+      gpu.outline(surface, x1, y1, x2 - x1, y2 - y1, d.kind == "box" and 1 or 2, "accent")
+    elseif tile.onObjects() and tile.tool() == "place" and self.place then
+      local x, y = self:toScreen(self.place[1], self.place[2])
+      gpu.circle(surface, x, y, 5, 2, "accent")
     end
   end
 
@@ -291,6 +439,8 @@ function MapView:draw(surface)
     message = (project.file(self.file) or {}).error or (self.file .. " does not load.")
   elseif runners.loveMissing() then
     message = "The map shows once LÖVE is downloaded: the Game bar's button downloads it."
+  elseif layer and layer.type == "objectgroup" and tile.tool() == "place" and not tile.node() then
+    message = "Place puts a node file: choose one in the palette's Nodes tab."
   elseif layer and not tile.editable(layer) then
     message = ("The layer %s is not one that the Tile workspace edits: its data is not a Lua list."):format(layer.name)
   elseif layer and tile.isMarked("locked", self.file, layer.id) then
@@ -326,6 +476,14 @@ function MapView:pointer(event)
   local x, y = event.x / self.scale, event.y / self.scale
   local c, r = self:cellAt(x, y)
   local kind = event.type
+  local data = tile.data(self.file)
+  if data and tile.onObjects() and kind ~= "wheel" and not (kind == "pointerDown" and (event.button == 2 or event.button == 1 and event.alt))
+    and not (self.drag and self.drag.kind == "pan") then
+    self:objectPointer(event, x, y, data)
+    self.hover = c and { c, r } or nil
+    self.panel:redraw()
+    return
+  end
   if kind == "pointerDown" then
     if event.button == 2 or (event.button == 1 and event.alt) then
       self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
@@ -377,9 +535,121 @@ function MapView:pointer(event)
   self.panel:redraw()
 end
 
+-- Select and Place on an object layer (DESIGN 13.10). Objects go where the pointer puts them, and with Ctrl at the nearest corner or
+-- middle of a cell, as the owner chose.
+function MapView:objectPointer(event, x, y, data)
+  local path = assert(self.file)
+  local kind = event.type
+  local wx, wy = self:toWorld(x, y)
+  local tool = tile.tool()
+  if kind == "pointerDown" and event.button == 1 then
+    if tool == "place" then
+      if tile.node() then
+        self.drag = { kind = "place", from = { wx, wy }, to = { wx, wy }, startX = x, startY = y }
+      end
+      return
+    end
+    local o, layer = self:objectAt(x, y)
+    local chosen = tile.chosen(path)
+    if o then
+      local has = false
+      for _, id in ipairs(chosen) do
+        has = has or id == o.id
+      end
+      if event.shift then
+        local out = {}
+        for _, id in ipairs(chosen) do
+          if id ~= o.id then
+            out[#out + 1] = id
+          end
+        end
+        if not has then
+          out[#out + 1] = o.id
+        end
+        tile.choose(path, out)
+        return
+      end
+      if not has then
+        tile.chooseObjectLayer(path, assert(layer).id)
+        chosen = { o.id }
+        tile.choose(path, chosen)
+      end
+      strokes = strokes + 1
+      local starts = {}
+      for _, id in ipairs(chosen) do
+        local each = tile.objectById(data, id)
+        if each then
+          starts[#starts + 1] = { id, each.x, each.y }
+        end
+      end
+      self.drag = { kind = "move", fromX = wx, fromY = wy, starts = starts, lead = o, n = strokes }
+    else
+      self.drag = { kind = "box", from = { wx, wy }, to = { wx, wy }, shift = event.shift }
+    end
+  elseif kind == "pointerMove" then
+    local d = self.drag
+    self.place = { wx, wy }
+    if event.ctrl then
+      self.place = { snap(data, wx, wy) }
+    end
+    if d and (d.kind == "box" or d.kind == "place") then
+      d.to = { wx, wy }
+    elseif d and d.kind == "move" then
+      local dx, dy = wx - d.fromX, wy - d.fromY
+      if event.ctrl then
+        -- the object under the pointer goes to the nearest corner or middle, and the others keep their places beside it
+        local lx, ly
+        for _, st in ipairs(d.starts) do
+          if st[1] == d.lead.id then
+            lx, ly = st[2], st[3]
+          end
+        end
+        if lx then
+          local sx, sy = snap(data, lx + dx, ly + dy)
+          dx, dy = sx - lx, sy - ly
+        end
+      end
+      local places = {}
+      for i, st in ipairs(d.starts) do
+        places[i] = { st[1], st[2] + dx, st[3] + dy }
+      end
+      tile.placeObjects(path, places, "move" .. d.n)
+    end
+  elseif kind == "pointerUp" then
+    local d = self.drag
+    self.drag = nil
+    if d and d.kind == "box" then
+      local x1, y1 = math.min(d.from[1], d.to[1]), math.min(d.from[2], d.to[2])
+      local x2, y2 = math.max(d.from[1], d.to[1]), math.max(d.from[2], d.to[2])
+      local ids = d.shift and tile.chosen(path) or {}
+      for _, e in ipairs(self:objects()) do
+        local a1, b1, a2, b2 = self:objectRect(data, e.object, e.layer)
+        if a1 <= x2 and a2 >= x1 and b1 <= y2 and b2 >= y1 then
+          ids[#ids + 1] = e.object.id
+        end
+      end
+      tile.choose(path, ids)
+    elseif d and d.kind == "place" then
+      local fx, fy, tx, ty = d.from[1], d.from[2], d.to[1], d.to[2]
+      if event.ctrl then
+        fx, fy = snap(data, fx, fy)
+        tx, ty = snap(data, tx, ty)
+      end
+      local layer = tile.layer(path)
+      local ox, oy = (data.offsetx or 0) + (layer and layer.offsetx or 0), (data.offsety or 0) + (layer and layer.offsety or 0)
+      -- a drag of a few pixels on the screen is a click, which puts a point
+      if math.abs(x - d.startX) + math.abs(y - d.startY) < 4 then
+        tile.addObject(path, assert(tile.node()), fx - ox, fy - oy)
+      else
+        tile.addObject(path, assert(tile.node()), math.min(fx, tx) - ox, math.min(fy, ty) - oy, math.abs(tx - fx), math.abs(ty - fy))
+      end
+    end
+  end
+end
+
 function MapView.create(panel, saved, version)
   local self = setmetatable({
-    panel = panel, id = runners.newViewId(), x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1,
+    panel = panel, id = runners.newViewId(), x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, nodes = {}, byPath = {},
   }, MapView)
   if version == STATE_VERSION and type(saved) == "table" then
     self.file = type(saved.file) == "string" and saved.file or nil
@@ -407,7 +677,12 @@ function MapView:event(event)
 end
 
 function MapView:saveState()
-  return { file = self.file, x = self.x, y = self.y, zoom = self.zoom }
+  -- objects is not read back: a test reads how many objects' instances the preview drew
+  local objects = 0
+  for _, n in ipairs(self.nodes) do
+    objects = objects + (n.path:match("^o%d+$") and 1 or 0)
+  end
+  return { file = self.file, x = self.x, y = self.y, zoom = self.zoom, objects = objects }
 end
 
 function MapView:save()
@@ -483,9 +758,28 @@ runners.viewListeners[#runners.viewListeners + 1] = function(kind, message, bloc
         }
         view.error = nil
         view.panel:redraw()
+      elseif kind == "bounds" and message.nodes then
+        -- the bounds of every node that it drew, which name the objects' instances, o and the object's id (DESIGN 12.3)
+        view.nodes, view.byPath = message.nodes, {}
+        for _, n in ipairs(view.nodes) do
+          view.byPath[n.path] = n
+        end
+        view.panel:redraw()
+      elseif kind == "bounds" and message.changed then
+        for _, n in ipairs(message.changed) do
+          local old = view.byPath[n.path]
+          for i, each in ipairs(view.nodes) do
+            if each == old then
+              view.nodes[i] = n
+            end
+          end
+          view.byPath[n.path] = n
+        end
+        view.panel:redraw()
       elseif kind == "error" then
         view.error = tostring(message.message)
         view:dropImage()
+        view.nodes, view.byPath = {}, {}
         view.panel:redraw()
       end
     end
@@ -541,6 +835,93 @@ ecs.event.subscribe("onlr.renamed", function(_, value)
   end
 end)
 
+-- The pictures of node files that the palette's Nodes tab shows: each a small view of the preview, framed on its nodes' bounds once
+-- they come (DESIGN 12.3, 13.10), drawn as the node view draws them, without its marks.
+local THUMB = 88
+local thumbs = {} ---@type table<string, { id: integer, image: gpu.texture?, size: integer, x: number, y: number, zoom: number, framed: string? }>
+
+local function thumbView(path, t)
+  runners.setView(t.id, {
+    path = path, x = t.x, y = t.y, zoom = t.zoom, width = t.size, height = t.size, chosen = {}, hidden = {},
+    overlays = { marks = false, motion = false, gizmos = false, grid = false, frame = false },
+  })
+end
+
+-- The picture of a node file, asked of the preview the first time, at a size in pixels.
+local function thumbOf(path, size)
+  local t = thumbs[path]
+  if not t then
+    t = { id = runners.newViewId(), size = size, x = -size / 2, y = -size / 2, zoom = 1 }
+    thumbs[path] = t
+    thumbView(path, t)
+  elseif t.size ~= size then
+    t.size, t.framed = size, nil
+    thumbView(path, t)
+  end
+  return t
+end
+
+local function forgetThumbs()
+  for _, t in pairs(thumbs) do
+    runners.setView(t.id, nil)
+    if t.image then
+      t.image:free()
+    end
+  end
+  thumbs = {}
+end
+
+runners.viewListeners[#runners.viewListeners + 1] = function(kind, message, block, size)
+  for path, t in pairs(thumbs) do
+    if t.id == message.view and not message.live then
+      if kind == "frame" and block and size == (message.width or 0) * (message.height or 0) * 4 then
+        if t.image then
+          local iw, ih = t.image:size()
+          if iw ~= message.width or ih ~= message.height then
+            t.image:free()
+            t.image = nil
+          end
+        end
+        if t.image then
+          t.image:update(block)
+        else
+          t.image = gpu.texture(message.width, message.height, block)
+        end
+        for _, p in pairs(palettes) do
+          p.panel:redraw()
+        end
+      elseif kind == "bounds" and message.nodes then
+        -- the rectangle around every node's bounds in the world frames the picture, with a margin
+        local x1, y1, x2, y2
+        for _, n in ipairs(message.nodes) do
+          local pl, r = n.place, n.rect
+          if r then
+            for _, c in ipairs({ { r[1], r[2] }, { r[1] + r[3], r[2] }, { r[1], r[2] + r[4] }, { r[1] + r[3], r[2] + r[4] } }) do
+              local wx, wy = pl[1] * c[1] + pl[3] * c[2] + pl[5], pl[2] * c[1] + pl[4] * c[2] + pl[6]
+              x1, y1 = math.min(x1 or wx, wx), math.min(y1 or wy, wy)
+              x2, y2 = math.max(x2 or wx, wx), math.max(y2 or wy, wy)
+            end
+          end
+        end
+        x1, y1, x2, y2 = x1 or -16, y1 or -16, x2 or 16, y2 or 16
+        local key = ("%g %g %g %g"):format(x1, y1, x2, y2)
+        if t.framed ~= key then
+          t.framed = key
+          local w, h = math.max(1, x2 - x1), math.max(1, y2 - y1)
+          t.zoom = math.min(t.size / w, t.size / h) * 0.85
+          t.x, t.y = (x1 + x2) / 2 - t.size / 2 / t.zoom, (y1 + y2) / 2 - t.size / 2 / t.zoom
+          thumbView(path, t)
+        end
+      end
+    end
+  end
+end
+
+for _, name in ipairs({ "onlr.opened", "onlr.closed" }) do
+  ecs.event.subscribe(name, forgetThumbs)
+end
+ecs.event.subscribe("onlr.renamed", forgetThumbs)
+
 -- The palette
 
 ---The palette: the chosen tileset of the Tile workspace's map, whose tiles a click chooses as the stamp, and a drag a rectangle of
@@ -555,10 +936,9 @@ end)
 local Palette = {}
 Palette.__index = Palette
 
-local palettes = {} ---@type table<ecs.Panel, onlr.editor.Palette>
 
 function Palette.create(panel)
-  local self = setmetatable({ panel = panel, zoom = 2, scrollX = 0, scrollY = 0, scale = 1, width = 0, height = 0 }, Palette)
+  local self = setmetatable({ panel = panel, zoom = 2, scrollX = 0, scrollY = 0, nodeScroll = 0, scale = 1, width = 0, height = 0 }, Palette)
   palettes[panel] = self
   return self
 end
@@ -602,9 +982,46 @@ function Palette:tileAt(sx, sy)
   return r * columns + c, c, r
 end
 
+-- The Nodes tab's grid: each node file of the project, its picture over its name, by its place in the grid.
+function Palette:nodeCells()
+  local cell = THUMB + 16
+  local columns = math.max(1, math.floor((self.width - 8) / cell))
+  local out = {}
+  for i, path in ipairs(project.nodeFiles()) do
+    local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
+    out[i] = { path = path, x = 8 + c * cell, y = 8 + r * (cell + 18) - self.nodeScroll, w = cell - 8, h = cell + 10 }
+  end
+  return out
+end
+
+function Palette:drawNodes(surface)
+  local font = draw.font("ui")
+  for _, n in ipairs(self:nodeCells()) do
+    if n.y + n.h > 0 and n.y < self.height then
+      local t = thumbOf(n.path, math.floor(THUMB * self.scale))
+      gpu.fill(surface, n.x, n.y, n.w, n.w, "background")
+      if t.image then
+        gpu.image(surface, t.image, n.x + (n.w - THUMB) / 2, n.y + (n.w - THUMB) / 2, THUMB, THUMB)
+      end
+      if tile.node() == n.path then
+        gpu.outline(surface, n.x, n.y, n.w, n.h + 8, 2, "accent")
+      end
+      local name = n.path:match("([^/]*)%.lua$") or n.path
+      gpu.text(surface, font, name, n.x + 2, n.y + n.w + 2, 12, tile.node() == n.path and "accent" or "text")
+    end
+  end
+  if #project.nodeFiles() == 0 then
+    gpu.text(surface, font, "The project has no node file.", 12, 12, 13, "textDim")
+  end
+end
+
 function Palette:draw(surface)
   self.width, self.height, self.scale = surface.width / surface.scale, surface.height / surface.scale, surface.scale
   gpu.clear(surface, "panel")
+  if tile.paletteTab() == "nodes" then
+    self:drawNodes(surface)
+    return
+  end
   local path, ts, t = self:tileset()
   if not path then
     gpu.text(surface, draw.font("ui"), tostring(ts), 12, 12, 13, "textDim")
@@ -690,6 +1107,22 @@ end
 function Palette:event(event)
   local kind = event.type
   local x, y = (event.x or 0) / self.scale, (event.y or 0) / self.scale
+  if tile.paletteTab() == "nodes" then
+    -- a click chooses the node file that Place puts, and the wheel scrolls
+    if kind == "pointerDown" and event.button == 1 then
+      for _, n in ipairs(self:nodeCells()) do
+        if x >= n.x and x <= n.x + n.w and y >= n.y and y <= n.y + n.h + 8 then
+          tile.setNode(n.path)
+        end
+      end
+    elseif kind == "wheel" then
+      self.nodeScroll = math.max(0, self.nodeScroll - (event.scrollY or 0) * 40)
+    else
+      return
+    end
+    self.panel:redraw()
+    return
+  end
   if kind == "pointerDown" and (event.button == 2 or event.button == 1 and event.alt) then
     self.drag = { kind = "pan", startX = x, startY = y, scrollX = self.scrollX, scrollY = self.scrollY }
   elseif kind == "pointerDown" and event.button == 1 then
@@ -731,7 +1164,14 @@ function Palette:event(event)
 end
 
 function Palette:saveState()
-  return { zoom = self.zoomed and self.zoom or nil }
+  -- the node files' cells are not read back; a test finds them here
+  local cells = {}
+  if tile.paletteTab() == "nodes" then
+    for _, n in ipairs(self:nodeCells()) do
+      cells[n.path] = { x = n.x + n.w / 2, y = n.y + n.w / 2 }
+    end
+  end
+  return { zoom = self.zoomed and self.zoom or nil, nodes = cells }
 end
 
 function Palette:destroy()
@@ -743,7 +1183,7 @@ ecs.panel.registerType({
   title = "Palette",
   open = "onlr.showPalette",
   surface = "gpu",
-  redrawOn = { "onlr.tile", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk" },
+  redrawOn = { "onlr.tile", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk", "onlr.renamed" },
   create = function(panel, saved)
     local self = Palette.create(panel)
     if type(saved) == "table" and type(saved.zoom) == "number" then

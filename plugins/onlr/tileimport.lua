@@ -63,13 +63,39 @@ local function base64Gids(text, compression, where)
   return gids
 end
 
+-- Tiled's properties of the kind file, which Tiled writes from the file that holds them, as it writes images: each is marked while
+-- the map is read, and bringIn writes it from the map's new place, as sti.objects reads an object's node (DESIGN 11.7, 13.10).
+local FILE = {}
+
+local function fileValue(value)
+  return setmetatable({ path = value }, FILE)
+end
+
+-- Calls fn with each marked file of a table and the tables in it, and puts what it returns in its place.
+local function eachFile(t, fn, seen)
+  seen = seen or {}
+  if seen[t] then
+    return
+  end
+  seen[t] = true
+  for k, v in pairs(t) do
+    if type(v) == "table" then
+      if getmetatable(v) == FILE then
+        t[k] = fn(v.path)
+      else
+        eachFile(v, fn, seen)
+      end
+    end
+  end
+end
+
 -- JSON
 
 -- Tiled's custom properties as Lua's export writes them, by name: a class's value is its members, as a table by name.
 local function jsonProperties(list)
   local out = {}
   for _, p in ipairs(type(list) == "table" and list or {}) do
-    out[p.name] = p.value
+    out[p.name] = p.type == "file" and type(p.value) == "string" and fileValue(p.value) or p.value
   end
   return out
 end
@@ -189,6 +215,8 @@ local function xmlProperties(e)
       v = xmlProperties(child(p, "properties"))
     elseif kind == "object" then
       v = tonumber(v) or 0
+    elseif kind == "file" then
+      v = fileValue(v)
     end
     out[a.name] = v
   end
@@ -376,6 +404,9 @@ function import.read(path)
       local ts
       if e.attributes.source then
         ts = readTileset(normal(folderOf(path) .. e.attributes.source))
+        eachFile(ts, function(file)
+          return fileValue(normal(folderOf(e.attributes.source) .. file))
+        end)
         ts.image = ts.image and normal(folderOf(e.attributes.source) .. ts.image)
         for _, entry in ipairs(ts.tiles) do
           entry.image = entry.image and normal(folderOf(e.attributes.source) .. entry.image)
@@ -399,6 +430,9 @@ function import.read(path)
       if ts.source then
         local firstgid, source = ts.firstgid, ts.source
         ts = readTileset(normal(folderOf(path) .. source))
+        eachFile(ts, function(file)
+          return fileValue(normal(folderOf(source) .. file))
+        end)
         ts.image = ts.image and normal(folderOf(source) .. ts.image)
         for _, entry in ipairs(ts.tiles) do
           entry.image = entry.image and normal(folderOf(source) .. entry.image)
@@ -425,6 +459,18 @@ function import.read(path)
         error(("%s: the tileset %s is a file of its own; Tiled's export option Embed tilesets embeds it"):format(path, ts.filename), 0)
       end
     end
+    -- Lua's export keeps no property's kind, so only an object's node, which sti.objects reads as a file, is taken for one
+    local function objects(list)
+      for _, l in ipairs(list or {}) do
+        for _, o in ipairs(l.type == "objectgroup" and l.objects or {}) do
+          if type(o.properties) == "table" and type(o.properties.node) == "string" then
+            o.properties.node = fileValue(o.properties.node)
+          end
+        end
+        objects(l.type == "group" and l.layers)
+      end
+    end
+    objects(map.layers)
   else
     error(path .. " is not a map of Tiled's: a .tmj, a .tmx or a .lua", 0)
   end
@@ -518,6 +564,14 @@ function import.bringIn(path)
       end
     end
     layers(map.layers)
+    -- a file's property is written from the map's new place when the file is in the project, and kept as it is when it is not
+    eachFile(map, function(file)
+      local from = normal(folderOf(path) .. file)
+      if from:sub(1, #folder + 1) == folder .. "/" then
+        return require("tile").relative(to, from:sub(#folder + 2))
+      end
+      return file
+    end)
   end)
   if not placed then
     return nil, tostring(err)
