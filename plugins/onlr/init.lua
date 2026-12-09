@@ -9,7 +9,7 @@ require("icons")
 
 -- The plugin's functions, onlr.*, are those of its parts, which each part returns.
 local functions = {}
-for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "tilepanels" }) do
+for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "tilepanels", "tileimport" }) do
   for name, entry in pairs(require(part).functions) do
     assert(functions[name] == nil, "two parts have the function " .. name)
     functions[name] = entry

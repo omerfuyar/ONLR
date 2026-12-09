@@ -713,36 +713,7 @@ part.functions.newMap = { sig = "bool(string path)", doc = "Make a map in maps/,
   return (part.newMap(path))
 end }
 
----Brings a map from outside into maps/ (DESIGN 13.10), and opens it, or says why not.
----@param path string
----@return string? path
-function part.importMap(path)
-  local to, why = require("tileimport").bringIn(path)
-  if not to then
-    part.say(why or (path .. " is not brought in."), "error")
-    return nil
-  end
-  part.say(("%s is brought in as %s"):format(path, to))
-  require("mapview").openFile(to)
-  return to
-end
-
-part.functions.importMap = { sig = "void()", doc = "Bring in a map that Tiled saved: a .tmj, a .tmx or a .lua, as a map of maps/", fn = function()
-  if project.folder() == "" then
-    part.say("Open a project first: a map is brought into it.", "warn")
-    return
-  end
-  ecs.dialog.show({ filters = { { name = "Maps of Tiled", pattern = "tmj;tmx;lua;json" } } }, function(files)
-    if files and files[1] then
-      part.importMap(files[1])
-    end
-  end)
-end }
-part.functions.importMapFile = { sig = "string(string path)", doc = "Bring in a map that Tiled saved, by its path; gives its path in the project, or an empty text", fn = function(path)
-  return part.importMap(path) or ""
-end }
-
--- New maps and Import
+-- New maps
 
 ---Makes a map from the files panel's New menu, by the name that it was given, and opens it.
 ---@return boolean ok, string? message

@@ -1,14 +1,14 @@
--- Bringing in a map from outside (DESIGN 13.10): a map that Tiled saves, as JSON (.tmj) or XML (.tmx), or exports as Lua, becomes a map
--- of the project in maps/, the table that Tiled's Lua export writes, which sti.map reads. Its tilesets in files of their own (.tsj and
--- .tsx) are embedded, and the images that it names are copied beside it. The game reads no JSON or XML: the editor turns them at once,
--- with OpenECS-std's parse.
+-- Bringing in a map from outside (DESIGN 13.10): a map that Tiled saves, as JSON (.tmj) or XML (.tmx), or exports as Lua, becomes a node
+-- file of nodes/, a node for each layer, whose layers of tiles are nodes with onlr.grid and whose objects are nodes; its tilesets become
+-- tilesets of tilesets/, and the images that they name are copied into images/ (DESIGN 11.7). The game reads no JSON or XML: the editor
+-- turns them at once, with OpenECS-std's parse. import.read gives the table that Tiled's Lua export writes, one form for the three.
 
 local parse = require("parse")
 local fs = require("fs")
 local project = require("project")
 local format = require("format")
 
-local import = {}
+local import = { functions = {} }
 
 local function readText(path)
   local text = format.readFile(path)
@@ -64,7 +64,7 @@ local function base64Gids(text, compression, where)
 end
 
 -- Tiled's properties of the kind file, which Tiled writes from the file that holds them, as it writes images: each is marked while
--- the map is read, and bringIn writes it from the map's new place, as sti.objects reads an object's node (DESIGN 11.7, 13.10).
+-- the map is read, and bringIn makes it a path of the project, as an object's node, which makes it an instance (DESIGN 13.10).
 local FILE = {}
 
 local function fileValue(value)
@@ -130,7 +130,7 @@ local function jsonLayer(l, where)
   l.parallaxx, l.parallaxy = l.parallaxx or 1, l.parallaxy or 1
   l.opacity, l.visible = l.opacity or 1, l.visible ~= false
   if l.chunks then
-    error(("%s: the layer %s is of an infinite map, which sti does not read"):format(where, l.name), 0)
+    error(("%s: the layer %s is of an infinite map, which a grid does not hold"):format(where, l.name), 0)
   end
   if l.type == "tilelayer" then
     if l.encoding == "base64" then
@@ -278,7 +278,7 @@ local function xmlLayer(e, where)
     l.x, l.y = l.x or 0, l.y or 0
     local data = child(e, "data")
     if data and child(data, "chunk") then
-      error(("%s: the layer %s is of an infinite map, which sti does not read"):format(where, l.name), 0)
+      error(("%s: the layer %s is of an infinite map, which a grid does not hold"):format(where, l.name), 0)
     end
     local encoding = data and data.attributes.encoding
     local gids = {}
@@ -459,7 +459,7 @@ function import.read(path)
         error(("%s: the tileset %s is a file of its own; Tiled's export option Embed tilesets embeds it"):format(path, ts.filename), 0)
       end
     end
-    -- Lua's export keeps no property's kind, so only an object's node, which sti.objects reads as a file, is taken for one
+    -- Lua's export keeps no property's kind, so only an object's node, which makes it an instance, is taken for a file
     local function objects(list)
       for _, l in ipairs(list or {}) do
         for _, o in ipairs(l.type == "objectgroup" and l.objects or {}) do
@@ -475,7 +475,7 @@ function import.read(path)
     error(path .. " is not a map of Tiled's: a .tmj, a .tmx or a .lua", 0)
   end
   if map.infinite == true or map.infinite == 1 then
-    error(path .. " is an infinite map, which sti does not read", 0)
+    error(path .. " is an infinite map, which a grid does not hold: Tiled's Map Properties, Infinite, off, gives it a size", 0)
   end
   map.infinite = nil
   map.luaversion = "5.1"
@@ -483,7 +483,9 @@ function import.read(path)
   return map
 end
 
--- A free path in the project: the same file there already is taken as it is.
+-- Turning a map into a node file and tilesets
+
+-- A free path in the project: the same file there already, by its bytes, is taken as it is.
 local function freePath(to, bytes)
   local base, ending = to:match("^(.-)(%.[^./]*)$")
   base, ending = base or to, ending or ""
@@ -498,31 +500,86 @@ local function freePath(to, bytes)
   return to, false
 end
 
----Brings a map in: reads it, copies its images beside it in maps/, and writes it as maps/<name>.lua, with the sti package when the
----project lacks it. A map in the project already is read from where it is, and its images stay.
+-- Tiled's flags in the top bits of a gid: flipped across, down, along the diagonal, and turned by 120 degrees, which hexagonal
+-- maps alone use.
+local FLIP_H, FLIP_V, FLIP_D, ROTATE = 2 ^ 31, 2 ^ 30, 2 ^ 29, 2 ^ 28
+
+---A gid's tile and its flips, as letters of a grid's cell (DESIGN 11.7).
+---@return integer gid without its flags
+---@return string flips
+local function decode(gid)
+  local flips = ""
+  if gid >= FLIP_H then
+    flips, gid = flips .. "h", gid - FLIP_H
+  end
+  if gid >= FLIP_V then
+    flips, gid = flips .. "v", gid - FLIP_V
+  end
+  if gid >= FLIP_D then
+    flips, gid = flips .. "d", gid - FLIP_D
+  end
+  if gid >= ROTATE then
+    gid = gid - ROTATE
+  end
+  return gid, flips
+end
+
+-- The tileset that holds a gid: the one with the largest firstgid that is not more than it.
+local function tilesetOf(map, gid)
+  local found
+  for _, ts in ipairs(map.tilesets or {}) do
+    if ts.firstgid <= gid and (not found or ts.firstgid > found.firstgid) then
+      found = ts
+    end
+  end
+  return found
+end
+
+local function names(t)
+  local out = {}
+  for k in pairs(t or {}) do
+    out[#out + 1] = tostring(k)
+  end
+  table.sort(out)
+  return table.concat(out, ", ")
+end
+
+local function capital(text)
+  return text:sub(1, 1):upper() .. text:sub(2)
+end
+
+---Brings a map in (DESIGN 13.10): reads it, makes its tilesets tilesets of tilesets/ and copies their images into images/, and writes
+---it as a node file of nodes/, whose layers are nodes: a layer of tiles a node with onlr.grid for each tileset that it paints, an object
+---layer a node of its objects, a group a node of its layers, and an image layer a node with onlr.sprite. An object whose property node
+---names a node file of the project is an instance of it; a tile is a node with onlr.sprite, and a shape one with onlr.shape. A file in
+---the project already stays where it is, and a tileset or an image with the same bytes as one of the project's is that one.
 ---@param path string an absolute path
----@return string? path the map's path in the project, or nil
----@return string? message why not
+---@return string? path the node file's path in the project, or nil
+---@return string|string[] message why not, or what of the map a node file does not hold, each a line for the console
 function import.bringIn(path)
   path = normal(path:gsub("\\", "/"))
   local ok, map = pcall(import.read, path)
   if not ok then
     return nil, tostring(map)
   end
-  local added, why = project.addPackage("sti")
-  if not added then
-    return nil, why
+  if map.orientation and map.orientation ~= "orthogonal" then
+    return nil, ("%s is a map of the orientation %s; a grid is orthogonal, so it does not come in (DESIGN 11.7)"):format(path,
+      tostring(map.orientation))
   end
-  local name = path:match("([^/]*)%.%w+$") or "map"
-  local to = freePath("maps/" .. name .. ".lua")
   local folder = normal(project.folder())
-  -- each image is copied beside the map, under its own name, unless it is in the project already, and named from the map
+  local name = path:match("([^/]*)%.%w+$") or "map"
+  local left = {} ---@type string[]
+  local function leave(text, ...)
+    left[#left + 1] = text:format(...)
+  end
+
+  -- a file of the map's, by its path from the map, as a path of the project, copied into a folder of the project when it is outside
   local copied = {}
-  local function bring(image)
-    if not image or image == "" then
-      return image
+  local function bring(file, into)
+    if not file or file == "" then
+      return nil
     end
-    local from = normal(folderOf(path) .. image)
+    local from = (file:match("^/") or file:match("^%a:/")) and normal(file) or normal(folderOf(path) .. file)
     if copied[from] then
       return copied[from]
     end
@@ -532,54 +589,425 @@ function import.bringIn(path)
     else
       local bytes = format.readFile(from)
       if not bytes then
-        error(("%s names the image %s, which is not there"):format(path, from), 0)
+        error(("%s names the file %s, which is not there"):format(path, from), 0)
       end
       local same
-      inside, same = freePath("maps/" .. from:match("[^/]*$"), bytes)
+      inside, same = freePath(into .. from:match("[^/]*$"), bytes)
       if not same then
-        fs.makeFolder(project.folder() .. "maps")
-        local done, why2 = fs.copy(from, project.folder() .. inside)
+        fs.makeFolder(project.folder() .. into)
+        local done, why = fs.copy(from, project.folder() .. inside)
         if not done then
-          error(("%s could not be copied: %s"):format(from, tostring(why2)), 0)
+          error(("%s could not be copied: %s"):format(from, tostring(why)), 0)
         end
       end
     end
-    copied[from] = require("tile").relative(to, inside)
-    return copied[from]
+    copied[from] = inside
+    return inside
   end
-  local placed, err = pcall(function()
-    for _, ts in ipairs(map.tilesets or {}) do
-      ts.image = bring(ts.image)
-      for _, entry in ipairs(ts.tiles or {}) do
-        entry.image = bring(entry.image)
+
+  -- a property of Tiled's as a value of the project: a file is its path in the project, or is left when it is outside
+  local function valueOf(v)
+    if getmetatable(v) == FILE then
+      local from = normal(folderOf(path) .. v.path)
+      return from:sub(1, #folder + 1) == folder .. "/" and from:sub(#folder + 2) or v.path
+    elseif type(v) == "table" then
+      local out = {}
+      for k, inner in pairs(v) do
+        out[k] = valueOf(inner)
       end
+      return out
     end
-    local function layers(list)
-      for _, l in ipairs(list or {}) do
-        if l.type == "imagelayer" then
-          l.image = bring(l.image)
-        elseif l.type == "group" then
-          layers(l.layers)
+    return v
+  end
+
+  -- Tilesets, made when a layer or an object first uses them
+  local made = {} ---@type table<table, string>
+  local function tilesetFile(ts)
+    if made[ts] then
+      return made[ts]
+    end
+    if not ts.image then
+      error(("%s: the tileset %s is a collection of images, which a grid does not paint: Tiled's tileset of one image does (DESIGN 11.7)")
+        :format(path, tostring(ts.name)), 0)
+    end
+    local out = { format = 1, image = bring(ts.image, "images/"), tileWidth = ts.tilewidth, tileHeight = ts.tileheight }
+    if (ts.margin or 0) ~= 0 then
+      out.margin = ts.margin
+    end
+    if (ts.spacing or 0) ~= 0 then
+      out.spacing = ts.spacing
+    end
+    if next(ts.properties or {}) then
+      leave("the tileset %s's own properties, %s, are left: a tileset's tiles have properties, the tileset none (DESIGN 11.7)",
+        tostring(ts.name), names(ts.properties))
+    end
+    local tiles, shaped = {}, {}
+    for _, entry in ipairs(ts.tiles or {}) do
+      local tile = { tile = entry.id + 1 }
+      if entry.properties and next(entry.properties) then
+        tile.properties = valueOf(entry.properties)
+      end
+      if entry.animation and #entry.animation > 0 then
+        tile.animation = {}
+        for i, frame in ipairs(entry.animation) do
+          tile.animation[i] = { tile = frame.tileid + 1, duration = (frame.duration or 100) / 1000 }
         end
       end
-    end
-    layers(map.layers)
-    -- a file's property is written from the map's new place when the file is in the project, and kept as it is when it is not
-    eachFile(map, function(file)
-      local from = normal(folderOf(path) .. file)
-      if from:sub(1, #folder + 1) == folder .. "/" then
-        return require("tile").relative(to, from:sub(#folder + 2))
+      if entry.objectGroup and #(entry.objectGroup.objects or {}) > 0 then
+        shaped[#shaped + 1] = tostring(entry.id + 1)
       end
-      return file
+      if tile.properties or tile.animation then
+        tiles[#tiles + 1] = tile
+      end
+    end
+    table.sort(tiles, function(a, b)
+      return a.tile < b.tile
     end)
-  end)
-  if not placed then
-    return nil, tostring(err)
+    if #tiles > 0 then
+      out.tiles = tiles
+    end
+    if #shaped > 0 then
+      leave("the shapes of the tiles %s of the tileset %s are left: only whole cells collide; a node with onlr.shape is a slope or half a tile (DESIGN 11.7)",
+        table.concat(shaped, ", "), tostring(ts.name))
+    end
+    local text = "---@type onlr.TilesetFile\n" .. format.write(out, "data"):gsub("^return", "return", 1)
+    local to, same = freePath("tilesets/" .. (ts.name and ts.name ~= "" and ts.name or name) .. ".lua", text)
+    if not same then
+      fs.makeFolder(project.folder() .. "tilesets")
+      format.writeFile(project.folder() .. to, text)
+      project.added(to)
+    end
+    made[ts] = to
+    return to
   end
-  fs.makeFolder(project.folder() .. "maps")
-  format.writeFile(project.folder() .. to, format.write(map, "map"))
-  project.added(to)
+
+  local taken = {}
+  local function newId()
+    local id = format.newId(taken)
+    taken[id] = true
+    return id
+  end
+
+  -- a layer's place, look and whether it shows, which every layer's node has
+  local function layerNode(l)
+    local node = { id = newId(), name = l.name ~= nil and tostring(l.name) ~= "" and tostring(l.name) or "Layer" }
+    if (l.offsetx or 0) ~= 0 then
+      node.posX = l.offsetx
+    end
+    if (l.offsety or 0) ~= 0 then
+      node.posY = l.offsety
+    end
+    if l.visible == false then
+      node.active = false
+    end
+    if (l.parallaxx or 1) ~= 1 or (l.parallaxy or 1) ~= 1 then
+      leave("the parallax of the layer %s is left: a grid moves with its node (DESIGN 11.7)", node.name)
+    end
+    if next(l.properties or {}) then
+      leave("the properties of the layer %s, %s, are left: a grid has none, so set them on its tiles (DESIGN 11.7)", node.name,
+        names(l.properties))
+    end
+    return node
+  end
+
+  -- the tint of a layer, by its opacity, as a grid's colour
+  local function tint(l)
+    if (l.opacity or 1) ~= 1 then
+      return { 1, 1, 1, l.opacity }
+    end
+  end
+
+  -- the base of an instance: its first node's id, and whether it has a rectangle, which an object's size sizes
+  local function baseOf(file)
+    local text = format.readFile(project.folder() .. file)
+    local t = text and format.read(text, file)
+    if type(t) ~= "table" or type(t.id) ~= "string" then
+      return nil
+    end
+    local shape = type(t.components) == "table" and type(t.components.onlr) == "table" and t.components.onlr.shape
+    return t.id, type(shape) == "table" and (shape.kind == nil or shape.kind == "rectangle")
+  end
+
+  -- puts a value at a path of names, as a property of Tiled's that names a component's property, such as coin.worth
+  local function put(t, dotted, v)
+    local parts = {}
+    for part in dotted:gmatch("[^.]+") do
+      parts[#parts + 1] = part
+    end
+    for i = 1, #parts - 1 do
+      t[parts[i]] = type(t[parts[i]]) == "table" and t[parts[i]] or {}
+      t = t[parts[i]]
+    end
+    if type(v) == "table" and type(t[parts[#parts]]) == "table" then
+      for k, inner in pairs(v) do
+        t[parts[#parts]][k] = inner
+      end
+    else
+      t[parts[#parts]] = v
+    end
+  end
+
+  local function object(o, layerName)
+    local node = { id = newId(), name = o.name ~= "" and o.name or o.type ~= "" and o.type or "Object" }
+    local where = ("the object %s of the layer %s"):format(node.name, layerName)
+    if o.template then
+      leave("%s is a template's, which Import does not read: Tiled's Detach Template keeps it", where)
+    end
+    node.posX, node.posY = o.x ~= 0 and o.x or nil, o.y ~= 0 and o.y or nil
+    node.rot = (o.rotation or 0) ~= 0 and math.rad(o.rotation) or nil
+    if o.visible == false then
+      node.active = false
+    end
+    local properties = {}
+    for k, v in pairs(o.properties or {}) do
+      properties[k] = v
+    end
+    local file = properties.node
+    properties.node = nil
+    if getmetatable(file) == FILE then
+      file = valueOf(file)
+      local id, rectangle = baseOf(file)
+      if id and file:match("^nodes/.+%.lua$") then
+        local change = { posX = node.posX, posY = node.posY, rot = node.rot, active = node.active }
+        if o.name ~= "" then
+          change.name = o.name
+        end
+        local components = {}
+        if rectangle and o.width > 0 and o.height > 0 and o.shape == "rectangle" and not o.gid then
+          components.onlr = { shape = { width = o.width, height = o.height } }
+        end
+        for k, v in pairs(properties) do
+          put(components, k, valueOf(v))
+        end
+        if next(components) then
+          change.components = components
+        end
+        return { id = node.id, instance = { base = file, changes = next(change) and { [id] = change } or nil } }
+      end
+      leave("%s names %s, which is not a node file of the project, so it is an empty node", where, tostring(file))
+    end
+    if next(properties) then
+      leave("the properties of %s, %s, are left: an instance's are its node's (DESIGN 13.10)", where, names(properties))
+    end
+    if o.gid then
+      local gid, flips = decode(o.gid)
+      local ts = tilesetOf(map, gid)
+      if not ts then
+        leave("%s is a tile of no tileset, so it is an empty node", where)
+        return node
+      end
+      local id = gid - ts.firstgid
+      local sprite, w, h
+      if ts.image then
+        local columns = ts.columns or 1
+        local x, y = id % columns, math.floor(id / columns)
+        w, h = ts.tilewidth, ts.tileheight
+        sprite = {
+          image = bring(ts.image, "images/"),
+          quad = { x = ts.margin + x * (w + ts.spacing), y = ts.margin + y * (h + ts.spacing), width = w, height = h },
+        }
+      else
+        local entry
+        for _, e in ipairs(ts.tiles or {}) do
+          if e.id == id then
+            entry = e
+          end
+        end
+        if not (entry and entry.image) then
+          leave("%s is a tile that its tileset %s lacks, so it is an empty node", where, tostring(ts.name))
+          return node
+        end
+        w, h = entry.width or o.width, entry.height or o.height
+        sprite = { image = bring(entry.image, "images/") }
+      end
+      if flips:find("d") then
+        leave("%s is turned by its diagonal flip, which a sprite has not: it is drawn without it", where)
+      end
+      -- Tiled puts a tile object by its bottom left corner, and flips it where it is
+      local fh, fv = flips:find("h") ~= nil, flips:find("v") ~= nil
+      sprite.origin = { x = fh and w or 0, y = fv and 0 or h }
+      local sx, sy = (o.width > 0 and o.width or w) / w, (o.height > 0 and o.height or h) / h
+      node.sclX = (fh and -sx or sx) ~= 1 and (fh and -sx or sx) or nil
+      node.sclY = (fv and -sy or sy) ~= 1 and (fv and -sy or sy) or nil
+      node.components = { onlr = { sprite = sprite } }
+    elseif o.shape == "rectangle" and o.width > 0 and o.height > 0 then
+      node.components = { onlr = { shape = { width = o.width, height = o.height } } }
+    elseif o.shape == "ellipse" and o.width > 0 and o.height > 0 then
+      if o.width == o.height then
+        local r = o.width / 2
+        node.components = { onlr = { shape = { kind = "circle", radius = r, origin = { x = -r, y = -r } } } }
+      else
+        local points = {}
+        for i = 0, 31 do
+          local a = i / 32 * 2 * math.pi
+          points[#points + 1] = { x = o.width / 2 * (1 + math.cos(a)), y = o.height / 2 * (1 + math.sin(a)) }
+        end
+        node.components = { onlr = { shape = { kind = "polygon", points = points } } }
+      end
+    elseif o.shape == "polygon" or o.shape == "polyline" then
+      local points = {}
+      for i, p in ipairs(o.polygon or o.polyline or {}) do
+        points[i] = { x = p.x, y = p.y }
+      end
+      node.components = { onlr = { shape = { kind = o.shape == "polygon" and "polygon" or "line", points = points } } }
+    elseif o.shape == "text" then
+      node.components = { onlr = { text = { text = type(o.text) == "table" and tostring(o.text.text or "") or tostring(o.text or ""),
+        width = o.width } } }
+    end
+    return node
+  end
+
+  local layers
+  local function layer(l)
+    local node = layerNode(l)
+    if l.type == "tilelayer" then
+      -- a grid for each tileset that the layer paints, which is the layer's node when it paints with one
+      local width, height = l.width or map.width, l.height or map.height
+      local rows, order = {}, {}
+      for i, raw in ipairs(l.data or {}) do
+        if raw ~= 0 then
+          local gid, flips = decode(raw)
+          local ts = tilesetOf(map, gid)
+          if not ts then
+            error(("%s: the layer %s names the tile %d, of no tileset"):format(path, node.name, gid), 0)
+          end
+          if not rows[ts] then
+            rows[ts] = {}
+            for r = 1, height do
+              local row = {}
+              for c = 1, width do
+                row[c] = "0"
+              end
+              rows[ts][r] = row
+            end
+            order[#order + 1] = ts
+          end
+          local r, c = math.floor((i - 1) / width) + 1, (i - 1) % width + 1
+          rows[ts][r][c] = (gid - ts.firstgid + 1) .. flips
+        end
+      end
+      if #order == 0 then
+        local first = (map.tilesets or {})[1]
+        if not (first and first.image) then
+          return node
+        end
+        order[1], rows[first] = first, {}
+      end
+      table.sort(order, function(a, b)
+        return a.firstgid < b.firstgid
+      end)
+      local grids = {}
+      for _, ts in ipairs(order) do
+        if ts.tilewidth ~= map.tilewidth or ts.tileheight ~= map.tileheight then
+          error(("%s: the tileset %s has tiles of %d by %d, in a map of cells of %d by %d; a grid's cells are its tiles' size, so Tiled's Tileset Properties make them one (DESIGN 11.7)")
+            :format(path, tostring(ts.name), ts.tilewidth, ts.tileheight, map.tilewidth, map.tileheight), 0)
+        end
+        local cells = {}
+        for r, row in ipairs(rows[ts]) do
+          cells[r] = table.concat(row, " ")
+        end
+        local grid = { tileset = tilesetFile(ts), columns = width, rows = height, cells = cells, color = tint(l) }
+        local offset = ts.tileoffset or {}
+        grids[#grids + 1] = { grid = grid, x = offset.x ~= 0 and offset.x or nil, y = offset.y ~= 0 and offset.y or nil, ts = ts }
+      end
+      if #grids == 1 and not grids[1].x and not grids[1].y then
+        node.components = { onlr = { grid = grids[1].grid } }
+      else
+        node.children = {}
+        for i, g in ipairs(grids) do
+          node.children[i] = { id = newId(), name = capital(tostring(g.ts.name or "tiles")), posX = g.x, posY = g.y,
+            components = { onlr = { grid = g.grid } } }
+        end
+      end
+    elseif l.type == "objectgroup" then
+      node.children = {}
+      for _, o in ipairs(l.objects or {}) do
+        node.children[#node.children + 1] = object(o, node.name)
+      end
+    elseif l.type == "imagelayer" then
+      local image = bring(l.image, "images/")
+      if image then
+        node.components = { onlr = { sprite = { image = image, color = tint(l) } } }
+      end
+    elseif l.type == "group" then
+      node.children = layers(l.layers)
+    end
+    if node.children and #node.children == 0 then
+      node.children = nil
+    end
+    return node
+  end
+  function layers(list)
+    local out = {}
+    for _, l in ipairs(list or {}) do
+      out[#out + 1] = layer(l)
+    end
+    return out
+  end
+
+  local made2, result = pcall(function()
+    if next(map.properties or {}) then
+      leave("the map's properties, %s, are left: a node file has none, so a script of its first node holds them", names(map.properties))
+    end
+    local root = { format = format.FORMAT, id = newId(), name = capital(name), children = layers(map.layers) }
+    -- the layers draw in Tiled's order, the first lowest: each layer's node a z above the one before it
+    for i, child in ipairs(root.children) do
+      if i > 1 then
+        child.z = i - 1
+      end
+    end
+    if #root.children == 0 then
+      root.children = nil
+    end
+    local to = freePath("nodes/" .. name .. ".lua")
+    fs.makeFolder(project.folder() .. "nodes")
+    format.writeFile(project.folder() .. to, format.write(root, "node"))
+    project.added(to)
+    return to
+  end)
+  if not made2 then
+    return nil, tostring(result)
+  end
+  return result, left
+end
+
+-- File's Import map… (DESIGN 13.10)
+
+local function say(text, level)
+  require("console").add(text, level or "info", nil, "onlr")
+end
+
+---Brings a map from outside in, as a node file and tilesets, and opens the node file in Scene, or says why not. What of the map the node
+---file does not hold is a warning each.
+---@param path string
+---@return string? path
+function import.importMap(path)
+  local to, notes = import.bringIn(path)
+  if not to then
+    say(type(notes) == "string" and notes or (path .. " is not brought in."), "error")
+    return nil
+  end
+  for _, note in ipairs(type(notes) == "table" and notes or {}) do
+    say(path .. ": " .. note, "warn")
+  end
+  say(("%s is brought in as %s"):format(path, to))
+  require("nodeview").openFile(to)
   return to
 end
+
+import.functions.importMap = { sig = "void()", doc = "Bring in a map that Tiled saved, a .tmj, a .tmx or a .lua, as a node file of grids and tilesets", fn = function()
+  if project.folder() == "" then
+    say("Open a project first: a map is brought into it.", "warn")
+    return
+  end
+  require("ecs").dialog.show({ filters = { { name = "Maps of Tiled", pattern = "tmj;tmx;lua;json" } } }, function(files)
+    if files and files[1] then
+      import.importMap(files[1])
+    end
+  end)
+end }
+import.functions.importMapFile = { sig = "string(string path)", doc = "Bring in a map that Tiled saved, by its path; gives the node file's path in the project, or an empty text", fn = function(path)
+  return import.importMap(path) or ""
+end }
 
 return import
