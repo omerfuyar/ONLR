@@ -86,7 +86,7 @@ mygame/
 
 Your pictures, sounds and fonts go in any folder you like, such as `images/`. Do not change `packages/onlr/`: it is the engine, and the editor replaces it when it updates the engine.
 
-The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **3**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, and **Shader**, where you make ira-shaders (4.5). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project, at the top of its right column, over the inspector.
+The editor has a workspace for each kind of editing, which the menu at the right of the title bar switches between, as do **Alt+W**, then **1** to **4**: **Scene**, where you place nodes, **Script**, where you make ira-scripts, **Shader**, where you make ira-shaders (4.5), and **Tile**, where you paint tiles beside a palette (2.2). A file opens in the workspace of its kind. Each has the Action bar, with Undo, Redo and Save, which act on the whole project, at the top of its right column, over the inspector.
 
 ### 1.4 The project's settings
 
@@ -184,7 +184,7 @@ Hide the grid, the window, the axes and the marks to see the scene as the game w
 
 A level's tiles are nodes: each layer of tiles, such as the ground, the walls or the treetops, is a node with an **onlr › grid**, drawn by its **Z** as every node is, so the player walks between the ground and the treetops by its own Z. Coins, doors and enemies are nodes of the level too, instances of their node files, which you place, choose and move in the node view as any node.
 
-1. Make a tileset: a right click in the files panel, **New**, **Tileset**, and a name, makes a file in `tilesets/`, such as `tilesets/forest.lua`, which opens in your code editor; name a picture of the project in its `image`, and the size of its tiles. Its tiles are numbered from 1, from the picture's top left along its rows. Give a tile `properties` to say what it is: `collidable`, true, makes it a wall for bodies and paths, and `cost` is what a step into it costs a path. A tile may play an `animation` of tiles, each with its seconds.
+1. Make a tileset: in the **Tile** workspace (Alt+W, then 4), **New tileset** on the Tileset bar asks for a picture of the project, the size of its tiles, its margin and spacing, and a name, and makes a file in `tilesets/`, such as `tilesets/forest.lua`, which the **Palette** shows. Its tiles are numbered from 1, from the picture's top left along its rows. Choose tiles in the palette, and give them properties in the inspector beside it: **Add property** offers `collidable`, which makes a tile a wall for bodies and paths, and `cost`, what a step into it costs a path. A tile may play an `animation` of tiles, each with its seconds, which you write in the file:
 
    ``` lua
    return {
@@ -198,7 +198,7 @@ A level's tiles are nodes: each layer of tiles, such as the ground, the walls or
      },
    }
    ```
-2. Make a layer: **Add grid** in the node hierarchy's menu adds a node with an **onlr › grid** of your first tileset, or give a node one with **Add component**. Its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
+2. Make a layer: **Add grid** in the node hierarchy's menu adds a node with an **onlr › grid** of the palette's tileset, or give a node one with **Add component**. Its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
 3. For walls that stop bodies, give the same node a **bump › body**, or a **physics › body** whose **Type** is `static` and a **physics › fixture**: each cell whose tile is `collidable` collides. With a `kinematic` body, moving the node moves its tiles as a platform.
 4. A script reads and sets cells: `grid:get(column, row)`, `grid:set(column, row, tile)`, `grid:toTile(x, y)` for the cell at a place of the world, and `grid:getProperties(column, row)` for its tile's properties, where `grid` is `self.node.components.onlr.grid`. A wall that a script puts stops a body at once.
 
@@ -210,7 +210,14 @@ A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File �
 
 What a node file cannot hold, such as a layer's parallax or a tile's collision shapes, is named in the console. Tiled's isometric and hexagonal maps, infinite maps and compressed layers do not come in, and the console says what to change in Tiled.
 
-The **Tile** workspace painted maps of the `sti` package, which is gone: until painting moves into the node view, with a palette, write a grid's cells in the inspector. The gallery's Tile map room shows a level of grids.
+Paint a grid in the node view, in the **Scene** or the **Tile** workspace, which shows the same file:
+
+1. Choose the grid's node, in the node view or the hierarchy. The palette shows its tileset.
+2. Choose a tile in the palette, or drag over a rectangle of them: that is your stamp, and the **Brush** is chosen. **X** flips the stamp across, **Y** down, and **Z** turns it.
+3. Click or drag on the grid to paint. **E** is **Erase**, **F** **Fill**, which fills the touching tiles alike, **R** **Rectangle**, which fills a rectangle that you drag, and **I** **Pick**, which takes a rectangle of the grid's tiles as the stamp; a right drag picks with every tool. Each drag is one change, which **Ctrl+Z** takes back.
+4. **W** or **Escape** goes back to moving nodes. While you paint, E, R and F are the tile tools; else they turn, scale and frame, as before.
+
+The gallery's Tile map room shows a level of grids.
 
 ## 3. A first game
 
@@ -773,9 +780,9 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | F2                   | Node hierarchy            | Rename                                       |
 | Ctrl+F               | Node hierarchy, console   | Search                                       |
 | Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |
-| B, E, F, R, I        | Map view, Tools           | Brush, Erase, Fill, Rectangle and Pick tools |
-| S, P                 | Map view, Tools           | Select and Place tools, on an object layer   |
-| Delete, Backspace    | Map view                  | Delete the chosen objects                    |
+| B, I                 | Node view, Tiles          | The Brush and Pick tile tools                |
+| E, F, R              | Node view, Tiles          | Erase, Fill and Rectangle, while painting    |
+| X, Y, Z              | Node view, Tiles, Palette | Flip the stamp across, down, and turn it     |
 | Delete, Backspace    | Layers                    | Remove the chosen layer                      |
 
 ## Glossary

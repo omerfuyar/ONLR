@@ -301,7 +301,7 @@ function handlers.file(message, block)
     end
     return
   end
-  -- another file that a component reads with onlr.readData, such as a map of the Tile workspace's: every view is made again, as the
+  -- another file that a component reads, such as a tileset that the Tile workspace's inspector changed: every view is made again, as the
   -- preview does not know which components read it (DESIGN 12.2, 11.7)
   if not message.path:match("^nodes/") then
     loadAll()
@@ -354,20 +354,6 @@ function handlers.change(message)
   end
 end
 
--- The node file of a view that the editor made, which the view alone holds, as a map view's (DESIGN 13.10): under nodes/, so it builds
--- as a node file, with a name that a project's file cannot have. The view is made again when its text changes.
-local function ownNode(id, text)
-  local path = ("nodes/.view%d.lua"):format(id)
-  if data.texts[path] ~= text then
-    data.texts[path] = text
-    data.forget(path)
-    if views[id] then
-      views[id].loaded = nil
-    end
-  end
-  return path
-end
-
 -- Which node file to draw, from where, and at what size. A view that is closed is forgotten.
 function handlers.view(message)
   local view = views[message.id]
@@ -378,7 +364,6 @@ function handlers.view(message)
       link.dropMemory(view)
     end
     views[message.id] = nil
-    data.texts[("nodes/.view%d.lua"):format(message.id)] = nil
     return
   end
   if not view then
@@ -387,11 +372,6 @@ function handlers.view(message)
       height = 0, extents = setmetatable({}, { __mode = "k" }),
     }
     views[message.id] = view
-  end
-  -- a map view of the Tile workspace (DESIGN 13.10): a node file that the editor made of the map, whose first node draws the map's
-  -- layers with sti.map and whose children are the objects' instances, so it is drawn, moved and zoomed as a node view is
-  if message.text then
-    message.path = ownNode(message.id, message.text)
   end
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom

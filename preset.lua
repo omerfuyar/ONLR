@@ -130,24 +130,27 @@ return {
         },
       },
     },
-    -- Tile: the layers at the left; the Tools bar over the map view, and the files of maps/ and the console under it; at the right,
-    -- Action, the Tileset bar over the palette, and the inspector of the map, the chosen layer or the chosen tiles, as the owner chose on
-    -- 2026-12-09 (DESIGN 13.10)
+    -- Tile: the Scene's panels, as the owner chose on 2026-12-09: the node hierarchy at the left; the Tiles bar and the Game bar over the
+    -- node view, where the tile tools paint the chosen grid, and the files and the console under it; at the right, Action, the Tileset
+    -- bar over the palette, and the tileset's inspector beside the node's (DESIGN 13.10)
     {
       name = "Tile",
       windows = {
         {
           split = "horizontal",
-          { share = 290, panels = { { type = "onlr.layers" } } },
+          { share = 290, panels = { { type = "onlr.hierarchy" } } },
           {
             share = 1210,
             split = "vertical",
-            { size = 40, panels = { { type = "onlr.tiletools" } } },
-            { share = 3, panels = { { type = "onlr.map" } } },
             {
-              share = 1,
-              panels = { { type = "files.tree", state = { treeShown = false, dir = "maps/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
+              size = 40,
+              split = "horizontal",
+              { share = 11, panels = { { type = "onlr.tiletools" } } },
+              { share = 9, panels = { { type = "onlr.game" } } },
             },
+            -- the node view follows the Scene's, as the Script workspace's does, so a file opens in the Scene and both show it
+            { share = 3, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
           },
           {
             share = 500,
@@ -155,7 +158,7 @@ return {
             { size = 40, panels = { { type = "onlr.action" } } },
             { size = 40, panels = { { type = "onlr.tilesets" } } },
             { share = 1, panels = { { type = "onlr.palette" } } },
-            { share = 1, panels = { { type = "onlr.inspector", state = { kind = "tile" } } } },
+            { share = 1, panels = { { type = "onlr.inspector", state = { kind = "tile" } }, { type = "onlr.inspector" } } },
           },
         },
       },

@@ -11,6 +11,7 @@ local format = require("format")
 local console = require("console")
 local runners = require("runners")
 local ui = require("ui")
+local tile = require("tile")
 
 local STATE_VERSION = 1
 
@@ -1033,6 +1034,7 @@ function View:draw(surface)
     local x, y = math.min(d.startX, d.x), math.min(d.startY, d.y)
     frameRect(surface, x, y, math.abs(d.x - d.startX), math.abs(d.y - d.startY), 1, "accent")
   end
+  self:drawTiles(surface)
 
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
@@ -1646,8 +1648,156 @@ function View:menu(event, x, y)
   })
 end
 
+-- Painting tiles (DESIGN 13.10)
+
+-- The grid that the tile tools paint in this view, its node's bounds and its tileset, or nil: while a tile tool is chosen, the one chosen
+-- node of the view's file with onlr.grid.
+function View:tileTarget()
+  if not tile.tool() or not self.file or self.live then
+    return nil
+  end
+  local grid = tile.chosenGrid()
+  if not grid or grid.file ~= self.file then
+    return nil
+  end
+  local placed = self.byPath[grid.path]
+  local ts = placed and tile.tileset(grid.tileset)
+  if not ts then
+    return nil
+  end
+  return grid, placed, ts
+end
+
+-- The cell of a grid under a point of the view, its column and row from 1, inside the grid or not.
+function View:cellAt(placed, ts, sx, sy)
+  local lx, ly = worldToNode(placed.place, self:toWorld(sx, sy))
+  return math.floor(lx / ts.tileWidth) + 1, math.floor(ly / ts.tileHeight) + 1
+end
+
+-- The rectangle of cells from one cell to another, its top left and its size.
+local function span(a, b)
+  local c0, r0 = math.min(a[1], b[1]), math.min(a[2], b[2])
+  return c0, r0, math.abs(a[1] - b[1]) + 1, math.abs(a[2] - b[2]) + 1
+end
+
+-- What a tool does at a cell while its stroke goes on: the Brush puts the stamp with its top left there, and Erase takes the tile.
+function View:tileAct(c, r)
+  local grid = tile.chosenGrid()
+  if not grid then
+    return
+  end
+  local t = tile.tool()
+  local stamp = tile.stamp()
+  if t == "brush" and stamp then
+    tile.paint(grid, tile.stampCells(stamp, c, r), "Paint tiles")
+  elseif t == "erase" then
+    tile.paint(grid, { { c, r, "0" } }, "Erase tiles")
+  end
+end
+
+-- The tile tools' pointer: a stroke of the Brush or Erase, a click of Fill, a drag of Rectangle or Pick, and Pick with a right drag at
+-- every tool. The middle button and Alt still move the view, and a click with no grid chosen chooses as the move tool does.
+---@return boolean handled
+function View:tilePointer(event, x, y)
+  local grid, placed, ts = self:tileTarget()
+  if not grid or not placed or not ts then
+    return false
+  end
+  local c, r = self:cellAt(placed, ts, x, y)
+  local d = self.tileDrag
+  if event.type == "pointerDown" and (event.button == 1 and not event.alt or event.button == 3) then
+    tile.newStroke()
+    local t = event.button == 3 and "pick" or tile.tool()
+    self.tileDrag = { tool = t, from = { c, r }, to = { c, r } }
+    if t == "fill" then
+      tile.paint(grid, tile.fillCells(grid, c, r, tile.stamp()), "Fill tiles")
+      self.tileDrag = nil
+    elseif t == "brush" or t == "erase" then
+      self:tileAct(c, r)
+    end
+  elseif event.type == "pointerMove" then
+    self.hoverCell = { c, r }
+    if d and (d.to[1] ~= c or d.to[2] ~= r) then
+      d.to = { c, r }
+      if d.tool == "brush" or d.tool == "erase" then
+        self:tileAct(c, r)
+      end
+    end
+  elseif event.type == "pointerUp" and d then
+    self.tileDrag = nil
+    local c0, r0, w, h = span(d.from, d.to)
+    if d.tool == "rectangle" then
+      local stamp = tile.stamp()
+      if stamp then
+        tile.paint(grid, tile.stampCells(stamp, c0, r0, w, h), "Fill a rectangle")
+      end
+    elseif d.tool == "pick" then
+      tile.setStamp(tile.pickStamp(grid, c0, r0, w, h))
+    end
+  else
+    return false
+  end
+  self.panel:redraw()
+  return true
+end
+
+-- The tile tools' marks: the cells that a click would change, the stamp's tiles over them, and the rectangle of a drag, each cell's
+-- outline in the accent, as Tiled shows them.
+function View:drawTiles(surface)
+  local grid, placed, ts = self:tileTarget()
+  if not grid or not placed or not ts then
+    return
+  end
+  local d, hover = self.tileDrag, self.hoverCell
+  local c0, r0, w, h
+  local stamp = tile.stamp()
+  if d and (d.tool == "rectangle" or d.tool == "pick") then
+    c0, r0, w, h = span(d.from, d.to)
+  elseif hover then
+    c0, r0 = hover[1], hover[2]
+    w, h = 1, 1
+    if stamp and tile.tool() == "brush" then
+      w, h = stamp.width, stamp.height
+    end
+  else
+    return
+  end
+  local tw, th = ts.tileWidth, ts.tileHeight
+  local function corner(cc, rr)
+    return self:toScreen(nodeToWorld(placed, (cc - 1) * tw, (rr - 1) * th))
+  end
+  -- the stamp's tiles, drawn where the grid is neither turned nor flipped, as the image's tiles are straight rectangles
+  local p = placed.place
+  if stamp and tile.tool() == "brush" and not d and stamp.tileset == grid.tileset and p[2] == 0 and p[3] == 0 and p[1] > 0 and p[4] > 0 then
+    local t = ts.texture
+    for i, word in ipairs(stamp.cells) do
+      local n = tile.split(word)
+      if n > 0 and n <= ts.count then
+        local cc, rr = c0 + (i - 1) % stamp.width, r0 + math.floor((i - 1) / stamp.width)
+        local x, y = corner(cc, rr)
+        local x2, y2 = corner(cc + 1, rr + 1)
+        local sx, sy = tile.tileRect(ts, n)
+        local kx, ky = (x2 - x) / tw, (y2 - y) / th
+        gpu.clip(surface, x, y, x2 - x, y2 - y, function()
+          gpu.imageTransformed(surface, t.texture, x - sx * kx, y - sy * ky, t.width * kx, t.height * ky, 0, "#ffffff")
+        end)
+      end
+    end
+  end
+  local ax, ay = corner(c0, r0)
+  local bx, by = corner(c0 + w, r0)
+  local cx, cy = corner(c0 + w, r0 + h)
+  local dx, dy = corner(c0, r0 + h)
+  for _, l in ipairs({ { ax, ay, bx, by }, { bx, by, cx, cy }, { cx, cy, dx, dy }, { dx, dy, ax, ay } }) do
+    gpu.line(surface, l[1], l[2], l[3], l[4], 2, "accent")
+  end
+end
+
 function View:pointer(event)
   local x, y = event.x / self.scale, event.y / self.scale
+  if self:tilePointer(event, x, y) then
+    return
+  end
   if event.type == "pointerDown" and event.button == 3 and (self.file or self.live) then
     local top = self:hits(x, y)[1]
     if top and not self:isChosen(top) then
@@ -2267,7 +2417,10 @@ functions = {
       view:fit()
     end
   end },
-  cancelPick = { sig = "void()", doc = "End a pick of a node for a reference, setting nothing", fn = function()
+  cancelPick = { sig = "void()", doc = "End a pick of a node for a reference, setting nothing, and painting, which gives the move tool", fn = function()
+    if tile.tool() then
+      tile.setTool(nil)
+    end
     startPick(nil)
   end },
   selectAll = { sig = "void()", doc = "Choose every node of the node file, or every block of the focused graph", fn = function()
@@ -2306,6 +2459,20 @@ functions = {
   toolMove = { sig = "void()", doc = "The move tool", fn = function()
     project.setTool("move")
   end },
+  -- the node view's E, R and F, which are the tile tools Erase, Rectangle and Fill while one is chosen (DESIGN 13.10)
+  keyE = { sig = "void()", doc = "In the node view: the turn tool, or Erase while a tile tool is chosen", fn = function()
+    project.setTool(tile.tool() and "erase" or "turn")
+  end },
+  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is chosen", fn = function()
+    project.setTool(tile.tool() and "rectangle" or "scale")
+  end },
+  keyF = { sig = "void()", doc = "In the node view: frame the chosen nodes, or Fill while a tile tool is chosen", fn = function()
+    if tile.tool() then
+      project.setTool("fill")
+    else
+      functions.frame.fn()
+    end
+  end },
   toolTurn = { sig = "void()", doc = "The turn tool", fn = function()
     project.setTool("turn")
   end },
@@ -2328,9 +2495,11 @@ functions = {
 
 for key, name in pairs({
   ["Delete"] = "onlr.deleteChosen", ["Backspace"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
-  ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.toolTurn",
-  ["R"] = "onlr.toolScale", ["T"] = "onlr.toolShape", ["F"] = "onlr.frame", ["H"] = "onlr.hideChosen",
+  ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.keyE",
+  ["R"] = "onlr.keyR", ["T"] = "onlr.toolShape", ["F"] = "onlr.keyF", ["H"] = "onlr.hideChosen",
   ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",
+  -- the tile tools (DESIGN 13.10): B and I start painting, and E, R and F above are Erase, Rectangle and Fill while it goes on
+  ["B"] = "onlr.tileBrush", ["I"] = "onlr.tilePick", ["X"] = "onlr.flipStampX", ["Y"] = "onlr.flipStampY", ["Z"] = "onlr.turnStamp",
 }) do
   ecs.key.bind("onlr.view", key, name)
 end

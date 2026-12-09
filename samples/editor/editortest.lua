@@ -98,6 +98,94 @@ local function importTest(test)
     "New tileset makes a tileset in tilesets/")
 end
 
+-- Painting (DESIGN 13.10): in the Tile workspace, a tile chosen in the palette and a click in the node view on the chosen grid paint it
+-- with the Brush, which one Undo takes back; R's Rectangle fills a dragged rectangle, E's Erase takes a tile, and Escape leaves painting.
+local function paintTest(test)
+  local function waitUntil(condition, seconds)
+    for _ = 1, (seconds or 10) / 0.05 do
+      if condition() then
+        return true
+      end
+      test.wait(0.05)
+    end
+    return condition() and true or false
+  end
+  local function save()
+    test.key("Ctrl+S")
+    test.wait()
+  end
+  local function shown(type)
+    local found
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == type and pcall(test.rect, panel.id) then
+        found = panel.id
+      end
+    end
+    return assert(found, "no shown panel " .. type)
+  end
+  local level = read("nodes/level.lua")
+  local ground = level:match('id = "(%w+)",%s*name = "ground"')
+  check(ground ~= nil, "the imported level has its ground:\n" .. level)
+  test.call("onlr.openFile", "nodes/level.lua")
+  test.wait(0.5)
+  test.call("onlr.choose", "nodes/level.lua", { ground })
+  -- opening the tileset shows it in the Tile workspace's palette
+  test.call("onlr.openProjectFile", "tilesets/tiles.lua")
+  test.wait(0.3)
+  local paletteShown = shown("onlr.palette")
+  for _, panel in ipairs(test.panels()) do
+    if panel.id == paletteShown then
+      check(panel.workspace == 4, "a tileset opens in the Tile workspace's palette")
+    end
+  end
+  local paletteId = shown("onlr.palette")
+  check(waitUntil(function()
+    local tiles = test.panel(paletteId).state.tiles
+    return tiles and tiles[2] ~= nil
+  end), "the palette shows the chosen grid's tileset")
+  local palette, second = test.rect(paletteId), test.panel(paletteId).state.tiles[2]
+  test.click(palette.x + second.x, palette.y + second.y)
+  test.wait(0.1)
+  check(test.call("onlr.tool") == "brush", "choosing a tile in the palette gives the Brush")
+  local viewId = shown("onlr.view")
+  local view = test.rect(viewId)
+  test.call("onlr.frame")
+  test.wait(1)
+  local state = test.panel(viewId).state
+  local function cell(column, row)
+    return view.x + ((column - 0.5) * 16 - state.x) * state.zoom, view.y + ((row - 0.5) * 16 - state.y) * state.zoom
+  end
+  -- the ground is "1 2 0" over "0 1 2"
+  test.click(cell(3, 1))
+  test.wait(0.2)
+  save()
+  check(read("nodes/level.lua"):find('"1 2 2",', 1, true), "the Brush puts the chosen tile on the grid:\n" .. read("nodes/level.lua"))
+  test.key("Ctrl+Z")
+  test.wait(0.1)
+  save()
+  check(read("nodes/level.lua") == level, "one Undo takes the tile back")
+  test.key("R")
+  check(test.call("onlr.tool") == "rectangle", "R is Rectangle while painting")
+  local ax, ay = cell(1, 2)
+  local bx, by = cell(2, 2)
+  test.press(ax, ay)
+  test.move((ax + bx) / 2, ay)
+  test.move(bx, by)
+  test.release(bx, by)
+  test.wait(0.2)
+  test.key("E")
+  test.click(cell(1, 1))
+  test.wait(0.2)
+  save()
+  check(read("nodes/level.lua"):find('"0 2 0",%s*"2 2 2",'), "Rectangle fills the dragged cells, and Erase takes a tile:\n" .. read("nodes/level.lua"))
+  test.key("Escape")
+  check(test.call("onlr.tool") == "move", "Escape leaves painting")
+  test.key("Ctrl+Z")
+  test.key("Ctrl+Z")
+  save()
+  check(read("nodes/level.lua") == level, "two Undos take both strokes back")
+end
+
 local function graphTest(test)
   local function save()
     test.key("Ctrl+S")
@@ -3433,6 +3521,7 @@ end
 
     graphTest(test)
     importTest(test)
+    paintTest(test)
     scriptTest(test)
     shaderTest(test)
 

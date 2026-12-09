@@ -266,12 +266,14 @@ function Hierarchy:setOpen(path, open)
   self.opened = self.opened + 1
 end
 
--- A node of a layer of tiles (DESIGN 11.7, 13.4): onlr.grid, with the project's first tileset.
+-- A node of a layer of tiles (DESIGN 11.7, 13.10): onlr.grid, with the palette's tileset, else the project's first.
 local function grid()
-  local tileset = ""
+  local tileset = require("tile").paletteTileset() or ""
   for _, path in ipairs(require("fields").filesOfKind("tileset")) do
+    if tileset ~= "" then
+      break
+    end
     tileset = path
-    break
   end
   return { name = "Grid", components = { onlr = { grid = { tileset = tileset } } } }
 end

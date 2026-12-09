@@ -448,11 +448,10 @@ function import.read(path)
     end
   elseif ending == "lua" then
     local why
-    -- a map from outside, which is not in maps/, is read without the check of ONLR's format too
-    local as = "maps/" .. (path:match("[^/]*$") or "map.lua")
-    map, why = format.read(t, as)
+    -- Tiled's export, read without the check of ONLR's format, which it does not have
+    map, why = format.read(t, path, true)
     if type(map) ~= "table" then
-      error(path .. tostring(why):sub(#as + 1), 0)
+      error(tostring(why), 0)
     end
     for _, ts in ipairs(map.tilesets or {}) do
       if ts.filename then
