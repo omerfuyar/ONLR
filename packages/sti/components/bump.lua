@@ -35,15 +35,20 @@ function Bump:load()
   end }
 end
 
--- Each time it starts to run: a box for each rectangle, where the node puts it in the world now. bump's boxes do not turn.
+-- A box for a rectangle, where the node puts it in the world now. bump's boxes do not turn.
+local function add(self, r)
+  local x1, y1 = self.node:toWorld(r.x, r.y)
+  local x2, y2 = self.node:toWorld(r.x + r.width, r.y + r.height)
+  -- a box's solid is the component's, which a script may change at any time
+  local box = setmetatable({ node = self.node, tile = r }, self.reads)
+  self.world:add(box, math.min(x1, x2), math.min(y1, y2), math.abs(x2 - x1), math.abs(y2 - y1))
+  self.boxes[#self.boxes + 1] = box
+end
+
+-- Each time it starts to run: a box for each rectangle.
 function Bump:enable()
   for _, r in ipairs(solid.rectangles(solid.mapOf(self.node, "sti.bump"))) do
-    local x1, y1 = self.node:toWorld(r.x, r.y)
-    local x2, y2 = self.node:toWorld(r.x + r.width, r.y + r.height)
-    -- a box's solid is the component's, which a script may change at any time
-    local box = setmetatable({ node = self.node, tile = r }, self.reads)
-    self.world:add(box, math.min(x1, x2), math.min(y1, y2), math.abs(x2 - x1), math.abs(y2 - y1))
-    self.boxes[#self.boxes + 1] = box
+    add(self, r)
   end
 end
 
@@ -61,6 +66,27 @@ end
 ---@return table[]
 function Bump:getBoxes()
   return self.boxes
+end
+
+-- The map's node was told that a script changed a tile with setLayerTile: that tile's boxes are made again, so a wall that a
+-- script puts stops a body in the same frame (DESIGN 11.7).
+function Bump:tileChanged(layer, column, row)
+  local kept = {}
+  for _, box in ipairs(self.boxes) do
+    local t = box.tile
+    if t.layer == layer and t.column == column and t.row == row then
+      if self.world:hasItem(box) then
+        self.world:remove(box)
+      end
+    else
+      kept[#kept + 1] = box
+    end
+  end
+  self.boxes = kept
+  local map = solid.mapOf(self.node, "sti.bump")
+  for _, r in ipairs(solid.tile(map, map.layers[layer], column, row)) do
+    add(self, r)
+  end
 end
 
 -- The map's node was told that a script loaded another map: the tiles are made again from it.

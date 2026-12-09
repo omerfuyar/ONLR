@@ -32,7 +32,17 @@ local Layer = {}
 ---@field offsety number?
 ---@field tilesets table[] its tilesets, each with firstgid and its tiles, which have id, properties and objectGroup
 ---@field tileInstances table<integer, {x: number, y: number, layer: sti.Layer}[]> each placed tile, by its gid
+---@field tiles table<integer, table> every tile of its tilesets, by its gid: id, gid, tileset (its index), properties, objectGroup, width, height
+---@field onTileChanged fun(layer: sti.Layer, x: integer, y: integer)? ONLR's: called when setLayerTile changed a tile (library/ONLR.md)
 local Map = {}
+
+---The place of a tile of a layer, its corner in the map's pixels, as the map draws it.
+---@param layer sti.Layer
+---@param tile table
+---@param x integer its column, from 1
+---@param y integer its row, from 1
+---@return number x, number y
+function Map:getLayerTilePosition(layer, tile, x, y) end
 
 ---Moves the animated tiles on, and updates each layer.
 ---@param dt number
@@ -60,7 +70,7 @@ function Map:getTileProperties(layer, x, y) end
 ---@return table<string, any>
 function Map:getObjectProperties(layer, object) end
 
----Puts the tile of a global id at a column and a row of a layer, from 1, or removes the tile there with nil.
+---Puts the tile of a global id at a column and a row of a layer, from 1, or removes the tile there with 0 or nil. sti.map's node is told tileChanged(layer, column, row) (DESIGN 11.7).
 ---@param layer integer|string
 ---@param x integer
 ---@param y integer

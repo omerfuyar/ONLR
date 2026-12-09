@@ -8,7 +8,6 @@ local sti = require("sti")
 ---@class sti.map : onlr.Component
 ---@field private loaded sti.Map?
 ---@field private loadedPath string? the map that loaded is, to tell whether a script changed map
----@field private shown sti.Map? the node view's map
 local TileMap = {}
 
 TileMap.map = onlr.property.file({ extensions = { "lua" }, description = "A map that Tiled exported as Lua, with its tilesets embedded" })
@@ -58,6 +57,14 @@ end
 function TileMap:load()
   self.loaded = load(self.map)
   self.loadedPath = self.map
+  -- ONLR's copy of STI tells it when setLayerTile changes a tile, and its node is told tileChanged(layer, column, row), so
+  -- sti.bump and sti.physics make that tile's collision again (DESIGN 11.7)
+  if self.loaded then
+    local node = self.node
+    self.loaded.onTileChanged = function(layer, column, row)
+      node:send("tileChanged", layer.name, column, row)
+    end
+  end
 end
 
 -- Loads the map again when a script changed map, and tells its node mapLoaded(map), so sti.bump, sti.physics and
@@ -84,20 +91,19 @@ function TileMap:draw()
 end
 
 -- The node view draws the map as the game does, at its first frame, loaded once and kept until a value changes (DESIGN 6.5).
+-- The preview runs no load, so the map loads here, and get, which a finder's marks read, gives it.
 function TileMap:drawEditor()
-  if self.map and not self.shown then
-    self.shown = load(self.map)
+  if self.map ~= self.loadedPath then
+    self:load()
   end
-  local map = self.shown
-  if not map then
-    return
+  if self.loaded then
+    drawLayers(self.loaded, self.layers)
   end
-  drawLayers(map, self.layers)
 end
 
 -- The map's edge while its node is chosen, which only the editor shows (DESIGN 6.5).
 function TileMap:drawMarks(chosen)
-  local map = self.shown
+  local map = self.loaded
   if chosen and map then
     local w, h = size(map)
     love.graphics.setColor(0.6, 0.9, 1, 1)
@@ -106,7 +112,7 @@ function TileMap:drawMarks(chosen)
 end
 
 function TileMap:bounds()
-  local map = self.loaded or self.shown
+  local map = self.loaded
   if not map then
     return
   end

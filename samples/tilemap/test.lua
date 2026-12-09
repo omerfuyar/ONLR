@@ -109,6 +109,21 @@ check.run(function()
   check.frames(120)
   check.ok(math.abs(ball.posY - 4) < 0.5, "a physics.body rests on the tiles: " .. ball.posY)
 
+  -- A tile that a script puts or takes with STI's setLayerTile collides at once, in bump and in Box2D, where it is: the cell
+  -- at column 3, row 2 is empty, at 48, 24 in the world (ONLR's copy of STI, library/ONLR.md).
+  map:setLayerTile("ground", 3, 2, 1)
+  check.equal(#node.components.sti.bump:getBoxes(), 10, "a tile that a script puts is a box")
+  local put = world:queryRect(50, 26, 4, 4)
+  check.equal(put[1] and put[1].tile.column * 10 + put[1].tile.row, 32, "in the same frame, where it is, with its column and row")
+  check.equal(#body:getFixtures(), 10, "and a fixture")
+  map:setLayerTile("ground", 3, 2, 0)
+  check.equal(#node.components.sti.bump:getBoxes(), 9, "a tile that a script takes is no box")
+  check.equal(#world:queryRect(50, 26, 4, 4), 0, "and nothing is there")
+  check.equal(#body:getFixtures(), 9, "nor a fixture")
+  map:setLayerTile("ground", 1, 1, 2)
+  check.equal(#node.components.sti.bump:getBoxes(), 9, "a tile that a script swaps is one box still")
+  map:setLayerTile("ground", 1, 1, 1)
+
   -- sti.objects: the object that names a node file is an instance under the map, at its place, turned and named as it.
   local flag = assert(onlr.tree.find("Goal"), "the object Goal is a node")
   check.equal(flag:getParent(), node, "under the map's node")
@@ -150,11 +165,11 @@ check.run(function()
   check.equal(map.tiles[1001].terrain, nil, "and a tile without one takes none of the tile before it")
   map.tiles[1000], map.tiles[1001] = nil, nil
 
-  -- The node view loads its own map, once.
+  -- The node view draws the map that the component loaded, and loads none again.
   love.graphics.push("all")
   component:drawEditor(true)
   love.graphics.pop()
-  check.ok(component.shown ~= nil and component.shown ~= map, "the node view draws a map of its own")
+  check.ok(component:get() == map, "the node view draws the map that the component loaded")
 
   -- While the top node loads, there is no root to add a world to: a map's tiles that find none say so (DESIGN 11.7).
   for _, type in ipairs({ "bump", "physics" }) do

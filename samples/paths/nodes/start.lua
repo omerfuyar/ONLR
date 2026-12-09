@@ -1,4 +1,5 @@
--- The paths sample: a level's grid of 8 by 6 cells of 10 pixels, with a wall, a swamp that costs more to cross, and a walker.
+-- The paths sample: a Tiled map of 8 by 6 tiles of 10 pixels, with a wall, a swamp that costs more to cross, and a walker; and an
+-- open map of 12 by 12, whose tiles the test sets at random.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -11,29 +12,18 @@ return {
       posX = 20,
       posY = 10,
       components = {
-        astar = {
-          finder = {
-            costs = {
-              { cell = 0, cost = 1 },
-              { cell = 2, cost = 3 },
-            },
-          },
-        },
-        onlr = {
-          grid = {
-            cellSize = { x = 10, y = 10 },
-            columns = 8,
-            rows = 6,
-            cells = {
-              "0 0 0 1 0 0 0 0",
-              "0 1 0 1 0 2 2 0",
-              "0 1 0 1 0 2 2 0",
-              "0 1 0 0 0 2 2 0",
-              "0 0 0 0 0 0 0 0",
-              "0 0 0 0 0 0 0 0",
-            },
-          },
-        },
+        astar = { finder = {} },
+        sti = { map = { map = "maps/level.lua" } },
+      },
+    },
+    {
+      id = "0p3n00",
+      name = "Open",
+      posX = 0,
+      posY = 200,
+      components = {
+        astar = { finder = { layers = { "ground" } } },
+        sti = { map = { map = "maps/open.lua" } },
       },
     },
     {
@@ -42,7 +32,7 @@ return {
       posX = 25,
       posY = 15,
       components = {
-        astar = { mover = { speed = 100 } },
+        astar = { mover = { finder = "l3v3l0", speed = 100 } },
         walker = {},
       },
     },
