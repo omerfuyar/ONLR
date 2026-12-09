@@ -30,19 +30,9 @@ function Settings.create(panel)
   return setmetatable({ panel = panel }, Settings)
 end
 
--- With no project, the projects opened last, each a button that opens it again; New project and Open project are in the menu File
--- (DESIGN 13.2).
+-- With no project, it says so: the Start panel makes and opens projects (DESIGN 13.2).
 local function noProject(out)
-  out[#out + 1] = fields.empty("No project is open. Open one of those opened last, or choose New project or Open project in the menu File.")
-  local recent = {}
-  for i, folder in ipairs(project.recent()) do
-    recent[#recent + 1] = ui.button(folder, { id = "recent" .. i, stretch = true, align = "start", tooltip = "Open this project again", onClick = function()
-      project.open(folder)
-    end })
-  end
-  if #recent > 0 then
-    out[#out + 1] = ui.section("Opened last", { id = "recent", fold = false }, recent)
-  end
+  out[#out + 1] = fields.empty("No project is open. The Start panel makes one or opens one.")
 end
 
 -- The manifest's fields in sections by what they are about, each a property row whose control is at the row's right edge, then the
@@ -202,13 +192,6 @@ ecs.panel.registerType(ui.panelType({
   create = Settings.create,
   view = Settings.view,
 }))
-
--- The editor that starts with no project shows the Project settings panel, which lists the projects opened last (DESIGN 13.2).
-ecs.timer.start(0, false, function()
-  if project.folder() == "" then
-    shared.show("onlr.settings")
-  end
-end)
 
 return {
   functions = {

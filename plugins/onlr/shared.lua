@@ -147,6 +147,7 @@ local PANELS = {
   showPalette = { "onlr.palette", "the palette of tiles" },
   showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
   showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
+  showPackages = { "onlr.packages", "the Packages panel, of the project's packages" },
 }
 shared.functions = {
   openProjectFile = { sig = "void(string path)", doc = "Open a file of the project where it is edited, as a double click in the files panel does", fn = function(path)

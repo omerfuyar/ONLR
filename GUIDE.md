@@ -68,8 +68,14 @@ Each project keeps its own layout, in its `.onlr/session.lua`. When you open ano
 
 ### 1.3 A new project
 
-1. Choose **File**, then **New project**, in the title bar. **File**, **Open project** opens one you have, and **File**, **Open recent** one you opened before; while none is open, the **Project settings** panel lists the projects you opened last, and a click opens one.
-2. Choose an empty folder. The editor makes the project in it and opens it.
+While no project is open, the **Start** panel shows. **File › New project** shows it too, after closing the project that is open.
+
+1. Under **New project**, give the game its **Name**, and the **Location**, the folder that the project's folder goes in; the line under them shows the folder that **Create** makes, such as `~/Games/my-game/`, which must be empty.
+2. Set the **Window**'s size, 1280 by 720 at first, and **Pixel art**, which keeps small pictures sharp. Project settings change both later.
+3. Under **Packages**, untick those that the game does not need: each adds to the exported game, and the **Packages** panel adds or removes one later (7).
+4. Choose **Create**. The editor makes the project and opens it.
+
+Under **Open**, **Open project…** opens one you have, and a click on one of the projects that you opened last opens it again; **File › Open recent** lists them too.
 
 The project is a folder that LÖVE runs as it is (DESIGN 3.1):
 
@@ -97,7 +103,7 @@ The **Project settings** panel, under **Panel**, **onlr**, **Project settings**,
 - **Game version** is your game's own version, such as `0.1.0`, which the Windows build's `.exe` shows in its properties (9).
 - **Start node** is the node file that the game starts with. Type its path, press the button beside it for the system's dialog, or the target button for a list of your node files by folder.
 - **Top node** is a node file that the game loads once and keeps for the whole game, above every level, such as music that plays on in every level. Most games start without one.
-- **Window width** and **height** are the window's size in pixels. A new project starts at 1920 by 1080. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen. **Window icon** is a picture of the project that the window and the taskbar show, and the Windows build's `.exe` (9); with none, LÖVE's shows.
+- **Window width** and **height** are the window's size in pixels. A new project starts at 1280 by 720. **Resizable** lets the player resize the window, and **Fullscreen** fills the screen. **Window icon** is a picture of the project that the window and the taskbar show, and the Windows build's `.exe` (9); with none, LÖVE's shows.
 - **Default filter** is how pictures are scaled: `nearest` keeps pixel art sharp, and `linear` makes large, smooth pictures smooth.
 - **Fixed rate** is how many times a second `fixedUpdate` runs (4.2).
 - **Phone faces** is the side that the game holds on a phone (9): **Landscape**, the default, or **Portrait**, each turning with the phone between its two ways up, or **Follow the phone**, which turns to every side.
@@ -674,7 +680,10 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
 | `tick`      | Timers                                                                                   | `timers`                               |
 
-- To add one, copy its folder from ONLR's `packages/`, beside the editor, into your project's `packages/`, such as `packages/bump/`. Its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. The editor does not yet add packages itself; Scale to the window is the one exception (6.2).
+- **Panel › Packages** lists ONLR's packages. **Add** copies one into your project's `packages/`, such as `packages/bump/`, and its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. Choose a package to see what it is and what in your project uses it.
+- When ONLR has a newer version of one that your project holds, its row says so, such as `0.1.0 → 0.2.0`, with **Update**, which replaces the project's copy: changes that you made inside it are lost.
+- Every package adds to the size of your exported game. **Remove** takes one away once nothing uses it: the panel lists what does. **Remove unused** takes away every package that nothing in your project uses.
+- A package of your own, or someone else's, goes into `packages/` by hand; the panel lists it as the project's own.
 - Each package has a sample in ONLR's repository, `samples/`, and a room in the gallery, which show it at work.
 - A body of `bump` or `physics`, and a light or a caster of `shadows`, find their package's world, and add one to the level's root node when there is none. The top node loads before any level, so one of these in the top node file needs its world there too: put a `bump.world`, `physics.world` or `shadows.world` on the top node, or the game stops with an error that says so. The levels' bodies then collide in that world as well (DESIGN 11.3).
 - With `shadows`, a level's node holds a `shadows.world`, which darkens all under it but where its lights reach; a node with a `shadows.light` is a lamp, and one with an `onlr.shape` and a `shadows.caster` casts shadows. A caster's **Transmission** is the light that passes through it: a cyan one is a pane of glass with a cyan shadow. A light's **Cookie** is a picture that it shines through, such as a window's frame, which **Cookie place** moves, turns and stretches. To keep a player's own body from darkening the torch that they carry, give the player's caster another **Group**, such as 2, and list 2 in the torch's **Ignores**. On a phone, set the world's **Quality** to `low`: its shadows cost a quarter as much, with softer edges. The gallery's room 15 shows each.
