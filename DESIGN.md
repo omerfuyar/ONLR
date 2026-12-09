@@ -1956,7 +1956,7 @@ end
   - A walker walks its path as it was found: a cell that changes under a path that it walks does not change its way, and a script calls `moveTo` again, as when its target moves.
   - The walker goes from where it is to the middle of the next cell, so a walker that stands off its cell's middle may cross a corner of a blocked cell on its first step.
   - The grid is one rectangle of cells, whose sides are the grid's; a node's turn and scale turn and scale it, as a map's (11.7).
-  - An `sti.map` does not fill a grid yet: a game with a Tiled map writes its grid's cells, or a script sets them from the map's tiles. To plan with the Tile workspace (TODO, Libraries).
+  - A Tiled map is not read yet: `onlr.grid` holds its own cells. The owner chose on 2026-12-09 that the map is the one owner of tiles, so `onlr.grid` goes, the finder reads an `sti.map`'s layer, and a tile's `cost` and `collidable` say what it means (TODO, Libraries).
   - The finder searches the whole path in one call: a search across a very large grid, of thousands of cells, costs its frame that time.
 
 ## 12. The runner and the link
