@@ -6,7 +6,7 @@ return {
   name = "onlr",
   version = "0.2.0",
   app = { id = "io.github.omerfuyar.ONLR", name = "ONLR", icon = "plugins/onlr/icon.png", categories = { "Development", "IDE" } },
-  depends = { onlr = "0.1", console = "0.1", files = "0.1", viewer = "0.1" },
+  depends = { onlr = "0.1", console = "0.1", files = "0.1", viewer = "0.1", git = "0.1" },
   pluginsDir = "plugins",
   -- a project's folder, or a file in it, named on the command line opens the project (DESIGN 13.2)
   open = "onlr.openPath",
@@ -57,7 +57,7 @@ return {
                 { share = 1, panels = { { type = "onlr.view" } } },
               },
             },
-            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
           },
           {
             share = 440,
@@ -88,7 +88,7 @@ return {
             -- 2026-12-05, so opening another file does not move them; the files panel reads a state of its version (OpenECS-std DESIGN 29)
             {
               share = 1,
-              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
             },
           },
           {
@@ -117,7 +117,7 @@ return {
             -- the tree of folders is off, and the files show ira-shaders/, locked there, as in the Script workspace
             {
               share = 1,
-              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
             },
           },
           {
@@ -150,7 +150,7 @@ return {
             },
             -- the node view follows the Scene's, as the Script workspace's does, so a file opens in the Scene and both show it
             { share = 3, panels = { { type = "onlr.view", state = { follow = true } } } },
-            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
           },
           {
             share = 500,

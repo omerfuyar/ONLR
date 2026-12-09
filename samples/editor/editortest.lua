@@ -31,14 +31,22 @@ local function panelOf(test, type, workspace)
 end
 
 -- Shows a panel that is a tab behind the panel shown, by a click on its tab, which is across pixels from the shown panel's left, and
--- gives its rectangle.
+-- gives its rectangle. The files panel, the console and the Git panel are tabs of one group (DESIGN 13.12), so when the panel named
+-- shown is behind another of them, that one's left is the group's.
 local function showTab(test, type, shown, across)
   local id = panelOf(test, type)
   local ok, rect = pcall(test.rect, id)
   if ok then
     return rect
   end
-  local beside = test.rect(panelOf(test, shown))
+  local beside
+  for _, other in ipairs({ shown, "git.view", "files.tree", "console.log" }) do
+    local found, place = pcall(test.rect, panelOf(test, other))
+    if found and not beside then
+      beside = place
+    end
+  end
+  beside = beside or test.rect(panelOf(test, shown))
   test.click(beside.x + across, beside.y - 14)
   test.wait(0.2)
   return test.rect(id)
@@ -946,6 +954,65 @@ local function newProjectTest(test, save, waitUntil)
   test.call("onlr.open", here)
   test.wait(0.5)
   os.execute(("rm -rf '%s'"):format(made))
+end
+
+-- The Git panel (DESIGN 13.12, OpenECS-std DESIGN 35): the project's copy becomes a repository of its own, and a changed node file shows in
+-- Changes, with its letter, and as a mark in the files panel, a dot on its folder; the project's unsaved files are what the panel asks about.
+-- The copy's .git goes at the end.
+local function gitTest(test)
+  local here = test.call("onlr.folder")
+  local function git(...)
+    local out, code = test.call("process.run", { "git", ... }, here, {}, "")
+    check(code == 0, "git " .. table.concat({ ... }, " ") .. ": " .. tostring(out))
+  end
+  local gitPanel, filesPanel = panelOf(test, "git.view"), panelOf(test, "files.tree")
+  local function state()
+    return test.panel(gitPanel).state
+  end
+  local function settled(condition)
+    for _ = 1, 200 do
+      if state().idle and condition() then
+        return true
+      end
+      test.wait(0.05)
+    end
+    return false
+  end
+  git("init", "-q")
+  git("config", "user.name", "Tester")
+  git("config", "user.email", "tester@example.com")
+  git("config", "commit.gpgsign", "false")
+  git("add", "-A")
+  git("commit", "-q", "-m", "The sample")
+  test.call("git.refresh")
+  check(settled(function()
+    return state().found and #state().changes == 0
+  end), "the project is a repository with nothing changed")
+
+  local start = read("nodes/start.lua")
+  local file = assert(io.open("nodes/start.lua", "wb"))
+  file:write(start .. "\n")
+  file:close()
+  test.call("git.refresh")
+  check(settled(function()
+    local changes = state().changes
+    return #changes == 1 and changes[1].path == "nodes/start.lua" and changes[1].letter == "M"
+  end), "Changes shows the node file, changed")
+  showTab(test, "files.tree", "console.log", 30)
+  -- the grid shows the project's top, with nodes/ and its dot, or nodes/ itself, where the chosen nodes' file is, with its letter
+  local function marks()
+    return test.panel(filesPanel).state.marks or {}
+  end
+  check(settled(function()
+    return marks().nodes == "•" or marks()["nodes/start.lua"] == "M"
+  end), "the files panel marks the node file, or the folder that holds it: " .. tostring(test.panel(filesPanel).state.dir))
+  check(#test.call("onlr.unsavedFiles") == 0, "the project has no unsaved files")
+
+  file = assert(io.open("nodes/start.lua", "wb"))
+  file:write(start)
+  file:close()
+  test.wait(1)
+  os.execute(("rm -rf '%s.git'"):format(here))
 end
 
 return {
@@ -3599,6 +3666,7 @@ end
     paintTest(test)
     scriptTest(test)
     shaderTest(test)
+    gitTest(test)
 
     playStopTest(test, waitUntil)
     newProjectTest(test, save, waitUntil)
