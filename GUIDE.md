@@ -126,6 +126,8 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
 
+The **Tile** workspace has panels of its own, the map view, the palette and the layers, which 2.2 shows.
+
 A tooltip names the keys of what it shows, dimmed after its text.
 
 A few things to know:
@@ -136,7 +138,7 @@ A few things to know:
 - **A value you changed** from its default shows its name in the accent and a round arrow after it: click the arrow to give it the default again. It works the same for a node's own fields, such as Position back to 0, 0, 0, and in the Project settings panel.
 - **The lock** at the start of each row in the inspector keeps the inspector from changing that value: click it, and the value is dimmed until you click it again. It does not stop your scripts or the game, and it is the editor's, so the game never sees it.
 - **The target button** beside a file, a node or a component lists what the property takes: the project's images for an image, the node file's nodes for a node. Type to search the list. **None** clears the value.
-- **Open**, the button after the target, shows the kind of the file, as the files panel does, and opens it where it is edited: a node file in Scene, an ira-script in Script, an ira-shader in Shader, a script in your code editor, an image, a sound or a font in the asset viewer. Hover it to read where. On a node or a component, it chooses that node. It is dimmed while the value is empty.
+- **Open**, the button after the target, shows the kind of the file, as the files panel does, and opens it where it is edited: a node file in Scene, an ira-script in Script, an ira-shader in Shader, a map in Tile, a script in your code editor, an image, a sound or a font in the asset viewer. Hover it to read where. On a node or a component, it chooses that node. It is dimmed while the value is empty.
 - **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
 - **A colour** is a swatch that fills its row: a click opens a picker, with the numbers and a field that takes a colour typed as `#ff8800`, or short, `f80`. With several nodes chosen whose colours differ, the swatch is empty, and a pick gives all of them the colour.
 - **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. Undoing a change of a node file that no node view shows opens it, and not the other files that the change kept right, such as one that names its nodes. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Renaming, moving and deleting files are not in the history: a deleted file goes to the system's trash, where you get it back. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
@@ -177,6 +179,27 @@ The **Overlays** bar, at the right of the Game bar, chooses what the node view y
 | Motion  | Animations, particles and moving shaders, which play while their node is chosen; hidden, they stand still. |
 
 Hide the grid, the window, the axes and the marks to see the scene as the game will show it.
+
+### 2.2 Tile maps
+
+A level's tiles are a map, which the **Tile** workspace paints and the `sti` package draws. Show the workspace with Alt+W, then 4, or by opening a map.
+
+1. Make a map: a right click in the files panel, **New**, **Map**, and a name. It goes into `maps/`, 20 by 15 cells of 16 pixels, with one empty layer, and the project gets the `sti` package. A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File › Import map…**: a `.tmx`, a `.tmj` or one that Tiled exported as Lua. Its tilesets and their pictures come with it, into `maps/`.
+2. Give it tiles: **New tileset** over the palette, at the right, takes a picture of the project, such as `images/tiles.png`, and cuts it into tiles of the map's cell size, which you may change, with a **Margin** around the picture and **Spacing** between tiles when it has them.
+3. Choose a tile in the palette, or drag over a few for a stamp of many, and paint in the map view with the tools of the bar over it:
+
+   | Tool      | Key | Does |
+   | --------- | --- | ---- |
+   | Brush     | B   | Puts the stamp where you click or drag. |
+   | Erase     | E   | Takes the tiles where you click or drag. |
+   | Fill      | F   | Fills the tiles alike that touch the one you click, with the stamp. |
+   | Rectangle | R   | Fills the rectangle that you drag, with the stamp. |
+   | Pick      | I   | Takes the tiles that you click or drag over as the stamp. A right click picks with any tool. |
+
+   The middle button, or Alt with a drag, moves the view, and the wheel zooms. The line at the view's foot names the cell under the pointer, its tile, and the layer that you paint on.
+4. The **Layers** panel, at the left, lists the map's layers, the top one first; you paint on the one chosen. **+ Tiles** adds a layer of tiles, **+ Objects** one of objects, and the arrows move it over or under the others. The eye hides a layer in the map view alone, and the lock keeps the tools off it: neither changes the game.
+5. The inspector, under the palette, shows what you chose last: the map, whose **Width** and **Height** add or take cells at its right and bottom; a layer, with its name, **Visible**, which the game reads, and its opacity; or the tiles chosen in the palette. Each has **Properties**: **Add property** offers `collidable`, which makes a tile solid for `sti.bump`, `sti.physics` and `astar`, and `cost`, a step's cost for `astar`, then a text, a number or an on-and-off of your own, which a script reads with STI's `getTileProperties`.
+6. Put the map in a level: give a node an **sti › map** whose **Map** names it. Undo, Redo and Save work as everywhere, and the node views show each change at once.
 
 ## 3. A first game
 
@@ -649,7 +672,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
   4. A script changes the language with `onlr.tree.findComponent("smiti18n.language").language = "tr"`, and every text follows. A script's own text is `onlr.translate("hud.score", { score = 5 })`, for a text `"Score: %{score}"`; a property of a script declared with `{ translate = true }` is translated as a text's is. The gallery's Translation room shows it.
 - For a node that goes through states, such as a guard that is idle, chases and is hurt, add the `statemachine` package and give the node a **statemachine › machine**. Set its **Initial** state, and list its **Events**: each a **Name**, the states it is fired **From**, such as `idle, patrol`, or `*` for any, and the state it goes **To**. A script fires one with `self.node.components.statemachine.machine:fire("see")`, which does nothing from a state that the event does not name, and the node's scripts get `stateChanged(event, from, to)`, where they change what the state shows, such as an animation. The gallery's State machines room shows a guard.
 - For a walker that finds its way round walls, add the `astar` package:
-  1. Make the level's map in [Tiled](https://www.mapeditor.org), and give the level's node an **sti › map** that names it (the `sti` package). What a tile is, its properties in Tiled say: give the wall's tile in its tileset `collidable`, true, and the swamp's tile `cost`, 4, and the road's `cost`, 0.5. A tile without `cost` costs 1, and a place without a tile is open. A whole layer may have `cost` or `collidable` too, for its tiles that say nothing.
+  1. Make the level's map in the Tile workspace (2.2), or in [Tiled](https://www.mapeditor.org), and give the level's node an **sti › map** that names it (the `sti` package). What a tile is, its properties say: give the wall's tile in its tileset `collidable`, true, and the swamp's tile `cost`, 4, and the road's `cost`, 0.5. A tile without `cost` costs 1, and a place without a tile is open. A whole layer may have `cost` or `collidable` too, for its tiles that say nothing.
   2. Give the same node an **astar › finder**. **Layers** names the layers that it reads, such as `ground` and `walls`; empty, it reads them all. A collidable tile of any of them blocks the way; the cost is the top one's. **Diagonal** lets a path step to the tiles at the corners. While the node is chosen, the node view marks the blocked tiles red and writes the costs that are not 1 on their tiles.
   3. Give the walker an **astar › mover**, with its **Speed**. A script sends it with `self.node.components.astar.mover:moveTo(x, y)`, a place in the world, which returns false when no way leads there; the walker goes round the walls, round a swamp unless going round costs more, along the road, and its scripts get `arrived()` at the end.
   4. A script puts a wall with STI's own `map:setLayerTile("walls", column, row, 2)`, where `map` is `self.node.components.sti.map:get()` and 2 the wall's number in the map, its gid, or 0 for no tile. The next path goes round it, and a body of `sti.bump` or `sti.physics` stops at it at once. The gallery's Paths room shows it: a click walks the ball, and a right click puts or takes a wall.
@@ -725,7 +748,7 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
 | Ctrl+S               | Everywhere                | Save                                         |
 | Ctrl+K               | Everywhere                | Search                                       |
-| Alt+W, then 1 to 3   | Everywhere                | Show the Scene, Script or Shader workspace   |
+| Alt+W, then 1 to 4   | Everywhere                | Show the Scene, Script, Shader or Tile workspace |
 | F5, F6               | Everywhere                | Play, Play this node                         |
 | F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
 | W, E, R, T           | Node view, Transform      | Move, Turn, Scale and Shape tools            |
@@ -740,6 +763,8 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | F2                   | Node hierarchy            | Rename                                       |
 | Ctrl+F               | Node hierarchy, console   | Search                                       |
 | Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |
+| B, E, F, R, I        | Map view, Tools           | Brush, Erase, Fill, Rectangle and Pick tools |
+| Delete, Backspace    | Layers                    | Remove the chosen layer                      |
 
 ## Glossary
 

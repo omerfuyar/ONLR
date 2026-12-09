@@ -130,5 +130,35 @@ return {
         },
       },
     },
+    -- Tile: the layers at the left; the Tools bar over the map view, and the files of maps/ and the console under it; at the right,
+    -- Action, the Tileset bar over the palette, and the inspector of the map, the chosen layer or the chosen tiles, as the owner chose on
+    -- 2026-12-09 (DESIGN 13.10)
+    {
+      name = "Tile",
+      windows = {
+        {
+          split = "horizontal",
+          { share = 290, panels = { { type = "onlr.layers" } } },
+          {
+            share = 1210,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.tiletools" } } },
+            { share = 3, panels = { { type = "onlr.map" } } },
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "maps/", locked = true }, stateVersion = 2 }, { type = "console.log" } },
+            },
+          },
+          {
+            share = 500,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { size = 40, panels = { { type = "onlr.tilesets" } } },
+            { share = 1, panels = { { type = "onlr.palette" } } },
+            { share = 1, panels = { { type = "onlr.inspector", state = { kind = "tile" } } } },
+          },
+        },
+      },
+    },
   },
 }

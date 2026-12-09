@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="3" height="2" tilewidth="16" tileheight="16" infinite="0" nextlayerid="3" nextobjectid="2">
+ <properties>
+  <property name="title" value="A &amp; B"/>
+ </properties>
+ <tileset firstgid="1" source="tiles.tsx"/>
+ <layer id="1" name="ground" width="3" height="2">
+  <data encoding="csv">
+1,2,0,
+0,1,2
+</data>
+ </layer>
+ <objectgroup id="2" name="things" visible="0">
+  <object id="1" name="Goal" x="16" y="0" width="16" height="16">
+   <properties>
+    <property name="node" type="file" value="../nodes/part.lua"/>
+   </properties>
+  </object>
+ </objectgroup>
+</map>

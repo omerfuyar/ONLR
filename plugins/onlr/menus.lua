@@ -50,6 +50,8 @@ add("File", "project", {
   end },
   { "onlr.save" },
 })
+-- a map of Tiled's from outside the project, which the Tile workspace edits (DESIGN 13.10)
+add("File", "import", { { "onlr.importMap", label = "Import map…" } })
 add("Edit", "clipboard", {
   { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
   { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },

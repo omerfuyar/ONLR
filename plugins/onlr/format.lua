@@ -246,10 +246,14 @@ local out = buffer.new()
 
 ---The text that the editor writes for a data file's table (DESIGN 4.2).
 ---@param t table the table that the file returns
----@param kind "node"|"manifest"|"graph"|"data" a node file, the project's manifest, a graph, or another table, whose fields are in the order of
----their names
+---@param kind "node"|"manifest"|"graph"|"map"|"data" a node file, the project's manifest, a graph, a map of Tiled's, or another table, whose
+---fields are in the order of their names
 ---@return string
 function format.write(t, kind)
+  if kind == "map" then
+    -- a map of Tiled's, as its Lua export writes it (DESIGN 13.10)
+    return require("tiled").write(t)
+  end
   out:reset()
   if kind == "node" then
     out:put("---@type onlr.NodeFile\n")
@@ -268,13 +272,23 @@ function format.write(t, kind)
   return out:get()
 end
 
----Runs a data file's text in its sandbox and gives the table that it returns, as the engine reads it (DESIGN 4.1).
+---Whether a file is a map of Tiled's, as Tiled's Lua export writes it, which sti.map draws: a .lua in maps/, the project's or a
+---package's, as a graph is in its folder (DESIGN 3.1, 11.7, 13.10). It holds no format of ONLR's.
+---@param path string
+---@return boolean
+function format.isMap(path)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  return inner:match("^maps/.+%.lua$") ~= nil
+end
+
+---Runs a data file's text in its sandbox and gives the table that it returns, as the engine reads it (DESIGN 4.1). A map of Tiled's,
+---by its path, is read without the check of ONLR's format, which it does not have.
 ---@param text string the file's Lua
----@param path string its path, for the messages
+---@param path string its path, which tells a map, and names it in the messages
 ---@return table? t the table, or nil when the file does not load
 ---@return string? message why it does not load
 function format.read(text, path)
-  local ok, result = pcall(data.run, text, path)
+  local ok, result = pcall(data.run, text, path, format.isMap(path))
   if not ok then
     return nil, tostring(result)
   end
