@@ -7,6 +7,7 @@ local console = require("console")
 local nodeview = require("nodeview")
 local fs = require("fs")
 local files = require("files")
+local git = require("git")
 local viewer = require("viewer")
 local shared = require("shared")
 local graph = require("graph")
@@ -46,10 +47,18 @@ for key, name in pairs({ W = "onlr.toolMove", E = "onlr.toolTurn", R = "onlr.too
   ecs.key.bind("onlr.transform", key, name)
 end
 
--- The files panel shows the project's folder, and the editor says what its files are (DESIGN 13.7).
+-- The files panel and the Git panel show the project's folder, and the editor says what its files are (DESIGN 13.7, 13.12).
 local function showFolder()
   files.setFolder(project.folder())
+  git.setFolder(project.folder())
 end
+
+-- The Git panel asks the project which files are not saved before a commit or a switch, saves them all on Save and commit, and opens a
+-- file of no kind of ONLR's where it is edited, as the files panel does (DESIGN 13.12)
+git.setHandlers(project.unsavedFiles, function()
+  local saved = project.saveAll()
+  return saved, saved and "" or "A file could not be saved; the console says why."
+end, shared.openFile)
 
 -- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
 -- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,

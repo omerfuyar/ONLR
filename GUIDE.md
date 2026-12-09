@@ -129,6 +129,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | Action            | The bar over the inspector        | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
 | Files             | Bottom                            | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Each shows as a picture of its kind: a node file as linked nodes, a script as code, a manifest as a gear, an image as itself. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree. |
 | Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
+| Git               | A tab beside the files and the console | Your project's version control: the files you changed, to commit; what a pull brings and a push sends; the history; the branches (2.3). |
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
 
@@ -224,6 +225,19 @@ Paint a grid in the node view, in the **Scene** or the **Tile** workspace, which
 4. **W** or **Escape** goes back to moving nodes. While you paint, E, R and F are the tile tools; else they turn, scale and frame, as before.
 
 The gallery's Tile map room shows a level of grids.
+
+### 2.3 Version control
+
+The **Git** panel keeps every version of your project with git, as a list of commits, and shares them through a remote, such as a GitHub repository. It needs the git program: on Windows, Git for Windows, from gitforwindows.org; on Linux, your system's `git`. Without it, the panel says so.
+
+1. Open the **Git** tab, beside **Files** and **Console**. In a project that is not in a repository yet, type your remote's URL if you have one, and click **Make a repository**. A project's `.gitignore` stays as it is.
+2. **Changes** lists each file you changed since the last commit, ticked: **M** changed, **A** added, **D** deleted, **?** new. The files panel shows the same letter beside each file's icon, and a dot beside a folder that holds one. Untick a file to leave it out, type what changed in the field at the top, and click **Commit**. When files are not saved, it asks first: **Save and commit** saves them. A double click opens a file; **Discard** takes a file's changes back, after asking.
+3. **Incoming**: **Fetch** asks the remote what is new. **To pull** lists the commits that others pushed, each with its files, and **Pull** brings them; **To push** lists yours, and **Push** sends them. git's own login, such as Git Credential Manager or an SSH key, answers the remote; the panel never asks for a password.
+4. **History** lists the commits, newest first; click one to see its files.
+5. **Branches**: type a name and click **New branch** to try something apart, with your changes; **Switch** goes to another branch, and asks first about changes that are not committed or saved, which go along.
+6. When a pull or a switch finds that both sides changed the same lines, **Conflicts** lists the files: **Keep mine** or **Take theirs** chooses a side; or **Open** the file, mend it, and click **Mark resolved**. After a pull, **Commit** finishes it. **Abort** goes back to before.
+
+The panel shows no differences inside a file yet. A conflict in a node file is resolved by keeping one side.
 
 ## 3. A first game
 

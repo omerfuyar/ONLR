@@ -632,6 +632,18 @@ local function saveAll()
   return all
 end
 
+-- the paths of the files with changes that are not saved, by name, which the Git panel asks before a commit or a switch (DESIGN 13.12)
+local function unsavedFiles()
+  local paths = {}
+  for path, file in pairs(P and P.files or {}) do
+    if file.dirty then
+      paths[#paths + 1] = path
+    end
+  end
+  table.sort(paths)
+  return paths
+end
+
 local function isDirty()
   for _, file in pairs(P and P.files or {}) do
     if file.dirty then
@@ -2775,6 +2787,7 @@ local functions = {
   renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
   usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
+  unsavedFiles = { sig = "value<string[]>()", doc = "The files with changes that are not saved\n@return Their paths in the project's folder, by name", fn = unsavedFiles },
   save = { sig = "void()", doc = "Save", fn = function()
     saveAll()
   end },
