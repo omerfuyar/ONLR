@@ -126,7 +126,7 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
 
-The **Tile** workspace has panels of its own, the map view, the palette and the layers, which 2.2 shows.
+The **Tile** workspace has panels of its own, the map view, the palette with its tiles and node files, and the layers, which 2.2 shows.
 
 A tooltip names the keys of what it shows, dimmed after its text.
 
@@ -199,7 +199,8 @@ A level's tiles are a map, which the **Tile** workspace paints and the `sti` pac
    The middle button, or Alt with a drag, moves the view, and the wheel zooms. The line at the view's foot names the cell under the pointer, its tile, and the layer that you paint on.
 4. The **Layers** panel, at the left, lists the map's layers, the top one first; you paint on the one chosen. **+ Tiles** adds a layer of tiles, **+ Objects** one of objects, and the arrows move it over or under the others. The eye hides a layer in the map view alone, and the lock keeps the tools off it: neither changes the game.
 5. The inspector, under the palette, shows what you chose last: the map, whose **Width** and **Height** add or take cells at its right and bottom; a layer, with its name, **Visible**, which the game reads, and its opacity; or the tiles chosen in the palette. Each has **Properties**: **Add property** offers `collidable`, which makes a tile solid for `sti.bump`, `sti.physics` and `astar`, and `cost`, a step's cost for `astar`, then a text, a number or an on-and-off of your own, which a script reads with STI's `getTileProperties`.
-6. Put the map in a level: give a node an **sti › map** whose **Map** names it. Undo, Redo and Save work as everywhere, and the node views show each change at once.
+6. Put coins, enemies and doors on the map as objects: **+ Objects** adds an object layer, whose tools are **Select** (S) and **Place** (P). Over the palette, **Nodes** shows the project's node files; click one, then click on the map to put it there, or drag a rectangle, which sizes the node's rectangle shape, such as a door's zone. Hold Ctrl to put it on a cell's corner or middle. Select chooses objects, Shift more of them, a drag moves them, Ctrl again snaps, and Delete takes them away. The inspector shows a chosen object's node with its components: change a value there, such as a coin's worth, and this object alone keeps it. In the game, an **sti › objects** beside the **sti › map** makes each object its node.
+7. Put the map in a level: give a node an **sti › map** whose **Map** names it. Undo, Redo and Save work as everywhere, and the node views show each change at once.
 
 ## 3. A first game
 
@@ -764,6 +765,8 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 | Ctrl+F               | Node hierarchy, console   | Search                                       |
 | Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |
 | B, E, F, R, I        | Map view, Tools           | Brush, Erase, Fill, Rectangle and Pick tools |
+| S, P                 | Map view, Tools           | Select and Place tools, on an object layer   |
+| Delete, Backspace    | Map view                  | Delete the chosen objects                    |
 | Delete, Backspace    | Layers                    | Remove the chosen layer                      |
 
 ## Glossary

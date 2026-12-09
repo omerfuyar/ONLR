@@ -354,16 +354,10 @@ function handlers.change(message)
   end
 end
 
--- The node file of a map view: under nodes/, so it builds as a node file, with a name that a project's file cannot have. Its text
--- changes with the layers that the view shows, and the view is made again then. No layer shown draws nothing: the node is off.
-local function mapNode(id, map, layers)
-  local path = ("nodes/.map%d.lua"):format(id)
-  local names = {}
-  for i, name in ipairs(layers) do
-    names[i] = ("%q"):format(name)
-  end
-  local text = ("return { format = %d, id = %q, name = \"Map\", active = %s, components = { sti = { map = { map = %q, layers = { %s } } } } }")
-    :format(data.FORMAT, "m4pv1w", tostring(#layers > 0), map, table.concat(names, ", "))
+-- The node file of a view that the editor made, which the view alone holds, as a map view's (DESIGN 13.10): under nodes/, so it builds
+-- as a node file, with a name that a project's file cannot have. The view is made again when its text changes.
+local function ownNode(id, text)
+  local path = ("nodes/.view%d.lua"):format(id)
   if data.texts[path] ~= text then
     data.texts[path] = text
     data.forget(path)
@@ -384,7 +378,7 @@ function handlers.view(message)
       link.dropMemory(view)
     end
     views[message.id] = nil
-    data.texts[("nodes/.map%d.lua"):format(message.id)] = nil
+    data.texts[("nodes/.view%d.lua"):format(message.id)] = nil
     return
   end
   if not view then
@@ -394,10 +388,10 @@ function handlers.view(message)
     }
     views[message.id] = view
   end
-  -- a map view of the Tile workspace (DESIGN 13.10): a node file of its own, held here alone, whose one node draws the map with sti.map,
-  -- with the layers that the view shows, so it is drawn, moved and zoomed as a node view is
-  if message.map then
-    message.path = mapNode(message.id, message.map, message.layers or {})
+  -- a map view of the Tile workspace (DESIGN 13.10): a node file that the editor made of the map, whose first node draws the map's
+  -- layers with sti.map and whose children are the objects' instances, so it is drawn, moved and zoomed as a node view is
+  if message.text then
+    message.path = ownNode(message.id, message.text)
   end
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom

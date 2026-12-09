@@ -24,7 +24,9 @@ end
 
 function ToolsBar:view()
   local selected, choices, tooltips, keys = 1, {}, {}, {}
-  for i, t in ipairs(tile.TOOLS) do
+  -- an object layer's tools, Select and Place, or a tile layer's (DESIGN 13.10)
+  local tools = tile.tools()
+  for i, t in ipairs(tools) do
     choices[i] = { ui.icon(t.icon) }
     tooltips[i], keys[i] = t.tooltip, t.key
     if t.id == tile.tool() then
@@ -36,10 +38,12 @@ function ToolsBar:view()
     ui.selector(selected, choices, {
       id = "tool", keys = keys, tooltips = tooltips,
       onChange = function(choice)
-        tile.setTool(tile.TOOLS[choice].id)
+        tile.setTool(tools[choice].id)
       end,
     }),
-    ui.text(stamp and ("Stamp %d × %d"):format(stamp.width, stamp.height) or "No stamp: choose tiles in the palette",
+    tile.onObjects() and ui.text(tile.node() and ("Node %s"):format(tile.node()) or "No node: choose one in the palette's Nodes tab",
+      { id = "stamp", style = STYLES.note, width = 0, grow = 1 })
+      or ui.text(stamp and ("Stamp %d × %d"):format(stamp.width, stamp.height) or "No stamp: choose tiles in the palette",
       { id = "stamp", style = STYLES.note, width = 0, grow = 1 }),
   })
 end
@@ -57,7 +61,13 @@ ecs.panel.registerType(ui.panelType({
   create = ToolsBar.create, view = ToolsBar.view, saveState = ToolsBar.saveState,
 }))
 
-for _, t in ipairs(tile.TOOLS) do
+local allTools = {}
+for _, list in ipairs({ tile.TOOLS, tile.OBJECT_TOOLS }) do
+  for _, t in ipairs(list) do
+    allTools[#allTools + 1] = t
+  end
+end
+for _, t in ipairs(allTools) do
   local name = "tile" .. t.label
   part.functions[name] = { sig = "void()", doc = "Choose the Tile workspace's tool " .. t.label, fn = function()
     tile.setTool(t.id)
@@ -145,7 +155,20 @@ function TilesetBar:view()
   for i, ts in ipairs(data and data.tilesets or {}) do
     names[i] = ts.name
   end
+  local tab = ui.selector(tile.paletteTab() == "nodes" and 2 or 1, { { "Tiles" }, { "Nodes" } }, {
+    id = "paletteTab", tooltips = { "The tileset's tiles, which the tools of a tile layer put", "The project's node files, which Place puts on an object layer" },
+    onChange = function(choice)
+      tile.setPaletteTab(choice == 2 and "nodes" or "tiles")
+    end,
+  })
+  if tile.paletteTab() == "nodes" then
+    return ui.row(BAR, {
+      tab,
+      ui.text(tile.node() and tile.node() or "Click a node file to place it", { style = STYLES.note, grow = 1, width = 0 }),
+    })
+  end
   return ui.row(BAR, {
+    tab,
     #names > 0 and ui.dropdown(tile.tilesetIndex(path) or 1, names, { id = "tileset", width = 0, grow = 1, tooltip = "The tileset that the palette shows",
       onChange = function(choice)
         tile.setTileset(assert(path), choice)
@@ -170,7 +193,7 @@ ecs.panel.registerType(ui.panelType({
     return TilesetBar.view(self)
   end,
   saveState = function(self)
-    return { newTileset = ui.rect(self.panel, "newTileset") }
+    return { newTileset = ui.rect(self.panel, "newTileset"), paletteTab = ui.rect(self.panel, "paletteTab") }
   end,
 }))
 
@@ -271,7 +294,7 @@ function Layers:saveState()
   -- not read back; a test finds the buttons and the rows here
   local path = tile.map()
   local data = tile.data(path)
-  local state = { addTiles = ui.rect(self.panel, "addTiles"), remove = ui.rect(self.panel, "remove"), layers = ui.rect(self.panel, "layers") }
+  local state = { addTiles = ui.rect(self.panel, "addTiles"), addObjects = ui.rect(self.panel, "addObjects"), remove = ui.rect(self.panel, "remove"), layers = ui.rect(self.panel, "layers") }
   for _, layer in ipairs(data and data.layers or {}) do
     state["eye:" .. layer.id] = ui.rect(self.panel, "eye:" .. layer.id)
   end
@@ -293,6 +316,15 @@ part.functions.removeLayer = { sig = "void()", doc = "Remove the chosen layer of
     tile.removeLayer(assert(path), layer.id)
   end
 end }
+part.functions.removeObjects = { sig = "void()", doc = "Delete the chosen objects of the Tile workspace's map", fn = function()
+  local path = tile.map()
+  local ids = path and tile.chosen(path) or {}
+  if #ids > 0 then
+    tile.removeObjects(assert(path), ids)
+  end
+end }
+ecs.key.bind("onlr.map", "Delete", "onlr.removeObjects")
+ecs.key.bind("onlr.map", "Backspace", "onlr.removeObjects")
 ecs.key.bind("onlr.layers", "Delete", "onlr.removeLayer")
 ecs.key.bind("onlr.layers", "Backspace", "onlr.removeLayer")
 
@@ -399,7 +431,7 @@ end
 
 ---Fills the inspector of the Tile workspace with what it shows: the map, the chosen layer, or the chosen tiles (DESIGN 13.10).
 ---@param out ui.Element[]
-function part.inspect(out)
+function part.inspect(out, inspector)
   local path = tile.map()
   local data = tile.data(path)
   if not data then
@@ -522,7 +554,156 @@ function part.inspect(out)
       out[#out + 1] = ui.notice("info", "The chosen tiles' properties differ: these are the first's, and a change sets it on every one.")
     end
     propertyRows(out, "tile:tiles", props, setter(inspected))
+  elseif inspected.kind == "objects" then
+    part.inspectObjects(out, inspector, path, data, tile.chosen(path))
   end
+end
+
+-- A colour of a node file as Tiled writes one, #aarrggbb.
+local function tiledColor(c)
+  local function byte(v)
+    return math.max(0, math.min(255, math.floor((v or 1) * 255 + 0.5)))
+  end
+  return ("#%02x%02x%02x%02x"):format(byte(c[4]), byte(c[1]), byte(c[2]), byte(c[3]))
+end
+
+-- The kinds of a component's properties that an object's property of Tiled sets, as sti.objects takes them (DESIGN 11.7).
+local VALUES = { bool = true, integer = true, number = true, string = true, choice = true, color = true }
+
+---The chosen objects in the inspector (DESIGN 13.10): the object's name, place and size, which Tiled keeps; for an object that names a
+---node file, its instance's components, whose values are the node file's until a change keeps them as the object's properties, such as
+---coin.worth, as sti.objects reads them; and its other properties, as Tiled lists them.
+function part.inspectObjects(out, inspector, path, data, ids)
+  local o = tile.objectById(data, ids[1] or -1)
+  if not o then
+    return
+  end
+  local function set(label, fn, merge)
+    tile.setObjects(path, ids, fn, label, merge)
+  end
+  local base = tile.nodeOf(path, o)
+  out[#out + 1] = ui.text(#ids > 1 and ("%d objects"):format(#ids) or (o.name ~= "" and o.name or base and base:match("([^/]*)%.lua$") or ("Object %d"):format(o.id)),
+    { style = STYLES.title })
+  if #ids > 1 then
+    out[#out + 1] = ui.notice("info", "These are the first's; a change sets it on every one.")
+  end
+  out[#out + 1] = card("Object", "shape", {
+    ui.property("Name", { tooltip = "Tiled's name; an instance takes it as its node's name" }, {
+      ui.field(o.name or "", { id = "tile:oname", width = 160, onSubmit = function(text)
+        set("Rename object", function(t)
+          t.name = text
+        end)
+      end }),
+    }),
+    ui.property("Node", { tooltip = "The node file that sti.objects makes an instance of, written from the map's folder as Tiled writes it" }, {
+      ui.text(base or "(none)", { style = STYLES.note }),
+    }),
+    numberRow("tile:ox", "X", o.x, nil, function(v)
+      set("Move object", function(t)
+        t.x = v
+      end)
+    end, nil, "px"),
+    numberRow("tile:oy", "Y", o.y, nil, function(v)
+      set("Move object", function(t)
+        t.y = v
+      end)
+    end, nil, "px"),
+    o.shape == "rectangle" and numberRow("tile:ow", "Width", o.width or 0, 0, function(v)
+      set("Size object", function(t)
+        t.width = v
+      end)
+    end, "A rectangle sizes its instance's rectangle onlr.shape", "px") or false,
+    o.shape == "rectangle" and numberRow("tile:oh", "Height", o.height or 0, 0, function(v)
+      set("Size object", function(t)
+        t.height = v
+      end)
+    end, nil, "px") or false,
+    numberRow("tile:orot", "Rotation", o.rotation or 0, nil, function(v)
+      set("Turn object", function(t)
+        t.rotation = v
+      end)
+    end, "Its turn, in degrees, as Tiled writes it", "°"),
+  })
+  -- the instance's components: the node file's first node's, by their types, with what the object's properties change
+  local file = base and project.file(base)
+  local first = file and file.kind == "node" and type(file.data) == "table" and project.tree(base).index[file.data.id]
+  local own = {}
+  for name in pairs(o.properties or {}) do
+    own[name] = true
+  end
+  own.node = nil
+  if first then
+    local types = {}
+    for typeName in pairs(first.components) do
+      types[#types + 1] = typeName
+    end
+    table.sort(types)
+    for _, typeName in ipairs(types) do
+      local values = first.components[typeName].values or {}
+      local info = project.typeInfo(typeName)
+      local body = {}
+      for _, decl in ipairs(info and info.properties or {}) do
+        local key = typeName .. "." .. decl.name
+        own[key] = nil
+        local value = values[decl.name]
+        if value == nil then
+          value = decl.default
+        end
+        local kept = (o.properties or {})[key]
+        if kept ~= nil then
+          value = decl.kind == "color" and tile.color(kept) or kept
+        end
+        if VALUES[decl.kind] and inspector then
+          local label = decl.options and decl.options.label or require("shared").words(decl.name)
+          body[#body + 1] = ui.property(label, {
+            tooltip = kept ~= nil and ("The object's property %s; the cross takes it away, and the node file's value is back"):format(key)
+              or ("Kept as the object's property %s when it is changed"):format(key),
+          }, {
+            inspector:control({ tree = { index = {} } }, "tile:c:" .. key, decl, value, function(new, live)
+              if live then
+                return
+              end
+              set("Set property", function(t)
+                t.properties = t.properties or {}
+                t.properties[key] = decl.kind == "color" and type(new) == "table" and tiledColor(new) or new
+              end)
+            end),
+            kept ~= nil and ui.button("\u{00D7}", { id = "tile:cx:" .. key, width = 28, tooltip = "Give it the node file's value again", onClick = function()
+              set("Remove property", function(t)
+                t.properties[key] = nil
+              end)
+            end }) or false,
+          })
+        end
+      end
+      if #body > 0 then
+        out[#out + 1] = ui.section(inspector.typeHeading(typeName), { id = "tile:c:" .. typeName, tooltip = inspector.typeTooltip(typeName) }, body)
+      end
+    end
+  elseif base then
+    out[#out + 1] = ui.notice("warning", ("%s is not a node file of the project."):format(base))
+  end
+  -- the properties that no component's row shows, as Tiled lists them
+  local rest = {}
+  for name in pairs(own) do
+    rest[name] = o.properties[name]
+  end
+  propertyRows(out, "tile:object", rest, function(fn, label, merge)
+    set(label, function(t)
+      t.properties = t.properties or {}
+      local view = {}
+      for name in pairs(rest) do
+        view[name] = t.properties[name]
+      end
+      fn(view)
+      for name in pairs(rest) do
+        t.properties[name] = nil
+      end
+      for name, v in pairs(view) do
+        t.properties[name] = v
+      end
+    end, merge)
+  end)
 end
 
 part.functions.openMap = { sig = "void(string path)", doc = "Open a map in a map view of the Tile workspace", fn = function(path)

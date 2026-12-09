@@ -1,5 +1,5 @@
 -- The component type sti.objects: Tiled's objects become nodes (DESIGN 11.7). Each object of the map whose property node
--- names a node file of the project, such as nodes/coin.lua, is an instance of that file under the map's node, at the object's
+-- names a node file from the map's folder, as Tiled writes a file's property, such as ../nodes/coin.lua, is an instance of that file under the map's node, at the object's
 -- place, turned as the object, and named as it when it has a name. A rectangle sizes the instance's rectangle onlr.shape, and
 -- the object's other properties set its components' properties, by their types and names, such as coin.worth. So the author
 -- places coins and enemies in Tiled, and makes each in ONLR's editor.
@@ -109,6 +109,20 @@ local function set(node, object, name, value)
   end
 end
 
+-- A file's path in the project from the map's folder, as Tiled writes a property of the kind file: maps/level.lua and
+-- ../nodes/coin.lua give nodes/coin.lua (DESIGN 11.7).
+local function fromMap(mapPath, path)
+  local parts = {}
+  for part in ((mapPath:match("^(.*/)") or "") .. path):gmatch("[^/]+") do
+    if part == ".." and #parts > 0 and parts[#parts] ~= ".." then
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return table.concat(parts, "/")
+end
+
 -- What an object gives its instance, beside its place, turn and name: a rectangle's size, then its properties.
 local function give(node, object)
   local shape = node.components.onlr and node.components.onlr.shape
@@ -125,6 +139,7 @@ end
 -- Once, as the map loads: the instances, in the order of the layers and of their objects.
 function Objects:load()
   local map = solid.mapOf(self.node, "sti.objects")
+  local mapPath = (self.node.components.sti.map --[[@as sti.map]]).map
   self.spawned = {}
   for _, layer in ipairs(chosen(map, self.layers)) do
     for _, object in ipairs(layer.objects) do
@@ -133,7 +148,7 @@ function Objects:load()
         -- a tile object's place is its bottom left corner in Tiled; a node's is where its file puts its origin
         local x = object.x + (map.offsetx or 0) + (layer.offsetx or 0)
         local y = object.y + (map.offsety or 0) + (layer.offsety or 0)
-        local node = onlr.tree.spawn(path, x, y, self.node)
+        local node = onlr.tree.spawn(fromMap(mapPath, path), x, y, self.node)
         node.rot = math.rad(object.rotation or 0)
         if object.name and object.name ~= "" then
           node.name = object.name

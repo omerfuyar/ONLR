@@ -112,7 +112,7 @@ return {
           height = 0,
           rotation = 90,
           visible = true,
-          properties = { node = "nodes/flag.lua" },
+          properties = { node = "../nodes/flag.lua" },
         },
         {
           id = 3,
@@ -126,7 +126,7 @@ return {
           rotation = 0,
           visible = true,
           properties = {
-            node = "nodes/zone.lua",
+            node = "../nodes/zone.lua",
             ["zone.worth"] = 5,
             ["zone.open"] = true,
             ["zone.tint"] = "#80ff0000",

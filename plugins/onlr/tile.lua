@@ -19,19 +19,30 @@ tile.TOOLS = {
   { id = "pick", icon = "onlr.pick", label = "Pick", key = "I", tooltip = "Pick: takes the tiles under the pointer as the stamp; a right click picks with every tool" },
 }
 
+-- The tools of an object layer, as the owner chose on 2026-12-09: Select chooses, moves and deletes objects, and Place puts the node
+-- file that the palette's Nodes tab chose, a point at a click and a rectangle at a drag (DESIGN 13.10).
+tile.OBJECT_TOOLS = {
+  { id = "select", icon = "onlr.select", label = "Select", key = "S", tooltip = "Select: chooses objects, and moves them; Delete takes them" },
+  { id = "place", icon = "onlr.place", label = "Place", key = "P", tooltip = "Place: puts the chosen node, a point at a click, a rectangle at a drag" },
+}
+
 ---@class onlr.editor.Stamp the tiles that the tools put: a rectangle of gids, row after row, 0 for none
 ---@field width integer
 ---@field height integer
 ---@field gids integer[]
 
 ---@class onlr.editor.Inspected what the Tile workspace's inspector shows
----@field kind "map"|"layer"|"tiles"
+---@field kind "map"|"layer"|"tiles"|"objects"
 ---@field tileset integer? for tiles: the tileset's place in the map's list
----@field ids integer[]? for tiles: their ids in the tileset
+---@field ids integer[]? for tiles: their ids in the tileset; for objects: theirs in the map
 
 local state = {
   map = nil, ---@type string? the map that the panels show: the one whose map view had the focus last
   tool = "brush",
+  objectTool = "select",
+  paletteTab = "tiles", ---@type "tiles"|"nodes" what the palette shows: the tileset's tiles, or the project's node files
+  node = nil, ---@type string? the node file that Place puts, which the palette's Nodes tab chose
+  chosen = {}, ---@type table<string, integer[]> the chosen objects' ids, by map
   layers = {}, ---@type table<string, integer> the chosen layer's id, by map
   tilesets = {}, ---@type table<string, integer> the palette's tileset, by map
   stamp = nil, ---@type onlr.editor.Stamp?
@@ -112,12 +123,61 @@ function tile.chooseLayer(path, id)
   changed()
 end
 
+---Whether the chosen layer of the shown map is an object layer, whose tools are Select and Place.
+function tile.onObjects()
+  local path = tile.map()
+  local layer = path and tile.layer(path)
+  return layer ~= nil and layer.type == "objectgroup"
+end
+
+---The tools that the Tools bar shows: an object layer's, or a tile layer's.
+function tile.tools()
+  return tile.onObjects() and tile.OBJECT_TOOLS or tile.TOOLS
+end
+
+---Makes an object layer the chosen one, as choosing one of its objects does, without showing it in the inspector.
+function tile.chooseObjectLayer(path, id)
+  state.layers[path] = id
+end
+
+---The chosen tool of the chosen layer's kind.
 function tile.tool()
-  return state.tool
+  return tile.onObjects() and state.objectTool or state.tool
 end
 
 function tile.setTool(id)
+  for _, t in ipairs(tile.OBJECT_TOOLS) do
+    if t.id == id then
+      state.objectTool = id
+      changed()
+      return
+    end
+  end
   state.tool = id
+  changed()
+end
+
+---What the palette shows: "tiles", the chosen tileset's, or "nodes", the project's node files, which Place puts (DESIGN 13.10).
+function tile.paletteTab()
+  return state.paletteTab
+end
+
+function tile.setPaletteTab(tab)
+  state.paletteTab = tab
+  changed()
+end
+
+---The node file that Place puts.
+---@return string?
+function tile.node()
+  return state.node
+end
+
+function tile.setNode(path)
+  state.node = path
+  if path then
+    state.objectTool = "place"
+  end
   changed()
 end
 
@@ -536,6 +596,253 @@ function tile.imagePath(path, ts)
   return table.concat(parts, "/")
 end
 
+-- Objects
+
+---A path in the project from the map's folder, as Tiled writes a file's: maps/level.lua and ../nodes/coin.lua give nodes/coin.lua.
+function tile.fromMap(path, file)
+  local parts = {}
+  for part in ((path:match("^(.*/)") or "") .. file):gmatch("[^/]+") do
+    if part == ".." and #parts > 0 and parts[#parts] ~= ".." then
+      parts[#parts] = nil
+    elseif part ~= "." then
+      parts[#parts + 1] = part
+    end
+  end
+  return table.concat(parts, "/")
+end
+
+---An object of a map by its id, and its layer.
+---@return table? object, table? layer
+function tile.objectById(data, id)
+  for _, layer in ipairs(data and data.layers or {}) do
+    for _, o in ipairs(layer.type == "objectgroup" and layer.objects or {}) do
+      if o.id == id then
+        return o, layer
+      end
+    end
+  end
+end
+
+---The node file that an object names, as a path in the project, which sti.objects makes an instance of, or nil (DESIGN 11.7).
+function tile.nodeOf(path, object)
+  local node = type(object.properties) == "table" and object.properties.node
+  return type(node) == "string" and node ~= "" and tile.fromMap(path, node) or nil
+end
+
+---The chosen objects of a map, by their ids, those that are there.
+---@return integer[]
+function tile.chosen(path)
+  local data, out = tile.data(path), {}
+  for _, id in ipairs(state.chosen[path] or {}) do
+    if tile.objectById(data, id) then
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
+---Chooses objects of a map, and shows them in the inspector.
+---@param ids integer[]
+function tile.choose(path, ids)
+  state.chosen[path] = ids
+  state.inspected = #ids > 0 and { kind = "objects", ids = ids } or { kind = "layer" }
+  changed()
+end
+
+-- Whether a layer takes objects: an object layer that is not locked.
+local function takesObjects(path, layer)
+  return layer and layer.type == "objectgroup" and not tile.isMarked("locked", path, layer.id)
+end
+
+---Adds an object to the chosen layer, as Tiled writes one, naming a node file of the project from the map's folder: a point, or a
+---rectangle with a size, at a place in the map's pixels (DESIGN 13.10). It is chosen.
+---@return integer? id
+function tile.addObject(path, node, x, y, width, height)
+  local layer = tile.layer(path)
+  local data = tile.data(path)
+  if not takesObjects(path, layer) or not data then
+    return nil
+  end
+  local layerId = assert(layer).id
+  local id = data.nextobjectid or 1
+  for _, l in ipairs(data.layers or {}) do
+    for _, o in ipairs(l.type == "objectgroup" and l.objects or {}) do
+      id = math.max(id, o.id + 1)
+    end
+  end
+  local rect = width and height and width > 0 and height > 0
+  local object = {
+    id = id, name = "", type = "", shape = rect and "rectangle" or "point", x = x, y = y, width = rect and width or 0,
+    height = rect and height or 0, rotation = 0, visible = true, properties = { node = tile.relative(path, node) },
+  }
+  tile.edit(path, "Place object", nil, function(d)
+    local l = tile.layerById(d, layerId)
+    if l then
+      l.objects = l.objects or {}
+      l.objects[#l.objects + 1] = object
+      d.nextobjectid = id + 1
+    end
+  end)
+  tile.choose(path, { id })
+  return id
+end
+
+---Moves objects by a distance, in the map's pixels. A merge key joins the steps of one drag into one record.
+function tile.moveObjects(path, ids, dx, dy, merge)
+  tile.edit(path, "Move objects", merge, function(d)
+    for _, id in ipairs(ids) do
+      local o, l = tile.objectById(d, id)
+      if o and not tile.isMarked("locked", path, assert(l).id) then
+        o.x, o.y = o.x + dx, o.y + dy
+      end
+    end
+  end)
+end
+
+---Puts objects at places: each { id, x, y }, in the map's pixels, as a drag that snaps puts them.
+function tile.placeObjects(path, places, merge)
+  tile.edit(path, "Move objects", merge, function(d)
+    for _, p in ipairs(places) do
+      local o, l = tile.objectById(d, p[1])
+      if o and not tile.isMarked("locked", path, assert(l).id) then
+        o.x, o.y = p[2], p[3]
+      end
+    end
+  end)
+end
+
+---Takes objects from the map.
+function tile.removeObjects(path, ids)
+  local gone = {}
+  for _, id in ipairs(ids) do
+    gone[id] = true
+  end
+  tile.edit(path, #ids == 1 and "Delete object" or "Delete objects", nil, function(d)
+    for _, l in ipairs(d.layers or {}) do
+      if l.type == "objectgroup" and not tile.isMarked("locked", path, l.id) then
+        for i = #(l.objects or {}), 1, -1 do
+          if gone[l.objects[i].id] then
+            table.remove(l.objects, i)
+          end
+        end
+      end
+    end
+  end)
+  tile.choose(path, {})
+end
+
+---Sets a field of objects, by the inspector: fn gets each object's table.
+function tile.setObjects(path, ids, fn, label, merge)
+  tile.edit(path, label, merge, function(d)
+    for _, id in ipairs(ids) do
+      local o = tile.objectById(d, id)
+      if o then
+        fn(o)
+      end
+    end
+  end)
+end
+
+-- A colour as Tiled writes it, #aarrggbb or #rrggbb, as a node file holds one, or nil.
+local function color(text)
+  local hex = type(text) == "string" and text:match("^#(%x+)$")
+  if not hex or (#hex ~= 6 and #hex ~= 8) then
+    return nil
+  end
+  local a = #hex == 8 and tonumber(hex:sub(1, 2), 16) / 255 or 1
+  hex = hex:sub(-6)
+  return { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255, a }
+end
+tile.color = color
+
+-- Lays an object's property over an instance's changes of components, as sti.objects sets it (DESIGN 11.7): its name's parts,
+-- split at the dots, are the tables of the node file's components, so coin.worth is components.coin.worth, and a class of Tiled's
+-- names its members' so. A colour of Tiled's is a node file's colour where the value is one.
+local function lay(components, name, value, base)
+  if type(value) == "table" then
+    for k, v in pairs(value) do
+      lay(components, name .. "." .. k, v, base)
+    end
+    return
+  end
+  local parts = {}
+  for part in name:gmatch("[^.]+") do
+    parts[#parts + 1] = part
+  end
+  local t, b = components, base
+  for i = 1, #parts - 1 do
+    t[parts[i]] = type(t[parts[i]]) == "table" and t[parts[i]] or {}
+    t = t[parts[i]]
+    b = type(b) == "table" and b[parts[i]] or nil
+  end
+  local now = type(b) == "table" and b[parts[#parts]] or nil
+  t[parts[#parts]] = type(now) == "table" and #now == 4 and color(value) or value
+end
+
+---The node file that a map view draws, which the editor makes of the map and sends the preview (DESIGN 13.10): its first node draws
+---the layers that the view shows with sti.map, and each object that names a node file, on an object layer that it shows, is an
+---instance of that file under it, with its place, turn, name, size and properties, as sti.objects makes it in the game. Its children's
+---ids are the objects', o and the number, so the view's bounds name them.
+---@param path string
+---@param shown fun(layer: table): boolean
+---@return string
+function tile.viewNode(path, shown)
+  local data = assert(tile.data(path))
+  local names, children = {}, {}
+  for _, layer in ipairs(data.layers or {}) do
+    if shown(layer) and layer.type ~= "group" and layer.type ~= "objectgroup" then
+      names[#names + 1] = layer.name
+    end
+    if shown(layer) and layer.type == "objectgroup" then
+      for _, o in ipairs(layer.objects or {}) do
+        local base = tile.nodeOf(path, o)
+        local file = base and project.file(base)
+        if base and file and file.kind == "node" and type(file.data) == "table" and type(file.data.id) == "string" then
+          local rootId = file.data.id
+          local first = project.tree(base).index[rootId]
+          local components = {}
+          local values = {}
+          for typeName, c in pairs(first and first.components or {}) do
+            local t = values
+            for part in typeName:gmatch("[^.]+") do
+              t[part] = t[part] or {}
+              t = t[part]
+            end
+            for k, v in pairs(c.values or {}) do
+              t[k] = v
+            end
+          end
+          local shape = first and first.components["onlr.shape"]
+          if o.shape == "rectangle" and not o.gid and shape and (shape.values.kind or "rectangle") == "rectangle" then
+            components.onlr = { shape = { width = o.width, height = o.height } }
+          end
+          for name, value in pairs(o.properties or {}) do
+            if name ~= "node" then
+              lay(components, name, value, values)
+            end
+          end
+          local change = {
+            posX = o.x + (data.offsetx or 0) + (layer.offsetx or 0), posY = o.y + (data.offsety or 0) + (layer.offsety or 0),
+            rot = math.rad(o.rotation or 0), components = next(components) and components or nil,
+          }
+          if o.name and o.name ~= "" then
+            change.name = o.name
+          end
+          children[#children + 1] = { id = "o" .. o.id, instance = { base = base, changes = { [rootId] = change } } }
+        end
+      end
+    end
+  end
+  local map = { map = path, layers = names }
+  if #names == 0 then
+    -- an empty list is every layer, so a view that shows no layer of tiles turns the map off
+    map.enabled = false
+  end
+  return format.write({
+    format = format.FORMAT, id = "m4pv1w", name = "Map", components = { sti = { map = map } }, children = children,
+  }, "node")
+end
+
 -- New maps
 
 ---Makes a map in maps/, with one empty tile layer, and the sti package when the project lacks it (DESIGN 13.10).
@@ -581,7 +888,7 @@ end
 -- What changes the panels: a map that went, or a project that closed, leaves the workspace.
 for _, name in ipairs({ "onlr.closed", "onlr.opened" }) do
   ecs.event.subscribe(name, function()
-    state.map, state.layers, state.tilesets, state.stamp = nil, {}, {}, nil
+    state.map, state.layers, state.tilesets, state.stamp, state.chosen, state.node = nil, {}, {}, nil, {}, nil
     state.inspected = { kind = "map" }
     changed()
   end)

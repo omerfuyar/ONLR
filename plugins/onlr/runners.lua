@@ -341,7 +341,7 @@ local function sendView(id)
   local view = runners.views[id]
   if preview and preview.ready and view then
     send(preview, {
-      type = "view", id = id, path = view.path, map = view.map, layers = view.layers, x = view.x, y = view.y, zoom = view.zoom,
+      type = "view", id = id, path = view.path, text = view.text, x = view.x, y = view.y, zoom = view.zoom,
       width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays, ghost = view.ghost,
       fresh = view.fresh,
     })
