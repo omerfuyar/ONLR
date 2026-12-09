@@ -163,10 +163,10 @@ local function isNodeFile(path)
   return path:match("^nodes/.+%.lua$") ~= nil
 end
 
--- A map of Tiled's, as Tiled's Lua export writes it, which sti.map draws: a .lua in maps/, the project's or a package's, as a graph is
--- in its folder (DESIGN 3.1, 11.7, 13.10).
-local function isMapFile(path)
-  return format.isMap(path)
+-- A tileset, a data file in tilesets/, the project's or a package's, as a graph is in its folder (DESIGN 3.1, 11.7, 13.10).
+local function isTilesetFile(path)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  return inner:match("^tilesets/.+%.lua$") ~= nil
 end
 
 -- A graph's kind by its folder (DESIGN 6.8, 11.2): "script" in ira-scripts/, "shader" in ira-shaders/, the project's or a package's,
@@ -191,9 +191,9 @@ local function graphType(path)
   return own and (own:gsub("/", "."))
 end
 
--- The files that the editor reads, writes and keeps a history of: the manifest, the node files, the graphs and the maps (DESIGN 4, 13.6).
+-- The files that the editor reads, writes and keeps a history of: the manifest, the node files, the graphs and the tilesets (DESIGN 4, 13.6).
 local function isEditorsFile(path)
-  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil or isMapFile(path)
+  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil or isTilesetFile(path)
 end
 
 -- Every file under a folder of the project, apart from what starts with a dot.
@@ -255,7 +255,7 @@ local function fixIds(file)
 end
 
 local function readFile(path)
-  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or isMapFile(path) and "map" or "node"
+  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or isTilesetFile(path) and "tileset" or "node"
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
   local text = format.readFile(absolute(path))
@@ -1379,7 +1379,7 @@ end
 
 -- Sets some values of the nodes' components of a type as one change, such as a rectangle's origin and width that the Shape tool's
 -- drag of its left edge changes (DESIGN 13.3).
-local function setValues(file, paths, typeName, values, label)
+local function setValues(file, paths, typeName, values, label, merge)
   return edit(label or ("Change " .. typeName), function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
@@ -1387,7 +1387,7 @@ local function setValues(file, paths, typeName, values, label)
         setValue(node, typeName, name, value)
       end
     end
-  end)
+  end, merge)
 end
 
 -- Gives the nodes' components of a type the values of another, as one change: each value that it has, and the default
@@ -1979,8 +1979,9 @@ local function newGraph(path)
   return true
 end
 
--- Makes a tileset in tilesets/ (DESIGN 11.7): tiles of 16 pixels of an image that its author names, as a code editor writes it.
-local function newTileset(path)
+-- Makes a tileset in tilesets/ (DESIGN 11.7, 13.10): of an image and its tiles' size, margin and spacing when they are given, as the
+-- palette's New tileset gives them, else tiles of 16 pixels of an image that its author names in a code editor.
+local function newTileset(path, settings)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if not inner:match("^tilesets/.+%.lua$") then
     return false, "A tileset is a Lua file in tilesets/."
@@ -1989,7 +1990,13 @@ local function newTileset(path)
   end
   local text = "-- A tileset (DESIGN 11.7): image names a picture of the project, such as images/tiles.png, cut into tiles of tileWidth by\n" ..
     "-- tileHeight, numbered from 1 along its rows. tiles gives a tile properties, such as collidable and cost, and an animation.\n" ..
-    "---@type onlr.TilesetFile\n" .. format.write({ format = 1, image = "", tileWidth = 16, tileHeight = 16, tiles = {} }, "data")
+    format.write({ format = 1, image = "", tileWidth = 16, tileHeight = 16, tiles = {} }, "tileset")
+  if type(settings) == "table" then
+    local t = { format = 1, image = settings.image or "", tileWidth = settings.tileWidth or 16, tileHeight = settings.tileHeight or 16 }
+    t.margin = (settings.margin or 0) ~= 0 and settings.margin or nil
+    t.spacing = (settings.spacing or 0) ~= 0 and settings.spacing or nil
+    text = format.write(t, "tileset")
+  end
   fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
   format.writeFile(absolute(path), text)
   emitChanged({ path }, true)
@@ -2539,8 +2546,8 @@ local functions = {
   pasteValues = { sig = "bool(string file, value paths, string type, value values)", doc = "Give the nodes' components of a type the values of another, as one change", fn = pasteValues },
   setProperty = { sig = "bool(string file, value paths, string type, string property, value value)",
     doc = "Set a value of the nodes' components; nil puts back the default, or the base's value", fn = setProperty },
-  setValues = { sig = "bool(string file, value paths, string type, value values, string label)",
-    doc = "Set some values of the nodes' components of a type, as one change", fn = setValues },
+  setValues = { sig = "bool(string file, value paths, string type, value values, string label, string merge)",
+    doc = "Set some values of the nodes' components of a type, as one change; the changes of one merge, such as a stroke of the Brush, are one", fn = setValues },
   addComponent = { sig = "bool(string file, value paths, string type)", doc = "Add a component to nodes", fn = addComponent },
   moveComponent = { sig = "bool(string file, value paths, string type, int steps)",
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
@@ -2566,7 +2573,7 @@ local functions = {
     end
   end },
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
-  newTileset = { sig = "bool(string path)", doc = "Make a tileset in tilesets/, whose image a code editor names", fn = newTileset },
+  newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = newTileset },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
   addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = addPackage },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)

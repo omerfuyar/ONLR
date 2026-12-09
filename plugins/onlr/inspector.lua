@@ -263,7 +263,7 @@ end
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
 ---@field panel ecs.Panel
----@field kind "tile"? the Tile workspace's inspector, which shows its map, layer or tiles (DESIGN 13.10)
+---@field kind "tile"? the Tile workspace's inspector of the palette's tileset and its chosen tiles (DESIGN 13.10)
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
 ---without either a component and a heading's section open and a group's and a list's folded
 ---@field drops table[] the rows of the last draw that take a dragged file or node
@@ -272,8 +272,6 @@ end
 ---@field shown ui.Element? the elements of the last draw
 local Inspector = {}
 Inspector.__index = Inspector
--- for the Tile workspace's part, whose objects' components show as a node's (DESIGN 13.10)
-Inspector.typeHeading, Inspector.typeTooltip = typeHeading, typeTooltip
 
 ---What an inspector shows: the chosen nodes of a node file.
 ---@class onlr.editor.Subject
@@ -1327,8 +1325,8 @@ function Inspector:view(surface)
   self.scale = surface.scale
   local out = {}
   if self.kind == "tile" then
-    -- the Tile workspace's inspector shows its map, layer or tiles (DESIGN 13.10)
-    require("tilepanels").inspect(out, self)
+    -- the Tile workspace's inspector shows the palette's tileset and its chosen tiles (DESIGN 13.10)
+    require("tilepanels").inspect(out)
   elseif self.lock then
     self:fileSubject(out)
   elseif shared.running and nodeview.running().playing then

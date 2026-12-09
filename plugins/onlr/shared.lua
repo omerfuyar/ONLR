@@ -73,8 +73,15 @@ function shared.openFile(path)
     nodeview.openFile(path)
   elseif project.graphKind(path) then
     require("graph").openFile(path)
-  elseif project.file(path) and assert(project.file(path)).kind == "map" then
-    require("mapview").openFile(path)
+  elseif project.file(path) and assert(project.file(path)).kind == "tileset" then
+    -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
+    require("tile").setPaletteTileset(path)
+    for i = 1, 10 do
+      if ecs.workspace.getName(i) == "Tile" then
+        ecs.workspace.switch(i)
+      end
+    end
+    shared.show("onlr.palette")
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     require("console").open(path, 1)
   else
@@ -137,13 +144,15 @@ local PANELS = {
   showViewer = { "viewer.file", "the asset viewer" },
   showHistory = { "history.list", "the History panel" },
   showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
-  showMapView = { "onlr.map", "the map view" },
   showPalette = { "onlr.palette", "the palette of tiles" },
-  showLayers = { "onlr.layers", "the layers of the map" },
-  showTileTools = { "onlr.tiletools", "the Tools bar of the Tile workspace" },
+  showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
   showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
 }
-shared.functions = {}
+shared.functions = {
+  openProjectFile = { sig = "void(string path)", doc = "Open a file of the project where it is edited, as a double click in the files panel does", fn = function(path)
+    shared.openFile(path)
+  end },
+}
 for name, panel in pairs(PANELS) do
   shared.functions[name] = { sig = "void()", doc = "Show " .. panel[2], fn = function()
     shared.show(panel[1])

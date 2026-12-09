@@ -69,13 +69,13 @@ runners.onView = function(...)
   end
 end
 
----The parts that show views, each called as onView is: the node views and the Tile workspace's map views (DESIGN 13.3, 13.10).
+---The parts that show views, each called as onView is: the node views (DESIGN 13.3).
 ---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)[]
 runners.viewListeners = {}
 
 local lastViewId = 0
 
----A number for a new view, which no other view of the link has, a node view's or a map view's.
+---A number for a new view, which no other view of the link has.
 ---@return integer
 function runners.newViewId()
   lastViewId = lastViewId + 1
@@ -381,7 +381,7 @@ local function sendFiles(paths)
   local all = paths
   if not all then
     all = {}
-    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph"), project.heldFiles("map") }) do
+    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph"), project.heldFiles("tileset") }) do
       for _, path in ipairs(list) do
         all[#all + 1] = path
       end
@@ -390,16 +390,16 @@ local function sendFiles(paths)
   for _, path in ipairs(all) do
     local file = project.file(path)
     -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
-    -- and a map's, which sti.map reads with onlr.readData, so the node views draw the Tile workspace's change (DESIGN 13.10)
-    local text = file and (file.kind == "node" or file.kind == "graph" or file.kind == "map") and (file.text or file.disk)
+    -- and a tileset's, so the grids draw the change of its inspector before it is saved (DESIGN 13.10)
+    local text = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset") and (file.text or file.disk)
     if text and preview.sent[path] ~= text and (paths or file.dirty) then
       preview.sent[path] = text
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
       send(preview, { type = "file", path = path }, text)
       if file.kind == "node" then
         owe[#owe + 1] = path
-      elseif project.graphKind(path) == "shader" or file.kind == "map" then
-        -- every view draws again for an ira-shader, and for a map, which the preview does not know who reads
+      elseif project.graphKind(path) == "shader" or file.kind == "tileset" then
+        -- every view draws again for an ira-shader, and for a tileset, which the preview does not know who reads
         owe.all = true
       end
     end
