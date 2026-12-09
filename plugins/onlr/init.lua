@@ -9,7 +9,7 @@ require("icons")
 
 -- The plugin's functions, onlr.*, are those of its parts, which each part returns.
 local functions = {}
-for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph" }) do
+for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "tilepanels" }) do
   for name, entry in pairs(require(part).functions) do
     assert(functions[name] == nil, "two parts have the function " .. name)
     functions[name] = entry
@@ -22,3 +22,5 @@ require("panels")
 require("menus")
 -- the Preview panel of ira-shaders (DESIGN 13.9)
 require("shaderpreview")
+-- the Tile workspace's map view and palette (DESIGN 13.10)
+require("mapview")

@@ -49,8 +49,9 @@ data.texts = {}
 ---Runs a data file's text in its sandbox and gives the table it returns.
 ---@param text string the file's Lua
 ---@param path string its path, for the messages
+---@param anyFormat boolean? a file of another tool, such as a map of Tiled's, which has no format of ONLR's to check
 ---@return table
-function data.run(text, path)
+function data.run(text, path, anyFormat)
   local chunk, err = loadstring(text, "@" .. path)
   if not chunk then
     error(err, 0)
@@ -63,7 +64,7 @@ function data.run(text, path)
   if type(result) ~= "table" then
     error(path .. ": a data file returns a table", 0)
   end
-  if result.format ~= data.FORMAT then
+  if not anyFormat and result.format ~= data.FORMAT then
     error(("%s: format %s is not %d, the one that this version of ONLR reads"):format(path, tostring(result.format), data.FORMAT), 0)
   end
   return result
@@ -71,8 +72,9 @@ end
 
 ---Reads a data file of the game, in its sandbox, and checks its format.
 ---@param path string such as "nodes/level.lua"
+---@param anyFormat boolean? a file of another tool, whose format is not checked
 ---@return table
-function data.read(path)
+function data.read(path, anyFormat)
   local text = data.texts[path]
   if not text then
     if not love.filesystem.getInfo(path, "file") then
@@ -80,7 +82,7 @@ function data.read(path)
     end
     text = assert(love.filesystem.read(path))
   end
-  return data.run(text, path)
+  return data.run(text, path, anyFormat)
 end
 
 local manifest

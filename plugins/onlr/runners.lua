@@ -63,7 +63,24 @@ runners.running = { playing = false, paused = false, tree = nil, values = nil }
 ---Called with each message of the preview for a view: its type, the message, and its block with its size in bytes. The block
 ---lies in the runner's buffer, and is read during the call only.
 ---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)
-runners.onView = function() end
+runners.onView = function(...)
+  for _, listen in ipairs(runners.viewListeners) do
+    listen(...)
+  end
+end
+
+---The parts that show views, each called as onView is: the node views and the Tile workspace's map views (DESIGN 13.3, 13.10).
+---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)[]
+runners.viewListeners = {}
+
+local lastViewId = 0
+
+---A number for a new view, which no other view of the link has, a node view's or a map view's.
+---@return integer
+function runners.newViewId()
+  lastViewId = lastViewId + 1
+  return lastViewId
+end
 
 ---The pictures of ira-shaders that the editor asked of the preview, by their numbers (DESIGN 13.9): the Preview panel's and the graph
 ---panels' blocks'.
@@ -324,7 +341,7 @@ local function sendView(id)
   local view = runners.views[id]
   if preview and preview.ready and view then
     send(preview, {
-      type = "view", id = id, path = view.path, x = view.x, y = view.y, zoom = view.zoom,
+      type = "view", id = id, path = view.path, map = view.map, layers = view.layers, x = view.x, y = view.y, zoom = view.zoom,
       width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays, ghost = view.ghost,
       fresh = view.fresh,
     })
@@ -364,7 +381,7 @@ local function sendFiles(paths)
   local all = paths
   if not all then
     all = {}
-    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph") }) do
+    for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph"), project.heldFiles("map") }) do
       for _, path in ipairs(list) do
         all[#all + 1] = path
       end
@@ -373,14 +390,16 @@ local function sendFiles(paths)
   for _, path in ipairs(all) do
     local file = project.file(path)
     -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
-    local text = file and (file.kind == "node" or file.kind == "graph") and (file.text or file.disk)
+    -- and a map's, which sti.map reads with onlr.readData, so the node views draw the Tile workspace's change (DESIGN 13.10)
+    local text = file and (file.kind == "node" or file.kind == "graph" or file.kind == "map") and (file.text or file.disk)
     if text and preview.sent[path] ~= text and (paths or file.dirty) then
       preview.sent[path] = text
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
       send(preview, { type = "file", path = path }, text)
       if file.kind == "node" then
         owe[#owe + 1] = path
-      elseif project.graphKind(path) == "shader" then
+      elseif project.graphKind(path) == "shader" or file.kind == "map" then
+        -- every view draws again for an ira-shader, and for a map, which the preview does not know who reads
         owe.all = true
       end
     end

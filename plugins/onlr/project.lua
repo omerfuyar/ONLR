@@ -163,6 +163,12 @@ local function isNodeFile(path)
   return path:match("^nodes/.+%.lua$") ~= nil
 end
 
+-- A map of Tiled's, as Tiled's Lua export writes it, which sti.map draws: a .lua in maps/, the project's or a package's, as a graph is
+-- in its folder (DESIGN 3.1, 11.7, 13.10).
+local function isMapFile(path)
+  return format.isMap(path)
+end
+
 -- A graph's kind by its folder (DESIGN 6.8, 11.2): "script" in ira-scripts/, "shader" in ira-shaders/, the project's or a package's,
 -- packages/bump/ira-scripts/, or nil for another file.
 local function graphKind(path)
@@ -185,9 +191,9 @@ local function graphType(path)
   return own and (own:gsub("/", "."))
 end
 
--- The files that the editor reads, writes and keeps a history of: the manifest, the node files and the graphs (DESIGN 4, 13.6).
+-- The files that the editor reads, writes and keeps a history of: the manifest, the node files, the graphs and the maps (DESIGN 4, 13.6).
 local function isEditorsFile(path)
-  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil
+  return path == "manifest.lua" or isNodeFile(path) or graphKind(path) ~= nil or isMapFile(path)
 end
 
 -- Every file under a folder of the project, apart from what starts with a dot.
@@ -249,7 +255,7 @@ local function fixIds(file)
 end
 
 local function readFile(path)
-  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or "node"
+  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or isMapFile(path) and "map" or "node"
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
   local text = format.readFile(absolute(path))
@@ -1957,25 +1963,40 @@ local function newGraph(path)
   return true
 end
 
+-- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push and a new map sti (DESIGN 11.2,
+-- 11.10, 13.10), and makes its types known.
+---@param name string such as "push"
+---@return boolean done
+---@return string? message why it is not
+local function addPackage(name)
+  if fs.info(absolute("packages/" .. name .. "/components")) then
+    return true
+  end
+  if not fs.info(home() .. "packages/" .. name .. "/components") then
+    return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
+  end
+  copyFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  scanTypes()
+  forgetTypes(assert(P))
+  -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
+  require("runners").restartPreview()
+  ecs.event.emit("onlr.types")
+  return true
+end
+
 -- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): the push package, copied from ONLR's
 -- own when the project lacks it, and a push.screen of the window's size on the top node, which is made when there is none.
 ---@return boolean done
 ---@return string? message why it is not
 local function scaleToWindow()
-  local p = assert(P)
   local manifest = getFile("manifest.lua")
   local data = manifest and manifest.data
   if not data then
     return false, "The manifest does not load."
   end
-  if not fs.info(absolute("packages/push/components")) then
-    if not fs.info(home() .. "packages/push/components") then
-      return false, "ONLR's push package is not in " .. home() .. "packages/."
-    end
-    copyFolder(home() .. "packages/push", absolute("packages/push"))
-    scanTypes()
-    forgetTypes(p)
-    ecs.event.emit("onlr.types")
+  local added, why = addPackage("push")
+  if not added then
+    return false, why
   end
   local top = type(data.topNode) == "string" and data.topNode or nil
   if not top or not getFile(top) then
@@ -2513,6 +2534,11 @@ local functions = {
   end },
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
+  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as sti, into the project when it lacks it", fn = addPackage },
+  added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a map, so it is read and shown", fn = function(path)
+    getFile(path)
+    emitChanged({ path }, true)
+  end },
   newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
   graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
   graphType = { sig = "value(string path)", doc = "The component type of an ira-script's file, such as door or bump.door, or nil", fn = graphType },

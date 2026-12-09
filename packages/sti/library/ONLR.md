@@ -3,7 +3,7 @@
 These are the files of karai17's [Simple Tiled Implementation](https://github.com/karai17/Simple-Tiled-Implementation),
 at the version that the package's manifest names, with its licence. They are changed so that the library sets no global,
 as every library in ONLR must (DESIGN.md, section 11.2, rule 4), so that a map makes no canvas that it does not draw
-through, so that a map tells when a tile changes, and so that a tile can be put where there was none. ONLR maintains them.
+through, so that a map tells when a tile changes, so that a tile can be put where there was none, and so that a map given as a table finds its images. ONLR maintains them.
 
 Each change is marked with a comment that starts with `ONLR:`. To take a newer version, copy its files here and make the
 same changes:
@@ -40,6 +40,15 @@ same changes:
    ``` lua
    elseif tile then
    	self:addNewLayerTile(layer, nil, tile, x, y)
+   ```
+
+5. `new` and `STI.__call`, in `init.lua`, take a fifth argument, `folder`: a map given as its table names its tilesets'
+   images from that folder, as a map given as a file does from its own. STI named them from the project's top. `sti.map`
+   gives the table that `onlr.readData` reads, so the editor's preview draws a map as the Tile workspace holds it, saved
+   or not (DESIGN 11.7):
+
+   ``` lua
+   dir = folder or ""
    ```
 
 Then run the `tilemap` sample's test, which checks that loading such tiles sets no global.

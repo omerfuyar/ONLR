@@ -263,6 +263,7 @@ end
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
 ---@field panel ecs.Panel
+---@field kind "tile"? the Tile workspace's inspector, which shows its map, layer or tiles (DESIGN 13.10)
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
 ---without either a component and a heading's section open and a group's and a list's folded
 ---@field drops table[] the rows of the last draw that take a dragged file or node
@@ -1311,7 +1312,10 @@ function Inspector:view(surface)
   self.drops = {}
   self.scale = surface.scale
   local out = {}
-  if self.lock then
+  if self.kind == "tile" then
+    -- the Tile workspace's inspector shows its map, layer or tiles (DESIGN 13.10)
+    require("tilepanels").inspect(out)
+  elseif self.lock then
     self:fileSubject(out)
   elseif shared.running and nodeview.running().playing then
     self:runningSubject(out)
@@ -1398,6 +1402,10 @@ function Inspector.create(panel, saved, version)
     self.folded = saved.folded or {}
     self.lock = type(saved.lock) == "table" and type(saved.lock.file) == "string" and type(saved.lock.paths) == "table" and saved.lock or nil
   end
+  -- the preset gives the Tile workspace's inspector its kind (DESIGN 13.1)
+  if type(saved) == "table" and saved.kind == "tile" then
+    self.kind = "tile"
+  end
   panel:acceptDrops({ "file-list", "onlr.node" })
   return self
 end
@@ -1411,7 +1419,7 @@ end
 
 function Inspector:saveState()
   -- The file that it shows is not read back; a test reads it here.
-  return { folded = self.folded, lock = self.lock, file = shared.chosenFile, rects = self:rects() }
+  return { folded = self.folded, lock = self.lock, kind = self.kind, file = shared.chosenFile, rects = self:rects() }
 end
 
 function Inspector:destroy()
@@ -1426,7 +1434,7 @@ local panelType = ui.panelType({
   -- the events whose change the panel shows (DESIGN 13.1); a row's Pick shows that it waits, until a node is clicked (onlr.picking)
   redrawOn = {
     "onlr.opened", "onlr.closed", "onlr.changed", "onlr.chosen", "onlr.tool", "onlr.types", "onlr.saved", "onlr.settings", "onlr.state",
-    "onlr.runningTree", "onlr.runningValues", "onlr.picking", "onlr.shown",
+    "onlr.runningTree", "onlr.runningValues", "onlr.picking", "onlr.shown", "onlr.tile",
   },
   create = Inspector.create,
   view = Inspector.view,

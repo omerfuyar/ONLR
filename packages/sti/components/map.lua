@@ -20,7 +20,11 @@ local function load(path)
   if not path then
     return nil
   end
-  local ok, map = pcall(sti --[[@as fun(path: string): sti.Map]], path)
+  -- the map's table, as the editor holds it in its preview (DESIGN 12.2), with its images named from its folder
+  local ok, map = pcall(function()
+    return (sti --[[@as fun(map: table, plugins: nil, ox: nil, oy: nil, folder: string): sti.Map]])(onlr.readData(path), nil, nil, nil,
+      path:match("^(.*/)") or "")
+  end)
   if not ok then
     error(("sti.map %s: %s"):format(path, tostring(map)), 0)
   end

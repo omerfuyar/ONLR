@@ -65,7 +65,7 @@ function shared.chooseRunning(n)
 end
 
 ---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
----node file in a node view, a graph in a graph panel, a script or a GLSL file in the user's code editor, and any other file in the
+---node file in a node view, a graph in a graph panel, a map in a map view, a script or a GLSL file in the user's code editor, and any other file in the
 ---asset viewer (DESIGN 13.7). graph.lua requires this file, so it is required here when a file opens.
 ---@param path string The file's path in the project, such as ira-scripts/door.lua.
 function shared.openFile(path)
@@ -73,6 +73,8 @@ function shared.openFile(path)
     nodeview.openFile(path)
   elseif project.graphKind(path) then
     require("graph").openFile(path)
+  elseif project.file(path) and assert(project.file(path)).kind == "map" then
+    require("mapview").openFile(path)
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     require("console").open(path, 1)
   else
@@ -135,6 +137,11 @@ local PANELS = {
   showViewer = { "viewer.file", "the asset viewer" },
   showHistory = { "history.list", "the History panel" },
   showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
+  showMapView = { "onlr.map", "the map view" },
+  showPalette = { "onlr.palette", "the palette of tiles" },
+  showLayers = { "onlr.layers", "the layers of the map" },
+  showTileTools = { "onlr.tiletools", "the Tools bar of the Tile workspace" },
+  showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
 }
 shared.functions = {}
 for name, panel in pairs(PANELS) do

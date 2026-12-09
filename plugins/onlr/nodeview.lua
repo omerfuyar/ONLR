@@ -53,7 +53,6 @@ View.__index = View
 local views = {} ---@type table<ecs.Panel, onlr.editor.View>
 -- the component value that the inspector drags, which the chosen node's handles show until the release (DESIGN 13.4)
 local inspected ---@type { file: string, type: string, name: string, value: any }?
-local nextId = 0
 local focused ---@type onlr.editor.View? the node view that had the focus last
 -- the node view without a dropdown that had the focus last, the Scene's, whose node file a view that follows the Scene shows (DESIGN 13.9)
 local scene ---@type onlr.editor.View?
@@ -1086,7 +1085,7 @@ end
 
 -- The link's messages for the views
 
-runners.onView = function(kind, message, block, size)
+runners.viewListeners[#runners.viewListeners + 1] = function(kind, message, block, size)
   for _, view in pairs(views) do
     if kind == "down" then
       view.panel:redraw()
@@ -1834,9 +1833,8 @@ function View:pointer(event)
 end
 
 function View.create(panel, saved, version)
-  nextId = nextId + 1
   local self = setmetatable({
-    panel = panel, id = nextId, x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
+    panel = panel, id = runners.newViewId(), x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
     visible = true, nodes = {}, byPath = {}, indexOf = {}, overlays = {},
   }, View)
   if version == STATE_VERSION and type(saved) == "table" then

@@ -23,10 +23,12 @@ local atlas = require(cwd .. "atlas")
 local Map   = {}
 Map.__index = Map
 
-local function new(map, plugins, ox, oy)
+local function new(map, plugins, ox, oy, folder)
 	local dir = ""
 
 	if type(map) == "table" then
+		-- ONLR: a map given as its table may name the folder that its tilesets' images are named from, as its file's would
+		dir = folder or ""
 		map = setmetatable(map, Map)
 	else
 		-- Check for valid map type
@@ -57,8 +59,8 @@ end
 -- @param ox Offset of map on the X axis (in pixels)
 -- @param oy Offset of map on the Y axis (in pixels)
 -- @return table The loaded Map
-function STI.__call(_, map, plugins, ox, oy)
-	return new(map, plugins, ox, oy)
+function STI.__call(_, map, plugins, ox, oy, folder)
+	return new(map, plugins, ox, oy, folder)
 end
 
 --- Flush image cache.

@@ -301,6 +301,12 @@ function handlers.file(message, block)
     end
     return
   end
+  -- another file that a component reads with onlr.readData, such as a map of the Tile workspace's: every view is made again, as the
+  -- preview does not know which components read it (DESIGN 12.2, 11.7)
+  if not message.path:match("^nodes/") then
+    loadAll()
+    return
+  end
   for _, view in pairs(views) do
     if not view.root or view.files[message.path] then
       load(view)
@@ -348,6 +354,26 @@ function handlers.change(message)
   end
 end
 
+-- The node file of a map view: under nodes/, so it builds as a node file, with a name that a project's file cannot have. Its text
+-- changes with the layers that the view shows, and the view is made again then. No layer shown draws nothing: the node is off.
+local function mapNode(id, map, layers)
+  local path = ("nodes/.map%d.lua"):format(id)
+  local names = {}
+  for i, name in ipairs(layers) do
+    names[i] = ("%q"):format(name)
+  end
+  local text = ("return { format = %d, id = %q, name = \"Map\", active = %s, components = { sti = { map = { map = %q, layers = { %s } } } } }")
+    :format(data.FORMAT, "m4pv1w", tostring(#layers > 0), map, table.concat(names, ", "))
+  if data.texts[path] ~= text then
+    data.texts[path] = text
+    data.forget(path)
+    if views[id] then
+      views[id].loaded = nil
+    end
+  end
+  return path
+end
+
 -- Which node file to draw, from where, and at what size. A view that is closed is forgotten.
 function handlers.view(message)
   local view = views[message.id]
@@ -358,6 +384,7 @@ function handlers.view(message)
       link.dropMemory(view)
     end
     views[message.id] = nil
+    data.texts[("nodes/.map%d.lua"):format(message.id)] = nil
     return
   end
   if not view then
@@ -366,6 +393,11 @@ function handlers.view(message)
       height = 0, extents = setmetatable({}, { __mode = "k" }),
     }
     views[message.id] = view
+  end
+  -- a map view of the Tile workspace (DESIGN 13.10): a node file of its own, held here alone, whose one node draws the map with sti.map,
+  -- with the layers that the view shows, so it is drawn, moved and zoomed as a node view is
+  if message.map then
+    message.path = mapNode(message.id, message.map, message.layers or {})
   end
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom

@@ -86,6 +86,12 @@ fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { 
   shared.openFile, function(path)
     return graph.newFile("ira-shaders", path)
   end)
+-- maps of Tiled, in maps/, the project's or a package's, which open in the Tile workspace's map view (DESIGN 13.10)
+fs.registerKind({ name = "onlr.map", label = "Map", extensions = { "lua" }, folder = "maps/", icon = "grid", color = "#e5c07b" },
+  shared.openFile, function(path)
+    local ok, message = require("tilepanels").newMap(inFolder("maps/", path, true))
+    return ok, message or ""
+  end)
 -- LÖVE's shaders, which a code editor edits (DESIGN 6.8)
 fs.registerKind({ name = "onlr.glsl", label = "GLSL shader", extensions = { "glsl" }, icon = "fileShader", color = "#c678dd", view = "text" }, shared.openFile)
 -- each package of packages/ (DESIGN 11.2)
