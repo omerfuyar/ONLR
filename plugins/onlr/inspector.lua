@@ -480,6 +480,14 @@ function Inspector:control(subject, id, decl, value, set)
         local current = value ~= MIXED and value or nil
         return fields.pickEntries(current, set, fields.nodeItems(subject.tree, needs, current, set))
       end),
+      -- Open, as a file's reference has it (DESIGN 13.4): it chooses the node that the reference names, in its file
+      ui.button({ ui.icon("fileNode", { color = named and "accent" or nil }) }, {
+        id = id .. ":open", disabled = not named,
+        tooltip = named and ("Open: choose " .. (named.name or value) .. " in the node hierarchy") or "Open: it names no node",
+        onClick = function()
+          project.choose(subject.file, { value })
+        end,
+      }),
       ui.button(mine and "Cancel" or "Pick", {
         id = id .. ":pick",
         tooltip = mine and "End the pick, setting nothing" or "Then click the node, in a node view or in the node hierarchy", keys = mine and "Escape" or nil,
@@ -1124,8 +1132,8 @@ function Inspector:fileSubject(out)
         local script = project.typeFile(typeName)
         self.panel:openMenu({
           -- the type's file opens where it is edited, as a double click in the files panel opens it: a script in the code editor,
-          -- an ira-script in a graph panel (DESIGN 13.4)
-          { label = "Open script", enabled = script ~= "", onClick = function()
+          -- an ira-script in a graph panel of the Script workspace, as Open graph (DESIGN 13.4)
+          { label = project.graphKind(script) and "Open graph" or "Open script", enabled = script ~= "", onClick = function()
             shared.openFile(script)
           end },
           { line = true },

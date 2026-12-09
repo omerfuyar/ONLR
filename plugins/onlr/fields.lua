@@ -133,8 +133,52 @@ function fields.pickButton(panel, id, entries)
   end })
 end
 
+-- The icon of each kind of reference that holds no file, as the files panel shows such files (DESIGN 13.4).
+local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
+
+-- Where shared.openFile opens a file, for the Open button's tooltip (DESIGN 13.7): a node file in Scene, a graph in Script or Shader,
+-- a Lua script or a GLSL file in the code editor, and any other file in the asset viewer.
+local function placeOf(path)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  if path:match("^nodes/.+%.lua$") then
+    return "Scene"
+  elseif inner:match("^ira%-scripts/.+%.lua$") then
+    return "Script"
+  elseif inner:match("^ira%-shaders/.+%.lua$") then
+    return "Shader"
+  elseif path:match("%.lua$") or path:match("%.glsl$") then
+    return "the code editor"
+  end
+  return "the asset viewer"
+end
+
+---The Open button of a reference, after its target (DESIGN 13.4): the icon of the file's kind, as the files panel shows it, which opens the
+---file where it is edited, as a double click there does. It is dimmed while the reference holds no file, or one that is missing.
+---@param id string the reference's id; the button's is id .. ":open"
+---@param path string? the file, from the project's folder
+---@param kind string the property's kind, whose icon shows while it holds no file
+---@return ui.Element
+function fields.openButton(id, path, kind)
+  local exists = path ~= nil and path ~= "" and project.folder() ~= nil and fs.info(project.folder() .. path) ~= nil
+  local info = exists and fs.kindOf(path --[[@as string]]) or nil
+  local icon = info and info.icon or KIND_ICONS[kind] or "file"
+  local tooltip
+  if path == nil or path == "" then
+    tooltip = "Open: it holds no file"
+  elseif not exists then
+    tooltip = "Open: " .. path .. " is missing"
+  else
+    tooltip = "Open in " .. placeOf(path)
+  end
+  return ui.button({ ui.icon(icon, { color = info and info.color or nil }) }, { id = id .. ":open", disabled = not exists, tooltip = tooltip,
+    onClick = function()
+      -- shared requires the panels that open files, which require this file
+      require("shared").openFile(path --[[@as string]])
+    end })
+end
+
 ---A reference to a file of the project (DESIGN 13.4): its path in a field, which takes a typed path at Return, the system's dialog behind
----its button, and the target, a list of the project's files that it takes by folder. A path from outside the project is copied in first,
+---its button, the target, a list of the project's files that it takes by folder, and Open, which opens the file where it is edited. A path from outside the project is copied in first,
 ---after asking, as a game reads only its own folder (DESIGN 3.1); a drop on the row is the panel's.
 ---@param panel ecs.Panel
 ---@param id string
@@ -160,6 +204,7 @@ function fields.reference(panel, id, value, options)
         set(path or "")
       end, fields.fileItems(fields.filesOfKind(kind, options.extensions), current, set, kind == "nodeFile" and "nodes/" or nil), options.none)
     end),
+    fields.openButton(id, shown, kind),
   })
 end
 
