@@ -103,9 +103,9 @@ function onlr.getScreenSize()
   return love.graphics.getDimensions()
 end
 
----Reads a file of the project that holds a Lua table and runs no code, such as a map of Tiled's, in the sandbox of a node file
----(DESIGN 4.1, 7.2): the table that it returns. In the editor's preview it reads the file as the editor holds it, saved or not, so
----a package that draws such a file, as sti.map does a map, draws what the Tile workspace changed (DESIGN 12.2). An error names the file.
+---Reads a file of the project that holds a Lua table and runs no code, such as a game's own table of levels, in the sandbox of a node
+---file (DESIGN 4.1, 7.2): the table that it returns. In the editor's preview it reads the file as the editor holds it, saved or not
+---(DESIGN 12.2). An error names the file.
 ---@param path string such as "maps/level.lua"
 ---@return table
 function onlr.readData(path)

@@ -4,6 +4,8 @@
 -- than two points, open or a loop. It turns and scales with its node, so a fixture on a node under the body may sit anywhere on it.
 -- Before each step, a fixture whose node moved under its body, or whose shape changed, is made again, and a property that a
 -- script changed is set (DESIGN 11.4).
+-- On a node with onlr.grid in place of a shape, it is a box for each of the grid's collidable cells, a cell whose tile's property
+-- collidable is true in its tileset, made again when a cell changes (DESIGN 11.4, 11.7).
 local onlr = require("onlr")
 local find = require("physics.find")
 
@@ -13,9 +15,11 @@ local find = require("physics.find")
 ---@field fixture love.Fixture?
 ---@field private seen any[]? its shape and its place in the body, at the last check
 ---@field private applied table<string, any> the properties as they were last set on the fixture
+---@field private cellFixtures table<integer, love.Fixture>? a grid's fixtures, by row * 65536 + column
 local Fixture = {}
 
-Fixture.needs = { "onlr.shape" }
+-- its node's outline, or its grid of tiles
+Fixture.needs = { { "onlr.shape", "onlr.grid" } }
 
 Fixture.friction = onlr.property.number(0.2, { min = 0, description = "How much it holds what slides on it: 0 is ice" })
 Fixture.restitution = onlr.property.number(0, { min = 0, description = "How much it bounces: 1 keeps all its speed" })
@@ -39,10 +43,22 @@ function Fixture:disable()
   end
 end
 
----The fixture of love.physics, for all that LÖVE's own functions do; nil while it is not fixed to a running body.
+---The fixture of love.physics, for all that LÖVE's own functions do; nil while it is not fixed to a running body. On a grid's node, the
+---fixture of a cell, by its column and row from 1, nil when its tile does not collide.
+---@param column integer? a grid's
+---@param row integer?
 ---@return love.Fixture?
-function Fixture:get()
+function Fixture:get(column, row)
+  if column and row then
+    return self.cellFixtures and self.cellFixtures[row * 65536 + column]
+  end
   return self.fixture
+end
+
+-- The grid of its node, when it has one in place of a shape.
+function Fixture:_grid()
+  local components = self.node.components.onlr
+  return not components.shape and components.grid or nil
 end
 
 -- Points of the node's space, x, y, x, y, in the body's space.
@@ -93,9 +109,18 @@ end
 
 -- Whether the node's outline or its place in the body changed since the last check, which then keeps them (find.start).
 function Fixture:_changed()
-  local shape = assert(self.node.components.onlr.shape)
+  local grid = self:_grid()
   self.seen = self.seen or {}
   find.start(self.seen)
+  if grid then
+    -- a cell that changes tells its node, and is made again alone (tileChanged)
+    find.note(grid.tileset)
+    find.note(grid.columns)
+    find.note(grid.rows)
+    find.place(self.node, self.owner.node)
+    return find.finish()
+  end
+  local shape = assert(self.node.components.onlr.shape)
   find.note(shape.kind)
   find.note(shape.origin.x)
   find.note(shape.origin.y)
@@ -123,9 +148,58 @@ local SETTERS = {
   end,
 }
 
--- Sets on the fixture the properties that differ from those set last.
+local NAMES = { "density", "friction", "restitution", "sensor" }
+
+-- Sets on the fixture the properties that differ from those set last, on each of a grid's.
 function Fixture:_apply()
-  find.apply(self.applied, self, SETTERS, assert(self.fixture))
+  if not self.cellFixtures then
+    find.apply(self.applied, self, SETTERS, assert(self.fixture))
+    return
+  end
+  for _, name in ipairs(NAMES) do
+    local value = self[name]
+    if self.applied[name] ~= value then
+      self.applied[name] = value
+      for _, f in pairs(self.cellFixtures) do
+        SETTERS[name](f, value, self)
+      end
+    end
+  end
+end
+
+-- A grid's cell fixed to the body as a box, when its tile collides, with the properties as they are set.
+function Fixture:_fixCell(grid, b, column, row)
+  local key = row * 65536 + column
+  local old = self.cellFixtures[key]
+  if old and not old:isDestroyed() then
+    old:destroy()
+  end
+  self.cellFixtures[key] = nil
+  local w, h = grid:getCellSize()
+  if not w or grid:getProperties(column, row).collidable ~= true then
+    return
+  end
+  local x, y = (column - 1) * w, (row - 1) * h
+  local f = love.physics.newFixture(b, love.physics.newPolygonShape(inBody(self.node, b, { x, y, x + w, y, x + w, y + h, x, y + h })),
+    self.applied.density)
+  f:setUserData(self)
+  for _, name in ipairs(NAMES) do
+    if name ~= "density" then
+      SETTERS[name](f, self.applied[name], self)
+    end
+  end
+  self.cellFixtures[key] = f
+end
+
+-- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: that cell is made again, so a
+-- wall that a script puts stops a body in the next step (DESIGN 11.7).
+function Fixture:tileChanged(column, row)
+  local grid = self:_grid()
+  local b = self.owner and self.owner.b
+  if grid and b and self.cellFixtures then
+    self:_fixCell(grid, b, column, row)
+    b:resetMassData()
+  end
 end
 
 -- Not called by scripts: the body calls it before each step. A fixture whose shape or place changed is made again, which
@@ -134,7 +208,7 @@ function Fixture:_sync()
   if self:_changed() then
     self:_unfix()
     self:_fix()
-  elseif self.fixture then
+  elseif self.fixture or self.cellFixtures then
     self:_apply()
   end
 end
@@ -146,6 +220,18 @@ function Fixture:_fix()
     return
   end
   self:_changed()
+  local grid = self:_grid()
+  if grid then
+    self.cellFixtures = {}
+    self.applied = { density = self.density, friction = self.friction, restitution = self.restitution, sensor = self.sensor }
+    for row = 1, grid.rows do
+      for column = 1, grid.columns do
+        self:_fixCell(grid, b, column, row)
+      end
+    end
+    b:resetMassData()
+    return
+  end
   local made = self:_shape(b)
   if not made then
     return
@@ -162,6 +248,12 @@ function Fixture:_unfix()
     self.fixture:destroy()
   end
   self.fixture = nil
+  for _, f in pairs(self.cellFixtures or {}) do
+    if not f:isDestroyed() then
+      f:destroy()
+    end
+  end
+  self.cellFixtures = nil
 end
 
 return Fixture

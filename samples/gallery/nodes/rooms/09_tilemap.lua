@@ -1,5 +1,5 @@
--- STI: a map made with Tiled, drawn by two nodes, its ground and its top, with a coin between them. The ground's tiles that Tiled
--- marks collidable are fixtures of Box2D, which a ball falls onto, and the map's object Goal becomes a flag, whose pole's colour the object sets.
+-- Tiles: a level's ground and its top, two nodes with onlr.grid, drawn by their z with coins between them, which are child instances
+-- of the ground's Objects node, as a flag is. The ground's collidable cells are fixtures of Box2D, which a ball falls onto.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,8 +7,8 @@ return {
   name = "Tile map",
   components = {
     room = {
-      about = "sti.map draws a Tiled map's layers, the coin between them. sti.physics makes its collidable tiles fixtures, sti.objects its Goal a flag, whose gold pole is a property of the object in Tiled.",
-      title = "Tile maps from Tiled (STI)",
+      about = "Each layer of tiles is a node with onlr.grid, drawn by its z: the coins, child instances of the ground's Objects, are between the ground and the top. physics.fixture makes the ground's collidable cells fixtures, which the ball falls onto.",
+      title = "Tiles as nodes",
     },
   },
   children = {
@@ -20,25 +20,76 @@ return {
       sclX = 4,
       sclY = 4,
       components = {
-        sti = {
-          map = { layers = { "ground" }, map = "maps/level.lua" },
-          objects = {},
-          physics = {},
+        onlr = {
+          grid = {
+            cells = {
+              "1 1 1 1",
+              "0 2 0 0",
+              "1 1 1 1",
+            },
+            columns = 4,
+            rows = 3,
+            tileset = "tilesets/tiles.lua",
+          },
+        },
+        physics = {
+          body = { type = "static" },
+          fixture = {},
         },
       },
-    },
-    {
-      id = "c01n09",
-      name = "Coin",
-      posX = 300,
-      posY = 170,
-      sclX = 2,
-      sclY = 2,
-      components = {
-        onlr = {
-          sprite = { image = "images/coin.png", origin = { x = 8, y = 8 } },
+      children = {
+        {
+          id = "0bj009",
+          name = "Objects",
+          children = {
+            {
+              id = "g0a109",
+              instance = {
+                base = "nodes/parts/flag.lua",
+                changes = {
+                  f1ag09 = {
+                    components = {
+                      onlr = {
+                        paint = { color = { 1, 0.8, 0.2, 1 } },
+                      },
+                    },
+                    name = "Goal",
+                    posX = 40,
+                    posY = 24,
+                  },
+                },
+              },
+            },
+            {
+              id = "c01n91",
+              instance = {
+                base = "nodes/parts/coin.lua",
+                changes = {
+                  c01n00 = {
+                    posX = 8,
+                    posY = 24,
+                    sclX = 0.5,
+                    sclY = 0.5,
+                  },
+                },
+              },
+            },
+            {
+              id = "c01n92",
+              instance = {
+                base = "nodes/parts/coin.lua",
+                changes = {
+                  c01n00 = {
+                    posX = 56,
+                    posY = 24,
+                    sclX = 0.5,
+                    sclY = 0.5,
+                  },
+                },
+              },
+            },
+          },
         },
-        spin = {},
       },
     },
     {
@@ -69,9 +120,18 @@ return {
       posY = 90,
       sclX = 4,
       sclY = 4,
+      z = 1,
       components = {
-        sti = {
-          map = { layers = { "top" }, map = "maps/level.lua" },
+        onlr = {
+          grid = {
+            cells = {
+              "",
+              "0 0 0 1",
+            },
+            columns = 4,
+            rows = 3,
+            tileset = "tilesets/tiles.lua",
+          },
         },
       },
     },

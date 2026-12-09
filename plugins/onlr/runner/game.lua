@@ -103,7 +103,7 @@ local function carried(decl, value)
       group[field] = carried(fieldDecl, value[field])
     end
     return group
-  elseif kind == "image" or kind == "sound" or kind == "font" then
+  elseif kind == "image" or kind == "sound" or kind == "font" or kind == "tileset" then
     return data.paths[value]
   elseif kind == "node" then
     return nodes.isNode(value) and numberOf(value) or nil

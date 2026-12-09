@@ -25,7 +25,7 @@ local component = {}
 ---that its components have these fields.
 ---@class onlr.Component
 ---@field node onlr.Node
----@field needs? string[]
+---@field needs? (string|string[])[] the types that its node needs: a name, or a list of names of which one is needed (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
 ---@field setEnabled fun(self: onlr.Component, enabled: boolean) turns the component on or off, at once: enable or disable is called before it returns
 
@@ -34,7 +34,7 @@ local component = {}
 ---In the game, the engine's name, each package's and each folder of components/ are always tables, empty on a node
 ---without their types: node.components.bump.body is nil on a node without a body, and components.bmup.body is an error.
 ---@class onlr.Components
----@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, paint: onlr.paint?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
+---@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, grid: onlr.grid?, paint: onlr.paint?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
 ---@field [string] any a script's component, or the table of a package or of a folder
 
 ---A component type, as the engine keeps it.
@@ -43,7 +43,7 @@ local component = {}
 ---@field table table the table that the type's file returns
 ---@field file string the type's file
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
----@field needs string[] the types that its components need on their node (DESIGN 6.6)
+---@field needs (string|string[])[] the types that its components need on their node: a name, or a list of which one (DESIGN 6.6)
 ---@field meta table the metatable that its components share
 ---@field walked string[]? the frame functions that it has, which the lists keep
 ---@field walkedVersion integer?
@@ -353,14 +353,21 @@ function component.type(name)
 
   loading[name] = true
   local ok2, err = pcall(function()
+    -- a need is a type's name, or a list of names of which the node needs one, the first added when it has none (DESIGN 6.6)
     for _, need in ipairs(t.needs or {}) do
-      if type(need) ~= "string" then
-        error(file .. ": needs is a list of types' names", 0)
+      local names = type(need) == "table" and need or { need }
+      if #names == 0 then
+        error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
       end
-      if need == name then
-        error(("the types %s need each other in a circle"):format(name), 0)
+      for _, one in ipairs(names) do
+        if type(one) ~= "string" then
+          error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
+        end
+        if one == name then
+          error(("the types %s need each other in a circle"):format(name), 0)
+        end
+        component.type(one)
       end
-      component.type(need)
       info.needs[#info.needs + 1] = need
     end
   end)
@@ -443,8 +450,10 @@ local function order(node)
     end
     done[r] = true
     for _, need in ipairs(r.type.needs) do
-      if byName[need] then
-        visit(byName[need])
+      for _, one in ipairs(component.oneOf(need)) do
+        if byName[one] then
+          visit(byName[one])
+        end
       end
     end
     out[#out + 1] = r
@@ -476,6 +485,26 @@ function component.make(node, info)
   return r
 end
 
+---The names of a need: a type's name alone, or the list of which one is needed (DESIGN 6.6).
+---@param need string|string[]
+---@return string[]
+function component.oneOf(need)
+  return type(need) == "table" and need or { need }
+end
+
+---Whether a need is met by the types that a node has, given as a set of names.
+---@param need string|string[]
+---@param have table<string, any>
+---@return boolean
+function component.met(need, have)
+  for _, one in ipairs(component.oneOf(need)) do
+    if have[one] then
+      return true
+    end
+  end
+  return false
+end
+
 ---The types that a node lacks among those that the given types need, with what they need in turn.
 ---@param node onlr.Node
 ---@param names string[]
@@ -490,10 +519,11 @@ function component.missingNeeds(node, names)
   end
   local function add(name)
     for _, need in ipairs(component.type(name).needs) do
-      if not have[need] then
-        have[need] = true
-        out[#out + 1] = need
-        add(need)
+      if not component.met(need, have) then
+        local first = component.oneOf(need)[1]
+        have[first] = true
+        out[#out + 1] = first
+        add(first)
       end
     end
   end

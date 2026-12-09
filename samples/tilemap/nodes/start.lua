@@ -1,6 +1,6 @@
--- The sti package's sample: a map of Tiled on a node that is not at the world's corner, whose ground collides with a box of
--- bump and a ball of Box2D, and whose object Goal becomes a flag; and the same map drawn by two nodes, one its ground and one
--- its top, as a game puts its player between them.
+-- The grid's sample (DESIGN 11.7): a layer of tiles on a node that is not at the world's corner, whose red tiles collide with a box
+-- of bump and a ball of Box2D, with a flag as a child instance; a top layer, drawn after it by its z, with a flipped tile; and a
+-- lift of tiles on a kinematic body, which its node moves.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -9,17 +9,95 @@ return {
   children = {
     {
       id = "m4p000",
-      name = "Map",
+      name = "Ground",
       posX = 16,
       posY = 8,
       components = {
-        sti = {
-          bump = {},
-          map = {
-            map = "maps/level.lua",
+        bump = {
+          body = {},
+        },
+        onlr = {
+          grid = {
+            cells = {
+              "1 1 1 1",
+              "0 2 0 0",
+              "1 1 1 1",
+            },
+            columns = 4,
+            rows = 3,
+            tileset = "tilesets/tiles.lua",
           },
-          objects = {},
-          physics = {},
+        },
+        physics = {
+          body = {
+            type = "static",
+          },
+          fixture = {},
+        },
+      },
+      children = {
+        {
+          id = "0bj000",
+          name = "Objects",
+          children = {
+            {
+              id = "g0a100",
+              instance = {
+                base = "nodes/flag.lua",
+                changes = {
+                  f1ag00 = {
+                    name = "Goal",
+                    posX = 40,
+                    posY = 24,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "t0p000",
+      name = "Top",
+      posX = 16,
+      posY = 8,
+      z = 1,
+      components = {
+        onlr = {
+          grid = {
+            cells = {
+              "",
+              "0 0 0 1h",
+            },
+            columns = 4,
+            rows = 3,
+            tileset = "tilesets/tiles.lua",
+          },
+        },
+      },
+    },
+    {
+      id = "l1ft00",
+      name = "Lift",
+      posX = 100,
+      posY = 80,
+      components = {
+        onlr = {
+          grid = {
+            cells = {
+              "1 1",
+            },
+            columns = 2,
+            rows = 1,
+            tileset = "tilesets/tiles.lua",
+          },
+        },
+        physics = {
+          body = {
+            type = "kinematic",
+          },
+          fixture = {},
         },
       },
     },
@@ -55,30 +133,6 @@ return {
         physics = {
           body = {},
           fixture = {},
-        },
-      },
-    },
-    {
-      id = "back00",
-      name = "Back",
-      components = {
-        sti = {
-          map = {
-            layers = { "ground" },
-            map = "maps/level.lua",
-          },
-        },
-      },
-    },
-    {
-      id = "fr0nt0",
-      name = "Front",
-      components = {
-        sti = {
-          map = {
-            layers = { "top" },
-            map = "maps/level.lua",
-          },
         },
       },
     },

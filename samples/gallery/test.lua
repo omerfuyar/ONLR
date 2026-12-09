@@ -63,9 +63,12 @@ check.run(function()
       check.frames(120)
       local y = ball.posY
       check.frames(30)
-      check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the map's ground: " .. y .. ", " .. ball.posY)
-      check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the map's object Goal is a flag")
-      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "the object's property of Tiled colours the pole")
+      check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the ground's grid: " .. y .. ", " .. ball.posY)
+      local objects = assert(tree.find("Objects"))
+      check.equal(objects:getParent(), tree.find("Ground"), "the objects are nodes under the ground")
+      check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the Goal is an instance of the flag")
+      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "whose change colours the pole")
+      check.equal(#tree.findAll("Coin"), 2, "and the coins are instances too")
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)
@@ -168,7 +171,7 @@ check.run(function()
       -- a click walks the ball round the swamp, which costs more, to the far side; a right click puts a wall, and takes it
       local level, walker = assert(tree.find("Level")), assert(tree.find("Walker"))
       local finder = level.components.astar.finder
-      local map = level.components.sti.map:get()
+      local ground = assert(assert(tree.find("Ground")).components.onlr.grid)
       local screen = assert(tree.findComponent("push.screen"))
       local tx, ty = finder:toWorld(18, 4)
       local cx, cy = screen:toReal(tx, ty)
@@ -177,16 +180,17 @@ check.run(function()
       local swamp = false
       for i = 1, #path, 2 do
         local column, row = finder:toTile(path[i], path[i + 1])
-        swamp = swamp or map.layers.ground.data[row][column].properties.cost == 4
+        swamp = swamp or ground:getProperties(column, row).cost == 4
       end
       check.ok(not swamp, "round the swamp, which costs more than going round")
       check.frames(240)
       local wx, wy = walker:toWorld(0, 0)
       check.ok(math.abs(wx - tx) < 1e-6 and math.abs(wy - ty) < 1e-6, "and it gets there")
       local rx, ry = screen:toReal(finder:toWorld(2, 1))
-      level:send("mousepressed", rx, ry, 2)
+      local walls = assert(tree.find("Walls"))
+      walls:send("mousepressed", rx, ry, 2)
       check.equal(finder:isOpen(2, 1), false, "a right click puts a wall")
-      level:send("mousepressed", rx, ry, 2)
+      walls:send("mousepressed", rx, ry, 2)
       check.equal(finder:isOpen(2, 1), true, "and takes it")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain

@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "astar",
-  description = "Pathfinding: the cheapest path through a Tiled map's tiles, and walkers that follow it",
+  description = "Pathfinding: the cheapest path through the tiles of grids, and walkers that follow it",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.2.0",
   license = "0BSD",

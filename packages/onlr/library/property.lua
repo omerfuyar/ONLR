@@ -103,7 +103,7 @@ local TAKEN = {
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).
-property.REFERENCES = { image = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
+property.REFERENCES = { image = true, tileset = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
 
 local function fail(message)
   error(message, 4)
@@ -314,6 +314,14 @@ function property.image(options)
   return declare("image", nil, options)
 end
 
+---A tileset of the project, a data file of tilesets/ (DESIGN 11.7). The component gets it loaded, with its image cut into tiles and
+---each tile's properties, which every component that names the file shares.
+---@param options? onlr.PropertyOptions
+---@return onlr.Tileset?
+function property.tileset(options)
+  return declare("tileset", nil, options)
+end
+
 ---A sound file of the project, and whether LÖVE streams it. Each component gets a LÖVE source of its own, so two can play at
 ---once. A node file keeps it as its path, decoded whole, or as { path = "sounds/song.ogg", stream = true }.
 ---@param options? onlr.SoundOptions
@@ -474,7 +482,7 @@ end
 ---Loads a file for a component, and holds it in the component's name.
 ---@param ctx onlr.ValueContext
 ---@param name string the property's name, for errors
----@param kind "image"|"font"|"sound"|"shader"|"node"
+---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
 ---@param path string?
 ---@param option any
 ---@return any
@@ -541,6 +549,8 @@ function property.convert(decl, value, ctx, name, resolve)
     return value and property.load(ctx, name, "image", value)
   elseif kind == "shader" then
     return value and property.load(ctx, name, "shader", value)
+  elseif kind == "tileset" then
+    return value and property.load(ctx, name, "tileset", value)
   elseif kind == "sound" then
     local path, stream = property.soundOf(decl, value)
     local source = path and property.load(ctx, name, "sound", path, stream)

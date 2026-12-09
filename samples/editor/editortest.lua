@@ -506,133 +506,6 @@ end
 
 -- An ira-shader (DESIGN 13.9): the Shader workspace's graph panel starts with its Output, the Preview panel draws it, each block shows
 -- a picture of its value, a block that names no property is red, and Copy as GLSL writes the whole shader.
--- The Tile workspace (DESIGN 13.10): a map of Tiled's, as .tmx and as .tmj with a tileset of its own file, comes in as the same map of
--- maps/, with its tileset embedded, its properties by name and its image named from the map; a tile chosen in the palette and a click in
--- the map view paint it, which Undo takes back; a new map brings the sti package, and the layers panel adds a layer and hides one.
-local function tileTest(test)
-  local function waitUntil(condition, seconds)
-    for _ = 1, (seconds or 10) / 0.05 do
-      if condition() then
-        return true
-      end
-      test.wait(0.05)
-    end
-    return condition() and true or false
-  end
-  local function save()
-    test.key("Ctrl+S")
-    test.wait()
-  end
-  local function shown(type)
-    local found
-    for _, panel in ipairs(test.panels()) do
-      if panel.type == type and pcall(test.rect, panel.id) then
-        found = panel.id
-      end
-    end
-    return assert(found, "no shown panel " .. type)
-  end
-  local here = assert(io.popen("pwd")):read("*l") .. "/"
-  check(test.call("onlr.importMapFile", here .. "tiled/level.tmx") == "maps/level.lua", "the .tmx comes in as maps/level.lua")
-  check(test.call("onlr.importMapFile", here .. "tiled/level.tmj") == "maps/level 2.lua", "the .tmj comes in beside it")
-  local map = read("maps/level.lua")
-  check(map == read("maps/level 2.lua"), "the .tmx and the .tmj of one map come in as the same map")
-  check(map:find("1, 2, 0,\n        0, 1, 2,", 1, true), "the layer's tiles, in rows")
-  check(map:find("properties = { collidable = true, cost = 3 }", 1, true), "the tileset of its own file is embedded, with its tile's properties")
-  check(map:find('image = "../tiled/tiles.png"', 1, true), "an image in the project stays, named from the map")
-  check(map:find('title = "A & B"', 1, true) and map:find('version = "1.10"', 1, true), "the map's properties and version")
-  check(read("packages/sti/components/map.lua") ~= "", "bringing a map in brings the sti package")
-
-  -- the palette's first tile, and a click on the map's first cell, paint it with Brush
-  check(waitUntil(function()
-    return test.panel(shown("onlr.map")).state.file == "maps/level 2.lua"
-  end), "the map view shows the map that came in last")
-  local palette = test.rect(shown("onlr.palette"))
-  test.click(palette.x + 4, palette.y + 4)
-  test.wait(0.1)
-  test.key("B")
-  local viewId = shown("onlr.map")
-  local view, state = test.rect(viewId), test.panel(viewId).state
-  local function cell(column, row)
-    return view.x + ((column - 0.5) * 16 - state.x) * state.zoom, view.y + ((row - 0.5) * 16 - state.y) * state.zoom
-  end
-  test.click(cell(3, 1))
-  test.wait(0.2)
-  save()
-  check(read("maps/level 2.lua"):find("1, 2, 1,\n        0, 1, 2,", 1, true), "Brush puts the chosen tile")
-  test.key("Ctrl+Z")
-  test.wait(0.1)
-  save()
-  check(read("maps/level 2.lua") == map, "Undo takes the tile back")
-
-  -- a new map, 20 by 15 cells of 16 pixels, with one tile layer; the layers panel adds one above it, and its eye hides it in the view
-  check(test.call("onlr.newMap", "room"), "New map makes a map")
-  check(read("maps/room.lua"):find("width = 20", 1, true) and read("maps/room.lua"):find('name = "Tile Layer 1"', 1, true), "the new map")
-  test.wait(0.3)
-  local layers = test.rect(shown("onlr.layers"))
-  local add = test.panel(shown("onlr.layers")).state.addTiles
-  test.click(layers.x + add.x + add.width / 2, layers.y + add.y + add.height / 2)
-  test.wait(0.2)
-  save()
-  check(read("maps/room.lua"):find('name = "Tile Layer 2"', 1, true), "the layers panel adds a tile layer")
-  local eye = test.panel(shown("onlr.layers")).state["eye:2"]
-  test.click(layers.x + eye.x + eye.width / 2, layers.y + eye.y + eye.height / 2)
-  test.wait(0.5)
-  test.screenshot("tile.png")
-  check(not read("maps/room.lua"):find("visible = false", 1, true), "the eye hides a layer in the editor alone, not in the map")
-
-  -- objects (DESIGN 13.10): the Nodes tab chooses part.lua, Place drags a rectangle on a new object layer, which names the node from the
-  -- map's folder as Tiled writes a file, and sizes its instance's rectangle; Select moves it with Ctrl to a cell's corner or middle;
-  -- the inspector keeps a component's value as the object's property; Delete takes it
-  local addObjects = test.panel(shown("onlr.layers")).state.addObjects
-  test.click(layers.x + addObjects.x + addObjects.width / 2, layers.y + addObjects.y + addObjects.height / 2)
-  test.wait(0.2)
-  local bar = test.rect(shown("onlr.tilesets"))
-  local tab = test.panel(shown("onlr.tilesets")).state.paletteTab
-  test.click(bar.x + tab.x + tab.width * 0.75, bar.y + tab.y + tab.height / 2)
-  test.wait(0.2)
-  local cells = test.panel(shown("onlr.palette")).state.nodes or {}
-  local partCell = cells["nodes/part.lua"]
-  check(partCell, "the Nodes tab lists the project's node files")
-  palette = test.rect(shown("onlr.palette"))
-  test.click(palette.x + partCell.x, palette.y + partCell.y)
-  test.wait(0.1)
-  viewId = shown("onlr.map")
-  view, state = test.rect(viewId), test.panel(viewId).state
-  local function at(wx, wy)
-    return view.x + (wx - state.x) * state.zoom, view.y + (wy - state.y) * state.zoom
-  end
-  local fx, fy = at(32, 32)
-  local tx, ty = at(80, 64)
-  test.drag(fx, fy, tx, ty)
-  test.wait(0.2)
-  save()
-  local room = read("maps/room.lua")
-  check(room:find('properties = { node = "../nodes/part.lua" }', 1, true) and room:find('shape = "rectangle"', 1, true)
-    and room:find("width = 48", 1, true), "Place puts a rectangle that names the node file from the map:\n" .. room)
-  check(waitUntil(function()
-    return test.panel(viewId).state.objects == 1
-  end, 8), "the map view draws the object as its node, an instance that the preview made")
-  test.key("S")
-  fx, fy = at(50, 50)
-  tx, ty = at(55, 50)
-  test.drag(fx, fy, tx, ty, "Ctrl")
-  test.wait(0.2)
-  save()
-  check(read("maps/room.lua"):find("x = 40,", 1, true), "Select with Ctrl moves the object to a cell's corner or middle:\n" .. read("maps/room.lua"))
-  test.screenshot("objects.png")
-  test.key("Delete")
-  test.wait(0.2)
-  save()
-  check(not read("maps/room.lua"):find("part.lua", 1, true), "Delete takes the chosen object")
-  for _, path in ipairs({ "maps/level.lua", "maps/level 2.lua", "maps/room.lua", "maps/tiles.png" }) do
-    os.remove(path)
-  end
-  os.execute("rm -rf packages/sti")
-  test.call("ecs.workspace.switch1")
-  test.wait(0.2)
-end
-
 local function shaderTest(test)
   local function save()
     test.key("Ctrl+S")
@@ -887,7 +760,7 @@ return {
 
     -- ONLR's packages, which the editor reads to offer a newer one (DESIGN 11.2): each has its own version, and one that wraps a library,
     -- which its library/ holds, names the library's version, source and licence in library; the engine wraps none
-    for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "push", "shadows", "smiti18n", "statemachine", "sti", "suit", "tick" }) do
+    for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "push", "shadows", "smiti18n", "statemachine", "suit", "tick" }) do
       local text = read("../../../../packages/" .. name .. "/manifest.lua")
       local chunk = load(text, name, "t", {})
       local ok, manifest = pcall(assert(chunk, name .. "'s manifest loads"))
@@ -3525,7 +3398,6 @@ end
     check(not spoiled, "a node file changes nothing of the editor's string")
 
     graphTest(test)
-    tileTest(test)
     scriptTest(test)
     shaderTest(test)
 

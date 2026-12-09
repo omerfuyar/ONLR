@@ -1,5 +1,5 @@
--- A flag, which the tile map's object Goal names in its property node: sti.objects makes it a node under the map, at the
--- object's place (DESIGN 11.7).
+-- A flag, which the Tile map room holds as a child instance of its ground's Objects node, as an object of Tiled that names a node file
+-- becomes on Import (DESIGN 11.7).
 ---@type onlr.NodeFile
 return {
   format = 1,
