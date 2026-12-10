@@ -2486,6 +2486,11 @@ return {
     rx, ry = row(2)
     test.click(rx, ry)
     test.match(chosen(), { "aaaaaa" }, "the node hierarchy works without the instance's base")
+    test.wait(0.5)
+    do
+      local sceneView = test.panel(panelOf(test, "onlr.view", 1)).state
+      check(sceneView.error == nil, "the node view draws the rest of the file without the instance's base: " .. tostring(sceneView.error))
+    end
     local back = assert(io.open("nodes/part.lua", "wb"))
     back:write(partText)
     back:close()
@@ -2513,9 +2518,26 @@ return {
     test.key("Ctrl+Z")
     test.key("Ctrl+Z")
     save()
-    check(read("nodes/start.lua") == start and read("nodes/a.lua") == hero, "undoing it puts the node back, and leaves the new file")
-    os.remove("nodes/a.lua")
-    test.wait(0.3)
+    check(read("nodes/start.lua") == start and read("nodes/a.lua") == "", "undoing it puts the node back, and deletes the new file")
+    -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
+    do
+      -- presses a key until the file holds a text, at most three times: a choice may be a record of its own before the change,
+      -- as a slower computer joins it to the change or not
+      local function becomes(key, text)
+        for _ = 1, 3 do
+          test.key(key)
+          for _ = 1, 10 do
+            if read("nodes/a.lua") == text then
+              return true
+            end
+            test.wait(0.1)
+          end
+        end
+        return false
+      end
+      check(becomes("Ctrl+Y", hero), "a redo writes the new file again:\n" .. read("nodes/a.lua"))
+      check(becomes("Ctrl+Z", ""), "the undo deletes it again")
+    end
 
     -- a node dragged onto the files panel is saved as a node file in the folder that it lands on, or in nodes/ when that folder is outside
     -- it, as Save as node file does, and an instance takes its place, as one change (DESIGN 13.5)
@@ -2532,9 +2554,8 @@ return {
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "one change takes the drop back:\n" .. read("nodes/start.lua"))
-      -- undoing it leaves the new file, as the menu's does
-      check(read("nodes/b.lua") ~= "", "the undo leaves nodes/b.lua")
-      os.remove("nodes/b.lua")
+      -- undoing it deletes the new file, as the menu's does
+      check(read("nodes/b.lua") == "", "the undo deletes nodes/b.lua")
       -- the undo opens no view of outer.lua, which the change kept right (DESIGN 13.6)
       for _, panel in ipairs(test.panels()) do
         check(not (panel.type == "onlr.view" and test.panel(panel.id).state.file == "nodes/outer.lua"), "the undo opens no view of outer.lua")
@@ -2551,9 +2572,8 @@ return {
         "a drag of B with A chosen saves both, an instance in each one's place:\n" .. both)
       test.key("Ctrl+Z")
       save()
-      check(read("nodes/start.lua") == start, "one change takes both back:\n" .. read("nodes/start.lua"))
-      os.remove("nodes/a.lua")
-      os.remove("nodes/b.lua")
+      check(read("nodes/start.lua") == start and read("nodes/a.lua") == "" and read("nodes/b.lua") == "",
+        "one change takes both back, and deletes their files:\n" .. read("nodes/start.lua"))
       test.wait(0.3)
       test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
       showTab(test, "console.log", "files.tree", 120)
@@ -2657,7 +2677,7 @@ return {
         test.wait(0.2)
         return test.panel(panelOf(test, "files.tree")).state.icons or {}
       end
-      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileCode", ["main.lua"] = "fileCode", nodes = "folder" },
         "the top folder's pictures")
       test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
       test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
@@ -2676,11 +2696,11 @@ return {
     test.click(partX, partY)
     test.match(test.panel(panelOf(test, "onlr.inspector")).state, { file = "nodes/part.lua" }, "the inspector shows the clicked file")
     test.click(partX, partY)
-    -- Rename, the entry before the last of a file's menu, shows a field with the file's name, which the new name replaces
-    test.click(partX, partY, 3)
-    test.key("Up")
-    test.key("Up")
-    test.key("Return")
+    -- F2, as the menu's Rename, shows a field with the chosen file's name, which the new name replaces (OpenECS-std DESIGN 29); the
+    -- second click opened the file, which gave a node view the focus, so a click later gives it back to the files panel
+    test.wait(0.6)
+    test.click(partX, partY)
+    test.key("F2")
     test.wait()
     test.key("Ctrl+A")
     test.text("piece.lua")

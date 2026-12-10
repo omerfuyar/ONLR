@@ -69,7 +69,13 @@ end
 ---asset viewer (DESIGN 13.7). graph.lua requires this file, so it is required here when a file opens.
 ---@param path string The file's path in the project, such as ira-scripts/door.lua.
 function shared.openFile(path)
-  if path:match("^nodes/.+%.lua$") then
+  -- a manifest opens where it is edited: the project's in Project settings, a package's in the Packages panel (DESIGN 13.7)
+  local package = path:match("^packages/([^/]+)/manifest%.lua$")
+  if path == "manifest.lua" then
+    shared.show("onlr.settings")
+  elseif package then
+    require("packagepanel").choose(package)
+  elseif path:match("^nodes/.+%.lua$") then
     nodeview.openFile(path)
   elseif project.graphKind(path) then
     require("graph").openFile(path)

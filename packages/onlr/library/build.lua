@@ -79,6 +79,19 @@ local function maker(ctx)
         note(node, ctx, ("%s: the instance %s changes %s, which names no node"):format(scope.file, entry.id, tostring(key)))
       end
     end,
+    -- In the node view, an instance whose base does not load, such as a deleted node file, is an empty node with the error, as the
+    -- editor's tree shows it, and the rest of the file is made; in a game, the error goes on (DESIGN 9)
+    failed = ctx.lenient and function(entry, scope, message)
+      local node = nodes.new(entry.name or entry.id)
+      node._id = entry.id
+      node._path = scope.prefix .. entry.id
+      node._layers = {}
+      node._file = scope.file
+      node._errors = { message }
+      lay(node, { posX = entry.posX, posY = entry.posY, rot = entry.rot, sclX = entry.sclX, sclY = entry.sclY, z = entry.z, active = entry.active }, scope)
+      ctx.todo[#ctx.todo + 1] = node
+      return node
+    end or nil,
   }
 end
 

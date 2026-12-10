@@ -2286,6 +2286,8 @@ function part.newFile(folder, path)
   local ok, message = project.newGraph(path)
   if ok then
     part.openFile(path)
+    -- the files panels show it where it was put (DESIGN 13.7)
+    require("files").reveal(path)
   end
   return ok, message
 end

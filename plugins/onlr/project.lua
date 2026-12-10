@@ -545,8 +545,25 @@ function step(record, field)
   p.last, p.joinable = nil, nil
   local paths = {}
   for path, change in pairs(record.files) do
-    -- Undoing a change that made a file leaves the file (DESIGN 13.5).
-    if change[field] then
+    -- A change that made a file, as Save as node file does, wrote it at once: its undo deletes it, and its redo writes it again, so
+    -- the files on disk are as they were (DESIGN 13.5). The record holds its text.
+    if change[field] == nil and change.before == nil then
+      p.files[path] = nil
+      p.nodeFiles = nil
+      fs.remove(absolute(path))
+      paths[#paths + 1] = path
+    elseif field == "after" and change.before == nil then
+      local file = { path = path, kind = "node", data = format.read(change.after, path), dirty = false, handwritten = false,
+        text = change.after, saved = change.after, disk = change.after }
+      p.files[path] = file
+      p.nodeFiles = nil
+      local folder = path:match("^(.*)/[^/]*$")
+      if folder then
+        fs.makeFolder(absolute(folder))
+      end
+      format.writeFile(absolute(path), change.after)
+      paths[#paths + 1] = path
+    elseif change[field] then
       local file = getFile(path)
       if file then
         file.data = format.read(change[field], path)
@@ -1924,6 +1941,8 @@ local function saveAsNodeFile(file, paths, newFiles)
       ---@type onlr.editor.File
       local new = { path = newFile, kind = "node", data = made, dirty = true, handwritten = false, saved = "" }
       p.files[newFile] = new
+      -- the record holds the new file, with no text before, so its undo deletes it (DESIGN 13.5)
+      touch(newFile)
       saveFile(new)
       children[at] = { id = instanceId, instance = { base = newFile, changes = next(changes) and changes or nil } }
       p.nodeFiles = nil
@@ -2183,7 +2202,8 @@ local function renameFile(from, to)
   if fs.info(absolute(to)) then
     return false, to .. " is there already."
   end
-  -- Every file with changes is saved first, since a rename is not in the history.
+  -- Every file with changes is saved first: the rename writes the files that name the renamed one on disk, and the files panel's
+  -- record of it renames back through here (DESIGN 13.7).
   if not saveAll() then
     return false, "The project is not saved."
   end
@@ -2467,6 +2487,23 @@ local function nodeFilesUsing(path)
   return list
 end
 
+-- The node files whose nodes, their instances' among them, have a component of a type, such as the grids that the Tile workspace's
+-- node view lists (DESIGN 13.10).
+---@param typeName string
+---@return string[]
+local function nodeFilesWith(typeName)
+  local list = {}
+  for _, file in ipairs(nodeFiles()) do
+    for _, node in ipairs(tree(file).order or {}) do
+      if node.components[typeName] then
+        list[#list + 1] = file
+        break
+      end
+    end
+  end
+  return list
+end
+
 -- The node that holds a graph, which the inspector and the views go to when the graph is edited (DESIGN 13.9): one of the chosen nodes
 -- when one uses it, else the first node of the chosen file that does, else of the first node file that does.
 ---@param path string
@@ -2659,6 +2696,9 @@ local functions = {
   end },
   nodeFilesUsing = { sig = "value(string path)", doc = "The node files whose nodes use a graph: an ira-script as their component, an ira-shader by its path in a value", fn = function(path)
     return P and nodeFilesUsing(path) or {}
+  end },
+  nodeFilesWith = { sig = "value<string[]>(string type)", doc = "The node files whose nodes, their instances' among them, have a component of a type", fn = function(typeName)
+    return P and nodeFilesWith(typeName) or {}
   end },
   tree = { sig = "value(string path)", doc = "The nodes of a node file, with its instances' nodes", fn = function(path)
     return P and tree(path)

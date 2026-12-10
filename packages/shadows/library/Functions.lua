@@ -102,7 +102,8 @@ function Shadows.newDropshadowsFromImageData(ImageData, LightX, LightY, LightZ, 
 	Shaders.DropShadows:send("lightRadius", LightRadius)
 	Shaders.DropShadows:send("lightRadiusMult", LightRadiusMult or 2)
 	Shaders.DropShadows:send("texure", love.graphics.newImage(ImageData))
-	Shaders.DropShadows:send("textureSize", { width - 0.5, height - 0.5 })
+	Shaders.DropShadows:send("shadowTextureSize", -- ONLR: was textureSize (Shaders.lua)
+		 { width - 0.5, height - 0.5 })
 	Shaders.DropShadows:send("textureZ", TextureZ)
 
 	love.graphics.setCanvas(canvas)

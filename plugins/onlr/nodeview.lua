@@ -44,6 +44,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field lastDown table? where the Shape tool's last press was, so a second one there, which the system counts as a double click, adds a point
 ---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
 ---@field picker boolean? whether its title's dropdown chooses what it shows, as the Script workspace's does (DESIGN 13.9)
+---@field pickerKind "script"|"tile"? what its dropdown lists: the node files that use the ira-script, or those that hold a grid (DESIGN 13.10)
 ---@field follow boolean? while it has the dropdown: whether it follows the Scene, the node file of the node view without one that had the focus last
 ---@field pickerHover true? whether the pointer is over the dropdown
 ---@field pickerPress true? whether the first button was pressed on the dropdown
@@ -351,7 +352,7 @@ function View:choosePicked(follow, file)
 end
 
 -- The dropdown of a view's title: Follow Scene, then the node files that use the ira-script of the graph panel that had the focus
--- last, the shown one checked (DESIGN 13.9). graph.lua requires this file, so it is required when the dropdown opens.
+-- last, or, in the Tile workspace, those that hold a grid, the shown one checked (DESIGN 13.9, 13.10). graph.lua requires this file, so it is required when the dropdown opens.
 function View:openPicker()
   local entries = {
     { label = "Follow Scene", checked = self.follow == true, tooltip = "Show the node file that the Scene's node view shows; Play plays the game",
@@ -360,6 +361,20 @@ function View:openPicker()
       end },
     { line = true },
   }
+  if self.pickerKind == "tile" then
+    entries[#entries + 1] = { label = "Node files with a grid", heading = true }
+    local holders = project.nodeFilesWith("onlr.grid")
+    for _, path in ipairs(holders) do
+      entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
+        self:choosePicked(false, path)
+      end }
+    end
+    if not holders[1] then
+      entries[#entries + 1] = { label = "No node file has a grid", enabled = false,
+        tooltip = "Add onlr.grid to a node as a component, in the Scene's inspector, to paint it here" }
+    end
+    return self.panel:openMenu(entries)
+  end
   local graphFile = require("graph").lastGraph("script")
   if not graphFile then
     entries[#entries + 1] = { label = "Node files", heading = true }
@@ -2000,6 +2015,8 @@ function View.create(panel, saved, version)
   -- a view whose state names follow has the dropdown, as the preset gives the Script workspace's (DESIGN 13.9)
   if type(saved) == "table" and type(saved.follow) == "boolean" then
     self.picker, self.follow = true, saved.follow
+    -- the Tile workspace's lists the node files that hold a grid, the Script workspace's those that use its ira-script (DESIGN 13.10)
+    self.pickerKind = saved.kind == "tile" and "tile" or "script"
     -- its world starts below the bar, so the window's frame and its name show whole
     if saved.y == nil then
       self.y = self.y - HEADER
@@ -2072,12 +2089,14 @@ function View:event(event)
 end
 
 function View:saveState()
-  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
+  -- error is not read back: a test reads why the view cannot show its file
+  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom, error = self.error }
   if next(self.overlays) then
     state.overlays = format.copy(self.overlays)
   end
   if self.picker then
     state.follow = self.follow == true
+    state.kind = self.pickerKind
   end
   return state
 end
@@ -2565,14 +2584,16 @@ function part.showValues(file, typeName, name, value)
   end
 end
 
----Goes to the node that holds a graph being edited (DESIGN 13.9): the node view with a dropdown, the Script workspace's, shows the node's
+---Goes to the node that holds a graph being edited (DESIGN 13.9), or a grid (13.10): the node views with a dropdown of the kind, the
+---Script workspace's or the Tile workspace's, show the node's
 ---file, following the Scene when the Scene shows it, and frames the node when its bounds come; the node is chosen, so the inspector
 ---shows it. A view that shows the running game stays on it.
 ---@param file string
 ---@param nodePath string
-function part.showHolder(file, nodePath)
+---@param kind "script"|"tile"? the views' kind, "script" if missing
+function part.showHolder(file, nodePath, kind)
   for _, view in pairs(views) do
-    if view.picker and not view.live then
+    if view.picker and view.pickerKind == (kind or "script") and not view.live then
       local follow = view.follow == true and sceneFile() == file
       if view.file ~= file or view.follow ~= follow then
         view:choosePicked(follow, file)
@@ -2583,7 +2604,7 @@ function part.showHolder(file, nodePath)
   end
   project.choose(file, { nodePath }, true, true)
   for _, view in pairs(views) do
-    if view.picker and view.frameNext and view.file == file and #view.nodes > 0 then
+    if view.picker and view.pickerKind == (kind or "script") and view.frameNext and view.file == file and #view.nodes > 0 then
       view.frameNext = nil
       view:fit()
     end

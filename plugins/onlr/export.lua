@@ -18,6 +18,11 @@ local fields = require("fields")
 local STYLES = ui.styles()
 
 local status = "" -- what the last export did
+-- the long export that runs, which the panel shows with its step and time, and whose other controls wait until it ends (DESIGN 14.4):
+-- its steps, the step it is at, when it started, and the last line of its program
+---@type { steps: string[], step: integer, started: number, line: string? }?
+local task = nil
+local ticker = nil ---@type ecs.Timer?
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
@@ -26,6 +31,33 @@ local function say(text, isError)
   status = text
   console.add(text, isError and "error" or "info", nil, "export")
   ecs.event.emit("onlr.exported", text)
+end
+
+-- Starts a long export's steps, or goes on to its next one; the panel redraws each second, so its time goes on.
+---@param steps string[]?
+local function step(steps)
+  if steps then
+    task = { steps = steps, step = 1, started = os.time() }
+  elseif task then
+    task.step = math.min(#task.steps, task.step + 1)
+    task.line = nil
+  end
+  if not ticker then
+    ticker = ecs.timer.start(1, true, function()
+      ecs.event.emit("onlr.exported", status)
+    end)
+  end
+  ecs.event.emit("onlr.exported", status)
+end
+
+-- Ends the long export: it says how it ended, and the panel's controls work again.
+local function ended(text, isError)
+  task = nil
+  if ticker then
+    ticker:stop()
+    ticker = nil
+  end
+  say(text, isError)
 end
 
 local function read(path)
@@ -582,44 +614,56 @@ local function exportAndroid(password)
     return say(iconError, true)
   end
   local function make(alias)
+    if not build.signed then
+      step({ "Checking the shaders for phones", "Filling love-android with the game", "Building with Gradle" })
+    else
+      step()
+    end
     checkShaders(phoneShaders(collect()), function(failing, why)
       if not failing then
-        return say(why, true)
+        return ended(why, true)
       end
       if #failing > 0 then
-        return say("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
+        return ended("A phone runs shaders as GLSL ES, which these fail, so the Android build is not made: " .. table.concat(failing, ", ")
           .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
       end
+      step()
       local love, loveData = exportLove(true)
       if not love or not loveData then
-        return
+        return ended(status, true)
       end
       local ok, err = android.fill(found.source, {
         love = loveData, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
         code = code, orientation = manifest.orientation, icons = icons,
       })
       if not ok then
-        return say("love-android could not be filled with the game: " .. tostring(err), true)
+        return ended("love-android could not be filled with the game: " .. tostring(err), true)
       end
       local path = love:match("^(.*/)") .. fileName() .. build.ending
+      step()
       say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
       -- the variant that records the microphone only when the game does, LÖVE's t.audio.mic, as Android then asks the player (DESIGN 14.3)
       local record = type(manifest.audio) == "table" and manifest.audio.mic == true
       android.build(found.source, found.sdk, found.jdk, build, record, function(text, isError)
         console.add(text, isError and "error" or "info", nil, "export")
+        if task then
+          task.line = text
+          ecs.event.emit("onlr.exported", status)
+        end
       end, function(made, message)
         if not made then
-          return say(message or "Gradle's build failed.", true)
+          return ended(message or "Gradle's build failed.", true)
         end
         if not build.signed then
           if not write(path, read(made) or "") then
-            return say("The .apk could not be written to " .. path, true)
+            return ended("The .apk could not be written to " .. path, true)
           end
-          return say("Wrote " .. path)
+          return ended("Wrote " .. path)
         end
+        step()
         say("Signing with the key " .. tostring(key))
         android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
-          say(signed and ("Wrote " .. path) or signError, not signed)
+          ended(signed and ("Wrote " .. path) or signError, not signed)
         end)
       end)
     end)
@@ -628,9 +672,10 @@ local function exportAndroid(password)
     return make(nil)
   end
   -- the key is read before the build, which takes minutes, so a wrong password is said at once
+  step({ "Reading the key", "Checking the shaders for phones", "Filling love-android with the game", "Building with Gradle", "Signing" })
   android.keyAlias(found.jdk, tostring(key), tostring(password), function(alias, message)
     if not alias then
-      return say(message, true)
+      return ended(message, true)
     end
     make(alias)
   end)
@@ -939,10 +984,37 @@ function Export:view()
   end
   children[#children + 1] = ui.button("Export for " .. target.label, { id = "export", stretch = true,
     tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
-  if status ~= "" then
-    children[#children + 1] = ui.text(status, { wrap = true })
+  -- while a long export or a download runs, the panel's controls wait, so another export cannot change its settings or start beside
+  -- it, and its steps show under them (DESIGN 14.4)
+  local busy = task ~= nil or android.building() or android.downloading() or runtimes.downloading("linux-x86_64")
+    or runtimes.downloading("windows-x86_64")
+  local out = { ui.column({ gap = 8, disabled = busy }, children) }
+  if task then
+    local seconds = os.difftime(os.time(), task.started)
+    local lines = {
+      ui.text(("Step %d of %d: %s"):format(task.step, #task.steps, task.steps[task.step]), { wrap = true }),
+      ui.text(("%d:%02d"):format(math.floor(seconds / 60), seconds % 60), { style = STYLES.note }),
+    }
+    -- a bar of the steps: those done filled, the one under way and those to come empty
+    local bar = {}
+    for i = 1, #task.steps do
+      bar[i] = ui.row({ grow = 1, width = 0, height = 6, background = i < task.step and "accent" or "hover" }, {})
+    end
+    lines[#lines + 1] = ui.row({ gap = 4 }, bar)
+    if task.line then
+      lines[#lines + 1] = ui.text(task.line, { style = STYLES.note, wrap = true })
+    end
+    if android.building() and task.steps[task.step] == "Building with Gradle" then
+      lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Stop Gradle's build", onClick = android.cancel })
+    end
+    out[#out + 1] = ui.section("Exporting", { id = "progress", fold = false }, lines)
+  elseif busy then
+    out[#out + 1] = ui.notice("info", "Downloading: the panel waits until it ends.")
   end
-  return ui.scroll({ id = "panel", padding = 8, gap = 8 }, children)
+  if status ~= "" then
+    out[#out + 1] = ui.text(status, { wrap = true })
+  end
+  return ui.scroll({ id = "panel", padding = 8, gap = 8 }, out)
 end
 
 function Export:saveState()

@@ -183,14 +183,16 @@ end
 function TilesetBar:view()
   local paths = require("fields").filesOfKind("tileset")
   local current = tile.paletteTileset()
-  local at = 0
+  -- one list, without a submenu for tilesets/, where the project's tilesets all are: theirs by name, a package's by its path
+  local at, labels = 0, {}
   for i, path in ipairs(paths) do
     if path == current then
       at = i
     end
+    labels[i] = path:match("^tilesets/(.*)$") or path
   end
   return ui.row(BAR, {
-    #paths > 0 and ui.dropdown(at, paths, { id = "tileset", width = 0, grow = 1, folders = "/", placeholder = "The chosen grid's tileset",
+    #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The chosen grid's tileset",
       tooltip = "The tileset that the palette shows", onChange = function(choice)
         tile.setPaletteTileset(paths[choice])
       end }) or ui.text("The project has no tileset", { style = STYLES.note, grow = 1, width = 0 }),

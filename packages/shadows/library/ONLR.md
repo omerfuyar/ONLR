@@ -24,6 +24,9 @@ and make the same changes:
 3. `init.lua` preloads `shadows.BodyTransform`, which upstream finds by its path from the game's folder.
 4. `Shaders.lua`'s `AberrationShader` declares `extern float Aberration;` without upstream's `= 2.0`, which a phone's
    GLSL ES refuses, and sends 2.0 after it is made.
+5. `Shaders.lua`'s `DropShadows` names its `extern vec2 textureSize` `shadowTextureSize`, and `Functions.lua` sends that
+   name: GLSL 1.30 and later have a function `textureSize`, so a stricter compiler, such as Windows drivers', refuses
+   the shader with "textureSize redeclared".
 
 Until `ccb3597`, `LightWorld.lua` got a `GetCanvas()` too, so the package could draw the light turned with a camera.
 Since `2e08991`, upstream gives it: a world's `GetCamera()` is its `LightCamera`, whose `Canvas` is documented.
