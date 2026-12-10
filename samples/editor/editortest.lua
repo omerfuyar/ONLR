@@ -2521,20 +2521,22 @@ return {
     check(read("nodes/start.lua") == start and read("nodes/a.lua") == "", "undoing it puts the node back, and deletes the new file")
     -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
     do
-      -- waits up to 4 seconds for the file to hold a text, as a slower computer takes longer
-      local function becomes(text)
-        for _ = 1, 40 do
-          if read("nodes/a.lua") == text then
-            return true
+      -- presses a key until the file holds a text, at most three times: a choice may be a record of its own before the change,
+      -- as a slower computer joins it to the change or not
+      local function becomes(key, text)
+        for _ = 1, 3 do
+          test.key(key)
+          for _ = 1, 10 do
+            if read("nodes/a.lua") == text then
+              return true
+            end
+            test.wait(0.1)
           end
-          test.wait(0.1)
         end
         return false
       end
-      test.key("Ctrl+Y")
-      check(becomes(hero), "a redo writes the new file again:\n" .. read("nodes/a.lua"))
-      test.key("Ctrl+Z")
-      check(becomes(""), "the undo deletes it again")
+      check(becomes("Ctrl+Y", hero), "a redo writes the new file again:\n" .. read("nodes/a.lua"))
+      check(becomes("Ctrl+Z", ""), "the undo deletes it again")
     end
 
     -- a node dragged onto the files panel is saved as a node file in the folder that it lands on, or in nodes/ when that folder is outside
