@@ -79,12 +79,19 @@ fs.registerKind({ name = "onlr.node", label = "Node file", extensions = { "lua" 
     local ok, message = project.newNodeFile(path)
     if ok then
       nodeview.openFile(path)
+      files.reveal(path)
     end
     return ok, message
   end)
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
   shared.openFile, function(path)
-    return project.newScript(inFolder("components/", path, true))
+    -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
+    path = inFolder("components/", path, true)
+    local ok, message = project.newScript(path)
+    if ok then
+      files.reveal(path)
+    end
+    return ok, message
   end)
 -- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
 fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
@@ -102,6 +109,7 @@ fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua"
     local ok, message = project.newTileset(path)
     if ok then
       shared.openFile(path)
+      files.reveal(path)
     end
     return ok, message or ""
   end)
@@ -180,6 +188,30 @@ ecs.event.subscribe("onlr.chosen", function(_, chosen)
     path = node and node.instanceOf or path
   end
   files.reveal(path)
+end)
+
+-- The Tile workspace, when it shows, goes to a grid, as the Script workspace goes to a node that uses its ira-script (DESIGN 13.10):
+-- with no grid chosen, the first grid node of the chosen node file, else of the first node file that has one, is chosen, and the
+-- Tile workspace's node view shows its file.
+ecs.event.subscribe("ecs.workspaceSwitched", function(_, value)
+  if ecs.workspace.getName(value.workspace) ~= "Tile" or project.folder() == "" or require("tile").chosenGrid() then
+    return
+  end
+  local chosenFile = project.chosen().file
+  local files = project.nodeFilesWith("onlr.grid")
+  for i, file in ipairs(files) do
+    if file == chosenFile then
+      table.remove(files, i)
+      table.insert(files, 1, file)
+    end
+  end
+  for _, file in ipairs(files) do
+    for _, node in ipairs(project.tree(file).order or {}) do
+      if node.components["onlr.grid"] then
+        return nodeview.showHolder(file, node.path, "tile")
+      end
+    end
+  end
 end)
 
 ecs.event.subscribe("onlr.opened", showFolder)

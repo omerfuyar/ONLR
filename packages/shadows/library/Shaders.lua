@@ -481,7 +481,7 @@ Shadows.DropShadows = love.graphics.newShader [[
 	extern number	lightRadiusMult;
 
 	extern Image	texure;
-	extern vec2	textureSize;
+	extern vec2	shadowTextureSize; // ONLR: was textureSize, which GLSL 1.30 and later has as a function, so a stricter compiler refuses it
 	extern number	textureZ;
 
 	vec4 effect(vec4 color, Image _t, vec2 texture_coords, vec2 screen_coords) {
@@ -490,7 +490,7 @@ Shadows.DropShadows = love.graphics.newShader [[
 		number	textureOffset	= ( scale - 1.0 ) * 0.5;
 		
 		// Inverse of the texture size
-		vec2	iTextureSize	= 1.0 / textureSize;
+		vec2	iTextureSize	= 1.0 / shadowTextureSize;
 		
 		// Position of the pixel
 		vec3	textureCoord3	= vec3((screen_coords / DpiScale) * iTextureSize, 0.0);

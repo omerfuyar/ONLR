@@ -30,8 +30,13 @@ Packages.__index = Packages
 ---@type table<string, { file: string, how: string }[]>
 local usesCache = {}
 
+-- the open Packages panels, which a package's manifest, opened, chooses its package in
+local shown = setmetatable({}, { __mode = "k" })
+
 function Packages.create(panel, saved)
-  return setmetatable({ panel = panel, chosen = type(saved) == "table" and saved.chosen or nil }, Packages)
+  local state = setmetatable({ panel = panel, chosen = type(saved) == "table" and saved.chosen or nil }, Packages)
+  shown[state] = true
+  return state
 end
 
 function Packages:saveState()
@@ -204,3 +209,16 @@ for _, name in ipairs({ "onlr.packages", "onlr.saved", "onlr.disk", "onlr.opened
     usesCache = {}
   end)
 end
+
+return {
+  ---Shows the Packages panel with a package chosen, as a double click on its manifest does (DESIGN 13.7).
+  ---@param name string
+  choose = function(name)
+    require("shared").show("onlr.packages")
+    for state in pairs(shown) do
+      state.chosen = name
+      state.message = nil
+      state.panel:redraw()
+    end
+  end,
+}

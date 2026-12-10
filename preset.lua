@@ -130,35 +130,46 @@ return {
         },
       },
     },
-    -- Tile: the Scene's panels, as the owner chose on 2026-12-09: the node hierarchy at the left; the Tiles bar and the Game bar over the
-    -- node view, where the tile tools paint the chosen grid, and the files and the console under it; at the right, Action, the Tileset
-    -- bar over the palette, and the tileset's inspector beside the node's (DESIGN 13.10)
+    -- Tile, as the owner drew it on 2026-12-10: the node hierarchy at the left; the Tiles bar and the Game bar over the node view, where
+    -- the tile tools paint the chosen grid; the files, at tilesets/ and locked there as the Script workspace's are at ira-scripts/, the
+    -- console and Git under both; at the right, Action, the inspector, the palette and the Tileset bar under it (DESIGN 13.10)
     {
       name = "Tile",
       windows = {
         {
           split = "horizontal",
-          { share = 290, panels = { { type = "onlr.hierarchy" } } },
           {
-            share = 1210,
+            share = 1360,
             split = "vertical",
             {
-              size = 40,
+              share = 3,
               split = "horizontal",
-              { share = 11, panels = { { type = "onlr.tiletools" } } },
-              { share = 9, panels = { { type = "onlr.game" } } },
+              { share = 320, panels = { { type = "onlr.hierarchy" } } },
+              {
+                share = 1040,
+                split = "vertical",
+                {
+                  size = 40,
+                  split = "horizontal",
+                  { share = 1, panels = { { type = "onlr.tiletools" } } },
+                  { share = 1, panels = { { type = "onlr.game" } } },
+                },
+                -- its title's dropdown chooses the node file that it shows, of those that hold a grid (DESIGN 13.10)
+                { share = 1, panels = { { type = "onlr.view", state = { follow = true, kind = "tile" } } } },
+              },
             },
-            -- the node view follows the Scene's, as the Script workspace's does, so a file opens in the Scene and both show it
-            { share = 3, panels = { { type = "onlr.view", state = { follow = true } } } },
-            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { dir = "tilesets/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
+            },
           },
           {
-            share = 500,
+            share = 560,
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 9, panels = { { type = "onlr.inspector" }, { type = "onlr.inspector", state = { kind = "tile" } } } },
+            { share = 5, panels = { { type = "onlr.palette" } } },
             { size = 40, panels = { { type = "onlr.tilesets" } } },
-            { share = 1, panels = { { type = "onlr.palette" } } },
-            { share = 1, panels = { { type = "onlr.inspector", state = { kind = "tile" } }, { type = "onlr.inspector" } } },
           },
         },
       },

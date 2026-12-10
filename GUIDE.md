@@ -133,8 +133,6 @@ The editor is made of panels. Each can be moved, put beside another, or put in t
 | History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
 | Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel â€º Search** opens it as a panel that stays open. |
 
-The **Tile** workspace, which painted maps, does not work while painting moves into the node view (2.2).
-
 A tooltip names the keys of what it shows, dimmed after its text.
 
 A few things to know:
@@ -217,7 +215,7 @@ A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File â
 
 What a node file cannot hold, such as a layer's parallax or a tile's collision shapes, is named in the console. Tiled's isometric and hexagonal maps, infinite maps and compressed layers do not come in, and the console says what to change in Tiled.
 
-Paint a grid in the node view, in the **Scene** or the **Tile** workspace, which shows the same file:
+Paint a grid in the node view, in the **Scene** or the **Tile** workspace. When the **Tile** workspace shows, it chooses a grid for you, in the file you were editing or else the first file that has one, and its files panel shows `tilesets/`. Its node view's dropdown, at the view's top, follows the Scene or shows another file that has a grid:
 
 1. Choose the grid's node, in the node view or the hierarchy. The palette shows its tileset.
 2. Choose a tile in the palette, or drag over a rectangle of them: that is your stamp, and the **Brush** is chosen. **X** flips the stamp across, **Y** down, and **Z** turns it.
@@ -527,7 +525,7 @@ An ira-shader shows what it does as you wire it, before you save:
 
 ## 5. Node files and instances
 
-- **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use.
+- **Save as node file**, in a node's right-click menu, moves the node and all under it into a node file of its own, and leaves an instance of it in its place. So a thing that you built in a level becomes one that every level can use. **Ctrl+Z** puts the node back and deletes the new file.
 - **Drag a node** from the node hierarchy onto a folder in the files panel to do the same, with the file in that folder of `nodes/`. Drag one of several chosen nodes, and each of them gets a node file of its own, as one change that one Ctrl+Z takes back.
 - **New variant**, in the menu of empty space in the node hierarchy, makes a node file that is an instance of the open one, such as a big coin made from the coin: it changes what it needs, and follows the coin in the rest.
 - **Open base**, on an instance, opens the node file that it is an instance of.
@@ -776,7 +774,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
 
   When **Microphone** is on in the project's settings (1.4), the build asks the player to allow the microphone.
 
-  The first build takes several minutes, since Gradle downloads what it needs, and the console shows its steps. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
+  The first build takes several minutes, since Gradle downloads what it needs. The Export panel shows its step, the time it has taken and Gradle's last task, and **Cancel** stops Gradle; until the export ends, the panel's other controls wait, so you cannot start another one. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
 
 Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
 

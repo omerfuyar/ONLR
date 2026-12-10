@@ -435,6 +435,8 @@ end
 
 -- The program under way, its timer: one at a time, since every project builds in the same folder, and a signing follows its build.
 local running = nil ---@type ecs.Timer?
+local program = nil ---@type process.process?
+local cancelled = false
 
 ---Whether a build, or the signing or the making of a key, runs.
 function android.building()
@@ -448,7 +450,9 @@ local PASSWORD = "ONLR_KEY_PASSWORD"
 -- Runs a program to its end without stopping the editor: each line of its output that keep chooses goes to line, and done gets its
 -- exit code and its last 200 lines.
 local function run(command, folder, environment, line, keep, done)
-  local program, err = process.start(command, folder, environment)
+  local err
+  program, err = process.start(command, folder, environment)
+  cancelled = false
   if not program then
     return done(nil, { tostring(command[1]) .. " did not start: " .. tostring(err) })
   end
@@ -467,20 +471,34 @@ local function run(command, folder, environment, line, keep, done)
     end
     partial = partial:match("([^\n]*)$") or ""
   end
+  local started = program
   running = ecs.timer.start(0.2, true, function()
-    take(tostring(program:read() or ""))
-    take(tostring(program:readErrors() or ""))
-    local exited, code = program:exited()
+    take(tostring(started:read() or ""))
+    take(tostring(started:readErrors() or ""))
+    local exited, code = started:exited()
     if not exited then
       return
     end
     if running then
       running:stop()
     end
-    running = nil
-    take(tostring(program:read() or "") .. "\n")
+    running, program = nil, nil
+    take(tostring(started:read() or "") .. "\n")
+    if cancelled then
+      cancelled = false
+      return done(nil, { "Cancelled." })
+    end
     done(code, output)
   end)
+end
+
+---Stops the build, the signing or the making of a key that runs, whose done then says Cancelled (DESIGN 14.3).
+function android.cancel()
+  if program then
+    cancelled = true
+    -- Gradle's daemon and its workers end with the tree that the kill ends
+    program:kill(true)
+  end
 end
 
 -- The last lines of a program's output, for its failure's message.
@@ -536,6 +554,9 @@ function android.build(folder, sdk, jdk, build, record, line, done)
   end, function(code, lines)
     if code == 0 and fs.info(output) then
       return done(output)
+    end
+    if code == nil and lines[#lines] == "Cancelled." then
+      return done(nil, "The Android build was cancelled.")
     end
     done(nil, ("Gradle's build failed, with code %s. Its last lines:\n%s"):format(tostring(code), lastLines(lines, 40)))
   end)
