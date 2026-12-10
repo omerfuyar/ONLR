@@ -98,6 +98,10 @@ function tile.texture(path)
     end
     draw.freeImage(loaded)
     local texture, failure = gpu.texture(w, h, out)
+    -- the palette draws the tiles at whole steps of their pixels, each a sharp square, as LÖVE's "nearest" filter (DESIGN 13.10)
+    if texture then
+      gpu.setTextureFilter(texture, "nearest")
+    end
     kept = { texture = texture, width = w, height = h, error = (not texture) and failure or nil }
   end
   textures[path] = kept

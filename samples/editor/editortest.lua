@@ -2665,7 +2665,7 @@ return {
         test.wait(0.2)
         return test.panel(panelOf(test, "files.tree")).state.icons or {}
       end
-      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileShader", ["main.lua"] = "fileCode", nodes = "folder" },
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileCode", ["main.lua"] = "fileCode", nodes = "folder" },
         "the top folder's pictures")
       test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
       test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
@@ -2684,11 +2684,11 @@ return {
     test.click(partX, partY)
     test.match(test.panel(panelOf(test, "onlr.inspector")).state, { file = "nodes/part.lua" }, "the inspector shows the clicked file")
     test.click(partX, partY)
-    -- Rename, the entry before the last of a file's menu, shows a field with the file's name, which the new name replaces
-    test.click(partX, partY, 3)
-    test.key("Up")
-    test.key("Up")
-    test.key("Return")
+    -- F2, as the menu's Rename, shows a field with the chosen file's name, which the new name replaces (OpenECS-std DESIGN 29); the
+    -- second click opened the file, which gave a node view the focus, so a click later gives it back to the files panel
+    test.wait(0.6)
+    test.click(partX, partY)
+    test.key("F2")
     test.wait()
     test.key("Ctrl+A")
     test.text("piece.lua")

@@ -113,8 +113,8 @@ fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua"
     end
     return ok, message or ""
   end)
--- LÖVE's shaders, which a code editor edits (DESIGN 6.8)
-fs.registerKind({ name = "onlr.glsl", label = "GLSL shader", extensions = { "glsl" }, icon = "fileShader", color = "#c678dd", view = "text" }, shared.openFile)
+-- LÖVE's shaders, .glsl, are OpenECS-std syntax's GLSL source, which the viewer highlights; a double click opens them in a code editor,
+-- with the files panel's open (DESIGN 6.8, 13.7)
 -- each package of packages/ (DESIGN 11.2)
 fs.registerKind({ name = "onlr.package", label = "Package", folders = true, folder = "packages/", icon = "folderPackage", color = "accent" })
 -- the manifests, the project's and each package's, by their name in any folder, which a code editor edits (DESIGN 3.2, 11.2)

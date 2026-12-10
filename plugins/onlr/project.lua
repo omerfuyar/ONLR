@@ -2202,7 +2202,8 @@ local function renameFile(from, to)
   if fs.info(absolute(to)) then
     return false, to .. " is there already."
   end
-  -- Every file with changes is saved first, since a rename is not in the history.
+  -- Every file with changes is saved first: the rename writes the files that name the renamed one on disk, and the files panel's
+  -- record of it renames back through here (DESIGN 13.7).
   if not saveAll() then
     return false, "The project is not saved."
   end
