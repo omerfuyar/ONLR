@@ -12,7 +12,6 @@ LÖVE stays unchanged as the runtime for every exported game built with ONLR. Yo
 - [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md): its rules, and how it is built.
 - [TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/TODO.md): what is open.
 
-
 ## Starting up
 
 Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS) and the included packages; the editor downloads LÖVE 11.5 when you first click its button in the Game bar. A release's archive holds this file and [GUIDE.md](GUIDE.md) as they are at that release.

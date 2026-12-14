@@ -1,9 +1,11 @@
-# ONLR User's Guide
+# ONLR Guide
 
-This guide shows how to make a game with ONLR, step by step. It is written for someone who knows LÖVE, or is learning it. The guide in ONLR's repository describes its newest work, on `dev`; a release's archive holds the guide as it was at that release, in its `GUIDE.md`. It says what to do; [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md) says how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
+This guide explains how to make a game with ONLR. It designed for someone who is into LÖVE. The editor and engine lets flexible design for people who are already familiar with LÖVE.
+
 
 **See also:**
 
+- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md) explains how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
 - The rules that every part of ONLR keeps to, and what it leaves out, are in DESIGN 0.
 - Words that this guide uses are explained in the glossary at its end.
 - LÖVE's own functions are in [LÖVE's wiki](https://love2d.org/wiki/Main_Page). A script of ONLR calls them as any LÖVE game does.
@@ -117,21 +119,21 @@ LÖVE draws a game at its own pixels from the window's top left. So a larger win
 
 The editor is made of panels. Each can be moved, put beside another, or put in tabs, by dragging its tab. The title bar's menus, **File**, **Edit**, **Game**, **Panel** and **Window**, hold what acts on the whole project. A panel that was closed opens again from **Panel**, which lists every panel by the plugin that gives it, ONLR's under **onlr**, and gives the focus to one that is open in the workspace you are in, or opens one there. The menu **Edit** names the change that **Undo** takes back, such as **Undo: Move**. Type in a menu to search it.
 
-| Panel             | Where it starts                   | What it does                                                                                                                                                                                                                                   |
-| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node hierarchy    | Left                              | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                 |
-| Transform         | The bar over the node view, left  | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                            |
-| Game              | The bar over the node view, right | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in, Turn and Touch; while the game plays, its frames a second.                                                                                          |
-| Node view         | Middle                            | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                         |
-| Inspector         | Right                             | The chosen nodes' place and components, and their values, each component on a card of its own. A node's **Position**, **Rotation** and **Scale** are rows of fields side by side. A click on a component's heading, or on a section's, folds it; a group or a list, such as **Particle lifetime**, starts folded, and a click opens it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
-| Project, Export   | **Panel** in the title bar        | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                               |
-| Viewer            | Under the inspector               | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                              |
-| Action            | The bar over the inspector        | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                           |
-| Files             | Bottom                            | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Each shows as a picture of its kind: a node file as linked nodes, a script as code, a manifest as a gear, an image as itself. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree. |
-| Console           | A tab beside the files            | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                 |
-| Git               | A tab beside the files and the console | Your project's version control: the files you changed, to commit; what a pull brings and a push sends; the history; the branches (2.3). |
-| History           | A tab beside the inspector        | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                           |
-| Search            | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open. |
+| Panel           | Where it starts                             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node hierarchy  | Left                                        | The tree of the node file that is open: choose nodes, rename them, drag them into other nodes.                                                                                                                                                                                                                                                                                                                              |
+| Transform       | The bar over the node view, left            | The tool, as icons whose tooltips name them, its pivot, and Snap with the chosen tool's step (2.1).                                                                                                                                                                                                                                                                                                                         |
+| Game            | The bar over the node view, right           | Play, Play this node, Pause, Step and Stop, as icons whose tooltips name them; the window size to play in, Turn and Touch; while the game plays, its frames a second.                                                                                                                                                                                                                                                       |
+| Node view       | Middle                                      | The node file drawn as the game draws it: choose nodes, and move, turn and scale them.                                                                                                                                                                                                                                                                                                                                      |
+| Inspector       | Right                                       | The chosen nodes' place and components, and their values, each component on a card of its own. A node's **Position**, **Rotation** and **Scale** are rows of fields side by side. A click on a component's heading, or on a section's, folds it; a group or a list, such as **Particle lifetime**, starts folded, and a click opens it. In a list, **×** at an item's end removes it, and **+** at the list's end adds one. |
+| Project, Export | **Panel** in the title bar                  | The project's settings (1.4), and export (9). Each opens as a tab beside the inspector, and closes with its tab.                                                                                                                                                                                                                                                                                                            |
+| Viewer          | Under the inspector                         | The picture, sound or text of the file chosen in the files panel.                                                                                                                                                                                                                                                                                                                                                           |
+| Action          | The bar over the inspector                  | Undo, Redo and Save, and how many changes there are.                                                                                                                                                                                                                                                                                                                                                                        |
+| Files           | Bottom                                      | The project's files: a tree of the folders, and a grid of a folder's files, which a double click on a folder shows. Each shows as a picture of its kind: a node file as linked nodes, a script as code, a manifest as a gear, an image as itself. Open, rename, move and delete them, and make folders and files. **Folders** hides the tree.                                                                               |
+| Console         | A tab beside the files                      | What the game prints, its errors, and the editor's warnings. A click on an error's file opens it in your code editor; a message that names a setting has a link that opens it.                                                                                                                                                                                                                                              |
+| Git             | A tab beside the files and the console      | Your project's version control: the files you changed, to commit; what a pull brings and a push sends; the history; the branches (2.3).                                                                                                                                                                                                                                                                                     |
+| History         | A tab beside the inspector                  | Everything that you did, with the files that each change changed, which a click undoes or redoes to.                                                                                                                                                                                                                                                                                                                        |
+| Search          | The box at the title bar's right, or Ctrl+K | Finds nodes, files, component types, your scripts' functions and the editor's commands. Before you type, it shows what you opened last. **Panel › Search** opens it as a panel that stays open.                                                                                                                                                                                                                             |
 
 A tooltip names the keys of what it shows, dimmed after its text.
 
@@ -156,12 +158,12 @@ A few things to know:
 
 The **Transform** bar, over the node view, chooses what a drag in the node view does. Each tool is an icon, whose tooltip names it, and has a key, as in Unity, which works in the node view and in the bar:
 
-| Tool  | Key | A drag                                                                                                                                               |
-| ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool  | Key | A drag                                                                                                                                                                                                                                                                                         |
+| ----- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Move  | W   | Moves the chosen nodes. A drag on the red or green arrow moves them along that axis alone, with a line along it across the view, and so does holding Shift while you drag a chosen node or the middle square: the move keeps to the axis you went farther along first, until you let Shift go. |
-| Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                  |
-| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                      |
-| Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3). |
+| Turn  | E   | Turns them, by the pointer's angle around the ring.                                                                                                                                                                                                                                            |
+| Scale | R   | Scales them, by the pointer's distance. A drag on a grip scales one axis alone.                                                                                                                                                                                                                |
+| Shape | T   | Sizes the chosen node by its corners and edges: its shape, or, without one, its bounds, which scales it. Drags the points that a script marks (4.3).                                                                                                                                           |
 
 - **Own place**, **Own middle** and **Selection** choose what the chosen nodes turn and scale around: each its own place, each the middle of its own picture, the default, or the middle of all of them together.
 - **Snap**, the magnet, keeps every tool to its steps; it is lit while it is on, and a click turns it on or off. The number beside it, with its unit, px, ° or ×, is the step of the tool that is chosen: the grid's size in pixels for Move and Shape, the angle in degrees for Turn, 15 at first, and the scale's step for Scale, 0.1 at first, so a node scales to 1.1 and 1.2, not 1.137. While **Snap** is off, the number is dimmed, and turning **Snap** on lets you type in it; the steps are under **Editor** in the project settings too. Holding Ctrl while dragging turns snapping on or off for that drag.
@@ -174,13 +176,13 @@ The grey rectangle, named "Window", is the game's window: what is outside any ca
 
 The **Overlays** bar, at the right of the Game bar, chooses what the node view you clicked last shows. Each icon is lit while it shows; click it to hide or show it in that view only:
 
-| Icon    | Shows                                                                                    |
-| ------- | ---------------------------------------------------------------------------------------- |
-| Grid    | The grid's lines. Snap still keeps to the grid when they are hidden.                     |
-| Window  | The window's frame and its name, or the game's screen when the top node has a `push.screen`. |
-| Axes    | The tool's arrows, ring or grips, and the outlines of the chosen nodes.                  |
-| Target  | The marks that only the editor draws, such as a camera's frame, a light's reach or a shape's outline. |
-| Sparkle | The shaders on their nodes; hidden, the nodes draw plain.                                |
+| Icon    | Shows                                                                                                      |
+| ------- | ---------------------------------------------------------------------------------------------------------- |
+| Grid    | The grid's lines. Snap still keeps to the grid when they are hidden.                                       |
+| Window  | The window's frame and its name, or the game's screen when the top node has a `push.screen`.               |
+| Axes    | The tool's arrows, ring or grips, and the outlines of the chosen nodes.                                    |
+| Target  | The marks that only the editor draws, such as a camera's frame, a light's reach or a shape's outline.      |
+| Sparkle | The shaders on their nodes; hidden, the nodes draw plain.                                                  |
 | Motion  | Animations, particles and moving shaders, which play while their node is chosen; hidden, they stand still. |
 
 Hide the grid, the window, the axes and the marks to see the scene as the game will show it.
@@ -368,18 +370,18 @@ Types never inherit from each other. What two types share goes in a module of `s
 
 The engine calls the functions that a type has, all of them optional (DESIGN 6.3):
 
-| Function                | When                                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| `load()`                | Once, when the node enters the game, with its values set. Make here what the component holds.            |
-| `start()`               | Once, before its first `update`, when every other node has loaded. Find other nodes here.                |
-| `update(dt)`            | Each frame, with the seconds since the last one.                                                         |
-| `fixedUpdate(dt)`       | At the project's fixed rate, with the same `dt` each time: what must behave the same at any frame rate.  |
-| `lateUpdate(dt)`        | Each frame, after every `update`: what follows another node.                                             |
-| `draw()`                | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.            |
-| LÖVE's callbacks        | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it. |
-| `enable()`, `disable()` | When the component starts and stops running, such as when it, or its node, is turned off.                |
+| Function                        | When                                                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `load()`                        | Once, when the node enters the game, with its values set. Make here what the component holds.                           |
+| `start()`                       | Once, before its first `update`, when every other node has loaded. Find other nodes here.                               |
+| `update(dt)`                    | Each frame, with the seconds since the last one.                                                                        |
+| `fixedUpdate(dt)`               | At the project's fixed rate, with the same `dt` each time: what must behave the same at any frame rate.                 |
+| `lateUpdate(dt)`                | Each frame, after every `update`: what follows another node.                                                            |
+| `draw()`                        | Each frame. Draw at 0, 0 to draw at the node: its place, angle and scale are already applied.                           |
+| LÖVE's callbacks                | `keypressed(key)`, `mousepressed(x, y, button)`, `resize(w, h)` and every other one, when LÖVE sends it.                |
+| `enable()`, `disable()`         | When the component starts and stops running, such as when it, or its node, is turned off.                               |
 | `nodePaused()`, `nodeResumed()` | When its node, or one above it, is paused with `node:setPaused` and resumed: hold what runs by itself, such as a sound. |
-| `destroy()`             | Once, when the node is destroyed or the level is replaced.                                               |
+| `destroy()`                     | Once, when the node is destroyed or the level is replaced.                                                              |
 
 Code outside the functions runs in the editor too, when it draws the node view. So a script does its work in its functions, and the top of the file only declares.
 
@@ -611,17 +613,17 @@ A shader's `extern number time` gets the seconds that the game has run, so a sha
 
 `onlr.text` draws a text. Marks in square brackets colour and move parts of it, and write nothing: type them into the inspector's **Text**, as `The door is [color=#ff4040]locked[/color].`
 
-| Mark                                   | Does                                                         |
-| -------------------------------------- | ------------------------------------------------------------ |
-| `[color=#ff4040]...[/color]`           | Colours the letters.                                         |
-| `[shake]...[/shake]`                   | The letters jitter, as if scared.                            |
-| `[wave]...[/wave]`                     | The letters bob on a wave.                                   |
-| `[rainbow]...[/rainbow]`               | The letters' colours go round the rainbow.                   |
-| `[fade]...[/fade]`                     | Each letter fades in as it shows.                            |
-| `[pause=0.5]`                          | Typing stops for half a second.                              |
-| `[wait]`                               | Typing stops until your script moves it on.                  |
-| `[speed=2]...[/speed]`                 | The letters type twice as fast; `0.5` is half as fast.       |
-| `[voice=sounds/king.wav]...[/voice]`   | The letters type with that sound, for another speaker.       |
+| Mark                                 | Does                                                   |
+| ------------------------------------ | ------------------------------------------------------ |
+| `[color=#ff4040]...[/color]`         | Colours the letters.                                   |
+| `[shake]...[/shake]`                 | The letters jitter, as if scared.                      |
+| `[wave]...[/wave]`                   | The letters bob on a wave.                             |
+| `[rainbow]...[/rainbow]`             | The letters' colours go round the rainbow.             |
+| `[fade]...[/fade]`                   | Each letter fades in as it shows.                      |
+| `[pause=0.5]`                        | Typing stops for half a second.                        |
+| `[wait]`                             | Typing stops until your script moves it on.            |
+| `[speed=2]...[/speed]`               | The letters type twice as fast; `0.5` is half as fast. |
+| `[voice=sounds/king.wav]...[/voice]` | The letters type with that sound, for another speaker. |
 
 A mark takes values by their names, each optional, such as `[wave amplitude=6 frequency=2]` for a bigger, quicker wave, or a main value after `=`: `[shake=3]` shakes 3 pixels. Marks inside marks add up. `[[` writes a `[`, and brackets that are no mark, such as `[1]`, show as they are. In the node view the text shows still, and its marks move while the node is chosen. DESIGN 10.1 lists every value.
 
@@ -673,24 +675,24 @@ return Talk
 
 A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). ONLR ships these:
 
-| Package     | For                                                                                      | Its components                         |
-| ----------- | ---------------------------------------------------------------------------------------- | -------------------------------------- |
-| `anim8`     | Animations of a sprite sheet                                                             | `animation`                            |
-| `astar`     | Pathfinding: the cheapest path through the tiles of grids, and walkers that follow it    | `finder`, `mover`                      |
-| `audio`     | LÖVE's sound, as sources and a listener on nodes, and a mixer of the volumes by kind     | `source`, `listener`, `mixer`          |
-| `baton`     | Input actions: keys, mouse buttons and gamepads bound to a game's controls               | `input`                                |
-| `binser`    | Saving the game: what the engine's `onlr.saved` keeps, in LÖVE's save folder              | none: `require("binser.save")`         |
-| `bump`      | Collision of boxes, as a platformer needs                                                | `world`, `body`                        |
-| `flux`      | Tweens: numbers that move to a value over time                                           | `tweens`                               |
-| `moonshine` | Screen effects: blur, glow, vignette, CRT and more                                       | `chain`, `effect`                      |
-| `particles` | LÖVE's particle systems                                                                  | `emitter`                              |
-| `physics`   | LÖVE's physics: bodies that fall, collide, bounce, turn and join                         | `world`, `body`, `fixture`, `joint`    |
-| `push`      | The game drawn at a fixed size and scaled to the window                                  | `screen`                               |
-| `shadows`   | Lights that cast shadows                                                                 | `world`, `light`, `caster`             |
-| `smiti18n`  | Translation: the game's texts in the player's language                                    | `language`                             |
-| `statemachine` | State machines: a node's states, and the events that move it between them            | `machine`                              |
-| `suit`      | Buttons, labels, sliders and text fields inside the game                                 | `button`, `label`, `slider` and others |
-| `tick`      | Timers                                                                                   | `timers`                               |
+| Package        | For                                                                                   | Its components                         |
+| -------------- | ------------------------------------------------------------------------------------- | -------------------------------------- |
+| `anim8`        | Animations of a sprite sheet                                                          | `animation`                            |
+| `astar`        | Pathfinding: the cheapest path through the tiles of grids, and walkers that follow it | `finder`, `mover`                      |
+| `audio`        | LÖVE's sound, as sources and a listener on nodes, and a mixer of the volumes by kind  | `source`, `listener`, `mixer`          |
+| `baton`        | Input actions: keys, mouse buttons and gamepads bound to a game's controls            | `input`                                |
+| `binser`       | Saving the game: what the engine's `onlr.saved` keeps, in LÖVE's save folder          | none: `require("binser.save")`         |
+| `bump`         | Collision of boxes, as a platformer needs                                             | `world`, `body`                        |
+| `flux`         | Tweens: numbers that move to a value over time                                        | `tweens`                               |
+| `moonshine`    | Screen effects: blur, glow, vignette, CRT and more                                    | `chain`, `effect`                      |
+| `particles`    | LÖVE's particle systems                                                               | `emitter`                              |
+| `physics`      | LÖVE's physics: bodies that fall, collide, bounce, turn and join                      | `world`, `body`, `fixture`, `joint`    |
+| `push`         | The game drawn at a fixed size and scaled to the window                               | `screen`                               |
+| `shadows`      | Lights that cast shadows                                                              | `world`, `light`, `caster`             |
+| `smiti18n`     | Translation: the game's texts in the player's language                                | `language`                             |
+| `statemachine` | State machines: a node's states, and the events that move it between them             | `machine`                              |
+| `suit`         | Buttons, labels, sliders and text fields inside the game                              | `button`, `label`, `slider` and others |
+| `tick`         | Timers                                                                                | `timers`                               |
 
 - **Panel › Packages** lists ONLR's packages. **Add** copies one into your project's `packages/`, such as `packages/bump/`, and its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. Choose a package to see what it is and what in your project uses it.
 - When ONLR has a newer version of one that your project holds, its row says so, such as `0.1.0 → 0.2.0`, with **Update**, which replaces the project's copy: changes that you made inside it are lost.
@@ -751,12 +753,12 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
 
   The tools come from your system's packages, or from their sites:
 
-  | System | JDK 17 | Android Studio |
-  | --- | --- | --- |
-  | Arch | `sudo pacman -S jdk17-openjdk` | `yay -S android-studio` (not `android-sdk`) |
-  | Ubuntu | `sudo apt install openjdk-17-jdk` | `sudo snap install android-studio --classic` |
-  | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
-  | Any other | Eclipse Temurin 17, from adoptium.net | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
+  | System    | JDK 17                                          | Android Studio                                                                           |
+  | --------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
+  | Arch      | `sudo pacman -S jdk17-openjdk`                  | `yay -S android-studio` (not `android-sdk`)                                              |
+  | Ubuntu    | `sudo apt install openjdk-17-jdk`               | `sudo snap install android-studio --classic`                                             |
+  | Windows   | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio`                                                    |
+  | Any other | Eclipse Temurin 17, from adoptium.net           | from developer.android.com/studio, or `flatpak install flathub com.google.AndroidStudio` |
 
   Under **Settings**, the **Package id** names the app on a phone and on Google Play, such as `com.yourname.coinrun`. It starts as the game's **Id** (1.4) when that has two parts or more between dots, such as `com.yourname.coinrun`, and ONLR keeps it in the manifest once you export; a plain Id, such as `coinrun`, leaves it empty, and **Needs** asks you to type one. Keep `com.example` only for trying: give your own before Google Play, since the id never changes once the game is there. The version that a phone compares is the **Game version** (1.4), as a number: `1.2.3` is 10203. The phone's icon is the **Window icon**, and the side the game holds is **Phone faces** (1.4).
 
@@ -780,33 +782,33 @@ Files whose names start with a dot, such as `.onlr/`, stay out, and so do the pa
 
 ## 10. Keys
 
-| Key                  | Where                     | Does                                         |
-| -------------------- | ------------------------- | -------------------------------------------- |
-| Ctrl+Z               | Everywhere                | Undo                                         |
-| Ctrl+Y, Ctrl+Shift+Z | Everywhere                | Redo                                         |
-| Ctrl+S               | Everywhere                | Save                                         |
-| Ctrl+K               | Everywhere                | Search                                       |
-| Alt+W, then 1 to 4   | Everywhere                | Show the Scene, Script, Shader or Tile workspace |
-| F5, F6               | Everywhere                | Play, Play this node                         |
-| F7, F8, Shift+F5     | Everywhere                | Pause, Step, Stop                            |
-| W, E, R, T           | Node view, Transform      | Move, Turn, Scale and Shape tools            |
-| F                    | Node view, node hierarchy | Fit the node view to the chosen nodes        |
-| F                    | Graph panel               | Fit the view to the chosen blocks            |
-| H, L                 | Node view, node hierarchy | Hide, lock the chosen nodes in the node view |
-| Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                       |
-| Delete, Backspace    | Node view, node hierarchy, graph panel | Delete                          |
-| Delete               | Files                     | Delete the chosen file or folder, after asking |
-| F2                   | Files                     | Rename the chosen file or folder |
-| Ctrl+C, Ctrl+V       | Node view, graph panel    | Copy, paste nodes or blocks                  |
-| Ctrl+A               | Node view, node hierarchy, graph panel | Choose every node or block      |
-| Shift+A              | Node view, node hierarchy | Choose the chosen nodes' children too        |
-| F2                   | Node hierarchy            | Rename                                       |
-| Ctrl+F               | Node hierarchy, console   | Search                                       |
-| Ctrl, in a drag      | Node view                 | Snap or not, for that drag                   |
-| B, I                 | Node view, Tiles          | The Brush and Pick tile tools                |
-| E, F, R              | Node view, Tiles          | Erase, Fill and Rectangle, while painting    |
-| X, Y, Z              | Node view, Tiles, Palette | Flip the stamp across, down, and turn it     |
-| Delete, Backspace    | Layers                    | Remove the chosen layer                      |
+| Key                  | Where                                  | Does                                             |
+| -------------------- | -------------------------------------- | ------------------------------------------------ |
+| Ctrl+Z               | Everywhere                             | Undo                                             |
+| Ctrl+Y, Ctrl+Shift+Z | Everywhere                             | Redo                                             |
+| Ctrl+S               | Everywhere                             | Save                                             |
+| Ctrl+K               | Everywhere                             | Search                                           |
+| Alt+W, then 1 to 4   | Everywhere                             | Show the Scene, Script, Shader or Tile workspace |
+| F5, F6               | Everywhere                             | Play, Play this node                             |
+| F7, F8, Shift+F5     | Everywhere                             | Pause, Step, Stop                                |
+| W, E, R, T           | Node view, Transform                   | Move, Turn, Scale and Shape tools                |
+| F                    | Node view, node hierarchy              | Fit the node view to the chosen nodes            |
+| F                    | Graph panel                            | Fit the view to the chosen blocks                |
+| H, L                 | Node view, node hierarchy              | Hide, lock the chosen nodes in the node view     |
+| Ctrl+D               | Node view, node hierarchy, graph panel | Duplicate                                        |
+| Delete, Backspace    | Node view, node hierarchy, graph panel | Delete                                           |
+| Delete               | Files                                  | Delete the chosen file or folder, after asking   |
+| F2                   | Files                                  | Rename the chosen file or folder                 |
+| Ctrl+C, Ctrl+V       | Node view, graph panel                 | Copy, paste nodes or blocks                      |
+| Ctrl+A               | Node view, node hierarchy, graph panel | Choose every node or block                       |
+| Shift+A              | Node view, node hierarchy              | Choose the chosen nodes' children too            |
+| F2                   | Node hierarchy                         | Rename                                           |
+| Ctrl+F               | Node hierarchy, console                | Search                                           |
+| Ctrl, in a drag      | Node view                              | Snap or not, for that drag                       |
+| B, I                 | Node view, Tiles                       | The Brush and Pick tile tools                    |
+| E, F, R              | Node view, Tiles                       | Erase, Fill and Rectangle, while painting        |
+| X, Y, Z              | Node view, Tiles, Palette              | Flip the stamp across, down, and turn it         |
+| Delete, Backspace    | Layers                                 | Remove the chosen layer                          |
 
 ## Glossary
 
