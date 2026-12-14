@@ -269,6 +269,33 @@ Kept as they are, by the owner's choice:
 
 ## Tasks
 
+- **The owner's feedback of 2026-12-14**, from Windows and Linux, not started. For each, find the cause and every place that shares it, and fix them all (the memory "UI consistency"); never a value hardcoded for one case. OpenECS's and OpenECS-std's parts are in OpenECS's TODO.md, Tasks.
+  - Bugs:
+    - Many `/path/to/project/: Can't create directory: Permission denied` errors, even for the project's folder itself and its `manifest.lua`: something makes folders that are there, or the wrong path (Windows?).
+    - The Copy into the project dialog's long path overflows its box.
+    - Scale to the window, under Project settings' Icon, makes a new top file each time, `top_2.lua` and on, instead of using the one there.
+    - The node view's middle-button pan does not work while the Brush is chosen; check every tile tool.
+    - Shift and a click in the palette shows a selection that is not what is chosen.
+    - Choosing a tileset does not show it in the inspector, which shows its text file's details.
+    - Painted tiles break when the tileset's tile width or height changes.
+    - Add component's search does not find a component by its package, such as `bump`; maybe the core's menu search.
+  - Small changes:
+    - The fixed rate's default is 50.
+    - Restart the node preview is renamed Restart LÖVE link.
+    - The files panel's New › Node file is renamed Node.
+    - The Start panel loses its Pixel art switch.
+  - To plan with the owner:
+    - The Start panel's packages are not 4 fixed columns: they wrap as the Transform bar's elements do, down to one column; they are bigger, in sections: built in (LÖVE's own), first party adapted (such as push), and the user's. Look for other fixed layouts in the app.
+    - Ticks and switches: a tick says whether a thing is on; a switch, or a dropdown, chooses between two ways, where off brings something else. Check every toggle.
+    - A note goes beside what it is about: the window's scale note shows under Icon in Project settings. Check every panel.
+    - One inspector, which shows what is chosen by its kind: a node's components, a tileset's settings (its image, tile size, import), other files. The Tile workspace's second inspector goes; a closed panel can be opened again from a menu without resetting the layout. Importing an image into a tileset is hard to reach now.
+    - A component's fields show by its other values, such as `onlr.paint`'s `lineWidth` only when its mode is line, declared in the component, not a case of the inspector's.
+    - A link button that keeps two values in proportion: scale x and y, width and height.
+    - The mouse's back and forward buttons: what they go back through.
+    - Whether a new project gets a `.gitignore`: a new repository shows about 200 package files in the Git panel. Hide them, ignore `packages/`, or show the changes as a tree.
+    - bump.body gets a static option; a warning for components that clash on a node, such as `physics.body` and `bump.body`; explain how `physics.fixture` and `physics.body` work now, and whether to merge or rename them.
+    - A LÖVE2D theme, in LÖVE's colours.
+    - The hover colour close to the accent, brighter or darker, everywhere, such as in the node hierarchy.
 - **More console links.** Only the messages that name a file, a setting or a folder, which OpenECS-std's console links of itself, and the preview that stopped twice, carry a link (DESIGN 12.1). Others could, for the owner to choose: an export's Wrote, to show the file; Choose the folder that exports are written to first, to show the Export panel; The project is not saved, to save; a file that is not saved or was copied into the project, to show it in the files panel; a node whose id was there twice, and a reference to a node that lacks a component, to choose that node.
 - **Done: the Packages panel and the Start panel**, planned with the owner on 2026-12-09 and built that day (branch `feature/packages-panel`; DESIGN 11.2, 13.2, 13.11). Left: a use that a script finds by a name it builds is not seen, and a package of the user's is not checked for a newer version. In place of copying a package's folder by hand (GUIDE 7), and of New project's bare folder dialog:
   - **Packages**, a panel of its own, Panel › Packages, as Unity's Package Manager: ONLR's own packages only, each a row with its version, whether the project holds it, and Add; the chosen one's description, library, version and licence, its component types, and what in the project uses it. A package of the project's own in `packages/` is listed as the project's, and not updated.
