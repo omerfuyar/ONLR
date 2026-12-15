@@ -581,6 +581,8 @@ static void WaitForTest(void)
         DWORD code = 0;
         test->code = GetExitCodeProcess((HANDLE)(intptr_t)test->process, &code) ? (int)code : -1;
         CloseHandle((HANDLE)(intptr_t)test->process);
+        // what the test started and left running, such as a runner of samples/link, stops with it, as its process group does elsewhere
+        TerminateJobObject((HANDLE)(intptr_t)test->job, 1);
         CloseHandle((HANDLE)(intptr_t)test->job);
         test->ended = true;
         test->end = Now();
