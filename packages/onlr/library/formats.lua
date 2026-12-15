@@ -17,7 +17,7 @@
 ---@field console? boolean as LÖVE's t.console
 ---@field gammacorrect? boolean as LÖVE's t.gammacorrect
 ---@field defaultFilter? "linear"|"nearest" as love.graphics.setDefaultFilter; linear when left out
----@field fixedRate? number how many times a second fixedUpdate is called; 60 when left out
+---@field fixedRate? number how many times a second fixedUpdate is called; 50 when left out
 ---@field exclude? string[]
 
 ---A component's entry: its properties' values.

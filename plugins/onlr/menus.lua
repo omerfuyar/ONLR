@@ -67,7 +67,7 @@ add("Game", "play", {
   { "onlr.step", label = "Step" },
   { "onlr.stop", label = "Stop" },
 })
-add("Game", "preview", { { "onlr.restart", label = "Restart the node preview" } })
+add("Game", "preview", { { "onlr.restart", label = "Restart LÖVE link" } })
 
 -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
 ecs.menu.add("ecs.titleBar", { "onlr.palette", label = "Search everything", side = "right", look = "field", width = 260 })

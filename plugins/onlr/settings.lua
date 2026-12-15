@@ -156,7 +156,7 @@ function Settings:view()
   })
 
   out[#out + 1] = ui.section("Logic", { id = "logic" }, {
-    number("fixedRate", "Fixed rate", manifest.fixedRate, 60, 1, "How many times a second fixedUpdate runs"),
+    number("fixedRate", "Fixed rate", manifest.fixedRate, 50, 1, "How many times a second fixedUpdate runs"),
   })
 
   -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,

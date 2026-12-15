@@ -278,21 +278,18 @@ Kept as they are, by the owner's choice:
 ## Tasks
 
 - **The next release is 1.0.0,** not 0.3.0, as the owner chose. Tag it only when the owner asks (DESIGN 17).
-- **The owner's feedback of 2026-12-14**, from Windows and Linux, not started. For each, find the cause and every place that shares it, and fix them all (OpenECS-std DESIGN 5, Panels alike, and DESIGN 13.1); never a value hardcoded for one case. OpenECS's and OpenECS-std's parts are in OpenECS's TODO.md, Tasks.
+- **The owner's feedback of 2026-12-14**, from Windows and Linux; its first batch done on 2026-12-15 (branch `fix/feedback-bugs`). For each, find the cause and every place that shares it, and fix them all (OpenECS-std DESIGN 5, Panels alike, and DESIGN 13.1); never a value hardcoded for one case. OpenECS's and OpenECS-std's parts are in OpenECS's TODO.md, Tasks.
+  - Done on 2026-12-15:
+    - The `Permission denied` errors: the open project's folder was gone, moved or deleted outside the editor, and every save made it again under a parent it could not write. Now the editor warns once and closes the project, losing what was not saved (DESIGN 13.2); recent projects list only folders still there. Not reproduced on Windows.
+    - The Copy into the project dialog's long path: every dialog's title and message wrap, and a long word breaks between its characters (OpenECS DESIGN 7.7).
+    - Scale to the window made `top_2.lua` and on when the manifest no longer named a top node: it now uses `nodes/top.lua` when it is there (DESIGN 11.10), and refuses one that does not load.
+    - The middle-button pan works with every tile tool.
+    - The palette has one choice: Shift chooses a rectangle from the last tile, Ctrl adds or takes one, and the stamp is the rectangle around them, with the tiles left out empty (DESIGN 13.10).
+    - Add component's search finds a component by its package: the core's menu search also lists entries whose place holds the text, as a third group (OpenECS DESIGN 6.8).
+    - The four small changes: the fixed rate's default is 50; Restart LÖVE link; New › Node; no Pixel art switch, as a new project's filter is always `nearest`.
   - Bugs:
-    - Many `/path/to/project/: Can't create directory: Permission denied` errors, even for the project's folder itself and its `manifest.lua`: something makes folders that are there, or the wrong path (Windows?).
-    - The Copy into the project dialog's long path overflows its box.
-    - Scale to the window, under Project settings' Icon, makes a new top file each time, `top_2.lua` and on, instead of using the one there.
-    - The node view's middle-button pan does not work while the Brush is chosen; check every tile tool.
-    - Shift and a click in the palette shows a selection that is not what is chosen.
     - Choosing a tileset does not show it in the inspector, which shows its text file's details.
     - Painted tiles break when the tileset's tile width or height changes.
-    - Add component's search does not find a component by its package, such as `bump`; maybe the core's menu search.
-  - Small changes:
-    - The fixed rate's default is 50.
-    - Restart the node preview is renamed Restart LÖVE link.
-    - The files panel's New › Node file is renamed Node.
-    - The Start panel loses its Pixel art switch.
   - To plan with the owner:
     - The Start panel's packages are not 4 fixed columns: they wrap as the Transform bar's elements do, down to one column; they are bigger, in sections: built in (LÖVE's own), first party adapted (such as push), and the user's. Look for other fixed layouts in the app.
     - Ticks and switches: a tick says whether a thing is on; a switch, or a dropdown, chooses between two ways, where off brings something else. Check every toggle.
@@ -304,14 +301,14 @@ Kept as they are, by the owner's choice:
     - Whether a new project gets a `.gitignore`: a new repository shows about 200 package files in the Git panel. Hide them, ignore `packages/`, or show the changes as a tree.
     - bump.body gets a static option; a warning for components that clash on a node, such as `physics.body` and `bump.body`; explain how `physics.fixture` and `physics.body` work now, and whether to merge or rename them.
     - A LÖVE2D theme, in LÖVE's colours.
-    - The hover colour close to the accent, brighter or darker, everywhere, such as in the node hierarchy.
+    - The hover colour close to the accent, brighter or darker, everywhere, such as in the node hierarchy. The launcher's rows show no hover, nor a press: a section's background is the theme's `hover`, as a row's hover is (OpenECS's TODO.md, Tasks). Left from batch 1 for this, as the colour is the owner's choice.
 - **More console links.** Only the messages that name a file, a setting or a folder, which OpenECS-std's console links of itself, and the preview that stopped twice, carry a link (DESIGN 12.1). Others could, for the owner to choose: an export's Wrote, to show the file; Choose the folder that exports are written to first, to show the Export panel; The project is not saved, to save; a file that is not saved or was copied into the project, to show it in the files panel; a node whose id was there twice, and a reference to a node that lacks a component, to choose that node.
 - **Done: the Packages panel and the Start panel**, planned with the owner on 2026-12-09 and built that day (branch `feature/packages-panel`; DESIGN 11.2, 13.2, 13.11). Left: a use that a script finds by a name it builds is not seen, and a package of the user's is not checked for a newer version. In place of copying a package's folder by hand (GUIDE 7), and of New project's bare folder dialog:
   - **Packages**, a panel of its own, Panel › Packages, as Unity's Package Manager: ONLR's own packages only, each a row with its version, whether the project holds it, and Add; the chosen one's description, library, version and licence, its component types, and what in the project uses it. A package of the project's own in `packages/` is listed as the project's, and not updated.
     - Update, on a row whose package is older than ONLR's, replaces its folder, after saying that edits inside it are lost.
     - Remove is refused while anything uses the package, and the panel lists the uses: node files that name its types, scripts that require it, graphs. Remove unused removes every package that nothing uses, after listing them.
   - **Start**, a panel that shows while no project is open, as yet another panel, not a window of its own: the New project form, then Open project… and the projects opened last, which leave Project settings. File › New project closes the open project, after asking about unsaved work, and shows it.
-    - The form: the game's name, the folder it goes in, and the project's folder that they make; the window's size, 1280 by 720 at first; Pixel art, the `nearest` filter; and the packages, all ticked at first, with a notice that each adds to the exported `.love`, so a game removes those that it does not use. An empty project only, no templates.
+    - The form: the game's name, the folder it goes in, and the project's folder that they make; the window's size, 1280 by 720 at first; and the packages, all ticked at first, with a notice that each adds to the exported `.love`, so a game removes those that it does not use. An empty project only, no templates.
 - **Done: a version control panel**, planned with the owner on 2026-12-09 and 10 and built on 2026-12-10 (branch `feature/git-panel`; DESIGN 13.12, OpenECS-std DESIGN 35): OpenECS-std's `git` plugin, the Git panel in Unity Version Control's layout, Changes, Incoming, History and Branches, Make a repository, Conflicts, and the files panel's marks through `files.setMarks`. Left, as OpenECS-std DESIGN 35 and DESIGN 13.12 say: no diff view; a merge driver for node files; Changes lists the project's folder alone, and History, Incoming and Branches the whole repository; a rename shows as a deletion and a new file; an SSH key with a passphrase and no agent fails.
 - **What OpenECS's dev of 2026-11-24 gives the editor.** OpenECS #276 to #320 and OpenECS-std up to f29a872 changed much that the editor stands on: Lua is LuaJIT 2.1 in place of Lua 5.5, C functions are called through LuaJIT's FFI, handles and structs are cdata, the title bar has menus, plugins add their own entries to a menu Tools and their own keys after the prefix, std's `keys` lists those keys, and the theme has new colours, JetBrains Mono at 13 and denser controls. The editor works on it; what it should use of it, each with its OpenECS section:
   - To use what it gives, most useful first:
