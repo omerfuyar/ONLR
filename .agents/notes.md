@@ -1,10 +1,12 @@
 # Notes
 
-Notes for agents and the owner that belong in no other document: why the tools are set up as they are. They load only when read; CLAUDE.md names this file.
+Notes for agents and the owner that belong in no other document: why the tools are set up as they are. They load only when read; AGENTS.md names this file.
+
+OpenECS's `.agents/notes.md`, section Agents, says how the files are laid out for Claude Code and Antigravity alike; ONLR's follow it. Its `.agents/hooks.json` runs only `guard.sh`, since ONLR has no hook that formats.
 
 ## Tools
 
-- In a cloud session, `.claude/hooks/session-start.sh` installs at its start what `check.sh` and `test.sh` need: EGL with Mesa, LÖVE 11.5 from its AppImage, the Lua language server, and the submodules, LÖVE's definitions among them. Elsewhere it does nothing.
+- In a cloud session, `.agents/hooks/session-start.sh` installs at its start what `check.sh` and `test.sh` need: EGL with Mesa, LÖVE 11.5 from its AppImage, the Lua language server, and the submodules, LÖVE's definitions among them. Elsewhere it does nothing.
 - LÖVE's AppImage is unpacked with `--appimage-extract`, which needs no FUSE, and its `AppRun` is run as `love`.
 - `shuild.c`'s `--test`, which `test.sh` calls, runs LÖVE with SDL's offscreen driver, which needs EGL, and with OpenAL Soft's null driver, which needs no sound device. On a computer without a graphics card, Mesa draws in software.
 - `.luarc.json` names LuaJIT for every Lua file, the plugins too: they run in OpenECS's LuaJIT 2.1, as the games run in LÖVE's, and keep to LuaJIT 2.1's syntax without its 3.0 extensions, which LÖVE 11.5's LuaJIT lacks. It turns off `duplicate-set-field`, since every sample defines `love.conf` and some define `love.draw`.

@@ -5,7 +5,7 @@ description: Review an area of ONLR - the engine, the runner and the link, the e
 
 # Review an area
 
-OpenECS's review skill (`../OpenECS/.claude/skills/review/SKILL.md`) holds the method: what to read, what to look for in its order, how to split the work among agents and check each finding at its lines, and the form of a finding. This names ONLR's areas.
+OpenECS's review skill (`../OpenECS/.agents/skills/review/SKILL.md`) holds the method: what to read, what to look for in its order, how to split the work among agents and check each finding at its lines, and the form of a finding. This names ONLR's areas.
 
 | Area | Files | DESIGN |
 | ---- | ----- | ------ |
