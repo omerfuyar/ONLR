@@ -1,6 +1,7 @@
 # Checks every change to dev and main: the Lua annotations of every Lua file, and the samples' tests.
 # The samples are the tests (DESIGN.md, section 16): a sample's test of the engine runs it in LÖVE with SDL's offscreen driver,
 # and its tests of the editor are OpenECS tests, which a Debug build of OpenECS runs: of its dev, or of a pull request's branch of the same name, when there is one.
+# Windows runs the samples' tests of the engine in LÖVE's own Windows build, on Mesa's software OpenGL.
 # A change of documents alone, the .md files, skips them all; a run by hand runs everything.
 name: Checks
 
@@ -190,6 +191,67 @@ jobs:
           times=$(sed -n -E 's/^(pass|FAIL) (.*) \(([0-9.]+) s\)$/\3 s  \1 \2/p' build/tests/tests.log | sort -rn)
           echo "$times"
           { echo '### The tests'"'"' times'; echo; echo '```'; echo "$times"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # the samples' tests of the engine on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console, on Mesa's software
+  # OpenGL, llvmpipe, as the runner has no OpenGL; the editor's tests use a POSIX shell, so they run on Linux only (DESIGN.md, section 16)
+  test-windows:
+    name: Test (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install LÖVE
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/love.zip" https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-win64.zip
+          echo "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369  $RUNNER_TEMP/love.zip" | sha256sum -c --quiet -
+          # Git Bash has no unzip; the runner has 7-Zip
+          7z x -y -bd -o"$RUNNER_TEMP" "$RUNNER_TEMP/love.zip" > /dev/null
+          echo "LOVE=$(cygpath -m "$RUNNER_TEMP")/love-11.5-win64/lovec.exe" >> "$GITHUB_ENV"
+
+      # Mesa's build for Windows of the mesa-dist-win project, checked against its hash; its opengl32.dll beside lovec.exe is the one
+      # that LÖVE loads, and it draws with llvmpipe
+      - name: Keep Mesa
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mesa.7z
+          key: mesa-26.3.1-release-msvc
+
+      - name: Install Mesa
+        run: |
+          if [ ! -f "$RUNNER_TEMP/mesa.7z" ]; then
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/mesa.7z" https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z
+          fi
+          echo "64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1  $RUNNER_TEMP/mesa.7z" | sha256sum -c --quiet -
+          7z x -y -bd -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" "x64/*.dll" > /dev/null
+          cp "$RUNNER_TEMP"/mesa/x64/*.dll "$RUNNER_TEMP/love-11.5-win64/"
+          ls "$RUNNER_TEMP/mesa/x64/"
+          echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
+
+      # one sample first, for a minute, so a LÖVE that cannot start fails here at once, with its output, not after every test's limit
+      - name: Start LÖVE
+        run: |
+          mkdir -p build/tests
+          gcc shuild.c -o shuild.ignore.exe -Wno-format-truncation
+          ./shuild.ignore.exe > build/tests/shuild.log 2>&1 || { cat build/tests/shuild.log; exit 1; }
+          timeout 60 "$LOVE" samples/animation --test
+
+      - name: Run the samples' tests
+        run: .github/scripts/test.sh
+
+      - name: Keep the tests' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: build/tests/*.log
 
   lua:
     name: Lua (LuaLS)
