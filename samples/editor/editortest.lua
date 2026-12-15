@@ -2626,6 +2626,8 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start and read("nodes/a.lua") == "", "undoing it puts the node back, and deletes the new file")
+    -- wait past the 50 ms folder watch so a deletion from the undo itself never drops its redo record before Ctrl+Y
+    test.wait(0.1)
     -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
     do
       -- presses a key until the file holds a text, at most three times: a choice may be a record of its own before the change,
