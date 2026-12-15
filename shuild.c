@@ -390,6 +390,50 @@ static void SetTestVariables(const Test *test)
 
 /// @brief Starts a test, its output going to its log, in a group of its own (a job on Windows), which TEST_LIMIT stops whole.
 /// No shell reads its command, so a path of any name passes as it is.
+#if SHUM_HOST_WINDOWS
+// An argument of a Windows command line, quoted as a program's C runtime reads it back: the backslashes before a quote are doubled and
+// the quote escaped, and so are those at the end, before the closing quote, so a folder that ends with \ is not joined to the next
+static char *QuoteArgument(const char *text)
+{
+    size_t length = strlen(text);
+    char *out = malloc(length * 2 + 3);
+    size_t at = 0;
+    out[at++] = '"';
+
+    for (size_t i = 0;; i++)
+    {
+        size_t slashes = 0;
+
+        while (text[i] == '\\')
+        {
+            slashes++;
+            i++;
+        }
+
+        if (text[i] == '\0')
+        {
+            for (size_t k = 0; k < slashes * 2; k++)
+            {
+                out[at++] = '\\';
+            }
+
+            break;
+        }
+
+        for (size_t k = 0; k < (text[i] == '"' ? slashes * 2 + 1 : slashes); k++)
+        {
+            out[at++] = '\\';
+        }
+
+        out[at++] = text[i];
+    }
+
+    out[at++] = '"';
+    out[at] = '\0';
+    return out;
+}
+#endif
+
 static void StartTest(Test *test)
 {
     test->started = true;
@@ -399,11 +443,11 @@ static void StartTest(Test *test)
 #if SHUM_HOST_WINDOWS
     // the variables are set in this process, which the test takes them from as it starts; the next test sets its own
     SetTestVariables(test);
-    char *line = SHU_UtilFormat("\"%s\"", test->args[0]);
+    char *line = QuoteArgument(test->args[0]);
 
     for (int i = 1; test->args[i] != NULL; i++)
     {
-        line = SHU_UtilFormat("%s \"%s\"", line, test->args[i]);
+        line = SHU_UtilFormat("%s %s", line, QuoteArgument(test->args[i]));
     }
 
     SECURITY_ATTRIBUTES inherited = {.nLength = sizeof(inherited), .bInheritHandle = TRUE};
