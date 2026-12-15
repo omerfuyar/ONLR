@@ -4,7 +4,8 @@
 local check = require("check")
 local onlr = require("onlr")
 
-check.fixedTime(1 / 60)
+-- a frame of the fixed rate's step, 50 a second, so each frame steps the world once and a script's change reaches Box2D in it
+check.fixedTime(1 / 50)
 
 local function near(actual, expected, what)
   check.ok(math.abs(actual - expected) < 1, ("%s: %s, not about %s"):format(what, tostring(actual), tostring(expected)))

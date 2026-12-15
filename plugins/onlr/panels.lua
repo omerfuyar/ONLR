@@ -73,7 +73,7 @@ local function inFolder(folder, path, inPackage)
   local inside = path:sub(1, #folder) == folder or (inPackage and path:match("^packages/[%w_]+/" .. folder:gsub("%-", "%%-")))
   return inside and path or folder .. path:match("[^/]*$")
 end
-fs.registerKind({ name = "onlr.node", label = "Node file", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
+fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
   shared.openFile, function(path)
     path = inFolder("nodes/", path)
     local ok, message = project.newNodeFile(path)

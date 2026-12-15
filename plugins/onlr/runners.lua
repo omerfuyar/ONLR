@@ -441,7 +441,7 @@ local builds = {} ---@type table<string, fun(answer: table)>
 function runners.askBuild(path, done)
   runners.ensurePreview()
   if not preview then
-    done({ error = { message = "The node preview is not running: Restart the node preview, in the Game menu." } })
+    done({ error = { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } })
     return
   end
   builds[path] = done
@@ -628,8 +628,8 @@ local function previewEnded(why)
   strikes = strikes + 1
   if strikes >= 2 then
     blocked = true
-    console.add("The preview stopped twice in a row. It starts again when asked: Restart the node preview, in the Game menu.", "error", {
-      { text = "Restart the node preview", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
+    console.add("The preview stopped twice in a row. It starts again when asked: Restart LÖVE link, in the Game menu.", "error", {
+      { text = "Restart LÖVE link", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
     }, "preview")
   end
   runners.onView("down", { message = why })

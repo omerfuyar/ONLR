@@ -73,7 +73,7 @@ Each project keeps its own layout, in its `.onlr/session.lua`. When you open ano
 While no project is open, the **Start** panel shows. **File › New project** shows it too, after closing the project that is open.
 
 1. Under **New project**, give the game its **Name**, and the **Location**, the folder that the project's folder goes in; the line under them shows the folder that **Create** makes, such as `~/Games/my-game/`, which must be empty.
-2. Set the **Window**'s size, 1280 by 720 at first, and **Pixel art**, which keeps small pictures sharp. Project settings change both later.
+2. Set the **Window**'s size, 1280 by 720 at first, which Project settings change later. A new project keeps small pictures sharp, with the `nearest` **Default filter**; for large, smooth pictures, set it to `linear` in Project settings.
 3. Under **Packages**, untick those that the game does not need: each adds to the exported game, and the **Packages** panel adds or removes one later (7).
 4. Choose **Create**. The editor makes the project and opens it.
 
@@ -220,7 +220,7 @@ What a node file cannot hold, such as a layer's parallax or a tile's collision s
 Paint a grid in the node view, in the **Scene** or the **Tile** workspace. When the **Tile** workspace shows, it chooses a grid for you, in the file you were editing or else the first file that has one, and its files panel shows `tilesets/`. Its node view's dropdown, at the view's top, follows the Scene or shows another file that has a grid:
 
 1. Choose the grid's node, in the node view or the hierarchy. The palette shows its tileset.
-2. Choose a tile in the palette, or drag over a rectangle of them: that is your stamp, and the **Brush** is chosen. **X** flips the stamp across, **Y** down, and **Z** turns it.
+2. Choose a tile in the palette, or drag over a rectangle of them: that is your stamp, and the **Brush** is chosen. **Shift** and a click choose the rectangle from the tile you clicked last, and **Ctrl** with a click or a drag adds tiles to the stamp or takes them out, as in a list. The inspector shows the stamp's tiles. **X** flips the stamp across, **Y** down, and **Z** turns it.
 3. Click or drag on the grid to paint. **E** is **Erase**, **F** **Fill**, which fills the touching tiles alike, **R** **Rectangle**, which fills a rectangle that you drag, and **I** **Pick**, which takes a rectangle of the grid's tiles as the stamp; a right drag picks with every tool. Each drag is one change, which **Ctrl+Z** takes back.
 4. **W** or **Escape** goes back to moving nodes. While you paint, E, R and F are the tile tools; else they turn, scale and frame, as before.
 
@@ -330,7 +330,7 @@ end
 return score
 ```
 
-3. In the files panel, right click `nodes/` and choose **New**, **Node file**, named `coin`. It opens in a node view of its own.
+3. In the files panel, right click `nodes/` and choose **New**, **Node**, named `coin`. It opens in a node view of its own.
 4. Choose its first node, `Coin`, and give it `onlr.shape` with the kind **circle** and a radius of 8, `onlr.paint` in yellow, and `coin`.
 5. Go back to `start.lua`'s node view, and drag `nodes/coin.lua` from the files panel into it, twice, at two places. While you drag, the coin shows half seen where it will land. Each is an **instance** of the coin: the coin's nodes, at its own place.
 
@@ -550,7 +550,7 @@ What is not under the camera, such as the score, stays where it is on the screen
 A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's size. To scale it to the window, press **Scale to the window** in the Project settings panel (**Panel**, **onlr**, **Project settings**). The editor:
 
 - copies ONLR's `push` package into the project, when it lacks it;
-- makes `nodes/top.lua` the top node, when the project has none;
+- makes `nodes/top.lua` the top node, when the project has none, and uses that file when it is there already;
 - gives the top node a `push.screen` of the window's size, so the game keeps the size that it was made at, and is scaled from it, with bars where the window's shape differs.
 
 Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). **Size** says how big the game is: **fixed**, its **Width** by **Height**; **window**, the window's size divided by **Divide**, so 2 draws each pixel of the game as 2 by 2 and a larger window shows more; **expand**, at least Width by Height, and more on the longer side of the window, with no bars, as phones of many shapes need; **keepWidth** or **keepHeight**, that side, and the other as the window's shape gives. A camera under the screen takes the game's size by itself, so leave its **Width** and **Height** at 0. The node view's grey frame shows the screen at the game's size, in every node file, named "Screen".

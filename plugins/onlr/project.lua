@@ -53,6 +53,7 @@ local history = require("history")
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
 ---@field watch fs.watch? the watch of the project's folder and the folders in it
+---@field gone true? the project's folder is gone, and the project closes
 ---@field touch (fun(path: string))?
 
 ---@type onlr.editor.Project?
@@ -87,6 +88,41 @@ end
 
 local function absolute(path)
   return assert(P).folder .. path
+end
+
+local closeGone -- below, with close
+
+-- Whether the project's folder is still there. Once it is gone, moved or deleted outside the editor, the editor writes nothing into it, so
+-- it makes none of its folders again, and the project closes (DESIGN 13.2).
+local function there()
+  local p = assert(P)
+  if fs.info(p.folder) then
+    return true
+  end
+  if not p.gone then
+    p.gone = true
+    ecs.timer.start(0, false, function()
+      if P == p then
+        closeGone()
+      end
+    end)
+  end
+  return false
+end
+
+-- Makes a folder of the project, and the folders above it, while the project's folder is there.
+local function makeFolder(path)
+  return there() and fs.makeFolder(absolute(path))
+end
+
+-- Writes a file of the project, while the project's folder is there.
+---@return boolean ok
+---@return string? message
+local function writeFile(path, text)
+  if not there() then
+    return false, "The project's folder is gone."
+  end
+  return format.writeFile(absolute(path), text)
 end
 
 -- The folder that a file from outside the project is copied into, by its kind (DESIGN 13.4).
@@ -418,8 +454,8 @@ local function scanTypes()
         end
       end
     end
-    fs.makeFolder(absolute(".onlr"))
-    format.writeFile(absolute(".onlr/components.lua"), table.concat(lines, "\n") .. "\n")
+    makeFolder(".onlr")
+    writeFile(".onlr/components.lua", table.concat(lines, "\n") .. "\n")
   end
   return changed
 end
@@ -559,9 +595,9 @@ function step(record, field)
       p.nodeFiles = nil
       local folder = path:match("^(.*)/[^/]*$")
       if folder then
-        fs.makeFolder(absolute(folder))
+        makeFolder(folder)
       end
-      format.writeFile(absolute(path), change.after)
+      writeFile(path, change.after)
       paths[#paths + 1] = path
     elseif change[field] then
       local file = getFile(path)
@@ -616,9 +652,9 @@ local function saveFile(file)
   local text = format.write(file.data, file.kind)
   local folder = file.path:match("^(.*)/[^/]*$")
   if folder then
-    fs.makeFolder(absolute(folder))
+    makeFolder(folder)
   end
-  local ok, err = format.writeFile(absolute(file.path), text)
+  local ok, err = writeFile(file.path, text)
   if not ok then
     say(("%s is not saved: %s"):format(file.path, tostring(err)))
     return false
@@ -690,8 +726,8 @@ local function writeSettings()
   local p = assert(P)
   local data = format.copy(p.settings)
   data.format = format.FORMAT
-  fs.makeFolder(absolute(".onlr"))
-  format.writeFile(absolute(".onlr/editor.lua"), format.write(data, "data"))
+  makeFolder(".onlr")
+  writeFile(".onlr/editor.lua", format.write(data, "data"))
 end
 
 -- Watching the folder
@@ -716,7 +752,7 @@ local function diskChanged()
   local p = P
   local changes = pending
   pending = {}
-  if not p then
+  if not p or not there() then
     return
   end
   local code, reread = false, {}
@@ -888,6 +924,16 @@ local function engineVersion(folder)
   return data and data.version
 end
 
+-- Lets the open project go: its watch, its history and the editor's copies of its files.
+local function forget(p)
+  if p.watch then
+    p.watch:stop()
+  end
+  history.close(p.history)
+  P = nil
+  ecs.event.emit("onlr.closed")
+end
+
 local function close()
   local p = P
   if not p then
@@ -904,13 +950,17 @@ local function close()
       return false
     end
   end
-  if p.watch then
-    p.watch:stop()
-  end
-  history.close(p.history)
-  P = nil
-  ecs.event.emit("onlr.closed")
+  forget(p)
   return true
+end
+
+-- The project's folder is gone, moved or deleted outside the editor: the editor says so once, and closes the project without saving, as
+-- a save would make its folder again (DESIGN 13.2).
+closeGone = function()
+  local p = assert(P)
+  ecs.log.warn(("The project's folder %s is gone: it was moved or deleted outside the editor, so the editor closed the project%s."):format(
+    p.folder, isDirty() and ", and lost its changes that were not saved" or ""))
+  forget(p)
 end
 
 -- Gives a project LÖVE's own definitions, for a code editor (DESIGN 4.3), when its .onlr/ lacks them, as a project that was
@@ -1046,8 +1096,8 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
--- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height, pixelArt and the names of ONLR's
--- packages to copy in; nil for the folder's name, 1280 by 720, pixel art and no package
+-- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
+-- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 local function new(folder, settings)
   settings = settings or {}
   folder = whole(folder)
@@ -1069,7 +1119,7 @@ local function new(folder, settings)
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
-    defaultFilter = settings.pixelArt == false and "linear" or "nearest",
+    defaultFilter = "nearest",
   }, "manifest"))
   write(".gitignore", ".onlr/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
@@ -1992,8 +2042,8 @@ local function newNodeFile(path, base)
     data.name = name:sub(1, 1):upper() .. name:sub(2)
   end
   local folder = path:match("^(.*)/[^/]*$")
-  fs.makeFolder(absolute(folder))
-  format.writeFile(absolute(path), format.write(data, "node"))
+  makeFolder(folder)
+  writeFile(path, format.write(data, "node"))
   getFile(path)
   assert(P).nodeFiles = nil
   emitChanged({ path }, true)
@@ -2013,8 +2063,8 @@ local function newGraph(path)
   if kind == "shader" and types and types["output.color"] then
     data.blocks[1] = { id = format.newId({}), type = "output.color", x = 480, y = 0 }
   end
-  fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
-  format.writeFile(absolute(path), format.write(data, "graph"))
+  makeFolder(path:match("^(.*)/[^/]*$"))
+  writeFile(path, format.write(data, "graph"))
   getFile(path)
   emitChanged({ path }, true)
   return true
@@ -2038,8 +2088,8 @@ local function newTileset(path, settings)
     t.spacing = (settings.spacing or 0) ~= 0 and settings.spacing or nil
     text = format.write(t, "tileset")
   end
-  fs.makeFolder(absolute(path:match("^(.*)/[^/]*$")))
-  format.writeFile(absolute(path), text)
+  makeFolder(path:match("^(.*)/[^/]*$"))
+  writeFile(path, text)
   emitChanged({ path }, true)
   return true
 end
@@ -2079,18 +2129,18 @@ local function scaleToWindow()
   if not added then
     return false, why
   end
-  local top = type(data.topNode) == "string" and data.topNode or nil
-  if not top or not getFile(top) then
-    top = "nodes/top.lua"
-    local number = 1
-    while fs.info(absolute(top)) do
-      number = number + 1
-      top = ("nodes/top_%d.lua"):format(number)
-    end
+  -- the top node that the manifest names, else nodes/top.lua, the one there or a new one, as a reset of Top node leaves the file
+  local named = type(data.topNode) == "string" and data.topNode or nil
+  local top = named and fs.info(absolute(named)) and named or "nodes/top.lua"
+  if not fs.info(absolute(top)) then
     local ok, message = newNodeFile(top)
     if not ok then
       return false, message
     end
+  end
+  local file = getFile(top)
+  if not (file and file.data) then
+    return false, top .. " is not a node file that loads."
   end
   local window = type(data.window) == "table" and data.window or {}
   local changed = edit("Scale the game to the window", function(touch)
@@ -2109,9 +2159,9 @@ local function newScript(path)
   end
   local folder = path:match("^(.*)/[^/]*$")
   if folder then
-    fs.makeFolder(absolute(folder))
+    makeFolder(folder)
   end
-  format.writeFile(absolute(path), scriptText(path))
+  writeFile(path, scriptText(path))
   return true
 end
 
@@ -2630,7 +2680,7 @@ local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
   end },
-  create = { sig = "bool(string folder, value settings)", doc = "Make a new project in an empty folder, and open it\n@param settings name, width, height, pixelArt and packages, a list of ONLR's packages' names", fn = function(folder, settings)
+  create = { sig = "bool(string folder, value settings)", doc = "Make a new project in an empty folder, and open it\n@param settings name, width, height and packages, a list of ONLR's packages' names", fn = function(folder, settings)
     return new(folder, settings)
   end },
   close = { sig = "bool()", doc = "Close the project, after asking about unsaved work", fn = close },
@@ -2642,8 +2692,14 @@ local functions = {
       end
     end)
   end },
-  recent = { sig = "value()", doc = "The folders of the projects opened last", fn = function()
-    return recent
+  recent = { sig = "value()", doc = "The folders of the projects opened last that are still there", fn = function()
+    local there = {}
+    for _, folder in ipairs(recent) do
+      if fs.info(folder .. "manifest.lua") then
+        there[#there + 1] = folder
+      end
+    end
+    return there
   end },
   bringIn = { sig = "value(string path)", doc = "A file's path in the project: a file from outside it is copied in, by its kind, after asking\n@param path A path in the project or anywhere\n@return The path from the project's folder, or nil when the user declines", fn = function(path)
     return P and bringIn(path) or nil

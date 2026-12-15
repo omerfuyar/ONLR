@@ -375,6 +375,18 @@ end
 ---@param stamp onlr.editor.Stamp?
 function tile.setStamp(stamp)
   state.stamp = stamp
+  -- the tiles that the inspector shows are the stamp's, when it is of the palette's tileset, so the palette, the inspector and the tools
+  -- show one choice (DESIGN 13.10)
+  if stamp and stamp.tileset == tile.paletteTileset() then
+    local ids, seen = {}, {}
+    for _, word in ipairs(stamp.cells) do
+      local n = tile.split(word)
+      if n > 0 and not seen[n] then
+        ids[#ids + 1], seen[n] = n, true
+      end
+    end
+    state.chosen = ids
+  end
   -- choosing tiles gives the Brush, after Pick and Erase too, as Tiled does; Fill and Rectangle stay, and put them
   local t = tile.tool()
   if not t or t == "pick" or t == "erase" then

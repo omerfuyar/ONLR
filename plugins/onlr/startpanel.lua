@@ -34,7 +34,7 @@ end
 
 ---@class onlr.editor.Start
 ---@field panel ecs.Panel
----@field form { name: string, location: string, width: integer, height: integer, pixelArt: boolean, packages: table<string, boolean> }
+---@field form { name: string, location: string, width: integer, height: integer, packages: table<string, boolean> }
 ---@field message string? why the last Create was refused
 local Start = {}
 Start.__index = Start
@@ -48,7 +48,7 @@ function Start.create(panel)
   end
   return setmetatable({
     panel = panel,
-    form = { name = "My game", location = firstLocation(), width = 1280, height = 720, pixelArt = true, packages = packages },
+    form = { name = "My game", location = firstLocation(), width = 1280, height = 720, packages = packages },
   }, Start)
 end
 
@@ -72,7 +72,7 @@ function Start:createProject()
     end
   end
   table.sort(names)
-  if not project.create(target, { name = form.name, width = form.width, height = form.height, pixelArt = form.pixelArt, packages = names }) then
+  if not project.create(target, { name = form.name, width = form.width, height = form.height, packages = names }) then
     self.message = "The project could not be made in " .. target .. "."
   else
     self.message = nil
@@ -144,11 +144,6 @@ function Start:newProject()
         end }),
       }),
     }),
-    ui.property("Pixel art", { tooltip = "Scale images without smoothing, so pixels stay sharp: the nearest filter" }, {
-      ui.toggle(form.pixelArt, { id = "pixelArt", look = "switch", onChange = function(on)
-        form.pixelArt = on
-      end }),
-    }),
     ui.section(("Packages, %d of %d"):format(count, all), { id = "packages", icon = "folderPackage" }, {
       ui.row({ gap = 8 }, {
         ui.button("All", { id = "all", onClick = function()
@@ -194,7 +189,7 @@ function Start:view()
 end
 
 function Start:saveState()
-  local ids = { "name", "location", "width", "height", "pixelArt", "all", "none", "create", "open" }
+  local ids = { "name", "location", "width", "height", "all", "none", "create", "open" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name
   end

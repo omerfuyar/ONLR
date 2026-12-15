@@ -1,6 +1,6 @@
 -- The palette (DESIGN 13.10): the image of the palette's tileset, whose tiles a click or a drag chooses as the stamp that the tile tools
--- put, and shows in the inspector; Shift adds tiles to those that the inspector shows. The tileset is the one that the Tileset bar
--- chose, else the chosen grid's. tile.lua holds the state.
+-- put, and the inspector shows, as one choice; Shift and a click choose the rectangle from the last click, and Ctrl adds tiles or takes
+-- them, as a list's items are chosen. The tileset is the one that the Tileset bar chose, else the chosen grid's. tile.lua holds the state.
 
 local ecs = require("ecs")
 local draw = require("draw")
@@ -46,10 +46,7 @@ function Palette:draw(surface)
     local x, y, w, h = tile.tileRect(ts, n)
     gpu.outline(surface, x * z - self.scrollX, y * z - self.scrollY, w * z, h * z, thickness, color)
   end
-  -- the tiles that the inspector shows, and the stamp's, when they are of this tileset
-  for _, n in ipairs(tile.chosenTiles()) do
-    mark(n, "accent", 1)
-  end
+  -- the stamp's tiles, when it is of this tileset, which are the tiles that the inspector shows
   local stamp = tile.stamp()
   if stamp and stamp.tileset == path then
     for _, word in ipairs(stamp.cells) do
@@ -69,32 +66,53 @@ function Palette:draw(surface)
   end
 end
 
--- Chooses the tiles of a rectangle as the stamp, and shows them in the inspector; with Shift, adds them to the tiles that it shows.
-function Palette:choose(ts, from, to, shift)
+-- Chooses the tiles of a rectangle as the stamp, which the inspector shows; with Ctrl, adds them to the stamp's tiles, or takes them when
+-- they all are among them, and the stamp is the rectangle around the tiles chosen, its other cells empty.
+function Palette:choose(ts, from, to, ctrl)
   local c0, r0 = math.min(from[1], to[1]), math.min(from[2], to[2])
   local c1, r1 = math.max(from[1], to[1]), math.max(from[2], to[2])
-  local cells, ids = {}, {}
+  local chosen, all = {}, true
+  local stamp = tile.stamp()
+  if ctrl and stamp and stamp.tileset == ts.path then
+    for _, word in ipairs(stamp.cells) do
+      local n = tile.split(word)
+      chosen[n] = n > 0 or nil
+    end
+  end
   for r = r0, r1 do
     for c = c0, c1 do
       local n = r * ts.columns + c + 1
-      cells[#cells + 1] = n <= ts.count and tostring(n) or "0"
-      ids[#ids + 1] = n
+      all = all and (n > ts.count or chosen[n] == true)
     end
   end
-  if shift then
-    local all, seen = {}, {}
-    for _, n in ipairs(tile.chosenTiles()) do
-      all[#all + 1], seen[n] = n, true
-    end
-    for _, n in ipairs(ids) do
-      if not seen[n] then
-        all[#all + 1] = n
+  for r = r0, r1 do
+    for c = c0, c1 do
+      local n = r * ts.columns + c + 1
+      if n <= ts.count then
+        chosen[n] = not (ctrl and all) or nil
       end
     end
-    ids = all
   end
-  tile.chooseTiles(ids)
-  tile.setStamp({ width = c1 - c0 + 1, height = r1 - r0 + 1, cells = cells, tileset = ts.path })
+  -- the rectangle around the chosen tiles, in the image's columns and rows
+  local left, top, right, bottom
+  for n in pairs(chosen) do
+    local c, r = (n - 1) % ts.columns, math.floor((n - 1) / ts.columns)
+    left, top = math.min(left or c, c), math.min(top or r, r)
+    right, bottom = math.max(right or c, c), math.max(bottom or r, r)
+  end
+  if not left then
+    tile.chooseTiles({})
+    tile.setStamp(nil)
+    return
+  end
+  local cells = {}
+  for r = top, bottom do
+    for c = left, right do
+      local n = r * ts.columns + c + 1
+      cells[#cells + 1] = chosen[n] and tostring(n) or "0"
+    end
+  end
+  tile.setStamp({ width = right - left + 1, height = bottom - top + 1, cells = cells, tileset = ts.path })
 end
 
 function Palette:event(event)
@@ -109,7 +127,10 @@ function Palette:event(event)
   elseif kind == "pointerDown" and event.button == 1 then
     local n, c, r = self:tileAt(ts, x, y)
     if n then
-      self.drag = { from = { c, r }, to = { c, r }, shift = event.shift }
+      -- Shift reaches from the last click's tile, which stays where it was for the next Shift
+      local from = event.shift and self.anchorOf == ts.path and self.anchor or { c, r }
+      self.drag = { from = from, to = { c, r }, ctrl = event.ctrl }
+      self.anchor, self.anchorOf = from, ts.path
     end
   elseif kind == "pointerMove" and self.drag then
     local d = assert(self.drag)
@@ -125,7 +146,7 @@ function Palette:event(event)
     local d = assert(self.drag)
     self.drag = nil
     if d.from then
-      self:choose(ts, d.from, d.to, d.shift)
+      self:choose(ts, d.from, d.to, d.ctrl)
     end
   elseif kind == "wheel" then
     if event.ctrl then
@@ -145,14 +166,14 @@ function Palette:event(event)
 end
 
 function Palette:saveState()
-  -- the tiles' middles in the panel, by their numbers; not read back, a test finds them here
+  -- the tiles' middles in the panel, by their numbers, and the chosen tiles; not read back, a test finds them here
   local tiles = {}
   local ts = tile.tileset(tile.paletteTileset())
   for n = 1, ts and math.min(ts.count, 64) or 0 do
     local x, y, w, h = tile.tileRect(ts, n)
     tiles[n] = { x = (x + w / 2) * self.zoom - self.scrollX, y = (y + h / 2) * self.zoom - self.scrollY }
   end
-  return { zoom = self.zoomed and self.zoom or nil, tiles = tiles }
+  return { zoom = self.zoomed and self.zoom or nil, tiles = tiles, chosen = tile.chosenTiles() }
 end
 
 ecs.panel.registerType({

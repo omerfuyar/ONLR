@@ -1731,8 +1731,13 @@ function View:tilePointer(event, x, y)
       self:tileAct(c, r)
     end
   elseif event.type == "pointerMove" then
+    -- the hovered cell shows at every move, and a move that is not a tile's stroke, such as the middle button's pan, goes on to the view
     self.hoverCell = { c, r }
-    if d and (d.to[1] ~= c or d.to[2] ~= r) then
+    if not d then
+      self.panel:redraw()
+      return false
+    end
+    if d.to[1] ~= c or d.to[2] ~= r then
       d.to = { c, r }
       if d.tool == "brush" or d.tool == "erase" then
         self:tileAct(c, r)
@@ -2390,7 +2395,7 @@ functions = {
   end },
   step = { sig = "void()", doc = "Step", fn = runners.step },
   stop = { sig = "void()", doc = "Stop", fn = runners.stop },
-  restart = { sig = "void()", doc = "Restart the node preview", fn = runners.restartPreview },
+  restart = { sig = "void()", doc = "Restart LÖVE link", fn = runners.restartPreview },
   downloadLove = { sig = "void()", doc = "Download LÖVE for this system, which plays the game and draws the node views", fn = runners.downloadLove },
   running = { sig = "value()", doc = "The running game: whether it plays and is paused, its tree and the watched values", fn = function()
     return runners.running

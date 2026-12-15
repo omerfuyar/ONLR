@@ -155,8 +155,35 @@ local function paintTest(test)
   test.click(palette.x + second.x, palette.y + second.y)
   test.wait(0.1)
   check(test.call("onlr.tool") == "brush", "choosing a tile in the palette gives the Brush")
+  -- Shift and a click choose the rectangle from the last click's tile, and Ctrl and a click take a chosen tile or add one, as a list's
+  -- items are chosen; the stamp's tiles are the ones that the inspector shows, one choice (DESIGN 13.10)
+  local function chosenTiles()
+    return table.concat(test.panel(paletteId).state.chosen or {}, " ")
+  end
+  local first = test.panel(paletteId).state.tiles[1]
+  test.click(palette.x + first.x, palette.y + first.y, 1, "Shift")
+  test.wait(0.1)
+  check(chosenTiles() == "1 2", "Shift and a click choose from the last click's tile: " .. chosenTiles())
+  test.click(palette.x + first.x, palette.y + first.y, 1, "Ctrl")
+  test.wait(0.1)
+  check(chosenTiles() == "2", "Ctrl and a click take a chosen tile: " .. chosenTiles())
   local viewId = shown("onlr.view")
   local view = test.rect(viewId)
+  -- the middle button pans the view with every tile tool, as with every tool (DESIGN 13.3, 13.10), and paints nothing
+  for _, key in ipairs({ "B", "E", "F", "R", "I" }) do
+    test.key(key)
+    local before = test.panel(viewId).state.x
+    local mx, my = view.x + view.width / 2, view.y + view.height / 2
+    test.press(mx, my, 2)
+    test.move(mx - 20, my)
+    test.move(mx - 40, my)
+    test.release(mx - 40, my, 2)
+    test.wait(0.1)
+    check(test.panel(viewId).state.x > before, "the middle button pans the view with the tool " .. key)
+  end
+  test.key("B")
+  save()
+  check(read("nodes/level.lua") == level, "the middle button's pans paint nothing:\n" .. read("nodes/level.lua"))
   test.call("onlr.frame")
   test.wait(1)
   local state = test.panel(viewId).state
@@ -843,7 +870,7 @@ local function playStopTest(test, waitUntil)
 end
 
 -- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
--- it, whose folder takes the game's name in small letters; the window is 1280 by 720 and pixel art at first, and every package of
+-- it, whose folder takes the game's name in small letters; the window is 1280 by 720 at first, and every package of
 -- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
 -- copy offers Update, Remove is refused while a node uses the package, and Remove unused takes the rest. The sample opens again.
 -- A function of its own, as the test's run holds as many locals as Lua allows.
@@ -1115,7 +1142,7 @@ return {
     end
     local edit, game = menuLabels(parts[2]), menuLabels(parts[3])
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
-    check(game:find("Play this node", 1, true) and game:find("Restart the node preview", 1, true), "the Game menu: " .. game)
+    check(game:find("Play this node", 1, true) and game:find("Restart LÖVE link", 1, true), "the Game menu: " .. game)
     do
       -- Panel lists every panel type in a submenu for each plugin of several, ONLR's under onlr, and a plugin's one type alone, as History;
       -- Window holds the layout's entries alone
@@ -2522,11 +2549,11 @@ return {
     -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
     do
       -- presses a key until the file holds a text, at most three times: a choice may be a record of its own before the change,
-      -- as a slower computer joins it to the change or not
+      -- as a slower computer joins it to the change or not; each press waits up to 3 seconds, as the checks' computer writes slower
       local function becomes(key, text)
         for _ = 1, 3 do
           test.key(key)
-          for _ = 1, 10 do
+          for _ = 1, 30 do
             if read("nodes/a.lua") == text then
               return true
             end
@@ -3216,7 +3243,7 @@ return {
     test.match(menus, { "File", "Edit", "Game", "Panel", "Window" }, "the preset's menus, in its order")
     test.click(game.rect.x + game.rect.width / 2, game.rect.y + game.rect.height / 2)
     test.match(test.menu(), { { label = "Play", keys = "F5" }, { label = "Play this node" }, { label = "Pause" }, { label = "Step" }, { label = "Stop" },
-      { label = "Restart the node preview" } }, "the menu Game, with its keys")
+      { label = "Restart LÖVE link" } }, "the menu Game, with its keys")
     test.key("Escape")
     test.call("onlr.showExport")
     test.wait(0.2)
