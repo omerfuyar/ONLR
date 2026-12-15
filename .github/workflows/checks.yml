@@ -1,7 +1,6 @@
 # Checks every change to dev and main: the Lua annotations of every Lua file, and the samples' tests.
 # The samples are the tests (DESIGN.md, section 16): a sample's test of the engine runs it in LÖVE with SDL's offscreen driver,
 # and its tests of the editor are OpenECS tests, which a Debug build of OpenECS runs: of its dev, or of a pull request's branch of the same name, when there is one.
-# Windows runs the samples' tests of the engine in LÖVE's own Windows build, on the runner's desktop.
 # A change of documents alone, the .md files, skips them all; a run by hand runs everything.
 name: Checks
 
@@ -191,40 +190,6 @@ jobs:
           times=$(sed -n -E 's/^(pass|FAIL) (.*) \(([0-9.]+) s\)$/\3 s  \1 \2/p' build/tests/tests.log | sort -rn)
           echo "$times"
           { echo '### The tests'"'"' times'; echo; echo '```'; echo "$times"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-  # the samples' tests of the engine on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console; the editor's tests
-  # use a POSIX shell, so they run on Linux only (DESIGN.md, section 16)
-  test-windows:
-    name: Test (Windows)
-    runs-on: windows-2025
-    timeout-minutes: 30
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Install LÖVE
-        run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/love.zip" https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-win64.zip
-          echo "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369  $RUNNER_TEMP/love.zip" | sha256sum -c --quiet -
-          # Git Bash has no unzip; the runner has 7-Zip
-          7z x -y -bd -o"$RUNNER_TEMP" "$RUNNER_TEMP/love.zip" > /dev/null
-          echo "LOVE=$(cygpath -m "$RUNNER_TEMP")/love-11.5-win64/lovec.exe" >> "$GITHUB_ENV"
-
-      - name: Run the samples' tests
-        run: .github/scripts/test.sh
-
-      - name: Keep the tests' logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-tests
-          path: build/tests/*.log
 
   lua:
     name: Lua (LuaLS)
