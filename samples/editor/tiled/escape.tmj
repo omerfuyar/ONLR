@@ -1,0 +1,5 @@
+{ "type": "map", "version": "1.10", "tiledversion": "1.10.2", "orientation": "orthogonal", "renderorder": "right-down",
+  "width": 2, "height": 1, "tilewidth": 16, "tileheight": 16, "infinite": false, "nextlayerid": 2, "nextobjectid": 1,
+  "tilesets": [ { "firstgid": 1, "name": "../../../outside", "tilewidth": 16, "tileheight": 16, "tilecount": 2, "columns": 2,
+    "image": "..\\tiled\\tiles.png", "imagewidth": 32, "imageheight": 16 } ],
+  "layers": [ { "type": "tilelayer", "id": 1, "name": "ground", "x": 0, "y": 0, "width": 2, "height": 1, "opacity": 1, "visible": true, "data": [1, 2] } ] }

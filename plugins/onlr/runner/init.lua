@@ -35,7 +35,8 @@ io.stderr:setvbuf("no")
 
 local link = part("link")
 if options.port then
-  link.connect(tonumber(options.port))
+  -- the editor gives each runner a token of its own in its environment, not in its arguments, which other programs see (DESIGN 12.2)
+  link.connect(tonumber(options.port), os.getenv("ONLR_LINK_TOKEN") or "")
 end
 
 -- The component whose function the engine called when the error came, and its node, which the editor names and chooses.

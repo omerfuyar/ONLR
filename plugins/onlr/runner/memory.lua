@@ -7,6 +7,19 @@ local ffi = require("ffi")
 
 local memory = {}
 
+---How many frames of a view may be on their way to the editor at once: the runner draws the next while the editor shows the last
+---(DESIGN 12.4). Each has a slot of its own in the view's region.
+memory.SLOTS = 2
+
+---Where a slot of a region of size bytes starts: each slot is a fixed part of the region, whatever the size of the frame in it, so
+---a frame of a new size never writes over one of an older size that is still on its way (DESIGN 12.4).
+---@param size integer the region's size
+---@param slot integer from 0
+---@return integer
+function memory.slotStart(size, slot)
+  return slot * math.floor(size / memory.SLOTS)
+end
+
 local windows = ffi.os == "Windows"
 
 -- Each declaration on its own, as another part of the same process may have declared it already, and declaring one twice fails.
@@ -69,6 +82,22 @@ local function newName()
   count = count + 1
   local pid = windows and C.GetCurrentProcessId() or C.getpid()
   return windows and ("Local\\onlr-%d-%d"):format(pid, count) or ("/onlr-%d-%d"):format(pid, count)
+end
+
+---This process's number, which the names of its regions hold.
+---@return integer
+function memory.pid()
+  return tonumber(windows and C.GetCurrentProcessId() or C.getpid()) --[[@as integer]]
+end
+
+---Whether a name is one that the process of number pid makes, so the editor opens and takes away no other memory of the system
+---when a runner names it (DESIGN 12.4).
+---@param name any
+---@param pid integer
+---@return boolean
+function memory.owns(name, pid)
+  local prefix = (windows and "Local\\onlr-%d-" or "/onlr-%d-"):format(pid)
+  return type(name) == "string" and name:sub(1, #prefix) == prefix and name:sub(#prefix + 1):match("^%d+$") ~= nil
 end
 
 local function map(name, size, handle, fd)

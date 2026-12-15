@@ -183,6 +183,10 @@ end
 function TilesetBar:view()
   local paths = require("fields").filesOfKind("tileset")
   local current = tile.paletteTileset()
+  -- the shown tileset's changes that are not saved mark the bar, so OpenECS asks before it closes (DESIGN 13.6)
+  local file = current and project.file(current)
+  self.shown = current
+  self.panel.unsaved = file ~= nil and file.dirty == true
   -- one list, without a submenu for tilesets/, where the project's tilesets all are: theirs by name, a package's by its path
   local at, labels = 0, {}
   for i, path in ipairs(paths) do
@@ -209,8 +213,21 @@ ecs.panel.registerType(ui.panelType({
   name = "tilesets",
   title = "Tileset",
   open = "onlr.showTilesets",
-  redrawOn = { "onlr.tile", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk" },
+  redrawOn = { "onlr.tile", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk", "onlr.saved" },
   create = TilesetBar.create,
+  -- Save, and Discard when it closes still unsaved, as a node view's (DESIGN 13.6)
+  save = function(self)
+    if self.shown and not project.saveFile(self.shown) then
+      return nil, self.shown .. " is not saved"
+    end
+    return true
+  end,
+  destroy = function(self)
+    local file = self.shown and project.file(self.shown)
+    if self.panel.unsaved and file and file.dirty then
+      project.discard(self.shown)
+    end
+  end,
   view = function(self, surface)
     self.scale = surface.scale
     return TilesetBar.view(self)

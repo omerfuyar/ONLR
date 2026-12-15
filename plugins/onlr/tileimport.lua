@@ -22,8 +22,9 @@ local function folderOf(path)
   return path:match("^(.*/)") or ""
 end
 
--- A path without the . and .. that it passes through.
+-- A path without the . and .. that it passes through, with / between its folders, also where a map made on Windows has \.
 local function normal(path)
+  path = path:gsub("\\", "/")
   local lead = path:match("^/") or path:match("^%a:/") or ""
   local parts = {}
   for part in path:sub(#lead + 1):gmatch("[^/]+") do
@@ -485,7 +486,16 @@ end
 -- Turning a map into a node file and tilesets
 
 -- A free path in the project: the same file there already, by its bytes, is taken as it is.
+-- A name that a map gives, such as a tileset's, as a file's name in a folder of the project: without the characters that would
+-- lead elsewhere or that a system refuses, so an import never writes outside the project (DESIGN 11.7).
+local function fileName(text, fallback)
+  local name = tostring(text or ""):gsub("[%c/\\:*?\"<>|]", "_"):gsub("^[%s.]+", ""):gsub("[%s.]+$", "")
+  return name ~= "" and name or fallback
+end
+
 local function freePath(to, bytes)
+  -- every path that an import writes is in a folder of the project, its name made by fileName
+  assert(not to:find("^/") and not to:find("^%a:") and normal(to) == to and not ("/" .. to .. "/"):find("/%.%./"), "a path outside the project")
   local base, ending = to:match("^(.-)(%.[^./]*)$")
   base, ending = base or to, ending or ""
   local n = 1
@@ -566,7 +576,7 @@ function import.bringIn(path)
       tostring(map.orientation))
   end
   local folder = normal(project.folder())
-  local name = path:match("([^/]*)%.%w+$") or "map"
+  local name = fileName(path:match("([^/]*)%.%w+$"), "map")
   local left = {} ---@type string[]
   local function leave(text, ...)
     left[#left + 1] = text:format(...)
@@ -578,6 +588,7 @@ function import.bringIn(path)
     if not file or file == "" then
       return nil
     end
+    file = file:gsub("\\", "/")
     local from = (file:match("^/") or file:match("^%a:/")) and normal(file) or normal(folderOf(path) .. file)
     if copied[from] then
       return copied[from]
@@ -591,7 +602,7 @@ function import.bringIn(path)
         error(("%s names the file %s, which is not there"):format(path, from), 0)
       end
       local same
-      inside, same = freePath(into .. from:match("[^/]*$"), bytes)
+      inside, same = freePath(into .. fileName(from:match("[^/]*$"), "file"), bytes)
       if not same then
         fs.makeFolder(project.folder() .. into)
         local done, why = fs.copy(from, project.folder() .. inside)
@@ -670,7 +681,7 @@ function import.bringIn(path)
         table.concat(shaped, ", "), tostring(ts.name))
     end
     local text = "---@type onlr.TilesetFile\n" .. format.write(out, "data"):gsub("^return", "return", 1)
-    local to, same = freePath("tilesets/" .. (ts.name and ts.name ~= "" and ts.name or name) .. ".lua", text)
+    local to, same = freePath("tilesets/" .. fileName(ts.name, name) .. ".lua", text)
     if not same then
       fs.makeFolder(project.folder() .. "tilesets")
       format.writeFile(project.folder() .. to, text)

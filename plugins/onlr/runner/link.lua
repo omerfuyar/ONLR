@@ -34,10 +34,12 @@ link.closed = true
 -- how a message is written and read, which the editor's end shares
 link.write, link.read = wire.write, wire.read
 
----Connects to the editor, which listens on a port of this computer.
+---Connects to the editor, which listens on a port of this computer, and sends first the token that the editor gave the runner, so
+---the editor knows that the link is its runner's (DESIGN 12.2).
 ---@param port integer
+---@param token string
 ---@return boolean ok
-function link.connect(port)
+function link.connect(port, token)
   local c = socket.tcp()
   c:settimeout(5)
   if not c:connect("127.0.0.1", port) then
@@ -47,6 +49,7 @@ function link.connect(port)
   c:settimeout(0)
   connection = c
   link.closed = false
+  link.send({ type = "token", token = token, pid = memory.pid() })
   return true
 end
 
@@ -122,7 +125,7 @@ end
 
 -- How many frames of a view may be on their way to the editor at once: the runner draws the next while the editor shows the last
 -- (DESIGN 12.4). Each has a slot of its own in the view's memory.
-link.IN_FLIGHT = 2
+link.IN_FLIGHT = memory.SLOTS
 
 ---How much larger than its frames a view's memory is made, so it keeps it while the view grows a little (DESIGN 12.4).
 link.ROOM = 1.5
@@ -142,7 +145,7 @@ function link.dropMemory(view)
 end
 
 ---Sends a view's frame (DESIGN 12.4): its pixels, which data holds, in the view's slot of memory after the last, which the frame
----names, or after the message on the link when there is no memory. The editor answers each frame with shown, and a slot is written
+---names, at the slot's fixed start, or after the message on the link when there is no memory. The editor answers each frame with shown, and a slot is written
 ---again only after that, as at most IN_FLIGHT frames are on their way.
 ---@param view table the view, which keeps its memory and its last slot
 ---@param message table the frame's message, its place and size
@@ -167,7 +170,7 @@ function link.sendFrame(view, message, data)
     return
   end
   view.slot = ((view.slot or -1) + 1) % link.IN_FLIGHT
-  ffi.copy(region.ptr + view.slot * size, data:getFFIPointer(), size)
+  ffi.copy(region.ptr + memory.slotStart(region.size, view.slot), data:getFFIPointer(), size)
   data:release()
   message.memory, message.memorySize, message.slot = region.name, region.size, view.slot
   link.send(message)
@@ -199,7 +202,12 @@ function link.poll()
   end
   while true do
     local textSize, blockSize, headerEnd = wire.header(buffer:sub(1, wire.HEADER))
-    if not textSize then
+    if textSize == false then
+      -- a first line that is not one of wire's is never read on, so the link ends
+      buffer = ""
+      close()
+      break
+    elseif not textSize then
       break
     end
     if #buffer < headerEnd - 1 + textSize + blockSize then

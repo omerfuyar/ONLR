@@ -89,6 +89,11 @@ check.run(function()
   check.fails(function() component.type("badupdate") end, "a property cannot be named update: the engine calls a function of that name",
     "a property named as a function of the engine")
 
+  -- A type whose needs fail is refused whole: its table keeps its declarations, so loading it again fails the same way (DESIGN 6.6).
+  check.fails(function() component.type("badneed") end, "nosuchtype", "a type that needs a type that does not exist")
+  check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badneed"].speed), "its table is as it was")
+  check.fails(function() component.type("badneed") end, "nosuchtype", "and it fails again the same way")
+
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")

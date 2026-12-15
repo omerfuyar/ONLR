@@ -60,6 +60,7 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 - A `parent` that is left out is the root.
 - The list that `node:getChildren()` gives is the engine's own: a script reads it and does not change it.
 - `node:setParent` keeps the node's own place, so the node moves with its new parent. To keep it where it is in the world, a script calls `node:setWorldPosition` after. A node cannot be moved under itself or a node under it, and the top node and the root cannot be moved.
+- Under a scale of 0, on a node or on one above it, many points of its space are one point of the world, so `toLocal` and `setWorldPosition` cannot undo it. They give the point of its space nearest to its place that the world's point is drawn at, and the node's place itself under a scale of 0 on both axes: always a number, never `NaN` or an endless one, which would spread to every node that it moves.
 - No node has tags: a component type is one. With an empty script `enemy` on every enemy, `onlr.tree.findAllComponents("enemy")` gives them all.
 - When each function takes effect is in section 6.4.
 - The functions that declare properties are in `onlr.property` (6.2). The engine's components have functions of their own, such as the camera's (10).
@@ -384,6 +385,7 @@ Their properties use LÖVE's names wherever LÖVE has one:
   - `onlr.camera.shake` shakes when a script calls `shake(amount)`: 0.3 is a bump, and 1, the most, an explosion. Shakes add up and fade. The shake grows as the square of the amount, and moves by LÖVE's noise, smooth from frame to frame. It sets the camera's `shakeX`, `shakeY` and `shakeRot`, which are not properties: the camera adds them to its point and its angle when it draws, and nowhere else, so a shake does not move the camera's point that the follow and the limits set.
   - A script reaches them by the folder: `self.node.components.onlr.camera.follow`, and the view as `components.onlr.camera.view`.
   - `camera:getSize()` gives the size of its screen, which the limits use; divided by its zoom, it is the size of what it shows.
+  - A zoom below its least, 0.01, which a script may set, is taken as 0.01, so the camera's functions and its drawing always give numbers. A camera whose node has a scale of 0, or one above it, draws nothing, as all that it shows is then drawn at no size (7).
 - The limits of the camera's helpers, as they are now:
   - A target is a node of the same node file, as every node property is (6.2). A target of another file, such as a player that the level spawns, is set by a script.
   - A shake can show past the limits by its amplitude.

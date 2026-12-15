@@ -65,15 +65,6 @@ function link.readBounds(message, block, size)
   return true
 end
 
----The size of the first message of what arrived, when its first line has arrived.
----@param buf string.buffer what arrived and was not read yet
----@return integer?
-function link.need(buf)
-  local ptr, len = buf:ref()
-  local textSize, blockSize, headerEnd = wire.header(ffi.string(ptr, math.min(len, HEADER)))
-  return textSize and headerEnd - 1 + textSize + blockSize
-end
-
 -- The types of arrays of bytes, by their size, so a block's view, which OpenECS's functions take as bytes, is made without a
 -- new type for each frame.
 local arrays, arrayCount = {}, 0
@@ -92,16 +83,22 @@ local function arrayAt(ptr, size)
   return ffi.cast(array, ptr)[0]
 end
 
+-- Whether a value is a whole number from low to high.
+local function whole(value, low, high)
+  return type(value) == "number" and value == math.floor(value) and value >= low and value <= high
+end
+
 ---The pixels of a frame that lie in the memory that its runner shares (DESIGN 12.4), as a block that the link would give, read during
----the frame's handling only; nil when the memory does not open, or is smaller than the frame says.
+---the frame's handling only; nil when the memory is not the runner's, does not open, or its slot does not hold the frame.
 ---@param regions table<string, onlr.memory.region> the runner's open memory, by name
+---@param pid integer the runner's process, whose names of memory alone are opened
 ---@param message table the frame: its memory's name and size, its slot, and its width and height
 ---@return ffi.cdata*? block
 ---@return integer size
-function link.frameBlock(regions, message)
+function link.frameBlock(regions, pid, message)
   local name, total, slot = message.memory, message.memorySize, message.slot
-  local size = type(message.width) == "number" and type(message.height) == "number" and message.width * message.height * 4 or 0
-  if type(name) ~= "string" or type(total) ~= "number" or type(slot) ~= "number" or size <= 0 or (slot + 1) * size > total then
+  local size = whole(message.width, 1, 65536) and whole(message.height, 1, 65536) and message.width * message.height * 4 or 0
+  if not memory.owns(name, pid) or not whole(total, 1, 2 ^ 40) or not whole(slot, 0, memory.SLOTS - 1) or size <= 0 then
     return nil, 0
   end
   local region = regions[name]
@@ -112,46 +109,66 @@ function link.frameBlock(regions, message)
     end
     regions[name] = region
   end
-  return arrayAt(region.ptr + slot * size, size), size
+  local start = memory.slotStart(region.size, slot)
+  if start + size > memory.slotStart(region.size, slot + 1) then
+    return nil, 0
+  end
+  return arrayAt(region.ptr + start, size), size
 end
 
----Closes a runner's memory that it took away, as when a view closed or changed size.
+---Closes a runner's memory that it took away, as when a view closed or changed size. A name that is not the runner's is passed by.
 ---@param regions table<string, onlr.memory.region>
+---@param pid integer the runner's process
 ---@param name string
-function link.dropMemory(regions, name)
+function link.dropMemory(regions, pid, name)
   local region = regions[name]
   if region then
     regions[name] = nil
     memory.close(region)
-  elseif type(name) == "string" then
+  elseif memory.owns(name, pid) then
     -- a frame of it never came, so its name is still there
     memory.remove(name)
+  end
+end
+
+---Closes all of a runner's memory, as when it ended.
+---@param regions table<string, onlr.memory.region>
+function link.closeMemory(regions)
+  for name, region in pairs(regions) do
+    regions[name] = nil
+    memory.close(region)
   end
 end
 
 ---Takes the whole messages out of what arrived, and gives each to handle. A message's block is given where it lies in buf,
 ---without a copy, as an array of bytes, so it is read during handle only, which must not change buf.
 ---@param buf string.buffer what arrived and was not read yet; what is left is the start of a message
----@param handle fun(message: table, block: ffi.cdata*?, size: integer)
+---@param handle fun(message: table, block: ffi.cdata*?, size: integer): boolean? false stops the reading, as when the link must end
+---@return boolean ok false when what arrived is not a message of wire's, or handle stopped it, and the link must end (DESIGN 12.2)
 function link.unpack(buf, handle)
   while true do
     local ptr, len = buf:ref()
     local textSize, blockSize, headerEnd = wire.header(ffi.string(ptr, math.min(len, HEADER)))
-    if not textSize or not blockSize or not headerEnd then
-      return
+    if textSize == false then
+      return false
+    elseif not textSize or not blockSize or not headerEnd then
+      return true
     end
     local total = headerEnd - 1 + textSize + blockSize
     if len < total then
-      return
+      return true
     end
     local text = ffi.string(ptr + headerEnd - 1, textSize)
     local message = wire.read(text)
-    if message then
-      local block
-      if blockSize > 0 then
-        block = arrayAt(ptr + headerEnd - 1 + textSize, blockSize)
-      end
-      handle(message, block, blockSize)
+    if not message then
+      return false
+    end
+    local block
+    if blockSize > 0 then
+      block = arrayAt(ptr + headerEnd - 1 + textSize, blockSize)
+    end
+    if handle(message, block, blockSize) == false then
+      return false
     end
     buf:skip(total)
   end

@@ -104,6 +104,11 @@ local function importTest(test)
   check(read("packages/sti/manifest.lua") == "", "Import brings no package")
   check(test.call("onlr.newTileset", "tilesets/rocks.lua") and read("tilesets/rocks.lua"):find("tileWidth = 16", 1, true),
     "New tileset makes a tileset in tilesets/")
+  -- a tileset's name that leads elsewhere stays a name in tilesets/, and a path written with Windows's \ is read as one with /
+  check(test.call("onlr.importMapFile", here .. "tiled/escape.tmj") == "nodes/escape.lua", "a map with a tileset named ../../../outside")
+  local name = read("nodes/escape.lua"):match('tileset = "tilesets/([^"]+)%.lua"')
+  check(name and not name:find("/", 1, true) and read("tilesets/" .. name .. ".lua"):find('image = "tiled/tiles.png"', 1, true),
+    "its tileset is a file of tilesets/, whose image ..\\tiled\\tiles.png is the project's tiled/tiles.png: " .. tostring(name))
 end
 
 -- Painting (DESIGN 13.10): in the Tile workspace, a tile chosen in the palette and a click in the node view on the chosen grid paint it

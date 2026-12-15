@@ -106,7 +106,7 @@ mygame/
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its `.glsl` files hold GLSL functions, which an ira-shader calls (6.8). Its name is not taken; a new project has it.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
-- `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3). It is not exported, and not in git: when the editor makes the project, it writes a `.gitignore` that names it.
+- `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes the project, it writes a `.gitignore` that names it.
 - The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
@@ -155,6 +155,7 @@ return {
 
 - The editor ships one version of the engine, and works on a project that holds that version. The engine's manifest in `packages/onlr/` names its version (8.3).
 - When the editor opens a project that holds another version, or no engine, it asks the user, then replaces `packages/onlr/`. If the user declines, the project stays closed.
+- The editor replaces the folder whole or not at all: it copies its engine into a hidden folder beside it, `packages/.onlr.new/`, and only once the copy is whole does it move the old folder aside, put the new one in its place and remove the old. So a copy that fails, such as on a full disk, leaves the project's engine as it was, says why, and the project stays closed. A package's Update is made the same way (13.11).
 
 ## 4. Data files
 
@@ -173,7 +174,7 @@ return {
 - A node file is the editor's to read and to write, and its format is made for that. A node is named by its id and a component by its type's name, so each change names what it changes, wherever that has moved since.
 - The editor writes data only: the table's values. A save writes the whole file again, so code and comments that a person wrote in it are not kept.
 - So the editor asks before it replaces such a file. It knows one when it reads it: the file's text differs from what the editor would write for the same table. The ends of lines are not compared, so a file whose line ends git changed on Windows is not taken for one that a person wrote.
-- A file is written with OpenECS-std's `fs.write`, beside the old one as a hidden `.<name>.new`, and then renamed over it, so it is never left half-written (OpenECS-std DESIGN 10).
+- A file is written with OpenECS-std's `fs.write`, beside the old one as a hidden file of a name of its own that ends with `.new`, which waits until the system has its bytes on the disk and is then renamed over it, so it is never left half-written, also when the computer loses power (OpenECS-std DESIGN 10).
 - A file is written in one way only, so the same table always gives the same text, and changes to different nodes, or to fields on lines apart, merge in git:
   - One field on each line, indented by two spaces, and each item of a list on its own line. Lines end with LF.
   - A node's fields in the order of section 5's table, after `format`, and so are the fields of an instance's change (9). A manifest's fields are in the order of section 3.2's table, with LÖVE's other settings in the order of their names. The fields of every other table, such as a node's components and a component's values, are in the order of their names.

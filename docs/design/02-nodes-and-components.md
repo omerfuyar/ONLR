@@ -290,6 +290,7 @@ Player.needs = { "bump.body" }
 - The editor does not remove a component that another of the node needs, and names the other, unless the node keeps another of a list that it needs; its inspector says what each component needs and what needs it (13.4). `node:removeComponent` of such a component is an error, unless the node keeps another of the list.
 - A component loads, updates and draws after those that it needs (5). So its `load` finds them loaded, and `self.node.components.bump.body` is there without a check.
 - Types cannot need each other in a circle. The engine refuses such a type, and says so.
+- The engine reads a type's `needs` before it changes anything of its table, such as its declarations, which it replaces with their defaults (6.2). So a type that it refuses, because a need fails to load or makes a circle, keeps its table as its file made it, and fails the same way when it is asked for again.
 
 ### 6.7 Shaders
 
