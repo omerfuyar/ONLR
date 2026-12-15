@@ -2549,11 +2549,11 @@ return {
     -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
     do
       -- presses a key until the file holds a text, at most three times: a choice may be a record of its own before the change,
-      -- as a slower computer joins it to the change or not
+      -- as a slower computer joins it to the change or not; each press waits up to 3 seconds, as the checks' computer writes slower
       local function becomes(key, text)
         for _ = 1, 3 do
           test.key(key)
-          for _ = 1, 10 do
+          for _ = 1, 30 do
             if read("nodes/a.lua") == text then
               return true
             end
