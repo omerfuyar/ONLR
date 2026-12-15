@@ -213,7 +213,8 @@ function Node:removeComponent(type)
         for _, one in ipairs(component.oneOf(need)) do
           if one == type then
             named = true
-          elseif self._byType[one] then
+          elseif self._byType[one] and not life.records[self._byType[one]].removing then
+            -- another that this frame already takes off meets nothing after the frame ends
             others = true
           end
         end

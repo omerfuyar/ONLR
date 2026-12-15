@@ -54,6 +54,16 @@ check.run(function()
   check.equal(at(113, 14), "255 255 255", "picture moves what its nodes drew")
   check.equal(at(102, 14), "0 0 0", "and leaves where they were")
 
+  -- the pictures go with their component: a destroyed node's are released, not left to the garbage collector (DESIGN 10)
+  local moved = assert(onlr.tree.find("Moved")).components.onlr.shader
+  local canvases = moved._canvases
+  check.ok(canvases and canvases[1], "a picture's passes keep a canvas")
+  moved.node:destroy()
+  check.frames(1)
+  check.fails(function()
+    canvases[1]:getWidth()
+  end, "released", "the destroyed node's canvas is released")
+
   -- a shape's UV goes from 0 to 1 across its bounds, as a sprite's does, so a shader by uv looks the same on both (DESIGN 10):
   -- uv.glsl's red is uv's x, and its green uv's y
   local function uvAt(x, y)

@@ -24,14 +24,17 @@ local function swapShader()
   ]])
 end
 
--- The component of a node that draws it and all under it as a group in the node view, by its drawTreeEditor (DESIGN 6.5).
+-- The components of a node that draw it and all under it as a group in the node view, by their drawTreeEditor, in the node's
+-- order, the first outermost, as the game chains drawTree (DESIGN 6.5); nil when none does.
 local function groupOf(node)
+  local list
   for _, r in ipairs(node._records) do
     if r.enabled and r.component.drawTreeEditor then
-      return r.component
+      list = list or {}
+      list[#list + 1] = r.component
     end
   end
-  return nil
+  return list
 end
 
 ---The nodes of a tree in the order of drawing: by z, and in the tree's order within one z (DESIGN 5). With groups, a node whose
@@ -330,12 +333,19 @@ function scene.draw(view, root, hidden, chosen)
       -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
-      local ok, err = pcall(entry.group.drawTreeEditor, entry.group, function()
-        -- a group may draw its nodes elsewhere, or many times, so they all draw
+      -- a group may draw its nodes elsewhere, or many times, so they all draw; each drawTreeEditor draws the next one inside it
+      local fn = function()
         grouped = grouped + 1
         drawList(orderedOf(node, true))
         grouped = grouped - 1
-      end)
+      end
+      for i = #entry.group, 1, -1 do
+        local inner, component = fn, entry.group[i]
+        fn = function()
+          component:drawTreeEditor(inner)
+        end
+      end
+      local ok, err = pcall(fn)
       while love.graphics.getStackDepth() > depth do
         love.graphics.pop()
       end

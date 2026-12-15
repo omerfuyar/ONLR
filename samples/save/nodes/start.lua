@@ -40,8 +40,9 @@ return {
       posX = 100,
       posY = 60,
       components = {
+        switch = {},
         onlr = {
-          saved = { place = false },
+          saved = { place = false, active = true },
           shape = { kind = "circle", radius = 5 },
           paint = { color = { 1, 0.8, 0.2, 1 } },
         },
@@ -53,6 +54,7 @@ return {
       posX = 140,
       posY = 60,
       components = {
+        switch = {},
         onlr = {
           saved = { place = false, active = true },
           shape = { kind = "rectangle", width = 6, height = 30, origin = { x = 3, y = 15 } },

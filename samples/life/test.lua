@@ -178,6 +178,52 @@ check.run(function()
   node:addComponent("needy")
   log.take()
 
+  -- a need of one of two is met while the node keeps one of them: removing the first in a frame leaves the second, which the same
+  -- frame cannot take too, as the first is gone when it ends (DESIGN 6.6)
+  local two = tree.newNode("Two")
+  two:addComponent("log")
+  two:addComponent("later")
+  two:addComponent("either")
+  check.equal(two.components.log ~= nil and two.components.later ~= nil, true, "the node has both of either's needs")
+  two:removeComponent("log")
+  check.fails(function() two:removeComponent("later") end, "needs its later", "removing the other of one of two in the same frame")
+  check.frames(1)
+  check.equal({ two.components.log == nil, two.components.later ~= nil, two.components.either ~= nil }, { true, true, true },
+    "the node keeps later and either")
+  two:destroy()
+  check.frames(1)
+  log.take()
+
+  -- a node with two components that draw it as a group draws through both, the first outermost, in the game and in the node view,
+  -- which the runner's scene.lua draws (DESIGN 6.5, 12.3)
+  local function wraps()
+    local out = {}
+    for _, line in ipairs(log.take()) do
+      if line:find("^[ab] ") then
+        out[#out + 1] = line
+      end
+    end
+    return out
+  end
+  local wrapped = tree.newNode("Wrapped")
+  wrapped:addComponent("wrap_a")
+  wrapped:addComponent("wrap_b")
+  log.take()
+  -- the components that a script adds draw from the frame after the next, once they have started
+  check.frames(2)
+  check.equal(wraps(), { "a tree", "b tree", "b tree end", "a tree end" }, "the game chains drawTree, the first outermost")
+  local scene = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/scene.lua"))()
+  local pixels = scene.draw({ x = 0, y = 0, zoom = 1, width = 8, height = 8 }, wrapped, nil, function()
+    return false
+  end)
+  if pixels then
+    pixels:release()
+  end
+  check.equal(wraps(), { "a editor", "b editor", "b editor end", "a editor end" }, "the node view chains drawTreeEditor so too")
+  wrapped:destroy()
+  check.frames(1)
+  log.take()
+
   -- a node's componentOrder sets the order that its components load in: log before later, though later's name comes first
   local ordered = tree.spawn("nodes/ordered.lua")
   check.equal(log.take(), { "Ordered.load", "Ordered.later load", "Ordered.enable" }, "componentOrder")

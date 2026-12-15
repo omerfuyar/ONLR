@@ -111,10 +111,13 @@ local function stateOf(node, saved)
 end
 
 -- Every node of a scope by its path, not those of a spawned node under it, which is a scope of its own.
-local function index(scope, out)
+local function index(scope, out, order)
   local function walk(n)
     if n._path then
       out[n._path] = n
+      if order then
+        order[#order + 1] = n._path
+      end
     end
     for _, child in ipairs(n._children) do
       if not child._spawned and not child._destroyed then
@@ -190,7 +193,14 @@ local function apply(node, state, file)
       node:setZ(p[6])
     end
   end
-  for name, value in pairs(state.values or {}) do
+  -- the values by their names' order, so a component whose setter reads another value finds it the same at each restore
+  local names = {}
+  for name in pairs(state.values or {}) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local value = state.values[name]
     local c, prop, decl = named(node, name, "onlr.save.restore")
     local ctx = { file = file, node = node.name, holds = {} }
     c[prop] = property.convert(decl, value, ctx, name, function()
@@ -204,7 +214,8 @@ end
 
 local function restoreScope(scope, part, file)
   local tree = require("onlr.library.tree")
-  local nodes = index(scope, {})
+  local order = {}
+  local nodes = index(scope, {}, order)
   -- what is saved of this scope replaces what the scope spawned and saves, so nothing is there twice
   for _, child in ipairs(spawnedIn(scope, {})) do
     local saved = child._byType["onlr.saved"]
@@ -212,9 +223,11 @@ local function restoreScope(scope, part, file)
       child:destroy()
     end
   end
-  for path, state in pairs(part.nodes or {}) do
-    if nodes[path] then
-      apply(nodes[path], state, file)
+  -- in the tree's order, a parent before its children, so each restore calls enable and disable in the same order (DESIGN 7.3)
+  local states = part.nodes or {}
+  for _, path in ipairs(order) do
+    if states[path] then
+      apply(nodes[path], states[path], file)
     end
   end
   for _, path in ipairs(part.gone or {}) do
