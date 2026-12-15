@@ -8,19 +8,19 @@ LÖVE stays unchanged as the runtime for every exported game. You can export `.l
 
 ## Documents
 
-- [GUIDE.md](GUIDE.md): what ONLR is, and how to make a game with it, step by step.
-- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md): its rules, and how it is built.
-- [TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/TODO.md): what is open.
+- [docs/GUIDE.md](docs/GUIDE.md): what ONLR is, and how to make a game with it, step by step.
+- [docs/DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/docs/DESIGN.md): its rules, and how it is built.
+- [docs/TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/docs/TODO.md): what is open.
 
 ## Starting up
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS) and the included packages; the editor downloads LÖVE 11.5 when you first click its button in the Game bar. A release's archive holds this file and [GUIDE.md](GUIDE.md) as they are at that release.
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS) and the included packages; the editor downloads LÖVE 11.5 when you first click its button in the Game bar. A release's archive holds this file and `GUIDE.md` (from [docs/GUIDE.md](docs/GUIDE.md)) as they are at that release.
 
 `ONLR --install` adds ONLR to your system's list of programs; `ONLR --uninstall` removes it.
 
 See `ONLR gallery` for an example project that shows what ONLR does. Presented as different scenes.
 
-See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
+See [docs/GUIDE.md](docs/GUIDE.md) to learn how to use ONLR.
 
 ## Development
 

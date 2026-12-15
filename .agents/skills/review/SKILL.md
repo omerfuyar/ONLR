@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review an area of ONLR - the engine, the runner and the link, the editor, export, the packages, the samples and the build, or the documents against the code - and record what to improve in TODO.md's Review. Use when asked to review, audit or find improvements. It changes no code.
+description: Review an area of ONLR - the engine, the runner and the link, the editor, export, the packages, the samples and the build, or the documents against the code - and record what to improve in docs/TODO.md's Review. Use when asked to review, audit or find improvements. It changes no code.
 ---
 
 # Review an area
@@ -20,4 +20,4 @@ OpenECS's review skill (`../OpenECS/.agents/skills/review/SKILL.md`) holds the m
 - Prove speed with the measure skill, and what a user sees with the verify skill's screenshots.
 - In the packages, check each against what every package does, DESIGN 11.3, and how it adapts its library, 11.2: a rule that a package breaks is a finding, as is a workaround such as a replaced function of LÖVE's or a library's undocumented field.
 - The editor stands on OpenECS: read OpenECS's and OpenECS-std's DESIGN where it relies on them, and note what their newest features would make simpler.
-- A finding is a line of TODO.md's `## Review`, under its area, P1 first: P1 a bug or a design flaw that grows with each feature, P2 worth doing before ONLR's first release, P3 when the code is touched; each with its lines, which way to fix it, and its Size.
+- A finding is a line of `docs/TODO.md`'s `## Review`, under its area, P1 first: P1 a bug or a design flaw that grows with each feature, P2 worth doing before ONLR's first release, P3 when the code is touched; each with its lines, which way to fix it, and its Size.

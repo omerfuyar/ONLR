@@ -90,7 +90,7 @@ mv "$work/openecs/"* "$out/OpenECS"
 cp -r plugins packages preset.lua LICENSE.md "$out/"
 # The repository's README and guide as they are at this release; they link to the other documents on GitHub (DESIGN.md,
 # section 17)
-cp README.md GUIDE.md "$out/"
+cp README.md docs/GUIDE.md "$out/"
 mkdir -p "$out/dependencies/love2d"
 cp -r dependencies/love2d/library "$out/dependencies/love2d/"
 cp dependencies/love2d/LICENSE* "$out/dependencies/love2d/" 2> /dev/null || true
