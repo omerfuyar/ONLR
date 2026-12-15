@@ -133,7 +133,7 @@ local function put(self, tileset, index, column, row, tile)
   return self._batch:add(quad, x, y, r, sx, sy, w / 2, h / 2)
 end
 
--- Makes the batch again from the cells: a tile that the tileset lacks is an error that names it.
+-- Makes the batch again from the cells; a tile above the tileset's count is skipped cleanly (DESIGN 11.7).
 function Grid:_build()
   local tileset = self.tileset
   self._dirty = false
@@ -152,15 +152,13 @@ function Grid:_build()
     local line = self._values[row]
     for column = 1, self.columns do
       local tile = line[column]
-      if tile > 0 then
-        if tile > tileset.count then
-          error(("onlr.grid of the node %s: the cell %d of the row %d is the tile %d, and its tileset %s holds the tiles 1 to %d"):format(
-            self.node.name, column, row, tile, tileset.path, tileset.count), 0)
-        end
+      if tile > 0 and tile <= tileset.count then
         local shown = tileset:frameAt(tile, self._time or 0)
-        local index = put(self, tileset, nil, column, row, shown)
-        if tileset:isAnimated(tile) then
-          self._moving[#self._moving + 1] = { index = index, column = column, row = row, tile = tile, shown = shown }
+        if shown >= 1 and shown <= tileset.count and tileset.quads[shown] then
+          local index = put(self, tileset, nil, column, row, shown)
+          if tileset:isAnimated(tile) then
+            self._moving[#self._moving + 1] = { index = index, column = column, row = row, tile = tile, shown = shown }
+          end
         end
       end
     end

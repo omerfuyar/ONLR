@@ -41,15 +41,16 @@ Source.positional = onlr.property.bool(false, {
 Source.attenuation = onlr.property.group({
   reference = onlr.property.number(100, { min = 0 }),
   max = onlr.property.number(1000, { min = 0 }),
-}, { description = "In pixels: nearer than reference it is at its volume; farther, it fades, until max. As setAttenuationDistances" })
+}, { when = { positional = true }, description = "In pixels: nearer than reference it is at its volume; farther, it fades, until max. As setAttenuationDistances" })
 Source.falloff = onlr.property.choice("model", {
   choices = { "model", "curve" },
+  when = { positional = true },
   description = "How it fades between reference and max: model, by the audio.listener's distanceModel and rolloff, as OpenAL fades it; curve, by fade",
 })
-Source.rolloff = onlr.property.number(1, { min = 0, description = "How fast it fades with distance. 0 does not fade", when = { falloff = "model" } })
+Source.rolloff = onlr.property.number(1, { min = 0, description = "How fast it fades with distance. 0 does not fade", when = { positional = true, falloff = "model" } })
 Source.fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } }, {
   description = "Its volume over the distance to the listener, from reference at the left to max at the right, times volume. Nearer it is the curve's left, farther its right",
-  when = { falloff = "curve" },
+  when = { positional = true, falloff = "curve" },
 })
 
 -- What the component is, for its errors.

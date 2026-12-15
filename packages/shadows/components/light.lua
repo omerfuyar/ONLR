@@ -22,7 +22,7 @@ Lamp.arc = onlr.property.number(2 * math.pi, {
   description = "The angle that it lights around its node's way: a whole turn lights all around, a sixth of one is a torch's beam",
 })
 Lamp.blur = onlr.property.bool(true, { description = "Soft edges of its shadows, which harden near what casts them" })
-Lamp.sizeRadius = onlr.property.number(10, { min = 0, description = "How large the light's source is: larger softens far shadows more" })
+Lamp.sizeRadius = onlr.property.number(10, { min = 0, when = { blur = true }, description = "How large the light's source is: larger softens far shadows more" })
 Lamp.cookie = onlr.property.image({
   heading = "Cookie",
   description = "A picture that the light shines through, as a window's frame or leaves: white lets it through, black and transparent block it, and a colour tints it. Its longest side spans the light's reach",
@@ -31,7 +31,7 @@ Lamp.cookiePlace = onlr.property.group({
   offset = onlr.property.vector(0, 0),
   angle = onlr.property.number(0, { angle = true }),
   scale = onlr.property.vector(1, 1),
-}, { description = "Where the cookie is, from the light's node: in pixels along the node's axes, turned from the node's way, and stretched. Its scale is above 0" })
+}, { when = { cookie = { set = true } }, description = "Where the cookie is, from the light's node: in pixels along the node's axes, turned from the node's way, and stretched. Its scale is above 0" })
 Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
   heading = "Groups",
   description = "The groups of shadows.caster that cast no shadow from this light, as a torch that its carrier's body does not darken",

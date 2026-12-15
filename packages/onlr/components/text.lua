@@ -15,7 +15,7 @@ Text.font = onlr.property.font()
 Text.color = onlr.property.color({ 1, 1, 1, 1 })
 ---As the limit and align of love.graphics.printf. A width of 0 wraps nothing.
 Text.width = onlr.property.number(0, { min = 0, description = "Where lines wrap" })
-Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" } })
+Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" }, when = { width = { min = 0.001 } } })
 
 ---The text parsed, with its marks (onlr.richtext): made again when the text changes.
 ---@return onlr.RichText

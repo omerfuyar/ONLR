@@ -132,9 +132,13 @@ check.run(function()
     grid:get(1, 3)
   end, "the cell 3 of the row 3 is \"one\"", "a cell that is no tile's number")
   grid.cells[3] = "1 1 9 1"
-  check.fails(function()
-    pixel(grid, 0, 0)
-  end, "holds the tiles 1 to 2", "a tile that the tileset lacks")
+  check.equal(pixel(grid, 40, 40), "0 0 0 0", "a tile that the tileset lacks draws empty without error")
+  check.equal(grid:getProperties(3, 3).collidable, nil, "and has no properties")
+  local skipped = require("onlr.library.tileset").new({
+    format = 1, image = grid.tileset.path, tileWidth = 16, tileHeight = 16,
+    tiles = { { tile = 9, properties = { collidable = true }, animation = { { tile = 9, duration = 0.1 } } } },
+  }, "tilesets/resized.lua", grid.tileset.image)
+  check.equal(skipped:getProperties(9).collidable, nil, "a resized tileset skips out-of-range tile entries cleanly")
   grid.cells[3] = good
   check.frames(1)
 

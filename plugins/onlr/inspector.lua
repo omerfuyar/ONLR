@@ -135,6 +135,54 @@ local function inDegrees(decl, value, set)
   end
 end
 
+local function isList(t)
+  return type(t) == "table" and t[1] ~= nil
+end
+
+local function matchesScalarOrList(value, wanted)
+  if type(wanted) == "table" then
+    for _, each in ipairs(wanted) do
+      if each == value then
+        return true
+      end
+    end
+    return false
+  end
+  return wanted == value
+end
+
+-- Whether values from getValue(name) satisfy every condition in `conditions` (DESIGN 6.2).
+-- A condition value is a scalar, a list of scalars, or an operator table { not, set, min, max }.
+local function matchesWhen(conditions, getValue)
+  for other, wanted in pairs(conditions or {}) do
+    local value = getValue(other)
+    if value ~= MIXED then
+      if isList(wanted) or type(wanted) ~= "table" then
+        if not matchesScalarOrList(value, wanted) then
+          return false
+        end
+      else
+        if wanted["not"] ~= nil and matchesScalarOrList(value, wanted["not"]) then
+          return false
+        end
+        if wanted.set ~= nil then
+          local isSet = value ~= nil and value ~= ""
+          if isSet ~= wanted.set then
+            return false
+          end
+        end
+        if wanted.min ~= nil and (type(value) ~= "number" or value < wanted.min) then
+          return false
+        end
+        if wanted.max ~= nil and (type(value) ~= "number" or value > wanted.max) then
+          return false
+        end
+      end
+    end
+  end
+  return true
+end
+
 -- A declaration whose angle option in when's form is made true or false by the component's values (DESIGN 6.2), with its
 -- group's fields and its list's item; holds tells whether the component's values have the ones that a table names.
 local function settleAngles(decl, holds)
@@ -263,7 +311,6 @@ end
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
 ---@field panel ecs.Panel
----@field kind "tile"? the Tile workspace's inspector of the palette's tileset and its chosen tiles (DESIGN 13.10)
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
 ---without either a component and a heading's section open and a group's and a list's folded
 ---@field drops table[] the rows of the last draw that take a dragged file or node
@@ -532,27 +579,43 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     end
     if decl.kind == "group" then
       local group = type(value) == "table" and value or {}
+      local groupDefaults = {}
+      for _, f in ipairs(decl.fields or {}) do
+        groupDefaults[f.name] = f.default
+      end
+      local function groupValue(other)
+        if value == MIXED then
+          return MIXED
+        end
+        local v = group[other]
+        if v == nil then
+          return groupDefaults[other]
+        end
+        return v
+      end
       for _, field in ipairs(decl.fields or {}) do
-        local fieldValue = value == MIXED and MIXED or group[field.name]
-        if fieldValue == nil then
-          fieldValue = field.default
-        end
-        local function setField(new, live)
-          local whole = copy(group)
-          whole[field.name] = new
-          set(whole, live)
-        end
-        if field.kind == "values" then
-          -- a shader's values are those that the group's shader declares (DESIGN 6.7)
-          local shaderPath
-          for _, other in ipairs(decl.fields) do
-            if other.kind == "shader" and type(group[other.name]) == "string" then
-              shaderPath = group[other.name]
-            end
+        if matchesWhen(field.options and field.options.when, groupValue) then
+          local fieldValue = value == MIXED and MIXED or group[field.name]
+          if fieldValue == nil then
+            fieldValue = field.default
           end
-          self:shaderValues(subject, inner, id .. "." .. field.name, shaderPath, fieldValue, setField)
-        else
-          self:rows(subject, inner, id .. "." .. field.name, field, fieldValue, setField)
+          local function setField(new, live)
+            local whole = copy(group)
+            whole[field.name] = new
+            set(whole, live)
+          end
+          if field.kind == "values" then
+            -- a shader's values are those that the group's shader declares (DESIGN 6.7)
+            local shaderPath
+            for _, other in ipairs(decl.fields) do
+              if other.kind == "shader" and type(group[other.name]) == "string" then
+                shaderPath = group[other.name]
+              end
+            end
+            self:shaderValues(subject, inner, id .. "." .. field.name, shaderPath, fieldValue, setField)
+          else
+            self:rows(subject, inner, id .. "." .. field.name, field, fieldValue, setField)
+          end
         end
       end
     else
@@ -1045,28 +1108,16 @@ function Inspector:fileSubject(out)
       -- again answers within a moment
       body[#body + 1] = ui.notice("warning", "The preview is down, so these kinds may be old.")
     end
-    -- A property with when shows only while the properties that it names have one of their values (DESIGN 6.2); with chosen nodes
+    -- A property with when shows only while the properties that it names satisfy its conditions (DESIGN 6.2); with chosen nodes
     -- of other values, it shows.
     local defaults = {}
     for _, decl in ipairs(info and info.properties or {}) do
       defaults[decl.name] = decl.default
     end
-    -- Whether the component's values have the ones that a table in when's form names.
     local function holds(conditions)
-      for other, wanted in pairs(conditions) do
-        local value = valueOf(other, defaults[other])
-        if value ~= MIXED then
-          local list = type(wanted) == "table" and wanted or { wanted }
-          local found = false
-          for _, each in ipairs(list) do
-            found = found or each == value
-          end
-          if not found then
-            return false
-          end
-        end
-      end
-      return true
+      return matchesWhen(conditions, function(other)
+        return valueOf(other, defaults[other])
+      end)
     end
     local docs = shared.typeDocs(typeName)
     -- A heading that a declaration names starts a section, which folds, as a component does, and holds the properties up to the next
@@ -1324,15 +1375,17 @@ function Inspector:view(surface)
   self.drops = {}
   self.scale = surface.scale
   local out = {}
-  if self.kind == "tile" then
-    -- the Tile workspace's inspector shows the palette's tileset and its chosen tiles (DESIGN 13.10)
-    require("tilepanels").inspect(out)
-  elseif self.lock then
+  if self.lock then
     self:fileSubject(out)
   elseif shared.running and nodeview.running().playing then
     self:runningSubject(out)
   elseif shared.chosenFile then
-    chosenFileSubject(out)
+    local file = project.file(shared.chosenFile)
+    if file and file.kind == "tileset" then
+      require("tilepanels").inspect(out, self, shared.chosenFile)
+    else
+      chosenFileSubject(out)
+    end
   else
     self:fileSubject(out)
   end
@@ -1414,10 +1467,6 @@ function Inspector.create(panel, saved, version)
     self.folded = saved.folded or {}
     self.lock = type(saved.lock) == "table" and type(saved.lock.file) == "string" and type(saved.lock.paths) == "table" and saved.lock or nil
   end
-  -- the preset gives the Tile workspace's inspector its kind (DESIGN 13.1)
-  if type(saved) == "table" and saved.kind == "tile" then
-    self.kind = "tile"
-  end
   panel:acceptDrops({ "file-list", "onlr.node" })
   return self
 end
@@ -1431,7 +1480,7 @@ end
 
 function Inspector:saveState()
   -- The file that it shows is not read back; a test reads it here.
-  return { folded = self.folded, lock = self.lock, kind = self.kind, file = shared.chosenFile, rects = self:rects() }
+  return { folded = self.folded, lock = self.lock, file = shared.chosenFile, rects = self:rects() }
 end
 
 function Inspector:destroy()
@@ -1446,7 +1495,7 @@ local panelType = ui.panelType({
   -- the events whose change the panel shows (DESIGN 13.1); a row's Pick shows that it waits, until a node is clicked (onlr.picking)
   redrawOn = {
     "onlr.opened", "onlr.closed", "onlr.changed", "onlr.chosen", "onlr.tool", "onlr.types", "onlr.saved", "onlr.settings", "onlr.state",
-    "onlr.runningTree", "onlr.runningValues", "onlr.picking", "onlr.shown", "onlr.tile",
+    "onlr.runningTree", "onlr.runningValues", "onlr.picking", "onlr.shown", "onlr.tile", "onlr.disk",
   },
   create = Inspector.create,
   view = Inspector.view,

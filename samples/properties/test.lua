@@ -105,4 +105,22 @@ check.run(function()
   check.equal({ made.count, made.speed, made.tint[2] }, { 4, 1.5, 1 }, "addComponent's values")
   check.equal(made.picture, first.picture, "addComponent loads a path")
   check.equal(made.font:typeOf("Font"), true, "and gives the defaults")
+
+  -- when operator tables and group-level when validation (DESIGN 6.2).
+  local d1 = onlr.property.number(1, { when = { kind = { ["not"] = "none" } } })
+  local d2 = onlr.property.number(1, { when = { kind = { ["not"] = { "a", "b" } }, image = { set = true }, width = { min = 1, max = 10 } } })
+  check.ok(d1 and d2, "valid when operator tables")
+  local g1 = onlr.property.group({
+    mode = onlr.property.choice("none", { choices = { "none", "box" } }),
+    size = onlr.property.number(10, { when = { mode = { ["not"] = "none" } } }),
+  })
+  check.ok(g1, "valid group field when")
+  check.fails(function() onlr.property.number(1, { when = { kind = {} } }) end, "operator table", "empty when operator table")
+  check.fails(function() onlr.property.number(1, { when = { kind = { gt = 1 } } }) end, "unknown operator", "unknown when operator")
+  check.fails(function() onlr.property.number(1, { when = { kind = { set = "yes" } } }) end, "boolean", "set expects boolean")
+  check.fails(function() onlr.property.number(1, { when = { kind = { min = "x" } } }) end, "number", "min expects number")
+  check.fails(function() onlr.property.number(1, { when = { kind = { ["not"] = {} } } }) end, "value or a list", "not expects non-empty")
+  check.fails(function()
+    onlr.property.group({ x = onlr.property.number(0), y = onlr.property.number(0, { when = { missing = 1 } }) })
+  end, "does not declare", "group field when names missing sibling")
 end)

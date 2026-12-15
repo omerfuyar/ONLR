@@ -142,24 +142,46 @@ local function paintTest(test)
   test.call("onlr.openFile", "nodes/level.lua")
   test.wait(0.5)
   test.call("onlr.choose", "nodes/level.lua", { ground })
-  -- opening the tileset shows it in the Tile workspace's palette
+  -- opening the tileset shows it in the Tile workspace's single unified inspector and palette (DESIGN 13.1, 13.10)
   test.call("onlr.openProjectFile", "tilesets/tiles.lua")
   test.wait(0.3)
+  local ws4Inspectors = 0
+  for _, panel in ipairs(test.panels()) do
+    if panel.workspace == 4 and panel.type == "onlr.inspector" then
+      ws4Inspectors = ws4Inspectors + 1
+    end
+  end
+  check(ws4Inspectors == 1, "the Tile workspace has one inspector, not a second one: " .. ws4Inspectors)
   local paletteShown = shown("onlr.palette")
   for _, panel in ipairs(test.panels()) do
     if panel.id == paletteShown then
       check(panel.workspace == 4, "a tileset opens in the Tile workspace's palette")
     end
   end
+  local tileInspector = panelOf(test, "onlr.inspector", 4)
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).state.rects
+    return r and r["tile:image"] ~= nil and r["tile:tileWidth"] ~= nil
+  end), "the single inspector shows the tileset's image reference and tile size")
   local paletteId = shown("onlr.palette")
   check(waitUntil(function()
     local tiles = test.panel(paletteId).state.tiles
     return tiles and tiles[2] ~= nil
   end), "the palette shows the chosen grid's tileset")
+  -- choosing a node shows the node in the one inspector; clicking a tile in the palette switches the one inspector back to the tileset
+  test.call("onlr.choose", "nodes/level.lua", { ground })
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).state.rects
+    return r and r[ground .. ":onlr.grid:tileset"] ~= nil
+  end), "choosing a grid node shows its components in the one inspector")
   local palette, second = test.rect(paletteId), test.panel(paletteId).state.tiles[2]
   test.click(palette.x + second.x, palette.y + second.y)
   test.wait(0.1)
   check(test.call("onlr.tool") == "brush", "choosing a tile in the palette gives the Brush")
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).state.rects
+    return r and r["tile:tileWidth"] ~= nil and r["tile:tiles:add"] ~= nil
+  end), "choosing a tile in the palette shows the tileset and tile properties in the one inspector")
   -- Shift and a click choose the rectangle from the last click's tile, and Ctrl and a click take a chosen tile or add one, as a list's
   -- items are chosen; the stamp's tiles are the ones that the inspector shows, one choice (DESIGN 13.10)
   local function chosenTiles()
@@ -224,6 +246,29 @@ local function paintTest(test)
   test.key("Ctrl+Z")
   save()
   check(read("nodes/level.lua") == level, "two Undos take both strokes back")
+
+  -- resizing tileWidth in the tileset inspector remaps painted cells in grids and tileset entries atomically (DESIGN 13.10)
+  do
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    local tilesBefore = read("tilesets/tiles.lua")
+    local inspRect = test.rect(tileInspector)
+    local tw = assert(test.panel(tileInspector).state.rects["tile:tileWidth"])
+    test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
+    test.key("Ctrl+A")
+    test.text("32")
+    test.key("Return")
+    test.wait(0.3)
+    save()
+    check(read("tilesets/tiles.lua"):find("tileWidth = 32", 1, true), "resizing updates tileWidth:\n" .. read("tilesets/tiles.lua"))
+    check(read("nodes/level.lua"):find('"1 1 0",', 1, true) and read("nodes/level.lua"):find('"0 1 1",', 1, true),
+      "resizing remaps painted tile 2 to tile 1 by its centre:\n" .. read("nodes/level.lua"))
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore and read("nodes/level.lua") == level,
+      "one Undo restores both the tileset and the painted cells")
+  end
 end
 
 local function graphTest(test)
@@ -1149,11 +1194,21 @@ return {
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
     check(game:find("Play this node", 1, true) and game:find("Restart LÖVE link", 1, true), "the Game menu: " .. game)
     do
-      -- Panel lists every panel type in a submenu for each plugin of several, ONLR's under onlr, and a plugin's one type alone, as History;
-      -- Window holds the layout's entries alone
-      -- (DESIGN 13.2)
-      local panelMenu, window = ", " .. menuLabels(parts[4]) .. ", ", menuLabels(parts[5])
-      check(panelMenu:find(", onlr, ", 1, true) and panelMenu:find(", History, ", 1, true) and not panelMenu:find(", history, ", 1, true), "the Panel menu: " .. panelMenu)
+      -- Panel lists ONLR's panel types directly at the top sorted by title, separated from OpenECS-std's below, with a bullet on each
+      -- type open in the current workspace; Window holds the layout's entries alone (DESIGN 13.2)
+      test.click(parts[4].rect.x + parts[4].rect.width / 2, parts[4].rect.y + parts[4].rect.height / 2)
+      test.wait(0.2)
+      local byLabel, order = {}, {}
+      for i, entry in ipairs(test.menu() or {}) do
+        byLabel[entry.label] = { at = i, keys = entry.keys }
+        order[#order + 1] = entry.label
+      end
+      test.key("Escape")
+      test.wait(0.2)
+      local panelMenu, window = ", " .. table.concat(order, ", ") .. ", ", menuLabels(parts[5])
+      check(not panelMenu:find(", onlr, ", 1, true) and byLabel.Transform and byLabel.Console and byLabel.History
+        and byLabel.Transform.at < byLabel.Console.at and byLabel.Console.at < byLabel.History.at, "the Panel menu: " .. panelMenu)
+      check(byLabel.Inspector.keys == "\u{2022}" and byLabel["Project settings"].keys == nil, "open panel types in Scene are marked with a bullet")
       check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
     -- the preset puts the asset viewer under the inspector, in the same column
@@ -1984,6 +2039,26 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the move is one change, undone")
+
+    -- onlr.paint's lineWidth is hidden while mode is "fill" and shown when mode is "line" (DESIGN 6.2, when)
+    do
+      local rects = test.panel(panelOf(test, "onlr.inspector")).state.rects
+      check(rects["aaaaaa:onlr.paint:mode"] ~= nil and rects["aaaaaa:onlr.paint:lineWidth"] == nil,
+        "onlr.paint hides lineWidth while mode is fill")
+      local mx, my = inspected("aaaaaa:onlr.paint:mode")
+      test.click(mx, my)
+      test.wait(0.1)
+      test.choose("line")
+      check(waitUntil(function()
+        local r = test.panel(panelOf(test, "onlr.inspector")).state.rects
+        return r and r["aaaaaa:onlr.paint:lineWidth"] ~= nil
+      end, 2), "onlr.paint shows lineWidth when mode becomes line")
+      test.key("Ctrl+Z")
+      test.wait(0.1)
+      save()
+      check(read("nodes/start.lua") == start and test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:onlr.paint:lineWidth"] == nil,
+        "Undo puts fill back and hides lineWidth again")
+    end
 
     -- the menu's first entry, Open script, opens the type's script with the command that console.editor names: here one that
     -- marks the file, so no code editor starts (DESIGN 13.4)

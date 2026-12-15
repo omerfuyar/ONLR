@@ -114,25 +114,33 @@ function tileset.new(t, path, image)
   end
   for i, tile in ipairs(t.tiles or {}) do
     local n = tile.tile
-    if type(n) ~= "number" or n < 1 or n > self.count or n % 1 ~= 0 then
-      fail(path, ("the tile %d of tiles names %s, and the image holds the tiles 1 to %d"):format(i, tostring(n), self.count))
+    if type(n) ~= "number" or n < 1 or n % 1 ~= 0 then
+      fail(path, ("the tile %d of tiles names %s, and a tile is a whole number of 1 or more"):format(i, tostring(n)))
     end
-    if tile.properties ~= nil and type(tile.properties) ~= "table" then
-      fail(path, ("the tile %d's properties are a table"):format(n))
-    end
-    local entry = { tile = n, properties = tile.properties }
-    if tile.animation ~= nil then
-      local length = 0
-      for j, frame in ipairs(tile.animation) do
-        local f, d = frame.tile, frame.duration
-        if type(f) ~= "number" or f < 1 or f > self.count or type(d) ~= "number" or d <= 0 then
-          fail(path, ("the frame %d of the tile %d's animation is { tile = 1 to %d, duration = seconds more than 0 }"):format(j, n, self.count))
-        end
-        length = length + d
+    -- a tileset resized to larger tiles may leave old higher-numbered entries in tiles, which are skipped cleanly (DESIGN 11.7)
+    if n <= self.count then
+      if tile.properties ~= nil and type(tile.properties) ~= "table" then
+        fail(path, ("the tile %d's properties are a table"):format(n))
       end
-      entry.animation, entry.length = tile.animation, length
+      local entry = { tile = n, properties = tile.properties }
+      if tile.animation ~= nil then
+        local frames, length = {}, 0
+        for j, frame in ipairs(tile.animation) do
+          local f, d = frame.tile, frame.duration
+          if type(f) ~= "number" or f < 1 or f % 1 ~= 0 or type(d) ~= "number" or d <= 0 then
+            fail(path, ("the frame %d of the tile %d's animation is { tile = 1 or more, duration = seconds more than 0 }"):format(j, n))
+          end
+          if f <= self.count then
+            frames[#frames + 1] = frame
+            length = length + d
+          end
+        end
+        if #frames > 0 then
+          entry.animation, entry.length = frames, length
+        end
+      end
+      self.tiles[n] = entry
     end
-    self.tiles[n] = entry
   end
   return self
 end

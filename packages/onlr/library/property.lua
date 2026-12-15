@@ -16,8 +16,9 @@ local gradient = require("onlr.library.gradient")
 ---@field description? string shown in the inspector with the property
 ---@field label? string shown in place of the name. Without it, cellSize shows as "Cell size".
 ---@field heading? string a heading that the inspector shows above the property, to part a type's properties
----@field when? table<string, any> the inspector shows the property only while another property of the type has a value: { kind = "circle" },
----or one of a list, { kind = { "line", "polygon" } }; the component has it all the same
+---@field when? table<string, any> the inspector shows the property only while other properties of the type (or of its group) satisfy
+---each entry: a value, { kind = "circle" }; a list, { kind = { "line", "polygon" } }; or operators { ["not"] = v, set = bool, min = n, max = n }.
+---the component has the property all the same
 
 ---@class onlr.GradientOptions : onlr.PropertyOptions
 ---@field blend? "smooth"|"steps" how the colours go between the stops: smooth, or each held to the next
@@ -109,6 +110,46 @@ local function fail(message)
   error(message, 4)
 end
 
+local WHEN_OPS = { ["not"] = true, set = true, min = true, max = true }
+
+local function isScalar(v)
+  local t = type(v)
+  return t == "boolean" or t == "number" or t == "string"
+end
+
+local function isScalarList(t)
+  if type(t) ~= "table" or #t == 0 then
+    return false
+  end
+  for k, item in pairs(t) do
+    if type(k) ~= "number" or k < 1 or k > #t or k % 1 ~= 0 or not isScalar(item) then
+      return false
+    end
+  end
+  return true
+end
+
+local function validCondition(option, kind, v)
+  if isScalar(v) or isScalarList(v) then
+    return
+  end
+  if type(v) ~= "table" or next(v) == nil then
+    fail(("the option %s of a %s expects a value, a list, or an operator table"):format(option, kind))
+  end
+  for op, arg in pairs(v) do
+    if type(op) ~= "string" or not WHEN_OPS[op] then
+      fail(("the option %s of a %s has an unknown operator %s"):format(option, kind, tostring(op)))
+    end
+    if op == "not" and not isScalar(arg) and not isScalarList(arg) then
+      fail(("the operator not in %s of a %s expects a value or a list"):format(option, kind))
+    elseif op == "set" and type(arg) ~= "boolean" then
+      fail(("the operator set in %s of a %s expects a boolean"):format(option, kind))
+    elseif (op == "min" or op == "max") and type(arg) ~= "number" then
+      fail(("the operator %s in %s of a %s expects a number"):format(op, option, kind))
+    end
+  end
+end
+
 ---@return any
 local function declare(kind, default, options, extra)
   if options ~= nil and type(options) ~= "table" then
@@ -126,13 +167,19 @@ local function declare(kind, default, options, extra)
   end
   for _, option in ipairs({ "when", "angle" }) do
     local value = options[option]
-    local named = type(value) == "table" and next(value) ~= nil
-    for name in pairs(type(value) == "table" and value or {}) do
-      named = named and type(name) == "string"
-    end
-    if value ~= nil and not named and not (option == "angle" and value == true) then
-      fail(("the option %s of a %s is %sa table of properties' names and their values"):format(option, kind,
-        option == "angle" and "true, or " or ""))
+    if value ~= nil and not (option == "angle" and value == true) then
+      local named = type(value) == "table" and next(value) ~= nil
+      for name, cond in pairs(type(value) == "table" and value or {}) do
+        if type(name) ~= "string" then
+          named = false
+        else
+          validCondition(option, kind, cond)
+        end
+      end
+      if not named then
+        fail(("the option %s of a %s is %sa table of properties' names and their conditions"):format(option, kind,
+          option == "angle" and "true, or " or ""))
+      end
     end
   end
   count = count + 1
@@ -423,6 +470,11 @@ function property.group(fields, options)
   for name, field in pairs(fields) do
     if not property.isDeclaration(field) then
       fail(("the field %s of a group is not a property"):format(tostring(name)))
+    end
+    for other in pairs(field.options.when or {}) do
+      if not property.isDeclaration(fields[other]) then
+        fail(("the field %s of a group is shown when %s has a value, which the group does not declare"):format(tostring(name), tostring(other)))
+      end
     end
     default[name] = field.default
   end

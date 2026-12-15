@@ -81,12 +81,12 @@ function shared.openFile(path)
     require("graph").openFile(path)
   elseif project.file(path) and assert(project.file(path)).kind == "tileset" then
     -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
-    require("tile").setPaletteTileset(path)
     for i = 1, 10 do
       if ecs.workspace.getName(i) == "Tile" then
         ecs.workspace.switch(i)
       end
     end
+    require("tile").setPaletteTileset(path)
     shared.show("onlr.palette")
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     require("console").open(path, 1)

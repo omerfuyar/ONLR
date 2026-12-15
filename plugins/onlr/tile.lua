@@ -194,6 +194,167 @@ function tile.editTileset(path, label, fn, merge)
   end, merge and (path .. "\0" .. merge) or nil)
 end
 
+---Changes a tileset's tile size, margin or spacing, remapping its tiles' properties/animations and every painted cell of onlr.grid
+---that uses it across node files by each old tile's centre in the image, as one change of the history (DESIGN 13.10).
+---@param path string
+---@param key "tileWidth"|"tileHeight"|"margin"|"spacing"
+---@param value number
+---@param label string
+function tile.resizeTileset(path, key, value, label)
+  local oldTs = tile.tileset(path)
+  local file = project.file(path)
+  local current = file and file.data
+  if not current then
+    return false
+  end
+  local newW = key == "tileWidth" and value or (tonumber(current.tileWidth) or 16)
+  local newH = key == "tileHeight" and value or (tonumber(current.tileHeight) or 16)
+  local newMargin = key == "margin" and value or (tonumber(current.margin) or 0)
+  local newSpacing = key == "spacing" and value or (tonumber(current.spacing) or 0)
+  local geomChanged = oldTs ~= nil and oldTs.count > 0
+    and (newW ~= oldTs.tileWidth or newH ~= oldTs.tileHeight or newMargin ~= oldTs.margin or newSpacing ~= oldTs.spacing)
+
+  local newCols, newRows, newCount = 0, 0, 0
+  if geomChanged and oldTs and newW >= 1 and newH >= 1 and newMargin >= 0 and newSpacing >= 0 then
+    newCols = math.max(0, math.floor((oldTs.texture.width - 2 * newMargin + newSpacing) / (newW + newSpacing)))
+    newRows = math.max(0, math.floor((oldTs.texture.height - 2 * newMargin + newSpacing) / (newH + newSpacing)))
+    newCount = newCols * newRows
+  end
+
+  local function remapTile(n)
+    if not oldTs or n < 1 or n > oldTs.count or newCount == 0 then
+      return 0
+    end
+    local oc = (n - 1) % oldTs.columns
+    local orow = math.floor((n - 1) / oldTs.columns)
+    local cx = oldTs.margin + oc * (oldTs.tileWidth + oldTs.spacing) + oldTs.tileWidth / 2
+    local cy = oldTs.margin + orow * (oldTs.tileHeight + oldTs.spacing) + oldTs.tileHeight / 2
+    local nc = math.floor((cx - newMargin) / (newW + newSpacing))
+    local nr = math.floor((cy - newMargin) / (newH + newSpacing))
+    if nc < 0 or nr < 0 or nc >= newCols or nr >= newRows then
+      return 0
+    end
+    return nr * newCols + nc + 1
+  end
+
+  local grids, seenCells = {}, {}
+  if geomChanged then
+    local resolve = require("resolve")
+    for _, nf in ipairs(project.nodeFiles()) do
+      local t = project.tree(nf)
+      for _, node in ipairs(t and t.order or {}) do
+        local comp = node.components["onlr.grid"]
+        if comp and comp.values.tileset == path then
+          local gridEntry
+          if node.own and node.raw then
+            gridEntry = resolve.component(node.raw, "onlr.grid")
+          elseif comp.changed and comp.changed.cells and node.holder and node.key then
+            local change = node.holder.instance and node.holder.instance.changes and node.holder.instance.changes[node.key]
+            gridEntry = change and resolve.component(change, "onlr.grid")
+          end
+          local cells = gridEntry and gridEntry.cells
+          if type(cells) == "table" and #cells > 0 and not seenCells[cells] then
+            seenCells[cells] = true
+            grids[#grids + 1] = { file = nf, cells = cells }
+          end
+        end
+      end
+    end
+  end
+
+  -- touch the tileset first so Undo/Redo focuses the tileset file
+  local ok = project.edit(label, function(touch)
+    local data = touch(path)
+    if not data then
+      return
+    end
+    data[key] = (key == "margin" or key == "spacing") and value == 0 and nil or value
+    if not geomChanged then
+      return
+    end
+    if type(data.tiles) == "table" then
+      local remapped, seen = {}, {}
+      for _, entry in ipairs(data.tiles) do
+        local m = type(entry.tile) == "number" and remapTile(entry.tile) or 0
+        if m > 0 and not seen[m] then
+          seen[m] = true
+          entry.tile = m
+          if type(entry.animation) == "table" then
+            local frames = {}
+            for _, frame in ipairs(entry.animation) do
+              local fm = type(frame.tile) == "number" and remapTile(frame.tile) or 0
+              if fm > 0 then
+                frame.tile = fm
+                frames[#frames + 1] = frame
+              end
+            end
+            entry.animation = #frames > 0 and frames or nil
+          end
+          if entry.properties or entry.animation then
+            remapped[#remapped + 1] = entry
+          end
+        end
+      end
+      table.sort(remapped, function(a, b)
+        return (a.tile or 0) < (b.tile or 0)
+      end)
+      data.tiles = remapped
+    end
+    for _, target in ipairs(grids) do
+      touch(target.file)
+      for r, line in ipairs(target.cells) do
+        if type(line) == "string" and line ~= "" then
+          local words = {}
+          for word in line:gmatch("%S+") do
+            local n, flips = tile.split(word)
+            if n > 0 then
+              local m = remapTile(n)
+              words[#words + 1] = m > 0 and (m .. flips) or "0"
+            else
+              words[#words + 1] = word
+            end
+          end
+          target.cells[r] = table.concat(words, " ")
+        end
+      end
+    end
+  end)
+
+  if ok and geomChanged then
+    if state.tileset == path then
+      local newChosen, seenChosen = {}, {}
+      for _, n in ipairs(state.chosen) do
+        local m = remapTile(n)
+        if m > 0 and not seenChosen[m] then
+          seenChosen[m] = true
+          newChosen[#newChosen + 1] = m
+        end
+      end
+      state.chosen = newChosen
+    end
+    if state.stamp and state.stamp.tileset == path then
+      local outCells, hasTile = {}, false
+      for i, word in ipairs(state.stamp.cells) do
+        local n, flips = tile.split(word)
+        if n > 0 then
+          local m = remapTile(n)
+          if m > 0 then
+            outCells[i] = m .. flips
+            hasTile = true
+          else
+            outCells[i] = "0"
+          end
+        else
+          outCells[i] = word
+        end
+      end
+      state.stamp = hasTile and { width = state.stamp.width, height = state.stamp.height, cells = outCells, tileset = path } or nil
+    end
+    changed()
+  end
+  return ok
+end
+
 ---Gives the chosen tiles' entries a property, or takes it with nil, as one change: an entry with nothing left goes.
 ---@param path string
 ---@param ids integer[]
@@ -281,6 +442,9 @@ end
 function tile.setPaletteTileset(path)
   state.tileset = path
   state.chosen = {}
+  if path then
+    require("shared").chooseFile(path)
+  end
   changed()
 end
 
