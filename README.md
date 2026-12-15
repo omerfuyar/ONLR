@@ -28,33 +28,18 @@ See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
 
 See [development](https://github.com/omerfuyar/OpenECS#development) section of OpenECS and build it.
 
-The samples' tests need [LÖVE 11.5](https://love2d.org) as `love`, or where the variable `LOVE` names it. The editor plays games with the one that `LOVE` names too, or else with the LÖVE that its Game bar downloads. Install it with:
+The editor downloads LÖVE 11.5 itself: the first time, its Game bar holds one button, **Download LÖVE 11.5** (DESIGN 15.2). Nothing needs installing.
 
-#### Linux
-
-##### apt
+The samples' tests run games with the LÖVE that the variable `LOVE` names, or else with `love`. Point it at the one that the editor downloaded:
 
 ``` shell
-sudo apt-get update
-sudo apt-get install love
+export LOVE=~/.local/share/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes/11.5/linux-x86_64/love/AppRun
 ```
 
-##### dnf
+On Windows:
 
 ``` shell
-sudo dnf install love
-```
-
-##### pacman
-
-``` shell
-sudo pacman -S love
-```
-
-#### Windows
-
-``` shell
-winget install -e --id Love2d.Love2d
+set LOVE=%APPDATA%\OpenECS\tools\io.github.omerfuyar.ONLR\data\runtimes\11.5\windows-x86_64\love\love.exe
 ```
 
 ### Cloning
