@@ -103,6 +103,7 @@ function Palette:choose(ts, from, to, ctrl)
   if not left then
     tile.chooseTiles({})
     tile.setStamp(nil)
+    require("shared").chooseFile(ts.path)
     return
   end
   local cells = {}
@@ -113,6 +114,7 @@ function Palette:choose(ts, from, to, ctrl)
     end
   end
   tile.setStamp({ width = right - left + 1, height = bottom - top + 1, cells = cells, tileset = ts.path })
+  require("shared").chooseFile(ts.path)
 end
 
 function Palette:event(event)

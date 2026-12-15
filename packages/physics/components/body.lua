@@ -22,11 +22,11 @@ Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
   description = "dynamic falls and is pushed, and moves its node; static and kinematic follow their node, and kinematic carries what stands on it",
 })
-Body.fixedRotation = onlr.property.bool(false, { description = "It does not turn" })
-Body.bullet = onlr.property.bool(false, { description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
-Body.gravityScale = onlr.property.number(1, { description = "How much gravity pulls it: 0 floats" })
-Body.linearDamping = onlr.property.number(0, { min = 0, description = "How fast it slows down by itself" })
-Body.angularDamping = onlr.property.number(0, { min = 0, description = "How fast its turning slows down by itself" })
+Body.fixedRotation = onlr.property.bool(false, { when = { type = "dynamic" }, description = "It does not turn" })
+Body.bullet = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
+Body.gravityScale = onlr.property.number(1, { when = { type = "dynamic" }, description = "How much gravity pulls it: 0 floats" })
+Body.linearDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "How fast it slows down by itself" })
+Body.angularDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "How fast its turning slows down by itself" })
 
 -- A node's place and angle in the world, as Box2D takes them: the angle of its x axis, clockwise, in radians.
 local function place(node)

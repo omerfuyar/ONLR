@@ -13,12 +13,12 @@ Screen.size = onlr.property.choice("fixed", {
   choices = { "fixed", "window", "expand", "keepWidth", "keepHeight" },
   description = "How the game's size is found. fixed: width by height. window: the window's size divided by divide, so the game shows more in a larger window. expand: at least width by height, and more on the side where the window's shape is longer, with no bars. keepWidth and keepHeight: that side, and the other as the window's shape gives",
 })
-Screen.width = onlr.property.number(320, { min = 1, description = "The game's width, in its own pixels; window does not read it, and keepHeight reads it only in the node view" })
-Screen.height = onlr.property.number(180, { min = 1, description = "The game's height, in its own pixels; window does not read it, and keepWidth reads it only in the node view" })
-Screen.divide = onlr.property.integer(1, { min = 1, description = "With size window, the game's size is the window's divided by this: 2 makes each pixel of the game a square of 2 by 2" })
+Screen.width = onlr.property.number(320, { min = 1, when = { size = { ["not"] = "window" } }, description = "The game's width, in its own pixels; window does not read it, and keepHeight reads it only in the node view" })
+Screen.height = onlr.property.number(180, { min = 1, when = { size = { ["not"] = "window" } }, description = "The game's height, in its own pixels; window does not read it, and keepWidth reads it only in the node view" })
+Screen.divide = onlr.property.integer(1, { min = 1, when = { size = "window" }, description = "With size window, the game's size is the window's divided by this: 2 makes each pixel of the game a square of 2 by 2" })
 Screen.pixelPerfect = onlr.property.bool(false, { description = "Scales by whole numbers only, so each pixel of the game is a square of the window's; the bars are wider" })
 Screen.stretched = onlr.property.bool(false, { description = "Fills the window, with no bars, and stretches the game where the window's shape differs" })
-Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { description = "The colour of the bars" })
+Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "The colour of the bars" })
 Screen.canvas = onlr.property.bool(false, { description = "Draws the game into a canvas of its size, then scales the canvas, as pixel art needs; without it the drawing is scaled, so text and large images stay sharp" })
 
 -- push is one table for the whole game, so one screen runs at a time.

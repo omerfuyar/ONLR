@@ -31,10 +31,10 @@ Emitter.emitterLifetime = onlr.property.number(-1, { description = "The seconds 
 Emitter.particleLifetime = range(1, 1, { description = "The seconds that each particle lives" })
 Emitter.emissionArea = onlr.property.group({
   distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
-  dx = onlr.property.number(0, { min = 0 }),
-  dy = onlr.property.number(0, { min = 0 }),
-  angle = onlr.property.number(0, { angle = true }),
-  directionRelativeToCenter = onlr.property.bool(false),
+  dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+  dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+  angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
+  directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
 }, { description = "Where particles start around the node: none is at its place; dx and dy are the area's half width and half height" })
 
 Emitter.direction = onlr.property.number(0, { angle = true, description = "Clockwise from the right", heading = "Motion" })
@@ -67,9 +67,9 @@ Emitter.relativeRotation = onlr.property.bool(false, { description = "A particle
 Emitter.frameWidth = onlr.property.integer(0, {
   min = 0, heading = "Frames", description = "A frame's width, in the image's pixels: 0 is the whole image, one frame",
 })
-Emitter.frameHeight = onlr.property.integer(0, { min = 0, description = "A frame's height, in the image's pixels: 0 is the whole image" })
-Emitter.columns = onlr.property.string("", { description = "The columns of the grid that it takes: 3, 1-4, or 4-1 backwards. Empty is every column" })
-Emitter.rows = onlr.property.string("", { description = "The rows of the grid that it takes. Empty is every row. The frames go row by row" })
+Emitter.frameHeight = onlr.property.integer(0, { min = 0, when = { frameWidth = { min = 1 } }, description = "A frame's height, in the image's pixels: 0 is the whole image" })
+Emitter.columns = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "The columns of the grid that it takes: 3, 1-4, or 4-1 backwards. Empty is every column" })
+Emitter.rows = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "The rows of the grid that it takes. Empty is every row. The frames go row by row" })
 
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot

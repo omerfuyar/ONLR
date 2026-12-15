@@ -875,7 +875,7 @@ local function diskChanged()
           { "Keep the editor's", "Let it go" }) == 1
         if file and keep then
           keepEditors(file, nil)
-        elseif file then
+        elseif file and not file.missing then
           dropHistory(path)
           p.files[path] = nil
           reread[#reread + 1] = path

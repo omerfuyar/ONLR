@@ -167,7 +167,7 @@ return {
             share = 560,
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
-            { share = 9, panels = { { type = "onlr.inspector" }, { type = "onlr.inspector", state = { kind = "tile" } } } },
+            { share = 9, panels = { { type = "onlr.inspector" } } },
             { share = 5, panels = { { type = "onlr.palette" } } },
             { size = 40, panels = { { type = "onlr.tilesets" } } },
           },

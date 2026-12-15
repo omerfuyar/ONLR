@@ -5,7 +5,9 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local fs = require("fs")
 local project = require("project")
+local fields = require("fields")
 local tile = require("tile")
 
 local STYLES = ui.styles()
@@ -113,32 +115,38 @@ local function freeTileset(name)
   return path
 end
 
--- The New tileset dialog (DESIGN 13.10): an image of the project, the tiles' size, which the chosen grid's tileset's fills first, the
--- margin and the spacing, and the name, which the image's gives first. The palette shows the new tileset.
+-- The New tileset dialog (DESIGN 13.10): an image (chosen from the project or copied in), the tiles' size, which the chosen grid's
+-- tileset's fills first, the margin and the spacing, and the name, which the image's gives first. The palette shows the new tileset.
 local function newTileset(panel, anchor)
   local images = project.filesEnding(IMAGES)
   local now = tile.tileset(tile.paletteTileset())
-  local form = { image = 1, tileWidth = now and now.tileWidth or 16, tileHeight = now and now.tileHeight or 16, margin = 0, spacing = 0, name = nil }
+  local form = { image = images[1] or "", tileWidth = now and now.tileWidth or 16, tileHeight = now and now.tileHeight or 16, margin = 0, spacing = 0, name = nil }
   local why
   local popup
   local function number(id, label, key, min)
     return ui.property(label, nil, {
-      ui.number(form[key], { id = id, width = 90, min = min, step = 1, unit = "px", onChange = function(value)
+      ui.number(tonumber(form[key]) or 0, { id = id, width = 90, min = min, step = 1, unit = "px", onChange = function(value)
         form[key] = value
       end }),
     })
   end
   popup = ui.popup(panel, {
-    anchor = anchor, width = 340, height = 270, edit = "name",
+    anchor = anchor, width = 380, height = 270, edit = "name",
     view = function()
-      local image = images[form.image]
+      local image = form.image ~= "" and form.image or nil
       return ui.column({ padding = 12, gap = 8 }, {
         ui.text("New tileset", { style = STYLES.title }),
-        #images == 0 and ui.notice("warning", "The project has no image. A picture of tiles goes in it first, such as in images/.") or false,
         ui.property("Image", nil, {
-          ui.dropdown(form.image, #images > 0 and images or { "No image" }, { id = "image", width = 200, folders = "/", onChange = function(choice)
-            form.image = choice
-          end }),
+          fields.reference(panel, "image", form.image, {
+            kind = "image",
+            none = false,
+            set = function(path)
+              form.image = path
+              if popup then
+                popup:redraw()
+              end
+            end,
+          }),
         }),
         number("tileWidth", "Tile width", "tileWidth", 1),
         number("tileHeight", "Tile height", "tileHeight", 1),
@@ -156,7 +164,7 @@ local function newTileset(panel, anchor)
           ui.button("Cancel", { id = "cancel", onClick = function()
             popup:close()
           end }),
-          ui.button("Add", { id = "add", disabled = #images == 0, onClick = function()
+          ui.button("Add", { id = "add", disabled = not image, onClick = function()
             local path = freeTileset(form.name or (image and image:match("([^/]*)%.[^.]*$")) or "tiles")
             local ok, message = project.newTileset(path, { image = image, tileWidth = form.tileWidth, tileHeight = form.tileHeight,
               margin = form.margin, spacing = form.spacing })
@@ -368,13 +376,15 @@ local function setter(path, ids)
   end
 end
 
----Fills the Tile workspace's inspector: the palette's tileset, its image and its tiles' size, and the properties of the tiles chosen in
----the palette, which a change sets on each of them (DESIGN 13.10).
+---Fills the inspector for a tileset: its image and its tiles' size, and, when it is the palette's tileset, the properties of
+---the tiles chosen in the palette, which a change sets on each of them (DESIGN 13.10).
 ---@param out ui.Element[]
-function part.inspect(out)
-  local path = tile.paletteTileset()
+---@param inspector onlr.editor.Inspector
+---@param path string?
+function part.inspect(out, inspector, path)
+  path = path or tile.paletteTileset()
   if not path then
-    out[#out + 1] = ui.text("The inspector shows the palette's tileset, and the tiles chosen in it. The Tileset bar chooses one, or makes one from an image.",
+    out[#out + 1] = ui.text("Choose a tileset, or make one in the Tile workspace, to edit its image and tile properties.",
       { style = STYLES.note, wrap = true })
     return
   end
@@ -391,29 +401,43 @@ function part.inspect(out)
       end, key)
     end
   end
-  local images = project.filesEnding(IMAGES)
-  local at = 0
-  for i, image in ipairs(images) do
-    if image == data.image then
-      at = i
+  local function resizeField(key, label)
+    return function(value)
+      tile.resizeTileset(path, key, value, label)
     end
+  end
+  local known = type(data.image) ~= "string" or data.image == "" or fs.info(project.folder() .. data.image) ~= nil
+  local setImage = setField("image", "Change image")
+  if inspector and inspector.drops then
+    local endings = {}
+    for ending in fields.PATTERNS.image:gmatch("[^;]+") do
+      endings[#endings + 1] = ending
+    end
+    inspector.drops[#inspector.drops + 1] = { id = "tile:image", type = "file-list", extensions = endings, set = setImage }
   end
   local ts, why = tile.tileset(path)
   out[#out + 1] = ui.text(path:match("([^/]*)%.lua$") or path, { style = STYLES.title })
   out[#out + 1] = card("Tileset", "fileImage", {
     ui.property("Image", { tooltip = "The picture whose tiles the grids draw" }, {
-      ui.dropdown(at, images, { id = "tile:image", width = 200, folders = "/", placeholder = "No image", onChange = function(choice)
-        setField("image", "Change image")(images[choice])
-      end }),
+      fields.reference(inspector.panel, "tile:image", data.image, { kind = "image", none = false, valid = known, set = setImage }),
     }),
-    numberRow("tile:tileWidth", "Tile width", tonumber(data.tileWidth) or 16, 1, setField("tileWidth", "Change tile width"),
+    numberRow("tile:tileWidth", "Tile width", tonumber(data.tileWidth) or 16, 1, resizeField("tileWidth", "Change tile width"),
       "A tile's width in the image, which is a grid's cell's"),
-    numberRow("tile:tileHeight", "Tile height", tonumber(data.tileHeight) or 16, 1, setField("tileHeight", "Change tile height")),
-    numberRow("tile:margin", "Margin", tonumber(data.margin) or 0, 0, setField("margin", "Change margin"), "The pixels around the tiles, at the image's edges"),
-    numberRow("tile:spacing", "Spacing", tonumber(data.spacing) or 0, 0, setField("spacing", "Change spacing"), "The pixels between the tiles"),
+    numberRow("tile:tileHeight", "Tile height", tonumber(data.tileHeight) or 16, 1, resizeField("tileHeight", "Change tile height")),
+    numberRow("tile:margin", "Margin", tonumber(data.margin) or 0, 0, resizeField("margin", "Change margin"), "The pixels around the tiles, at the image's edges"),
+    numberRow("tile:spacing", "Spacing", tonumber(data.spacing) or 0, 0, resizeField("spacing", "Change spacing"), "The pixels between the tiles"),
     ts and ui.property("Tiles", nil, { ui.text(("%d, in %d columns"):format(ts.count, ts.columns), { style = STYLES.note }) })
       or ui.notice("warning", tostring(why)),
   })
+  if path ~= tile.paletteTileset() then
+    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
+      ui.text("Another tileset is in the palette.", { style = STYLES.note, grow = 1, wrap = true }),
+      ui.button("Show in palette", { id = "tile:showInPalette", tooltip = "Show this tileset in the Tile workspace's palette", onClick = function()
+        require("shared").openFile(path)
+      end }),
+    })
+    return
+  end
   local ids = tile.chosenTiles()
   if #ids == 0 then
     out[#out + 1] = ui.text("Choose tiles in the palette to give them properties, such as collidable and cost.", { style = STYLES.note, wrap = true })
