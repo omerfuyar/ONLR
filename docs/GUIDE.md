@@ -5,7 +5,7 @@ This guide explains how to make a game with ONLR. It is written for anyone makin
 
 **See also:**
 
-- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/DESIGN.md) explains how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
+- [DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/docs/DESIGN.md) explains how each part works, and its sections are named here in brackets, such as (DESIGN 6.2).
 - The rules that every part of ONLR keeps to, and what it leaves out, are in DESIGN 0.
 - Words that this guide uses are explained in the glossary at its end.
 - LÖVE's own functions are in [LÖVE's wiki](https://love2d.org/wiki/Main_Page). A script of ONLR calls them as any LÖVE game does.

@@ -8,30 +8,30 @@ ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is
 
 ## Where things are
 
-| File                       | What it holds                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| [README.md](README.md)     | Short introduction.                                                                            |
-| [DESIGN.md](DESIGN.md)     | ONLR's rules (section 0: principles, what stays in the user's code, what is not in the design), and how ONLR is built: the project's files, the engine, the runner and the link, the editor, export. |
-| [GUIDE.md](GUIDE.md)       | The user's guide: what ONLR is, its scope and glossary, and how to make a game with it, step by step. |
-| [TODO.md](TODO.md)         | Open questions and pending tasks.                                                              |
-| `packages/`                | The engine, in `packages/onlr/`, which every project holds as its `packages/onlr/` (DESIGN.md, section 8.3), and the packages that ONLR ships, such as `packages/bump/` (DESIGN.md, section 11.2). |
-| `plugins/`                 | The editor's plugin, `onlr`, with a file for each part and the runner's files in `onlr/runner/` (DESIGN.md, sections 12.1 and 13.1). The panels that know nothing of ONLR, `files`, `viewer` and `console`, are OpenECS-std's. |
+| File | What it holds |
+| ---- | ------------- |
+| [README.md](README.md) | Short introduction. |
+| [docs/DESIGN.md](docs/DESIGN.md) | ONLR's rules (section 0), section map, and chapters in `docs/design/`: the project's files, the engine, the runner and the link, the editor, export. |
+| [docs/GUIDE.md](docs/GUIDE.md) | The user's guide: what ONLR is, its scope and glossary, and how to make a game with it, step by step. |
+| [docs/TODO.md](docs/TODO.md) | Open questions and pending tasks. |
+| `packages/`                | The engine, in `packages/onlr/`, which every project holds as its `packages/onlr/` (`docs/DESIGN.md`, section 8.3), and the packages that ONLR ships, such as `packages/bump/` (`docs/DESIGN.md`, section 11.2). |
+| `plugins/`                 | The editor's plugin, `onlr`, with a file for each part and the runner's files in `onlr/runner/` (`docs/DESIGN.md`, sections 12.1 and 13.1). The panels that know nothing of ONLR, `files`, `viewer` and `console`, are OpenECS-std's. |
 | `preset.lua`               | The editor's preset: the plugins it needs, and where their panels go.                          |
-| `samples/`                 | Small projects, which are the tests, `gallery/`, the demonstration of every feature, and `check.lua`, the tests' helper (DESIGN.md, section 16). |
-| `shuild.c`                 | The build script: it puts the engine into the samples, runs the tests and starts the editor (DESIGN.md, section 16). |
-| `dependencies/`            | Submodules: shuild and shu, which `shuild.c` builds with, and love2d, LÖVE's definitions from LuaCATS (DESIGN.md, section 4.3). |
+| `samples/`                 | Small projects, which are the tests, `gallery/`, the demonstration of every feature, and `check.lua`, the tests' helper (`docs/DESIGN.md`, section 16). |
+| `shuild.c`                 | The build script: it puts the engine into the samples, runs the tests and starts the editor (`docs/DESIGN.md`, section 16). |
+| `dependencies/`            | Submodules: shuild and shu, which `shuild.c` builds with, and love2d, LÖVE's definitions from LuaCATS (`docs/DESIGN.md`, section 4.3). |
 | `.clang-format`            | How clang-format formats `shuild.c`, as OpenECS's does.                                        |
-| `.github/`                 | Checks, the release workflow, rulesets, the releases' descriptions in `release-notes/`, and the scripts that agents and CI run: `check.sh`, `test.sh` and `package.sh`, which makes ONLR's archive (DESIGN.md, section 15.3). `scripts/assets/` makes the samples' images and sounds. |
+| `.github/`                 | Checks, the release workflow, rulesets, the releases' descriptions in `release-notes/`, and the scripts that agents and CI run: `check.sh`, `test.sh` and `package.sh`, which makes ONLR's archive (`docs/DESIGN.md`, section 15.3). `scripts/assets/` makes the samples' images and sounds. |
 | `.agents/`                 | `skills/`, the procedures for verifying, measuring, reviewing and changing OpenECS; `hooks/`, the hook for Claude Code's cloud sessions and the one that keeps Antigravity out of `dependencies/`; `hooks.json`, which runs it; and `notes.md`, why the tools are set up as they are. |
 | `.claude/`                 | Claude Code's settings, and `skills`, a link to `.agents/skills/`.                                                                                                                                 |
 | `.luarc.json`              | How the Lua language server checks the repository's Lua files.                                 |
 | `LICENSE.md`               | The license, 0BSD.                                                                              |
 
-Before you propose or change anything, read DESIGN.md's section 0 and its Contents, and GUIDE.md's section 1.1, then every section the task touches.
+Before you propose or change anything, read `docs/DESIGN.md`'s section 0 and its Contents, and `docs/GUIDE.md`'s section 1.1, then every chapter in `docs/design/` the task touches.
 
 ## Current stage
 
-The plan is done, and the implementation has started. Build it in small milestones, and keep DESIGN.md in step with the code: when the code shows a better way, or a gap, write the decision into DESIGN.md in the same piece of work, and tell the owner. Add each new part of the repository to the table above.
+The plan is done, and the implementation has started. Build it in small milestones, and keep `docs/DESIGN.md` and `docs/design/` in step with the code: when the code shows a better way, or a gap, write the decision into the design docs in the same piece of work, and tell the owner. Add each new part of the repository to the table above.
 
 ## Differences
 
@@ -41,7 +41,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Think from the editor's side too. A node file is read, written and tracked by the editor, not by a person: choose its format for that.
 - Composition over inheritance, everywhere: in the engine, in the editor and in what users are given (DESIGN 0.1).
 - Never be afraid of removing code and breaking things. ONLR has no users yet: delete a concept, a format or a whole design when a better one is found, and keep nothing for compatibility. Give versions little thought.
-- OpenECS changes often. Know what it and its standard plugins can do, and read them again before you rely on them: [DESIGN.md](https://github.com/omerfuyar/OpenECS/blob/dev/DESIGN.md), [GUIDE.md](https://github.com/omerfuyar/OpenECS/blob/dev/GUIDE.md) and [OpenECS-std's DESIGN.md](https://github.com/omerfuyar/OpenECS-std/blob/dev/DESIGN.md). Do not bind ONLR's design to it: only DESIGN.md's section on the editor depends on OpenECS, and it links to OpenECS's documents and repeats nothing of theirs.
+- OpenECS changes often. Know what it and its standard plugins can do, and read them again before you rely on them: [DESIGN.md](https://github.com/omerfuyar/OpenECS/blob/dev/docs/DESIGN.md), [GUIDE.md](https://github.com/omerfuyar/OpenECS/blob/dev/docs/GUIDE.md) and [OpenECS-std's DESIGN.md](https://github.com/omerfuyar/OpenECS-std/blob/dev/docs/DESIGN.md). Do not bind ONLR's design to it: only `docs/design/06-editor.md` (section 13) depends on OpenECS, and it links to OpenECS's documents and repeats nothing of theirs.
 - OpenECS, OpenECS-std and OpenECS-examples are the owner's too. When a fix or a feature belongs in one of them, make it there instead of working around it in ONLR:
   - Work in `../OpenECS`, with its `std/` and `examples/`, on a branch of that repository named as OpenECS's file says. OpenECS's AGENTS.md and its skills apply there: pull-requests, interface-change for a change to the plugin interface, submodule-bump for moving `std/` and `examples/`, and a feature that works from C and from Lua alike.
   - A change to the core or a standard plugin gets a test in OpenECS-examples, in the same piece of work.
@@ -67,7 +67,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 
 - The samples are the tests (DESIGN 16). Run the tests of what a change touches before each push, and all of them before a pull request.
 - A significant feature that a game shows also goes into `samples/gallery`, in the same piece of work (DESIGN 16).
-- Every change of behaviour, however small, changes the documents that describe it in the same commit: DESIGN.md for what the code does and its limits, GUIDE.md for what a user sees or does, TODO.md for what it settles or leaves open, and OpenECS's and OpenECS-std's documents for a change there. Before each commit, search the documents for the feature's names and read what they say against the code. The documents and the behaviour are kept in step always, never later. The references are how you find every place: each comment in the code names the section that describes it, such as `DESIGN 12.6`, and each section names the others it leans on. So before each commit, search the code and the documents for the names and the section numbers of what you changed, and update every place that describes it. Code that a change adds names its section the same way.
+- Every change of behaviour, however small, changes the documents that describe it in the same commit: `docs/DESIGN.md` and `docs/design/` for what the code does and its limits, `docs/GUIDE.md` for what a user sees or does, `docs/TODO.md` for what it settles or leaves open, and OpenECS's and OpenECS-std's documents for a change there. Before each commit, search the documents for the feature's names and read what they say against the code. The documents and the behaviour are kept in step always, never later. The references are how you find every place: each comment in the code names the section that describes it, such as `DESIGN 12.6`, and each section names the others it leans on. So before each commit, search the code and the documents for the names and the section numbers of what you changed, and update every place that describes it. Code that a change adds names its section the same way.
 - A change that a user sees, such as a panel, a key or a component, goes into GUIDE.md in the same piece of work, as DESIGN does. Check the guide's steps by doing them, in the editor or in a game, with screenshots, as the verify skill says.
 - Run an experiment only when a decision depends on its result, and never the same one twice.
 - The owner runs experiments on their own computer when asked. Give exact steps: the files, the commands, and what to report back.
