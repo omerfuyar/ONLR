@@ -4,6 +4,7 @@
 
 local ecs = require("ecs")
 local fs = require("fs")
+local paths = require("paths")
 local process = require("process")
 local format = require("format")
 local resolve = require("resolve")
@@ -137,30 +138,18 @@ local function contents(path)
   return (fs.read(path))
 end
 
+-- A path with / for \\, and without the . and .. that it passes through, so a path that leaves the project is not taken for one in it.
+local normal = paths.normal
+
 -- A path's place in the project, from its folder: a path in the project as it is, and a file from outside it copied in,
 -- into a folder by its kind, after asking, since a game reads only its own folder (DESIGN 3.1). nil when the user declines,
 -- or the copy fails.
--- A path with / for \\, and without the . and .. that it passes through, so a path that leaves the project is not taken for one in it.
-local function normal(path)
-  path = tostring(path):gsub("\\", "/")
-  local lead = path:match("^/") or path:match("^%a:/") or ""
-  local parts = {}
-  for part in path:sub(#lead + 1):gmatch("[^/]+") do
-    if part == ".." and #parts > 0 and parts[#parts] ~= ".." then
-      parts[#parts] = nil
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-  return lead .. table.concat(parts, "/")
-end
-
 local function bringIn(path)
   path = normal(path)
   local folder = normal(assert(P).folder) .. "/"
   if not path:match("^/") and not path:match("^%a:/") then
     return path
-  elseif path:sub(1, #folder) == folder then
+  elseif fs.isInside(path, folder) then
     return path:sub(#folder + 1)
   end
   local name = path:match("([^/]+)$")
@@ -1007,37 +996,9 @@ local function replaceFolder(from, to)
   return true
 end
 
--- The folder that the editor was started in. fs reads a relative path from the executable's folder, so the editor
--- makes every path whole first.
-local function workingFolder()
-  local folder = os.getenv("PWD")
-  if not folder then
-    local pipe = io.popen("cd")
-    folder = pipe and pipe:read("l") or "."
-    if pipe then
-      pipe:close()
-    end
-  end
-  return (folder:gsub("\\", "/"))
-end
-
--- A path from its root, without "." and ".." in it.
-local function whole(path)
-  path = path:gsub("\\", "/")
-  if not path:match("^/") and not path:match("^%a:/") then
-    path = workingFolder() .. "/" .. path
-  end
-  local parts = {}
-  for part in path:gmatch("[^/]+") do
-    if part == ".." and #parts > 0 then
-      parts[#parts] = nil
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-  local start = path:match("^/") and "/" or ""
-  return start .. table.concat(parts, "/") .. (path:sub(-1) == "/" and "/" or "")
-end
+-- A path from its root, without "." and ".." in it: a relative one from the folder that the editor was started in, since fs reads a
+-- relative path from the executable's folder (DESIGN 13.1).
+local whole = paths.whole
 
 -- ONLR's own folder, which holds packages/, with the engine in it, and the runner's files beside plugins/.
 local function home()

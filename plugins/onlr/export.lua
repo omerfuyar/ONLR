@@ -4,6 +4,7 @@ local ecs = require("ecs")
 local shared = require("shared")
 local ui = require("ui")
 local fs = require("fs")
+local paths = require("paths")
 local compress = require("compress")
 local project = require("project")
 local console = require("console")
@@ -117,19 +118,10 @@ local function matches(pattern, path)
   return at(1, 1)
 end
 
--- A folder's path made whole, ending with a slash: its . and .. parts worked out, and each part between single slashes, so two
--- ways to write one folder give one path.
+-- A folder's path made whole, ending with a slash, so two ways to write one folder give one path (DESIGN 13.1).
 local function whole(path)
-  local lead = path:match("^%a:/") or path:match("^/") or ""
-  local parts = {}
-  for part in path:sub(#lead + 1):gmatch("[^/]+") do
-    if part == ".." then
-      parts[#parts] = nil
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-  return lead .. table.concat(parts, "/") .. (#parts > 0 and "/" or "")
+  local full = paths.whole(path)
+  return full:sub(-1) == "/" and full or full .. "/"
 end
 
 ---The export's folder, made whole and ending with a slash: the one that the user chose, which the editor keeps for the project.
@@ -890,9 +882,7 @@ local function needs(target)
     local settingName = "onlr." .. target.id .. "Runtime"
     -- the setting's own message names it already; the guide gives it as a link
     local guide = download and "Or name a folder that holds it, such as a LÖVE you built, in the setting "
-      or message and message:find(settingName, 1, true) and (target.id == "linux"
-        and "Only Linux unpacks LÖVE's AppImage. Name a folder that holds it, such as the AppImage unpacked with --appimage-extract on Linux, in the setting "
-        or "ONLR cannot download it here. Name a folder that holds it in the setting ")
+      or message and message:find(settingName, 1, true) and "ONLR cannot download it here. Name a folder that holds it in the setting "
       or (message or "") .. " "
     rows[#rows + 1] = guideText("guide:" .. target.id, { guide, setting(settingName) })
   end

@@ -1,0 +1,315 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+-- An ira-script (DESIGN 6.8, 13.9): the list adds an event and a flow block, a drag joins their flow, a second block of the event
+-- and a wire of kinds that cannot meet are refused with why, a property dragged with Alt makes a block that sets it, Copy as Lua
+-- Script writes the built script, and the Script workspace's node view plays the node file that its dropdown chose, alone.
+local function scriptTest(test)
+  local function save()
+    test.key("Ctrl+S")
+    test.wait()
+  end
+  local function waitUntil(condition, seconds)
+    for _ = 1, (seconds or 10) / 0.05 do
+      if condition() then
+        return true
+      end
+      test.wait(0.05)
+    end
+    return condition() and true or false
+  end
+  test.call("onlr.newGraph", "ira-scripts/door.lua")
+  test.call("onlr.openGraph", "ira-scripts/door.lua")
+  local graphPanel = panelOf(test, "onlr.graph", 2)
+  local function state()
+    return test.panel(graphPanel).state
+  end
+  check(waitUntil(function()
+    return state().file == "ira-scripts/door.lua"
+  end, 4), "the Script workspace's graph panel shows the new ira-script")
+  local board = test.rect(graphPanel)
+  local function rects()
+    return state().rects or {}
+  end
+  local function centre(id)
+    local r = rects()[id]
+    check(r, "the board shows " .. id)
+    return board.x + r.x + r.width / 2, board.y + r.y + r.height / 2
+  end
+  local function count(pattern)
+    return select(2, read("ira-scripts/door.lua"):gsub(pattern, ""))
+  end
+  -- a right click on empty board, where no block is, opens the list; the search finds the block, and Return adds it, whose pin
+  -- of the pattern names it; a refused block adds nothing
+  local function addBlock(name, x, y, pin)
+    local before = {}
+    for id in pairs(rects()) do
+      before[id] = true
+    end
+    test.click(board.x + x, board.y + y, 3)
+    test.wait(0.2)
+    -- the right click opens the core's menu of blocks, which typing searches (DESIGN 13.9)
+    check(waitUntil(function()
+      return test.menu() ~= nil
+    end, 4), "a right click on empty board opens the list of blocks")
+    test.text(name)
+    test.wait(0.1)
+    test.key("Return")
+    local made
+    waitUntil(function()
+      for id in pairs(rects()) do
+        if not before[id] and id:match("^[^:]+:" .. pin .. "$") then
+          made = id:match("^[^:]+")
+        end
+      end
+      return made ~= nil
+    end, 2)
+    return made
+  end
+  local function consoleSays(text)
+    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).state.order or {}) do
+      if line:find(text, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
+  local key = addBlock("Key Pressed", 240, 40, "flow:out")
+  check(key, "the list adds Key Pressed")
+  local printer = addBlock("Print", math.min(560, board.width - 200), 40, "flowIn")
+  check(printer, "the list adds Print")
+  -- a drag from Key Pressed's flow to Print's joins them, and Key Pressed's key, which its flow gives, feeds Print's value
+  local fromX, fromY = centre(key .. ":flow:out")
+  local toX, toY = centre(printer .. ":flowIn")
+  test.drag(fromX, fromY, toX, toY)
+  test.wait(0.2)
+  fromX, fromY = centre(key .. ":out:key")
+  toX, toY = centre(printer .. ":in:value")
+  test.drag(fromX, fromY, toX, toY)
+  test.wait(0.2)
+  save()
+  local text = read("ira-scripts/door.lua")
+  check(text:find('flow = {%s*out = "' .. printer .. '",'), "a drag from a flow pin to a block's joins their flow:\n" .. text)
+  check(text:find('value = "' .. key .. '.key"', 1, true), "the key feeds Print's value:\n" .. text)
+  -- a wire dropped on empty space opens the list of blocks with only those that can join it, as a core menu that typing searches;
+  -- the chosen one is added there and joined (DESIGN 13.9). An event takes no wire, so the Event family is not offered.
+  fromX, fromY = centre(key .. ":out:key")
+  test.drag(fromX, fromY, board.x + 400, board.y + board.height - 60)
+  check(waitUntil(function()
+    return test.menu() ~= nil
+  end, 4), "a wire dropped on empty space opens the list")
+  local families = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    families[entry.label] = true
+  end
+  check(families.Debug and not families.Event, "the list offers only what can join the wire")
+  test.text("print")
+  test.key("Return")
+  test.wait(0.2)
+  save()
+  text = read("ira-scripts/door.lua")
+  check(count('type = "debug.print"') == 2 and select(2, text:gsub('value = "' .. key .. '.key"', "")) == 2,
+    "the chosen Print is added and joined to the wire:\n" .. text)
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(count('type = "debug.print"') == 1, "Ctrl+Z takes it back")
+  -- a second Key Pressed is refused, with why, as a graph holds one block of each event (DESIGN 6.8)
+  check(not addBlock("Key Pressed", 240, board.height - 60, "flow:out"), "a second Key Pressed is refused")
+  check(count('type = "event.keypressed"') == 1, "the graph keeps one Key Pressed")
+  check(waitUntil(function()
+    return consoleSays("Key Pressed cannot be added")
+  end, 2), "the console says why a second Key Pressed is refused")
+  -- a property dragged onto the board with Alt makes a block that sets it, as Unreal's variables do (DESIGN 13.9)
+  local add = rects()["property:add"]
+  check(add, "the properties' list has its button")
+  test.click(board.x + add.x + add.width / 2, board.y + add.y + add.height / 2)
+  test.wait(0.2)
+  fromX, fromY = centre("property:1")
+  test.drag(fromX, fromY, board.x + math.min(560, board.width - 200), board.y + 300, "Alt")
+  test.wait(0.2)
+  save()
+  text = read("ira-scripts/door.lua")
+  check(text:find('type = "property.set"', 1, true) and text:find('name = "value1"', 1, true), "Alt makes a Set of the property:\n" .. text)
+  local set
+  for id in pairs(rects()) do
+    local block = id:match("^([^:]+):in:value$")
+    if block and block ~= printer then
+      set = block
+    end
+  end
+  -- the key, a string, cannot feed the Set of a number: the wire is refused, and the console says why
+  if set then
+    fromX, fromY = centre(key .. ":out:key")
+    toX, toY = centre(set .. ":in:value")
+    test.drag(fromX, fromY, toX, toY)
+    test.wait(0.2)
+    check(waitUntil(function()
+      return consoleSays("The wire is refused")
+    end, 2), "the console says why the wire is refused")
+  end
+  save()
+  test.screenshot("script.png")
+  -- Copy as Lua script writes the built script into components/, where the save dialog starts
+  local copy = rects().copyLua
+  check(copy, "an ira-script's panel has Copy as Lua script")
+  test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
+  check(waitUntil(function()
+    return test.fileDialog() ~= nil
+  end, 8), "Copy as Lua script asks where to write")
+  local target = test.fileDialog().location
+  check(tostring(target):find("components/door_generated%.lua$"), "the dialog starts at <name>_generated.lua in components/: " .. tostring(target))
+  test.fileDialog({ target })
+  check(waitUntil(function()
+    return read(target):find("keypressed", 1, true) ~= nil
+  end, 4), "Copy as Lua script writes the built script:\n" .. read(target))
+  check(read(target):find("Do not rename it to door.lua", 1, true), "and warns against the graph's name:\n" .. read(target))
+  os.remove(target)
+  -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
+  test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
+  check(waitUntil(function()
+    return test.fileDialog() ~= nil
+  end, 8), "Copy as Lua script asks again")
+  local clash = target:gsub("door_generated%.lua$", "door.lua")
+  test.fileDialog({ clash })
+  test.wait(0.3)
+  check(read(clash) == "", "Copy as Lua script does not write the graph's name")
+
+  -- the Script workspace's node view follows the Scene at first; its dropdown chooses a node file of its own, which F5 plays alone,
+  -- with the ira-script on its node (DESIGN 13.9)
+  local file = assert(io.open("nodes/doortest.lua", "wb"))
+  file:write('---@type onlr.NodeFile\nreturn {\n  format = 1,\n  id = "d00r00",\n  name = "DoorTest",\n  components = {\n    door = {},\n    marker = {},\n  },\n}\n')
+  file:close()
+  test.wait(0.5)
+  local viewPanel = panelOf(test, "onlr.view", 2)
+  test.match(test.panel(viewPanel).state.follow, true, "the Script workspace's node view follows the Scene")
+  check(test.panel(viewPanel).title:find("^Follow Scene: "), "its title says so: " .. test.panel(viewPanel).title)
+  local view = test.rect(viewPanel)
+  test.click(view.x + 60, view.y + 16)
+  test.wait(0.2)
+  local labels = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    labels[#labels + 1] = entry.label
+  end
+  -- it offers only the node files whose nodes use the ira-script shown, door, which start.lua's do not
+  local listed = table.concat(labels, ",")
+  check(labels[1] == "Follow Scene" and listed:find("nodes/doortest.lua", 1, true) and not listed:find("nodes/start.lua", 1, true),
+    "its dropdown: " .. table.concat(labels, ", "))
+  test.choose("nodes/doortest.lua")
+  test.wait(0.3)
+  test.match(test.panel(viewPanel).state, { follow = false, file = "nodes/doortest.lua" }, "the dropdown chooses a node file of its own")
+  test.screenshot("script-view.png")
+  os.remove("played.txt")
+  test.key("F5")
+  check(waitUntil(function()
+    return read("played.txt") ~= ""
+  end, 8), "Play plays in the Script workspace")
+  check(read("played.txt") == "DoorTest", "Play plays the chosen node file alone: " .. read("played.txt"))
+  test.wait(0.5)
+  test.screenshot("script-play.png")
+  test.key("Shift+F5")
+  test.wait(0.5)
+  -- following the Scene again, Play plays the game from its start
+  test.click(view.x + 60, view.y + 16)
+  test.wait(0.2)
+  test.choose("Follow Scene")
+  test.wait(0.3)
+  test.match(test.panel(viewPanel).state.follow, true, "Follow Scene follows the Scene again")
+  os.remove("played.txt")
+  test.key("F5")
+  check(waitUntil(function()
+    return read("played.txt") ~= ""
+  end, 8), "Play plays the game")
+  check(read("played.txt") == "Start", "Play plays the game from its start while the view follows the Scene: " .. read("played.txt"))
+  test.key("Shift+F5")
+  test.wait(0.5)
+  os.remove("played.txt")
+  -- a node file opened while the Script workspace shows opens in the Scene's node views, and the Scene shows, as Unity opens a scene
+  -- in its Scene view; the Script workspace's view stays as it was (DESIGN 13.3)
+  test.call("onlr.openFile", "nodes/doortest.lua")
+  local opened
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/doortest.lua" then
+        opened = panel.id
+      end
+    end
+    return opened ~= nil
+  end, 4), "a node file opened from the Script workspace opens in the Scene's node views")
+  local shown
+  for _, item in ipairs(test.titleBar()) do
+    shown = item.kind == "workspace" and item.label or shown
+  end
+  check(tostring(shown):find("Scene", 1, true), "and the Scene workspace shows: " .. tostring(shown))
+  test.match(test.panel(viewPanel).state.follow, true, "the Script workspace's node view still follows the Scene")
+  test.screenshot("script-opens-scene.png")
+  -- its view closes again, and the Script workspace shows, where the graph is
+  test.call("ecs.layout.close")
+  test.call("ecs.workspace.switch2")
+  test.wait(0.2)
+  -- the list's Event holds a submenu for each kind of event, as Keyboard (DESIGN 13.9)
+  test.click(board.x + 240, board.y + board.height - 40, 3)
+  test.wait(0.2)
+  test.choose("Event")
+  test.choose("Keyboard")
+  test.choose("Key Released")
+  test.wait(0.2)
+  save()
+  check(count('type = "event.keyreleased"') == 1, "Event › Keyboard › Key Released adds its block")
+  -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
+  os.execute("mkdir shared")
+  local calc = assert(io.open("shared/calc.lua", "wb"))
+  calc:write("local calc = {}\n---Twice a number.\n---@param x number\n---@return number value\n---@pure\n"
+    .. "function calc.twice(x)\n  return x * 2\nend\nreturn calc\n")
+  calc:close()
+  test.wait(1)
+  local twice = addBlock("twice", 240, board.height - 120, "out:value")
+  check(twice, "the search adds a call of shared/'s twice")
+  save()
+  calc = assert(io.open("shared/calc.lua", "wb"))
+  calc:write("local calc = {}\n---A number times another.\n---@param x number\n---@param by number\n---@return number value\n"
+    .. "---@pure\nfunction calc.twice(x, by)\n  return x * by\nend\nreturn calc\n")
+  calc:close()
+  check(waitUntil(function()
+    return consoleSays("calc\").twice changed") or consoleSays("twice changed")
+  end, 6), "the console says that the block takes its function's new pins")
+  save()
+  check(count('name = "by"') == 1, "the block takes the new parameter by")
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(count('name = "by"') == 0, "Undo gives the block its pins back")
+  os.remove("shared/calc.lua")
+  -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
+  local convert = rects().convertLua
+  check(convert, "an ira-script's panel has Convert to script")
+  test.click(board.x + convert.x + convert.width / 2, board.y + convert.y + convert.height / 2)
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 4), "Convert to script asks first")
+  check(test.dialog().message:find("components/door.lua", 1, true), "naming the script: " .. tostring(test.dialog().message))
+  test.key("Return")
+  check(waitUntil(function()
+    return read("components/door.lua"):find("keypressed", 1, true) ~= nil and read("ira-scripts/door.lua") == ""
+  end, 8), "Convert to script replaces the graph with the script")
+  check(waitUntil(function()
+    return state().file == nil
+  end, 4), "and the graph panel shows no graph")
+  test.screenshot("script-converted.png")
+  os.remove("components/door.lua")
+  os.remove("nodes/doortest.lua")
+  os.remove("ira-scripts/door.lua")
+  test.call("ecs.workspace.switch1")
+  test.wait(0.2)
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    scriptTest(test)
+    help.noFault(test)
+  end,
+}
