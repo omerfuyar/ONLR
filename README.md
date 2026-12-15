@@ -1,10 +1,10 @@
 # ONLR Not Love Runtime
 
-ONLR is an editor and an engine layer for 2D games that run on [LÖVE 11.5](https://love2d.org) built with [OpenECS](https://github.com/omerfuyar/OpenECS). Its engine is a Lua library that gives a LÖVE game nodes and components. Its editor is where you arrange them, run the game and export it. It also ships useful, already existing Lua libraries built for LÖVE.
+ONLR is the visual editor [LÖVE 11.5](https://love2d.org) never had, without taking LÖVE away. Built with [OpenECS](https://github.com/omerfuyar/OpenECS), it adds a small Lua engine layer for nodes and components and an editor where you arrange scenes, tweak values live, run your game and export it.
 
-Libraries used in ONLR named packages. Like onlr (engine itself), bump (for box collision), moonshine (for post processing) etc. You can add any package by yourself if it doesn't ship with ONLR.
+A project stays a plain, git-friendly LÖVE folder of Lua scripts and plain Lua data tables — `love mygame` runs it with zero lock-in. Optional LÖVE libraries ship as **packages**, such as `bump` for box collision or `moonshine` for screen effects, and you can add your own packages beside them.
 
-LÖVE stays unchanged as the runtime for every exported game built with ONLR. You can export `.love` files that any LÖVE runs, or ship LÖVE together with that file as single native executable.
+LÖVE stays unchanged as the runtime for every exported game. You can export `.love` files that any LÖVE 11.5 runs, or ship LÖVE together with your game as a standalone build for Linux, Windows or Android.
 
 ## Documents
 
