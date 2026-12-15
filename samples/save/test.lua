@@ -9,7 +9,7 @@ local binser = require("binser")
 check.fixedTime(1 / 60)
 
 -- Each run starts without the saves of the last.
-for _, slot in ipairs({ "slot1", "slot2" }) do
+for _, slot in ipairs({ "slot1", "slot2", "slot3" }) do
   save.remove(slot)
 end
 
@@ -66,6 +66,19 @@ check.run(function()
   check.equal(#bullets, 1, "a saved spawned node is spawned again, once")
   check.equal(bullets[1] and bullets[1].posX, 70, "where it was")
   check.equal(#onlr.tree.findAll("Spark"), 0, "a spawned node without onlr.saved is not")
+
+  -- a restore turns its saved nodes in the tree's order, Coin B before the door, at every read (DESIGN 7.3)
+  local switch = require("components.switch")
+  assert(onlr.tree.find("Coin B")):setActive(false)
+  assert(onlr.tree.find("Door")):setActive(false)
+  check.frames(1)
+  save.write("slot3")
+  for _ = 1, 3 do
+    switch.turned = {}
+    save.read("slot3")
+    check.frames(1)
+    check.equal(switch.turned, { "on Coin B", "on Door", "off Coin B", "off Door" }, "the root's file turns them on, the save off, in the tree's order")
+  end
 
   -- Saved again after it was read, the taken coin is still taken: the read noted it.
   save.write("slot2")

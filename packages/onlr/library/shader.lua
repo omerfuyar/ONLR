@@ -33,6 +33,12 @@ local names = setmetatable({}, { __mode = "k" })
 -- The values that each loaded shader's file declares, with their notes.
 ---@type table<love.Shader, onlr.ShaderValue[]>
 local declared = setmetatable({}, { __mode = "k" })
+-- The same values by their names, for a send that asks whether a name is declared.
+local declaredByName = setmetatable({}, { __mode = "k" })
+-- What send gives a declared value that the component does not set: its start, and a gradient's or curve's array, worked out once,
+-- since send runs at every frame (DESIGN 10). NONE stands for a start of nil, such as an image's.
+local defaults = setmetatable({}, { __mode = "k" })
+local NONE = {}
 
 -- The types whose values the inspector shows (DESIGN 6.7); another type, such as a matrix, a script sends itself.
 local SHOWN = {
@@ -292,6 +298,11 @@ function shader.load(path)
   end
   names[made] = {}
   declared[made] = read.values
+  local byName = {}
+  for _, value in ipairs(read.values or {}) do
+    byName[value.name] = true
+  end
+  declaredByName[made] = byName
   if made:hasUniform("time") then
     timed[made] = true
     made:send("time", shader.time)
@@ -348,11 +359,27 @@ function shader.send(s, values)
   values = values or {}
   for _, value in ipairs(declared[s] or {}) do
     local v = values[value.name]
-    if v == nil then
-      v = shader.start(value)
-    end
-    if v ~= nil and shader.has(s, value.name) then
-      shader.sendValue(s, value, v)
+    if v ~= nil then
+      if shader.has(s, value.name) then
+        shader.sendValue(s, value, v)
+      end
+    elseif shader.has(s, value.name) then
+      local start = defaults[value]
+      if not start then
+        local made = shader.start(value)
+        start = made == nil and NONE or { value = made }
+        if value.type == "gradient" then
+          start.uniform = gradient.uniform(made)
+        elseif value.type == "curve" then
+          start.uniform = curve.uniform(made)
+        end
+        defaults[value] = start
+      end
+      if start.uniform then
+        s:send(value.name, unpack(start.uniform))
+      elseif start ~= NONE then
+        shader.sendValue(s, value, start.value)
+      end
     end
   end
   for name, value in pairs(values) do
@@ -388,12 +415,8 @@ end
 ---@param name string
 ---@return boolean
 function shader.isDeclared(s, name)
-  for _, value in ipairs(declared[s] or {}) do
-    if value.name == name then
-      return true
-    end
-  end
-  return false
+  local byName = declaredByName[s]
+  return byName ~= nil and byName[name] == true
 end
 
 return shader

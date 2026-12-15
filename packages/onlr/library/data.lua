@@ -238,6 +238,18 @@ function data.collect()
   end
 end
 
+---Lets go of one loaded file when nothing holds it, as onlr.font does with the sizes that it made for a scale and no longer draws.
+---@param key string
+---@return boolean dropped false when something holds it, or it was not loaded
+function data.drop(key)
+  local entry = loaded[key]
+  if entry and entry.holds <= 0 then
+    loaded[key] = nil
+    return true
+  end
+  return false
+end
+
 ---Forgets every loaded file, held or not, such as when the runner reads a changed image again (DESIGN 12.2).
 ---@param path string? only the files of this path
 function data.forget(path)

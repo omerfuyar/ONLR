@@ -48,6 +48,9 @@ function Shader:_canvas(index)
   self._canvases = self._canvases or {}
   local canvas = self._canvases[index]
   if not canvas or canvas:getWidth() ~= w or canvas:getHeight() ~= h or canvas:getDPIScale() ~= dpi then
+    if canvas then
+      canvas:release()
+    end
     canvas = love.graphics.newCanvas(w, h, { dpiscale = dpi })
     self._canvases[index] = canvas
   end
@@ -80,11 +83,18 @@ end
 -- are passed over; without any, the group draws as it would without the component.
 ---@param draw fun()
 function Shader:drawTree(draw)
-  local passes = {}
+  -- the list of passes that draw is kept, so a frame makes no table
+  local passes = self._passes or {}
+  self._passes = passes
+  local count = 0
   for _, pass in ipairs(self.passes or {}) do
     if pass.shader then
-      passes[#passes + 1] = pass
+      count = count + 1
+      passes[count] = pass
     end
+  end
+  for i = #passes, count + 1, -1 do
+    passes[i] = nil
   end
   if #passes == 0 then
     draw()
@@ -124,6 +134,15 @@ function Shader:drawTree(draw)
       canvas = other
     end
   end
+end
+
+-- The pictures go with the component, not when the garbage collector finds them, as each holds the window's size in the graphics
+-- card's memory.
+function Shader:destroy()
+  for _, canvas in ipairs(self._canvases or {}) do
+    canvas:release()
+  end
+  self._canvases = nil
 end
 
 -- The node view's time of this component: 0, and moving while its node is chosen, so a shader that moves with time plays
