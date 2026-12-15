@@ -212,7 +212,8 @@ jobs:
         run: |
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/love.zip" https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-win64.zip
           echo "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369  $RUNNER_TEMP/love.zip" | sha256sum -c --quiet -
-          unzip -q "$RUNNER_TEMP/love.zip" -d "$RUNNER_TEMP"
+          # Git Bash has no unzip; the runner has 7-Zip
+          7z x -y -bd -o"$RUNNER_TEMP" "$RUNNER_TEMP/love.zip" > /dev/null
           echo "LOVE=$(cygpath -m "$RUNNER_TEMP")/love-11.5-win64/lovec.exe" >> "$GITHUB_ENV"
 
       - name: Run the samples' tests

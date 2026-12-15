@@ -94,11 +94,12 @@ end
 
 -- Waits until the preview has started and answered what the types declare: node A's red square shows in the node view, whose world's
 -- point -40, -40 is at its top left at a zoom of 1, which takes longer on a slow computer
+-- A part runs beside the others, so the computer may be busy: the limit is long, and a fast computer goes on at once (DESIGN 16).
 function help.ready(test)
   local view = test.rect(help.panelOf(test, "onlr.view"))
-  help.waitUntil(test, function()
-    return test.pixel(view.x + 56 + 40, view.y + 56 + 40) == "#FF0000"
-  end, 20)
+  help.check(help.waitUntil(test, function()
+    return test.call("onlr.previewReady") and test.pixel(view.x + 56 + 40, view.y + 56 + 40) == "#FF0000"
+  end, 60), "the preview runs, and the node view shows its first frame")
   test.wait(0.5)
 end
 

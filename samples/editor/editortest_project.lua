@@ -6,20 +6,20 @@ local read, check, panelOf = help.read, help.check, help.panelOf
 -- nodes, so it asks the preview for all of its file's bounds, which the preview sends only as they change (DESIGN 12.3, 12.6).
 -- A function of its own, as the test's run holds as many locals as Lua allows.
 local function playStopTest(test, waitUntil)
-  -- The view has moved since the test began, so it is fitted to A, which it then shows in its middle.
+  -- The view has not moved since the part began, so A is where help.ready saw its red pixel. It is not fitted to A: a frame before
+  -- the preview sent A's bounds centres A's place, its corner (DESIGN 13.3), as a busy computer may have it.
   local function chooseA()
     test.call("onlr.showNodeView")
-    test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
-    test.call("onlr.frame")
     test.call("onlr.choose", "nodes/start.lua", {})
     test.wait(0.3)
     local view = test.rect(panelOf(test, "onlr.view"))
-    local x, y = view.x + view.width / 2, view.y + view.height / 2
+    local x, y = view.x + 56 + 40, view.y + 56 + 40
+    -- clicks that a busy computer misses are kept apart past a double click's time, so the next is a click of its own
     return waitUntil(function()
       test.click(x, y)
-      test.wait(0.2)
+      test.wait(0.6)
       return (test.call("onlr.chosen").paths or {})[1] == "aaaaaa"
-    end, 5)
+    end, 15)
   end
   check(chooseA(), "a click chooses A before Play")
   test.call("onlr.play")

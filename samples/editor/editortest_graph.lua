@@ -94,7 +94,9 @@ local function graphTest(test)
   -- and the preview is not ended after two seconds (DESIGN 12.1). Each answer is timed on its own, so the view of a moving shader,
   -- which answers at every frame, does not hide the others. The owner saw the preview ended 17 times in five minutes, while each
   -- change of an ira-script owed a frame from every view.
-  check(test.call("onlr.previewReady"), "the preview runs")
+  check(waitUntil(function()
+    return test.call("onlr.previewReady")
+  end, 20), "the preview runs")
   test.wait(2.5)
   for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).state.order or {}) do
     check(not line:find("did not answer", 1, true), "an ira-script's change does not end the preview: " .. line)
