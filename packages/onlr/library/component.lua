@@ -344,13 +344,6 @@ function component.type(name)
       end
     end
   end
-  for _, p in ipairs(info.properties) do
-    local default = p.decl.default
-    t[p.name] = type(default) == "table" and property.copy(default) or default
-  end
-  t.isEnabled = isEnabled
-  t.setEnabled = setEnabled
-
   loading[name] = true
   local ok2, err = pcall(function()
     -- a need is a type's name, or a list of names of which the node needs one, the first added when it has none (DESIGN 6.6)
@@ -375,6 +368,14 @@ function component.type(name)
   if not ok2 then
     error(err, 0)
   end
+
+  -- the table is changed only once the type loaded whole, so a type that failed keeps its declarations, and loads again as it was
+  for _, p in ipairs(info.properties) do
+    local default = p.decl.default
+    t[p.name] = type(default) == "table" and property.copy(default) or default
+  end
+  t.isEnabled = isEnabled
+  t.setEnabled = setEnabled
 
   know(name)
   types[name] = info

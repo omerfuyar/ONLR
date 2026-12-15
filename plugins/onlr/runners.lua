@@ -2,6 +2,8 @@
 -- The preview runs while a project is open, and the game while the user plays it.
 
 local ecs = require("ecs")
+local ffi = require("ffi")
+local fs = require("fs")
 local net = require("net")
 local process = require("process")
 local project = require("project")
@@ -17,9 +19,12 @@ local runners = {}
 ---@class onlr.editor.Runner
 ---@field mode "preview"|"game"
 ---@field process any
----@field server any the link's listening end
----@field connection any? the link, once the runner has connected
----@field buffer string.buffer what arrived and was not read yet
+---@field server any? the link's listening end, until the runner has connected
+---@field token string the runner's token, which its link's first message gives (DESIGN 12.2)
+---@field pid integer? the runner's process, which its link's first message gives: the names of its memory hold it (DESIGN 12.4)
+---@field pending onlr.editor.Connection[] the connections that have not given the token yet
+---@field link onlr.editor.Connection? the runner's link, once it gave the token
+---@field connection any? the link's connection, once the runner gave the token
 ---@field ready boolean it sent hello
 ---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
 ---@field partial string the start of a line that it has not ended yet
@@ -28,6 +33,12 @@ local runners = {}
 ---owed, by the clock below
 ---@field regions table<string, onlr.memory.region> the memory that it shares, where its views' frames lie, by name (DESIGN 12.4)
 ---@field stopping boolean? the editor asked it to end
+
+---A connection to the link's port, and what arrived on it and was not read yet.
+---@class onlr.editor.Connection
+---@field connection any net's
+---@field buffer string.buffer
+---@field closed boolean?
 
 ---@type onlr.editor.Runner?
 local preview
@@ -198,6 +209,43 @@ ecs.setting.declare({
 local isWindows = package.config:sub(1, 1) == "\\"
 local saidMissing = false -- whether the console said that LÖVE is missing
 
+-- A token that no other program can guess, from the system's own random numbers: /dev/urandom, or Windows's RtlGenRandom. It goes
+-- to the runner in its environment, which other programs of the user do not see as they see its arguments (DESIGN 12.2).
+local function newToken()
+  local bytes
+  local file = io.open("/dev/urandom", "rb")
+  if file then
+    bytes = file:read(16)
+    file:close()
+  elseif ffi.os == "Windows" then
+    pcall(ffi.cdef, "int __stdcall SystemFunction036(void *buffer, unsigned long length);")
+    local ok, advapi = pcall(ffi.load, "advapi32")
+    local buffer = ffi.new("uint8_t[16]")
+    if ok and advapi.SystemFunction036(buffer, 16) ~= 0 then
+      bytes = ffi.string(buffer, 16)
+    end
+  end
+  assert(bytes and #bytes == 16, "the system gave no random numbers for the link's token")
+  return (bytes:gsub(".", function(c)
+    return ("%02x"):format(c:byte())
+  end))
+end
+
+-- Takes away the names of memory that runners that ended left in /dev/shm, as when one ended before the editor read its first frame
+-- (DESIGN 12.4): those of the process pid, or of every process that is gone when pid is nil. Only Linux lists them there.
+local function sweepMemory(pid)
+  if ffi.os ~= "Linux" then
+    return
+  end
+  for _, entry in ipairs(fs.list("/dev/shm/", "onlr-*") or {}) do
+    local owner = tonumber(entry.name:match("^onlr%-(%d+)%-%d+$"))
+    if owner and (owner == pid or (pid == nil and not fs.info("/proc/" .. owner))) then
+      link.dropMemory({}, owner, "/" .. entry.name)
+    end
+  end
+end
+sweepMemory()
+
 ---Starts a runner: the preview, or the game.
 ---@param mode "preview"|"game"
 ---@param startPath string?
@@ -224,11 +272,12 @@ local function start(mode, startPath)
     return nil
   end
   local port = server:port()
-  local command, environment = {}, {}
+  local token = newToken()
+  local command, environment = {}, { "ONLR_LINK_TOKEN=" .. token }
   local love = runtimes.love()
   -- The preview opens no window: on Linux, SDL's offscreen driver draws with the graphics card all the same.
   if mode == "preview" and not isWindows then
-    environment = { "SDL_VIDEODRIVER=offscreen" }
+    environment[#environment + 1] = "SDL_VIDEODRIVER=offscreen"
   end
   command[#command + 1] = love
   command[#command + 1] = folder:gsub("/$", "")
@@ -258,7 +307,7 @@ local function start(mode, startPath)
   end
   ---@type onlr.editor.Runner
   return {
-    mode = mode, process = started, server = server, buffer = stringBuffer.new(), ready = false, output = {}, partial = "",
+    mode = mode, process = started, server = server, token = token, pending = {}, ready = false, output = {}, partial = "",
     sent = {}, owed = {}, regions = {},
   }
 end
@@ -303,6 +352,31 @@ local function send(runner, message, block)
   end
 end
 
+-- Closes a connection to the link's port, and forgets what arrived on it.
+local function closeConnection(c)
+  if not c.closed then
+    c.closed = true
+    c.connection:close()
+    c.buffer:reset()
+  end
+end
+
+-- Closes what the editor holds of a runner that ended, or is asked to end: its link and the connections that did not give its token,
+-- the port that it listened on, and the runner's memory, with the names that it left (DESIGN 12.2, 12.4).
+local function cleanup(runner)
+  for _, c in ipairs(runner.pending) do
+    closeConnection(c)
+  end
+  if runner.link then
+    closeConnection(runner.link)
+  end
+  runner.pending, runner.link, runner.connection, runner.server = {}, nil, nil, nil
+  link.closeMemory(runner.regions)
+  if runner.pid then
+    sweepMemory(runner.pid)
+  end
+end
+
 local function stop(runner)
   if not runner then
     return
@@ -315,6 +389,7 @@ local function stop(runner)
     if not started:exited() then
       started:kill(true)
     end
+    cleanup(runner)
   end)
 end
 
@@ -623,6 +698,7 @@ local function previewEnded(why)
     return
   end
   preview = nil
+  cleanup(runner)
   runners.down = why
   console.add(why, "error", nil, "preview")
   strikes = strikes + 1
@@ -676,7 +752,10 @@ local function pixelsOf(runner, message, block, size)
   if message.memory == nil then
     return block, size
   end
-  block, size = link.frameBlock(runner.regions, message)
+  block, size = nil, 0
+  if runner.pid then
+    block, size = link.frameBlock(runner.regions, runner.pid, message)
+  end
   if not block then
     send(runner, { type = "memory", ok = false })
   end
@@ -694,7 +773,8 @@ function fromPreview.frame(message, block, size)
 end
 
 function fromPreview.memoryGone(message)
-  link.dropMemory(assert(preview).regions, message.name)
+  local runner = assert(preview)
+  link.dropMemory(runner.regions, runner.pid, message.name)
 end
 
 -- A picture of an ira-shader (DESIGN 13.9), which the preview may draw again as soon as the editor took it.
@@ -787,7 +867,8 @@ function fromGame.frame(message, block, size)
 end
 
 function fromGame.memoryGone(message)
-  link.dropMemory(assert(game).regions, message.name)
+  local runner = assert(game)
+  link.dropMemory(runner.regions, runner.pid, message.name)
 end
 
 -- The bounds of a frame of a view of the running game, as numbers in the message's block (DESIGN 12.6).
@@ -890,17 +971,15 @@ end
 
 -- Reading both runners
 
--- Takes what arrived on a runner's link, and gives each whole message to its handler. What arrives is added to the runner's buffer,
--- and the messages are read where they lie in it, so a frame is copied once (DESIGN 12.2). A message that has not all arrived waits in
--- the buffer for the rest, which the watch tells of.
-local function readLink(runner, handlers)
-  local connection = runner.connection
-  if not connection then
-    return
-  end
-  local buf = runner.buffer
+-- Takes what arrived on a connection to a runner's link, and gives each whole message to its handler. What arrives is added to the
+-- connection's buffer, and the messages are read where they lie in it, so a frame is copied once (DESIGN 12.2). A message that has not
+-- all arrived waits in the buffer for the rest, which the watch tells of.
+-- A connection is the runner's only once its first message is the token that the editor gave the runner: any other is closed, and so
+-- is one that sends what is not a message of wire's (DESIGN 12.2).
+local function readLink(runner, c, handlers)
+  local connection, buf = c.connection, c.buffer
   local got = false
-  while true do
+  while not c.closed do
     local bytes = connection:receive(4 * 1024 * 1024)
     if not bytes or bytes == "" then
       break
@@ -908,13 +987,35 @@ local function readLink(runner, handlers)
     buf:put(bytes)
     got = true
   end
-  if got then
-    link.unpack(buf, function(message, block, size)
-      local handler = handlers[message.type]
-      if handler then
-        handler(message, block, size)
+  if not got then
+    return
+  end
+  local ok = link.unpack(buf, function(message, block, size)
+    if runner.link ~= c then
+      local pid = message.pid
+      if message.type ~= "token" or message.token ~= runner.token or runner.link or type(pid) ~= "number" or pid < 1
+        or pid ~= math.floor(pid) then
+        return false
       end
-    end)
+      -- the runner's link: no other connection is taken any more
+      runner.link, runner.connection, runner.pid, runner.server = c, connection, message.pid, nil
+      for _, other in ipairs(runner.pending) do
+        if other ~= c then
+          closeConnection(other)
+        end
+      end
+      runner.pending = {}
+      return true
+    end
+    -- a runner that was asked to end is no longer the editor's preview or game, so what it still sends is not read
+    local handler = handlers[message.type]
+    if handler and not runner.stopping then
+      handler(message, block, size)
+    end
+    return not c.closed
+  end)
+  if not ok then
+    closeConnection(c)
   end
 end
 
@@ -939,19 +1040,31 @@ local function read(runner, handlers)
     end
     runner.partial = text:sub(last)
   end
-  if not runner.connection then
+  -- every connection is taken until one gives the runner's token, so another program that connects first does not keep the runner out
+  while runner.server do
     local connection = runner.server:accept()
-    runner.connection = connection
+    if not connection then
+      break
+    end
+    ---@type onlr.editor.Connection
+    local c = { connection = connection, buffer = stringBuffer.new() }
+    runner.pending[#runner.pending + 1] = c
     -- net calls this as soon as something arrives, so a frame is read when it comes, not at the timer's next call (DESIGN 12.2)
-    if connection then
-      connection:watch(function()
-        if runner.connection == connection then
-          readLink(runner, handlers)
-        end
-      end)
+    connection:watch(function()
+      if not c.closed then
+        readLink(runner, c, handlers)
+      end
+    end)
+    readLink(runner, c, handlers)
+  end
+  for i = #runner.pending, 1, -1 do
+    if runner.pending[i].closed then
+      table.remove(runner.pending, i)
     end
   end
-  readLink(runner, handlers)
+  if runner.link then
+    readLink(runner, runner.link, handlers)
+  end
 end
 
 local function poll()
@@ -984,6 +1097,7 @@ local function poll()
         console.add(runner.partial, "info", nil, "game")
       end
       game = nil
+      cleanup(runner)
       runners.running = { playing = false, paused = false }
       ecs.event.emit("onlr.state")
       ecs.event.emit("onlr.runningTree")

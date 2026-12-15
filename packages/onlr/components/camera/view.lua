@@ -20,6 +20,11 @@ Camera.zoom = onlr.property.number(1, { min = 0.01, description = "2 shows its n
 Camera.width = onlr.property.number(0, { min = 0 })
 Camera.height = onlr.property.number(0, { min = 0 })
 
+-- Its zoom, no smaller than the property's least, which a script may set past: a zoom of 0 or less shows nothing that a screen can draw.
+local function zoomOf(self)
+  return math.max(self.zoom, 0.01)
+end
+
 -- The size of the camera's screen.
 local function screen(self)
   local w, h = self.width, self.height
@@ -43,7 +48,8 @@ end
 ---@return number x, number y
 function Camera:toWorld(x, y)
   local w, h = screen(self)
-  local dx, dy = (x - w / 2) / self.zoom, (y - h / 2) / self.zoom
+  local zoom = zoomOf(self)
+  local dx, dy = (x - w / 2) / zoom, (y - h / 2) / zoom
   local cos, sin = math.cos(self.rot), math.sin(self.rot)
   return self.node:toWorld(self.posX + cos * dx - sin * dy, self.posY + sin * dx + cos * dy)
 end
@@ -57,7 +63,8 @@ function Camera:toScreen(x, y)
   local lx, ly = self.node:toLocal(x, y)
   local dx, dy = lx - self.posX, ly - self.posY
   local cos, sin = math.cos(self.rot), math.sin(self.rot)
-  return w / 2 + (cos * dx + sin * dy) * self.zoom, h / 2 + (-sin * dx + cos * dy) * self.zoom
+  local zoom = zoomOf(self)
+  return w / 2 + (cos * dx + sin * dy) * zoom, h / 2 + (-sin * dx + cos * dy) * zoom
 end
 
 local view
@@ -66,17 +73,21 @@ local view
 -- The nodes draw at their places in the world, so the view first takes the camera's node's place off.
 -- A shake moves only the drawing: toWorld and toScreen, and the camera's own point, stay still.
 -- In the node view it is not called, so the camera does not move the view.
+-- A camera whose node has a scale of 0, or one above it, shows nothing, as its group is drawn at no size.
 ---@param draw fun()
 function Camera:drawTree(draw)
   local w, h = screen(self)
   local a, b, c, d, tx, ty = self.node:_world()
   local det = a * d - b * c
+  if math.abs(det) <= 1e-12 * (a * a + b * b + c * c + d * d) then
+    return
+  end
   view = view or love.math.newTransform()
   view:setMatrix(d / det, -c / det, 0, (c * ty - d * tx) / det, -b / det, a / det, 0, (b * tx - a * ty) / det, 0, 0, 1, 0, 0, 0, 0, 1)
   love.graphics.push()
   love.graphics.translate(w / 2, h / 2)
   love.graphics.rotate(-(self.rot + (self.shakeRot or 0)))
-  love.graphics.scale(self.zoom)
+  love.graphics.scale(zoomOf(self))
   love.graphics.translate(-(self.posX + (self.shakeX or 0)), -(self.posY + (self.shakeY or 0)))
   love.graphics.applyTransform(view)
   draw()
@@ -86,7 +97,7 @@ end
 -- The rectangle around what the camera shows, in its node's space.
 function Camera:bounds()
   local w, h = screen(self)
-  w, h = w / self.zoom, h / self.zoom
+  w, h = w / zoomOf(self), h / zoomOf(self)
   local cos, sin = math.abs(math.cos(self.rot)), math.abs(math.sin(self.rot))
   local bw, bh = w * cos + h * sin, w * sin + h * cos
   return self.posX - bw / 2, self.posY - bh / 2, bw, bh
@@ -97,7 +108,7 @@ end
 -- draws grey and thin, and names above it; the two are often the same rectangle.
 function Camera:drawMarks(chosen)
   local w, h = screen(self)
-  w, h = w / self.zoom, h / self.zoom
+  w, h = w / zoomOf(self), h / zoomOf(self)
   love.graphics.translate(self.posX, self.posY)
   love.graphics.rotate(self.rot)
   -- the line and the name keep their sizes on the screen at any zoom of the view

@@ -466,7 +466,8 @@ function Node:toWorld(x, y)
   return self._a * x + self._c * y + self._tx, self._b * x + self._d * y + self._ty
 end
 
----Turns a point of the world into the node's space.
+---Turns a point of the world into the node's space. Under a scale of 0, on the node or one above it, many points of its space are
+---one point of the world, and it gives the nearest to its place (DESIGN 7): its place itself under a scale of 0 on both axes.
 ---@param x number
 ---@param y number
 ---@return number x, number y
@@ -476,6 +477,14 @@ function Node:toLocal(x, y)
   local a, b, c, d = self._a, self._b, self._c, self._d
   local det = a * d - b * c
   local dx, dy = x - self._tx, y - self._ty
+  local size = a * a + b * b + c * c + d * d
+  if math.abs(det) <= 1e-12 * size then
+    -- the matrix flattens the space onto a line or a point: its pseudo-inverse, the transpose over the squared size, gives finite numbers
+    if size == 0 then
+      return 0, 0
+    end
+    return (a * dx + b * dy) / size, (c * dx + d * dy) / size
+  end
   return (d * dx - c * dy) / det, (a * dy - b * dx) / det
 end
 

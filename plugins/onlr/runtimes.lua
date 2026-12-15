@@ -123,6 +123,48 @@ local function removeAll(path)
   fs.remove(path)
 end
 
+---Whether the name of an entry of an archive stays inside the folder that it is unpacked into: no / or \ at its start, no drive's letter,
+---and no .. among its folders, so an archive that a download gave never writes elsewhere (DESIGN 15.2).
+---@param name string
+---@return boolean
+function runtimes.insideName(name)
+  local path = name:gsub("\\", "/")
+  return path ~= "" and not path:find("^/") and not path:find("^%a:") and not ("/" .. path .. "/"):find("/%.%./")
+end
+
+---Writes the files of a .tar.gz's body into a folder: those under its inside folder, which it takes off their names, or all of
+---them; fs makes the folders above each file.
+---@param body string
+---@param folder string
+---@param inside string? such as "love-11.5-linux-x86_64/"
+---@return boolean ok
+---@return string? message
+function runtimes.unpackTar(body, folder, inside)
+  inside = inside or ""
+  local tar, err = compress.gzip.unpack(body)
+  local files = tar and compress.tar.unpack(tar)
+  if not files then
+    return false, err or "it is no tar archive"
+  end
+  for _, entry in ipairs(files) do
+    local name = entry.name
+    if not runtimes.insideName(name) then
+      return false, "it names a file outside its folder: " .. name
+    end
+    if name:sub(1, #inside) == inside then
+      name = name:sub(#inside + 1)
+      if name ~= "" then
+        if name:sub(-1) == "/" then
+          fs.makeFolder(folder .. name)
+        elseif not fs.write(folder .. name, entry.data or "") then
+          return false, "it could not write " .. name
+        end
+      end
+    end
+  end
+  return true
+end
+
 -- Unpacks an archive into a folder, by its format: a .zip, or a .tar.gz.
 ---@return boolean ok
 ---@return string? message
@@ -144,25 +186,7 @@ local function unpack(archive, body, folder)
   if not archive:match("%.tar%.gz$") then
     return false, "ONLR unpacks a .zip or a .tar.gz, not " .. archive
   end
-  local tar, err = compress.gzip.unpack(body)
-  local files = tar and compress.tar.unpack(tar)
-  if not files then
-    return false, err or "it is no tar archive"
-  end
-  for _, entry in ipairs(files) do
-    if entry.name:find("%.%.") then
-      return false, "it names a file outside its folder: " .. entry.name
-    end
-    if entry.name:sub(-1) == "/" then
-      fs.makeFolder(folder .. entry.name)
-    else
-      -- fs makes the folders above the file
-      if not fs.write(folder .. entry.name, entry.data or "") then
-        return false, "it could not write " .. entry.name
-      end
-    end
-  end
-  return true
+  return runtimes.unpackTar(body, folder)
 end
 
 -- The downloads under way, by platform, with the functions that wait for each.

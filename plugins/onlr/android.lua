@@ -6,7 +6,7 @@ local ecs = require("ecs")
 local fs = require("fs")
 local web = require("web")
 local hash = require("hash")
-local compress = require("compress")
+local runtimes = require("runtimes")
 local process = require("process")
 local draw = require("draw")
 local image = require("image")
@@ -219,32 +219,6 @@ function android.downloadSize()
   return size
 end
 
--- Writes the files of a .tar.gz's body into a folder, those under its inside folder, which it takes off their names.
-local function unpackInto(body, inside, folder)
-  local tar, err = compress.gzip.unpack(body)
-  local files = tar and compress.tar.unpack(tar)
-  if not files then
-    return false, err or "it is no tar archive"
-  end
-  for _, entry in ipairs(files) do
-    local name = entry.name
-    if name:find("%.%.") then
-      return false, "it names a file outside its folder: " .. name
-    end
-    if name:sub(1, #inside) == inside then
-      name = name:sub(#inside + 1)
-      if name ~= "" then
-        if name:sub(-1) == "/" then
-          fs.makeFolder(folder .. name)
-        elseif not fs.write(folder .. name, entry.data or "") then
-          return false, "it could not write " .. name
-        end
-      end
-    end
-  end
-  return true
-end
-
 ---Downloads love-android and LÖVE's source, which only the Export panel's button asks for (DESIGN 14.4), each checked against
 ---the hash that ONLR ships, and unpacks them into one folder, renamed into place whole, as a runtime is (DESIGN 15.2).
 ---@param done fun(folder: string?, message: string?)
@@ -274,7 +248,7 @@ function android.download(done)
     fs.remove(folder .. "love-android/")
     fs.makeFolder(unpacking)
     for i, source in ipairs(list) do
-      local ok, why = unpackInto(bodies[i], source.inside or "", unpacking .. (source.into or ""))
+      local ok, why = runtimes.unpackTar(bodies[i], unpacking .. (source.into or ""), source.inside)
       if not ok then
         fs.remove(unpacking)
         return finish(nil, ("%s's source could not be unpacked: %s"):format(source.name, tostring(why)))
@@ -398,7 +372,8 @@ function android.fill(folder, game)
     "app.application_id=" .. game.id,
     "app.orientation=" .. (ORIENTATIONS[game.orientation or "landscape"] or ORIENTATIONS.landscape),
     "app.version_code=" .. game.code,
-    "app.version_name=" .. game.version,
+    -- a line of its own: an end of a line in the version would start another setting of Gradle's
+    "app.version_name=" .. tostring(game.version):gsub("%c", ""),
   }
   local properties = fs.read(folder .. "gradle.properties") or ""
   local rest = properties:match("\n(# No need to modify anything past this line!.*)$") or ""

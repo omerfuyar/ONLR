@@ -12,6 +12,9 @@ editor.root = root
 local love2d = os.getenv("LOVE") or "love"
 -- the memory that the runner shares, where its frames' pixels lie (DESIGN 12.4)
 local memory = assert(loadfile(root .. "/plugins/onlr/runner/memory.lua"))()
+-- how a message's text is read (DESIGN 12.2)
+local wire = assert(loadfile(root .. "/plugins/onlr/runner/wire.lua"))()
+editor.wire = wire
 -- the bounds of a view of the running game as numbers (DESIGN 12.6)
 local records = assert(loadfile(root .. "/plugins/onlr/runner/records.lua"))()
 
@@ -67,15 +70,17 @@ function editor.start(sample, mode, more)
   local server = assert(socket.bind("127.0.0.1", 0))
   local _, port = server:getsockname()
   local log = os.tmpname()
+  -- the runner's token, which the editor gives it in its environment, and the link's first message gives back (DESIGN 12.2)
+  local token = ("test%d%d"):format(os.time(), math.random(1e9))
   -- timeout ends a runner that the test leaves behind, such as one that shows an error.
-  os.execute(("timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
-    love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  os.execute(("ONLR_LINK_TOKEN=%s timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
+    token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
   server:settimeout(10)
   local connection = assert(server:accept(), "the runner did not connect")
   server:close()
   connection:settimeout(0)
 
-  local runner = { log = log }
+  local runner = { log = log, token = token }
   local buffer = ""
   local regions = {}
 
@@ -93,7 +98,7 @@ function editor.start(sample, mode, more)
     regions[message.memory] = region
     runner.memoryFrames = (runner.memoryFrames or 0) + 1
     local size = message.width * message.height * 4
-    return ffi.string(region.ptr + message.slot * size, size)
+    return ffi.string(region.ptr + memory.slotStart(region.size, message.slot), size)
   end
 
   function runner.send(message, block)
@@ -113,9 +118,7 @@ function editor.start(sample, mode, more)
         local text = buffer:sub(headerEnd, headerEnd + textSize - 1)
         local block = buffer:sub(headerEnd + textSize, headerEnd + textSize + blockSize - 1)
         buffer = buffer:sub(headerEnd + textSize + blockSize)
-        local chunk = assert(loadstring("return " .. text))
-        setfenv(chunk, { math = { huge = math.huge } })
-        local message = chunk()
+        local message = assert(wire.read(text), "a message that is not wire's")
         readBounds(message, block)
         return message, pixelsOf(message, block)
       end

@@ -12,7 +12,7 @@ local history = require("history")
 ---A data file of the project, as the editor holds it.
 ---@class onlr.editor.File
 ---@field path string its path in the project, such as "nodes/level.lua"
----@field kind "node"|"manifest"|"graph"
+---@field kind "node"|"manifest"|"graph"|"tileset"
 ---@field data table? its table. Nil when the file does not load
 ---@field error string? why it does not load
 ---@field disk string? the file's text on disk, as the editor last read or wrote it
@@ -21,6 +21,7 @@ local history = require("history")
 ---@field handwritten boolean a person wrote its text, so a save asks first (DESIGN 4.2)
 ---@field text string? its table as the editor writes it now, made again at each change; nil when it does not load
 ---@field missing boolean? the project has no such file
+---@field recovered string? the text of its copy in .onlr/recovery/, while it has changes that are not saved (DESIGN 13.6)
 
 ---A change that can be undone: the texts of the files that it changed, before and after, as the editor writes them, and the
 ---chosen nodes, before and after, when it chose nodes (DESIGN 13.6). Lua keeps one copy of each text, however many hold it.
@@ -291,8 +292,13 @@ local function fixIds(file)
   end
 end
 
+-- A file of the editor's by its kind, which its path tells (DESIGN 4.1).
+local function kindOf(path)
+  return path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or isTilesetFile(path) and "tileset" or "node"
+end
+
 local function readFile(path)
-  local kind = path == "manifest.lua" and "manifest" or graphKind(path) and "graph" or isTilesetFile(path) and "tileset" or "node"
+  local kind = kindOf(path)
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
   local text = format.readFile(absolute(path))
@@ -637,6 +643,11 @@ end
 
 -- Saving
 
+-- Crash recovery (DESIGN 13.6): while a file has changes that are not saved, the editor keeps a copy of its text in .onlr/recovery/,
+-- under the file's own path, and the project's files are written only by a save. A file that is saved or discarded loses its copy, and
+-- a clean close takes the folder away; so a project that opens with copies there was left by an editor that ended without a close.
+local RECOVERY = ".onlr/recovery/"
+
 local function saveFile(file)
   if not file.dirty or not file.data then
     return true
@@ -660,7 +671,90 @@ local function saveFile(file)
     return false
   end
   file.disk, file.saved, file.dirty, file.handwritten, file.text = text, text, false, false, text
+  if file.recovered then
+    fs.remove(absolute(RECOVERY .. file.path))
+    file.recovered = nil
+  end
   return true
+end
+
+-- Writes the copies of the files whose changes are not saved and changed since, and takes away those of the files that have none now.
+local function keepRecovery()
+  local p = P
+  if not p or not fs.info(p.folder) then
+    return
+  end
+  for path, file in pairs(p.files) do
+    if file.dirty and file.text then
+      if file.recovered ~= file.text then
+        local folder = (RECOVERY .. path):match("^(.*)/[^/]*$")
+        makeFolder(folder)
+        if writeFile(RECOVERY .. path, file.text) then
+          file.recovered = file.text
+        end
+      end
+    elseif file.recovered then
+      fs.remove(absolute(RECOVERY .. path))
+      file.recovered = nil
+    end
+  end
+end
+ecs.timer.start(20, true, keepRecovery)
+
+-- The paths of the files that .onlr/recovery/ holds copies of.
+local function recoveredPaths()
+  local paths = {}
+  walk(RECOVERY:sub(1, -2), function(path)
+    local inner = path:sub(#RECOVERY + 1)
+    if isEditorsFile(inner) then
+      paths[#paths + 1] = inner
+    end
+  end)
+  table.sort(paths)
+  return paths
+end
+
+-- When the project holds copies of changes that an editor did not save before it ended, asks whether to restore them, as changes that
+-- are not saved, for the user to look at and save, or to delete them (DESIGN 13.6).
+local function offerRecovery()
+  local paths = recoveredPaths()
+  if #paths == 0 then
+    fs.remove(absolute(RECOVERY))
+    return
+  end
+  local answer = ecs.dialog.showMessage("Restore changes that were not saved",
+    "The editor ended without saving changes of these files, and kept a copy of them:\n\n" .. table.concat(paths, "\n")
+      .. "\n\nRestore opens them as changes that are not saved, to look at and save. Discard deletes the copies.", { "Restore", "Discard" })
+  local p = assert(P)
+  local restored = {}
+  if answer == 1 then
+    for _, path in ipairs(paths) do
+      local text = format.readFile(absolute(RECOVERY .. path))
+      local data = text and format.read(text, path)
+      if data then
+        local file = getFile(path)
+        if not file or file.missing then
+          ---@type onlr.editor.File
+          file = { path = path, kind = kindOf(path), dirty = false, handwritten = false, saved = "" }
+          p.files[path] = file
+        end
+        file.data, file.error, file.missing = data, nil, nil
+        refresh(file)
+        file.recovered = file.dirty and file.text or nil
+        restored[#restored + 1] = path
+      end
+    end
+  end
+  for _, path in ipairs(paths) do
+    local file = p.files[path]
+    if not (file and file.recovered) then
+      fs.remove(absolute(RECOVERY .. path))
+    end
+  end
+  if #restored > 0 then
+    emitChanged(restored)
+    say(("Restored the changes that were not saved of %s."):format(table.concat(restored, ", ")))
+  end
 end
 
 local function saveAll()
@@ -881,6 +975,38 @@ local function removeFolder(path)
   return fs.remove(path)
 end
 
+-- Puts a copy of the folder from in place of the folder to, whole or not at all (DESIGN 3.3, 11.2): it copies into a hidden folder
+-- beside to, which the editor's watch passes by, and only once the copy is whole does the old folder go, so a copy that fails, such as
+-- on a full disk, leaves the project's folder as it was.
+---@return boolean done
+---@return string? why
+local function replaceFolder(from, to)
+  local parent, name = to:match("^(.*/)([^/]+)/?$")
+  local staging, old = parent .. "." .. name .. ".new", parent .. "." .. name .. ".old"
+  removeFolder(staging)
+  removeFolder(old)
+  local done, why = copyFolder(from, staging)
+  if not done then
+    removeFolder(staging)
+    return false, why
+  end
+  if fs.info(to) then
+    done, why = fs.move(to, old)
+    if not done then
+      removeFolder(staging)
+      return false, why
+    end
+  end
+  done, why = fs.move(staging, to)
+  if not done then
+    fs.move(old, to)
+    removeFolder(staging)
+    return false, why
+  end
+  removeFolder(old)
+  return true
+end
+
 -- The folder that the editor was started in. fs reads a relative path from the executable's folder, so the editor
 -- makes every path whole first.
 local function workingFolder()
@@ -949,6 +1075,10 @@ local function close()
     elseif answer ~= 2 then
       return false
     end
+  end
+  -- a clean close keeps no copies of changes (DESIGN 13.6)
+  if fs.info(p.folder) then
+    fs.remove(absolute(RECOVERY))
   end
   forget(p)
   return true
@@ -1034,8 +1164,11 @@ local function open(folder, restoring)
     if answer ~= 1 then
       return false
     end
-    removeFolder(folder .. "packages/onlr")
-    copyFolder(home() .. "packages/onlr", folder .. "packages/onlr")
+    local done, why = replaceFolder(home() .. "packages/onlr", folder .. "packages/onlr")
+    if not done then
+      ecs.dialog.showMessage(title, ("The engine could not be copied, so the project stays as it was: %s"):format(tostring(why)), { "OK" })
+      return false
+    end
   end
   addLove(folder)
 
@@ -1066,6 +1199,7 @@ local function open(folder, restoring)
     format.writeFile(RECENT_FILE, format.write({ format = format.FORMAT, folders = recent }, "data"))
   end
   ecs.event.emit("onlr.opened", { folder = folder })
+  offerRecovery()
   return true
 end
 
@@ -2459,8 +2593,10 @@ local function updatePackage(name)
   if not fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
     return false, ("ONLR has no package %s; it is the project's own."):format(name)
   end
-  removeFolder(absolute("packages/" .. name))
-  copyFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  local done, why = replaceFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  if not done then
+    return false, ("%s could not be copied, so the project keeps its own: %s"):format(name, tostring(why))
+  end
   packagesChanged()
   return true
 end
@@ -2671,6 +2807,9 @@ local function discard(path)
     return
   end
   dropHistory(path)
+  if file.recovered then
+    fs.remove(absolute(RECOVERY .. path))
+  end
   p.files[path] = nil
   getFile(path)
   emitChanged({ path }, true)

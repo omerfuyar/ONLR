@@ -39,6 +39,9 @@ end
 -- editor's own settings of the project under Editor (DESIGN 13.2). ui keeps which sections are closed.
 function Settings:view()
   local out = {}
+  -- the manifest's changes that are not saved mark the panel, so OpenECS asks before it closes (DESIGN 13.6)
+  local file = project.folder() ~= "" and project.file("manifest.lua") or nil
+  self.panel.unsaved = file ~= nil and file.dirty == true
   if project.folder() == "" then
     noProject(out)
     return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
@@ -184,6 +187,22 @@ function Settings:view()
   return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
 end
 
+-- Save, as OpenECS asks before the panel closes with changes that are not saved (DESIGN 13.6).
+function Settings:save()
+  if project.folder() ~= "" and not project.saveFile("manifest.lua") then
+    return nil, "manifest.lua is not saved"
+  end
+  return true
+end
+
+-- A panel that closes with the manifest still unsaved was discarded, as OpenECS asked first (DESIGN 13.6): the editor reads it back.
+function Settings:destroy()
+  local file = project.folder() ~= "" and project.file("manifest.lua") or nil
+  if self.panel.unsaved and file and file.dirty then
+    project.discard("manifest.lua")
+  end
+end
+
 ecs.panel.registerType(ui.panelType({
   name = "settings",
   title = "Project settings",
@@ -191,6 +210,8 @@ ecs.panel.registerType(ui.panelType({
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
   create = Settings.create,
   view = Settings.view,
+  save = Settings.save,
+  destroy = Settings.destroy,
 }))
 
 return {

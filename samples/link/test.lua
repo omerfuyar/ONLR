@@ -20,6 +20,10 @@ end
 
 local function preview()
   local runner = editor.start("coinrun", "preview")
+  -- The link's first message gives the token that the editor gave the runner, and its process, whose memory the frames name.
+  local token = runner.receive()
+  check.equal({ token and token.type, token and token.token }, { "token", runner.token }, "the link's first message is the runner's token")
+  check.ok(token and type(token.pid) == "number", "the token names the runner's process")
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "preview", "the preview says hello")
 
@@ -406,6 +410,9 @@ local function game()
   local outgrown = frameOf(400, 300)
   check.equal({ grown.memory == first.memory, outgrown.memory ~= first.memory, first.memorySize >= 200 * 100 * 4 * 2 * 1.5 },
     { true, true, true }, "memory kept while the frames fit, and made again when they outgrow it")
+  -- each slot starts at a fixed place of the memory, whatever the frame's size, so a smaller frame in the second slot never writes over
+  -- a larger one in the first, still on its way (DESIGN 12.4)
+  check.equal(grown.slot == 1 and grown.memorySize, first.memorySize, "the grown frame is in the second slot of the same memory")
   runner.send({ type = "view", id = 1, closed = true })
 
   -- Stop ends the game.
@@ -476,7 +483,23 @@ local function touch()
   end
 end
 
+-- A message's text is read as data and never run: what is not a table as wire.write writes it gives nil (DESIGN 12.2).
+local function reading()
+  local wire = editor.wire
+  local message = { type = "x", list = { 1, -2.5, 1e300, "a\n\"\\", true }, [3] = false, ["a key"] = { inf = math.huge }, deep = { { {} } } }
+  check.equal(wire.read(wire.write(message)), message, "a message reads back as it was written")
+  local nan = wire.read(wire.write({ 0 / 0 }))[1]
+  check.ok(nan ~= nan, "a number that is no number reads back")
+  for _, text in ipairs({ "", "{", "{}{}", "{1,}", "{(function() while true do end end)()}", "{os.exit()}", "{x=\"\\q\"}",
+    "{[nil]=1}", ("{"):rep(200) .. ("}"):rep(200), "{\"\\999\"}", "return {}" }) do
+    check.equal(wire.read(text), nil, "not a message: " .. text:sub(1, 30))
+  end
+  check.equal({ wire.header("12 0\n"), wire.header("12 "), wire.header("x"), wire.header(("1"):rep(48)) }, { 12, nil, false, false },
+    "a first line, one on its way, and what is never one")
+end
+
 check.run(function()
+  reading()
   touch()
   preview()
   outOfView()
