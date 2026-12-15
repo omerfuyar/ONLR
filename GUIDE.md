@@ -1,6 +1,6 @@
 # ONLR Guide
 
-This guide explains how to make a game with ONLR. It designed for someone who is into LÖVE. The editor and engine lets flexible design for people who are already familiar with LÖVE.
+This guide explains how to make a game with ONLR. It is written for anyone making 2D games with LÖVE, whether you are new to it or already comfortable with LÖVE's Lua workflow.
 
 
 **See also:**
@@ -33,7 +33,7 @@ This guide explains how to make a game with ONLR. It designed for someone who is
 
 ### 1.1 What ONLR is
 
-ONLR is an editor and an engine for 2D games that run on [LÖVE](https://love2d.org). Its name means "ONLR Not Love Runtime": LÖVE stays the runtime, and ONLR never changes it. A game made with ONLR is a `.love` file that any LÖVE runs.
+ONLR is the visual editor [LÖVE](https://love2d.org) never had, without taking LÖVE away. Its name means "ONLR Not Love Runtime": LÖVE stays the runtime, ONLR never changes it, and a project stays a plain, git-friendly LÖVE folder of Lua scripts and plain Lua tables with zero lock-in. A game made with ONLR is a `.love` file that any LÖVE runs.
 
 A LÖVE game is code: `love.load`, `love.update` and `love.draw`, and whatever they call. ONLR adds **nodes** and **components** to it.
 
@@ -74,7 +74,7 @@ While no project is open, the **Start** panel shows. **File › New project** sh
 
 1. Under **New project**, give the game its **Name**, and the **Location**, the folder that the project's folder goes in; the line under them shows the folder that **Create** makes, such as `~/Games/my-game/`, which must be empty.
 2. Set the **Window**'s size, 1280 by 720 at first, which Project settings change later. A new project keeps small pictures sharp, with the `nearest` **Default filter**; for large, smooth pictures, set it to `linear` in Project settings.
-3. Under **Packages**, untick those that the game does not need: each adds to the exported game, and the **Packages** panel adds or removes one later (7).
+3. Under **Packages**, LÖVE's built-in packages (`audio`, `particles` and `physics`) start ticked, and the third-party packages start unticked: tick any you want now, or add and remove packages later in the **Packages** panel (7). Each package adds to the exported game.
 4. Choose **Create**. The editor makes the project and opens it.
 
 Under **Open**, **Open project…** opens one you have, and a click on one of the projects that you opened last opens it again; **File › Open recent** lists them too.
@@ -148,7 +148,7 @@ A few things to know:
 - **Open**, the button after the target, shows the kind of the file, as the files panel does, and opens it where it is edited: a node file in Scene, an ira-script in Script, an ira-shader in Shader, a script or a tileset in your code editor, an image, a sound or a font in the asset viewer. Hover it to read where. On a node or a component, it chooses that node. It is dimmed while the value is empty.
 - **Hover a name** in the inspector to read what it is: a component's heading, and each property's name, show the description that its script's `---` comment gives.
 - **A colour** is a swatch that fills its row: a click opens a picker, with the numbers and a field that takes a colour typed as `#ff8800`, or short, `f80`. With several nodes chosen whose colours differ, the swatch is empty, and a pick gives all of them the colour.
-- **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. Undoing a change of a node file that no node view shows opens it, and not the other files that the change kept right, such as one that names its nodes. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Tools**, can raise. Making, renaming, moving and deleting files in the files panel are in the history too: Ctrl+Z brings a deleted file back while the editor runs, and the file also goes to the system's trash, which **Show trash** at the end of the files panel's right-click menu opens. In the files panel, **Delete** deletes the chosen file, after asking, and **F2** renames it. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
+- **Every change can be undone** with Ctrl+Z, and choosing nodes is in the history too, so Ctrl+Z walks back through everything that you did, from any panel. Values typed one after another into the same field, within a second, are one change, so one Ctrl+Z takes them all back. Undoing past a save marks the file unsaved again. Undoing a change of a node file that no node view shows opens it, and not the other files that the change kept right, such as one that names its nodes. The history holds your last 1000 changes and choices, which `history.limit`, in the settings under **Panel › settings › Settings**, can raise. Making, renaming, moving and deleting files in the files panel are in the history too: Ctrl+Z brings a deleted file back while the editor runs, and the file also goes to the system's trash, which **Show trash** at the end of the files panel's right-click menu opens. In the files panel, **Delete** deletes the chosen file, after asking, and **F2** renames it. A drive that has no trash, such as some USB sticks, sends it to ONLR's own trash folder instead, which **Trash folder** under **fs** in the settings names.
 - **Save** with Ctrl+S. Play saves first. Closing a panel whose file has changes that are not saved, or Reset layout, asks first: **Discard** takes the changes away, so the file is as it was when you last saved it.
 - **Files changed outside the editor**, by your code editor or by git, are read again. When the editor holds changes of such a file that are not saved, or the file was deleted, it asks which to keep. Kept changes are written at the next save.
 - **A right click** opens a menu wherever there is one: on a node, on empty space in the node view, on a component's heading in the inspector, and on a file. A component's menu opens its script with **Open script**, in your code editor; an ira-script's says **Open graph**, and opens its blocks in the Script workspace.
@@ -462,6 +462,7 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | To                                           | Write                                                                        |
 | -------------------------------------------- | ---------------------------------------------------------------------------- |
 | Move this node                               | `self.node.posX = self.node.posX + 10`                                       |
+| Turn this node                               | `self.node.rot = self.node.rot + math.rad(90)` (radians; the inspector shows degrees) |
 | Read another component of the node           | `self.node.components.onlr.sprite`, `self.node.components.player`            |
 | Find a node by its name                      | `onlr.tree.find("Player")`                                                   |
 | Find a component by its type                 | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`  |
@@ -473,7 +474,7 @@ A property is a value that the inspector shows and that each node sets (DESIGN 6
 | Call a function on every component of a node | `node:send("hit", 10)` calls `hit(10)` in each that has it                   |
 | A point of the node in the world             | `node:toWorld(0, 0)`                                                         |
 
-Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `onlr.tree.findAllComponents("enemy")` finds them all. The whole list is in DESIGN 7.2.
+Nodes have no tags: a type is one. An empty script `enemy` on every enemy, and `onlr.tree.findAllComponents("enemy")` finds them all. As in plain LÖVE, `update(dt)` receives LÖVE's raw `dt` unclamped, so clamp it in your script (`dt = math.min(dt, 0.1)`) if a pause or window drag should not jump movement. The whole list is in DESIGN 7.2.
 
 ### 4.5 Graphs
 
@@ -543,7 +544,7 @@ An ira-shader shows what it does as you wire it, before you save:
 2. Give `World` the component `onlr.camera.view`. It shows the nodes under it, moved so that the middle of the window shows its point.
 3. Give it `onlr.camera.follow` too, and drag the Player onto its **Target**. The camera follows the player, smoothly. A follow needs a view to move, so adding a follow to a node without one adds the view too. Each card says, in a dim line, what its type needs and what needs it, such as **Needs view** on the follow and **Needed by follow** on the view; a click on a name goes to that card. **Remove component** on the view is dimmed while the follow needs it, and its tooltip says so: remove the follow first. When a node lacks a type that one of its components needs, as when a script's `needs` grew after you added it, the name shows as **view (missing)** in the warning colour, with a line that says the game adds it when it loads: **Add** adds it to the node, so you can set it up.
 
-What is not under the camera, such as the score, stays where it is on the screen. `onlr.camera.limits` keeps the camera inside the level's edges, and `onlr.camera.shake` shakes it when a script asks. A click's place in the level is `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
+What is not under the camera, such as the score, stays where it is on the screen. A script moves a camera through its component's `posX` and `posY` (`world.components.onlr.camera.view.posX`), not the node's own place. `onlr.camera.limits` keeps the camera inside the level's edges, and `onlr.camera.shake` shakes it when a script asks. A click's place in the level is `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
 
 ### 6.2 Scaling to the window
 
@@ -553,7 +554,7 @@ A game made for 640 by 360 shows at 640 by 360 pixels, whatever the window's siz
 - makes `nodes/top.lua` the top node, when the project has none, and uses that file when it is there already;
 - gives the top node a `push.screen` of the window's size, so the game keeps the size that it was made at, and is scaled from it, with bars where the window's shape differs.
 
-Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). **Size** says how big the game is: **fixed**, its **Width** by **Height**; **window**, the window's size divided by **Divide**, so 2 draws each pixel of the game as 2 by 2 and a larger window shows more; **expand**, at least Width by Height, and more on the longer side of the window, with no bars, as phones of many shapes need; **keepWidth** or **keepHeight**, that side, and the other as the window's shape gives. A camera under the screen takes the game's size by itself, so leave its **Width** and **Height** at 0. The node view's grey frame shows the screen at the game's size, in every node file, named "Screen".
+Then turn on **Resizable** or **Fullscreen**. In `push.screen`, **Pixel perfect** scales by whole numbers only and **Canvas** draws the game into a picture of its own size first, as pixel art needs (DESIGN 11.10). **Size** says how big the game is: **fixed**, its **Width** by **Height**; **window**, the window's size divided by **Divide**, so 2 draws each pixel of the game as 2 by 2 and a larger window shows more; **expand**, at least Width by Height, and more on the longer side of the window, with no bars, as phones of many shapes need; **keepWidth** or **keepHeight**, that side, and the other as the window's shape gives. A camera under the screen takes the game's size by itself, so leave its **Width** and **Height** at 0. The node view's grey frame shows the screen at the game's size, in every node file, named "Screen". Because the current root (`startNode`) runs as the top node's last child, any persistent HUD placed in the top node draws over the level when given a positive **Z** (such as `100`).
 
 The dropdown on the **Game** bar, **Manifest** at first, lists sizes. Choosing one plays the game in another size, such as a phone's, without changing the project, so you see how the game looks on a screen that it was not made on.
 
