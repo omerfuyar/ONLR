@@ -5,7 +5,7 @@ description: Measure the speed of ONLR - a game's frame in LÖVE, or the editor 
 
 # Measure speed
 
-OpenECS's measure skill (`../OpenECS/.claude/skills/measure/SKILL.md`) holds the method: jit.p's modes, jit.v's aborts, three runs and the middle one, and a gain within the spread of the runs is no gain. This says where ONLR measures. Write every measurement in the scratchpad, never in the repository.
+OpenECS's measure skill (`../OpenECS/.agents/skills/measure/SKILL.md`) holds the method: jit.p's modes, jit.v's aborts, three runs and the middle one, and a gain within the spread of the runs is no gain. This says where ONLR measures. Write every measurement in the scratchpad, never in the repository.
 
 ## 1. A game's frame
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Claude Code runs this when a session starts (.claude/settings.json). In a cloud session only, it installs what the checks and the tests need,
+# Claude Code runs this when a session starts (.claude/settings.json); Antigravity does not. In a cloud session only, it installs what the checks and the tests need,
 # as CI has them, so check.sh and test.sh work at once. Each step is skipped when it is done.
 set -eu
 

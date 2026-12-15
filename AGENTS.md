@@ -1,10 +1,10 @@
-# CLAUDE.md
+# AGENTS.md
 
-Instructions for AI agents working in this repository. Read this file fully before doing anything.
+Instructions for AI agents, such as Claude Code and Antigravity, working in this repository. Read this file fully before doing anything.
 
 This is the only file written for agents. Everything else is written for humans. This file does not repeat project information; it tells you where to find it.
 
-ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is. OpenECS's [CLAUDE.md](https://github.com/omerfuyar/OpenECS/blob/dev/CLAUDE.md) applies here in full: how to work with the owner, the boundaries, git and writing documents. Read it first. This file names only what is different here.
+ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is. OpenECS's [AGENTS.md](https://github.com/omerfuyar/OpenECS/blob/dev/AGENTS.md) applies here in full: how to work with the owner, the boundaries, git, working beside other agents and writing documents. Read it first: in a checkout beside this one, it is `../OpenECS/AGENTS.md`. This file names only what is different here.
 
 ## Where things are
 
@@ -22,7 +22,8 @@ ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is
 | `dependencies/`            | Submodules: shuild and shu, which `shuild.c` builds with, and love2d, LÖVE's definitions from LuaCATS (DESIGN.md, section 4.3). |
 | `.clang-format`            | How clang-format formats `shuild.c`, as OpenECS's does.                                        |
 | `.github/`                 | Checks, the release workflow, rulesets, the releases' descriptions in `release-notes/`, and the scripts that agents and CI run: `check.sh`, `test.sh` and `package.sh`, which makes ONLR's archive (DESIGN.md, section 15.3). `scripts/assets/` makes the samples' images and sounds. |
-| `.claude/`                 | Claude Code's settings, its hook for cloud sessions, `skills/` with the procedures for verifying, measuring, reviewing and changing OpenECS, and `notes.md`: why the tools are set up as they are. |
+| `.agents/`                 | `skills/`, the procedures for verifying, measuring, reviewing and changing OpenECS; `hooks/`, the hook for Claude Code's cloud sessions and the one that keeps Antigravity out of `dependencies/`; `hooks.json`, which runs it; and `notes.md`, why the tools are set up as they are. |
+| `.claude/`                 | Claude Code's settings, and `skills`, a link to `.agents/skills/`.                                                                                                                                 |
 | `.luarc.json`              | How the Lua language server checks the repository's Lua files.                                 |
 | `LICENSE.md`               | The license, 0BSD.                                                                              |
 
@@ -42,11 +43,14 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Never be afraid of removing code and breaking things. ONLR has no users yet: delete a concept, a format or a whole design when a better one is found, and keep nothing for compatibility. Give versions little thought.
 - OpenECS changes often. Know what it and its standard plugins can do, and read them again before you rely on them: [DESIGN.md](https://github.com/omerfuyar/OpenECS/blob/dev/DESIGN.md), [GUIDE.md](https://github.com/omerfuyar/OpenECS/blob/dev/GUIDE.md) and [OpenECS-std's DESIGN.md](https://github.com/omerfuyar/OpenECS-std/blob/dev/DESIGN.md). Do not bind ONLR's design to it: only DESIGN.md's section on the editor depends on OpenECS, and it links to OpenECS's documents and repeats nothing of theirs.
 - OpenECS, OpenECS-std and OpenECS-examples are the owner's too. When a fix or a feature belongs in one of them, make it there instead of working around it in ONLR:
-  - Work in `../OpenECS`, with its `std/` and `examples/`, on a branch of that repository named as OpenECS's file says. OpenECS's CLAUDE.md and its skills apply there: pull-requests, interface-change for a change to the plugin interface, submodule-bump for moving `std/` and `examples/`, and a feature that works from C and from Lua alike.
+  - Work in `../OpenECS`, with its `std/` and `examples/`, on a branch of that repository named as OpenECS's file says. OpenECS's AGENTS.md and its skills apply there: pull-requests, interface-change for a change to the plugin interface, submodule-bump for moving `std/` and `examples/`, and a feature that works from C and from Lua alike.
   - A change to the core or a standard plugin gets a test in OpenECS-examples, in the same piece of work.
   - Land it in the order of OpenECS's pull-requests skill, with ONLR's branch of the same name, whose checks build OpenECS's branch; ONLR's pull request merges last. Build OpenECS from that branch and lay out `OpenECS/` from it (Checks) before ONLR relies on it.
   - Write nothing of ONLR's into OpenECS's documents.
   - Ask first when the change is a matter of taste for other tools, such as a new look or a default; note it in TODO.md, Tasks, until the owner answers.
+- When you work from TODO.md, do first the items of OpenECS and OpenECS-std that ONLR waits on, then ONLR's own.
+- Do not make a whole game to try ONLR: games are made by people, who judge the tool by them. A sample or a gallery room for a feature is an agent's work.
+- Before you change a panel, look at a panel that already does the same thing and match it (DESIGN 13.1); after a fix, search for the same pattern elsewhere and fix it there too.
 - The user of ONLR knows LÖVE, or learns it. Keep LÖVE's names and ways, so what they know stays true. They never see OpenECS's internals.
 - Before recommending a library for the engine, check LÖVE first, as OpenECS's file says of SDL. Dependencies stay few (DESIGN 0.1, 11.2).
 - The packages wrap third-party libraries, and must work together as one. Before changing a package, read DESIGN 11.2 and 11.3, which say what every package does and how a library is adapted, and study the library and LÖVE until the best way is clear. Adapt a library through its public functions and the ways it offers to be extended, else ONLR's marked copy; never a workaround, such as replacing one of LÖVE's functions, reading a library's undocumented fields, or a value hardcoded for one case. A change that breaks a rule fixes the package, not the rule.
@@ -57,7 +61,6 @@ The plan is done, and the implementation has started. Build it in small mileston
 - The owner is new to LÖVE and to engine design. Explain what a decision means for a game's author, not only what it is.
 - Weigh every choice by three things, for the game's author: consistency, so one thing works as its neighbours do; simplicity, so it is easy to understand; and practicality, so it is easy to use.
 - Plan a new feature with the owner interactively, in place of OpenECS's one batch of questions at the end: before designing, ask a few questions at a time, until the owner's wish is clear. For each, explain what each answer means for someone making a game, with a short example, and show the options as the user would see them: a sketch of the inspector or the panel, or a sample file, not only code.
-- When the owner reports a problem, find its cause and every place that shares it. If the cause is foundational, say so and propose the larger change, rather than working around it in one place.
 - Say plainly when you disagree with the owner, or when something is unclear. Do not guess.
 
 **Checks**
