@@ -1,6 +1,7 @@
 # Checks every change to dev and main: the Lua annotations of every Lua file, and the samples' tests.
 # The samples are the tests (DESIGN.md, section 16): a sample's test of the engine runs it in LÖVE with SDL's offscreen driver,
-# and its test of the editor is an OpenECS test, which a Debug build of OpenECS runs: of its dev, or of a pull request's branch of the same name, when there is one.
+# and its tests of the editor are OpenECS tests, which a Debug build of OpenECS runs: of its dev, or of a pull request's branch of the same name, when there is one.
+# Windows runs the samples' tests of the engine in LÖVE's own Windows build, on Mesa's software OpenGL.
 # A change of documents alone, the .md files, skips them all; a run by hand runs everything.
 name: Checks
 
@@ -25,6 +26,7 @@ jobs:
   changes:
     name: Changes
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.changes.outputs.code }}
       openecs: ${{ steps.changes.outputs.openecs }}
@@ -44,6 +46,7 @@ jobs:
   openecs:
     name: OpenECS
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     needs: changes
     # skipped when only documents changed; it runs when the job changes gives no answer
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
@@ -82,7 +85,8 @@ jobs:
         id: dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: source
-        run: echo "key=$( (git submodule status --recursive; sha256sum shuild.c dependencies/other/*/*) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        # only the dependencies' submodules, as OpenECS's own checks name them, so a move of std/ or examples/ keeps the cache
+        run: echo "key=$( (git submodule status --recursive dependencies; sha256sum shuild.c dependencies/other/*/*) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the built dependencies
         if: steps.cache.outputs.cache-hit != 'true'
@@ -145,6 +149,7 @@ jobs:
   test-linux:
     name: Test (Linux)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: [changes, openecs]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     steps:
@@ -168,14 +173,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri libvulkan1 mesa-vulkan-drivers
 
-      # LÖVE's AppImage, checked against its hash and unpacked, as the editor downloads it (DESIGN.md, section 15.2)
+      # LÖVE's runtime for Linux, checked against its hash and unpacked, as the editor downloads it (DESIGN.md, section 15.2)
       - name: Install LÖVE
         run: |
-          curl -sSfL -o "$RUNNER_TEMP/love.AppImage" https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage
-          echo "65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00  $RUNNER_TEMP/love.AppImage" | sha256sum -c --quiet -
-          chmod +x "$RUNNER_TEMP/love.AppImage"
-          (cd "$RUNNER_TEMP" && ./love.AppImage --appimage-extract > /dev/null)
-          echo "LOVE=$RUNNER_TEMP/squashfs-root/AppRun" >> "$GITHUB_ENV"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/love.tar.gz" https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-linux-x86_64.tar.gz
+          echo "c31a3cd3cc35d02be754c5ee505008ce04cfb3248bc623bf0424b254744dbabf  $RUNNER_TEMP/love.tar.gz" | sha256sum -c --quiet -
+          tar -xzf "$RUNNER_TEMP/love.tar.gz" -C "$RUNNER_TEMP"
+          echo "LOVE=$RUNNER_TEMP/love-11.5-linux-x86_64/AppRun" >> "$GITHUB_ENV"
 
       - name: Run the samples' tests
         run: .github/scripts/test.sh
@@ -188,9 +192,71 @@ jobs:
           echo "$times"
           { echo '### The tests'"'"' times'; echo; echo '```'; echo "$times"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+  # the samples' tests of the engine on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console, on Mesa's software
+  # OpenGL, llvmpipe, as the runner has no OpenGL; the editor's tests use a POSIX shell, so they run on Linux only (DESIGN.md, section 16)
+  test-windows:
+    name: Test (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install LÖVE
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/love.zip" https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-win64.zip
+          echo "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369  $RUNNER_TEMP/love.zip" | sha256sum -c --quiet -
+          # Git Bash has no unzip; the runner has 7-Zip
+          7z x -y -bd -o"$RUNNER_TEMP" "$RUNNER_TEMP/love.zip" > /dev/null
+          echo "LOVE=$(cygpath -m "$RUNNER_TEMP")/love-11.5-win64/lovec.exe" >> "$GITHUB_ENV"
+
+      # Mesa's build for Windows of the mesa-dist-win project, checked against its hash; its opengl32.dll beside lovec.exe is the one
+      # that LÖVE loads, and it draws with llvmpipe
+      - name: Keep Mesa
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mesa.7z
+          key: mesa-26.3.1-release-msvc
+
+      - name: Install Mesa
+        run: |
+          if [ ! -f "$RUNNER_TEMP/mesa.7z" ]; then
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/mesa.7z" https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z
+          fi
+          echo "64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1  $RUNNER_TEMP/mesa.7z" | sha256sum -c --quiet -
+          7z x -y -bd -o"$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa.7z" "x64/*.dll" > /dev/null
+          cp "$RUNNER_TEMP"/mesa/x64/*.dll "$RUNNER_TEMP/love-11.5-win64/"
+          ls "$RUNNER_TEMP/mesa/x64/"
+          echo "GALLIUM_DRIVER=llvmpipe" >> "$GITHUB_ENV"
+
+      # one sample first, for a minute, so a LÖVE that cannot start fails here at once, with its output, not after every test's limit
+      - name: Start LÖVE
+        run: |
+          mkdir -p build/tests
+          gcc shuild.c -o shuild.ignore.exe -Wno-format-truncation
+          ./shuild.ignore.exe > build/tests/shuild.log 2>&1 || { cat build/tests/shuild.log; exit 1; }
+          timeout 60 "$LOVE" samples/animation --test
+
+      - name: Run the samples' tests
+        run: .github/scripts/test.sh
+
+      - name: Keep the tests' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tests
+          path: build/tests/*.log
+
   lua:
     name: Lua (LuaLS)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: [changes, openecs]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     env:

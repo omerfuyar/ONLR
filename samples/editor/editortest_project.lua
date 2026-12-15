@@ -1,0 +1,174 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+-- After Play and Stop, the node view shows its file again, and a click chooses a node there: the view dropped the running game's
+-- nodes, so it asks the preview for all of its file's bounds, which the preview sends only as they change (DESIGN 12.3, 12.6).
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function playStopTest(test, waitUntil)
+  -- The view has not moved since the part began, so A is where help.ready saw its red pixel. It is not fitted to A: a frame before
+  -- the preview sent A's bounds centres A's place, its corner (DESIGN 13.3), as a busy computer may have it.
+  local function chooseA()
+    test.call("onlr.showNodeView")
+    test.call("onlr.choose", "nodes/start.lua", {})
+    test.wait(0.3)
+    local view = test.rect(panelOf(test, "onlr.view"))
+    local x, y = view.x + 56 + 40, view.y + 56 + 40
+    -- clicks that a busy computer misses are kept apart past a double click's time, so the next is a click of its own
+    return waitUntil(function()
+      test.click(x, y)
+      test.wait(0.6)
+      return (test.call("onlr.chosen").paths or {})[1] == "aaaaaa"
+    end, 15)
+  end
+  check(chooseA(), "a click chooses A before Play")
+  test.call("onlr.play")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return true
+      end
+    end
+    return false
+  end, 10), "the node view shows the running game")
+  test.call("onlr.stop")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return false
+      end
+    end
+    return true
+  end, 10), "after Stop, the node view shows its file again")
+  check(chooseA(), "after Stop, a click in the node view chooses A again")
+end
+
+-- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
+-- it, whose folder takes the game's name in small letters; the window is 1280 by 720 at first, and every package of
+-- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
+-- copy offers Update, Remove is refused while a node uses the package, and Remove unused takes the rest. The sample opens again.
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function newProjectTest(test, save, waitUntil)
+  save()
+  local here = assert(os.getenv("PWD"), "the test runs in a folder")
+  local beside = here:match("^(.*/)[^/]+/?$")
+  local made = beside .. "new-game-2/"
+  os.execute(("rm -rf '%s'"):format(made))
+  local function shown(type)
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == type and pcall(test.rect, panel.id) then
+        return panel.id
+      end
+    end
+  end
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    return test.call("onlr.folder") == "" and shown("onlr.start") ~= nil
+  end), "New project closes the project and shows the Start panel")
+  local id = shown("onlr.start")
+  local panel = test.rect(id)
+  local function at(name)
+    local r = assert(test.panel(id).state.rects[name], "the Start panel shows " .. name)
+    return panel.x + r.x + r.width / 2, panel.y + r.y + r.height / 2
+  end
+  test.click(at("name"))
+  test.key("Ctrl+A")
+  test.text("New Game 2")
+  test.click(at("location"))
+  test.key("Ctrl+A")
+  test.text(beside)
+  test.click(at("none"))
+  test.wait(0.1)
+  test.click(at("package:push"))
+  test.wait(0.1)
+  test.click(at("create"))
+  check(waitUntil(function()
+    return test.call("onlr.folder") == made
+  end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
+  local manifest = read(made .. "manifest.lua")
+  for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
+    "height = 720" }) do
+    check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
+  end
+  check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
+  check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
+  check(read(made .. "packages/push/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
+  for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
+    local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
+    check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
+    if handle then
+      handle:close()
+    end
+  end
+  check(not shown("onlr.start"), "the Start panel goes when a project opens")
+
+  -- the Packages panel: Add bump with its button
+  test.call("onlr.showPackages")
+  check(waitUntil(function()
+    local p = shown("onlr.packages")
+    return p and test.panel(p).state.rects.Addbump ~= nil
+  end), "the Packages panel offers to add bump")
+  local packagesId = shown("onlr.packages")
+  local function click(name)
+    local r = assert(test.panel(packagesId).state.rects[name], "the Packages panel shows " .. name)
+    local p = test.rect(packagesId)
+    test.click(p.x + r.x + r.width / 2, p.y + r.y + r.height / 2)
+  end
+  click("Addbump")
+  check(waitUntil(function()
+    return read(made .. "packages/bump/manifest.lua") ~= ""
+  end), "Add copies bump into the project")
+  -- a node with bump.body uses bump, so Remove is refused, and Remove unused keeps it
+  local start = read(made .. "nodes/start.lua")
+  local file = assert(io.open(made .. "nodes/start.lua", "w"))
+  file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = { bump = { body = {} } },', 1)))
+  file:close()
+  check(waitUntil(function()
+    local uses = test.call("onlr.packageUses", "bump")
+    return #uses == 1 and uses[1].file == "nodes/start.lua"
+  end), "the start node uses bump: " .. #test.call("onlr.packageUses", "bump") .. "\n" .. read(made .. "nodes/start.lua"))
+  check(not test.call("onlr.removePackage", "bump"), "Remove is refused while a node uses the package")
+  -- an older copy of push offers Update, which puts ONLR's back
+  local pushManifest = read(made .. "packages/push/manifest.lua")
+  file = assert(io.open(made .. "packages/push/manifest.lua", "w"))
+  file:write((pushManifest:gsub('version = "[%d.]+"', 'version = "0.0.1"', 1)))
+  file:close()
+  local function entry(name)
+    for _, e in ipairs(test.call("onlr.packages")) do
+      if e.name == name then
+        return e
+      end
+    end
+  end
+  check(entry("push").older, "an older copy is told")
+  check(test.call("onlr.updatePackage", "push") and read(made .. "packages/push/manifest.lua") == pushManifest, "Update puts ONLR's copy back")
+  -- push is used by nothing: Remove unused asks, and takes it
+  click("removeUnused")
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 4), "Remove unused asks first")
+  check(test.dialog().message:find("push", 1, true) and not test.dialog().message:find("bump", 1, true), "naming the unused: " .. test.dialog().message)
+  test.key("Return")
+  check(waitUntil(function()
+    return read(made .. "packages/push/manifest.lua") == "" and read(made .. "packages/bump/manifest.lua") ~= ""
+  end), "Remove unused takes push and keeps bump")
+  test.call("onlr.open", here)
+  test.wait(0.5)
+  os.execute(("rm -rf '%s'"):format(made))
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    local function waitUntil(condition, seconds)
+      return help.waitUntil(test, condition, seconds)
+    end
+    playStopTest(test, waitUntil)
+    newProjectTest(test, function()
+      help.save(test)
+    end, waitUntil)
+    help.noFault(test)
+  end,
+}

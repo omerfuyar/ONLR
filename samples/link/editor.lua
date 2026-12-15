@@ -70,11 +70,21 @@ function editor.start(sample, mode, more)
   local server = assert(socket.bind("127.0.0.1", 0))
   local _, port = server:getsockname()
   local log = os.tmpname()
+  if log:find("^\\") then
+    -- Windows' C runtime names a file at the drive's root, where a program may not write: the user's temporary folder holds it
+    log = (os.getenv("TEMP") or ".") .. log
+  end
   -- the runner's token, which the editor gives it in its environment, and the link's first message gives back (DESIGN 12.2)
   local token = ("test%d%d"):format(os.time(), math.random(1e9))
-  -- timeout ends a runner that the test leaves behind, such as one that shows an error.
-  os.execute(("ONLR_LINK_TOKEN=%s timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
-    token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  if package.config:sub(1, 1) == "\\" then
+    -- Windows' cmd: start runs it beside the test, and shuild's job for the test ends a runner that the test leaves behind
+    os.execute(('start "" /b cmd /c "set ONLR_LINK_TOKEN=%s&& "%s" "%s" --onlr-runner="%s" --onlr-mode=%s --onlr-port=%d %s > "%s" 2>&1"'):format(
+      token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  else
+    -- timeout ends a runner that the test leaves behind, such as one that shows an error.
+    os.execute(("ONLR_LINK_TOKEN=%s timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
+      token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  end
   server:settimeout(10)
   local connection = assert(server:accept(), "the runner did not connect")
   server:close()

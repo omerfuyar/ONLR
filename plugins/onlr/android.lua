@@ -19,12 +19,13 @@ local isWindows = package.config:sub(1, 1) == "\\"
 android.VERSION = "11.5a"
 
 ---What ONLR downloads: love-android at the commit of its tag 11.5a, and LÖVE at the commit that it names as its submodule, in
----love/src/jni/love, each an archive of GitHub's at that commit, with its SHA-256 hash, its size and the folder inside it.
+---love/src/jni/love, each GitHub's archive of that commit, kept in ONLR's release runtimes-11.5 so that the same bytes are always
+---there, with its SHA-256 hash, its size and the folder inside it (DESIGN 14.3).
 ---@type {name: string, url: string, file: string, sha256: string, size: integer, inside: string, into: string}[]
 android.SOURCES = {
   {
     name = "love-android",
-    url = "https://codeload.github.com/love2d/love-android/tar.gz/55feb38fa144f4734c26742389f279fb07d955c0",
+    url = "https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-android-11.5a.tar.gz",
     file = "love-android.tar.gz",
     sha256 = "748dbb5b2bde9b65642daaf16b1ba6f1917875d6eea298dce6564929c3a0ef0f",
     size = 24990307,
@@ -33,7 +34,7 @@ android.SOURCES = {
   },
   {
     name = "LÖVE",
-    url = "https://codeload.github.com/love2d/love/tar.gz/6eb8d546736d5915a8b5af30b2cf33456dfdcb1a",
+    url = "https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-android-src.tar.gz",
     file = "love.tar.gz",
     sha256 = "508334a4b118199415bd34f64709d04797e1a4f86caa9be5dba07f90cfa37abb",
     size = 3642871,
@@ -505,6 +506,11 @@ function android.buildOf(id)
   return android.BUILDS[1]
 end
 
+-- A tool of the JDK, in its bin/.
+local function jdkTool(jdk, name)
+  return jdk .. "bin/" .. name .. (isWindows and ".exe" or "")
+end
+
 ---Runs love-android's Gradle for a build (DESIGN 14.3), of its variant that records the microphone when record is true: its lines of
 ---tasks and its result go to line; on a failure, the last lines of its output.
 ---@param folder string love-android's folder
@@ -522,7 +528,13 @@ function android.build(folder, sdk, jdk, build, record, line, done)
   local task = build.task:format(variant)
   local output = folder .. "app/build/outputs/" .. build.output:format(variant:gsub("^%u", string.lower), record and "embed-record" or "embed-noRecord")
   fs.remove(output)
-  local command = isWindows and { "cmd", "/c", "gradlew.bat", task } or { "sh", "gradlew", task }
+  -- Gradle's wrapper runs with the JDK's java, as gradlew and gradlew.bat run it, so no shell reads the folder's path or the task
+  local wrapper = folder .. "gradle/wrapper/gradle-wrapper.jar"
+  if not fs.info(wrapper) then
+    return done(nil, "love-android has no Gradle wrapper, " .. wrapper .. ": download love-android again.")
+  end
+  local command = { jdkTool(jdk, "java"), "-Xmx64m", "-Xms64m", "-Dorg.gradle.appname=gradlew", "-classpath", wrapper,
+    "org.gradle.wrapper.GradleWrapperMain", task }
   local environment = { "JAVA_HOME=" .. jdk:gsub("/$", ""), "ANDROID_SDK_ROOT=" .. sdk:gsub("/$", ""), "ANDROID_HOME=" .. sdk:gsub("/$", "") }
   run(command, folder, environment, line, function(each)
     return each:match("^> Task") or each:match("^BUILD ")
@@ -535,11 +547,6 @@ function android.build(folder, sdk, jdk, build, record, line, done)
     end
     done(nil, ("Gradle's build failed, with code %s. Its last lines:\n%s"):format(tostring(code), lastLines(lines, 40)))
   end)
-end
-
--- A tool of the JDK, in its bin/.
-local function jdkTool(jdk, name)
-  return jdk .. "bin/" .. name .. (isWindows and ".exe" or "")
 end
 
 -- The newest of the SDK's build tools, which hold zipalign and apksigner; Gradle installs the version that love-android needs.
@@ -668,7 +675,8 @@ function android.sign(jdk, sdk, key, alias, password, input, output, done)
     if code ~= 0 then
       return done(false, ("zipalign did not align the .apk, with code %s: %s"):format(tostring(code), lastLines(lines, 10)))
     end
-    local apksigner = isWindows and { "cmd", "/c", tools .. "apksigner.bat" } or { tools .. "apksigner" }
+    -- apksigner's jar runs with the JDK's java, as its script and its .bat run it
+    local apksigner = { jdkTool(jdk, "java"), "-Xmx1024M", "-jar", tools .. "lib/apksigner.jar" }
     for _, argument in ipairs({ "sign", "--ks", key, "--ks-pass", "env:" .. PASSWORD, "--key-pass", "env:" .. PASSWORD, "--ks-key-alias", alias,
       "--out", output, aligned }) do
       apksigner[#apksigner + 1] = argument

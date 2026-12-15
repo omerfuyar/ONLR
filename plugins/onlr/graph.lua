@@ -13,7 +13,6 @@ local runners = require("runners")
 local draw = require("draw")
 local ffi = require("ffi")
 local buffer = require("string.buffer")
-local process = require("process")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
@@ -384,12 +383,9 @@ end
 
 -- Opens a page of LÖVE's wiki in the system's browser.
 local function openWiki(page)
-  local url = "https://love2d.org/wiki/" .. page
-  local isWindows = package.config:sub(1, 1) == "\\"
-  local opener = isWindows and { "cmd", "/c", "start", "", url } or { jit and jit.os == "OSX" and "open" or "xdg-open", url }
-  local started, why = process.start(opener, "", {})
-  if not started then
-    console.add("LÖVE's wiki cannot open: " .. tostring(why), "warn", nil, "onlr")
+  -- OpenECS opens it with SDL, so no shell reads the address
+  if not ecs.app.openURL("https://love2d.org/wiki/" .. page) then
+    console.add("LÖVE's wiki cannot open here.", "warn", nil, "onlr")
   end
 end
 

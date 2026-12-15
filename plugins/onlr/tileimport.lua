@@ -5,6 +5,7 @@
 
 local parse = require("parse")
 local fs = require("fs")
+local paths = require("paths")
 local project = require("project")
 local format = require("format")
 
@@ -23,19 +24,7 @@ local function folderOf(path)
 end
 
 -- A path without the . and .. that it passes through, with / between its folders, also where a map made on Windows has \.
-local function normal(path)
-  path = path:gsub("\\", "/")
-  local lead = path:match("^/") or path:match("^%a:/") or ""
-  local parts = {}
-  for part in path:sub(#lead + 1):gmatch("[^/]+") do
-    if part == ".." and #parts > 0 and parts[#parts] ~= ".." then
-      parts[#parts] = nil
-    elseif part ~= "." then
-      parts[#parts + 1] = part
-    end
-  end
-  return lead .. table.concat(parts, "/")
-end
+local normal = paths.normal
 
 -- Base64, as Tiled writes a layer's data, without compression: the gids, four bytes each, little-endian.
 local B64 = {}
@@ -495,7 +484,7 @@ end
 
 local function freePath(to, bytes)
   -- every path that an import writes is in a folder of the project, its name made by fileName
-  assert(not to:find("^/") and not to:find("^%a:") and normal(to) == to and not ("/" .. to .. "/"):find("/%.%./"), "a path outside the project")
+  assert(not to:find("^/") and not to:find("^%a:") and fs.isInside(project.folder() .. to, project.folder()), "a path outside the project")
   local base, ending = to:match("^(.-)(%.[^./]*)$")
   base, ending = base or to, ending or ""
   local n = 1
@@ -594,7 +583,7 @@ function import.bringIn(path)
       return copied[from]
     end
     local inside
-    if from:sub(1, #folder + 1) == folder .. "/" then
+    if fs.isInside(from, folder) then
       inside = from:sub(#folder + 2)
     else
       local bytes = format.readFile(from)
@@ -619,7 +608,7 @@ function import.bringIn(path)
   local function valueOf(v)
     if getmetatable(v) == FILE then
       local from = normal(folderOf(path) .. v.path)
-      return from:sub(1, #folder + 1) == folder .. "/" and from:sub(#folder + 2) or v.path
+      return fs.isInside(from, folder) and from:sub(#folder + 2) or v.path
     elseif type(v) == "table" then
       local out = {}
       for k, inner in pairs(v) do

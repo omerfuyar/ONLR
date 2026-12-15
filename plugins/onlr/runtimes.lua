@@ -20,20 +20,20 @@ runtimes.VERSION = "11.5"
 ---@type table<string, {url: string?, file: string, sha256: string?, size: integer?, inside: string?}>
 runtimes.KNOWN = {
   ["windows-x86_64"] = {
-    url = "https://github.com/love2d/love/releases/download/11.5/love-11.5-win64.zip",
+    url = "https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-win64.zip",
     file = "love-11.5-win64.zip",
     sha256 = "ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369",
     size = 4512260,
     inside = "love-11.5-win64/",
   },
-  -- LÖVE's AppImage, which only Linux unpacks: the editor runs it with --appimage-extract, so its contents run without the
-  -- system's AppImage support (DESIGN 15.2)
+  -- LÖVE's AppImage, unpacked into a .tar.gz, so any system unpacks it, and its contents run without the system's AppImage
+  -- support (DESIGN 15.2)
   ["linux-x86_64"] = {
-    url = "https://github.com/love2d/love/releases/download/11.5/love-11.5-x86_64.AppImage",
-    file = "love-11.5-x86_64.AppImage",
-    sha256 = "65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00",
-    size = 5072064,
-    inside = "squashfs-root/",
+    url = "https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/love-11.5-linux-x86_64.tar.gz",
+    file = "love-11.5-linux-x86_64.tar.gz",
+    sha256 = "c31a3cd3cc35d02be754c5ee505008ce04cfb3248bc623bf0424b254744dbabf",
+    size = 4909597,
+    inside = "love-11.5-linux-x86_64/",
   },
 }
 
@@ -106,7 +106,7 @@ function runtimes.love()
   end
   local kept = (ecs.path.data() or "./") .. "runtimes/" .. runtimes.VERSION .. "/" .. runtimes.OWN .. "/love/"
   if isRuntime(kept, runtimes.OWN) then
-    -- on Linux, the AppImage's AppRun, which tells LÖVE where its libraries are
+    -- on Linux, the unpacked AppImage's AppRun, which tells LÖVE where its libraries are
     return kept .. (isWindows and "love.exe" or "AppRun")
   end
   return nil
@@ -133,7 +133,7 @@ function runtimes.insideName(name)
 end
 
 ---Writes the files of a .tar.gz's body into a folder: those under its inside folder, which it takes off their names, or all of
----them; fs makes the folders above each file.
+---them; fs makes the folders above each file, and gives an executable one its mark that lets it run, as LÖVE's AppRun.
 ---@param body string
 ---@param folder string
 ---@param inside string? such as "love-11.5-linux-x86_64/"
@@ -158,6 +158,8 @@ function runtimes.unpackTar(body, folder, inside)
           fs.makeFolder(folder .. name)
         elseif not fs.write(folder .. name, entry.data or "") then
           return false, "it could not write " .. name
+        elseif entry.executable and not fs.setExecutable(folder .. name, true) then
+          return false, "it could not mark " .. name .. " as a program"
         end
       end
     end
@@ -169,17 +171,6 @@ end
 ---@return boolean ok
 ---@return string? message
 local function unpack(archive, body, folder)
-  if archive:match("%.AppImage$") then
-    -- LÖVE's AppImage unpacks itself into squashfs-root/ in the folder that it runs in
-    local out, code = process.run({ "chmod", "+x", archive }, "", {}, "")
-    if out and code == 0 then
-      out, code = process.run({ archive, "--appimage-extract" }, folder, {}, "")
-    end
-    if not out or code ~= 0 then
-      return false, "the AppImage did not unpack itself: " .. tostring(out and tostring(out):sub(1, 300) or code)
-    end
-    return true
-  end
   if archive:match("%.zip$") then
     return compress.zip.extract(archive, folder)
   end
@@ -199,7 +190,7 @@ isRuntime = function(folder, platform)
 end
 
 -- The LÖVE that runs the preview and the game is the runtime of the editor's own platform when its folder holds one, as the
--- downloaded one does, or a LOVE that names an AppImage's contents: an AppImage's contents on Linux, LÖVE's own folder on Windows.
+-- downloaded one does, or a LOVE that names an unpacked AppImage's contents on Linux, or LÖVE's own folder on Windows.
 -- It is found again only when the runners' LÖVE changes, since the Export panel asks at each draw.
 local runners = { love = nil, folder = nil }
 local function runnersRuntime()
@@ -263,10 +254,6 @@ function runtimes.find(platform)
   local entry = all[platform] or {}
   if not entry.url or not entry.file then
     return nil, ("ONLR has no address to download LÖVE's runtime for %s from yet. The setting %s names a folder to use."):format(
-      platform, setting)
-  end
-  if entry.file:match("%.AppImage$") and isWindows then
-    return nil, ("Only Linux unpacks LÖVE's AppImage, so ONLR cannot download LÖVE's runtime for %s here. The setting %s names a folder to use."):format(
       platform, setting)
   end
   return nil, ("LÖVE's runtime for %s is not downloaded yet."):format(platform), { url = entry.url, size = entry.size }
