@@ -552,6 +552,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "hierarchy",
   title = "Node hierarchy",
+  category = "Scene",
   open = "onlr.showHierarchy",
   -- the events whose change the panel shows (DESIGN 13.1)
   redrawOn = {

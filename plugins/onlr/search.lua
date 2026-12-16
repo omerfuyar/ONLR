@@ -315,6 +315,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "search",
   title = "Search",
+  category = "Scene",
   open = "onlr.search",
   create = Search.create,
   view = Search.view,

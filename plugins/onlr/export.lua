@@ -1049,6 +1049,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "export",
   title = "Export",
+  category = "Project",
   open = "onlr.showExport",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.settings", "onlr.exported" },
   create = Export.create,

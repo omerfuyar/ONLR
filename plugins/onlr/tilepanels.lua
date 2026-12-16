@@ -87,6 +87,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "tiletools",
   title = "Tiles",
+  category = "Tiles",
   open = "onlr.showTileTools",
   redrawOn = { "onlr.tile", "onlr.tool", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed" },
   create = TilesBar.create, view = TilesBar.view, saveState = TilesBar.saveState,
@@ -220,6 +221,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "tilesets",
   title = "Tileset",
+  category = "Tiles",
   open = "onlr.showTilesets",
   redrawOn = { "onlr.tile", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk", "onlr.saved" },
   create = TilesetBar.create,
