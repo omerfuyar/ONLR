@@ -4,7 +4,7 @@
 return {
   format = 5,
   name = "onlr",
-  version = "1.0.0",
+  version = "0.3.0",
   app = { id = "io.github.omerfuyar.ONLR", name = "ONLR", icon = "plugins/onlr/icon.png", categories = { "Development", "IDE" } },
   depends = { onlr = "0.1", console = "0.1", files = "0.1", viewer = "0.1", git = "0.1" },
   pluginsDir = "plugins",
