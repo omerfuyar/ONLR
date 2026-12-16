@@ -383,11 +383,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 - **P3 · An undo makes the tree again.** The drag's half was done on 2026-12-05: the preview sends only the bounds that a change moved, after the frame (DESIGN 12.3, 12.4), and the editor reads a link when something arrives on it (12.2), so a drag of one node of `samples/speed`'s 5000 shows in 14 ms offscreen and 11 to 15 ms on the owner's screen, against 95 to 99 ms before, at about 60 and 84 frames a second, against 7 and 8. An undo still reads its text back and makes the file's tree again; keep the tree that an undo of an edit in place gives. Size: M.
 
-**Editor**
-
-- **P2 · Widgets still drawn apart across panels.** Since 2026-12-16 the inspector's and the hierarchy's warnings and errors are `ui.notice`, colours go through `fields.hex` and `fields.rgba`, vector rows through `fields.fieldRow`, panels give tests their rects with `fields.rects`, and Export's button is dimmed while a need is missing, its progress track in the fields' colour. Left: the popup form dialogs (`tilepanels.lua` New tileset vs `export.lua`'s `ask`), raw coloured `ui.text` in a graph's block (`graph.lua`), hardcoded `ecs.scale` and font sizes, and the empty states that differ. Size: M.
-- **P3 · Minor `ui` misuse in `shaderpreview.lua:192` and `packagepanel.lua:128`.** Remove redundant `ui.forget` in `shaderpreview.lua` and pass a plain span table instead of `ui.text(...)` in `packagepanel.lua`. Size: S.
-
 **Export**
 
 - **P3 · Export holds the whole project in memory, on the editor's thread.** `export.lua:107`, `:189-216` The editor stops while it writes. OpenECS's workers now take buffers (OpenECS DESIGN 3.3), so an export can run beside the editor. Size: M.

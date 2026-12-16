@@ -511,65 +511,51 @@ end
 
 -- The Export panel that shows now, whose Export button a popup opens below; nil when none shows.
 local shownPanel = nil ---@type ecs.Panel?
+local shownScale = 1 -- its scale, by which ui's rects in it are pixels
 
 -- A popup below the Export panel's element `below` that asks for a few texts, such as a key's password (DESIGN 14.3): a heading, a row
 -- for each field, a secret one for a password, and Cancel and the button `confirm`. check gets the texts, and gives what is wrong, which the
 -- popup shows, or nil, when the popup closes and done gets them. Nothing it asks is kept.
 ---@param below string
 ---@param heading string
----@param fields {id: string, label: string, secret: boolean?, text: string?}[]
+---@param asked {id: string, label: string, secret: boolean?, text: string?}[]
 ---@param confirm string
 ---@param check fun(values: table<string, string>): string?
 ---@param done fun(values: table<string, string>)
-local function ask(below, heading, fields, confirm, check, done)
+local function ask(below, heading, asked, confirm, check, done)
   local panel = shownPanel
   local r = panel and ui.rect(panel, below)
   if not panel or not r then
     return say("The Export panel must show to ask for this.", true)
   end
-  local scale = ecs.setting.get("ecs.scale") or 1
-  local values, problem = {}, nil ---@type table<string, string>, string?
-  local popup ---@type ecs.Popup?
-  for _, field in ipairs(fields) do
+  local scale = shownScale
+  local values = {} ---@type table<string, string>
+  for _, field in ipairs(asked) do
     values[field.id] = field.text or ""
   end
-  local function submit()
-    problem = check(values)
-    if problem then
-      return popup and popup:redraw()
-    end
-    if popup then
-      popup:close()
-    end
-    done(values)
-  end
-  local message
-  popup, message = ui.popup(panel, {
+  local popup, message = fields.form(panel, {
     anchor = { x = 8 * scale, y = r.y * scale, height = r.height * scale },
     -- as wide as the panel, whose column the popup stands in for
     width = math.max(240, (ui.rect(panel, "panel") or r).width - 16),
-    height = 96 + 30 * #fields,
-    edit = "ask:" .. fields[1].id,
-    view = function()
-      local children = { ui.text(problem or heading, { style = problem and STYLES.note or STYLES.heading, wrap = true }) }
-      for _, field in ipairs(fields) do
-        children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-          ui.text(field.label, { width = 80 }),
-          ui.field(values[field.id], { id = "ask:" .. field.id, grow = 1, secret = field.secret, onChange = function(text)
+    height = 110 + 32 * #asked,
+    edit = "ask:" .. asked[1].id, heading = heading, confirm = confirm,
+    rows = function(_, submit)
+      local rows = {}
+      for _, field in ipairs(asked) do
+        rows[#rows + 1] = ui.property(field.label, nil, {
+          ui.field(values[field.id], { id = "ask:" .. field.id, secret = field.secret, onChange = function(text)
             values[field.id] = text
           end, onSubmit = submit }),
         })
       end
-      children[#children + 1] = ui.row({ gap = 6, align = "center" }, {
-        ui.space(),
-        ui.button("Cancel", { id = "ask:cancel", onClick = function()
-          if popup then
-            popup:close()
-          end
-        end }),
-        ui.button(confirm, { id = "ask:confirm", onClick = submit }),
-      })
-      return ui.column({ padding = 8, gap = 6 }, children)
+      return rows
+    end,
+    submit = function()
+      local problem = check(values)
+      if not problem then
+        done(values)
+      end
+      return problem
     end,
   })
   if not popup then
@@ -969,10 +955,10 @@ local function targetSettings(target)
   return rows
 end
 
-function Export:view()
-  shownPanel = self.panel
+function Export:view(surface)
+  shownPanel, shownScale = self.panel, surface.scale
   if project.folder() == "" then
-    return ui.scroll({ id = "panel", padding = 8, gap = 8 }, { fields.empty("Open a project to export it.") })
+    return ui.scroll({ id = "panel", padding = 8, gap = 8 }, { fields.noProject() })
   end
   local target, index = chosenTarget()
   local labels = {}

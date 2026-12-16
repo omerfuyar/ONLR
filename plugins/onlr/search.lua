@@ -233,7 +233,7 @@ function Search:view()
   if #self.items == 0 then
     list = ui.list({ id = "results", grow = 1 }, {
       ui.text(self.query == "" and "Type to find nodes, files, types, functions and commands." or "Nothing matches the search.",
-        { color = "textDim", selectable = false }),
+        { style = STYLES.note, wrap = true, selectable = false }),
     })
   else
     list = ui.list({

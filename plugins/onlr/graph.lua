@@ -17,6 +17,7 @@ local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
 local fields = require("fields")
+local STYLES = ui.styles()
 
 -- Which kinds a graph's pins have and which wires can join: the engine's own file, which the editor runs as the game does, so the
 -- two never disagree (DESIGN 6.8).
@@ -709,11 +710,11 @@ local function curveField(id, value, set, width, range, setRange)
     ui.curve(points, { id = id, smooth = true, width = math.max(width or 160, 160), height = 64, grow = 0, min = min, max = max,
       onSubmit = set }),
     setRange and ui.row({ gap = 4, align = "center" }, {
-      ui.text("y from", { color = "textDim" }),
+      ui.text("y from", { style = STYLES.note }),
       ui.number(min, { id = id .. ":min", width = 52, tooltip = "Minimum Y value", onSubmit = function(n)
         setBoth(n, max)
       end }),
-      ui.text("to", { color = "textDim" }),
+      ui.text("to", { style = STYLES.note }),
       ui.number(max, { id = id .. ":max", width = 52, tooltip = "Maximum Y value", onSubmit = function(n)
         setBoth(min, n)
       end }),
@@ -894,9 +895,9 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
     -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8); an input that its type gives when no wire
     -- feeds it, as a pattern's UV, names what it is
     if not wired and pin.givenLabel then
-      field = ui.text(pin.givenLabel, { color = "textDim" })
+      field = ui.text(pin.givenLabel, { style = STYLES.note })
     elseif not wired and not field and (pinKind == "node" or pinKind == "onlr.Component") then
-      field = ui.text("its own", { color = "textDim" })
+      field = ui.text("its own", { style = STYLES.note })
     end
     return ui.row({ gap = 6, align = "center" }, { element, ui.text(pin.name), field or false })
   end
@@ -1048,7 +1049,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
   local t = wires.typeOf(types, block)
   local rows = {}
   if not t then
-    rows[1] = ui.text("The engine has no type " .. tostring(block.type) .. ".", { color = "error", wrap = true, width = 160 })
+    rows[1] = ui.notice("error", "The engine has no type " .. tostring(block.type) .. ".", { width = 180 })
     return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = tostring(block.type), color = UNKNOWN[isLight() and 2 or 1] }, rows)
   end
   if t.flowIn then
@@ -1101,7 +1102,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
     else
       control = valueField(id, option.kind or "string", value, set, t.pinsOf and 180 or 120)
     end
-    rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, { ui.text(option.name, { color = "textDim" }), control or false })
+    rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, { ui.text(option.name), control or false })
   end
   for _, input in ipairs(t.inputs or {}) do
     rows[#rows + 1] = self:pinRow(data, kind, types, kinds, block, t, "in", input)
@@ -1814,7 +1815,7 @@ function Graph:view(surface)
   local data, kind, types, why = self:graph()
   if not data then
     self:dropPictures()
-    return ui.column({ id = "root", grow = 1, padding = 16 }, { ui.text(why or "", { color = "textDim", wrap = true }) })
+    return ui.column({ id = "root", grow = 1, padding = 8 }, { fields.empty(why or "") })
   end
   ---@cast kind string
   ---@cast types table

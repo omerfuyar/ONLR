@@ -7,6 +7,8 @@ local draw = require("draw")
 local gpu = require("gpu")
 local tile = require("tile")
 local shared = require("shared")
+local project = require("project")
+local fields = require("fields")
 
 local Palette = {}
 Palette.__index = Palette
@@ -32,8 +34,10 @@ function Palette:draw(surface)
   local path = tile.paletteTileset()
   local ts, why = tile.tileset(path)
   if not ts then
-    local text = path and why or "The palette shows the chosen grid's tileset, or the one that the Tileset bar chooses."
-    gpu.text(surface, draw.font("ui"), tostring(text), 12, 12, 13, "textDim")
+    local text = project.folder() == "" and "No project is open." or path and why
+      or "The palette shows the chosen grid's tileset, or the one that the Tileset bar chooses."
+    local _, note = fields.textSizes()
+    gpu.text(surface, draw.font("ui"), tostring(text), 12, 12, note, "textDim")
     return
   end
   local t = ts.texture

@@ -815,7 +815,7 @@ function Inspector:fileSubject(out)
     return
   end
   if not file or #chosenPaths == 0 then
-    out[#out + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node selected.")
+    out[#out + 1] = project.folder() == "" and fields.noProject() or fields.empty("No node selected.")
     return
   end
   local tree = project.tree(file)

@@ -258,6 +258,28 @@ local function packageNodeTest(test)
   end, 10, "a package's node file opens in a node view")
 end
 
+-- New tileset's form (DESIGN 13.1, 13.10): the Tileset bar's button opens it below the bar, with the project's first image chosen and the
+-- name's field taking the keys; a name and Enter make the tileset, the palette shows it, and the popup closes, as Export's forms do.
+local function formTest(test)
+  local bar = panelOf(test, "onlr.tilesets", 4)
+  test.call("onlr.showTilesets")
+  local r = test.waitUntil(function()
+    return test.panel(bar).test.newTileset
+  end, 10, "the Tileset bar shows New tileset")
+  local at = test.rect(bar)
+  test.click(at.x + r.x + r.width / 2, at.y + r.y + r.height / 2)
+  local function popup()
+    return (pcall(test.popup, 1))
+  end
+  check(test.waitUntil(popup, 5), "New tileset opens a popup")
+  test.text("cliffs")
+  test.key("Return")
+  check(test.waitUntil(function()
+    return not popup()
+  end, 5), "Enter in the form closes the popup")
+  check(read("tilesets/cliffs.lua"):find('image = "', 1, true), "and makes tilesets/cliffs.lua of the project's first image")
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -265,6 +287,7 @@ return {
     help.ready(test)
     importTest(test)
     paintTest(test)
+    formTest(test)
     packageNodeTest(test)
     help.noFault(test)
   end,
