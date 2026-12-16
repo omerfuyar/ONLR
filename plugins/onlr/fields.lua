@@ -5,6 +5,7 @@
 local ui = require("ui")
 local fs = require("fs")
 local project = require("project")
+local shared = require("shared")
 
 local fields = {}
 
@@ -179,7 +180,7 @@ function fields.openButton(id, path, kind)
   return ui.button({ ui.icon(icon, { color = info and info.color or nil }) }, { id = id .. ":open", disabled = not exists, tooltip = tooltip,
     onClick = function()
       -- shared requires the panels that open files, which require this file
-      require("shared").openFile(path --[[@as string]])
+      shared.openFile(path --[[@as string]])
     end })
 end
 

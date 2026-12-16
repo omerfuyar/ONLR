@@ -3,7 +3,7 @@
 local ecs = require("ecs")
 local project = require("project")
 local fs = require("fs")
-local nodeview = require("nodeview")
+local runners = require("runners")
 
 local shared = {}
 
@@ -54,16 +54,14 @@ end
 ---@param running boolean
 function shared.setRunning(running)
   shared.running = running
-  nodeview.watch(running, running and shared.runningNode and { shared.runningNode } or {})
-  nodeview.followRunning()
+  runners.watch(running, running and shared.runningNode and { shared.runningNode } or {})
   ecs.event.emit("onlr.shown")
 end
 
 ---@param n integer?
 function shared.chooseRunning(n)
   shared.runningNode = n
-  nodeview.watch(true, n and { n } or {})
-  nodeview.followRunning()
+  runners.watch(true, n and { n } or {})
   ecs.event.emit("onlr.shown")
 end
 
@@ -129,7 +127,7 @@ for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
 end
 
 ecs.event.subscribe("onlr.state", function()
-  if shared.running and not nodeview.running().playing then
+  if shared.running and not runners.running.playing then
     shared.running, shared.runningNode = false, nil
     ecs.event.emit("onlr.shown")
   end

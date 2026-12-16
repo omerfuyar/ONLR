@@ -117,6 +117,7 @@ ecs.event.declare("state", "A runner started, ended, paused or went on")
 ecs.event.declare("runningTree", "The game sent the running tree")
 ecs.event.declare("runningStats", "The game sent its frames a second")
 ecs.event.declare("runningValues", "The game sent the watched nodes' values")
+ecs.event.declare("graphError", "An error named a graph and maybe its block: the graph panel marks it, and with open, shows the graph at it (DESIGN 13.9)")
 
 ecs.setting.declare({
   name = "playTint",
@@ -176,6 +177,10 @@ end
 -- and Pause entries on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
 ecs.setting.declare({ name = "playing", type = "bool", default = false, hidden = true, description = "Internal play state flag" })
 ecs.setting.declare({ name = "paused", type = "bool", default = false, hidden = true, description = "Internal pause state flag" })
+
+ecs.event.subscribe("onlr.restartPreview", function()
+  runners.restartPreview()
+end)
 
 ecs.event.subscribe("onlr.state", function()
   local playing = runners.running.playing == true
@@ -319,11 +324,11 @@ end
 local function sayError(from, text, stack, source, graphFile, block)
   local links
   if type(graphFile) == "string" and project.graphKind(graphFile) then
-    local graph = require("graph")
-    graph.showError(graphFile, type(block) == "string" and block or nil, text)
-    links = { { text = type(block) == "string" and ("Block " .. block .. " of " .. graphFile) or graphFile,
+    local named = { file = graphFile, block = type(block) == "string" and block or nil, text = text }
+    ecs.event.emit("onlr.graphError", named)
+    links = { { text = named.block and ("Block " .. named.block .. " of " .. graphFile) or graphFile,
       tooltip = "Open graph at the error block", onClick = function()
-        graph.showError(graphFile, type(block) == "string" and block or nil, text, true)
+        ecs.event.emit("onlr.graphError", { file = named.file, block = named.block, text = text, open = true })
       end } }
   end
   if type(source) == "table" then
@@ -331,7 +336,8 @@ local function sayError(from, text, stack, source, graphFile, block)
     if source.file and source.id then
       links = links or {}
       links[#links + 1] = { text = name, tooltip = "Select the node that raised the error", onClick = function()
-        require("nodeview").openFile(source.file)
+        -- the node file's opener, which ONLR's panels give fs, opens it in a node view (DESIGN 13.7)
+        fs.openFile(source.file)
         project.choose(source.file, { source.id })
       end }
     else

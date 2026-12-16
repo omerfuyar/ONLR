@@ -8,6 +8,8 @@ local draw = require("draw")
 local gpu = require("gpu")
 local ffi = require("ffi")
 local project = require("project")
+local shared = require("shared")
+local resolve = require("resolve")
 
 local tile = {}
 
@@ -241,7 +243,7 @@ function tile.resizeTileset(path, key, value, label)
 
   local grids, seenCells = {}, {}
   if geomChanged then
-    local resolve = require("resolve")
+
     for _, nf in ipairs(project.nodeFiles()) do
       local t = project.tree(nf)
       for _, node in ipairs(t and t.order or {}) do
@@ -447,7 +449,7 @@ function tile.setPaletteTileset(path)
   state.tileset = path
   state.chosen = {}
   if path then
-    require("shared").chooseFile(path)
+    shared.chooseFile(path)
   end
   changed()
 end

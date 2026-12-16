@@ -12,6 +12,7 @@ local fields = require("fields")
 local format = require("format")
 local resolve = require("resolve")
 local runners = require("runners")
+local tilepanels = require("tilepanels")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -1593,7 +1594,7 @@ function Inspector:view(surface)
   elseif shared.chosenFile then
     local file = project.file(shared.chosenFile)
     if file and file.kind == "tileset" then
-      require("tilepanels").inspect(out, self, shared.chosenFile)
+      tilepanels.inspect(out, self, shared.chosenFile)
     else
       chosenFileSubject(out)
     end

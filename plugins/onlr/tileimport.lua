@@ -8,6 +8,7 @@ local fs = require("fs")
 local paths = require("paths")
 local project = require("project")
 local format = require("format")
+local nodeview = require("nodeview")
 
 local import = { functions = {} }
 
@@ -990,7 +991,7 @@ function import.importMap(path)
     say(path .. ": " .. note, "warn")
   end
   say(("%s is brought in as %s"):format(path, to))
-  require("nodeview").openFile(to)
+  nodeview.openFile(to)
   return to
 end
 

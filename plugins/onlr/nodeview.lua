@@ -12,6 +12,14 @@ local console = require("console")
 local runners = require("runners")
 local ui = require("ui")
 local tile = require("tile")
+local shared = require("shared")
+
+-- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
+-- focused graph panel (DESIGN 13.9). Until then, there is none.
+local graphs = {
+  lastGraph = function(_) return nil end,
+  focused = function() return nil end,
+}
 
 local STATE_VERSION = 1
 
@@ -263,7 +271,7 @@ end
 
 -- Whether the node views show the running game: while it plays, with the node hierarchy and the inspector (DESIGN 12.6).
 local function live()
-  return runners.running.playing == true and require("shared").running == true
+  return runners.running.playing == true and shared.running == true
 end
 
 ---Shows the running game in the view, or its node file again (DESIGN 12.6). The view keeps the file's chosen nodes for after,
@@ -275,7 +283,7 @@ function View:setLive(on)
   end
   if on then
     self.fileChosen = self.chosen
-    local n = require("shared").runningNode
+    local n = shared.runningNode
     self.chosen = n and { tostring(n) } or {}
   else
     self.chosen = self.fileChosen or {}
@@ -375,7 +383,7 @@ function View:openPicker()
     end
     return self.panel:openMenu(entries)
   end
-  local graphFile = require("graph").lastGraph("script")
+  local graphFile = graphs.lastGraph("script")
   if not graphFile then
     entries[#entries + 1] = { label = "Node files", heading = true }
     entries[#entries + 1] = { label = "No ira-script is open", enabled = false, tooltip = "Open an ira-script to preview it on a node file" }
@@ -432,7 +440,7 @@ local function openFile(file, paths)
   if target then
     ecs.workspace.switch(target.workspace)
   else
-    require("shared").switchWorkspace("Scene")
+    shared.switchWorkspace("Scene")
   end
   local made = ecs.layout.open("onlr.view", { file = file, chosen = paths }, target, target and "center" or nil)
   if made then
@@ -817,7 +825,7 @@ function View:choose(paths)
     local last = paths[#paths]
     self.chosen = last and { last } or {}
     self:sync()
-    require("shared").chooseRunning(last and tonumber(last))
+    shared.chooseRunning(last and tonumber(last))
     return
   end
   self.chosen = paths
@@ -2269,7 +2277,7 @@ end)
 -- (DESIGN 12.6).
 local function followRunning()
   local on = live()
-  local n = require("shared").runningNode
+  local n = shared.runningNode
   for _, view in pairs(views) do
     view:setLive(on)
     if on then
@@ -2282,8 +2290,9 @@ local function followRunning()
     end
   end
 end
--- shared calls it when the running game or its chosen node is shown or chosen; a game that starts or ends changes the state
+-- the running game or its chosen node shown or chosen (onlr.shown), or a game that starts or ends (onlr.state), changes what the views show
 ecs.event.subscribe("onlr.state", followRunning)
+ecs.event.subscribe("onlr.shown", followRunning)
 
 -- A node hidden or shown again changes what each view draws; the views draw again after, at the setting (redrawOn).
 ecs.event.subscribe("onlr.settings", function(_, setting)
@@ -2333,9 +2342,9 @@ local function onChosen(fn)
 end
 
 -- Delete, Copy, Paste and Duplicate act on the graph whose panel has the focus, on the same keys and menu entries (DESIGN 13.9): gives
--- whether one did. The graph panel is required here, as it requires this file.
+-- whether one did.
 local function graphFocused(action)
-  local graph = require("graph").focused()
+  local graph = graphs.focused()
   if graph then
     graph[action](graph)
     return true
@@ -2410,13 +2419,13 @@ functions = {
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
     if runners.play(playedFile()) then
-      require("shared").setRunning(true)
+      shared.setRunning(true)
     end
   end },
   playFile = { sig = "void()", doc = "Play this node", fn = function()
     local view = current()
     if runners.play(view and view.file) then
-      require("shared").setRunning(true)
+      shared.setRunning(true)
     end
   end },
   pause = { sig = "void()", doc = "Pause or resume", fn = function()
@@ -2578,6 +2587,13 @@ for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
 part.followRunning = followRunning
+
+---Gives the node view the graph panel's queries, which graph.lua calls as it loads, so this file does not require it (DESIGN 13.9).
+---@param lastGraph fun(kind: "script"|"shader"): string?
+---@param focused fun(): onlr.editor.Graph?
+function part.useGraphs(lastGraph, focused)
+  graphs.lastGraph, graphs.focused = lastGraph, focused
+end
 
 ---The overlays of the node view that had the focus last, which the Overlays bar shows (DESIGN 13.3): each one's id, icon, label and
 ---whether it shows; nil when no node view is open.

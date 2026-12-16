@@ -9,6 +9,7 @@ local fs = require("fs")
 local project = require("project")
 local fields = require("fields")
 local tile = require("tile")
+local shared = require("shared")
 
 local STYLES = ui.styles()
 
@@ -190,7 +191,7 @@ function TilesetBar.create(panel)
 end
 
 function TilesetBar:view()
-  local paths = require("fields").filesOfKind("tileset")
+  local paths = fields.filesOfKind("tileset")
   local current = tile.paletteTileset()
   -- the shown tileset's changes that are not saved mark the bar, so OpenECS asks before it closes (DESIGN 13.6)
   local file = current and project.file(current)
@@ -466,7 +467,7 @@ function part.inspect(out, inspector, path)
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.text("Another tileset is in the palette.", { style = STYLES.note, grow = 1, wrap = true }),
       ui.button("Show in palette", { id = "tile:showInPalette", tooltip = "Show this tileset in the Palette", onClick = function()
-        require("shared").openFile(path)
+        shared.openFile(path)
       end }),
     })
     return
