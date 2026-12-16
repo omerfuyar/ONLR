@@ -11,7 +11,7 @@ Slider.value = onlr.property.number(0.5, { description = "Its value. A script ma
 Slider.min = onlr.property.number(0)
 Slider.max = onlr.property.number(1)
 Slider.step = onlr.property.number(0.1, { min = 0, description = "How far an arrow key moves it" })
-Slider.vertical = onlr.property.bool(false, { description = "It goes up, not right" })
+Slider.direction = onlr.property.choice("horizontal", { choices = { "horizontal", "vertical" }, description = "How the bar runs" })
 Slider.width = onlr.property.number(100, { min = 1 })
 Slider.height = onlr.property.number(16, { min = 1 })
 widget.declare(Slider, false)
@@ -24,7 +24,7 @@ function Slider:_ask(core, opt)
   local info = self.info
   info.value = math.max(self.min, math.min(self.max, self.value))
   info.min, info.max, info.step = self.min, self.max, self.step
-  opt.vertical = self.vertical
+  opt.vertical = self.direction == "vertical"
   return core:Slider(info, opt, 0, 0, self.width, self.height)
 end
 

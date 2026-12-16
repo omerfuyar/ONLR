@@ -417,13 +417,43 @@ function part.inspect(out, inspector, path)
   end
   local ts, why = tile.tileset(path)
   out[#out + 1] = ui.text(path:match("([^/]*)%.lua$") or path, { style = STYLES.title })
+  local tileW = tonumber(data.tileWidth) or 16
+  local tileH = tonumber(data.tileHeight) or 16
+  local tileSizeLinked = inspector and inspector.links and inspector.links["tile:size"] == true
   out[#out + 1] = card("Tileset", "fileImage", {
     ui.property("Image", { tooltip = "The picture whose tiles the grids draw" }, {
       fields.reference(inspector.panel, "tile:image", data.image, { kind = "image", none = false, valid = known, set = setImage }),
     }),
-    numberRow("tile:tileWidth", "Tile width", tonumber(data.tileWidth) or 16, 1, resizeField("tileWidth", "Change tile width"),
-      "A tile's width in the image, which is a grid's cell's"),
-    numberRow("tile:tileHeight", "Tile height", tonumber(data.tileHeight) or 16, 1, resizeField("tileHeight", "Change tile height")),
+    ui.property("Tile size", { tooltip = "A tile's width and height in pixels, which is a grid's cell's" }, {
+      ui.row({ gap = 4, grow = 1, align = "center" }, {
+        ui.number(tileW, { id = "tile:tileWidth", grow = 1, min = 1, step = 1, unit = "px",
+          tooltip = "A tile's width in the image, which is a grid's cell's", onSubmit = function(value)
+            if tileSizeLinked then
+              local newH = fields.scalePartner(tileW, tileH, value, 1, true)
+              tile.resizeTileset(path, { tileWidth = value, tileHeight = newH }, nil, "Change tile size")
+            else
+              tile.resizeTileset(path, "tileWidth", value, "Change tile width")
+            end
+          end }),
+        ui.text("\u{00d7}", {}),
+        ui.number(tileH, { id = "tile:tileHeight", grow = 1, min = 1, step = 1, unit = "px",
+          tooltip = "A tile's height in the image, which is a grid's cell's", onSubmit = function(value)
+            if tileSizeLinked then
+              local newW = fields.scalePartner(tileH, tileW, value, 1, true)
+              tile.resizeTileset(path, { tileWidth = newW, tileHeight = value }, nil, "Change tile size")
+            else
+              tile.resizeTileset(path, "tileHeight", value, "Change tile height")
+            end
+          end }),
+        fields.linkButton("tile:sizeLink", tileSizeLinked, function()
+          if inspector then
+            inspector.links = inspector.links or {}
+            inspector.links["tile:size"] = not tileSizeLinked
+            inspector.panel:redraw()
+          end
+        end),
+      }),
+    }),
     numberRow("tile:margin", "Margin", tonumber(data.margin) or 0, 0, resizeField("margin", "Change margin"), "The pixels around the tiles, at the image's edges"),
     numberRow("tile:spacing", "Spacing", tonumber(data.spacing) or 0, 0, resizeField("spacing", "Change spacing"), "The pixels between the tiles"),
     ts and ui.property("Tiles", nil, { ui.text(("%d, in %d columns"):format(ts.count, ts.columns), { style = STYLES.note }) })

@@ -198,6 +198,31 @@ local function paintTest(test)
     save()
     check(read("tilesets/tiles.lua") == tilesBefore and read("nodes/level.lua") == level,
       "one Undo restores both the tileset and the painted cells")
+    -- linking Tile size scales both tileWidth and tileHeight proportionally in one change
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    local sizeLink = assert(test.panel(tileInspector).state.rects["tile:sizeLink"], "Tileset shows tile:sizeLink")
+    test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
+    test.wait(0.1)
+    tw = assert(test.panel(tileInspector).state.rects["tile:tileWidth"])
+    test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
+    test.key("Ctrl+A")
+    test.text("32")
+    test.key("Return")
+    test.wait(0.3)
+    save()
+    check(read("tilesets/tiles.lua"):find("tileWidth = 32", 1, true) and read("tilesets/tiles.lua"):find("tileHeight = 32", 1, true),
+      "linked Tile size updates both tileWidth and tileHeight:\n" .. read("tilesets/tiles.lua"))
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore and read("nodes/level.lua") == level,
+      "one Undo restores linked Tile size and painted cells")
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    sizeLink = assert(test.panel(tileInspector).state.rects["tile:sizeLink"])
+    test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
+    test.wait(0.1)
   end
 end
 

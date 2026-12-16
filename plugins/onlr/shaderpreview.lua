@@ -12,8 +12,9 @@ local project = require("project")
 local runners = require("runners")
 local graph = require("graph")
 
--- The height of the panel's foot, in layout units.
+-- The estimated minimum height of the panel's foot, in layout units (foot wraps in narrow panels).
 local FOOT = 36
+local STYLES = ui.styles()
 
 -- The seconds after which time starts again at 0, at first, so it never grows without end (DESIGN 13.9).
 local LOOP = 10
@@ -143,7 +144,7 @@ function Preview:view(surface)
   if self.problem then
     rows[#rows + 1] = ui.text(self.problem, { id = "problem", color = "error", wrap = true, padding = 6 })
   end
-  rows[#rows + 1] = ui.row({ id = "foot", height = FOOT, padding = 6, gap = 6, align = "center" }, {
+  rows[#rows + 1] = ui.row({ id = "foot", style = STYLES.bar, padding = 6, gap = 6, align = "center", wrap = true }, {
     ui.text("On", { color = "textDim" }),
     ui.button(self.image and self.image:match("[^/]*$") or "Checker", { id = "image", tooltip = "Choose an image of the project to draw the shader on",
       onClick = function()

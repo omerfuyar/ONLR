@@ -25,7 +25,10 @@ Input.pairs = onlr.property.list(onlr.property.group({
   down = onlr.property.string("down"),
 }), { description = "Four controls read as one stick: get gives its x and y from -1 to 1" })
 Input.deadzone = onlr.property.number(0.5, { min = 0, max = 1, description = "How far a stick moves before it counts" })
-Input.squareDeadzone = onlr.property.bool(false, { description = "The deadzone of a pair is a square, for each axis apart, not a circle" })
+Input.deadzoneShape = onlr.property.choice("circle", {
+  choices = { "circle", "square" },
+  description = "How a pair's deadzone is measured: circle clamps radial stick length, square checks each axis apart",
+})
 Input.joystick = onlr.property.integer(1, {
   min = 0,
   description = "Which joystick is this player's, by the order they were connected: 1 is the first. 0 reads none",
@@ -56,7 +59,7 @@ local function config(self)
     end
     axes[p.name] = { p.left, p.right, p.up, p.down }
   end
-  return { controls = controls, pairs = axes, deadzone = self.deadzone, squareDeadzone = self.squareDeadzone }
+  return { controls = controls, pairs = axes, deadzone = self.deadzone, squareDeadzone = self.deadzoneShape == "square" }
 end
 
 -- The joystick that the property names, when it is connected.
@@ -68,7 +71,7 @@ local function joystickOf(index)
 end
 
 -- The properties that the player is made from: a script that changes one binds the controls again (DESIGN 11.9).
-local MADE_FROM = { "controls", "pairs", "deadzone", "squareDeadzone", "joystick" }
+local MADE_FROM = { "controls", "pairs", "deadzone", "deadzoneShape", "joystick" }
 
 -- A copy of a property's value, to tell later whether a script changed it.
 local function copy(value)

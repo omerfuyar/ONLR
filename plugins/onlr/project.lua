@@ -1191,6 +1191,26 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
+-- Where user-added packages live outside projects, when OpenECS has a tool folder.
+local function userPackagesFolder()
+  local tool = ecs.path.known("tool")
+  return tool and (tool .. "packages/") or nil
+end
+
+-- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
+local function packageSource(name)
+  if type(name) ~= "string" or name == "onlr" or not name:match("^[%w_]+$") then
+    return nil
+  end
+  if fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+    return home() .. "packages/" .. name
+  end
+  local user = userPackagesFolder()
+  if user and fs.info(user .. name .. "/manifest.lua") then
+    return user .. name
+  end
+end
+
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 local function new(folder, settings)
@@ -1228,8 +1248,9 @@ local function new(folder, settings)
   write("nodes/start.lua", format.write({ format = format.FORMAT, id = format.newId({}), name = "Start" }, "node"))
   copyFolder(home() .. "packages/onlr", folder .. "packages/onlr")
   for _, package in ipairs(settings.packages or {}) do
-    if package ~= "onlr" and package:match("^[%w_]+$") and fs.info(home() .. "packages/" .. package .. "/manifest.lua") then
-      copyFolder(home() .. "packages/" .. package, folder .. "packages/" .. package)
+    local src = packageSource(package)
+    if src then
+      copyFolder(src, folder .. "packages/" .. package)
     end
   end
   addLove(folder)
@@ -2198,10 +2219,11 @@ local function addPackage(name)
   if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
     return true
   end
-  if not fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+  local src = packageSource(name)
+  if not src then
     return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
   end
-  copyFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  copyFolder(src, absolute("packages/" .. name))
   scanTypes()
   forgetTypes(assert(P))
   -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
@@ -2453,7 +2475,7 @@ end
 
 -- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, and whether
 -- the project's is older than ONLR's.
----@return { name: string, ours: table?, theirs: table?, older: boolean }[]
+---@return { name: string, group: "builtin"|"firstParty"|"user", ours: table?, user: table?, theirs: table?, older: boolean }[]
 local function packages()
   local byName, list = {}, {}
   local function add(name, key, manifest)
@@ -2461,7 +2483,7 @@ local function packages()
       return
     end
     if not byName[name] then
-      byName[name] = { name = name, older = false }
+      byName[name] = { name = name, older = false, group = "user" }
       list[#list + 1] = byName[name]
     end
     byName[name][key] = manifest
@@ -2469,6 +2491,14 @@ local function packages()
   for _, entry in ipairs(fs.list(home() .. "packages", "") or {}) do
     if entry.type == "folder" then
       add(entry.name, "ours", packageManifest(home() .. "packages/" .. entry.name .. "/"))
+    end
+  end
+  local user = userPackagesFolder()
+  if user then
+    for _, entry in ipairs(fs.list(user, "") or {}) do
+      if entry.type == "folder" and not (byName[entry.name] and byName[entry.name].ours) then
+        add(entry.name, "user", packageManifest(user .. entry.name .. "/"))
+      end
     end
   end
   if P then
@@ -2479,7 +2509,13 @@ local function packages()
     end
   end
   for _, entry in ipairs(list) do
-    entry.older = entry.ours ~= nil and entry.theirs ~= nil and older(entry.theirs.version, entry.ours.version)
+    local upstream = entry.ours or entry.user
+    if entry.ours then
+      entry.group = type(entry.ours.library) == "table" and "firstParty" or "builtin"
+    else
+      entry.group = "user"
+    end
+    entry.older = upstream ~= nil and entry.theirs ~= nil and older(entry.theirs.version, upstream.version)
   end
   table.sort(list, function(a, b)
     return a.name < b.name
@@ -2551,10 +2587,11 @@ local function updatePackage(name)
   if not P or not name:match("^[%w_]+$") or name == "onlr" then
     return false, "No such package."
   end
-  if not fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+  local src = packageSource(name)
+  if not src then
     return false, ("ONLR has no package %s; it is the project's own."):format(name)
   end
-  local done, why = replaceFolder(home() .. "packages/" .. name, absolute("packages/" .. name))
+  local done, why = replaceFolder(src, absolute("packages/" .. name))
   if not done then
     return false, ("%s could not be copied, so the project keeps its own: %s"):format(name, tostring(why))
   end
@@ -2833,6 +2870,33 @@ local functions = {
       end
       t[last] = value
     end, mergeKey("manifest.lua", {}, field))
+  end },
+  setManifestFields = { sig = "void(value fields, string label, value unset)", doc = "Set or unset several fields of the manifest as one change", fn = function(changes, label, unset)
+    edit(label or "Change manifest", function(touch)
+      local t = touch("manifest.lua")
+      if not t then
+        return
+      end
+      local function setAt(field, value)
+        local at, last = t, nil
+        for part in field:gmatch("[^.]+") do
+          if last then
+            at[last] = type(at[last]) == "table" and at[last] or {}
+            at = at[last]
+          end
+          last = part
+        end
+        if last then
+          at[last] = value
+        end
+      end
+      for field, value in pairs(changes or {}) do
+        setAt(field, value)
+      end
+      for _, field in ipairs(unset or {}) do
+        setAt(field, nil)
+      end
+    end)
   end },
   heldFiles = { sig = "value(string kind)", doc = "The paths of the files of a kind that the editor holds, such as graph, in order", fn = function(kind)
     local list = {}

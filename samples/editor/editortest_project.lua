@@ -43,6 +43,46 @@ local function playStopTest(test, waitUntil)
   check(chooseA(), "after Stop, a click in the node view chooses A again")
 end
 
+local function panelsAlikeTest(test, save, waitUntil)
+  check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EC5AA4",
+    "ONLR starts on the dark love theme: " .. tostring(test.setting("ecs.theme")) .. " " .. tostring(test.setting("ecs.colorAccent")))
+  test.setSetting("ecs.theme", "loveLight")
+  check(waitUntil(function()
+    return test.setting("ecs.colorAccent") == "#B81D6A"
+  end), "loveLight updates the accent colour")
+  test.setSetting("ecs.theme", "love")
+  check(waitUntil(function()
+    return test.setting("ecs.colorAccent") == "#EC5AA4"
+  end), "switching back restores the dark love theme")
+  test.call("onlr.showProjectSettings")
+  check(waitUntil(function()
+    local ok, p = pcall(panelOf, test, "onlr.settings")
+    local panel = ok and p and test.panel(p)
+    local r = panel and panel.state and panel.state.rects
+    return r and r["window.size:link"] ~= nil and r.scaleToWindow ~= nil and r["window.icon:path"] ~= nil
+  end), "Project settings shows Window scaling notice and size link")
+  local sid = panelOf(test, "onlr.settings")
+  local sr = test.panel(sid).state.rects
+  local sbox = test.rect(sid)
+  check(sr.scaleToWindow.y < sr["window.icon:path"].y, "Window scaling notice sits before Icon")
+  local slink = sr["window.size:link"]
+  test.click(sbox.x + slink.x + slink.width / 2, sbox.y + slink.y + slink.height / 2)
+  test.wait(0.1)
+  local wbox = assert(test.panel(sid).state.rects["window.width"])
+  test.click(sbox.x + wbox.x + wbox.width * 0.3, sbox.y + wbox.y + wbox.height / 2)
+  test.key("Ctrl+A")
+  test.text("640")
+  test.key("Return")
+  test.wait(0.2)
+  save()
+  check(read("manifest.lua"):find("width = 640") and read("manifest.lua"):find("height = 480"),
+    "linked Project settings Window Size scales both dimensions:\n" .. read("manifest.lua"))
+  test.key("Ctrl+Z")
+  save()
+  test.call("ecs.layout.close")
+  test.wait(0.2)
+end
+
 -- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
 -- it, whose folder takes the game's name in small letters; the window is 1280 by 720 at first, and every package of
 -- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
@@ -63,13 +103,35 @@ local function newProjectTest(test, save, waitUntil)
   end
   test.call("onlr.newProject")
   check(waitUntil(function()
-    return test.call("onlr.folder") == "" and shown("onlr.start") ~= nil
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return test.call("onlr.folder") == "" and p and p.state and p.state.rects and p.state.rects["package:audio"] ~= nil
   end), "New project closes the project and shows the Start panel")
   local id = shown("onlr.start")
   local panel = test.rect(id)
   local function at(name)
     local r = assert(test.panel(id).state.rects[name], "the Start panel shows " .. name)
     return panel.x + r.x + r.width / 2, panel.y + r.y + r.height / 2
+  end
+  do
+    local st = test.panel(id).state
+    check(st.rects["packages:builtin"] and st.rects["packages:firstParty"], "Start groups packages into sections")
+    check(st.rects["package:audio"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
+    check(st.packages.audio == true and st.packages.particles == true and st.packages.physics == true
+      and not st.packages.bump, "Start ticks built-in LÖVE packages by default")
+    test.click(at("windowLink"))
+    test.click(at("width"))
+    test.key("Ctrl+A")
+    test.text("640")
+    test.key("Return")
+    test.wait(0.1)
+    check(test.panel(id).state.width == 640 and test.panel(id).state.height == 360, "Start windowLink scales height proportionally")
+    test.click(at("width"))
+    test.key("Ctrl+A")
+    test.text("1280")
+    test.key("Return")
+    test.click(at("windowLink"))
+    test.wait(0.1)
   end
   test.click(at("name"))
   test.key("Ctrl+A")
@@ -81,6 +143,8 @@ local function newProjectTest(test, save, waitUntil)
   test.wait(0.1)
   test.click(at("package:push"))
   test.wait(0.1)
+  test.wheel(panel.x + panel.width / 2, panel.y + panel.height / 2, -15)
+  test.wait(0.2)
   test.click(at("create"))
   check(waitUntil(function()
     return test.call("onlr.folder") == made
@@ -109,6 +173,11 @@ local function newProjectTest(test, save, waitUntil)
     return p and test.panel(p).state.rects.Addbump ~= nil
   end), "the Packages panel offers to add bump")
   local packagesId = shown("onlr.packages")
+  do
+    local pr = test.panel(packagesId).state.rects
+    check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
+      "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
+  end
   local function click(name)
     local r = assert(test.panel(packagesId).state.rects[name], "the Packages panel shows " .. name)
     local p = test.rect(packagesId)
@@ -166,6 +235,9 @@ return {
       return help.waitUntil(test, condition, seconds)
     end
     playStopTest(test, waitUntil)
+    panelsAlikeTest(test, function()
+      help.save(test)
+    end, waitUntil)
     newProjectTest(test, function()
       help.save(test)
     end, waitUntil)

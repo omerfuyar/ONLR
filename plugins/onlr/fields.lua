@@ -224,6 +224,40 @@ function fields.reset(id, tooltip, onClick)
   return ui.button({ { icon = "reset" } }, { id = id .. ":default", slot = "end", tooltip = tooltip, onClick = onClick })
 end
 
+---A button that toggles proportional linking between two number fields, such as Scale X/Y or Width/Height.
+---@param id string
+---@param linked boolean
+---@param onToggle fun()
+---@return ui.Element
+function fields.linkButton(id, linked, onToggle)
+  return ui.button({ ui.icon(linked and "onlr.link" or "onlr.unlink", { color = linked and "accent" or "textDim" }) }, {
+    id = id,
+    tooltip = linked and "Keep in proportion: on. A click unlocks them" or "Keep in proportion: off. A click keeps their ratio",
+    onClick = onToggle,
+  })
+end
+
+---Computes a partner number in proportion when editing the other member of a linked pair.
+---Uses oldB / oldA when both are non-zero, otherwise copies newA (1:1 from zero). Clamps to minVal and rounds if integer.
+---@param oldA number
+---@param oldB number
+---@param newA number
+---@param minVal number?
+---@param integer boolean?
+---@return number
+function fields.scalePartner(oldA, oldB, newA, minVal, integer)
+  local scaled = (oldA ~= 0 and oldB ~= 0) and (newA * oldB / oldA) or newA
+  if integer then
+    scaled = math.floor(scaled + 0.5)
+  else
+    scaled = math.floor(scaled * 1000 + 0.5) / 1000
+  end
+  if minVal ~= nil and scaled < minVal then
+    scaled = minVal
+  end
+  return scaled
+end
+
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).
 ---@param text string
 ---@param button { label: string, id: string, tooltip: string?, onClick: fun() }?

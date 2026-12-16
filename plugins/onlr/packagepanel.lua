@@ -40,7 +40,8 @@ function Packages.create(panel, saved)
 end
 
 function Packages:saveState()
-  local ids = { "removeUnused", "remove" }
+  local ids = { "removeUnused", "remove", "section:builtin", "section:firstParty", "section:user",
+    "packages:builtin", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
     ids[#ids + 1] = "Add" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
@@ -57,12 +58,13 @@ end
 
 -- What a row says of a package: its version, and whether the project holds it, an older one or one of its own.
 local function status(entry)
-  if entry.ours and not entry.theirs then
-    return entry.ours.version or "", "Add", "Copy it into the project's packages/"
+  local upstream = entry.ours or entry.user
+  if upstream and not entry.theirs then
+    return upstream.version or "", "Add", "Copy it into the project's packages/"
   elseif entry.older then
-    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", entry.ours.version or "?"), "Update",
-      "Replace the project's copy with ONLR's newer one"
-  elseif not entry.ours then
+    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), "Update",
+      "Replace the project's copy with the newer one"
+  elseif not entry.ours and not entry.user then
     return (entry.theirs.version or "") .. "  the project's own", nil, nil
   end
   return (entry.theirs.version or "") .. "  in the project", nil, nil
@@ -97,7 +99,7 @@ end
 
 -- The chosen package: its description, version and licence, its library, its component types, and what uses it.
 function Packages:details(entry)
-  local manifest = entry.theirs or entry.ours or {}
+  local manifest = entry.theirs or entry.ours or entry.user or {}
   local out = {}
   out[#out + 1] = ui.text(manifest.description or "No description.", { wrap = true })
   out[#out + 1] = ui.property("Version", nil, { ui.text(tostring(manifest.version or "?"), {}) })
@@ -152,14 +154,19 @@ function Packages:view()
     return ui.column({ padding = 8 }, { require("fields").empty("No project is open.") })
   end
   local list = project.packages()
-  local items, selected, chosenEntry, held = {}, nil, nil, 0
-  for i, entry in ipairs(list) do
+  local groups = { builtin = {}, firstParty = {}, user = {} }
+  local groupEntries = { builtin = {}, firstParty = {}, user = {} }
+  local chosenEntry, held = nil, 0
+  for _, entry in ipairs(list) do
     held = held + (entry.theirs and 1 or 0)
     local version, action, tooltip = status(entry)
     if entry.name == self.chosen then
-      selected, chosenEntry = i, entry
+      chosenEntry = entry
     end
-    items[#items + 1] = ui.row({ gap = 8 }, {
+    local bucket = groups[entry.group] or groups.firstParty
+    local entries = groupEntries[entry.group] or groupEntries.firstParty
+    entries[#entries + 1] = entry
+    bucket[#bucket + 1] = ui.row({ gap = 8 }, {
       ui.icon("folderPackage"),
       ui.text(entry.name, { grow = 1, width = 0, style = entry.theirs and nil or STYLES.note }),
       ui.text(version, { style = STYLES.note }),
@@ -174,6 +181,29 @@ function Packages:view()
       end }) or false,
     })
   end
+  local sections = {}
+  for _, spec in ipairs({
+    { key = "builtin", title = "Built-in (LÖVE)" },
+    { key = "firstParty", title = "First-party" },
+    { key = "user", title = "User's" },
+  }) do
+    local rows = groups[spec.key]
+    local entries = groupEntries[spec.key]
+    if #rows > 0 then
+      local sectionSelected
+      for idx, entry in ipairs(entries) do
+        if entry.name == self.chosen then
+          sectionSelected = idx
+        end
+      end
+      sections[#sections + 1] = ui.section(spec.title, { id = "section:" .. spec.key }, {
+        ui.list({ id = "packages:" .. spec.key, selected = sectionSelected, onSelect = function(item)
+          self.chosen = entries[item] and entries[item].name
+          self.message = nil
+        end }, rows),
+      })
+    end
+  end
   local out = {
     ui.row({ gap = 8 }, {
       ui.text(("%d in the project"):format(held), { style = STYLES.note, grow = 1, width = 0 }),
@@ -184,10 +214,7 @@ function Packages:view()
     }),
     ui.notice("info", "Every package adds to the exported game. Remove the ones that the game does not use."),
     self.message and ui.notice("warning", self.message) or false,
-    ui.list({ id = "packages", selected = selected, grow = 1, height = 0, onSelect = function(item)
-      self.chosen = list[item] and list[item].name
-      self.message = nil
-    end }, items),
+    ui.scroll({ id = "packages", grow = 1, height = 0 }, sections),
     chosenEntry and self:details(chosenEntry) or false,
   }
   return ui.column({ padding = 8, gap = 8 }, out)
