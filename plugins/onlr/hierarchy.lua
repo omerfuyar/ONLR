@@ -210,7 +210,7 @@ local function dropped(file, id, where, dataType, value)
       local inside = project.bringIn(path)
       local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
       local madeId, message
-      if inside and inside:match("^nodes/.+%.lua$") then
+      if inside and project.isNodeFile(inside) then
         madeId, message = project.addInstance(file, target.path, inside, 0, 0)
       elseif inside and IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")

@@ -429,11 +429,10 @@ local function openFile(file, paths)
   -- so a file opened from the Script workspace, whose view follows its dropdown, shows in the Scene, as Unity opens a scene in its
   -- Scene view, and the Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the
   -- workspace named Scene, as the preset names it (DESIGN 13.1).
-  -- workspaces keep their numbers, which may have gaps, so each number of the ten is asked (OpenECS DESIGN 6.5)
-  for i = 1, 10 do
-    if (target and target.workspace == i) or (not target and ecs.workspace.getName(i) == "Scene") then
-      ecs.workspace.switch(i)
-    end
+  if target then
+    ecs.workspace.switch(target.workspace)
+  else
+    require("shared").switchWorkspace("Scene")
   end
   local made = ecs.layout.open("onlr.view", { file = file, chosen = paths }, target, target and "center" or nil)
   if made then
@@ -1509,7 +1508,7 @@ function View:ghostAt(event)
     for i, path in ipairs(event.value) do
       local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or (not path:match("^/") and not path:match("^%a:[/\\]") and path)
       local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
-      if inside and inside:match("^nodes/.+%.lua$") and inside ~= self.file then
+      if inside and project.isNodeFile(inside) and inside ~= self.file then
         -- the instance's first node lands at the place, keeping its own turn and scale, as addInstance sets its place
         local base = project.file(inside)
         local data = base and base.data or {}
@@ -1547,7 +1546,7 @@ function View:drop(event)
     if inside then
       local ending = (inside:match("%.(%w+)$") or ""):lower()
       local id, message
-      if inside:match("^nodes/.+%.lua$") then
+      if project.isNodeFile(inside) then
         id, message = project.addInstance(self.file, tree.first.path, inside, x, y)
       elseif IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")

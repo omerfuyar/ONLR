@@ -378,21 +378,16 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Editor**
 
-- **P1 · New projects copy all 16 optional packages by default.** `plugins/onlr/startpanel.lua:42-48` Copies 187 files (~1.16 MB), mixes `bump` and `physics` in `Add component`, and bloats exports. Tick only LÖVE's built-in packages (`audio`, `particles`, `physics`) by default (DESIGN 13.2). Batch 10 (or Batch 3). Size: S.
-- **P1 · `shared.lua` bypasses `fs.registerKind` openers with path regexes, breaking package node files.** `plugins/onlr/panels.lua:76-130`, `plugins/onlr/shared.lua:71-96` `path:match("^nodes/.+%.lua$")` misses `packages/<pkg>/nodes/*.lua`, opening them in the code editor. Pass concrete openers to `fs.registerKind` and delegate `shared.openFile` to `fs`. Batch 10. Size: S.
 - **P1 · Circular module dependencies across `plugins/onlr/`.** `nodeview.lua`, `shared.lua`, `graph.lua`, `project.lua`, `runners.lua`, `fields.lua` depend on each other in cycles via lazy `require()`. Enforce a DAG using events (`onlr.restartPreview`) and a low-level `state.lua`. Batch 10. Size: M.
 - **P1 · Top Transform and Game bars clip wrapped controls at UI scale 1.5.** Verified by offscreen screenshots at `ecs.scale = 1.5`: wrapped controls (`Own middle`, `Snap`, `Manifest`, `Turn`, `Touch`) are cut off by the fixed-height bar strip. Let the bars grow or overflow cleanly at 1.5 scale (with [Next](#next) Batch 3 / Batch 10). Size: S.
 - **P2 · Windows case-sensitive path checks, UNC `//` stripping, and `io.popen("cd")` console flash.** `plugins/onlr/project.lua:107-128`, `:850-878`, `export.lua:122-133`, `tileimport.lua:26-37` Replace duplicated Lua path helpers with `std/fs` canonical/containment helpers and `fs.currentFolder()`. Batch 8. Size: M.
 - **P2 · `project.lua` (2,892 lines) conflates 8 responsibilities.** Split into file cache/watch, edits, packages, and lifecycle facade. Batch 10. Size: L.
 - **P2 · ONLR duplicates `push.screen`'s `sizeFor` math and `onlr.save`'s `KEPT` table.** `plugins/onlr/nodeview.lua:834-871`, `inspector.lua:172-183` Report screen size and saveable kinds from the runner. Batch 10. Size: M.
-- **P2 · ONLR probes `ecs.workspace.getName(1..10)`.** `shared.lua:85`, `graph.lua:2240`, `nodeview.lua:432` Collides with OpenECS making out-of-range workspace indices a misuse. Move to `ecs.workspace.list()` once Batch 9 adds it. Batch 10. Size: S.
 - **P2 · Widgets still drawn apart across panels.** Since 2026-12-16 the inspector's and the hierarchy's warnings and errors are `ui.notice`, colours go through `fields.hex` and `fields.rgba`, vector rows through `fields.fieldRow`, panels give tests their rects with `fields.rects`, and Export's button is dimmed while a need is missing, its progress track in the fields' colour. Left: the popup form dialogs (`tilepanels.lua` New tileset vs `export.lua`'s `ask`), the `BAR` styles (`tools.lua`, `tilepanels.lua`), raw coloured `ui.text` in a graph's block (`graph.lua`), hardcoded `ecs.scale` and font sizes, and the empty states that differ. Size: M.
-- **P3 · `shared.lua:140-157` duplicates `ecs.layout.openOrFocus` and wraps 4 std panels.** Remove `showFiles`/`showConsole`/`showViewer`/`showHistory` duplicates. Size: S.
 - **P3 · Minor `ui` misuse in `shaderpreview.lua:192` and `packagepanel.lua:128`.** Remove redundant `ui.forget` in `shaderpreview.lua` and pass a plain span table instead of `ui.text(...)` in `packagepanel.lua`. Size: S.
 
 **Export**
 
-- **P2 · Shipped `.love` exports carry `@meta` stubs and `ONLR.md` docs.** `plugins/onlr/startpanel.lua`, `plugins/onlr/project.lua` Since 2026-12-16 an export leaves the graph compiler out of a project without graphs, and no project holds `annotations.lua` (DESIGN 14.1). 14.1 says that a new project's `manifest.exclude` starts with ONLR's non-runtime files, which the code does not do yet: add them. Batch 10. Size: S.
 - **P3 · Export holds the whole project in memory, on the editor's thread.** `export.lua:107`, `:189-216` The editor stops while it writes. OpenECS's workers now take buffers (OpenECS DESIGN 3.3), so an export can run beside the editor. Size: M.
 
 **Packages**

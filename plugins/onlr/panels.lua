@@ -73,8 +73,29 @@ local function inFolder(folder, path, inPackage)
   local inside = path:sub(1, #folder) == folder or (inPackage and path:match("^packages/[%w_]+/" .. folder:gsub("%-", "%%-")))
   return inside and path or folder .. path:match("[^/]*$")
 end
+-- Each kind opens its files with its own opener, so a package's node files, graphs and tilesets open as the project's do (DESIGN 13.7).
+local function openCode(path)
+  console.open(path, 1)
+end
+local function openTileset(path)
+  -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
+  shared.switchWorkspace("Tile")
+  require("tile").setPaletteTileset(path)
+  shared.show("onlr.palette")
+end
+local function openManifest(path)
+  -- a manifest opens where it is edited: the project's in Project settings, a package's in the Packages panel (DESIGN 13.7)
+  local package = path:match("^packages/([^/]+)/manifest%.lua$")
+  if path == "manifest.lua" then
+    shared.show("onlr.settings")
+  elseif package then
+    require("packagepanel").choose(package)
+  else
+    openCode(path)
+  end
+end
 fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
-  shared.openFile, function(path)
+  nodeview.openFile, function(path)
     path = inFolder("nodes/", path)
     local ok, message = project.newNodeFile(path)
     if ok then
@@ -84,7 +105,7 @@ fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, fo
     return ok, message
   end)
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
-  shared.openFile, function(path)
+  openCode, function(path)
     -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
     path = inFolder("components/", path, true)
     local ok, message = project.newScript(path)
@@ -95,20 +116,20 @@ fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }
   end)
 -- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
 fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
-  shared.openFile, function(path)
+  graph.openFile, function(path)
     return graph.newFile("ira-scripts", path)
   end)
 fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { "lua" }, folder = "ira-shaders/", icon = "fileShader", color = "#c678dd" },
-  shared.openFile, function(path)
+  graph.openFile, function(path)
     return graph.newFile("ira-shaders", path)
   end)
 -- tilesets, data files in tilesets/, the project's or a package's, whose tiles grids paint (DESIGN 11.7); a code editor edits them
 fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua" }, folder = "tilesets/", icon = "grid", color = "#e5c07b", view = "text" },
-  shared.openFile, function(path)
+  openTileset, function(path)
     path = inFolder("tilesets/", path, true)
     local ok, message = project.newTileset(path)
     if ok then
-      shared.openFile(path)
+      openTileset(path)
       files.reveal(path)
     end
     return ok, message or ""
@@ -118,7 +139,7 @@ fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua"
 -- each package of packages/ (DESIGN 11.2)
 fs.registerKind({ name = "onlr.package", label = "Package", folders = true, folder = "packages/", icon = "folderPackage", color = "accent" })
 -- the manifests, the project's and each package's, by their name in any folder, which a code editor edits (DESIGN 3.2, 11.2)
-fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifest.lua" }, icon = "fileSettings", view = "text" }, shared.openFile)
+fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifest.lua" }, icon = "fileSettings", view = "text" }, openManifest)
 
 files.setHandlers({
   -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.

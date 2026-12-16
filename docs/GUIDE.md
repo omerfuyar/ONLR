@@ -780,7 +780,7 @@ The Windows build's `.exe` shows your game's icon, the **Window icon** of the pr
 
   The first build takes several minutes, since Gradle downloads what it needs. The Export panel shows its step, the time it has taken and Gradle's last task, and **Cancel** stops Gradle; until the export ends, the panel's other controls wait, so you cannot start another one. A shader that a phone cannot run, since a phone's GPU reads GLSL ES, stops the export, and the console names its file and its line.
 
-Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text.
+Files whose names start with a dot, such as `.onlr/`, stay out, and so do the patterns of the manifest's `exclude`, such as `notes/` for a folder and all in it, `*.psd` for the files of the project's folder that end so, or `**/*.psd` for those of every folder. Every other file goes in, since a script may name a file in a text. A new project's `exclude` already lists ONLR's files that a game never reads, each package's `ONLR.md` and the definitions that only a code editor reads, such as `packages/bump/bump.lua`; take a line out to ship that file.
 
 ## 10. Keys
 
