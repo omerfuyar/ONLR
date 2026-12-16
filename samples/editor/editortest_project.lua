@@ -58,17 +58,17 @@ local function panelsAlikeTest(test, save, waitUntil)
   check(waitUntil(function()
     local ok, p = pcall(panelOf, test, "onlr.settings")
     local panel = ok and p and test.panel(p)
-    local r = panel and panel.state and panel.state.rects
+    local r = panel and panel.test and panel.test.rects
     return r and r["window.size:link"] ~= nil and r.scaleToWindow ~= nil and r["window.icon:path"] ~= nil
   end), "Project settings shows Window scaling notice and size link")
   local sid = panelOf(test, "onlr.settings")
-  local sr = test.panel(sid).state.rects
+  local sr = test.panel(sid).test.rects
   local sbox = test.rect(sid)
   check(sr.scaleToWindow.y < sr["window.icon:path"].y, "Window scaling notice sits before Icon")
   local slink = sr["window.size:link"]
   test.click(sbox.x + slink.x + slink.width / 2, sbox.y + slink.y + slink.height / 2)
   test.wait(0.1)
-  local wbox = assert(test.panel(sid).state.rects["window.width"])
+  local wbox = assert(test.panel(sid).test.rects["window.width"])
   test.click(sbox.x + wbox.x + wbox.width * 0.3, sbox.y + wbox.y + wbox.height / 2)
   test.key("Ctrl+A")
   test.text("640")
@@ -105,16 +105,16 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local s = shown("onlr.start")
     local p = s and test.panel(s)
-    return test.call("onlr.folder") == "" and p and p.state and p.state.rects and p.state.rects["package:audio"] ~= nil
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects["package:audio"] ~= nil
   end), "New project closes the project and shows the Start panel")
   local id = shown("onlr.start")
   local panel = test.rect(id)
   local function at(name)
-    local r = assert(test.panel(id).state.rects[name], "the Start panel shows " .. name)
+    local r = assert(test.panel(id).test.rects[name], "the Start panel shows " .. name)
     return panel.x + r.x + r.width / 2, panel.y + r.y + r.height / 2
   end
   do
-    local st = test.panel(id).state
+    local st = test.panel(id).test
     check(st.rects["packages:builtin"] and st.rects["packages:firstParty"], "Start groups packages into sections")
     check(st.rects["package:audio"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
     check(st.packages.audio == true and st.packages.particles == true and st.packages.physics == true
@@ -125,7 +125,7 @@ local function newProjectTest(test, save, waitUntil)
     test.text("640")
     test.key("Return")
     test.wait(0.1)
-    check(test.panel(id).state.width == 640 and test.panel(id).state.height == 360, "Start windowLink scales height proportionally")
+    check(test.panel(id).test.width == 640 and test.panel(id).test.height == 360, "Start windowLink scales height proportionally")
     test.click(at("width"))
     test.key("Ctrl+A")
     test.text("1280")
@@ -175,7 +175,7 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local s = shown("onlr.start")
     local p = s and test.panel(s)
-    return p and p.state and p.state.rects and p.state.rects.create ~= nil and p.state.rects.open ~= nil
+    return p and p.test and p.test.rects and p.test.rects.create ~= nil and p.test.rects.open ~= nil
   end), "Start opens from the menu Panel while a project is open")
   check(test.call("onlr.folder") == made, "showing Start keeps the project open")
   test.call("ecs.layout.close")
@@ -187,11 +187,11 @@ local function newProjectTest(test, save, waitUntil)
   test.call("onlr.showPackages")
   check(waitUntil(function()
     local p = shown("onlr.packages")
-    return p and test.panel(p).state.rects.Addbump ~= nil
+    return p and test.panel(p).test.rects.Addbump ~= nil
   end), "the Packages panel offers to add bump")
   local packagesId = shown("onlr.packages")
   do
-    local pr = test.panel(packagesId).state.rects
+    local pr = test.panel(packagesId).test.rects
     check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
       "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
   end
@@ -201,12 +201,12 @@ local function newProjectTest(test, save, waitUntil)
     check(test.call("onlr.addPackage", "binser"), "addPackage copies binser into the project")
     test.call("fs.openFile", "packages/binser/manifest.lua")
     test.wait(0.2)
-    test.match(test.panel(packagesId).state.chosen, "binser", "a package's manifest opens in the Packages panel")
+    test.match(test.panel(packagesId).test.chosen, "binser", "a package's manifest opens in the Packages panel")
     local function fsWarnings()
-      return (test.panel(panelOf(test, "console.log")).state.sources or {}).fs or 0
+      return (test.panel(panelOf(test, "console.log")).test.sources or {}).fs or 0
     end
     local before = fsWarnings()
-    local p, list = test.rect(packagesId), test.panel(packagesId).state.rects["packages:firstParty"]
+    local p, list = test.rect(packagesId), test.panel(packagesId).test.rects["packages:firstParty"]
     for y = list.y + 4, list.y + list.height - 4, 6 do
       test.move(p.x + list.x + list.width / 2, p.y + y)
       test.wait(0.02)
@@ -215,7 +215,7 @@ local function newProjectTest(test, save, waitUntil)
     check(test.call("onlr.removePackage", "binser"), "binser is removed again")
   end
   local function click(name)
-    local r = assert(test.panel(packagesId).state.rects[name], "the Packages panel shows " .. name)
+    local r = assert(test.panel(packagesId).test.rects[name], "the Packages panel shows " .. name)
     local p = test.rect(packagesId)
     test.click(p.x + r.x + r.width / 2, p.y + r.y + r.height / 2)
   end
@@ -281,30 +281,30 @@ local function newProjectTest(test, save, waitUntil)
   end
   local inspId = assert(shown("onlr.inspector"), "Inspector is shown")
   check(waitUntil(function()
-    local r = test.panel(inspId).state.rects
+    local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":bump.body:conflicts"] ~= nil and r[rootId .. ":physics.body:conflicts"] ~= nil
   end), "Inspector shows conflicts notices on bump.body and physics.body")
   check(test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider"), "remove physics.collider")
   check(waitUntil(function()
-    local r = test.panel(inspId).state.rects
+    local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":physics.body:addCollider"] ~= nil
   end), "Inspector warns and offers Add collider when physics.body lacks physics.collider")
   do
     local ir = test.rect(inspId)
-    local btn = test.panel(inspId).state.rects[rootId .. ":physics.body:addCollider"]
+    local btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
     for _ = 1, 15 do
       if btn and btn.y >= 0 and btn.y + btn.height <= ir.height then
         break
       end
       test.wheel(ir.x + ir.width / 2, ir.y + ir.height / 2, (btn and btn.y < 0) and 3 or -3)
       test.wait(0.05)
-      btn = test.panel(inspId).state.rects[rootId .. ":physics.body:addCollider"]
+      btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
     end
     check(btn ~= nil, "Add collider button has a rect")
     test.click(ir.x + btn.x + btn.width / 2, ir.y + btn.y + btn.height / 2)
   end
   check(waitUntil(function()
-    local r = test.panel(inspId).state.rects
+    local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":physics.body:addCollider"] == nil and r[rootId .. ":physics.collider:enabled"] ~= nil
   end), "clicking Add collider restores physics.collider")
   save()
@@ -314,20 +314,20 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local s = shown("onlr.start")
     local p = s and test.panel(s)
-    return test.call("onlr.folder") == "" and p and p.state and p.state.rects and p.state.rects.recent1 ~= nil
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects.recent1 ~= nil
   end), "Start panel offers recent project")
   os.execute(("rm -rf '%spackages/bump'"):format(made))
   do
     local sid = shown("onlr.start")
     local sp = test.rect(sid)
-    local r1 = test.panel(sid).state.rects.recent1
+    local r1 = test.panel(sid).test.rects.recent1
     for _ = 1, 15 do
       if r1 and r1.y + r1.height <= sp.height then
         break
       end
       test.wheel(sp.x + sp.width / 2, sp.y + sp.height / 2, -5)
       test.wait(0.05)
-      r1 = test.panel(sid).state.rects.recent1
+      r1 = test.panel(sid).test.rects.recent1
     end
     test.click(sp.x + r1.x + r1.width / 2, sp.y + r1.y + r1.height / 2)
   end
@@ -363,29 +363,29 @@ local function filesAndBackTest(test, waitUntil)
   test.click(tile1x, tile1y)
   test.click(tile1x, tile1y) -- enter first folder (components/)
   check(waitUntil(function()
-    return test.panel(filesId).state.dir ~= ""
+    return test.panel(filesId).test.dir ~= ""
   end), "double-clicking folder in ONLR Files enters it and adds history")
-  local subDir = test.panel(filesId).state.dir
+  local subDir = test.panel(filesId).test.dir
   test.click(frect.x + 220, frect.y + frect.height - 24, 4) -- MouseBack button 4
   check(waitUntil(function()
-    local st = test.panel(filesId).state
+    local st = test.panel(filesId).test
     return st.dir == "" and st.canForward == true
   end), "MouseBack navigates back in ONLR Files")
   test.click(frect.x + 220, frect.y + frect.height - 24, 5) -- MouseForward button 5
   check(waitUntil(function()
-    return test.panel(filesId).state.dir == subDir
+    return test.panel(filesId).test.dir == subDir
   end), "MouseForward navigates forward in ONLR Files")
   test.key("Alt+Left")
   check(waitUntil(function()
-    return test.panel(filesId).state.dir == ""
+    return test.panel(filesId).test.dir == ""
   end), "Alt+Left navigates back to project root")
 
   -- Multi-selection in Files updates Viewer with primary and Inspector with N files selected.
   test.click(frect.x + 220, frect.y + frect.height - 24)
   test.key("Ctrl+A")
   check(waitUntil(function()
-    local fst = test.panel(filesId).state
-    local ist = test.panel(inspId).state
+    local fst = test.panel(filesId).test
+    local ist = test.panel(inspId).test
     return #fst.chosen > 1 and ist.files ~= nil and #ist.files > 1
   end), "multi-selection in ONLR Files shows multiple files in Inspector")
 
@@ -395,35 +395,35 @@ local function filesAndBackTest(test, waitUntil)
   test.wait(0.2)
   test.dropOver(vrect.x + vrect.width / 2, vrect.y + vrect.height / 2)
   check(waitUntil(function()
-    return test.panel(viewId).state.externalDrop == true
+    return test.panel(viewId).test.externalDrop == true
   end), "external dropOver activates Node view drop frame and banner")
   test.dropLeave()
   check(waitUntil(function()
-    return test.panel(viewId).state.externalDrop == nil
+    return test.panel(viewId).test.externalDrop == nil
   end), "dropLeave clears Node view externalDrop")
 
   -- External dropOver on an Inspector image reference row highlights that row cleanly.
   test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
   check(waitUntil(function()
-    local r = test.panel(inspId).state.rects
+    local r = test.panel(inspId).test.rects
     return r and r["aaaaaa:thing:picture:path"] ~= nil
   end), "Inspector shows thing.picture reference row for dropOver check")
-  local imgRow = test.panel(inspId).state.rects["aaaaaa:thing:picture:path"]
+  local imgRow = test.panel(inspId).test.rects["aaaaaa:thing:picture:path"]
   for _ = 1, 10 do
     if imgRow.y + imgRow.height <= irect.height then
       break
     end
     test.wheel(irect.x + irect.width / 2, irect.y + irect.height / 2, -3)
     test.wait(0.05)
-    imgRow = test.panel(inspId).state.rects["aaaaaa:thing:picture:path"]
+    imgRow = test.panel(inspId).test.rects["aaaaaa:thing:picture:path"]
   end
   test.dropOver(irect.x + imgRow.x + imgRow.width / 2, irect.y + imgRow.y + imgRow.height / 2)
   check(waitUntil(function()
-    return test.panel(inspId).state.dropHover == "aaaaaa:thing:picture"
+    return test.panel(inspId).test.dropHover == "aaaaaa:thing:picture"
   end), "external dropOver highlights hovered Inspector image reference row")
   test.dropLeave()
   check(waitUntil(function()
-    return test.panel(inspId).state.dropHover == nil
+    return test.panel(inspId).test.dropHover == nil
   end), "dropLeave clears Inspector dropHover")
 end
 

@@ -16,7 +16,7 @@ local function graphTest(test)
   test.call("onlr.openGraph", "ira-scripts/sum.lua")
   local graphPanel = panelOf(test, "onlr.graph", 2)
   check(waitUntil(function()
-    return test.panel(graphPanel).state.file == "ira-scripts/sum.lua"
+    return test.panel(graphPanel).test.file == "ira-scripts/sum.lua"
   end, 4), "the Script workspace's graph panel shows the new graph")
   local shownWorkspace
   for _, item in ipairs(test.titleBar()) do
@@ -30,7 +30,7 @@ local function graphTest(test)
   do
     local add
     check(waitUntil(function()
-      add = test.panel(graphPanel).state.rects and test.panel(graphPanel).state.rects["need:add"]
+      add = test.panel(graphPanel).test.rects and test.panel(graphPanel).test.rects["need:add"]
       return add
     end, 4), "the list has Add need")
     local panelRect = test.rect(graphPanel)
@@ -53,7 +53,7 @@ local function graphTest(test)
   end
   local board = test.rect(graphPanel)
   local function rects()
-    return test.panel(graphPanel).state.rects or {}
+    return test.panel(graphPanel).test.rects or {}
   end
   -- a right click on the board opens the list of blocks; the search finds Add, and Return adds it at the click
   local function addBlock(name, x, y)
@@ -92,7 +92,7 @@ local function graphTest(test)
     return test.call("onlr.previewReady")
   end, 20), "the preview runs")
   test.wait(2.5)
-  for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).state.order or {}) do
+  for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
     check(not line:find("did not answer", 1, true), "an ira-script's change does not end the preview: " .. line)
   end
   local function centre(id)

@@ -13,7 +13,7 @@ local function gitTest(test)
   end
   local gitPanel, filesPanel = panelOf(test, "git.view"), panelOf(test, "files.tree")
   local function state()
-    return test.panel(gitPanel).state
+    return test.panel(gitPanel).test
   end
   local function settled(condition)
     for _ = 1, 200 do
@@ -47,11 +47,11 @@ local function gitTest(test)
   showTab(test, "files.tree", "console.log", 30)
   -- the grid shows the project's top, with nodes/ and its dot, or nodes/ itself, where the chosen nodes' file is, with its letter
   local function marks()
-    return test.panel(filesPanel).state.marks or {}
+    return test.panel(filesPanel).test.marks or {}
   end
   check(settled(function()
     return marks().nodes == "•" or marks()["nodes/start.lua"] == "M"
-  end), "the files panel marks the node file, or the folder that holds it: " .. tostring(test.panel(filesPanel).state.dir))
+  end), "the files panel marks the node file, or the folder that holds it: " .. tostring(test.panel(filesPanel).test.dir))
   check(#test.call("onlr.unsavedFiles") == 0, "the project has no unsaved files")
 
   file = assert(io.open("nodes/start.lua", "wb"))

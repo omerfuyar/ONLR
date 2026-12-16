@@ -17,7 +17,7 @@ local function scriptTest(test)
   test.call("onlr.openGraph", "ira-scripts/door.lua")
   local graphPanel = panelOf(test, "onlr.graph", 2)
   local function state()
-    return test.panel(graphPanel).state
+    return test.panel(graphPanel).test
   end
   check(waitUntil(function()
     return state().file == "ira-scripts/door.lua"
@@ -62,7 +62,7 @@ local function scriptTest(test)
     return made
   end
   local function consoleSays(text)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).state.order or {}) do
+    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
       if line:find(text, 1, true) then
         return true
       end
@@ -177,7 +177,7 @@ local function scriptTest(test)
   file:close()
   test.wait(0.5)
   local viewPanel = panelOf(test, "onlr.view", 2)
-  test.match(test.panel(viewPanel).state.follow, true, "the Script workspace's node view follows the Scene")
+  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view follows the Scene")
   check(test.panel(viewPanel).title:find("^Follow Scene: "), "its title says so: " .. test.panel(viewPanel).title)
   local view = test.rect(viewPanel)
   test.click(view.x + 60, view.y + 16)
@@ -192,7 +192,7 @@ local function scriptTest(test)
     "its dropdown: " .. table.concat(labels, ", "))
   test.choose("nodes/doortest.lua")
   test.wait(0.3)
-  test.match(test.panel(viewPanel).state, { follow = false, file = "nodes/doortest.lua" }, "the dropdown chooses a node file of its own")
+  test.match(test.panel(viewPanel).test, { follow = false, file = "nodes/doortest.lua" }, "the dropdown chooses a node file of its own")
   test.screenshot("script-view.png")
   os.remove("played.txt")
   test.key("F5")
@@ -209,7 +209,7 @@ local function scriptTest(test)
   test.wait(0.2)
   test.choose("Follow Scene")
   test.wait(0.3)
-  test.match(test.panel(viewPanel).state.follow, true, "Follow Scene follows the Scene again")
+  test.match(test.panel(viewPanel).test.follow, true, "Follow Scene follows the Scene again")
   os.remove("played.txt")
   test.key("F5")
   check(waitUntil(function()
@@ -225,7 +225,7 @@ local function scriptTest(test)
   local opened
   check(waitUntil(function()
     for _, panel in ipairs(test.panels()) do
-      if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).state.file == "nodes/doortest.lua" then
+      if panel.type == "onlr.view" and panel.workspace == 1 and test.panel(panel.id).test.file == "nodes/doortest.lua" then
         opened = panel.id
       end
     end
@@ -236,7 +236,7 @@ local function scriptTest(test)
     shown = item.kind == "workspace" and item.label or shown
   end
   check(tostring(shown):find("Scene", 1, true), "and the Scene workspace shows: " .. tostring(shown))
-  test.match(test.panel(viewPanel).state.follow, true, "the Script workspace's node view still follows the Scene")
+  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view still follows the Scene")
   test.screenshot("script-opens-scene.png")
   -- its view closes again, and the Script workspace shows, where the graph is
   test.call("ecs.layout.close")

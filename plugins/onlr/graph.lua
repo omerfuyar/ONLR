@@ -2019,13 +2019,25 @@ function Graph:rects()
   return found
 end
 
+-- what the panel reads back when it opens again: its file, its kind and the blocks whose pictures are folded (DESIGN 13.9)
 function Graph:saveState()
+  local folded, unfolded = {}, {}
+  for id, is in pairs(self.folded) do
+    local list = is and folded or unfolded
+    list[#list + 1] = id
+  end
+  table.sort(folded)
+  table.sort(unfolded)
+  return { file = self.file, kind = self.kind, folded = folded, unfolded = unfolded }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Graph:testState()
   local chosen = {}
   for id in pairs(self.chosen) do
     chosen[#chosen + 1] = id
   end
   table.sort(chosen)
-  -- the file is read back; the rest is a test's
   local folded, unfolded = {}, {}
   for id, is in pairs(self.folded) do
     local list = is and folded or unfolded
@@ -2037,7 +2049,6 @@ function Graph:saveState()
   for _ in pairs(self.pictures) do
     pictures = pictures + 1
   end
-  -- the file, the kind and the folded pictures are read back; the rest is a test's
   return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, unfolded = unfolded, pictures = pictures,
     problem = self.problem and (self.problem.block or "") or nil, rects = self:rects() }
 end
@@ -2095,6 +2106,7 @@ ecs.panel.registerType({
     end
   end,
   saveState = Graph.saveState,
+  testState = Graph.testState,
   save = Graph.save,
   destroy = Graph.destroy,
 })

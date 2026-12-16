@@ -90,7 +90,8 @@ function Transform:view()
   })
 end
 
-function Transform:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Transform:testState()
   -- not read back; a test checks that the step's field, the bar's last control, fits its line
   return { step = ui.rect(self.panel, "step") }
 end
@@ -173,7 +174,8 @@ function Game:view()
   })
 end
 
-function Game:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Game:testState()
   -- not read back; a test finds the window dropdown, Turn and Touch here
   return { playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
     playTouch = ui.rect(self.panel, "playTouch") }
@@ -204,7 +206,8 @@ function Overlays:view()
   return bar(buttons, 4)
 end
 
-function Overlays:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Overlays:testState()
   -- not read back; a test reads what the bar shows and finds its buttons here
   local state = {}
   for _, overlay in ipairs(nodeview.overlays() or {}) do
@@ -236,7 +239,8 @@ function Action:view()
   })
 end
 
-function Action:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Action:testState()
   -- not read back; a test reads the history's place and finds the buttons here
   local history = project.historyState()
   return {
@@ -256,7 +260,7 @@ ecs.panel.registerType(ui.panelType({
   category = "Toolbars",
   open = "onlr.showTransform",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.tool", "onlr.settings" },
-  create = Transform.create, view = Transform.view, saveState = Transform.saveState,
+  create = Transform.create, view = Transform.view, testState = Transform.testState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "game",
@@ -264,7 +268,7 @@ ecs.panel.registerType(ui.panelType({
   category = "Toolbars",
   open = "onlr.showGame",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
-  create = Game.create, view = Game.view, saveState = Game.saveState,
+  create = Game.create, view = Game.view, testState = Game.testState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "overlays",
@@ -272,7 +276,7 @@ ecs.panel.registerType(ui.panelType({
   category = "Toolbars",
   open = "onlr.showOverlays",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.overlays" },
-  create = Overlays.create, view = Overlays.view, saveState = Overlays.saveState,
+  create = Overlays.create, view = Overlays.view, testState = Overlays.testState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "action",
@@ -280,5 +284,5 @@ ecs.panel.registerType(ui.panelType({
   category = "Toolbars",
   open = "onlr.showAction",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "history.changed" },
-  create = Action.create, view = Action.view, saveState = Action.saveState,
+  create = Action.create, view = Action.view, testState = Action.testState,
 }))

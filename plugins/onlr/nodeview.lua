@@ -2112,10 +2112,9 @@ function View:event(event)
   end
 end
 
+-- what the view reads back when it opens again: its file, place, zoom, overlays and, in a picker, what it follows (DESIGN 13.3)
 function View:saveState()
-  -- error is not read back: a test reads why the view cannot show its file
-  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom, error = self.error,
-    externalDrop = self.externalDrop or nil }
+  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
   if next(self.overlays) then
     state.overlays = format.copy(self.overlays)
   end
@@ -2123,6 +2122,14 @@ function View:saveState()
     state.follow = self.follow == true
     state.kind = self.pickerKind
   end
+  return state
+end
+
+-- what a test reads of the view, which no session keeps: why it cannot show its file, and a drop from another application that hovers
+-- (OpenECS DESIGN 4.1)
+function View:testState()
+  local state = self:saveState()
+  state.error, state.externalDrop = self.error, self.externalDrop or nil
   return state
 end
 
@@ -2174,6 +2181,7 @@ ecs.panel.registerType({
   draw = View.draw,
   event = View.event,
   saveState = View.saveState,
+  testState = View.testState,
   save = View.save,
   destroy = View.destroy,
 })

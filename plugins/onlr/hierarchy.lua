@@ -537,7 +537,13 @@ function Hierarchy:event(event)
   end
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Hierarchy:saveState()
+  return { open = self.open, file = self.openFile }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Hierarchy:testState()
   -- What is chosen is the project's, and is not read back; a test reads it, and the marks' rectangles of the rows built, here.
   local chosen = project.chosen()
   local marks = {}
@@ -562,5 +568,5 @@ ecs.panel.registerType(ui.panelType({
   create = Hierarchy.create,
   view = Hierarchy.view,
   event = Hierarchy.event,
-  saveState = Hierarchy.saveState,
+  saveState = Hierarchy.saveState, testState = Hierarchy.testState,
 }))

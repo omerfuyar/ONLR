@@ -29,7 +29,13 @@ function Packages.create(panel, saved)
   return state
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Packages:saveState()
+  return { chosen = self.chosen }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Packages:testState()
   local ids = { "removeUnused", "remove", "section:builtin", "section:firstParty", "section:user",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
@@ -210,7 +216,7 @@ ecs.panel.registerType(ui.panelType({
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.packages", "onlr.saved", "onlr.disk" },
   create = Packages.create,
   view = Packages.view,
-  saveState = Packages.saveState,
+  saveState = Packages.saveState, testState = Packages.testState,
 }))
 
 -- what uses a package is found again after any change of the project's files, as a save or a change on disk may add or take one

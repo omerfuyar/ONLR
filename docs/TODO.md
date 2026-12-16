@@ -275,7 +275,6 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 ## OpenECS and OpenECS-std
 
-- **Sessions hold what only tests read.** Found by the owner on 2026-12-16: a panel's `saveState` is both what the session keeps and what a test reads (`test.panel(id).state`), so the session holds test data as plain text, again for each panel of a type. OpenECS-std's Git panel saves its history's subjects, its changes, branches and every button's rectangle, once per Git panel, and ONLR has one in each workspace; it reads back only `tab`. ONLR's panels do the same with their `rects` (`fields.rects`, the Overlays bar's state). The way out is OpenECS's: a panel type's state for tests apart from what it keeps, such as a `testState` that only `--test` asks for, so `saveState` keeps the panel's own small state, its folder, tab or folds, and the Git panel reads its history from git when it opens. A change of the plugin interface (OpenECS's interface-change skill); ONLR's panels follow. Size: M.
 
 An audit of the core, ui and the other standard plugins, on 2026-12-02, found logic for one use, limits that make no sense, and features that repeat each other. The owner decided on 2026-12-02, in this order:
 

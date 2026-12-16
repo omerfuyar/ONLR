@@ -207,7 +207,8 @@ function Start:view()
   return ui.scroll({ id = "start", padding = 8, gap = 8 }, out)
 end
 
-function Start:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Start:testState()
   local ids = { "name", "location", "width", "height", "windowLink", "all", "none", "create", "open", "recent1",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
@@ -230,7 +231,7 @@ ecs.panel.registerType(ui.panelType({
   redrawOn = { "onlr.opened", "onlr.closed" },
   create = Start.create,
   view = Start.view,
-  saveState = Start.saveState,
+  testState = Start.testState,
 }))
 
 -- Shows the Start panel where the node view is, in the workspace that is shown: by itself while no project is open, and from the menu

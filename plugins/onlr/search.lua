@@ -295,7 +295,8 @@ function Search:shown()
   return shown
 end
 
-function Search:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Search:testState()
   -- not read back; a test reads what shows
   return { query = self.query, selected = self.selected, shown = self:shown() }
 end
@@ -320,7 +321,7 @@ ecs.panel.registerType(ui.panelType({
   open = "onlr.search",
   create = Search.create,
   view = Search.view,
-  saveState = Search.saveState,
+  testState = Search.testState,
   destroy = Search.destroy,
 }))
 

@@ -3,7 +3,7 @@
 return {
   name = "onlr",
   version = "0.1.0",
-  api = 8,
+  api = 9,
   type = "lua",
   description = "ONLR editor panels, runners, preview link, and project exporter",
   depends = {

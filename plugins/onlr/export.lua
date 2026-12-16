@@ -1035,7 +1035,8 @@ function Export:view()
   return ui.scroll({ id = "panel", padding = 8, gap = 8 }, out)
 end
 
-function Export:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Export:testState()
   -- not read back; a test finds the folder's field here
   return { folder = ui.rect(self.panel, "folder") }
 end
@@ -1048,7 +1049,7 @@ ecs.panel.registerType(ui.panelType({
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.settings", "onlr.exported" },
   create = Export.create,
   view = Export.view,
-  saveState = Export.saveState,
+  testState = Export.testState,
 }))
 
 local functions = {

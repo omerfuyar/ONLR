@@ -167,7 +167,13 @@ function Palette:event(event)
   self.panel:redraw()
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Palette:saveState()
+  return { zoom = self.zoomed and self.zoom or nil }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Palette:testState()
   -- the tiles' middles in the panel, by their numbers, and the chosen tiles; not read back, a test finds them here
   local tiles = {}
   local ts = tile.tileset(tile.paletteTileset())
@@ -194,7 +200,7 @@ ecs.panel.registerType({
   end,
   draw = Palette.draw,
   event = Palette.event,
-  saveState = Palette.saveState,
+  saveState = Palette.saveState, testState = Palette.testState,
 })
 
 return {}
