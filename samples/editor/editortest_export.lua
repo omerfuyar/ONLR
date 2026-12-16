@@ -470,6 +470,37 @@ end
   test.setSetting("onlr.windowsRuntime", nil)
   check(list("unzip -l out/Editor-windows-x86_64.zip"):find(" Editor/love.dll\n"), "the export uses the runtime that the setting names in quotes")
 
+  -- Clearing onlr.windowsRuntime to empty string disables the downloaded fallback instead of silently falling back.
+  os.remove("out/Editor-windows-x86_64.zip")
+  test.setSetting("onlr.windowsRuntime", "")
+  test.call("onlr.exportWindows")
+  test.wait(0.3)
+  check(read("out/Editor-windows-x86_64.zip") == "", "cleared windowsRuntime exports nothing instead of falling back")
+  test.setSetting("onlr.windowsRuntime", nil)
+
+  -- Settings real defaults, Settings panel controls, and hidden internal flags.
+  local envLove = os.getenv("LOVE")
+  if envLove and envLove ~= "" then
+    check(test.setting("onlr.love") == envLove, "onlr.love defaults to LOVE when set: " .. tostring(test.setting("onlr.love")))
+  else
+    check(tostring(test.setting("onlr.love")):find("runtimes/11.5/", 1, true) ~= nil, "onlr.love defaults to downloaded runtime")
+  end
+  check(tostring(test.setting("onlr.windowsRuntime")):find("windows-x86_64/love/", 1, true) ~= nil, "windowsRuntime defaults to runtime folder")
+  check(tostring(test.setting("onlr.linuxRuntime")):find("linux-x86_64/love/", 1, true) ~= nil, "linuxRuntime defaults to runtime folder")
+  check(tostring(test.setting("onlr.androidSdk")) ~= "", "androidSdk has non-empty default folder")
+  check(type(test.setting("onlr.jdk")) == "string", "jdk setting has string folder default")
+  for _, name in ipairs({ "onlr.love", "onlr.windowsRuntime", "onlr.linuxRuntime", "onlr.androidSdk", "onlr.jdk" }) do
+    test.call("settings.show", name)
+    test.wait()
+    check(test.panel(panelOf(test, "settings.window")).state.selected == name, "Settings shows " .. name)
+  end
+  local okPlaying = pcall(test.call, "settings.show", "onlr.playing")
+  local okPaused = pcall(test.call, "settings.show", "onlr.paused")
+  check(not okPlaying and not okPaused, "settings.show rejects hidden playing and paused settings")
+  test.misuses()
+  test.call("ecs.layout.close")
+  test.wait(0.1)
+
 end
 
 return {

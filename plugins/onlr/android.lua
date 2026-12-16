@@ -58,18 +58,7 @@ for density in pairs(ICONS) do
   CHANGED[#CHANGED + 1] = "app/src/main/res/drawable-" .. density .. "/love.png"
 end
 
-ecs.setting.declare({
-  name = "androidSdk",
-  type = "string",
-  description = "The Android SDK's folder, for Android builds; when empty, ANDROID_SDK_ROOT or ANDROID_HOME names it, or else Android Studio's own",
-  default = "",
-})
-ecs.setting.declare({
-  name = "jdk",
-  type = "string",
-  description = "JDK 17's folder, which builds for Android; when empty, JAVA_HOME names it, or else the system's usual places",
-  default = "",
-})
+
 
 ---What ONLR knows of love-android's sources: android.SOURCES, or the field android of the table that the Lua file which the
 ---variable ONLR_RUNTIMES names returns, so a test downloads from a server of its own (DESIGN 15.2, 16).
@@ -110,6 +99,61 @@ local function home()
   return os.getenv(isWindows and "USERPROFILE" or "HOME") or ""
 end
 
+-- Whether a folder is a JDK of version 17, by its release file.
+local function isJdk17(folder)
+  local release = fs.info(folder .. "release") and fs.read(folder .. "release")
+  local java = folder .. "bin/" .. (isWindows and "java.exe" or "java")
+  return release and release:find('JAVA_VERSION="17', 1, true) ~= nil and fs.info(java) ~= nil
+end
+
+local function defaultSdk()
+  for _, name in ipairs({ "ANDROID_SDK_ROOT", "ANDROID_HOME" }) do
+    local value = os.getenv(name)
+    if value and value ~= "" then
+      return folderPath(value)
+    end
+  end
+  return folderPath(isWindows and ((os.getenv("LOCALAPPDATA") or "") .. "/Android/Sdk") or (home() .. "/Android/Sdk"))
+end
+
+local function defaultJdk()
+  local candidates = {}
+  local javaHome = os.getenv("JAVA_HOME")
+  if javaHome and javaHome ~= "" then
+    candidates[#candidates + 1] = folderPath(javaHome)
+  end
+  local places = isWindows and {
+    "C:/Program Files/Eclipse Adoptium/", "C:/Program Files/Java/", "C:/Program Files/Microsoft/", "C:/Program Files/Zulu/",
+    "C:/Program Files/Android/Android Studio/",
+  } or { "/usr/lib/jvm/", "/usr/lib64/jvm/", "/opt/", home() .. "/.jdks/", "/opt/android-studio/", home() .. "/android-studio/" }
+  for _, place in ipairs(places) do
+    for _, entry in ipairs(fs.info(place) and fs.list(place, "") or {}) do
+      if entry.type == "folder" and (entry.name:find("17", 1, true) or entry.name == "jbr") then
+        candidates[#candidates + 1] = place .. entry.name .. "/"
+      end
+    end
+  end
+  for _, candidate in ipairs(candidates) do
+    if isJdk17(candidate) then
+      return candidate
+    end
+  end
+  return candidates[1] or ""
+end
+
+ecs.setting.declare({
+  name = "androidSdk",
+  type = "folder",
+  description = "The Android SDK's folder, for Android builds",
+  default = defaultSdk(),
+})
+ecs.setting.declare({
+  name = "jdk",
+  type = "folder",
+  description = "JDK 17's folder, which builds for Android",
+  default = defaultJdk(),
+})
+
 -- The folder where love-android is kept, in the tool's data folder, which every version of the editor shares.
 local function dataFolder()
   return (ecs.path.data() or "./") .. "android/" .. android.VERSION .. "/"
@@ -124,30 +168,19 @@ function android.source()
   end
 end
 
----The Android SDK: the setting's folder, the variables', or Android Studio's own place.
+---The Android SDK: the folder named by `onlr.androidSdk`.
 ---@return string? folder
 ---@return string? where the folder that was looked at, when none is found
 function android.sdk()
-  local candidates = {}
   local set = settingPath("onlr.androidSdk")
-  if set then
-    candidates[1] = set
-  else
-    for _, name in ipairs({ "ANDROID_SDK_ROOT", "ANDROID_HOME" }) do
-      local value = os.getenv(name)
-      if value and value ~= "" then
-        candidates[#candidates + 1] = value
-      end
-    end
-    candidates[#candidates + 1] = isWindows and ((os.getenv("LOCALAPPDATA") or "") .. "/Android/Sdk") or (home() .. "/Android/Sdk")
+  if not set then
+    return nil, defaultSdk()
   end
-  for _, candidate in ipairs(candidates) do
-    local folder = folderPath(candidate)
-    if fs.info(folder .. "platform-tools") or fs.info(folder .. "platforms") or fs.info(folder .. "ndk") then
-      return folder
-    end
+  local folder = folderPath(set)
+  if fs.info(folder .. "platform-tools") or fs.info(folder .. "platforms") or fs.info(folder .. "ndk") then
+    return folder
   end
-  return nil, folderPath(candidates[1])
+  return nil, folder
 end
 
 ---The NDK that love-android names, in the SDK's ndk/ folder.
@@ -160,47 +193,19 @@ function android.ndk(sdk)
   end
 end
 
--- Whether a folder is a JDK of version 17, by its release file.
-local function isJdk17(folder)
-  local release = fs.info(folder .. "release") and fs.read(folder .. "release")
-  local java = folder .. "bin/" .. (isWindows and "java.exe" or "java")
-  return release and release:find('JAVA_VERSION="17', 1, true) ~= nil and fs.info(java) ~= nil
-end
-
----JDK 17: the setting's folder, JAVA_HOME's, or one in the system's usual places, as love-android needs it, not later and not
----earlier.
+---JDK 17: the folder named by `onlr.jdk`.
 ---@return string? folder
 ---@return string? found a JDK of another version that was found, which the guide names
 function android.jdk()
   local set = settingPath("onlr.jdk")
-  local candidates = {}
-  if set then
-    candidates[1] = folderPath(set)
-  else
-    local javaHome = os.getenv("JAVA_HOME")
-    if javaHome and javaHome ~= "" then
-      candidates[#candidates + 1] = folderPath(javaHome)
-    end
-    local places = isWindows and {
-      "C:/Program Files/Eclipse Adoptium/", "C:/Program Files/Java/", "C:/Program Files/Microsoft/", "C:/Program Files/Zulu/",
-      "C:/Program Files/Android/Android Studio/",
-    } or { "/usr/lib/jvm/", "/usr/lib64/jvm/", "/opt/", home() .. "/.jdks/", "/opt/android-studio/", home() .. "/android-studio/" }
-    -- a place that is missing is skipped before listing, as fs.list warns of a folder that it cannot read, and the Export panel asks
-    -- again at every redraw
-    for _, place in ipairs(places) do
-      for _, entry in ipairs(fs.info(place) and fs.list(place, "") or {}) do
-        if entry.type == "folder" and (entry.name:find("17", 1, true) or entry.name == "jbr") then
-          candidates[#candidates + 1] = place .. entry.name .. "/"
-        end
-      end
-    end
+  if not set then
+    return nil
   end
-  for _, candidate in ipairs(candidates) do
-    if isJdk17(candidate) then
-      return candidate
-    end
+  local candidate = folderPath(set)
+  if isJdk17(candidate) then
+    return candidate
   end
-  return nil, candidates[1]
+  return nil, candidate
 end
 
 -- The downloads under way, with the functions that wait for them.

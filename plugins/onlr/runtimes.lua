@@ -61,17 +61,40 @@ local function known()
   return result
 end
 
+local isWindows = package.config:sub(1, 1) == "\\"
+
+-- The folder where the runtimes are kept: runtimes/ in the tool's data folder, which every version of the editor shares, so a new version does
+-- not download them again (OpenECS DESIGN 16); or one in the program's folder when there is no data folder.
+local function dataFolder()
+  return (ecs.path.data() or "./") .. "runtimes/" .. runtimes.VERSION .. "/"
+end
+
+local function defaultRuntimeFolder(platform)
+  return dataFolder() .. platform .. "/love/"
+end
+
+---The platform of the editor's own system, whose runtime the runners run.
+runtimes.OWN = isWindows and "windows-x86_64" or "linux-x86_64"
+
+---The default executable path for `onlr.love`: the `LOVE` environment variable when set, else ONLR's downloaded runtime executable.
+---@return string
+function runtimes.defaultLove()
+  local env = os.getenv("LOVE")
+  if env and env ~= "" then
+    return env
+  end
+  return defaultRuntimeFolder(runtimes.OWN) .. (isWindows and "love.exe" or "AppRun")
+end
+
 for _, platform in ipairs({ "linux", "windows" }) do
   ecs.setting.declare({
     name = platform .. "Runtime",
-    type = "string",
-    description = ("A folder to use as LÖVE's runtime for %s builds, such as a LÖVE that you built; when empty, ONLR's own"):format(
+    type = "folder",
+    description = ("A folder to use as LÖVE's runtime for %s builds, such as ONLR's downloaded runtime or a LÖVE that you built"):format(
       platform == "linux" and "Linux" or "Windows"),
-    default = "",
+    default = defaultRuntimeFolder(platform == "linux" and "linux-x86_64" or "windows-x86_64"),
   })
 end
-
-local isWindows = package.config:sub(1, 1) == "\\"
 
 ---A path that a setting names, without the spaces around it and one pair of double quotes around it, as Windows' Copy as path
 ---gives it, such as "C:\Program Files\LOVE\love.exe" with its quotes; nil when it names none (DESIGN 15.2).
@@ -87,35 +110,23 @@ function runtimes.settingPath(name)
   return path ~= "" and path or nil
 end
 
----The platform of the editor's own system, whose runtime the runners run.
-runtimes.OWN = isWindows and "windows-x86_64" or "linux-x86_64"
-
 local isRuntime -- below
 
----The LÖVE that runs the preview and the game (DESIGN 15.2): the one that the setting onlr.love names, or else the variable
----LOVE, as the tests set it, or else the runtime of the editor's own platform that ONLR downloaded, from the Game bar's button.
----@return string? love its executable; nil when none is downloaded yet
+---The LÖVE that runs the preview and the game (DESIGN 15.2): the executable that the setting `onlr.love` names, whose default is `LOVE`
+---or the runtime downloaded by ONLR.
+---@return string? love its executable; nil when cleared or not downloaded yet
 function runtimes.love()
   local path = runtimes.settingPath("onlr.love")
-  if path then
-    return path
+  if not path then
+    return nil
   end
-  path = os.getenv("LOVE")
-  if path and path ~= "" then
-    return path
-  end
-  local kept = (ecs.path.data() or "./") .. "runtimes/" .. runtimes.VERSION .. "/" .. runtimes.OWN .. "/love/"
-  if isRuntime(kept, runtimes.OWN) then
+  local kept = defaultRuntimeFolder(runtimes.OWN)
+  local defaultExe = kept .. (isWindows and "love.exe" or "AppRun")
+  if path:gsub("\\", "/") == defaultExe:gsub("\\", "/") then
     -- on Linux, the unpacked AppImage's AppRun, which tells LÖVE where its libraries are
-    return kept .. (isWindows and "love.exe" or "AppRun")
+    return isRuntime(kept, runtimes.OWN) and path or nil
   end
-  return nil
-end
-
--- The folder where the runtimes are kept: runtimes/ in the tool's data folder, which every version of the editor shares, so a new version does
--- not download them again (OpenECS DESIGN 16); or one in the program's folder when there is no data folder.
-local function dataFolder()
-  return (ecs.path.data() or "./") .. "runtimes/" .. runtimes.VERSION .. "/"
+  return path
 end
 
 -- Removes a folder and everything in it, as fs does.
@@ -225,21 +236,15 @@ end
 function runtimes.find(platform)
   local setting = "onlr." .. platform:match("^%a+") .. "Runtime"
   local set = runtimes.settingPath(setting)
-  if set then
-    set = set:gsub("\\", "/")
-    if set:sub(-1) ~= "/" then
-      set = set .. "/"
-    end
-    if isRuntime(set, platform) then
-      return set
-    end
-    return nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set)
+  if not set then
+    return nil, ("The setting %s is empty."):format(setting)
   end
-  -- A runtime is unpacked into a folder of its own, and renamed into place whole, so a folder there is a runtime that was
-  -- unpacked to its end.
-  local kept = dataFolder() .. platform .. "/love/"
-  if isRuntime(kept, platform) then
-    return kept
+  set = set:gsub("\\", "/"):gsub("/+$", "") .. "/"
+  if isRuntime(set, platform) then
+    return set
+  end
+  if set ~= defaultRuntimeFolder(platform):gsub("\\", "/") then
+    return nil, ("The setting %s names %s, which holds no LÖVE."):format(setting, set)
   end
   if platform == (isWindows and "windows-x86_64" or "linux-x86_64") then
     local own = runnersRuntime()
