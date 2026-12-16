@@ -10,13 +10,7 @@ local function shaderTest(test)
     test.wait()
   end
   local function waitUntil(condition, seconds)
-    for _ = 1, (seconds or 10) / 0.05 do
-      if condition() then
-        return true
-      end
-      test.wait(0.05)
-    end
-    return condition() and true or false
+    return help.waitUntil(test, condition, seconds)
   end
   test.call("onlr.newGraph", "ira-shaders/glow.lua")
   test.call("onlr.openGraph", "ira-shaders/glow.lua")
