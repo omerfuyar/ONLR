@@ -249,7 +249,7 @@ ecs.panel.registerType(ui.panelType({
 
 -- The properties that the packages read, which Add property offers first (DESIGN 11.7, 11.18).
 local SUGGESTED = {
-  { name = "collidable", value = true, label = "collidable: on or off", tooltip = "bump.body and physics.fixture make the tile solid, and astar.finder goes round it" },
+  { name = "collidable", value = true, label = "collidable: on or off", tooltip = "bump.body and physics.collider make the tile solid, and astar.finder goes round it" },
   { name = "cost", value = 1, label = "cost: a number", tooltip = "astar.finder's cost of a step into the tile" },
 }
 local KINDS = {

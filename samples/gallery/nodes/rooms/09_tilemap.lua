@@ -7,7 +7,7 @@ return {
   name = "Tile map",
   components = {
     room = {
-      about = "Each layer of tiles is a node with onlr.grid, drawn by its z: the coins, child instances of the ground's Objects, are between the ground and the top. physics.fixture makes the ground's collidable cells fixtures, which the ball falls onto.",
+      about = "Each layer of tiles is a node with onlr.grid, drawn by its z: the coins, child instances of the ground's Objects, are between the ground and the top. physics.collider makes the ground's collidable cells fixtures, which the ball falls onto.",
       title = "Tiles as nodes",
     },
   },
@@ -34,7 +34,7 @@ return {
         },
         physics = {
           body = { type = "static" },
-          fixture = {},
+          collider = {},
         },
       },
       children = {
@@ -109,7 +109,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = { restitution = 0.4 },
+          collider = { restitution = 0.4 },
         },
       },
     },

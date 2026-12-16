@@ -222,6 +222,7 @@ local function answer(name)
     file = info.file,
     properties = properties,
     needs = info.needs,
+    conflicts = info.conflicts,
     shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end

@@ -291,6 +291,7 @@ Player.needs = { "bump.body" }
 - A component loads, updates and draws after those that it needs (5). So its `load` finds them loaded, and `self.node.components.bump.body` is there without a check.
 - Types cannot need each other in a circle. The engine refuses such a type, and says so.
 - The engine reads a type's `needs` before it changes anything of its table, such as its declarations, which it replaces with their defaults (6.2). So a type that it refuses, because a need fails to load or makes a circle, keeps its table as its file made it, and fails the same way when it is asked for again.
+- A type may also declare `conflicts = { "other.type", ... }` listing component types that clash with it on the same node (such as `bump.body` and `physics.body`). Entries must be non-empty strings and are kept as metadata without loading the listed types (so a package can name types from another package that is not installed). Neither the engine nor Add component blocks adding conflicting components; the inspector shows a warning notice on both component cards and notes clashes in Add component's tooltips (13.4).
 
 ### 6.7 Shaders
 

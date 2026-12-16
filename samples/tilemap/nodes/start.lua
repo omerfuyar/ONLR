@@ -32,7 +32,7 @@ return {
           body = {
             type = "static",
           },
-          fixture = {},
+          collider = {},
         },
       },
       children = {
@@ -97,7 +97,7 @@ return {
           body = {
             type = "kinematic",
           },
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -132,7 +132,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
     },

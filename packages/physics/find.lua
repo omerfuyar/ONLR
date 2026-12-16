@@ -1,4 +1,4 @@
--- What the physics package's components share: finding the body that a fixture or a joint belongs to (DESIGN 11.4).
+-- What the physics package's components share: finding the body that a collider or a joint belongs to (DESIGN 11.4).
 local find = {}
 
 ---The body nearest above a node, the node's own first.
@@ -23,7 +23,7 @@ function find.scale(node)
   return math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
 end
 
--- A check of what a fixture or a joint is made from, before each step: the values are compared, one after another, with those
+-- A check of what a collider or a joint is made from, before each step: the values are compared, one after another, with those
 -- of the last check, which a list keeps, so a check makes no garbage. start begins one, note gives each value, and finish
 -- tells whether any differed.
 local seen, at, differs = {}, 0, false
