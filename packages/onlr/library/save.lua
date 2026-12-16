@@ -75,6 +75,8 @@ local function named(node, name, what)
   return c, prop, decl
 end
 
+-- Whether a save keeps a property of this declaration: of a kind that it keeps, with every field and item so too. The preview tells the
+-- editor, whose inspector offers onlr.saved only these (DESIGN 7.3, 12.5).
 local function kept(decl)
   if not KEPT[decl.kind] then
     return false
@@ -175,6 +177,8 @@ end
 ---such as binser turns into bytes: the root's node file, and for the top node and the root, each saved node's place, whether it
 ---is on and its properties, the nodes that were destroyed, and the spawned nodes that are saved (DESIGN 7.3).
 ---@return table
+save._kept = kept
+
 function save.snapshot()
   local tree = require("onlr.library.tree")
   if not tree.root then
