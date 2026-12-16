@@ -1144,6 +1144,33 @@ function Inspector:fileSubject(out)
         end }),
       })
     end
+    local clashes, seenClash = {}, {}
+    for _, node in ipairs(nodes) do
+      for _, other in ipairs(project.conflictsOf(node, typeName)) do
+        if not seenClash[other] then
+          seenClash[other] = true
+          clashes[#clashes + 1] = other
+        end
+      end
+    end
+    if #clashes > 0 then
+      table.sort(clashes)
+      body[#body + 1] = ui.notice("warning", ("Conflicts with %s on this node."):format(table.concat(clashes, ", ")), { id = cid .. ":conflicts" })
+    end
+    if typeName == "physics.body" and known["physics.collider"] then
+      local missingCollider = false
+      for _, node in ipairs(nodes) do
+        missingCollider = missingCollider or not project.hasPhysicsCollider(node)
+      end
+      if missingCollider then
+        body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
+          ui.text("This body has no physics.collider on it or its children, so it will not collide.", { color = "warning", wrap = true, grow = 1 }),
+          ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to the chosen nodes", onClick = function()
+            project.addComponent(file, paths, "physics.collider")
+          end }),
+        })
+      end
+    end
     local declared = {}
     if not known[typeName] then
       -- A type that the editor does not find shows as the node file writes it, and its values can be given to another.
@@ -1410,27 +1437,40 @@ function Inspector:fileSubject(out)
   end
 
   -- Adding a component offers the project's types that the nodes lack (DESIGN 13.4).
-  local offered = {}
+  local offered, conflictsMap = {}, {}
   for _, name in ipairs(project.typeNames()) do
     if not first.components[name] then
       offered[#offered + 1] = name
+      local clashes, seen = {}, {}
+      for _, node in ipairs(nodes) do
+        for _, other in ipairs(project.conflictsOf(node, name)) do
+          if not seen[other] then
+            seen[other] = true
+            clashes[#clashes + 1] = other
+          end
+        end
+      end
+      if #clashes > 0 then
+        table.sort(clashes)
+        conflictsMap[name] = clashes
+      end
     end
   end
-  self:addComponent(out, key, file, paths, offered)
+  self:addComponent(out, key, file, paths, offered, conflictsMap)
 end
 
 
 -- Add component, at the inspector's end: a button that opens a core menu of the types that the nodes lack (DESIGN 13.4), with a
 -- submenu for where each comes from, Engine, Packages › bump and My components, and its folders as submenus of their own, as
 -- My components › enemies; typing searches every submenu, as every core menu does (OpenECS DESIGN 6.8).
-function Inspector:addComponent(out, key, file, paths, offered)
+function Inspector:addComponent(out, key, file, paths, offered, conflictsMap)
   local id = key .. ":addComponent"
   out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component of a type that the nodes lack",
     onClick = function()
       self.panel:openMenu(shared.componentMenu(offered, function(name)
         project.addComponent(file, paths, name)
         self.panel:redraw()
-      end))
+      end, conflictsMap))
     end })
 end
 

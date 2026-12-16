@@ -1064,6 +1064,59 @@ local function addLove(folder)
   end
 end
 
+-- Where user-added packages live outside projects, when OpenECS has a tool folder.
+local function userPackagesFolder()
+  local tool = ecs.path.known("tool")
+  return tool and (tool .. "packages/") or nil
+end
+
+-- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
+local function packageSource(name)
+  if type(name) ~= "string" or name == "onlr" or not name:match("^[%w_]+$") then
+    return nil
+  end
+  if fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+    return home() .. "packages/" .. name
+  end
+  local user = userPackagesFolder()
+  if user and fs.info(user .. name .. "/manifest.lua") then
+    return user .. name
+  end
+end
+
+-- Offers to copy ONLR packages declared in manifest.packages when their folders are missing from packages/, e.g. in a freshly cloned git repo.
+local function restoreMissingPackages(folder)
+  local manifestText = format.readFile(folder .. "manifest.lua")
+  local okRead, manifest = pcall(format.read, manifestText or "", folder .. "manifest.lua")
+  if not okRead or type(manifest) ~= "table" or type(manifest.packages) ~= "table" then
+    return
+  end
+  local missing = {}
+  for _, name in ipairs(manifest.packages) do
+    if type(name) == "string" and name ~= "onlr" and not fs.info(folder .. "packages/" .. name .. "/manifest.lua") and packageSource(name) then
+      missing[#missing + 1] = name
+    end
+  end
+  if #missing == 0 then
+    return
+  end
+  local answer = ecs.dialog.showMessage("Restore packages",
+    ("The project lists %s in manifest.lua, which %s missing from packages/. Restore from ONLR?"):format(
+      table.concat(missing, ", "), #missing == 1 and "is" or "are"),
+    { "Restore", "Skip" })
+  if answer ~= 1 then
+    return
+  end
+  for _, name in ipairs(missing) do
+    local src = assert(packageSource(name))
+    local ok, why = copyFolder(src, folder .. "packages/" .. name)
+    if not ok then
+      ecs.dialog.showMessage("Restore packages",
+        ("The package %s could not be copied: %s"):format(name, tostring(why)), { "OK" })
+    end
+  end
+end
+
 ---Opens the project that holds a file or a folder.
 ---@param folder string
 ---@param restoring boolean? true while the editor restores its own session, whose layout is the project's already
@@ -1132,6 +1185,7 @@ local function open(folder, restoring)
     end
   end
   addLove(folder)
+  restoreMissingPackages(folder)
 
   P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
@@ -1191,30 +1245,17 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
--- Where user-added packages live outside projects, when OpenECS has a tool folder.
-local function userPackagesFolder()
-  local tool = ecs.path.known("tool")
-  return tool and (tool .. "packages/") or nil
-end
-
--- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
-local function packageSource(name)
-  if type(name) ~= "string" or name == "onlr" or not name:match("^[%w_]+$") then
-    return nil
-  end
-  if fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
-    return home() .. "packages/" .. name
-  end
-  local user = userPackagesFolder()
-  if user and fs.info(user .. name .. "/manifest.lua") then
-    return user .. name
-  end
-end
-
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 local function new(folder, settings)
   settings = settings or {}
+  local packagesList = {}
+  for _, pkg in ipairs(settings.packages or {}) do
+    if pkg ~= "onlr" then
+      packagesList[#packagesList + 1] = pkg
+    end
+  end
+  table.sort(packagesList)
   folder = whole(folder)
   if folder:sub(-1) ~= "/" then
     folder = folder .. "/"
@@ -1234,9 +1275,9 @@ local function new(folder, settings)
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
-    defaultFilter = "nearest",
+    defaultFilter = "nearest", packages = #packagesList > 0 and packagesList or nil,
   }, "manifest"))
-  write(".gitignore", ".onlr/\n")
+  write(".gitignore", ".onlr/\nout/\npackages/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
     .. '  "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],\n'
     .. '  "workspace.library": [".onlr"],\n'
@@ -1254,6 +1295,7 @@ local function new(folder, settings)
     end
   end
   addLove(folder)
+  restoreMissingPackages(folder)
   return open(folder)
 end
 
@@ -1642,8 +1684,57 @@ local function neededBy(node, typeName)
   return list
 end
 
+-- Returns sorted component type names on node (other than typeName) that conflict symmetrically with typeName.
+local function conflictsOf(node, typeName)
+  if not (P and node) then
+    return {}
+  end
+  local info = P.types[typeName]
+  local listed = {}
+  for _, clash in ipairs(info and info.conflicts or {}) do
+    listed[clash] = true
+  end
+  local out = {}
+  for other in pairs(node.components or {}) do
+    if other ~= typeName then
+      local clash = listed[other] == true
+      if not clash then
+        local otherInfo = P.types[other]
+        for _, name in ipairs(otherInfo and otherInfo.conflicts or {}) do
+          if name == typeName then
+            clash = true
+            break
+          end
+        end
+      end
+      if clash then
+        out[#out + 1] = other
+      end
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+-- True when node has physics.collider on itself or on any child before another physics.body.
+local function hasPhysicsCollider(node)
+  if not node then
+    return false
+  end
+  if node.components and node.components["physics.collider"] ~= nil then
+    return true
+  end
+  for _, child in ipairs(node.children or {}) do
+    if not (child.components and child.components["physics.body"] ~= nil) and hasPhysicsCollider(child) then
+      return true
+    end
+  end
+  return false
+end
+
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
--- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
+-- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs. Also attaches physics.collider to a new physics.body
+-- when neither the node nor its children already have one.
 local function addComponent(file, paths, typeName)
   return edit("Add " .. typeName, function(touch)
     touch(file)
@@ -1668,7 +1759,11 @@ local function addComponent(file, paths, typeName)
           resolve.component(target(node, true), name, true)
         end
       end
-      add(typeName, {})
+      local seen = {}
+      add(typeName, seen)
+      if typeName == "physics.body" and P and P.types["physics.collider"] ~= nil and not hasPhysicsCollider(node) then
+        add("physics.collider", seen)
+      end
     end
   end)
 end
@@ -2210,6 +2305,35 @@ local function newTileset(path, settings)
   return true
 end
 
+local function syncManifestPackages(addName, removeName)
+  local file = getFile("manifest.lua")
+  if not (file and file.data) then
+    return
+  end
+  local list, has = {}, {}
+  for _, name in ipairs(type(file.data.packages) == "table" and file.data.packages or {}) do
+    if name ~= "onlr" and name ~= removeName and not has[name] then
+      has[name] = true
+      list[#list + 1] = name
+    end
+  end
+  if addName and addName ~= "onlr" and not has[addName] then
+    list[#list + 1] = addName
+  end
+  table.sort(list)
+  local nextList = #list > 0 and list or nil
+  if format.same(file.data.packages, nextList) then
+    return
+  end
+  file.data.packages = nextList
+  local text = format.write(file.data, "manifest")
+  file.text = text
+  if not file.dirty then
+    writeFile("manifest.lua", text)
+    file.saved, file.disk = text, text
+  end
+end
+
 -- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
 -- 11.10, 13.10), and makes its types known.
 ---@param name string such as "push"
@@ -2217,6 +2341,7 @@ end
 ---@return string? message why it is not
 local function addPackage(name)
   if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
+    syncManifestPackages(name, nil)
     return true
   end
   local src = packageSource(name)
@@ -2224,6 +2349,7 @@ local function addPackage(name)
     return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
   end
   copyFolder(src, absolute("packages/" .. name))
+  syncManifestPackages(name, nil)
   scanTypes()
   forgetTypes(assert(P))
   -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
@@ -2614,6 +2740,7 @@ local function removePackage(name)
     return false, ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
   end
   removeFolder(absolute("packages/" .. name))
+  syncManifestPackages(nil, name)
   packagesChanged()
   return true
 end
@@ -2994,6 +3121,8 @@ local functions = {
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
   neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
+  conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
+  hasPhysicsCollider = { sig = "bool(value node)", doc = "Whether a node or its children hold physics.collider", fn = hasPhysicsCollider },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },

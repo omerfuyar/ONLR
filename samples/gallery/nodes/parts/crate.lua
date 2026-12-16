@@ -21,7 +21,7 @@ return {
     },
     physics = {
       body = {},
-      fixture = {
+      collider = {
         restitution = 0.3,
       },
     },

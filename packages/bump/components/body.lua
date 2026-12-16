@@ -18,7 +18,11 @@ local Body = {}
 
 -- its node's outline, or its grid of tiles
 Body.needs = { { "onlr.shape", "onlr.grid" } }
+Body.conflicts = { "physics.body", "physics.collider" }
 
+Body.static = onlr.property.bool(false, {
+  description = "Stays where it is placed without tracking node moves each frame; move() refuses a static body",
+})
 Body.solid = onlr.property.bool(true, { description = "Other bodies stop at it. They pass through one that is not solid, and are still told of the contact" })
 
 -- Once: finds the tree's one world. It is a component of the root, found by its type.
@@ -182,6 +186,9 @@ function Body:move(x, y)
   if self:_grid() then
     error(("bump.body on %s is a grid's, whose cells stand where the grid is: a script moves its node, and its boxes follow"):format(self.node.name), 2)
   end
+  if self.static then
+    error(("bump.body on %s is static and cannot move"):format(self.node.name), 2)
+  end
   local _, _, _, _, ox, oy = self:_box()
   local hits
   self.x, self.y, hits = self.world:move(self, x + ox, y + oy, meet)
@@ -201,6 +208,9 @@ end
 -- The node's place and its shape are the truth, and bump's box is a copy.
 -- When a script sets the node's place or the shape's size itself, tell bump.
 function Body:update()
+  if self.static then
+    return
+  end
   local grid = self:_grid()
   if grid then
     -- a grid's boxes are put again when its node moved, turned or scaled, or its size or tileset changed

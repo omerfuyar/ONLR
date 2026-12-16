@@ -1,7 +1,7 @@
 -- The component type physics.body: a body of love.physics, as a component.
 -- It does what a game with love.physics does by hand: it makes the body in the root's world at the node's place,
--- fixes to it the fixtures of its node and of the nodes under it, keeps it and the node in step, and ends it.
--- Its fixtures are components of their own, physics.fixture, which take their nodes' onlr.shape. So are its joints, physics.joint.
+-- fixes to it the colliders of its node and of the nodes under it, keeps it and the node in step, and ends it.
+-- Its colliders are components of their own, physics.collider, which take their nodes' onlr.shape. So are its joints, physics.joint.
 local onlr = require("onlr")
 local find = require("physics.find")
 
@@ -10,13 +10,15 @@ local find = require("physics.find")
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs
 ---@field paused true? its node is paused, so its body is not active (nodePaused)
----@field fixtures physics.fixture[] the fixtures fixed to it, which their own components add
+---@field colliders physics.collider[] the colliders fixed to it, which their own components add
 ---@field joints table[] the joints that hold it, which their own components add
 ---@field private x number where the node was when the body and it were last in step
 ---@field private y number
 ---@field private angle number
 ---@field private applied table<string, any> the properties as they were last set on the body
 local Body = {}
+
+Body.conflicts = { "bump.body" }
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
@@ -48,11 +50,11 @@ function Body:load()
     world = onlr.tree.root:addComponent("physics.world")
   end
   self.world = world
-  self.fixtures = self.fixtures or {}
+  self.colliders = self.colliders or {}
   self.joints = self.joints or {}
 end
 
--- Each time the body starts to run: it is made at the node's place, with the fixtures that are fixed to it.
+-- Each time the body starts to run: it is made at the node's place, with the colliders that are fixed to it.
 function Body:enable()
   local x, y, angle = place(self.node)
   local b = love.physics.newBody(self.world:get(), x, y, self.type)
@@ -60,8 +62,8 @@ function Body:enable()
   self.b, self.x, self.y, self.angle = b, x, y, angle
   self.applied = {}
   self:_apply()
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_fix()
+  for _, collider in ipairs(self.colliders) do
+    collider:_fix()
   end
   self.world:_add(self)
   -- a joint is made when both of its bodies run, so the second of the two to start makes it
@@ -76,8 +78,8 @@ function Body:disable()
   for _, joint in ipairs(self.joints) do
     joint:_unjoin()
   end
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_unfix()
+  for _, collider in ipairs(self.colliders) do
+    collider:_unfix()
   end
   if self.b and not self.b:isDestroyed() then
     self.b:destroy()
@@ -109,24 +111,24 @@ function Body:get()
   return self.b
 end
 
----A fixture fixes itself to the body. Not called by scripts.
-function Body:_attach(fixture)
-  self.fixtures = self.fixtures or {}
-  self.fixtures[#self.fixtures + 1] = fixture
+---A collider fixes itself to the body. Not called by scripts.
+function Body:_attach(collider)
+  self.colliders = self.colliders or {}
+  self.colliders[#self.colliders + 1] = collider
   if self.b then
-    fixture:_fix()
+    collider:_fix()
   end
 end
 
----A fixture takes itself off the body. Not called by scripts.
-function Body:_detach(fixture)
-  for i, other in ipairs(self.fixtures or {}) do
-    if other == fixture then
-      table.remove(self.fixtures, i)
+---A collider takes itself off the body. Not called by scripts.
+function Body:_detach(collider)
+  for i, other in ipairs(self.colliders or {}) do
+    if other == collider then
+      table.remove(self.colliders, i)
       break
     end
   end
-  fixture:_unfix()
+  collider:_unfix()
 end
 
 ---A joint's component holds the body. Not called by scripts.
@@ -168,7 +170,7 @@ end
 -- Before each step: a kinematic body takes the speed that brings it to its node's place and angle in the step, so a
 -- tween or an animation that moves its node moves it, and it carries what stands on it (DESIGN 11.3). Another body
 -- goes to its node at once when a script moved or turned the node. What a script changed in the body's properties, in
--- its fixtures and in its joints is set (DESIGN 11.4).
+-- its colliders and in its joints is set (DESIGN 11.4).
 ---@param dt number the step's time
 function Body:_push(dt)
   -- first, so a script's change of the type counts in this step
@@ -186,8 +188,8 @@ function Body:_push(dt)
     self.b:setAwake(true)
     self.x, self.y, self.angle = x, y, angle
   end
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_sync()
+  for _, collider in ipairs(self.colliders) do
+    collider:_sync()
   end
   for _, joint in ipairs(self.joints) do
     if joint:_stepper() == self then

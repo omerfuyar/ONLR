@@ -73,7 +73,7 @@ mygame/
   images/                   assets, in any folders of any name
     player.png
   .onlr/                    the editor's own files for this project
-  .gitignore                keeps .onlr/ out of git
+  .gitignore                keeps .onlr/, out/, and packages/ out of git
   .luarc.json               tells a code editor where the definitions are
 ```
 
@@ -106,7 +106,7 @@ mygame/
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its `.glsl` files hold GLSL functions, which an ira-shader calls (6.8). Its name is not taken; a new project has it.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
-- `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes the project, it writes a `.gitignore` that names it.
+- `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes a project, it writes a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/` (while non-engine packages remain declared in `manifest.packages` so opening a fresh clone offers to restore them, 13.2).
 - The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
@@ -146,6 +146,7 @@ return {
 | `defaultFilter`   | How images are scaled, as `love.graphics.setDefaultFilter` takes it: `linear`, LÖVE's default, or `nearest`, which keeps pixel art sharp. The engine sets it in both players, before anything loads (12.1). With `linear`, an image that is scaled by a number that is not whole, or drawn between two pixels, blends its neighbouring pixels, which blurs small pictures; a game of pixel art names `nearest`. A new project names `nearest` (13.2), since a game of small pictures is the common case for LÖVE, and pixel art blurred by `linear` looks broken, while a large image scaled down with `nearest` only looks rough; a game of large or smooth pictures sets `linear` in the project settings. |
 | `fixedRate`       | How many times a second `fixedUpdate` is called (6.3). 50 when left out.        |
 | `exclude`         | Patterns of files that an export leaves out. A pattern names a path from the project's folder, part by part: in a part, `*` stands for any part of a name; a part `**` stands for any folders, or none, so `**/notes.txt` names `notes.txt` in every folder; and a pattern that ends with `/` names a folder, with all that it holds. A new project starts with ONLR's non-runtime files listed here so the author sees and controls them (14.1). |
+| `packages`        | Optional list of ONLR package names (excluding `"onlr"`) used by the project. Kept in sync when packages are added or removed in the editor, and checked when opening a project so missing packages in `packages/` can be restored from ONLR (13.2). |
 | `orientation`     | How a phone shows the game: `landscape`, the default, `portrait`, or `any`, which turns with the phone (14.3). Only a phone's build reads it. |
 | `android`         | The Android build's own settings: `packageId`, the app's identity, such as `com.mystudio.coinrun`, which the first Android export fills (14.3). |
 

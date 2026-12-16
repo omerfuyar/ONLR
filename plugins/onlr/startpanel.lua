@@ -220,7 +220,7 @@ function Start:view()
 end
 
 function Start:saveState()
-  local ids = { "name", "location", "width", "height", "windowLink", "all", "none", "create", "open",
+  local ids = { "name", "location", "width", "height", "windowLink", "all", "none", "create", "open", "recent1",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name

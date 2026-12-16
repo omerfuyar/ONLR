@@ -1,6 +1,6 @@
 -- Checks onlr.grid (DESIGN 11.7): a layer of tiles draws its cells from its tileset where its node draws, flipped as a cell says,
 -- animates its tiles, turns places of the world into cells and back, and tells its node of a changed cell; bump.body and
--- physics.fixture on a grid's node make its collidable cells collide, again at once when a cell changes; and a kinematic body
+-- physics.collider on a grid's node make its collidable cells collide, again at once when a cell changes; and a kinematic body
 -- moves a grid of tiles (11.3, 11.4).
 local check = require("check")
 local onlr = require("onlr")
@@ -85,15 +85,15 @@ check.run(function()
   check.equal(box.posY, 30, "a bump.body passes tiles that are not solid")
   body.solid = true
 
-  -- physics.fixture on the grid's node: a fixture for each collidable cell of its static body, on which a ball of Box2D falls and rests.
-  local fixture = node.components.physics.fixture --[[@as physics.fixture]]
+  -- physics.collider on the grid's node: a fixture for each collidable cell of its static body, on which a ball of Box2D falls and rests.
+  local collider = node.components.physics.collider --[[@as physics.collider]]
   local b = assert(node.components.physics.body:get(), "the grid's static body")
   check.equal(#b:getFixtures(), 8, "a fixture for each collidable cell")
   check.equal(b:getFixtures()[1]:getUserData().owner.node, node, "whose contacts name the grid's node")
-  check.ok(fixture:get(1, 1) ~= nil and fixture:get(1, 2) == nil, "a cell's fixture, by its column and row")
-  fixture.friction = 0.7
+  check.ok(collider:get(1, 1) ~= nil and collider:get(1, 2) == nil, "a cell's fixture, by its column and row")
+  collider.friction = 0.7
   check.frames(1)
-  check.ok(math.abs(fixture:get(1, 1):getFriction() - 0.7) < 1e-6, "a friction that a script changes")
+  check.ok(math.abs(collider:get(1, 1):getFriction() - 0.7) < 1e-6, "a friction that a script changes")
   local ball = assert(onlr.tree.find("Ball"))
   check.frames(120)
   check.ok(math.abs(ball.posY - 4) < 0.5, "a physics.body rests on the tiles: " .. ball.posY)
