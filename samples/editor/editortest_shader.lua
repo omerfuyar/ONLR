@@ -16,14 +16,14 @@ local function shaderTest(test)
   test.call("onlr.openGraph", "ira-shaders/glow.lua")
   local graphPanel, previewPanel = panelOf(test, "onlr.graph", 3), panelOf(test, "onlr.preview", 3)
   local function state()
-    return test.panel(graphPanel).state
+    return test.panel(graphPanel).test
   end
   check(waitUntil(function()
     return state().file == "ira-shaders/glow.lua"
   end, 4), "the Shader workspace's graph panel shows the new ira-shader")
   check(read("ira-shaders/glow.lua"):find('type = "output.color"', 1, true), "a new ira-shader has its Output:\n" .. read("ira-shaders/glow.lua"))
   check(waitUntil(function()
-    return test.panel(previewPanel).state.shown == true
+    return test.panel(previewPanel).test.shown == true
   end, 8), "the Preview panel shows the shader")
   -- a new Output's colour is one for every pixel, so its picture starts folded (DESIGN 13.9); Drawn Pixel's wire unfolds it, below
   test.wait(0.5)
@@ -111,12 +111,12 @@ local function shaderTest(test)
     return state().problem ~= nil and state().problem ~= ""
   end, 8), "a Get that names no property is red: " .. tostring(state().problem))
   check(waitUntil(function()
-    return test.panel(previewPanel).state.problem ~= nil
+    return test.panel(previewPanel).test.problem ~= nil
   end, 8), "the Preview panel says why")
   test.screenshot("shader-error.png")
   test.key("Ctrl+Z")
   check(waitUntil(function()
-    return state().problem == nil and test.panel(previewPanel).state.problem == nil
+    return state().problem == nil and test.panel(previewPanel).test.problem == nil
   end, 8), "Ctrl+Z takes the Get away, and the graph builds again")
   test.screenshot("shader.png")
   -- Copy as GLSL writes the whole shader where the save dialog says

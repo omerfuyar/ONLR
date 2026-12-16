@@ -234,7 +234,8 @@ function Settings:destroy()
   end
 end
 
-function Settings:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Settings:testState()
   local found = {}
   for _, id in ipairs({ "window.width", "window.height", "window.size:link", "scaleToWindow", "window.icon:path" }) do
     local r = ui.rect(self.panel, id)
@@ -253,7 +254,7 @@ ecs.panel.registerType(ui.panelType({
   view = Settings.view,
   save = Settings.save,
   destroy = Settings.destroy,
-  saveState = Settings.saveState,
+  testState = Settings.testState,
 }))
 
 return {

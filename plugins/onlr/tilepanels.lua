@@ -78,7 +78,8 @@ function TilesBar:view()
   })
 end
 
-function TilesBar:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function TilesBar:testState()
   -- not read back; a test finds the tools here
   return { tool = ui.rect(self.panel, "tool") }
 end
@@ -89,7 +90,7 @@ ecs.panel.registerType(ui.panelType({
   category = "Tiles",
   open = "onlr.showTileTools",
   redrawOn = { "onlr.tile", "onlr.tool", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed" },
-  create = TilesBar.create, view = TilesBar.view, saveState = TilesBar.saveState,
+  create = TilesBar.create, view = TilesBar.view, testState = TilesBar.testState,
 }))
 
 for _, t in ipairs(tile.TOOLS) do
@@ -241,7 +242,8 @@ ecs.panel.registerType(ui.panelType({
     self.scale = surface.scale
     return TilesetBar.view(self)
   end,
-  saveState = function(self)
+  -- what a test reads of the bar, which no session keeps (OpenECS DESIGN 4.1)
+  testState = function(self)
     return { newTileset = ui.rect(self.panel, "newTileset"), tileset = ui.rect(self.panel, "tileset") }
   end,
 }))

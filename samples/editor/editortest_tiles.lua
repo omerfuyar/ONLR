@@ -91,34 +91,34 @@ local function paintTest(test)
   end
   local tileInspector = panelOf(test, "onlr.inspector", 4)
   check(waitUntil(function()
-    local r = test.panel(tileInspector).state.rects
+    local r = test.panel(tileInspector).test.rects
     return r and r["tile:image"] ~= nil and r["tile:tileWidth"] ~= nil
   end), "the single inspector shows the tileset's image reference and tile size")
   local paletteId = shown("onlr.palette")
   check(waitUntil(function()
-    local tiles = test.panel(paletteId).state.tiles
+    local tiles = test.panel(paletteId).test.tiles
     return tiles and tiles[2] ~= nil
   end), "the palette shows the chosen grid's tileset")
   -- choosing a node shows the node in the one inspector; clicking a tile in the palette switches the one inspector back to the tileset
   test.call("onlr.choose", "nodes/level.lua", { ground })
   check(waitUntil(function()
-    local r = test.panel(tileInspector).state.rects
+    local r = test.panel(tileInspector).test.rects
     return r and r[ground .. ":onlr.grid:tileset"] ~= nil
   end), "choosing a grid node shows its components in the one inspector")
-  local palette, second = test.rect(paletteId), test.panel(paletteId).state.tiles[2]
+  local palette, second = test.rect(paletteId), test.panel(paletteId).test.tiles[2]
   test.click(palette.x + second.x, palette.y + second.y)
   test.wait(0.1)
   check(test.call("onlr.tool") == "brush", "choosing a tile in the palette gives the Brush")
   check(waitUntil(function()
-    local r = test.panel(tileInspector).state.rects
+    local r = test.panel(tileInspector).test.rects
     return r and r["tile:tileWidth"] ~= nil and r["tile:tiles:add"] ~= nil
   end), "choosing a tile in the palette shows the tileset and tile properties in the one inspector")
   -- Shift and a click choose the rectangle from the last click's tile, and Ctrl and a click take a chosen tile or add one, as a list's
   -- items are chosen; the stamp's tiles are the ones that the inspector shows, one choice (DESIGN 13.10)
   local function chosenTiles()
-    return table.concat(test.panel(paletteId).state.chosen or {}, " ")
+    return table.concat(test.panel(paletteId).test.chosen or {}, " ")
   end
-  local first = test.panel(paletteId).state.tiles[1]
+  local first = test.panel(paletteId).test.tiles[1]
   test.click(palette.x + first.x, palette.y + first.y, 1, "Shift")
   test.wait(0.1)
   check(chosenTiles() == "1 2", "Shift and a click choose from the last click's tile: " .. chosenTiles())
@@ -130,14 +130,14 @@ local function paintTest(test)
   -- the middle button pans the view with every tile tool, as with every tool (DESIGN 13.3, 13.10), and paints nothing
   for _, key in ipairs({ "B", "E", "F", "R", "I" }) do
     test.key(key)
-    local before = test.panel(viewId).state.x
+    local before = test.panel(viewId).test.x
     local mx, my = view.x + view.width / 2, view.y + view.height / 2
     test.press(mx, my, 2)
     test.move(mx - 20, my)
     test.move(mx - 40, my)
     test.release(mx - 40, my, 2)
     test.wait(0.1)
-    check(test.panel(viewId).state.x > before, "the middle button pans the view with the tool " .. key)
+    check(test.panel(viewId).test.x > before, "the middle button pans the view with the tool " .. key)
   end
   test.key("B")
   save()
@@ -147,7 +147,7 @@ local function paintTest(test)
   local last
   test.call("onlr.frame")
   test.waitUntil(function()
-    local s = test.panel(viewId).state
+    local s = test.panel(viewId).test
     local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
     if math.abs(mx - 24) < 0.5 and math.abs(my - 16) < 0.5 then
       return true
@@ -158,7 +158,7 @@ local function paintTest(test)
     end
     last = now
   end, 10, "F frames the ground")
-  local state = test.panel(viewId).state
+  local state = test.panel(viewId).test
   local function cell(column, row)
     return view.x + ((column - 0.5) * 16 - state.x) * state.zoom, view.y + ((row - 0.5) * 16 - state.y) * state.zoom
   end
@@ -195,7 +195,7 @@ local function paintTest(test)
     test.wait(0.2)
     local tilesBefore = read("tilesets/tiles.lua")
     local inspRect = test.rect(tileInspector)
-    local tw = assert(test.panel(tileInspector).state.rects["tile:tileWidth"])
+    local tw = assert(test.panel(tileInspector).test.rects["tile:tileWidth"])
     test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
     test.key("Ctrl+A")
     test.text("32")
@@ -213,10 +213,10 @@ local function paintTest(test)
     -- linking Tile size scales both tileWidth and tileHeight proportionally in one change
     test.click(palette.x + second.x, palette.y + second.y)
     test.wait(0.2)
-    local sizeLink = assert(test.panel(tileInspector).state.rects["tile:sizeLink"], "Tileset shows tile:sizeLink")
+    local sizeLink = assert(test.panel(tileInspector).test.rects["tile:sizeLink"], "Tileset shows tile:sizeLink")
     test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
     test.wait(0.1)
-    tw = assert(test.panel(tileInspector).state.rects["tile:tileWidth"])
+    tw = assert(test.panel(tileInspector).test.rects["tile:tileWidth"])
     test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
     test.key("Ctrl+A")
     test.text("32")
@@ -232,7 +232,7 @@ local function paintTest(test)
       "one Undo restores linked Tile size and painted cells")
     test.click(palette.x + second.x, palette.y + second.y)
     test.wait(0.2)
-    sizeLink = assert(test.panel(tileInspector).state.rects["tile:sizeLink"])
+    sizeLink = assert(test.panel(tileInspector).test.rects["tile:sizeLink"])
     test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
     test.wait(0.1)
   end
@@ -251,7 +251,7 @@ local function packageNodeTest(test)
   test.call("onlr.openProjectFile", "packages/extra/nodes/thing.lua")
   test.waitUntil(function()
     for _, panel in ipairs(test.panels()) do
-      if panel.type == "onlr.view" and test.panel(panel.id).state.file == "packages/extra/nodes/thing.lua" then
+      if panel.type == "onlr.view" and test.panel(panel.id).test.file == "packages/extra/nodes/thing.lua" then
         return true
       end
     end

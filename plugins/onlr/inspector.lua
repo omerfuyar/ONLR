@@ -1698,7 +1698,13 @@ function Inspector:event(event)
   end
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Inspector:saveState()
+  return { folded = self.folded, lock = self.lock }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Inspector:testState()
   -- The file that it shows is not read back; a test reads it here.
   return { folded = self.folded, lock = self.lock, file = shared.chosenFile, files = shared.chosenFiles, dropHover = self.dropHover,
     rects = self:rects() }
@@ -1722,7 +1728,7 @@ local panelType = ui.panelType({
   create = Inspector.create,
   view = Inspector.view,
   event = Inspector.event,
-  saveState = Inspector.saveState,
+  saveState = Inspector.saveState, testState = Inspector.testState,
   destroy = Inspector.destroy,
 })
 

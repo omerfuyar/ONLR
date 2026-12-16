@@ -37,7 +37,7 @@ local function exportTest(test)
   test.call("onlr.showExport")
   test.wait(0.2)
   test.match(count("onlr.export"), 1, "Export opens once")
-  local export, folderField = test.rect(panelOf(test, "onlr.export")), (test.panel(panelOf(test, "onlr.export")).state.own or test.panel(panelOf(test, "onlr.export")).state).folder
+  local export, folderField = test.rect(panelOf(test, "onlr.export")), (test.panel(panelOf(test, "onlr.export")).test.own or test.panel(panelOf(test, "onlr.export")).test).folder
   test.click(export.x + folderField.x + 20, export.y + folderField.y + folderField.height / 2)
   test.key("Ctrl+A")
   test.text("out")
@@ -492,7 +492,7 @@ end
   for _, name in ipairs({ "onlr.love", "onlr.windowsRuntime", "onlr.linuxRuntime", "onlr.androidSdk", "onlr.jdk" }) do
     test.call("settings.show", name)
     test.wait()
-    check(test.panel(panelOf(test, "settings.window")).state.selected == name, "Settings shows " .. name)
+    check(test.panel(panelOf(test, "settings.window")).test.selected == name, "Settings shows " .. name)
   end
   local okPlaying = pcall(test.call, "settings.show", "onlr.playing")
   local okPaused = pcall(test.call, "settings.show", "onlr.paused")

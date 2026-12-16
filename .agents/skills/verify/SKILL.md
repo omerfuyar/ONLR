@@ -32,7 +32,7 @@ A test that passes does not show that a change can be seen or used. Never open a
   cd build/shots/SAMPLE && LOVE=love SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null ../../../OpenECS/OpenECS --test shots.lua
   ```
 
-  `test.titleBar()`, `test.panels()` and `test.rect(id)` find what to click; `test.errors()` at the end shows what plugins reported.
+  `test.titleBar()`, `test.panels()` and `test.rect(id)` find what to click, and `test.panel(id).test` holds what a panel gives a test, such as its elements' rectangles, its `testState` (OpenECS DESIGN 4.1); `test.errors()` at the end shows what plugins reported.
 - **A game:** `SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null love samples/SAMPLE` with a script that calls `love.graphics.captureScreenshot`. Never a bare `love samples/SAMPLE`.
 - Read every picture before reporting the change as done.
 - A run of the editor without `--test` keeps its session in `$XDG_STATE_HOME/OpenECS/` (OpenECS GUIDE). Give such a run `XDG_STATE_HOME`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` in a temporary folder, never the owner's home.

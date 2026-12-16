@@ -180,7 +180,13 @@ function Preview:view(surface)
   return ui.column({ id = "root", grow = 1 }, rows)
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Preview:saveState()
+  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Preview:testState()
   return { image = self.image, paused = self.paused, time = self.time, loop = self.loop, problem = self.problem, shown = self.picture ~= nil }
 end
 
@@ -203,7 +209,7 @@ ecs.panel.registerType(ui.panelType({
   stateVersion = 1,
   create = Preview.create,
   view = Preview.view,
-  saveState = Preview.saveState,
+  saveState = Preview.saveState, testState = Preview.testState,
   destroy = Preview.destroy,
 }))
 
