@@ -65,11 +65,17 @@ static const char *const SAMPLE_PACKAGES[][2] = {{"coinrun", "bump"}, {"physics"
 
 #pragma endregion Setup
 
+#pragma region Declarations
+
 static void CheckArguments(void);
 static void PutPackages(const char *path, SHUFileType type, void *data);
 static void RunTests(void);
 static void RunEditor(void);
 static void RunDesktop(void);
+
+#pragma endregion Declarations
+
+#pragma region Main
 
 int main(int argc, char **argv)
 {
@@ -109,6 +115,10 @@ int main(int argc, char **argv)
 
     return 0;
 }
+
+#pragma endregion Main
+
+#pragma region Arguments
 
 /// @brief Gives a folder's path with a slash at its end, as the paths that are joined to it need.
 static const char *AsFolder(const char *folder)
@@ -174,6 +184,10 @@ static void CheckArguments(void)
     }
 }
 
+#pragma endregion Arguments
+
+#pragma region Packages
+
 /// @brief Makes a folder a copy of another: what it held is deleted first.
 static void CopyFolder(const char *from, const char *to)
 {
@@ -228,6 +242,10 @@ static void PutPackages(const char *path, SHUFileType type, void *data)
     }
 }
 
+#pragma endregion Packages
+
+#pragma region Editor
+
 /// @brief Gives the path of OpenECS's executable, or NULL if OpenECS's release is not in its folder.
 static const char *OpenECS(void)
 {
@@ -279,6 +297,10 @@ static void RunDesktop(void)
     const char *wrap = SHUM_HOST_WINDOWS ? "\"" : "";
     SHU_UtilRun("%s\"%s\" --preset \"%s\" %s%s", wrap, openecs, SHU_UtilGetPath("preset.lua"), CONFIG.FLAGS.desktop, wrap);
 }
+
+#pragma endregion Editor
+
+#pragma region Tests
 
 static bool IsTested(const char *name)
 {
@@ -813,3 +835,5 @@ static void RunTests(void)
 
     SHU_UtilLog("all %d tests passed.", CONFIG.TESTS.run);
 }
+
+#pragma endregion Tests

@@ -412,7 +412,7 @@ function Hierarchy:fileTree(file, children)
   local chosen = project.chosen()
   children[#children + 1] = ui.text(file, { style = STYLES.heading })
   if tree.error then
-    children[#children + 1] = ui.text(tree.error, { color = "error", wrap = true })
+    children[#children + 1] = ui.notice("error", tree.error)
     return
   end
   if self.openFile ~= file then

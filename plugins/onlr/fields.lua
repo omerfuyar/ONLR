@@ -258,6 +258,64 @@ function fields.scalePartner(oldA, oldB, newA, minVal, integer)
   return scaled
 end
 
+---A colour of LÖVE's, four numbers from 0 to 1, as ui's colour takes it: #RRGGBBAA. A part that is missing is 1.
+---@param color number[]
+---@return string
+function fields.hex(color)
+  local function byte(v)
+    return math.floor(math.max(0, math.min(1, tonumber(v) or 1)) * 255 + 0.5)
+  end
+  return ("#%02X%02X%02X%02X"):format(byte(color[1]), byte(color[2]), byte(color[3]), byte(color[4]))
+end
+
+---A colour as ui's colour gives it, #RRGGBB or #RRGGBBAA, as LÖVE's four numbers; white for a text that is none.
+---@param text string
+---@return number[]
+function fields.rgba(text)
+  local r, g, b, a = tostring(text):match("^#(%x%x)(%x%x)(%x%x)(%x?%x?)$")
+  if not r then
+    return { 1, 1, 1, 1 }
+  end
+  return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a ~= "" and tonumber(a, 16) / 255 or 1 }
+end
+
+---A row of controls that share a property's controls' part, side by side, such as a vector's numbers and a lock (DESIGN 13.4).
+---@param children ui.Child[]
+---@return ui.Element
+function fields.fieldRow(children)
+  return ui.row({ gap = 4, grow = 1, align = "center" }, children)
+end
+
+---The ids of a built tree of elements, for fields.rects: a panel keeps these, not the elements, which ui uses again after its show.
+---@param element table a ui element
+---@param into string[]?
+---@return string[]
+function fields.ids(element, into)
+  into = into or {}
+  if element.id and not tostring(element.id):match("^root%.") then
+    into[#into + 1] = element.id
+  end
+  for _, child in ipairs(element.children or {}) do
+    if type(child) == "table" then
+      fields.ids(child, into)
+    end
+  end
+  return into
+end
+
+---The rectangles of the elements with these ids, as the panel's last show laid them out, for a test (DESIGN 16).
+---@param panel ecs.Panel
+---@param ids string[]
+---@return table<string, {x: number, y: number, width: number, height: number}>
+function fields.rects(panel, ids)
+  local found = {}
+  for _, id in ipairs(ids) do
+    local r = ui.rect(panel, id)
+    found[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
+  end
+  return found
+end
+
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).
 ---@param text string
 ---@param button { label: string, id: string, tooltip: string?, onClick: fun() }?
@@ -269,20 +327,11 @@ function fields.empty(text, button)
   })
 end
 
--- The chosen stop of each gradient's editor, by its id, which ui.gradient leaves to its caller.
-local chosenStops = {}
-
-local function byte(v)
-  return math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5)
-end
-
 -- A gradient's value, { stops = { { position = , color = { r, g, b, a } } }, blend = }, as ui.gradient's stops, in the same order.
 local function uiStops(value)
   local out = {}
   for i, stop in ipairs(type(value) == "table" and type(value.stops) == "table" and value.stops or {}) do
-    local c = type(stop.color) == "table" and stop.color or {}
-    out[i] = { position = tonumber(stop.position) or 0,
-      color = ("#%02X%02X%02X%02X"):format(byte(c[1] or 1), byte(c[2] or 1), byte(c[3] or 1), byte(c[4] or 1)) }
+    out[i] = { position = tonumber(stop.position) or 0, color = fields.hex(type(stop.color) == "table" and stop.color or {}) }
   end
   return out
 end
@@ -291,9 +340,7 @@ end
 local function valueOf(stops, blend)
   local out = {}
   for i, stop in ipairs(stops) do
-    local r, g, b, a = tostring(stop.color):match("^#(%x%x)(%x%x)(%x%x)(%x?%x?)$")
-    out[i] = { position = stop.position, color = r and { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255,
-      a ~= "" and tonumber(a, 16) / 255 or 1 } or { 1, 1, 1, 1 } }
+    out[i] = { position = stop.position, color = fields.rgba(stop.color) }
   end
   return { stops = out, blend = blend == "steps" and "steps" or "smooth" }
 end
@@ -313,7 +360,10 @@ function fields.gradient(id, value, set, options)
     stops = { { position = 0, color = "#000000FF" }, { position = 1, color = "#FFFFFFFF" } }
   end
   local blend = type(value) == "table" and value.blend == "steps" and "steps" or "smooth"
-  local chosen = chosenStops[id]
+  -- the chosen stop, which ui.gradient leaves to its caller: ui keeps it in the panel, in the build's scope, and drops it when the editor
+  -- goes, so two panels that show the same gradient choose apart (OpenECS-std DESIGN 5)
+  local kept = ui.state(id .. ":chosen", {})
+  local chosen = kept.index ---@type integer?
   if chosen and not stops[chosen] then
     chosen = nil
   end
@@ -347,7 +397,7 @@ function fields.gradient(id, value, set, options)
     ui.gradient(stops, { id = id, grow = 1, selected = chosen, look = blend == "steps" and "steps" or nil,
       tooltip = options.tooltip or "A press on the bar adds a stop, a drag moves one, and a drag off it or Delete takes one away",
       onSelect = function(index)
-        chosenStops[id] = index
+        kept.index = index
       end,
       onChange = function(new, dragging)
         if dragging then
