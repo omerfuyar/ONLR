@@ -187,7 +187,9 @@ local function bringIn(path)
 end
 
 local function isNodeFile(path)
-  return path:match("^nodes/.+%.lua$") ~= nil
+  -- a package's nodes/ holds node files as the project's does (DESIGN 11.2), as its tilesets/ holds tilesets
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  return inner:match("^nodes/.+%.lua$") ~= nil
 end
 
 -- A tileset, a data file in tilesets/, the project's or a package's, as a graph is in its folder (DESIGN 3.1, 11.7, 13.10).
@@ -236,6 +238,21 @@ local function walk(dir, visit, folders)
       else
         visit(path)
       end
+    end
+  end
+end
+
+-- Every node file of the project: those of nodes/ and of each package's nodes/ (DESIGN 3.1, 11.2).
+local function eachNodeFile(visit)
+  local function each(path)
+    if isNodeFile(path) then
+      visit(path)
+    end
+  end
+  walk("nodes", each)
+  for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
+    if entry.type == "folder" and entry.name:sub(1, 1) ~= "." then
+      walk("packages/" .. entry.name .. "/nodes", each)
     end
   end
 end
@@ -845,7 +862,7 @@ local function diskChanged()
     typeFile[file] = true
   end
   for path, change in pairs(changes) do
-    if path == "nodes" or path:match("^nodes/") then
+    if path == "nodes" or path:match("^nodes/") or path:match("^packages/[%w_]+/nodes") or path:match("^packages/[%w_]+$") then
       p.nodeFiles = nil
     end
     local info = fs.info(absolute(path))
@@ -1196,11 +1213,7 @@ local function open(folder, restoring)
   readSettings()
   scanTypes()
   getFile("manifest.lua")
-  walk("nodes", function(path)
-    if isNodeFile(path) then
-      getFile(path)
-    end
-  end)
+  eachNodeFile(getFile)
   watchProject()
 
   for i = #recent, 1, -1 do
@@ -2542,10 +2555,8 @@ local function nodeFiles()
     return P.nodeFiles
   end
   local list = {}
-  walk("nodes", function(path)
-    if isNodeFile(path) then
-      list[#list + 1] = path
-    end
+  eachNodeFile(function(path)
+    list[#list + 1] = path
   end)
   table.sort(list)
   P.nodeFiles = list
@@ -2658,7 +2669,7 @@ local function packageUses(name)
   if not P then
     return uses
   end
-  local prefix = name .. "."
+  local prefix, own = name .. ".", "packages/" .. name .. "/"
   local seen = {}
   local function use(file, how)
     if not seen[file] then
@@ -2667,7 +2678,8 @@ local function packageUses(name)
     end
   end
   for _, file in ipairs(nodeFiles()) do
-    for _, node in ipairs(tree(file).order or {}) do
+    -- a package's own node files use its types, as its components do, and are not the project's uses
+    for _, node in ipairs(file:sub(1, #own) ~= own and tree(file).order or {}) do
       for typeName in pairs(node.components) do
         if typeName:sub(1, #prefix) == prefix then
           use(file, typeName .. " on " .. (node.name or node.path))
@@ -2675,7 +2687,6 @@ local function packageUses(name)
       end
     end
   end
-  local own = "packages/" .. name .. "/"
   local quoted = name:gsub("%p", "%%%0")
   walk("", function(path)
     -- the packages' own files, the engine's too, are not the project's uses: they name one another in their comments and definitions
@@ -3163,6 +3174,7 @@ local functions = {
   end },
   newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
   graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
+  isNodeFile = { sig = "bool(string path)", doc = "Whether a path of the project is a node file: a Lua file of nodes/, or of a package's nodes/", fn = isNodeFile },
   graphType = { sig = "value(string path)", doc = "The component type of an ira-script's file, such as door or bump.door, or nil", fn = graphType },
   blockTypes = { sig = "value()", doc = "What the preview answered of the types of blocks, by their names, or nil until it answers", fn = function()
     return P and P.blockTypes

@@ -226,6 +226,26 @@ local function paintTest(test)
   end
 end
 
+-- A package's nodes/ holds node files as the project's does (DESIGN 11.2), and its kind's opener opens one in a node view, not in the
+-- code editor (DESIGN 13.7)
+local function packageNodeTest(test)
+  os.execute("mkdir -p packages/extra/nodes")
+  local file = assert(io.open("packages/extra/nodes/thing.lua", "wb"))
+  file:write(read("nodes/part.lua"))
+  file:close()
+  test.waitUntil(function()
+    return test.call("onlr.isNodeFile", "packages/extra/nodes/thing.lua") and test.call("onlr.file", "packages/extra/nodes/thing.lua")
+  end, 10, "the editor reads a package's node file")
+  test.call("onlr.openProjectFile", "packages/extra/nodes/thing.lua")
+  test.waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and test.panel(panel.id).state.file == "packages/extra/nodes/thing.lua" then
+        return true
+      end
+    end
+  end, 10, "a package's node file opens in a node view")
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -233,6 +253,7 @@ return {
     help.ready(test)
     importTest(test)
     paintTest(test)
+    packageNodeTest(test)
     help.noFault(test)
   end,
 }

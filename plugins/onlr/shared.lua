@@ -68,34 +68,32 @@ function shared.chooseRunning(n)
 end
 
 ---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
----node file in a node view, a graph in a graph panel, a map in a map view, a script or a GLSL file in the user's code editor, and any other file in the
----asset viewer (DESIGN 13.7). graph.lua requires this file, so it is required here when a file opens.
+---file of one of ONLR's kinds with its kind's opener, which panels.lua gives fs (a node file in a node view, a graph in a graph panel,
+---a tileset in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; any other
+---Lua or GLSL file in the user's code editor, and any other file in the asset viewer (DESIGN 13.7).
 ---@param path string The file's path in the project, such as ira-scripts/door.lua.
 function shared.openFile(path)
-  -- a manifest opens where it is edited: the project's in Project settings, a package's in the Packages panel (DESIGN 13.7)
-  local package = path:match("^packages/([^/]+)/manifest%.lua$")
-  if path == "manifest.lua" then
-    shared.show("onlr.settings")
-  elseif package then
-    require("packagepanel").choose(package)
-  elseif path:match("^nodes/.+%.lua$") then
-    nodeview.openFile(path)
-  elseif project.graphKind(path) then
-    require("graph").openFile(path)
-  elseif project.file(path) and assert(project.file(path)).kind == "tileset" then
-    -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
-    for i = 1, 10 do
-      if ecs.workspace.getName(i) == "Tile" then
-        ecs.workspace.switch(i)
-      end
-    end
-    require("tile").setPaletteTileset(path)
-    shared.show("onlr.palette")
+  local kind = fs.kindOf(path)
+  if kind and kind.opens and kind.name:match("^onlr%.") then
+    fs.openFile(path)
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     require("console").open(path, 1)
   else
     require("viewer").open(project.folder() .. path)
   end
+end
+
+---Switches to the workspace of a name, as the preset names them (DESIGN 13.1), and gives whether there is one.
+---@param name string
+---@return boolean
+function shared.switchWorkspace(name)
+  for _, workspace in ipairs(ecs.workspace.list()) do
+    if workspace.name == name then
+      ecs.workspace.switch(workspace.number)
+      return true
+    end
+  end
+  return false
 end
 
 ---Shows a file or multi-file selection in the inspector, by path(s) in the project.
@@ -157,10 +155,6 @@ local PANELS = {
   showGame = { "onlr.game", "the Game bar" },
   showOverlays = { "onlr.overlays", "the Overlays bar of the node view" },
   showAction = { "onlr.action", "the Action bar" },
-  showFiles = { "files.tree", "the files panel" },
-  showConsole = { "console.log", "the console" },
-  showViewer = { "viewer.file", "the asset viewer" },
-  showHistory = { "history.list", "the History panel" },
   showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
   showPalette = { "onlr.palette", "the palette of tiles" },
   showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
