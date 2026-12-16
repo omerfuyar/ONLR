@@ -9,8 +9,9 @@ local function pixel(block, width, x, y)
   return ("%d %d %d %d"):format(block:byte(i + 1, i + 4))
 end
 
+-- A node's bounds in a bounds message: in all of them, or in those that a change moved (DESIGN 12.3).
 local function nodeOf(bounds, path)
-  for _, node in ipairs(bounds.nodes) do
+  for _, node in ipairs(bounds.nodes or bounds.changed) do
     if node.path == path then
       return node
     end
@@ -19,13 +20,18 @@ end
 
 local function preview()
   local runner = editor.start("coinrun", "preview")
+  -- The link's first message gives the token that the editor gave the runner, and its process, whose memory the frames name.
+  local token = runner.receive()
+  check.equal({ token and token.type, token and token.token }, { "token", runner.token }, "the link's first message is the runner's token")
+  check.ok(token and type(token.pid) == "number", "the token names the runner's process")
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "preview", "the preview says hello")
 
-  -- A view: which node file to draw, from where, and at what size. The preview answers with bounds and a frame.
+  -- A view: which node file to draw, from where, and at what size. The preview answers with a frame, then all the bounds (DESIGN 12.4).
   runner.send({ type = "view", id = 1, path = "nodes/level.lua", x = 0, y = 500, zoom = 1, width = 320, height = 180 })
-  local bounds = assert(runner.expect("bounds"), "no bounds")
   local frame, block = runner.expect("frame")
+  local bounds = assert(runner.expect("bounds"), "no bounds")
+  check.ok(bounds.nodes and not bounds.changed, "a view of a file that loads gets all the bounds")
   check.equal({ frame.view, frame.width, frame.height, #block }, { 1, 320, 180, 320 * 180 * 4 }, "a frame of the view's size")
   check.equal(pixel(block, 320, 10, 150), "76 153 51 255", "the ground, with red and blue swapped")
   check.equal(pixel(block, 320, 110, 10), "230 128 77 255", "the player's sprite")
@@ -42,18 +48,27 @@ local function preview()
   check.equal(assert(nodeOf(bounds, "s9c0re")).rect ~= nil, true, "a text has bounds")
   check.equal(assert(nodeOf(bounds, "l3v1q0")).rect, nil, "a node that shows nothing has none")
 
-  -- The preview sends a frame only when the editor has shown the last one.
+  -- The frames' pixels lie in memory that the preview shares (DESIGN 12.4).
+  check.ok(frame.memory and runner.memoryFrames == 1, "the frame came through memory")
+  -- The preview draws the next frame while the editor shows the last, and no more: two are on their way at most.
+  runner.send({ type = "view", id = 1, x = 5 })
+  frame = runner.expect("frame")
+  check.equal({ frame and frame.x, frame and frame.slot }, { 5, 1 }, "a second frame, in memory's second slot, before the first was shown")
   runner.send({ type = "view", id = 1, x = 10 })
-  check.equal(runner.expect("frame", 0.3), nil, "no frame before the last one was shown")
+  check.equal(runner.expect("frame", 0.3), nil, "no third frame before the first was shown")
   runner.send({ type = "shown", id = 1 })
   frame, block = runner.expect("frame")
+  check.equal({ frame.x, frame.slot }, { 10, 0 }, "the third goes in the first's slot, when the first was shown")
   check.equal(pixel(block, 320, 100, 10), "230 128 77 255", "the view moved")
+  runner.send({ type = "shown", id = 1 })
 
-  -- A change: one edit of a node, such as a move. Bounds follow, since a node changed.
+  -- A change: one edit of a node, such as a move. The bounds of the node and of those under it follow the frame (DESIGN 12.3).
   runner.send({ type = "change", path = "nodes/level.lua", node = "k3f9pl", fields = { posX = 200, name = "Hero" } })
   runner.send({ type = "shown", id = 1 })
-  bounds = assert(runner.expect("bounds"), "no bounds after a change")
   frame, block = runner.expect("frame")
+  bounds = assert(runner.expect("bounds"), "no bounds after a change")
+  check.ok(bounds.changed and not bounds.nodes, "a change sends only the bounds that it changed")
+  check.equal(nodeOf(bounds, "s9c0re"), nil, "a node that the change did not move is not sent")
   playerNode = assert(nodeOf(bounds, "k3f9pl"))
   check.equal({ playerNode.name, playerNode.place[5] }, { "Hero", 200 }, "the changed node")
   check.equal({ pixel(block, 320, 200, 10), pixel(block, 320, 100, 10) }, { "230 128 77 255", "0 0 0 0" }, "the node moved in the frame")
@@ -111,7 +126,7 @@ local function preview()
   runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.multiply", "a" }))
   local built = assert(runner.expect("buildAnswer"), "no built code")
   check.equal({ built.path, built.code, built.lines, built.error },
-    { "ira-scripts/sum.lua", "local add_aaaaaa = 1 + 2\nlocal multiply_bbbbbb = add_aaaaaa * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
+    { "ira-scripts/sum.lua", "local add = 1 + 2\nlocal multiply = add * 1", { "aaaaaa", "bbbbbb" }, nil }, "a graph's built code")
   -- a number into not, which takes a toggle
   runner.send({ type = "question", build = "ira-scripts/sum.lua", kind = "script" }, graphText({ "math.not", "value" }))
   built = assert(runner.expect("buildAnswer"))
@@ -151,16 +166,34 @@ local function brokenView()
   runner.stopped()
 end
 
+-- A view draws only the nodes whose bounds are in it; a chosen node, and a node with no bounds, always draw (DESIGN 12.4).
+local function outOfView()
+  local runner = editor.start("drawing", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/elsewhere.lua", x = 0, y = 0, zoom = 1, width = 32, height = 32 })
+  local frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "0 0 0 0", "a node whose bounds are out of the view does not draw")
+  check.equal(pixel(block, 32, 17, 17), "255 0 0 255", "a node with no bounds draws")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "e1sewh" } })
+  frame, block = runner.expect("frame")
+  check.equal(frame and pixel(block, 32, 1, 1), "255 0 0 255", "a chosen node draws")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
 -- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
 local function slowEditor()
   local runner = editor.start("coinrun", "preview")
   assert(runner.expect("hello"), "no hello")
+  -- an editor that cannot open the memory turns it off, and the frames come through the link (DESIGN 12.4)
+  runner.send({ type = "memory", ok = false })
   runner.send({ type = "view", id = 1, path = "nodes/level.lua", x = 0, y = 0, zoom = 1, width = 2000, height = 2000 })
   -- longer than a send could wait before
   socket.sleep(6)
   local frame, block = runner.expect("frame", 10)
   check.equal(frame and #block, 2000 * 2000 * 4, "the whole frame arrives after the editor read nothing for six seconds")
+  check.equal(frame.memory, nil, "through the link, as the editor turned memory off")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "view", id = 1, width = 32, height = 32 })
   frame, block = runner.expect("frame")
@@ -177,9 +210,9 @@ local function keptView()
   runner.send({ type = "view", id = 1, path = "nodes/alive.lua", x = 0, y = 0, zoom = 1, width = 16, height = 16 })
   local said = {}
   for i = 1, 4 do
+    runner.expect("frame")
     local bounds = assert(runner.expect("bounds"), "no bounds")
     said[i] = assert(nodeOf(bounds, "al1ve0")).errors[1]
-    runner.expect("frame")
     runner.send({ type = "shown", id = 1 })
     runner.send({ type = "file", path = "nodes/alive.lua" }, text)
   end
@@ -193,16 +226,16 @@ end
 local function animationView()
   local runner = editor.start("animation", "preview")
   runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 0, zoom = 1, width = 160, height = 120 })
+  runner.expect("frame")
   local bounds = assert(runner.expect("bounds"), "no bounds")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 16, 16 }, "the roller shows one frame, not the whole sheet")
-  runner.expect("frame")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "change", path = "nodes/start.lua", node = "r0ller", values = { ["anim8.animation"] = { frameWidth = 8 } } })
+  runner.expect("frame")
   bounds = assert(runner.expect("bounds"), "no bounds after a change")
   check.equal(assert(nodeOf(bounds, "r0ller")).rect, { -8, -8, 8, 16 }, "a changed value makes the frames again")
 
   -- updateEditor: a chosen node moves, so frames come without a change, and stop when it is not chosen (DESIGN 6.5)
-  runner.expect("frame")
   runner.send({ type = "shown", id = 1 })
   runner.send({ type = "view", id = 1, chosen = { "r0ller" } })
   local frames, pictures = 0, {}
@@ -235,7 +268,7 @@ local function animationView()
 end
 
 local function game()
-  -- Play This Node: the node file runs as the root, under the top node.
+  -- Play this node: the node file runs as the root, under the top node.
   local runner = editor.start("coinrun", "game", "--onlr-start=nodes/win.lua")
   local hello = runner.expect("hello")
   check.equal(hello and hello.mode, "game", "the game says hello")
@@ -313,6 +346,75 @@ local function game()
   check.ok(named, "the tree holds the new name")
   runner.send({ type = "watch" })
 
+  -- A view of the running game sends the bounds of the nodes in it, and of the nodes above them, not of the others (DESIGN 12.6):
+  -- all of them with its first frame, as nodes, and then those that changed, as changed, with the order of all, as order, when it
+  -- changed.
+  local function has(list, n, key)
+    for _, item in ipairs(list or {}) do
+      if (key and item[key] or item) == tostring(n) then
+        return true
+      end
+    end
+    return false
+  end
+  local function sent(bounds, n)
+    return has(bounds.nodes, n, "path") or has(bounds.order, n)
+  end
+  runner.send({ type = "view", id = 1, x = -1000, y = -1000, zoom = 1, width = 50, height = 50, chosen = {} })
+  runner.expect("frame")
+  local far = assert(runner.expect("bounds"), "no bounds of a view of the running game")
+  check.equal(sent(far, byName.Win.n), false, "a node out of the view is not sent")
+  -- Win, which the test moved to 5, 340 above; a frame drawn before the view moved may still come
+  runner.send({ type = "view", id = 1, x = 0, y = 300, width = 200, height = 100 })
+  local near
+  repeat
+    runner.send({ type = "shown", id = 1 })
+    local frame = assert(runner.expect("frame"), "no frame of the moved view")
+    near = assert(runner.expect("bounds"), "no bounds of the moved view")
+  until frame.y == 300
+  check.equal({ sent(near, byName.Win.n), sent(near, tree.nodes[1].n) }, { true, true }, "a node in the view is sent, and the node above it")
+  check.equal({ near.nodes, has(near.changed, byName.Win.n, "path") }, { nil, true }, "the node that came into the view is sent as changed")
+  -- each as a record of numbers in the message's block, which the editor reads back
+  local win
+  for _, node in ipairs(near.changed) do
+    win = node.path == tostring(byName.Win.n) and node or win
+  end
+  check.equal({ win.place[5], win.place[6], win.rect, win.posX, win.parent ~= nil }, { 5, 340, { 0, 0, 30, 28 }, 5, true },
+    "a record holds the node's place, its bounds, its fields and its parent")
+  runner.send({ type = "shown", id = 1 })
+  runner.expect("frame")
+  local again = assert(runner.expect("bounds"))
+  check.equal({ again.nodes, again.order, has(again.changed, tree.nodes[1].n, "path") }, { nil, nil, false },
+    "a node that did not move is not sent again, nor the order that did not change")
+  -- an editor that lacks some asks them all again
+  runner.send({ type = "view", id = 1, fresh = true })
+  repeat
+    runner.send({ type = "shown", id = 1 })
+    runner.expect("frame")
+    again = assert(runner.expect("bounds"))
+  until again.nodes
+  check.ok(has(again.nodes, tree.nodes[1].n, "path"), "fresh: all the bounds again")
+  -- a view that grows a little keeps its memory, which has room to grow, as at each step of a divider's drag; one that outgrows it gets
+  -- new memory (DESIGN 12.4)
+  local function frameOf(width, height)
+    runner.send({ type = "view", id = 1, width = width, height = height })
+    local frame
+    repeat
+      runner.send({ type = "shown", id = 1 })
+      frame = assert(runner.expect("frame"), "no frame of the resized view")
+    until frame.width == width and frame.height == height
+    return frame
+  end
+  local first = frameOf(200, 100)
+  local grown = frameOf(210, 110)
+  local outgrown = frameOf(400, 300)
+  check.equal({ grown.memory == first.memory, outgrown.memory ~= first.memory, first.memorySize >= 200 * 100 * 4 * 2 * 1.5 },
+    { true, true, true }, "memory kept while the frames fit, and made again when they outgrow it")
+  -- each slot starts at a fixed place of the memory, whatever the frame's size, so a smaller frame in the second slot never writes over
+  -- a larger one in the first, still on its way (DESIGN 12.4)
+  check.equal(grown.slot == 1 and grown.memorySize, first.memorySize, "the grown frame is in the second slot of the same memory")
+  runner.send({ type = "view", id = 1, closed = true })
+
   -- Stop ends the game.
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "the game ends")
@@ -343,8 +445,64 @@ local function errors()
   check.equal(runner.stopped(), true, "Stop ends the game at its error")
 end
 
+-- The Game bar's Touch (DESIGN 14.3): runner/touch.lua gives the left button's press, drag and release as a finger's, before the
+-- mouse's own, whose istouch it makes true; love.touch tells of the finger while it is down. Checked on LÖVE's own events here.
+local function touch()
+  local poll, getTouches = love.event.poll, love.touch and love.touch.getTouches
+  assert(loadfile(editor.root .. "/plugins/onlr/runner/touch.lua"))(function() end)()
+  local function events()
+    local list = {}
+    for name, a, b, c, d, e in love.event.poll() do
+      list[#list + 1] = { name, a, b, c, d, e }
+    end
+    return list
+  end
+  love.event.push("mousepressed", 10, 20, 1, false, 1)
+  local pressed = events()
+  check.equal({ pressed[1][1], pressed[1][3], pressed[1][4], pressed[2][1], pressed[2][5] }, { "touchpressed", 10, 20, "mousepressed", true },
+    "a press of the left button is a finger's, then the mouse's with istouch")
+  local finger = pressed[1][2]
+  if love.touch then
+    check.equal(love.touch.getTouches()[1], finger, "love.touch has the finger while it is down")
+  end
+  love.event.push("mousemoved", 15, 25, 5, 5, false)
+  local moved = events()
+  check.equal({ moved[1][1], moved[1][2] == finger, moved[1][5], moved[2][1], moved[2][6] }, { "touchmoved", true, 5, "mousemoved", true },
+    "a drag moves the finger")
+  love.event.push("mousereleased", 15, 25, 1, false, 1)
+  local released = events()
+  check.equal({ released[1][1], released[2][1], released[2][5] }, { "touchreleased", "mousereleased", true }, "the release lifts it")
+  love.event.push("mousemoved", 16, 26, 1, 1, false)
+  check.equal(#events(), 1, "a move with no button down moves no finger")
+  love.event.push("mousepressed", 10, 20, 2, false, 1)
+  check.equal(events()[1][1], "mousepressed", "the right button is no finger")
+  events()
+  love.event.poll = poll
+  if love.touch then
+    love.touch.getTouches = getTouches
+  end
+end
+
+-- A message's text is read as data and never run: what is not a table as wire.write writes it gives nil (DESIGN 12.2).
+local function reading()
+  local wire = editor.wire
+  local message = { type = "x", list = { 1, -2.5, 1e300, "a\n\"\\", true }, [3] = false, ["a key"] = { inf = math.huge }, deep = { { {} } } }
+  check.equal(wire.read(wire.write(message)), message, "a message reads back as it was written")
+  local nan = wire.read(wire.write({ 0 / 0 }))[1]
+  check.ok(nan ~= nan, "a number that is no number reads back")
+  for _, text in ipairs({ "", "{", "{}{}", "{1,}", "{(function() while true do end end)()}", "{os.exit()}", "{x=\"\\q\"}",
+    "{[nil]=1}", ("{"):rep(200) .. ("}"):rep(200), "{\"\\999\"}", "return {}" }) do
+    check.equal(wire.read(text), nil, "not a message: " .. text:sub(1, 30))
+  end
+  check.equal({ wire.header("12 0\n"), wire.header("12 "), wire.header("x"), wire.header(("1"):rep(48)) }, { 12, nil, false, false },
+    "a first line, one on its way, and what is never one")
+end
+
 check.run(function()
+  reading()
+  touch()
   preview()
+  outOfView()
   brokenView()
   keptView()
   slowEditor()

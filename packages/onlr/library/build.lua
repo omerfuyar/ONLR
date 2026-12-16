@@ -10,6 +10,7 @@ local component = require("onlr.library.component")
 local property = require("onlr.library.property")
 local nodes = require("onlr.library.node")
 local instances = require("onlr.library.instances")
+local translate = require("onlr.library.translate")
 
 local build = {}
 
@@ -78,6 +79,19 @@ local function maker(ctx)
         note(node, ctx, ("%s: the instance %s changes %s, which names no node"):format(scope.file, entry.id, tostring(key)))
       end
     end,
+    -- In the node view, an instance whose base does not load, such as a deleted node file, is an empty node with the error, as the
+    -- editor's tree shows it, and the rest of the file is made; in a game, the error goes on (DESIGN 9)
+    failed = ctx.lenient and function(entry, scope, message)
+      local node = nodes.new(entry.name or entry.id)
+      node._id = entry.id
+      node._path = scope.prefix .. entry.id
+      node._layers = {}
+      node._file = scope.file
+      node._errors = { message }
+      lay(node, { posX = entry.posX, posY = entry.posY, rot = entry.rot, sclX = entry.sclX, sclY = entry.sclY, z = entry.z, active = entry.active }, scope)
+      ctx.todo[#ctx.todo + 1] = node
+      return node
+    end or nil,
   }
 end
 
@@ -130,8 +144,8 @@ local function preload(path, ctx, name, seen)
     elseif kind == "font" then
       property.load(ctx, name, "font", type(value) == "table" and value.path or nil,
         type(value) == "table" and value.size or decl.options.size or 12)
-    elseif kind == "shader" and value then
-      property.load(ctx, name, "shader", value)
+    elseif (kind == "shader" or kind == "tileset") and value then
+      property.load(ctx, name, kind, value)
     elseif kind == "values" and type(value) == "table" then
       -- a text among a shader's values is an image's path
       for _, item in pairs(value) do
@@ -235,6 +249,10 @@ local function assign(node, ctx)
       local value, set = property.merge(p.decl, propLayers, vctx, p.name)
       if set then
         c[p.name] = value
+      end
+      -- a translated property holds ids, which become the language's texts (DESIGN 7.4)
+      if translate.has(p.decl) then
+        translate.give(c, p.name, p.decl)
       end
     end
     for _, layer in ipairs(byType[name]) do

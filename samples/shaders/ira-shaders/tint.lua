@@ -34,7 +34,7 @@ return {
       id = "4m0unt",
       type = "property.get",
       x = 240,
-      y = 240,
+      y = 380,
       values = {
         name = "amount",
       },
@@ -43,7 +43,7 @@ return {
       id = "c0l0r0",
       type = "input.color",
       x = 0,
-      y = 120,
+      y = 220,
     },
     {
       id = "im4g30",
@@ -76,7 +76,7 @@ return {
       id = "t1nt00",
       type = "property.get",
       x = 240,
-      y = 120,
+      y = 240,
       values = {
         name = "tint",
       },

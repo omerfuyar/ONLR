@@ -3,6 +3,7 @@
 -- It makes the system, updates it each frame and draws it, which a game does by hand with love.graphics.newParticleSystem.
 local onlr = require("onlr")
 
+---2D particle emitter.
 ---@class particles.emitter : onlr.Component
 ---@field private system love.ParticleSystem?
 ---@field private ended boolean? its node was told particlesEnd, and is not told again until it emits again
@@ -16,49 +17,59 @@ local function range(min, max, options, angle)
   return onlr.property.group({ min = onlr.property.number(min, { angle = angle }), max = onlr.property.number(max, { angle = angle }) }, options)
 end
 
-Emitter.image = onlr.property.image({ description = "The picture of each particle. Without one, a small white circle" })
+Emitter.image = onlr.property.image({ description = "Particle texture image (uses a small white circle if empty)" })
 Emitter.space = onlr.property.choice("world", {
   choices = { "world", "local" },
-  description = "world: a particle stays where it was emitted, as smoke does. local: the particles move, turn and scale with the node",
+  description = "Simulation space: world leaves particles behind, local moves them with the node",
 })
-Emitter.autoPlay = onlr.property.bool(true, { description = "It emits from its start. Without, a script calls play or emit" })
-Emitter.bufferSize = onlr.property.integer(256, { min = 1, description = "The most particles that live at once" })
-Emitter.insertMode = onlr.property.choice("top", { choices = { "top", "bottom", "random" }, description = "Where a new particle is drawn: over the others, under them, or among them" })
+Emitter.autoPlay = onlr.property.bool(true, { description = "Start emitting automatically when loaded" })
+Emitter.bufferSize = onlr.property.integer(256, { min = 1, description = "Maximum active particles" })
+Emitter.insertMode = onlr.property.choice("top", { choices = { "top", "bottom", "random" }, description = "Draw order when spawning new particles" })
 
-Emitter.emissionRate = onlr.property.number(20, { min = 0, description = "Particles a second", heading = "Emission" })
-Emitter.emitterLifetime = onlr.property.number(-1, { description = "The seconds that it emits, after start. -1 emits until stop" })
-Emitter.particleLifetime = range(1, 1, { description = "The seconds that each particle lives" })
+Emitter.emissionRate = onlr.property.number(20, { min = 0, description = "Emission rate in particles per second", heading = "Emission" })
+Emitter.emitterLifetime = onlr.property.number(-1, { description = "Emission duration in seconds (-1 for continuous)" })
+Emitter.particleLifetime = range(1, 1, { description = "Particle lifetime range in seconds" })
 Emitter.emissionArea = onlr.property.group({
   distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
-  dx = onlr.property.number(0, { min = 0 }),
-  dy = onlr.property.number(0, { min = 0 }),
-  angle = onlr.property.number(0, { angle = true }),
-  directionRelativeToCenter = onlr.property.bool(false),
-}, { description = "Where particles start around the node: none is at its place; dx and dy are the area's half width and half height" })
+  dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+  dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+  angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
+  directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
+}, { description = "Spawn shape around the node (dx/dy are half-extents)" })
 
-Emitter.direction = onlr.property.number(0, { angle = true, description = "Clockwise from the right", heading = "Motion" })
-Emitter.spread = onlr.property.number(0, { min = 0, angle = true, description = "The angle around direction that particles leave in" })
-Emitter.speed = range(0, 0, { description = "Pixels a second" })
-Emitter.linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Pixels a second, each second, such as gravity" })
-Emitter.radialAcceleration = range(0, 0, { description = "Away from the emitter" })
-Emitter.tangentialAcceleration = range(0, 0, { description = "Around the emitter" })
+Emitter.direction = onlr.property.number(0, { angle = true, description = "Emission direction in degrees (0 = right, clockwise)", heading = "Motion" })
+Emitter.spread = onlr.property.number(0, { min = 0, angle = true, description = "Emission spread cone angle in degrees" })
+Emitter.speed = range(0, 0, { description = "Initial speed range in pixels per second" })
+Emitter.linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Constant linear acceleration (e.g. gravity)" })
+Emitter.radialAcceleration = range(0, 0, { description = "Radial acceleration outward from the emitter" })
+Emitter.tangentialAcceleration = range(0, 0, { description = "Tangential acceleration around the emitter" })
 Emitter.linearDamping = range(0, 0)
 
-Emitter.sizes = onlr.property.list(onlr.property.number(1, { min = 0 }), { description = "Up to 8 sizes, which a particle goes through in its life. Empty is 1", heading = "Look" })
-Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1 })
-Emitter.colors = onlr.property.list(onlr.property.color(), { description = "Up to 8 colours, which a particle goes through in its life. Empty is white" })
-Emitter.rotation = range(0, 0, { description = "Each particle's angle at its start" }, true)
-Emitter.spin = range(0, 0, { description = "Degrees a second" }, true)
-Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
-Emitter.relativeRotation = onlr.property.bool(false, { description = "A particle turns to the way it moves" })
-
--- The frames of a sprite sheet, cut by a grid as anim8.animation's is (DESIGN 11.5): a particle goes through them over its life.
-Emitter.frameWidth = onlr.property.integer(0, {
-  min = 0, heading = "Frames", description = "A frame's width, in the image's pixels: 0 is the whole image, one frame",
+Emitter.size = onlr.property.number(1, {
+  min = 0, heading = "Look", label = "Size multiplier", description = "Base scale multiplier applied to the Sizes curve",
 })
-Emitter.frameHeight = onlr.property.integer(0, { min = 0, description = "A frame's height, in the image's pixels: 0 is the whole image" })
-Emitter.columns = onlr.property.string("", { description = "The columns of the grid that it takes: 3, 1-4, or 4-1 backwards. Empty is every column" })
-Emitter.rows = onlr.property.string("", { description = "The rows of the grid that it takes. Empty is every row. The frames go row by row" })
+-- the curve's grid has a line at each of the 8 places where LÖVE reads it
+Emitter.sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
+  label = "Size over time", columns = 7,
+  description = "Particle size multiplier over lifetime (sampled at 8 points)",
+})
+Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random size variation across particles (0..1)" })
+Emitter.colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
+  label = "Color over time",
+  description = "Particle colour and alpha over lifetime (sampled at 8 stops)",
+})
+Emitter.rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true)
+Emitter.spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true)
+Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
+Emitter.relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" })
+
+---Sprite-sheet frame settings (optional)
+Emitter.frameWidth = onlr.property.integer(0, {
+  min = 0, heading = "Frames", description = "Frame width in pixels (0 uses the full image)",
+})
+Emitter.frameHeight = onlr.property.integer(0, { min = 0, when = { frameWidth = { min = 1 } }, description = "Frame height in pixels (0 uses the full image)" })
+Emitter.columns = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "Grid column or range (eg. 3, 1-4, 4-1); leave empty for all columns" })
+Emitter.rows = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "Grid row or range (eg. 1, 1-3, 3-1); leave empty for all rows" })
 
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot
@@ -108,6 +119,11 @@ local function framesOf(self)
   return frames
 end
 
+-- How many sizes and colours LÖVE's system takes, which it spreads evenly over a particle's life, and the lists that hold them, kept
+-- so setting a system makes no garbage
+local SAMPLES = 8
+local sizes, colors = {}, {}
+
 -- Sets a system's settings from the properties.
 ---@param self particles.emitter
 ---@param system love.ParticleSystem
@@ -127,21 +143,15 @@ local function settle(self, system)
   system:setRadialAcceleration(self.radialAcceleration.min, self.radialAcceleration.max)
   system:setTangentialAcceleration(self.tangentialAcceleration.min, self.tangentialAcceleration.max)
   system:setLinearDamping(self.linearDamping.min, self.linearDamping.max)
-  if #self.sizes > 8 then
-    error("particles.emitter: a system takes up to 8 sizes", 0)
+  -- the curve and the ramp read at LÖVE's 8 even places of a particle's life, between which LÖVE blends straight (DESIGN 11.6)
+  for i = 0, SAMPLES - 1 do
+    local t = i / (SAMPLES - 1)
+    sizes[i + 1] = self.size * self.sizes:at(t)
+    local r, g, b, a = self.colors:at(t)
+    colors[i * 4 + 1], colors[i * 4 + 2], colors[i * 4 + 3], colors[i * 4 + 4] = r, g, b, a
   end
-  system:setSizes(unpack(#self.sizes > 0 and self.sizes or { 1 }))
+  system:setSizes(unpack(sizes))
   system:setSizeVariation(self.sizeVariation)
-  if #self.colors > 8 then
-    error("particles.emitter: a system takes up to 8 colours", 0)
-  end
-  local colors = {}
-  for _, c in ipairs(#self.colors > 0 and self.colors or { { 1, 1, 1, 1 } }) do
-    colors[#colors + 1] = c[1]
-    colors[#colors + 1] = c[2]
-    colors[#colors + 1] = c[3]
-    colors[#colors + 1] = c[4] or 1
-  end
   system:setColors(unpack(colors))
   system:setRotation(self.rotation.min, self.rotation.max)
   system:setSpin(self.spin.min, self.spin.max)
@@ -153,7 +163,7 @@ end
 -- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
 local SET_FROM = {
   "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
-  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "sizes", "sizeVariation",
+  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "size", "sizes", "sizeVariation",
   "colors", "rotation", "spin", "spinVariation", "relativeRotation", "frameWidth", "frameHeight", "columns", "rows",
 }
 
@@ -260,20 +270,20 @@ end
 
 -- Not called by the engine: scripts call these. They are LÖVE's own, on the system.
 
--- Emits for emitterLifetime from now. It is not named start, which the engine calls at a component's start (6.4). Its node is told particlesEnd() when that ends and the last particle dies.
+--- Start emitting particles.
 function Emitter:play()
   self:_fresh()
   self.ended = false
   assert(self.system):start()
 end
 
--- Emits no more. The particles that live go on.
+--- Stop emitting new particles while existing ones finish.
 function Emitter:stop()
   assert(self.system):stop()
 end
 
 -- Emits a number of particles at once, as an explosion does, also when it is stopped.
----@param count integer
+---@param count integer Number of particles to emit immediately
 function Emitter:emit(count)
   self.ended = false
   local system = assert(self.system)
@@ -291,7 +301,7 @@ function Emitter:emit(count)
   end
 end
 
--- Removes every particle, and starts the emitter's time again.
+--- Clear all active particles and reset the emitter timer.
 function Emitter:reset()
   assert(self.system):reset()
 end
@@ -358,7 +368,7 @@ end
 
 -- The node view shows a still picture: the system as it is after it has run for its particles' lifetime, made once
 -- and kept, so it is made again only when a value changes (DESIGN 6.5). It is drawn at the node, also for a world system.
-function Emitter:drawEditor(chosen)
+function Emitter:drawEditor()
   if not self.shown then
     local system = newSystem(self)
     system:start()
@@ -373,6 +383,10 @@ function Emitter:drawEditor(chosen)
     self.shown = system
   end
   love.graphics.draw(self.shown)
+end
+
+-- The emitter's place and its emission area, which only the editor shows (DESIGN 6.5).
+function Emitter:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.9, 1, chosen and 1 or 0.5)
   love.graphics.line(-6, 0, 6, 0)
   love.graphics.line(0, -6, 0, 6)

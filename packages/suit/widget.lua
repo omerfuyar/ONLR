@@ -117,13 +117,17 @@ function Widget:lateUpdate()
   end
 end
 
--- LÖVE's events: the keys that a text field and a slider take.
+-- LÖVE's events: the keys that a text field and a slider take. Every widget gets each event, and they share one SUIT: a
+-- key is the frame's one key, which each sets alike, but SUIT adds each text to the frame's (library/ONLR.md), so only the
+-- widget that has the keyboard, the text field that reads it, gives it.
 function Widget:keypressed(key)
   core:keypressed(key)
 end
 
 function Widget:textinput(text)
-  core:textinput(text)
+  if core:hasKeyboardFocus(self) then
+    core:textinput(text)
+  end
 end
 
 function Widget:textedited(text, start, length)

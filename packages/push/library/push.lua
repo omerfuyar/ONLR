@@ -21,7 +21,8 @@ local push = {
     pixelperfect = false,
     highdpi = true,
     canvas = true,
-    stencil = true
+    stencil = true,
+    keepwindow = false -- ONLR: added, so a caller that owns the window's mode keeps it
   }
   
 }
@@ -45,11 +46,13 @@ function push:setupScreen(WWIDTH, WHEIGHT, RWIDTH, RHEIGHT, settings)
   self:applySettings(self.defaults) --set defaults first
   self:applySettings(settings) --then fill with custom settings
   
-  windowUpdateMode(self._RWIDTH, self._RHEIGHT, {
-    fullscreen = self._fullscreen,
-    resizable = self._resizable,
-    highdpi = self._highdpi
-  })
+  if not self._keepwindow then -- ONLR: keepwindow leaves the window's mode as it is, which push set at each setup
+    windowUpdateMode(self._RWIDTH, self._RHEIGHT, {
+      fullscreen = self._fullscreen,
+      resizable = self._resizable,
+      highdpi = self._highdpi
+    })
+  end
 
   self:initValues()
 
@@ -182,8 +185,29 @@ function push:applyShaders(canvas, shaders)
   love.graphics.setShader(_shader)
 end
 
+-- ONLR: the bars are drawn in the border's colour, in the window's pixels, around the game. push set LÖVE's
+-- background colour to it instead, which showed inside the game too, where nothing drew.
+function push:drawBorders()
+  local x, y = self._OFFSET.x, self._OFFSET.y
+  local w, h = self._WWIDTH * self._SCALE.x, self._WHEIGHT * self._SCALE.y
+  local ww, wh = love.graphics.getDimensions()
+  if x <= 0 and y <= 0 and x + w >= ww and y + h >= wh then return end
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.setScissor()
+  love.graphics.setShader()
+  love.graphics.setBlendMode("alpha")
+  local c = self._borderColor
+  love.graphics.setColor(c[1], c[2], c[3], c[4] or 1)
+  love.graphics.rectangle("fill", 0, 0, ww, y)
+  love.graphics.rectangle("fill", 0, y + h, ww, wh - y - h)
+  love.graphics.rectangle("fill", 0, y, x, h)
+  love.graphics.rectangle("fill", x + w, y, ww - x - w, h)
+  love.graphics.pop()
+end
+
 function push:finish(shader)
-  love.graphics.setBackgroundColor(unpack(self._borderColor))
+  -- ONLR: was love.graphics.setBackgroundColor(unpack(self._borderColor)); the bars are drawn at the end instead
   if self._canvas then
     local _render = self:getCanvasTable("_render")
 
@@ -224,6 +248,7 @@ function push:finish(shader)
     love.graphics.pop()
     love.graphics.setScissor()
   end
+  self:drawBorders() -- ONLR: added
 end
 
 function push:setBorderColor(color, g, b)

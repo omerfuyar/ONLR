@@ -1,5 +1,6 @@
 -- Checks the push package (DESIGN 11.10): the game draws at its own size and is scaled to the window, places turn
--- between the window and the game, the bars of a window of another shape, and one screen for a game.
+-- between the window and the game, the bars of a window of another shape, drawn in their colour and not as the game's
+-- background, and one screen for a game.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -39,14 +40,14 @@ check.run(function()
   end)
   check.equal(got:getHeight(), text.font:getHeight() * 2, "a text under the screen is sharp")
   onlr.tree.root:removeComponent("onlr.text")
-  -- With canvas, the game draws into push's canvas and the canvas is scaled: the squares are the same. A script sets
-  -- canvas as a field, and the screen sets push up again before it draws.
-  screen.canvas = true
+  -- With canvas scaling, the game draws into push's canvas and the canvas is scaled: the squares are the same. A script sets
+  -- scaling as a field, and the screen sets push up again before it draws.
+  screen.scaling = "canvas"
   check.equal(screen:hasCanvas(), true, "canvas that a script sets")
   check.frames(1)
   shot = capture()
   check.equal({ color(shot, 2, 2), color(shot, 18, 18), color(shot, 22, 22), color(shot, 622, 342) }, { "1 0 0", "1 0 0", "0 0 0", "0 0 1" }, "with a canvas")
-  screen.canvas = false
+  screen.scaling = "draw"
   check.frames(1)
   -- So are the game's size and the bars' colour: half as wide, the game is scaled 2 times still, with bars of 160.
   screen.width = 160
@@ -54,6 +55,8 @@ check.run(function()
   check.frames(1)
   shot = capture()
   check.equal({ screen:get():getWidth(), color(shot, 80, 180) }, { 160, "0 1 0" }, "a size and a colour that a script sets")
+  -- The bars are drawn in their colour, not LÖVE's background: inside the game, where nothing draws, it stays black.
+  check.equal(color(shot, 320, 180), "0 0 0", "the bars' colour is not the game's background")
   screen.width = 320
   screen.borderColor = { 0, 0, 0, 1 }
   check.frames(1)
@@ -70,6 +73,30 @@ check.run(function()
   check.equal(gx + gy, 0, "the game's corner is past the bar")
   check.equal(screen:toGame(40, 0), nil, "a place on a bar is in no place of the game")
   screen:resize(640, 360)
+
+  -- The engine's screen is the game's size, which a camera without a size of its own takes.
+  check.equal({ onlr.getScreenSize() }, { 320, 180 }, "the game's size is the engine's screen")
+
+  -- The ways of sizing, for a window of 640 by 360 and a game of 320 by 180 or of another shape (DESIGN 11.10).
+  local sizeFor = screen.sizeFor
+  check.equal({ sizeFor("fixed", 320, 180, 1, 1000, 300) }, { 320, 180 }, "fixed keeps its size")
+  check.equal({ sizeFor("window", 320, 180, 2, 640, 360) }, { 320, 180 }, "window, divided by 2")
+  check.equal({ sizeFor("window", 320, 180, 3, 1000, 600) }, { 333, 200 }, "window, divided by 3")
+  check.equal({ sizeFor("expand", 320, 180, 1, 800, 360) }, { 400, 180 }, "expand, wider: more across")
+  check.equal({ sizeFor("expand", 320, 180, 1, 640, 480) }, { 320, 240 }, "expand, taller: more down")
+  check.equal({ sizeFor("keepWidth", 320, 180, 1, 640, 480) }, { 320, 240 }, "keepWidth")
+  check.equal({ sizeFor("keepHeight", 320, 180, 1, 800, 360) }, { 400, 180 }, "keepHeight")
+
+  -- A size that follows the window: window divided by 4 makes the game 160 by 90, which the engine's screen and push take, and the red
+  -- square of 10 is the window's 40.
+  screen.size, screen.divide = "window", 4
+  check.frames(1)
+  check.equal({ screen:getGameSize() }, { 160, 90 }, "the game's size follows the window")
+  check.equal({ onlr.getScreenSize() }, { 160, 90 }, "and the engine's screen")
+  shot = capture()
+  check.equal({ color(shot, 38, 38), color(shot, 42, 42) }, { "1 0 0", "0 0 0" }, "the game scaled 4 times")
+  screen.size, screen.divide = "fixed", 1
+  check.frames(1)
 
   -- A second screen is an error that names the first one's node.
   local other = onlr.tree.root

@@ -4,11 +4,12 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Chromatic aberration colour split effect.
 ---@class moonshine.effect.chromasep : onlr.Component
 local Effect = {}
 
-Effect.angle = onlr.property.number(0, { angle = true, description = "The direction" })
-Effect.radius = onlr.property.number(0, { min = 0, description = "How far apart, in pixels" })
+Effect.angle = onlr.property.number(0, { angle = true, description = "Split direction in radians" })
+Effect.radius = onlr.property.number(0, { min = 0, description = "Colour separation distance in pixels" })
 
 effect.declare(Effect, "chromasep", function(self)
   return { angle = self.angle, radius = self.radius }

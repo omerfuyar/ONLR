@@ -4,11 +4,12 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Bloom/glow effect around bright pixels.
 ---@class moonshine.effect.glow : onlr.Component
 local Effect = {}
 
-Effect.strength = onlr.property.number(5, { min = 0, description = "How far the light spreads" })
-Effect.min_luma = onlr.property.number(0.7, { min = 0, max = 1, label = "Min luma", description = "How bright a pixel is before it glows" })
+Effect.strength = onlr.property.number(5, { min = 0, description = "Glow spread radius" })
+Effect.min_luma = onlr.property.number(0.7, { min = 0, max = 1, label = "Min luma", description = "Minimum brightness threshold to glow" })
 
 effect.declare(Effect, "glow", function(self)
   return { strength = self.strength, min_luma = self.min_luma }

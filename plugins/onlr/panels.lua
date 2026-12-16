@@ -5,7 +5,9 @@ local ecs = require("ecs")
 local project = require("project")
 local console = require("console")
 local nodeview = require("nodeview")
+local fs = require("fs")
 local files = require("files")
+local git = require("git")
 local viewer = require("viewer")
 local shared = require("shared")
 local graph = require("graph")
@@ -20,9 +22,18 @@ ecs.event.subscribe("onlr.said", function(_, text)
   console.add(text, "info", nil, "onlr")
 end)
 
--- Save and the game's keys act on the whole project, so the preset binds them for the whole editor, and the core binds undo and
--- redo, which act on the project's history from every panel (DESIGN 13.1, 13.6).
+-- Save, the search and the game's keys act on the whole project, so the plugin binds them for the whole editor, below the preset and
+-- the user's keys, and OpenECS-std's history binds undo and redo, which act on the project's history from every panel (DESIGN 13.1,
+-- 13.6, OpenECS DESIGN 7.8).
+for key, name in pairs({
+  ["Ctrl+K"] = "onlr.palette", ["Ctrl+S"] = "onlr.save",
+  F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
+}) do
+  ecs.key.bind(nil, key, name)
+end
+-- Backspace deletes as Delete does, for a keyboard without Delete, as on a Mac (DESIGN 13.9)
 ecs.key.bind("onlr.hierarchy", "Delete", "onlr.deleteChosen")
+ecs.key.bind("onlr.hierarchy", "Backspace", "onlr.deleteChosen")
 ecs.key.bind("onlr.hierarchy", "Ctrl+D", "onlr.duplicateChosen")
 ecs.key.bind("onlr.hierarchy", "H", "onlr.hideChosen")
 -- Escape ends a pick of a node in every panel of ONLR's, wherever the focus went while it waits (DESIGN 13.4)
@@ -36,74 +47,146 @@ for key, name in pairs({ W = "onlr.toolMove", E = "onlr.toolTurn", R = "onlr.too
   ecs.key.bind("onlr.transform", key, name)
 end
 
--- The files panel shows the project's folder, and the editor says what its files are (DESIGN 13.7).
+-- The files panel and the Git panel show the project's folder, and the editor says what its files are (DESIGN 13.7, 13.12).
 local function showFolder()
   files.setFolder(project.folder())
+  git.setFolder(project.folder())
 end
+
+-- The Git panel asks the project which files are not saved before a commit or a switch, saves them all on Save and commit, and opens a
+-- file of no kind of ONLR's where it is edited, as the files panel does (DESIGN 13.12)
+git.setHandlers(project.unsavedFiles, function()
+  local saved = project.saveAll()
+  return saved, saved and "" or "A file could not be saved; the console says why."
+end, shared.openFile)
+
+-- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
+-- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,
+-- wherever it is, so a .lua in nodes/ is a node file, one in a package's components/ a script, and one elsewhere is syntax's Lua source;
+-- a kind with names holds the files of those names before any other, so manifest.lua is the manifest in every folder.
+---@param folder string
+---@param path string the name that the user typed, in the folder of its tile
+---@param inPackage boolean? a package's own folder of the kind, packages/<name>/<folder>, keeps the file there too
+---@return string path in the kind's folder, with the ending .lua
+local function inFolder(folder, path, inPackage)
+  path = path:gsub("%.lua$", "") .. ".lua"
+  local inside = path:sub(1, #folder) == folder or (inPackage and path:match("^packages/[%w_]+/" .. folder:gsub("%-", "%%-")))
+  return inside and path or folder .. path:match("[^/]*$")
+end
+-- Each kind opens its files with its own opener, so a package's node files, graphs and tilesets open as the project's do (DESIGN 13.7).
+local function openCode(path)
+  console.open(path, 1)
+end
+local function openTileset(path)
+  -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
+  shared.switchWorkspace("Tile")
+  require("tile").setPaletteTileset(path)
+  shared.show("onlr.palette")
+end
+local function openManifest(path)
+  -- a manifest opens where it is edited: the project's in Project settings, a package's in the Packages panel (DESIGN 13.7)
+  local package = path:match("^packages/([^/]+)/manifest%.lua$")
+  if path == "manifest.lua" then
+    shared.show("onlr.settings")
+  elseif package then
+    require("packagepanel").choose(package)
+  else
+    openCode(path)
+  end
+end
+fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
+  nodeview.openFile, function(path)
+    path = inFolder("nodes/", path)
+    local ok, message = project.newNodeFile(path)
+    if ok then
+      nodeview.openFile(path)
+      files.reveal(path)
+    end
+    return ok, message
+  end)
+fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
+  openCode, function(path)
+    -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
+    path = inFolder("components/", path, true)
+    local ok, message = project.newScript(path)
+    if ok then
+      files.reveal(path)
+    end
+    return ok, message
+  end)
+-- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
+fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
+  graph.openFile, function(path)
+    return graph.newFile("ira-scripts", path)
+  end)
+fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { "lua" }, folder = "ira-shaders/", icon = "fileShader", color = "#c678dd" },
+  graph.openFile, function(path)
+    return graph.newFile("ira-shaders", path)
+  end)
+-- tilesets, data files in tilesets/, the project's or a package's, whose tiles grids paint (DESIGN 11.7); a code editor edits them
+fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua" }, folder = "tilesets/", icon = "grid", color = "#e5c07b", view = "text" },
+  openTileset, function(path)
+    path = inFolder("tilesets/", path, true)
+    local ok, message = project.newTileset(path)
+    if ok then
+      openTileset(path)
+      files.reveal(path)
+    end
+    return ok, message or ""
+  end)
+-- LÖVE's shaders, .glsl, are OpenECS-std syntax's GLSL source, which the viewer highlights; a double click opens them in a code editor,
+-- with the files panel's open (DESIGN 6.8, 13.7)
+-- each package of packages/ (DESIGN 11.2)
+fs.registerKind({ name = "onlr.package", label = "Package", folders = true, folder = "packages/", icon = "folderPackage", color = "accent" })
+-- the manifests, the project's and each package's, by their name in any folder, which a code editor edits (DESIGN 3.2, 11.2)
+fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifest.lua" }, icon = "fileSettings", view = "text" }, openManifest)
 
 files.setHandlers({
   -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.
-  choose = function(path)
+  choose = function(path, paths)
     viewer.show(project.folder() .. path)
-    shared.chooseFile(path)
+    shared.chooseFile(path, paths)
   end,
-  -- A double click opens it: a node file in a node view, a graph in a graph panel, a script or a GLSL file in the user's code
-  -- editor, and any other file in the asset viewer.
-  open = function(path)
-    if path:match("^nodes/.+%.lua$") then
-      nodeview.openFile(path)
-    elseif project.graphKind(path) then
-      graph.openFile(path)
-    elseif path:match("%.lua$") or path:match("%.glsl$") then
-      console.open(path, 1)
-    else
-      viewer.open(project.folder() .. path)
-    end
-  end,
-  kinds = {
-    { label = "Node file", make = function(path)
-      path = path:gsub("%.lua$", "") .. ".lua"
-      if not path:match("^nodes/") then
-        path = "nodes/" .. path:match("[^/]*$")
+  -- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile)
+  open = shared.openFile,
+  -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
+  -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
+  -- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
+  drops = {
+    ["onlr.node"] = function(value, dir)
+      local t = type(value) == "table" and project.tree(value.file)
+      if not (t and t.index[value.path]) then
+        return false, "The dragged node is not there any more."
       end
-      local ok, message = project.newNodeFile(path)
+      local chosen = project.chosen()
+      local paths = { value.path }
+      if chosen.file == value.file then
+        for _, path in ipairs(chosen.paths) do
+          if path == value.path then
+            paths = chosen.paths
+          end
+        end
+      end
+      local saved, newFiles, taken = {}, {}, {}
+      for _, path in ipairs(paths) do
+        local inside = false
+        for _, other in ipairs(paths) do
+          inside = inside or path:sub(1, #other + 1) == other .. "/"
+        end
+        local node = t.index[path]
+        if node and not inside then
+          saved[#saved + 1] = path
+          newFiles[#newFiles + 1] = shared.freeNodeFile(node.name, dir, taken)
+          taken[newFiles[#newFiles]] = true
+        end
+      end
+      local ok, message = project.saveAsNodeFile(value.file, saved, newFiles)
       if ok then
-        nodeview.openFile(path)
+        files.reveal(newFiles[1])
       end
       return ok, message
-    end },
-    { label = "Script", make = function(path)
-      path = path:gsub("%.lua$", "") .. ".lua"
-      if not path:match("^components/") then
-        path = "components/" .. path:match("[^/]*$")
-      end
-      return project.newScript(path)
-    end },
-    -- a graph in its kind's folder, which opens in a graph panel (DESIGN 13.9)
-    { label = "Ira-Script", make = function(path)
-      return graph.newFile("ira-scripts", path)
-    end },
-    { label = "Ira-Shader", make = function(path)
-      return graph.newFile("ira-shaders", path)
-    end },
+    end,
   },
-  -- The grid's pictures tell a node file, a component's script, a shader, the manifest and a package from other files and folders; the
-  -- files panel knows the rest by their endings, and images show as small pictures (DESIGN 13.7).
-  icon = function(path, folder)
-    if folder then
-      return path:match("^packages/[^/]+$") and { icon = "folderPackage", color = "accent" } or nil
-    elseif path:match("^nodes/.+%.lua$") then
-      return { icon = "fileNode", color = "accent" }
-    elseif path:match("^components/.+%.lua$") then
-      return { icon = "fileCode", color = "#98c379" }
-    elseif path:match("%.glsl$") or path:match("^ira%-shaders/.+%.lua$") then
-      return { icon = "fileShader", color = "#c678dd" }
-    elseif path:match("^ira%-scripts/.+%.lua$") then
-      return { icon = "fileCode", color = "#56b6c2" }
-    elseif path == "manifest.lua" then
-      return { icon = "fileSettings" }
-    end
-  end,
   rename = project.renameFile,
   deleteNote = function(path)
     local users = project.usersOf(path)
@@ -114,9 +197,10 @@ files.setHandlers({
 })
 
 -- Unlocked, the files panel follows what is chosen, as Unity's Project window does: the node file of the node view that has the
--- focus, or the base of a chosen instance (DESIGN 13.7).
+-- focus, or the base of a chosen instance (DESIGN 13.7); not the node that holds a graph, which the graph chose, so the files panel stays
+-- at the graph's file.
 ecs.event.subscribe("onlr.chosen", function(_, chosen)
-  if not chosen.file then
+  if not chosen.file or chosen.held then
     return
   end
   local path = chosen.file
@@ -125,6 +209,30 @@ ecs.event.subscribe("onlr.chosen", function(_, chosen)
     path = node and node.instanceOf or path
   end
   files.reveal(path)
+end)
+
+-- The Tile workspace, when it shows, goes to a grid, as the Script workspace goes to a node that uses its ira-script (DESIGN 13.10):
+-- with no grid chosen, the first grid node of the chosen node file, else of the first node file that has one, is chosen, and the
+-- Tile workspace's node view shows its file.
+ecs.event.subscribe("ecs.workspaceSwitched", function(_, value)
+  if ecs.workspace.getName(value.workspace) ~= "Tile" or project.folder() == "" or require("tile").chosenGrid() then
+    return
+  end
+  local chosenFile = project.chosen().file
+  local files = project.nodeFilesWith("onlr.grid")
+  for i, file in ipairs(files) do
+    if file == chosenFile then
+      table.remove(files, i)
+      table.insert(files, 1, file)
+    end
+  end
+  for _, file in ipairs(files) do
+    for _, node in ipairs(project.tree(file).order or {}) do
+      if node.components["onlr.grid"] then
+        return nodeview.showHolder(file, node.path, "tile")
+      end
+    end
+  end
 end)
 
 ecs.event.subscribe("onlr.opened", showFolder)

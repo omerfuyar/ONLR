@@ -1,0 +1,294 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+-- Painting works on the map that the import brings in, so the two are one part.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+-- Import (DESIGN 13.10): a map of Tiled's, as .tmx and as .tmj with a tileset of its own file, comes in as the same node file of nodes/,
+-- a node for each layer: the layer of tiles a node with onlr.grid, its rows of tiles in cells, and the object layer, hidden, a node
+-- whose object names a node file and is an instance of it. Its tileset comes in once, as a tileset of tilesets/ with its tile's
+-- properties and its image named where it is in the project; the map's properties are told as left. New tileset makes one.
+local function importTest(test)
+  local here = assert(os.getenv("PWD"), "the test runs in a folder") .. "/"
+  check(test.call("onlr.importMapFile", here .. "tiled/level.tmx") == "nodes/level.lua", "the .tmx comes in as nodes/level.lua")
+  check(test.call("onlr.importMapFile", here .. "tiled/level.tmj") == "nodes/level 2.lua", "the .tmj comes in beside it")
+  local level = read("nodes/level.lua")
+  local function withoutIds(text)
+    return (text:gsub('id = "%w+"', "id"):gsub("%[\"%w+\"%] = ", ""))
+  end
+  check(withoutIds(level) == withoutIds(read("nodes/level 2.lua")), "the .tmx and the .tmj of one map come in as the same node file:\n" ..
+    level .. "\n" .. read("nodes/level 2.lua"))
+  check(level:find('name = "Level"', 1, true) and level:find('name = "ground"', 1, true), "the map's node and its layer's")
+  check(level:find('tileset = "tilesets/tiles.lua"', 1, true) and level:find('columns = 3', 1, true) and level:find('rows = 2', 1, true),
+    "the layer of tiles is a grid of the map's size, of the tileset:\n" .. level)
+  check(level:find('"1 2 0",', 1, true) and level:find('"0 1 2",', 1, true), "the layer's tiles, a row on a line")
+  check(level:find('name = "things"', 1, true) and level:find("active = false", 1, true) and level:find("z = 1", 1, true),
+    "the object layer is a node over the tiles, hidden as it is in Tiled")
+  check(level:find('base = "nodes/part.lua"', 1, true) and level:find("posX = 16", 1, true) and level:find('name = "Goal"', 1, true),
+    "the object that names a node file is an instance of it, at its place, by its name")
+  local tileset = read("tilesets/tiles.lua")
+  check(tileset:find('image = "tiled/tiles.png"', 1, true) and tileset:find("tileWidth = 16", 1, true),
+    "the tileset of its own file is a tileset of tilesets/, whose image stays where it is in the project:\n" .. tileset)
+  check(tileset:find("collidable = true", 1, true) and tileset:find("cost = 3", 1, true) and tileset:find("tile = 1,", 1, true),
+    "the tile's properties, by its number from 1")
+  check(read("tilesets/tiles 2.lua") == "", "the second map's tileset is the first one, not a copy")
+  check(read("packages/sti/manifest.lua") == "", "Import brings no package")
+  check(test.call("onlr.newTileset", "tilesets/rocks.lua") and read("tilesets/rocks.lua"):find("tileWidth = 16", 1, true),
+    "New tileset makes a tileset in tilesets/")
+  -- a tileset's name that leads elsewhere stays a name in tilesets/, and a path written with Windows's \ is read as one with /
+  check(test.call("onlr.importMapFile", here .. "tiled/escape.tmj") == "nodes/escape.lua", "a map with a tileset named ../../../outside")
+  local name = read("nodes/escape.lua"):match('tileset = "tilesets/([^"]+)%.lua"')
+  check(name and not name:find("/", 1, true) and read("tilesets/" .. name .. ".lua"):find('image = "tiled/tiles.png"', 1, true),
+    "its tileset is a file of tilesets/, whose image ..\\tiled\\tiles.png is the project's tiled/tiles.png: " .. tostring(name))
+end
+
+-- Painting (DESIGN 13.10): in the Tile workspace, a tile chosen in the palette and a click in the node view on the chosen grid paint it
+-- with the Brush, which one Undo takes back; R's Rectangle fills a dragged rectangle, E's Erase takes a tile, and Escape leaves painting.
+local function paintTest(test)
+  local function waitUntil(condition, seconds)
+    return help.waitUntil(test, condition, seconds)
+  end
+  local function save()
+    test.key("Ctrl+S")
+    test.wait()
+  end
+  -- saves until the node file holds what a stroke painted: a stroke is an edit of the editor, made as its loop handles the input
+  local function savedUntil(pattern, message)
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua"):find(pattern)
+    end, 10, message .. ":\n" .. read("nodes/level.lua"))
+  end
+  local function shown(type)
+    local found
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == type and pcall(test.rect, panel.id) then
+        found = panel.id
+      end
+    end
+    return assert(found, "no shown panel " .. type)
+  end
+  local level = read("nodes/level.lua")
+  local ground = level:match('id = "(%w+)",%s*name = "ground"')
+  check(ground ~= nil, "the imported level has its ground:\n" .. level)
+  test.call("onlr.openFile", "nodes/level.lua")
+  test.wait(0.5)
+  test.call("onlr.choose", "nodes/level.lua", { ground })
+  -- opening the tileset shows it in the Tile workspace's single unified inspector and palette (DESIGN 13.1, 13.10)
+  test.call("onlr.openProjectFile", "tilesets/tiles.lua")
+  test.wait(0.3)
+  local ws4Inspectors = 0
+  for _, panel in ipairs(test.panels()) do
+    if panel.workspace == 4 and panel.type == "onlr.inspector" then
+      ws4Inspectors = ws4Inspectors + 1
+    end
+  end
+  check(ws4Inspectors == 1, "the Tile workspace has one inspector, not a second one: " .. ws4Inspectors)
+  local paletteShown = shown("onlr.palette")
+  for _, panel in ipairs(test.panels()) do
+    if panel.id == paletteShown then
+      check(panel.workspace == 4, "a tileset opens in the Tile workspace's palette")
+    end
+  end
+  local tileInspector = panelOf(test, "onlr.inspector", 4)
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).test.rects
+    return r and r["tile:image"] ~= nil and r["tile:tileWidth"] ~= nil
+  end), "the single inspector shows the tileset's image reference and tile size")
+  local paletteId = shown("onlr.palette")
+  check(waitUntil(function()
+    local tiles = test.panel(paletteId).test.tiles
+    return tiles and tiles[2] ~= nil
+  end), "the palette shows the chosen grid's tileset")
+  -- choosing a node shows the node in the one inspector; clicking a tile in the palette switches the one inspector back to the tileset
+  test.call("onlr.choose", "nodes/level.lua", { ground })
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).test.rects
+    return r and r[ground .. ":onlr.grid:tileset"] ~= nil
+  end), "choosing a grid node shows its components in the one inspector")
+  local palette, second = test.rect(paletteId), test.panel(paletteId).test.tiles[2]
+  test.click(palette.x + second.x, palette.y + second.y)
+  test.wait(0.1)
+  check(test.call("onlr.tool") == "brush", "choosing a tile in the palette gives the Brush")
+  check(waitUntil(function()
+    local r = test.panel(tileInspector).test.rects
+    return r and r["tile:tileWidth"] ~= nil and r["tile:tiles:add"] ~= nil
+  end), "choosing a tile in the palette shows the tileset and tile properties in the one inspector")
+  -- Shift and a click choose the rectangle from the last click's tile, and Ctrl and a click take a chosen tile or add one, as a list's
+  -- items are chosen; the stamp's tiles are the ones that the inspector shows, one choice (DESIGN 13.10)
+  local function chosenTiles()
+    return table.concat(test.panel(paletteId).test.chosen or {}, " ")
+  end
+  local first = test.panel(paletteId).test.tiles[1]
+  test.click(palette.x + first.x, palette.y + first.y, 1, "Shift")
+  test.wait(0.1)
+  check(chosenTiles() == "1 2", "Shift and a click choose from the last click's tile: " .. chosenTiles())
+  test.click(palette.x + first.x, palette.y + first.y, 1, "Ctrl")
+  test.wait(0.1)
+  check(chosenTiles() == "2", "Ctrl and a click take a chosen tile: " .. chosenTiles())
+  local viewId = shown("onlr.view")
+  local view = test.rect(viewId)
+  -- the middle button pans the view with every tile tool, as with every tool (DESIGN 13.3, 13.10), and paints nothing
+  for _, key in ipairs({ "B", "E", "F", "R", "I" }) do
+    test.key(key)
+    local before = test.panel(viewId).test.x
+    local mx, my = view.x + view.width / 2, view.y + view.height / 2
+    test.press(mx, my, 2)
+    test.move(mx - 20, my)
+    test.move(mx - 40, my)
+    test.release(mx - 40, my, 2)
+    test.wait(0.1)
+    check(test.panel(viewId).test.x > before, "the middle button pans the view with the tool " .. key)
+  end
+  test.key("B")
+  save()
+  check(read("nodes/level.lua") == level, "the middle button's pans paint nothing:\n" .. read("nodes/level.lua"))
+  -- F glides to the chosen ground, 48 by 32 at the world's start, over timers; a frame asked before the preview's bounds came does
+  -- nothing, so it is asked again once the view stands still away from the ground's middle
+  local last
+  test.call("onlr.frame")
+  test.waitUntil(function()
+    local s = test.panel(viewId).test
+    local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
+    if math.abs(mx - 24) < 0.5 and math.abs(my - 16) < 0.5 then
+      return true
+    end
+    local now = s.x .. " " .. s.y .. " " .. s.zoom
+    if now == last then
+      test.call("onlr.frame")
+    end
+    last = now
+  end, 10, "F frames the ground")
+  local state = test.panel(viewId).test
+  local function cell(column, row)
+    return view.x + ((column - 0.5) * 16 - state.x) * state.zoom, view.y + ((row - 0.5) * 16 - state.y) * state.zoom
+  end
+  -- the ground is "1 2 0" over "0 1 2"
+  test.click(cell(3, 1))
+  savedUntil('"1 2 2",', "the Brush puts the chosen tile on the grid")
+  test.key("Ctrl+Z")
+  test.waitUntil(function()
+    save()
+    return read("nodes/level.lua") == level
+  end, 10, "one Undo takes the tile back")
+  test.key("R")
+  check(test.call("onlr.tool") == "rectangle", "R is Rectangle while painting")
+  local ax, ay = cell(1, 2)
+  local bx, by = cell(2, 2)
+  test.press(ax, ay)
+  test.move((ax + bx) / 2, ay)
+  test.move(bx, by)
+  test.release(bx, by)
+  savedUntil('"2 2 2",', "Rectangle fills the dragged cells")
+  test.key("E")
+  test.click(cell(1, 1))
+  savedUntil('"0 2 0",%s*"2 2 2",', "Rectangle fills the dragged cells, and Erase takes a tile")
+  test.key("Escape")
+  check(test.call("onlr.tool") == "move", "Escape leaves painting")
+  test.key("Ctrl+Z")
+  test.key("Ctrl+Z")
+  save()
+  check(read("nodes/level.lua") == level, "two Undos take both strokes back")
+
+  -- resizing tileWidth in the tileset inspector remaps painted cells in grids and tileset entries atomically (DESIGN 13.10)
+  do
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    local tilesBefore = read("tilesets/tiles.lua")
+    local inspRect = test.rect(tileInspector)
+    local tw = assert(test.panel(tileInspector).test.rects["tile:tileWidth"])
+    test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
+    test.key("Ctrl+A")
+    test.text("32")
+    test.key("Return")
+    test.wait(0.3)
+    save()
+    check(read("tilesets/tiles.lua"):find("tileWidth = 32", 1, true), "resizing updates tileWidth:\n" .. read("tilesets/tiles.lua"))
+    check(read("nodes/level.lua"):find('"1 1 0",', 1, true) and read("nodes/level.lua"):find('"0 1 1",', 1, true),
+      "resizing remaps painted tile 2 to tile 1 by its centre:\n" .. read("nodes/level.lua"))
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore and read("nodes/level.lua") == level,
+      "one Undo restores both the tileset and the painted cells")
+    -- linking Tile size scales both tileWidth and tileHeight proportionally in one change
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    local sizeLink = assert(test.panel(tileInspector).test.rects["tile:sizeLink"], "Tileset shows tile:sizeLink")
+    test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
+    test.wait(0.1)
+    tw = assert(test.panel(tileInspector).test.rects["tile:tileWidth"])
+    test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
+    test.key("Ctrl+A")
+    test.text("32")
+    test.key("Return")
+    test.wait(0.3)
+    save()
+    check(read("tilesets/tiles.lua"):find("tileWidth = 32", 1, true) and read("tilesets/tiles.lua"):find("tileHeight = 32", 1, true),
+      "linked Tile size updates both tileWidth and tileHeight:\n" .. read("tilesets/tiles.lua"))
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore and read("nodes/level.lua") == level,
+      "one Undo restores linked Tile size and painted cells")
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    sizeLink = assert(test.panel(tileInspector).test.rects["tile:sizeLink"])
+    test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
+    test.wait(0.1)
+  end
+end
+
+-- A package's nodes/ holds node files as the project's does (DESIGN 11.2), and its kind's opener opens one in a node view, not in the
+-- code editor (DESIGN 13.7)
+local function packageNodeTest(test)
+  os.execute("mkdir -p packages/extra/nodes")
+  local file = assert(io.open("packages/extra/nodes/thing.lua", "wb"))
+  file:write(read("nodes/part.lua"))
+  file:close()
+  test.waitUntil(function()
+    return test.call("onlr.isNodeFile", "packages/extra/nodes/thing.lua") and test.call("onlr.file", "packages/extra/nodes/thing.lua")
+  end, 10, "the editor reads a package's node file")
+  test.call("onlr.openProjectFile", "packages/extra/nodes/thing.lua")
+  test.waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and test.panel(panel.id).test.file == "packages/extra/nodes/thing.lua" then
+        return true
+      end
+    end
+  end, 10, "a package's node file opens in a node view")
+end
+
+-- New tileset's form (DESIGN 13.1, 13.10): the Tileset bar's button opens it below the bar, with the project's first image chosen and the
+-- name's field taking the keys; a name and Enter make the tileset, the palette shows it, and the popup closes, as Export's forms do.
+local function formTest(test)
+  local bar = panelOf(test, "onlr.tilesets", 4)
+  test.call("onlr.showTilesets")
+  local r = test.waitUntil(function()
+    return test.panel(bar).test.newTileset
+  end, 10, "the Tileset bar shows New tileset")
+  local at = test.rect(bar)
+  test.click(at.x + r.x + r.width / 2, at.y + r.y + r.height / 2)
+  local function popup()
+    return (pcall(test.popup, 1))
+  end
+  check(test.waitUntil(popup, 5), "New tileset opens a popup")
+  test.text("cliffs")
+  test.key("Return")
+  check(test.waitUntil(function()
+    return not popup()
+  end, 5), "Enter in the form closes the popup")
+  check(read("tilesets/cliffs.lua"):find('image = "', 1, true), "and makes tilesets/cliffs.lua of the project's first image")
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    importTest(test)
+    paintTest(test)
+    formTest(test)
+    packageNodeTest(test)
+    help.noFault(test)
+  end,
+}

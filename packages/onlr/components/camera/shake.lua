@@ -3,6 +3,7 @@
 -- which a follow and limits set, stays still.
 local onlr = require("onlr")
 
+---Camera shake effect.
 ---@class onlr.camera.shake : onlr.Component
 ---@field private trauma number? from 0 to 1: how hard it shakes now
 ---@field private time number?
@@ -10,13 +11,13 @@ local Shake = {}
 
 Shake.needs = { "onlr.camera.view" }
 
-Shake.amplitude = onlr.property.vector(8, 8, { description = "The farthest it moves, across and down, in its node's units" })
-Shake.angle = onlr.property.number(0.05, { min = 0, angle = true, description = "The farthest it turns" })
-Shake.frequency = onlr.property.number(15, { min = 0, description = "How fast it shakes" })
-Shake.decay = onlr.property.number(1.5, { min = 0, description = "How much of a shake of 1 fades in a second" })
+Shake.amplitude = onlr.property.vector(8, 8, { description = "Maximum positional shake offset across X and Y" })
+Shake.angle = onlr.property.number(0.05, { min = 0, angle = true, description = "Maximum rotational shake angle" })
+Shake.frequency = onlr.property.number(15, { min = 0, description = "Shake oscillation speed" })
+Shake.decay = onlr.property.number(1.5, { min = 0, description = "Decay rate per second" })
 
 -- Not called by the engine: scripts call it. Adds to the shake, up to 1: 0.3 is a bump, and 1 an explosion.
----@param amount? number 0.5 when left out
+---@param amount? number Shake intensity from 0 to 1 (default 0.5)
 function Shake:shake(amount)
   self.trauma = math.min(1, (self.trauma or 0) + (amount or 0.5))
 end

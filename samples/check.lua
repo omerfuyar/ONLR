@@ -5,6 +5,22 @@
 
 local check = {}
 
+-- Every shader that the game makes is checked as GLSL ES too, which a phone runs, so a package whose shader works only on a
+-- computer fails its sample's test (DESIGN 14.3, 16). A test may change LÖVE's functions, as check.fixedTime does; a package
+-- never does (11.2).
+-- A shader that fails on the computer fails with its own error first; a game without love.graphics, such as a server's, makes none.
+if love.graphics then
+  local newShader = love.graphics.newShader
+  love.graphics.newShader = function(...)
+    local shader = newShader(...)
+    local ok, why = love.graphics.validateShader(true, ...)
+    if not ok then
+      error("A shader is not valid as GLSL ES, which a phone runs: " .. tostring(why), 2)
+    end
+    return shader
+  end
+end
+
 local failures = 0
 local count = 0
 

@@ -1,10 +1,11 @@
 #!/bin/sh
-# Makes ONLR's archive for one platform (DESIGN.md, section 15.3): OpenECS's release, LÖVE 11.5, and ONLR's plugin, preset,
-# packages and gallery, with a program that starts the editor. Nothing else is installed to run it.
+# Makes ONLR's archive for one platform (DESIGN.md, section 15.3): OpenECS's release, and ONLR's plugin, preset, packages and
+# gallery, with a program that starts the editor. Nothing is installed to run it; the editor downloads LÖVE at its first Play
+# (DESIGN.md, section 15.2).
 #   .github/scripts/package.sh VERSION OPENECS_VERSION PLATFORM
 # such as .github/scripts/package.sh 0.1.0 0.7.0 linux-x86_64. PLATFORM is linux-x86_64 or windows-x86_64.
-# It writes dist/onlr-VERSION-PLATFORM.tar.gz on Linux and dist/onlr-VERSION-PLATFORM.zip on Windows. It runs on Linux for
-# both, since it unpacks LÖVE's AppImage, and keeps what it downloads in build/release/, checked against each file's hash.
+# It writes dist/onlr-VERSION-PLATFORM.tar.gz on Linux and dist/onlr-VERSION-PLATFORM.zip on Windows. It runs on Linux, and
+# keeps what it downloads in build/release/, checked against each file's hash.
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -18,13 +19,9 @@ platform=$3
 
 case "$platform" in
 linux-x86_64)
-    love_file=love-11.5-x86_64.AppImage
-    love_sum=65a673406431eff7167a15a032bf7a2e4ba50108e091eb7b176465831f9b5e00
     openecs_file=openecs-$openecs-linux-x86_64.tar.gz
     ;;
 windows-x86_64)
-    love_file=love-11.5-win64.zip
-    love_sum=ba6e56be2685e53c817749c4a5007f51137136fe5a3ab64920508babc2e74369
     openecs_file=openecs-$openecs-windows-x86_64.zip
     ;;
 *)
@@ -69,7 +66,6 @@ if [ -z "$openecs_sum" ]; then
     exit 1
 fi
 fetch "$base/$openecs_file" "$openecs_file" "$openecs_sum"
-fetch "https://github.com/love2d/love/releases/download/11.5/$love_file" "$love_file" "$love_sum"
 
 # The samples' packages, which the repository does not keep: the gallery takes its own
 cc shuild.c -o shuild.ignore -Wno-format-truncation
@@ -89,25 +85,12 @@ case "$openecs_file" in
 esac
 mv "$work/openecs/"* "$out/OpenECS"
 
-# LÖVE, unchanged, in love/: the AppImage's contents on Linux, so it runs without the system's AppImage support
-case "$platform" in
-linux-x86_64)
-    cp "$downloads/$love_file" "$work/love.AppImage"
-    chmod +x "$work/love.AppImage"
-    (cd "$work" && ./love.AppImage --appimage-extract > /dev/null)
-    mv "$work/squashfs-root" "$out/love"
-    ;;
-windows-x86_64)
-    unzip -q "$downloads/$love_file" -d "$work"
-    mv "$work/love-11.5-win64" "$out/love"
-    ;;
-esac
-
 # ONLR's own files, laid out as the repository holds them, so the plugin finds the engine and the definitions where it
 # looks for them (DESIGN.md, section 13.1)
 cp -r plugins packages preset.lua LICENSE.md "$out/"
-# The guide as it is at this release, with the documents that it links to (DESIGN.md, section 17)
-cp GUIDE.md OVERVIEW.md DESIGN.md "$out/"
+# The repository's README and guide as they are at this release; they link to the other documents on GitHub (DESIGN.md,
+# section 17)
+cp README.md docs/GUIDE.md "$out/"
 mkdir -p "$out/dependencies/love2d"
 cp -r dependencies/love2d/library "$out/dependencies/love2d/"
 cp dependencies/love2d/LICENSE* "$out/dependencies/love2d/" 2> /dev/null || true
@@ -117,7 +100,7 @@ cp -r samples/gallery "$out/gallery"
 rm -f "$out/gallery/test.lua" "$out/gallery/packages/check.lua"
 rm -rf "$out/gallery/.onlr"
 
-# The program that starts the editor, and what to read first
+# The program that starts the editor
 case "$platform" in
 linux-x86_64)
     cat > "$out/ONLR" << 'EOF'
@@ -127,29 +110,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 exec "$here/OpenECS/OpenECS" --preset "$here/preset.lua" "$@"
 EOF
     chmod +x "$out/ONLR"
-    start="./ONLR gallery"
-    install="./ONLR --install"
     ;;
 windows-x86_64)
     printf '@rem Starts ONLR'"'"'s editor. A project'"'"'s folder named after it opens the project: ONLR.cmd gallery\r\n@start "" "%%~dp0OpenECS\\OpenECS.exe" --preset "%%~dp0preset.lua" %%*\r\n' > "$out/ONLR.cmd"
-    start="ONLR.cmd gallery"
-    install="ONLR.cmd --install"
     ;;
 esac
-
-cat > "$out/README.md" << EOF
-# ONLR $version
-
-ONLR is an editor and an engine for 2D games that run on LÖVE. This archive holds all it needs: OpenECS $openecs, the editor's
-base, in \`OpenECS/\`, and LÖVE 11.5 in \`love/\`, which runs your game. Nothing is installed.
-
-- Start the editor with \`ONLR\`. To open the gallery, a project that shows what ONLR does: \`$start\`.
-- \`$install\` adds ONLR to your system's list of programs; \`--uninstall\` removes it.
-- Your projects can be anywhere. A new project gets the engine, \`packages/onlr/\`, from this folder.
-- \`GUIDE.md\` shows how to make a game with this release, step by step.
-
-More: https://github.com/omerfuyar/ONLR
-EOF
 
 case "$platform" in
 linux-x86_64) tar -czf "dist/$name.tar.gz" -C "$work" "$name" ;;

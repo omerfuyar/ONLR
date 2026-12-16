@@ -141,4 +141,30 @@ check.run(function()
   round:destroy()
   early:destroy()
   check.frames(1)
+
+  -- A static bump.body registers in bump's world and blocks moving bodies, ignores node moves on update, and refuses move().
+  local wall = tree.newNode("StaticWall")
+  wall.posX, wall.posY = 200, 100
+  wall:addComponent("onlr.shape", { width = 20, height = 20 })
+  local wallBody = wall:addComponent("bump.body", { static = true })
+  local mover = tree.newNode("Mover")
+  mover.posX, mover.posY = 170, 100
+  mover:addComponent("onlr.shape", { width = 10, height = 10 })
+  local moverBody = mover:addComponent("bump.body")
+  local wx, wy = wall:toWorld(0, 0)
+  check.equal({ world:getRect(wallBody) }, { wx, wy, 20, 20 }, "a static body registers its box in bump's world")
+  moverBody:move(wx + 20, wy)
+  local mx = mover:toWorld(0, 0)
+  check.equal(mx, wx - 10, "moving body stops against a static body")
+  wall.posX = 400
+  check.frames(1)
+  check.equal({ world:getRect(wallBody) }, { wx, wy, 20, 20 }, "static body does not track node moves on update")
+  check.fails(function() wallBody:move(0, 0) end, "is static and cannot move", "static body refuses move()")
+  mover:destroy()
+  wall:destroy()
+  check.frames(1)
+
+  -- A game of no graphs never requires the graph compiler, which its export leaves out (DESIGN 14.1).
+  check.equal({ package.loaded["onlr.library.graph"], package.loaded["onlr.library.wires"] }, {},
+    "a game of no graphs runs without the graph compiler")
 end)

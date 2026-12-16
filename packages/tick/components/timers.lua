@@ -3,6 +3,7 @@
 -- destroyed, and none calls a function of a node that is gone.
 local tick = require("tick")
 
+---Node timers paused and stopped automatically with the node.
 ---@class tick.timers : onlr.Component
 ---@field private group tick.Group
 local Timers = {}
@@ -33,13 +34,12 @@ function Timers:recur(fn, seconds)
   return self.group:recur(fn, seconds)
 end
 
--- Stops every timer of the node. It is safe in a timer's own function, as ONLR's tick takes out what stops while it
--- updates after its walk.
+--- Stops all active timers on this node.
 function Timers:stop()
   self.group:stop()
 end
 
--- The timers that wait.
+--- Number of active timers on this node.
 function Timers:count()
   return self.group:count()
 end

@@ -1,30 +1,42 @@
 -- The tools' panels (DESIGN 13.1 and 13.3), each a bar of ui: Transform, the tool that every node view follows, its pivot and snapping;
--- Game, the functions of the game and how it plays; and Action, undo, redo and Save, with the count of the project's history, which
--- OpenECS-std's history keeps (DESIGN 13.6).
+-- Game, the functions of the game and how it plays; Overlays, what the node view that had the focus last shows; and Action, undo, redo
+-- and Save, with the count of the project's history, which OpenECS-std's history keeps (DESIGN 13.6).
 
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
+local fields = require("fields")
 local nodeview = require("nodeview")
 local runners = require("runners")
+local runtimes = require("runtimes")
 
 local STYLES = ui.styles()
 local TOOLS = { "move", "turn", "scale", "shape" }
 -- The pivots, as the project keeps them (DESIGN 13.3).
 local PIVOTS = { "own", "bounds", "selection" }
 local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
--- A bar is one row that wraps, so a narrow panel takes the rest to the next line and every control stays visible. The tools and the
--- game's functions are icons, so Transform and Game each fit one line in OpenECS's default window (DESIGN 13.1).
-local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
+-- A bar is fields.bar, a row that wraps (DESIGN 13.1). The tools and the game's functions are icons, so Transform and Game each fit one
+-- line in OpenECS's default window.
+local bar = fields.bar
 
 -- Each tool's step beside Snap: the setting of the project that holds it (DESIGN 13.3).
-local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid size" }
+local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid snap size" }
 local STEPS = {
   move = GRID_STEP,
   shape = GRID_STEP,
-  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, unit = "°", tooltip = "Turn step" },
-  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale step" },
+  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, unit = "°", tooltip = "Rotation snap step" },
+  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale snap step" },
 }
+
+-- A setting that is on or off, as a button of its icon: in the accent while on and dimmed while off, as the Overlays bar's are, with its
+-- state in its tooltip; a click turns it over (DESIGN 13.3).
+local function onOff(id, icon, label, on, tooltip, change)
+  return ui.button({ ui.icon(icon, { color = on and "accent" or "textDim" }) }, {
+    id = id, tooltip = label .. (on and ": on. " or ": off. ") .. tooltip, onClick = function()
+      change(not on)
+    end,
+  })
+end
 
 ---Transform: the tool, the pivot, and Snap with the chosen tool's step.
 ---@class onlr.editor.Transform
@@ -44,41 +56,42 @@ function Transform:view()
       selected = i
     end
   end
-  return ui.row(BAR, {
+  return bar({
     -- each tool is its icon, and its tooltip names it, what it does and its key (DESIGN 13.1)
     ui.selector(selected, { { ui.icon("move") }, { ui.icon("turn") }, { ui.icon("scale") }, { ui.icon("shape") } }, {
       id = "tool", keys = { "W", "E", "R", "T" },
       tooltips = {
         "Move",
-        "Turn",
+        "Rotate",
         "Scale",
-        "Shape: corners, edges and points",
+        "Edit shape, bounds, or curve points",
       },
       onChange = function(choice)
         project.setTool(TOOLS[choice])
       end,
     }),
     ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 2, { "Own place", "Own middle", "Selection" }, {
-      id = "pivot", width = 120, tooltip = "Pivot: what nodes turn and scale around",
+      id = "pivot", width = 120, tooltip = "Pivot point for rotation and scaling",
       onChange = function(choice)
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
-    ui.toggle(project.setting("snap") == true, { id = "snap", label = "Snap",
-      tooltip = "Snap to the step; Ctrl in a drag flips it",
-      onChange = function(on)
-        project.setSetting("snap", on)
-      end }),
-    -- the chosen tool's step, which Snap keeps to (DESIGN 13.3)
-    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 56, min = step.min, step = step.increment, tooltip = step.tooltip,
+    -- Snap, an icon lit while it is on, as the Overlays bar's are, as the owner chose on 2026-12-05 (DESIGN 13.3)
+    onOff("snap", "onlr.snap", "Snap", project.setting("snap") == true, "Snap transforms to grid/angle/scale steps (hold Ctrl to toggle while dragging)", function(on)
+      project.setSetting("snap", on)
+    end),
+    -- the chosen tool's step, which Snap keeps to, dimmed and closed while Snap is off, as the owner chose on 2026-12-04 (DESIGN 13.3)
+    -- its unit, px, ° or ×, dimmed inside the field, as ui's numbers show one (DESIGN 13.3)
+    ui.number(project.setting(step.setting) or step.default, { id = "step", width = 64, min = step.min, step = step.increment, unit = step.unit,
+      disabled = project.setting("snap") ~= true, tooltip = step.tooltip .. (project.setting("snap") == true and "" or ": turn on Snap to use it"),
       onSubmit = function(value)
         project.setSetting(step.setting, value)
       end }),
-    ui.text(step.unit, { id = "unit", style = STYLES.note }),
   })
 end
 
-function Transform:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Transform:testState()
   -- not read back; a test checks that the step's field, the bar's last control, fits its line
   return { step = ui.rect(self.panel, "step") }
 end
@@ -92,10 +105,6 @@ local function stats(s)
   return text
 end
 
-local sizes = {}
-for i, size in ipairs(runners.SIZES) do
-  sizes[i] = size.label
-end
 
 -- the place of the project's Play size in runners.SIZES; a size that the list lacks shows as the manifest's
 local function sizeIndex()
@@ -108,7 +117,7 @@ local function sizeIndex()
   return 1
 end
 
----Game: Play, Play This Node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
+---Game: Play, Play this node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
 ---@class onlr.editor.Game
 ---@field panel ecs.Panel
 local Game = {}
@@ -120,26 +129,91 @@ end
 
 function Game:view()
   local running = nodeview.running()
+  local missing, downloading = runners.loveMissing()
+  local known = runtimes.KNOWN[runtimes.OWN] or {}
+  local size = known.size and ("%.1f MB"):format(known.size / 1000000) or "a few MB"
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
-  return ui.row(BAR, {
+  if missing then
+    -- no LÖVE yet: nothing plays, so the bar holds only its download, which nothing starts by itself (DESIGN 15.2)
+    return bar({
+      ui.button(downloading and "Downloading LÖVE…" or ("Download LÖVE " .. runtimes.VERSION .. " (" .. size .. ")"), {
+        id = "downloadLove", tooltip = "Download LÖVE to play the game and draw Node view previews",
+        onClick = runners.downloadLove }),
+      ui.text("to play and see the nodes", { style = STYLES.note }),
+    })
+  end
+  local labels = {}
+  for i, each in ipairs(runners.SIZES) do
+    labels[i] = each.label
+  end
+  return bar({
     ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
     ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
     ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
     ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
-    ui.dropdown(sizeIndex(), sizes, { id = "playSize", width = 136, tooltip = "Window size for Play", onChange = function(choice)
-      project.setSetting("playSize", runners.SIZES[choice].size)
-    end }),
+    -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as icons lit while on, on
+    -- the same row, which act at the next Play, as the owner chose on 2026-12-04 and 2026-12-05 (DESIGN 14.3)
+    ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
+      onChange = function(choice)
+        project.setSetting("playSize", runners.SIZES[choice].size)
+      end }),
+    onOff("playTurned", "onlr.turnPhone", "Turn", project.setting("playTurned") == true,
+      "Swap window width and height when playing (simulates rotated phone)", function(on)
+        project.setSetting("playTurned", on or nil)
+      end),
+    onOff("playTouch", "onlr.touch", "Touch", project.setting("playTouch") == true,
+      "Simulate touch input with the mouse when playing", function(on)
+        project.setSetting("playTouch", on or nil)
+      end),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
+
     running.playing and running.stats and ui.text(stats(running.stats), {
-      id = "stats", style = STYLES.note, tooltip = "Frames a second; update and draw times",
+      id = "stats", style = STYLES.note, tooltip = "Frames per second, update time, and draw time",
     }) or false,
   })
 end
 
-function Game:saveState()
-  -- not read back; a test finds the Window's dropdown here
-  return { playSize = ui.rect(self.panel, "playSize") }
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Game:testState()
+  -- not read back; a test finds the window dropdown, Turn and Touch here
+  return { playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
+    playTouch = ui.rect(self.panel, "playTouch") }
+end
+
+---Overlays: an icon for each of what the node view that had the focus last shows, as Blender's overlays, lit while it shows; a click
+---shows it or leaves it out, in that view alone (DESIGN 13.3).
+---@class onlr.editor.Overlays
+---@field panel ecs.Panel
+local Overlays = {}
+Overlays.__index = Overlays
+
+function Overlays.create(panel)
+  return setmetatable({ panel = panel }, Overlays)
+end
+
+function Overlays:view()
+  local buttons = {}
+  for i, overlay in ipairs(nodeview.overlays() or {}) do
+    buttons[i] = ui.button({ ui.icon(overlay.icon, { color = overlay.on and "accent" or "textDim" }) }, {
+      id = "overlay:" .. overlay.id, tooltip = overlay.label .. (overlay.on and ": shown" or ": hidden"), onClick = function()
+        nodeview.setOverlay(overlay.id, not overlay.on)
+      end })
+  end
+  if #buttons == 0 then
+    buttons[1] = ui.text("No node view is open.", { style = STYLES.note })
+  end
+  return bar(buttons, 4)
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Overlays:testState()
+  -- not read back; a test reads what the bar shows and finds its buttons here
+  local state = {}
+  for _, overlay in ipairs(nodeview.overlays() or {}) do
+    state[overlay.id] = { on = overlay.on, rect = ui.rect(self.panel, "overlay:" .. overlay.id) }
+  end
+  return state
 end
 
 ---Action: Undo, Redo and Save, with the history's count.
@@ -155,7 +229,7 @@ end
 function Action:view()
   local history = project.historyState()
   local count = ("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
-  return ui.row(BAR, {
+  return bar({
     ui.button("Undo", { id = "undo", tooltip = "Undo", keys = "Ctrl+Z", onClick = project.undo }),
     ui.button("Redo", { id = "redo", tooltip = "Redo", keys = "Ctrl+Y", onClick = project.redo }),
     ui.button("Save", { id = "save", tooltip = "Save all", keys = "Ctrl+S", onClick = project.save }),
@@ -165,7 +239,8 @@ function Action:view()
   })
 end
 
-function Action:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Action:testState()
   -- not read back; a test reads the history's place and finds the buttons here
   local history = project.historyState()
   return {
@@ -182,18 +257,32 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "transform",
   title = "Transform",
+  category = "Toolbars",
+  open = "onlr.showTransform",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.tool", "onlr.settings" },
-  create = Transform.create, view = Transform.view, saveState = Transform.saveState,
+  create = Transform.create, view = Transform.view, testState = Transform.testState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "game",
   title = "Game",
+  category = "Toolbars",
+  open = "onlr.showGame",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
-  create = Game.create, view = Game.view, saveState = Game.saveState,
+  create = Game.create, view = Game.view, testState = Game.testState,
+}))
+ecs.panel.registerType(ui.panelType({
+  name = "overlays",
+  title = "Overlays",
+  category = "Toolbars",
+  open = "onlr.showOverlays",
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.overlays" },
+  create = Overlays.create, view = Overlays.view, testState = Overlays.testState,
 }))
 ecs.panel.registerType(ui.panelType({
   name = "action",
   title = "Action",
+  category = "Toolbars",
+  open = "onlr.showAction",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "history.changed" },
-  create = Action.create, view = Action.view, saveState = Action.saveState,
+  create = Action.create, view = Action.view, testState = Action.testState,
 }))

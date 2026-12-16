@@ -4,11 +4,12 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Pixelation mosaic effect.
 ---@class moonshine.effect.pixelate : onlr.Component
 local Effect = {}
 
-Effect.size = onlr.property.vector(5, 5, { description = "A large pixel's size, across and down" })
-Effect.feedback = onlr.property.number(0, { min = 0, max = 1, description = "How much of the sharp screen shows through" })
+Effect.size = onlr.property.vector(5, 5, { description = "Pixel block width and height" })
+Effect.feedback = onlr.property.number(0, { min = 0, max = 1, description = "Blend factor with original sharp image" })
 
 effect.declare(Effect, "pixelate", function(self)
   return { size = effect.pair(self.size), feedback = self.feedback }

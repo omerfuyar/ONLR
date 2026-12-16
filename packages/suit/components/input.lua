@@ -7,10 +7,10 @@ local widget = require("suit.widget")
 ---@field private field table? SUIT's own: the text, the cursor and how far the text is moved
 local Input = {}
 
-Input.text = onlr.property.string("", { description = "The text in it. A script may set it" })
+Input.text = onlr.property.string("", { description = "Input text" })
 Input.font = onlr.property.font({ size = 12 })
 Input.width = onlr.property.number(100, { min = 1 })
-Input.height = onlr.property.number(0, { min = 0, description = "In pixels. 0 fits the font" })
+Input.height = onlr.property.number(0, { min = 0, description = "Field height in pixels (0 fits the font)" })
 widget.declare(Input, false)
 
 function Input:_ask(core, opt)
@@ -36,7 +36,7 @@ function Input:_draw(...)
   widget.core.theme.Input(...)
 end
 
--- Gives it the keyboard, as a click on it does. It is not named focus, which is LÖVE's event of the window's focus.
+--- Gives this input field keyboard focus.
 function Input:grabFocus()
   self.field = self.field or { text = self.text }
   self.field.forcefocus = true

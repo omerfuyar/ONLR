@@ -1,0 +1,259 @@
+-- The component type physics.collider: its node's onlr.shape, fixed to the nearest physics.body on its node or above it, as
+-- LÖVE fixes a shape to a body (DESIGN 11.4). The node's outline is the one that paints and collides, so the user sizes it once.
+-- A rectangle is a box, a circle a circle, a polygon a convex polygon of 3 to 8 corners, and a line an edge, or a chain of more
+-- than two points, open or a loop. It turns and scales with its node, so a collider on a node under the body may sit anywhere on it.
+-- Before each step, a collider whose node moved under its body, or whose shape changed, is made again, and a property that a
+-- script changed is set (DESIGN 11.4).
+-- On a node with onlr.grid in place of a shape, it is a box for each of the grid's collidable cells, a cell whose tile's property
+-- collidable is true in its tileset, made again when a cell changes (DESIGN 11.4, 11.7).
+local onlr = require("onlr")
+local find = require("physics.find")
+
+---Collision fixture using the node's onlr.shape or onlr.grid.
+---@class physics.collider : onlr.Component
+---@field owner physics.body? the body that it is fixed to
+---@field fixture love.Fixture?
+---@field private seen any[]? its shape and its place in the body, at the last check
+---@field private applied table<string, any> the properties as they were last set on the fixture
+---@field private cellFixtures table<integer, love.Fixture>? a grid's fixtures, by row * 65536 + column
+local Collider = {}
+
+-- its node's outline, or its grid of tiles
+Collider.needs = { { "onlr.shape", "onlr.grid" } }
+Collider.conflicts = { "bump.body" }
+
+Collider.friction = onlr.property.number(0.2, { min = 0, description = "Surface friction (0 = frictionless)" })
+Collider.restitution = onlr.property.number(0, { min = 0, description = "Bounciness (0 = no bounce, 1 = elastic)" })
+Collider.density = onlr.property.number(1, { min = 0, description = "Density used to compute mass" })
+Collider.sensor = onlr.property.bool(false, { description = "Trigger-only sensor that detects overlaps without physical response" })
+Collider.loop = onlr.property.bool(false, { description = "Close multi-point line shapes into a continuous loop" })
+
+-- Each time the collider starts to run: it fixes itself to the nearest body above it.
+function Collider:enable()
+  self.owner = find.bodyOf(self.node)
+  if not self.owner then
+    error(("physics.collider on %s has no physics.body on its node or above it"):format(self.node.name), 0)
+  end
+  self.owner:_attach(self)
+end
+
+function Collider:disable()
+  if self.owner then
+    self.owner:_detach(self)
+    self.owner = nil
+  end
+end
+
+---Get the physics fixture (optionally for a 1-based grid cell).
+---@param column integer? 1-based grid column
+---@param row integer? 1-based grid row
+---@return love.Fixture?
+function Collider:get(column, row)
+  if column and row then
+    return self.cellFixtures and self.cellFixtures[row * 65536 + column]
+  end
+  return self.fixture
+end
+
+-- The grid of its node, when it has one in place of a shape.
+function Collider:_grid()
+  local components = self.node.components.onlr
+  return not components.shape and components.grid or nil
+end
+
+-- Points of the node's space, x, y, x, y, in the body's space.
+local function inBody(node, b, points)
+  local bx, by = b:getPosition()
+  local cos, sin = math.cos(-b:getAngle()), math.sin(-b:getAngle())
+  local out = {}
+  for i = 1, #points, 2 do
+    local wx, wy = node:toWorld(points[i], points[i + 1])
+    local dx, dy = wx - bx, wy - by
+    out[i], out[i + 1] = dx * cos - dy * sin, dx * sin + dy * cos
+  end
+  return out
+end
+
+-- Box2D's shape of the node's outline, in the body's space; nil while the outline has too few points to be one.
+function Collider:_shape(b)
+  local o = self.node.components.onlr.shape:outline()
+  local name = self.node.name
+  if o.kind == "rectangle" then
+    local x, y, w, h = o.x, o.y, o.width, o.height
+    return love.physics.newPolygonShape(inBody(self.node, b, { x, y, x + w, y, x + w, y + h, x, y + h }))
+  elseif o.kind == "circle" then
+    local p = inBody(self.node, b, { o.x, o.y })
+    return love.physics.newCircleShape(p[1], p[2], o.radius * find.scale(self.node))
+  elseif o.kind == "polygon" then
+    local corners = #o.points / 2
+    if corners < 3 then
+      return nil
+    elseif corners > 8 then
+      error(("physics.collider on %s has a polygon of %d corners, and Box2D takes at most 8"):format(name, corners), 0)
+    end
+    local ok, made = pcall(love.physics.newPolygonShape, inBody(self.node, b, o.points))
+    if not ok then
+      error(("physics.collider on %s has a polygon that is not convex, as Box2D needs: %s"):format(name, tostring(made)), 0)
+    end
+    return made
+  end
+  local count = #o.points / 2
+  if count < 2 then
+    return nil
+  elseif count == 2 then
+    local p = inBody(self.node, b, o.points)
+    return love.physics.newEdgeShape(p[1], p[2], p[3], p[4])
+  end
+  return love.physics.newChainShape(self.loop, inBody(self.node, b, o.points))
+end
+
+-- Whether the node's outline or its place in the body changed since the last check, which then keeps them (find.start).
+function Collider:_changed()
+  local grid = self:_grid()
+  self.seen = self.seen or {}
+  find.start(self.seen)
+  if grid then
+    -- a cell that changes tells its node, and is made again alone (tileChanged)
+    find.note(grid.tileset)
+    find.note(grid.columns)
+    find.note(grid.rows)
+    find.place(self.node, self.owner.node)
+    return find.finish()
+  end
+  local shape = assert(self.node.components.onlr.shape)
+  find.note(shape.kind)
+  find.note(shape.origin.x)
+  find.note(shape.origin.y)
+  find.note(shape.width)
+  find.note(shape.height)
+  find.note(shape.radius)
+  find.note(self.loop)
+  find.note(#shape.points)
+  for _, point in ipairs(shape.points) do
+    find.note(point.x)
+    find.note(point.y)
+  end
+  find.place(self.node, self.owner.node)
+  return find.finish()
+end
+
+-- What sets each property on the fixture of love.physics.
+local SETTERS = {
+  friction = function(f, v) f:setFriction(v) end,
+  restitution = function(f, v) f:setRestitution(v) end,
+  sensor = function(f, v) f:setSensor(v) end,
+  density = function(f, v, c)
+    f:setDensity(v)
+    c.owner.b:resetMassData()
+  end,
+}
+
+local NAMES = { "density", "friction", "restitution", "sensor" }
+
+-- Sets on the fixture the properties that differ from those set last, on each of a grid's.
+function Collider:_apply()
+  if not self.cellFixtures then
+    find.apply(self.applied, self, SETTERS, assert(self.fixture))
+    return
+  end
+  for _, name in ipairs(NAMES) do
+    local value = self[name]
+    if self.applied[name] ~= value then
+      self.applied[name] = value
+      for _, f in pairs(self.cellFixtures) do
+        SETTERS[name](f, value, self)
+      end
+    end
+  end
+end
+
+-- A grid's cell fixed to the body as a box, when its tile collides, with the properties as they are set.
+function Collider:_fixCell(grid, b, column, row)
+  local key = row * 65536 + column
+  local old = self.cellFixtures[key]
+  if old and not old:isDestroyed() then
+    old:destroy()
+  end
+  self.cellFixtures[key] = nil
+  local w, h = grid:getCellSize()
+  if not w or grid:getProperties(column, row).collidable ~= true then
+    return
+  end
+  local x, y = (column - 1) * w, (row - 1) * h
+  local f = love.physics.newFixture(b, love.physics.newPolygonShape(inBody(self.node, b, { x, y, x + w, y, x + w, y + h, x, y + h })),
+    self.applied.density)
+  f:setUserData(self)
+  for _, name in ipairs(NAMES) do
+    if name ~= "density" then
+      SETTERS[name](f, self.applied[name], self)
+    end
+  end
+  self.cellFixtures[key] = f
+end
+
+-- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: that cell is made again, so a
+-- wall that a script puts stops a body in the next step (DESIGN 11.7).
+function Collider:tileChanged(column, row)
+  local grid = self:_grid()
+  local b = self.owner and self.owner.b
+  if grid and b and self.cellFixtures then
+    self:_fixCell(grid, b, column, row)
+    b:resetMassData()
+  end
+end
+
+-- Not called by scripts: the body calls it before each step. A collider whose shape or place changed is made again, which
+-- Box2D needs, as its shapes do not change; else what a script changed in its properties is set.
+function Collider:_sync()
+  if self:_changed() then
+    self:_unfix()
+    self:_fix()
+  elseif self.fixture or self.cellFixtures then
+    self:_apply()
+  end
+end
+
+-- Not called by scripts: the body calls them when it starts and stops.
+function Collider:_fix()
+  local b = self.owner and self.owner.b
+  if not b then
+    return
+  end
+  self:_changed()
+  local grid = self:_grid()
+  if grid then
+    self.cellFixtures = {}
+    self.applied = { density = self.density, friction = self.friction, restitution = self.restitution, sensor = self.sensor }
+    for row = 1, grid.rows do
+      for column = 1, grid.columns do
+        self:_fixCell(grid, b, column, row)
+      end
+    end
+    b:resetMassData()
+    return
+  end
+  local made = self:_shape(b)
+  if not made then
+    return
+  end
+  local fixture = love.physics.newFixture(b, made, self.density)
+  fixture:setUserData(self)
+  self.fixture = fixture
+  self.applied = { density = self.density }
+  self:_apply()
+end
+
+function Collider:_unfix()
+  if self.fixture and not self.fixture:isDestroyed() then
+    self.fixture:destroy()
+  end
+  self.fixture = nil
+  for _, f in pairs(self.cellFixtures or {}) do
+    if not f:isDestroyed() then
+      f:destroy()
+    end
+  end
+  self.cellFixtures = nil
+end
+
+return Collider

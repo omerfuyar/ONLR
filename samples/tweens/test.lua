@@ -21,7 +21,8 @@ check.run(function()
   near(one.posX, 50, "a linear tween is half way after half its time")
   check.equal(mover.ticks, 2, "a timer every quarter of a second has ticked twice")
   check.equal(mover.later, true, "a delay of half a second has come")
-  check.equal(tweens:count(), 1, "one tween moves")
+  check.equal(tweens:count(), 2, "two tweens move")
+  near(mover.hopped, 25 + 75 * (31 / 60 - 0.5) / 0.5, "an ease of a curve: held at a quarter by a step, then straight")
 
   -- Turned off for half a second: nothing moves, and nothing ticks.
   two:setActive(false)
@@ -36,6 +37,7 @@ check.run(function()
   near(two.posX, 75, "the second node goes on from where it waited")
   check.equal(one.posX, 100, "the tween ends at its value")
   check.equal(mover.slid, true, "and calls oncomplete")
+  check.equal(mover.hopped, 100, "a tween of a curve's ease ends at its value")
   check.equal(tweens:count(), 0, "and is gone")
 
   -- stop: a tween of a table stops where it is, and calls no oncomplete; the others go on.

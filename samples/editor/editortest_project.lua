@@ -1,0 +1,448 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+-- After Play and Stop, the node view shows its file again, and a click chooses a node there: the view dropped the running game's
+-- nodes, so it asks the preview for all of its file's bounds, which the preview sends only as they change (DESIGN 12.3, 12.6).
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function playStopTest(test, waitUntil)
+  -- The view has not moved since the part began, so A is where help.ready saw its red pixel. It is not fitted to A: a frame before
+  -- the preview sent A's bounds centres A's place, its corner (DESIGN 13.3), as a busy computer may have it.
+  local function chooseA()
+    test.call("onlr.showNodeView")
+    test.call("onlr.choose", "nodes/start.lua", {})
+    test.wait(0.3)
+    local view = test.rect(panelOf(test, "onlr.view"))
+    local x, y = view.x + 56 + 40, view.y + 56 + 40
+    -- clicks that a busy computer misses are kept apart past a double click's time, so the next is a click of its own
+    return waitUntil(function()
+      test.click(x, y)
+      test.wait(0.6)
+      return (test.call("onlr.chosen").paths or {})[1] == "aaaaaa"
+    end, 15)
+  end
+  check(chooseA(), "a click chooses A before Play")
+  test.call("onlr.play")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return true
+      end
+    end
+    return false
+  end, 10), "the node view shows the running game")
+  test.call("onlr.stop")
+  check(waitUntil(function()
+    for _, panel in ipairs(test.panels()) do
+      if panel.title == "Running game" then
+        return false
+      end
+    end
+    return true
+  end, 10), "after Stop, the node view shows its file again")
+  check(chooseA(), "after Stop, a click in the node view chooses A again")
+end
+
+local function panelsAlikeTest(test, save, waitUntil)
+  check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EC5AA4",
+    "ONLR starts on the dark love theme: " .. tostring(test.setting("ecs.theme")) .. " " .. tostring(test.setting("ecs.colorAccent")))
+  test.setSetting("ecs.theme", "loveLight")
+  check(waitUntil(function()
+    return test.setting("ecs.colorAccent") == "#B81D6A"
+  end), "loveLight updates the accent colour")
+  test.setSetting("ecs.theme", "love")
+  check(waitUntil(function()
+    return test.setting("ecs.colorAccent") == "#EC5AA4"
+  end), "switching back restores the dark love theme")
+  test.call("onlr.showProjectSettings")
+  check(waitUntil(function()
+    local ok, p = pcall(panelOf, test, "onlr.settings")
+    local panel = ok and p and test.panel(p)
+    local r = panel and panel.test and panel.test.rects
+    return r and r["window.size:link"] ~= nil and r.scaleToWindow ~= nil and r["window.icon:path"] ~= nil
+  end), "Project settings shows Window scaling notice and size link")
+  local sid = panelOf(test, "onlr.settings")
+  local sr = test.panel(sid).test.rects
+  local sbox = test.rect(sid)
+  check(sr.scaleToWindow.y < sr["window.icon:path"].y, "Window scaling notice sits before Icon")
+  local slink = sr["window.size:link"]
+  test.click(sbox.x + slink.x + slink.width / 2, sbox.y + slink.y + slink.height / 2)
+  test.wait(0.1)
+  local wbox = assert(test.panel(sid).test.rects["window.width"])
+  test.click(sbox.x + wbox.x + wbox.width * 0.3, sbox.y + wbox.y + wbox.height / 2)
+  test.key("Ctrl+A")
+  test.text("640")
+  test.key("Return")
+  test.wait(0.2)
+  save()
+  check(read("manifest.lua"):find("width = 640") and read("manifest.lua"):find("height = 480"),
+    "linked Project settings Window Size scales both dimensions:\n" .. read("manifest.lua"))
+  test.key("Ctrl+Z")
+  save()
+  test.call("ecs.layout.close")
+  test.wait(0.2)
+end
+
+-- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
+-- it, whose folder takes the game's name in small letters; the window is 1280 by 720 at first, and every package of
+-- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
+-- copy offers Update, Remove is refused while a node uses the package, and Remove unused takes the rest. The sample opens again.
+-- A function of its own, as the test's run holds as many locals as Lua allows.
+local function newProjectTest(test, save, waitUntil)
+  save()
+  local here = assert(os.getenv("PWD"), "the test runs in a folder")
+  local beside = here:match("^(.*/)[^/]+/?$")
+  local made = beside .. "new-game-2/"
+  os.execute(("rm -rf '%s'"):format(made))
+  local function shown(type)
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == type and pcall(test.rect, panel.id) then
+        return panel.id
+      end
+    end
+  end
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects["package:audio"] ~= nil
+  end), "New project closes the project and shows the Start panel")
+  local id = shown("onlr.start")
+  local panel = test.rect(id)
+  local function at(name)
+    local r = assert(test.panel(id).test.rects[name], "the Start panel shows " .. name)
+    return panel.x + r.x + r.width / 2, panel.y + r.y + r.height / 2
+  end
+  do
+    local st = test.panel(id).test
+    check(st.rects["packages:builtin"] and st.rects["packages:firstParty"], "Start groups packages into sections")
+    check(st.rects["package:audio"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
+    check(st.packages.audio == true and st.packages.particles == true and st.packages.physics == true
+      and not st.packages.bump, "Start ticks built-in LÖVE packages by default")
+    test.click(at("windowLink"))
+    test.click(at("width"))
+    test.key("Ctrl+A")
+    test.text("640")
+    test.key("Return")
+    test.wait(0.1)
+    check(test.panel(id).test.width == 640 and test.panel(id).test.height == 360, "Start windowLink scales height proportionally")
+    test.click(at("width"))
+    test.key("Ctrl+A")
+    test.text("1280")
+    test.key("Return")
+    test.click(at("windowLink"))
+    test.wait(0.1)
+  end
+  test.click(at("name"))
+  test.key("Ctrl+A")
+  test.text("New Game 2")
+  test.click(at("location"))
+  test.key("Ctrl+A")
+  test.text(beside)
+  test.click(at("none"))
+  test.wait(0.1)
+  test.click(at("package:push"))
+  test.wait(0.1)
+  test.wheel(panel.x + panel.width / 2, panel.y + panel.height / 2, -15)
+  test.wait(0.2)
+  test.click(at("create"))
+  check(waitUntil(function()
+    return test.call("onlr.folder") == made
+  end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
+  local manifest = read(made .. "manifest.lua")
+  for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
+    "height = 720", 'packages = {', '"push"' }) do
+    check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
+  end
+  check(not manifest:find('"onlr"', 1, true), "manifest packages excludes onlr engine")
+  local gitignore = read(made .. ".gitignore")
+  for _, line in ipairs({ ".onlr/", "out/", "packages/" }) do
+    check(gitignore:find(line, 1, true), ".gitignore ignores " .. line .. ":\n" .. gitignore)
+  end
+  check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
+  check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
+  check(read(made .. "packages/push/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
+  for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
+    local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
+    check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
+    if handle then
+      handle:close()
+    end
+  end
+  check(not shown("onlr.start"), "the Start panel goes when a project opens")
+  -- the menu Panel's Start shows it with a project open too, with its form and the projects opened last, to make or open another
+  test.call("onlr.showStart")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return p and p.test and p.test.rects and p.test.rects.create ~= nil and p.test.rects.open ~= nil
+  end), "Start opens from the menu Panel while a project is open")
+  check(test.call("onlr.folder") == made, "showing Start keeps the project open")
+  test.call("ecs.layout.close")
+  check(waitUntil(function()
+    return not shown("onlr.start")
+  end), "the Start panel closes")
+
+  -- the Packages panel: Add bump with its button
+  test.call("onlr.showPackages")
+  check(waitUntil(function()
+    local p = shown("onlr.packages")
+    return p and test.panel(p).test.rects.Addbump ~= nil
+  end), "the Packages panel offers to add bump")
+  local packagesId = shown("onlr.packages")
+  do
+    local pr = test.panel(packagesId).test.rects
+    check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
+      "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
+  end
+  -- binser holds no components/: choosing it and hovering the rows, which draws the panel again on each frame, lists no folder that
+  -- is not there, which fs would warn of in the console (DESIGN 13.11)
+  do
+    check(test.call("onlr.addPackage", "binser"), "addPackage copies binser into the project")
+    test.call("fs.openFile", "packages/binser/manifest.lua")
+    test.wait(0.2)
+    test.match(test.panel(packagesId).test.chosen, "binser", "a package's manifest opens in the Packages panel")
+    local function fsWarnings()
+      return (test.panel(panelOf(test, "console.log")).test.sources or {}).fs or 0
+    end
+    local before = fsWarnings()
+    local p, list = test.rect(packagesId), test.panel(packagesId).test.rects["packages:firstParty"]
+    for y = list.y + 4, list.y + list.height - 4, 6 do
+      test.move(p.x + list.x + list.width / 2, p.y + y)
+      test.wait(0.02)
+    end
+    test.match(fsWarnings(), before, "hovering the Packages panel's rows lists no folder that is not there")
+    check(test.call("onlr.removePackage", "binser"), "binser is removed again")
+  end
+  local function click(name)
+    local r = assert(test.panel(packagesId).test.rects[name], "the Packages panel shows " .. name)
+    local p = test.rect(packagesId)
+    test.click(p.x + r.x + r.width / 2, p.y + r.y + r.height / 2)
+  end
+  click("Addbump")
+  check(waitUntil(function()
+    return read(made .. "packages/bump/manifest.lua") ~= ""
+  end), "Add copies bump into the project")
+  -- a node with bump.body uses bump, so Remove is refused, and Remove unused keeps it
+  local start = read(made .. "nodes/start.lua")
+  local file = assert(io.open(made .. "nodes/start.lua", "w"))
+  file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = {\n    bump = {\n      body = {},\n    },\n  },', 1)))
+  file:close()
+  check(waitUntil(function()
+    local uses = test.call("onlr.packageUses", "bump")
+    return #uses == 1 and uses[1].file == "nodes/start.lua"
+  end), "the start node uses bump: " .. #test.call("onlr.packageUses", "bump") .. "\n" .. read(made .. "nodes/start.lua"))
+  check(not test.call("onlr.removePackage", "bump"), "Remove is refused while a node uses the package")
+  -- an older copy of push offers Update, which puts ONLR's back
+  local pushManifest = read(made .. "packages/push/manifest.lua")
+  file = assert(io.open(made .. "packages/push/manifest.lua", "w"))
+  file:write((pushManifest:gsub('version = "[%d.]+"', 'version = "0.0.1"', 1)))
+  file:close()
+  local function entry(name)
+    for _, e in ipairs(test.call("onlr.packages")) do
+      if e.name == name then
+        return e
+      end
+    end
+  end
+  -- what the panels show of the packages is found again once the disk's watch tells of the change (DESIGN 13.11)
+  check(waitUntil(function()
+    return entry("push").older
+  end), "an older copy is told")
+  check(test.call("onlr.updatePackage", "push") and read(made .. "packages/push/manifest.lua") == pushManifest, "Update puts ONLR's copy back")
+  -- push is used by nothing: Remove unused asks, and takes it
+  click("removeUnused")
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 4), "Remove unused asks first")
+  check(test.dialog().message:find("push", 1, true) and not test.dialog().message:find("bump", 1, true), "naming the unused: " .. test.dialog().message)
+  test.key("Return")
+  check(waitUntil(function()
+    local m = read(made .. "manifest.lua")
+    return read(made .. "packages/push/manifest.lua") == "" and read(made .. "packages/bump/manifest.lua") ~= ""
+      and m:find('"bump"', 1, true) ~= nil and not m:find('"push"', 1, true)
+  end), "Remove unused takes push, keeps bump, and syncs manifest.packages")
+
+  -- Physics + collider ergonomics and component conflicts in Inspector (DESIGN 11.4, 13.4)
+  check(test.call("onlr.addPackage", "physics"), "addPackage copies physics into the project")
+  check(waitUntil(function()
+    return test.call("onlr.previewReady")
+      and table.concat(test.call("onlr.typeNames") or {}, ","):find("physics.collider", 1, true) ~= nil
+  end), "preview loads physics package types")
+  local rootId = assert(read(made .. "nodes/start.lua"):match('id = "([^"]+)"'), "root node has an id")
+  test.call("onlr.showInspector")
+  test.call("onlr.choose", "nodes/start.lua", { rootId })
+  check(test.call("onlr.addComponent", "nodes/start.lua", { rootId }, "physics.body"), "addComponent adds physics.body")
+  save()
+  do
+    local savedStart = read(made .. "nodes/start.lua")
+    check(savedStart:find("body = {", 1, true) and savedStart:find("collider = {", 1, true) and savedStart:find("shape = {", 1, true),
+      "adding physics.body auto-adds physics.collider and onlr.shape:\n" .. savedStart)
+  end
+  local inspId = assert(shown("onlr.inspector"), "Inspector is shown")
+  check(waitUntil(function()
+    local r = test.panel(inspId).test.rects
+    return r and r[rootId .. ":bump.body:conflicts"] ~= nil and r[rootId .. ":physics.body:conflicts"] ~= nil
+  end), "Inspector shows conflicts notices on bump.body and physics.body")
+  check(test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider"), "remove physics.collider")
+  check(waitUntil(function()
+    local r = test.panel(inspId).test.rects
+    return r and r[rootId .. ":physics.body:addCollider"] ~= nil
+  end), "Inspector warns and offers Add collider when physics.body lacks physics.collider")
+  do
+    local ir = test.rect(inspId)
+    local btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
+    for _ = 1, 15 do
+      if btn and btn.y >= 0 and btn.y + btn.height <= ir.height then
+        break
+      end
+      test.wheel(ir.x + ir.width / 2, ir.y + ir.height / 2, (btn and btn.y < 0) and 3 or -3)
+      test.wait(0.05)
+      btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
+    end
+    check(btn ~= nil, "Add collider button has a rect")
+    test.click(ir.x + btn.x + btn.width / 2, ir.y + btn.y + btn.height / 2)
+  end
+  check(waitUntil(function()
+    local r = test.panel(inspId).test.rects
+    return r and r[rootId .. ":physics.body:addCollider"] == nil and r[rootId .. ":physics.collider:enabled"] ~= nil
+  end), "clicking Add collider restores physics.collider")
+  save()
+
+  -- Closing and reopening after deleting packages/bump prompts to restore missing declared packages.
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects.recent1 ~= nil
+  end), "Start panel offers recent project")
+  os.execute(("rm -rf '%spackages/bump'"):format(made))
+  do
+    local sid = shown("onlr.start")
+    local sp = test.rect(sid)
+    local r1 = test.panel(sid).test.rects.recent1
+    for _ = 1, 15 do
+      if r1 and r1.y + r1.height <= sp.height then
+        break
+      end
+      test.wheel(sp.x + sp.width / 2, sp.y + sp.height / 2, -5)
+      test.wait(0.05)
+      r1 = test.panel(sid).test.rects.recent1
+    end
+    test.click(sp.x + r1.x + r1.width / 2, sp.y + r1.y + r1.height / 2)
+  end
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 6), "opening a project with missing declared packages asks to restore them")
+  check(test.dialog().title == "Restore packages" and test.dialog().message:find("bump", 1, true),
+    "Restore packages dialog names bump: " .. tostring(test.dialog().message))
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.folder") == made and read(made .. "packages/bump/manifest.lua") ~= ""
+  end, 8), "Restore copies missing bump package back into the project")
+
+  test.call("onlr.open", here)
+  test.wait(0.5)
+  os.execute(("rm -rf '%s'"):format(made))
+end
+
+local function filesAndBackTest(test, waitUntil)
+  local frect = help.showTab(test, "files.tree", "console.log", 24)
+  local filesId = panelOf(test, "files.tree")
+  local viewId = panelOf(test, "onlr.view")
+  local vrect = test.rect(viewId)
+  test.call("onlr.showInspector")
+  test.wait(0.1)
+  local inspId = panelOf(test, "onlr.inspector")
+  local irect = test.rect(inspId)
+
+  -- Ensure root shows in Files and click Back/Forward + MouseBack/MouseForward.
+  test.click(frect.x + 210, frect.y + 50) -- crumb: top
+  test.wait(0.1)
+  local tile1x, tile1y = frect.x + 216, frect.y + 96
+  test.click(tile1x, tile1y)
+  test.click(tile1x, tile1y) -- enter first folder (components/)
+  check(waitUntil(function()
+    return test.panel(filesId).test.dir ~= ""
+  end), "double-clicking folder in ONLR Files enters it and adds history")
+  local subDir = test.panel(filesId).test.dir
+  test.click(frect.x + 220, frect.y + frect.height - 24, 4) -- MouseBack button 4
+  check(waitUntil(function()
+    local st = test.panel(filesId).test
+    return st.dir == "" and st.canForward == true
+  end), "MouseBack navigates back in ONLR Files")
+  test.click(frect.x + 220, frect.y + frect.height - 24, 5) -- MouseForward button 5
+  check(waitUntil(function()
+    return test.panel(filesId).test.dir == subDir
+  end), "MouseForward navigates forward in ONLR Files")
+  test.key("Alt+Left")
+  check(waitUntil(function()
+    return test.panel(filesId).test.dir == ""
+  end), "Alt+Left navigates back to project root")
+
+  -- Multi-selection in Files updates Viewer with primary and Inspector with N files selected.
+  test.click(frect.x + 220, frect.y + frect.height - 24)
+  test.key("Ctrl+A")
+  check(waitUntil(function()
+    local fst = test.panel(filesId).test
+    local ist = test.panel(inspId).test
+    return #fst.chosen > 1 and ist.files ~= nil and #ist.files > 1
+  end), "multi-selection in ONLR Files shows multiple files in Inspector")
+
+  -- External dragOver in Node view shows accent border + banner, cleared on dropLeave.
+  test.call("onlr.showNodeView")
+  test.call("onlr.choose", "nodes/start.lua", {})
+  test.wait(0.2)
+  test.dropOver(vrect.x + vrect.width / 2, vrect.y + vrect.height / 2)
+  check(waitUntil(function()
+    return test.panel(viewId).test.externalDrop == true
+  end), "external dropOver activates Node view drop frame and banner")
+  test.dropLeave()
+  check(waitUntil(function()
+    return test.panel(viewId).test.externalDrop == nil
+  end), "dropLeave clears Node view externalDrop")
+
+  -- External dropOver on an Inspector image reference row highlights that row cleanly.
+  test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
+  check(waitUntil(function()
+    local r = test.panel(inspId).test.rects
+    return r and r["aaaaaa:thing:picture:path"] ~= nil
+  end), "Inspector shows thing.picture reference row for dropOver check")
+  local imgRow = test.panel(inspId).test.rects["aaaaaa:thing:picture:path"]
+  for _ = 1, 10 do
+    if imgRow.y + imgRow.height <= irect.height then
+      break
+    end
+    test.wheel(irect.x + irect.width / 2, irect.y + irect.height / 2, -3)
+    test.wait(0.05)
+    imgRow = test.panel(inspId).test.rects["aaaaaa:thing:picture:path"]
+  end
+  test.dropOver(irect.x + imgRow.x + imgRow.width / 2, irect.y + imgRow.y + imgRow.height / 2)
+  check(waitUntil(function()
+    return test.panel(inspId).test.dropHover == "aaaaaa:thing:picture"
+  end), "external dropOver highlights hovered Inspector image reference row")
+  test.dropLeave()
+  check(waitUntil(function()
+    return test.panel(inspId).test.dropHover == nil
+  end), "dropLeave clears Inspector dropHover")
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    local function waitUntil(condition, seconds)
+      return help.waitUntil(test, condition, seconds)
+    end
+    playStopTest(test, waitUntil)
+    panelsAlikeTest(test, function()
+      help.save(test)
+    end, waitUntil)
+    filesAndBackTest(test, waitUntil)
+    newProjectTest(test, function()
+      help.save(test)
+    end, waitUntil)
+    help.noFault(test)
+  end,
+}

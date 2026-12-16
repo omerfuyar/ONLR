@@ -8,14 +8,20 @@
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
 local data = require("onlr.library.data")
+local curve = require("onlr.library.curve")
+local gradient = require("onlr.library.gradient")
 
 ---The options that every kind takes. An option that a kind does not take is an error when the type loads.
 ---@class onlr.PropertyOptions
 ---@field description? string shown in the inspector with the property
 ---@field label? string shown in place of the name. Without it, cellSize shows as "Cell size".
 ---@field heading? string a heading that the inspector shows above the property, to part a type's properties
----@field when? table<string, any> the inspector shows the property only while another property of the type has a value: { kind = "circle" },
----or one of a list, { kind = { "line", "polygon" } }; the component has it all the same
+---@field when? table<string, any> the inspector shows the property only while other properties of the type (or of its group) satisfy
+---each entry: a value, { kind = "circle" }; a list, { kind = { "line", "polygon" } }; or operators { ["not"] = v, set = bool, min = n, max = n }.
+---the component has the property all the same
+
+---@class onlr.GradientOptions : onlr.PropertyOptions
+---@field blend? "smooth"|"steps" how the colours go between the stops: smooth, or each held to the next
 
 ---@class onlr.NumberOptions : onlr.PropertyOptions
 ---@field min? number the least value; the inspector keeps the value between min and max, and with both shows a slider
@@ -23,6 +29,12 @@ local data = require("onlr.library.data")
 ---@field angle? boolean|table<string, any> a number only: the value is an angle in radians, or radians a second, which the
 ---inspector shows and takes in degrees (DESIGN 6.2). A table in when's form, { kind = "hinge" }, makes it an angle only while
 ---the properties that it names have one of their values
+
+---@class onlr.CurveOptions : onlr.PropertyOptions
+---@field min? number the y at the bottom of the inspector's curve, 0 when left out; its points stay between min and max
+---@field max? number the y at its top, 1 when left out
+---@field columns? integer how many equal parts the lines of the curve's grid cut it into across, 4 when left out, as an emitter's 7
+---puts a line at each of the 8 places where LÖVE reads it
 
 ---@class onlr.PointOptions : onlr.PropertyOptions
 ---@field handles? boolean the node view's Shape tool drags the point, or each point of a list, in the node's space
@@ -39,6 +51,13 @@ local data = require("onlr.library.data")
 
 ---@class onlr.FileOptions : onlr.PropertyOptions
 ---@field extensions? string[] the endings of the files that the inspector offers, such as { "json", "lua" }
+
+---@class onlr.StringOptions : onlr.PropertyOptions
+---@field pick? "property"|"name" the inspector offers what to choose: "property", the properties of its node's components, as
+---player.coins; "name", the names of the files of folder, without their endings, as de for languages/de.lua
+---@field folder? string the project's folder whose files pick = "name" offers, such as "languages"
+---@field translate? boolean the node file keeps an id, such as menu.start, and the component gets its text in the game's language,
+---from the translator that a package gives, set again when the language changes (DESIGN 7.4)
 
 ---@class onlr.NodeFileOptions : onlr.PropertyOptions
 ---@field preload? boolean the node file, and the files that it names, load with the component's own node file,
@@ -68,22 +87,67 @@ local TAKEN = {
   label = true,
   heading = true,
   when = true,
-  min = { integer = true, number = true },
-  max = { integer = true, number = true },
+  min = { integer = true, number = true, curve = true },
+  max = { integer = true, number = true, curve = true },
   angle = { number = true },
   choices = { choice = true },
   stream = { sound = true },
   size = { font = true },
   extensions = { file = true },
   handles = { vector = true, list = true },
+  blend = { gradient = true },
+  columns = { curve = true },
   preload = { nodeFile = true },
+  pick = { string = true },
+  folder = { string = true },
+  translate = { string = true },
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).
-property.REFERENCES = { image = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
+property.REFERENCES = { image = true, tileset = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
 
 local function fail(message)
   error(message, 4)
+end
+
+local WHEN_OPS = { ["not"] = true, set = true, min = true, max = true }
+
+local function isScalar(v)
+  local t = type(v)
+  return t == "boolean" or t == "number" or t == "string"
+end
+
+local function isScalarList(t)
+  if type(t) ~= "table" or #t == 0 then
+    return false
+  end
+  for k, item in pairs(t) do
+    if type(k) ~= "number" or k < 1 or k > #t or k % 1 ~= 0 or not isScalar(item) then
+      return false
+    end
+  end
+  return true
+end
+
+local function validCondition(option, kind, v)
+  if isScalar(v) or isScalarList(v) then
+    return
+  end
+  if type(v) ~= "table" or next(v) == nil then
+    fail(("the option %s of a %s expects a value, a list, or an operator table"):format(option, kind))
+  end
+  for op, arg in pairs(v) do
+    if type(op) ~= "string" or not WHEN_OPS[op] then
+      fail(("the option %s of a %s has an unknown operator %s"):format(option, kind, tostring(op)))
+    end
+    if op == "not" and not isScalar(arg) and not isScalarList(arg) then
+      fail(("the operator not in %s of a %s expects a value or a list"):format(option, kind))
+    elseif op == "set" and type(arg) ~= "boolean" then
+      fail(("the operator set in %s of a %s expects a boolean"):format(option, kind))
+    elseif (op == "min" or op == "max") and type(arg) ~= "number" then
+      fail(("the operator %s in %s of a %s expects a number"):format(op, option, kind))
+    end
+  end
 end
 
 ---@return any
@@ -98,15 +162,24 @@ local function declare(kind, default, options, extra)
       fail(("a %s takes no option %s"):format(kind, tostring(name)))
     end
   end
+  if options.columns ~= nil and (type(options.columns) ~= "number" or options.columns < 1 or options.columns % 1 ~= 0) then
+    fail(("the option columns of a %s is a whole number of 1 or more"):format(kind))
+  end
   for _, option in ipairs({ "when", "angle" }) do
     local value = options[option]
-    local named = type(value) == "table" and next(value) ~= nil
-    for name in pairs(type(value) == "table" and value or {}) do
-      named = named and type(name) == "string"
-    end
-    if value ~= nil and not named and not (option == "angle" and value == true) then
-      fail(("the option %s of a %s is %sa table of properties' names and their values"):format(option, kind,
-        option == "angle" and "true, or " or ""))
+    if value ~= nil and not (option == "angle" and value == true) then
+      local named = type(value) == "table" and next(value) ~= nil
+      for name, cond in pairs(type(value) == "table" and value or {}) do
+        if type(name) ~= "string" then
+          named = false
+        else
+          validCondition(option, kind, cond)
+        end
+      end
+      if not named then
+        fail(("the option %s of a %s is %sa table of properties' names and their conditions"):format(option, kind,
+          option == "angle" and "true, or " or ""))
+      end
     end
   end
   count = count + 1
@@ -161,10 +234,16 @@ function property.number(default, options)
 end
 
 ---@param default? string empty when left out
----@param options? onlr.PropertyOptions
+---@param options? onlr.StringOptions
 ---@return string
 function property.string(default, options)
   expect("string", default, "string")
+  if options and options.pick ~= nil and options.pick ~= "property" and options.pick ~= "name" then
+    fail("the option pick of a string is \"property\" or \"name\"")
+  end
+  if options and (options.pick == "name") ~= (type(options.folder) == "string") then
+    fail("a string whose pick is \"name\" names its folder, and only such a string")
+  end
   return declare("string", default or "", options)
 end
 
@@ -209,11 +288,85 @@ function property.vector(x, y, options)
   return declare("vector", { x = x or 0, y = y or 0 }, options)
 end
 
+---Three numbers, such as a direction or a colour without its alpha for a shader's vec3. A node file keeps them as
+---{ x = 1, y = 2, z = 3 }, and the component gets the same.
+---@param x? number 0 when left out
+---@param y? number 0 when left out
+---@param z? number 0 when left out
+---@param options? onlr.PropertyOptions
+---@return {x: number, y: number, z: number}
+function property.vector3(x, y, z, options)
+  expect("vector3", x, "number")
+  expect("vector3", y, "number")
+  expect("vector3", z, "number")
+  return declare("vector3", { x = x or 0, y = y or 0, z = z or 0 }, options)
+end
+
+---A curve: points from x 0 to 1, each { x = , y = }, with y from options.min to options.max, 0 and 1 when left out, which the
+---inspector shapes with the pointer. A point may have blend, the way to the next point, "smooth", the default, "linear" or "steps", and
+---slope, its own slope in place of the automatic one. The component gets an onlr.Curve, whose at(x) gives the y at an x:
+---self.fade:at(time / duration). A node file keeps the points as a list of { x = 0, y = 1 }, with blend and slope when they are set.
+---@param points? onlr.CurvePoint[] a line from min to max when left out
+---@param options? onlr.CurveOptions
+---@return onlr.Curve
+function property.curve(points, options)
+  local min, max = options and options.min or 0, options and options.max or 1
+  points = points or { { x = 0, y = min }, { x = 1, y = max } }
+  if type(points) ~= "table" or #points < 2 then
+    fail("the default of a curve is a list of two points or more, each { x = , y = }")
+  end
+  local copied = {}
+  for i, point in ipairs(points) do
+    if type(point) ~= "table" or type(point.x) ~= "number" or type(point.y) ~= "number" then
+      fail("each point of a curve is { x = , y = }")
+    end
+    if point.blend ~= nil and point.blend ~= "smooth" and point.blend ~= "linear" and point.blend ~= "steps" then
+      fail("a curve point's blend is \"smooth\", \"linear\" or \"steps\"")
+    end
+    if point.slope ~= nil and type(point.slope) ~= "number" then
+      fail("a curve point's slope is a number")
+    end
+    copied[i] = curve.point(point)
+  end
+  return declare("curve", copied, options)
+end
+
+---A colour ramp: stops from 0 to 1, each { position = , color = { r, g, b, a } }, blended smooth between them, or with blend = "steps"
+---held to the next, which the inspector shapes as a bar of the colours with a marker for each stop. The component gets an onlr.Gradient,
+---whose at(t) gives the colour at a place: self.ramp:at(age / life). A node file keeps { stops = { ... }, blend = }.
+---@param stops? {position: number, color: number[]}[] black to white when left out
+---@param options? onlr.GradientOptions
+---@return onlr.Gradient
+function property.gradient(stops, options)
+  stops = stops or { { position = 0, color = { 0, 0, 0, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }
+  if type(stops) ~= "table" or #stops < 2 then
+    fail("the default of a gradient is a list of two stops or more, each { position = , color = { r, g, b, a } }")
+  end
+  for _, stop in ipairs(stops) do
+    if type(stop) ~= "table" or type(stop.position) ~= "number" or type(stop.color) ~= "table" then
+      fail("each stop of a gradient is { position = , color = { r, g, b, a } }")
+    end
+  end
+  local blend = options and options.blend
+  if blend ~= nil and blend ~= "smooth" and blend ~= "steps" then
+    fail("a gradient's blend is \"smooth\" or \"steps\"")
+  end
+  return declare("gradient", gradient.plain({ stops = stops, blend = blend }), options)
+end
+
 ---An image file of the project. The component gets a LÖVE image, which every component that names the file shares.
 ---@param options? onlr.PropertyOptions
 ---@return love.Image?
 function property.image(options)
   return declare("image", nil, options)
+end
+
+---A tileset of the project, a data file of tilesets/ (DESIGN 11.7). The component gets it loaded, with its image cut into tiles and
+---each tile's properties, which every component that names the file shares.
+---@param options? onlr.PropertyOptions
+---@return onlr.Tileset?
+function property.tileset(options)
+  return declare("tileset", nil, options)
 end
 
 ---A sound file of the project, and whether LÖVE streams it. Each component gets a LÖVE source of its own, so two can play at
@@ -318,6 +471,11 @@ function property.group(fields, options)
     if not property.isDeclaration(field) then
       fail(("the field %s of a group is not a property"):format(tostring(name)))
     end
+    for other in pairs(field.options.when or {}) do
+      if not property.isDeclaration(fields[other]) then
+        fail(("the field %s of a group is shown when %s has a value, which the group does not declare"):format(tostring(name), tostring(other)))
+      end
+    end
     default[name] = field.default
   end
   return declare("group", default, options, { fields = fields })
@@ -360,7 +518,7 @@ property.copy = copyValue
 
 local LUA_TYPES = {
   bool = "boolean", integer = "number", number = "number", string = "string", choice = "string",
-  color = "table", vector = "table", list = "table", group = "table", values = "table",
+  color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table", curve = "table", gradient = "table",
 }
 
 local function problem(ctx, name, message)
@@ -376,7 +534,7 @@ end
 ---Loads a file for a component, and holds it in the component's name.
 ---@param ctx onlr.ValueContext
 ---@param name string the property's name, for errors
----@param kind "image"|"font"|"sound"|"shader"|"node"
+---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
 ---@param path string?
 ---@param option any
 ---@return any
@@ -421,8 +579,12 @@ function property.convert(decl, value, ctx, name, resolve)
       end
     end
     return group
-  elseif kind == "color" or kind == "vector" then
+  elseif kind == "color" or kind == "vector" or kind == "vector3" then
     return copyValue(value)
+  elseif kind == "curve" then
+    return curve.new(value)
+  elseif kind == "gradient" then
+    return gradient.new(value)
   elseif kind == "values" then
     local values = {}
     for field, v in pairs(value) do
@@ -439,6 +601,8 @@ function property.convert(decl, value, ctx, name, resolve)
     return value and property.load(ctx, name, "image", value)
   elseif kind == "shader" then
     return value and property.load(ctx, name, "shader", value)
+  elseif kind == "tileset" then
+    return value and property.load(ctx, name, "tileset", value)
   elseif kind == "sound" then
     local path, stream = property.soundOf(decl, value)
     local source = path and property.load(ctx, name, "sound", path, stream)
@@ -533,6 +697,10 @@ function property.merge(decl, layers, ctx, name)
   end
   if decl.kind == "font" then
     return property.convert(decl, nil, ctx, name, function() return nil end), true
+  end
+  if decl.kind == "curve" or decl.kind == "gradient" then
+    -- a curve is an onlr.Curve, and a gradient an onlr.Gradient, also with the default's, so at() is always there
+    return property.convert(decl, decl.default, ctx, name, function() return nil end), true
   end
   if type(decl.default) == "table" then
     return copyValue(decl.default), true

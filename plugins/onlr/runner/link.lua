@@ -5,6 +5,8 @@
 local part = ...
 local socket = require("socket")
 local wire = part("wire")
+local memory = part("memory")
+local ffi = require("ffi")
 
 local link = {}
 
@@ -13,7 +15,8 @@ local connection
 local buffer = ""
 
 -- What waits to be sent, the first in front, each as { bytes = text, type = the message's type }, and how many bytes of the first
--- went already. A send never waits: what the system does not take now goes at the next flush, so an editor that stops reading
+-- went already. A message's block waits as an item of its own after its start, so a frame's pixels are sent as they are, not
+-- copied into one text with its start, which costs a 1200 by 650 frame more than a millisecond (DESIGN 12.4). A send never waits: what the system does not take now goes at the next flush, so an editor that stops reading
 -- stops neither the game nor the link (DESIGN 12.2).
 local queue = {}
 local sentOfFirst = 0
@@ -31,10 +34,12 @@ link.closed = true
 -- how a message is written and read, which the editor's end shares
 link.write, link.read = wire.write, wire.read
 
----Connects to the editor, which listens on a port of this computer.
+---Connects to the editor, which listens on a port of this computer, and sends first the token that the editor gave the runner, so
+---the editor knows that the link is its runner's (DESIGN 12.2).
 ---@param port integer
+---@param token string
 ---@return boolean ok
-function link.connect(port)
+function link.connect(port, token)
   local c = socket.tcp()
   c:settimeout(5)
   if not c:connect("127.0.0.1", port) then
@@ -44,6 +49,7 @@ function link.connect(port)
   c:settimeout(0)
   connection = c
   link.closed = false
+  link.send({ type = "token", token = token, pid = memory.pid() })
   return true
 end
 
@@ -89,13 +95,13 @@ function link.send(message, block)
   if not connection then
     return
   end
-  local bytes = wire.pack(message, block)
+  local bytes = wire.head(message, block)
   local item = { bytes = bytes, type = message.type }
   local replaced = false
   if NEWEST[message.type] then
     -- the first may have started to go, so only the others are replaced
     for i = 2, #queue do
-      if queue[i].type == message.type then
+      if queue[i].type == message.type and not queue[i].block then
         waiting = waiting - #queue[i].bytes
         queue[i], replaced = item, true
         break
@@ -106,11 +112,68 @@ function link.send(message, block)
     queue[#queue + 1] = item
   end
   waiting = waiting + #bytes
+  if block and #block > 0 then
+    queue[#queue + 1] = { bytes = block, type = message.type, block = true }
+    waiting = waiting + #block
+  end
   if waiting > link.LIMIT then
     close()
     return
   end
   link.flush()
+end
+
+-- How many frames of a view may be on their way to the editor at once: the runner draws the next while the editor shows the last
+-- (DESIGN 12.4). Each has a slot of its own in the view's memory.
+link.IN_FLIGHT = memory.SLOTS
+
+---How much larger than its frames a view's memory is made, so it keeps it while the view grows a little (DESIGN 12.4).
+link.ROOM = 1.5
+
+---Whether frames go through memory that the editor shares, until it says that it cannot open it (DESIGN 12.4).
+link.memory = true
+
+---Takes away a view's memory, as when it closes or changes size, and tells the editor, which closes its end.
+---@param view table
+function link.dropMemory(view)
+  local region = view.memory
+  if region then
+    view.memory = nil
+    memory.close(region)
+    link.send({ type = "memoryGone", name = region.name })
+  end
+end
+
+---Sends a view's frame (DESIGN 12.4): its pixels, which data holds, in the view's slot of memory after the last, which the frame
+---names, at the slot's fixed start, or after the message on the link when there is no memory. The editor answers each frame with shown, and a slot is written
+---again only after that, as at most IN_FLIGHT frames are on their way.
+---@param view table the view, which keeps its memory and its last slot
+---@param message table the frame's message, its place and size
+---@param data love.ImageData its pixels, released here
+function link.sendFrame(view, message, data)
+  local size = data:getSize()
+  local needed = size * link.IN_FLIGHT
+  -- the memory is kept while the frames fit in it, and made with room to grow, so a view that a divider's drag resizes at each step
+  -- does not make and unmap memory at each step, at both ends; a frame of less than a quarter of it gives its memory back
+  if view.memory and (not link.memory or view.memory.size < needed or view.memory.size > needed * 4) then
+    link.dropMemory(view)
+  end
+  if link.memory and not view.memory then
+    view.memory = memory.create(math.ceil(needed * link.ROOM / 65536) * 65536)
+    link.memory = view.memory ~= nil
+  end
+  local region = view.memory
+  if not region then
+    local pixels = data:getString()
+    data:release()
+    link.send(message, pixels)
+    return
+  end
+  view.slot = ((view.slot or -1) + 1) % link.IN_FLIGHT
+  ffi.copy(region.ptr + memory.slotStart(region.size, view.slot), data:getFFIPointer(), size)
+  data:release()
+  message.memory, message.memorySize, message.slot = region.name, region.size, view.slot
+  link.send(message)
 end
 
 ---Gives the messages that arrived, each as { message, block }, without waiting.
@@ -139,7 +202,12 @@ function link.poll()
   end
   while true do
     local textSize, blockSize, headerEnd = wire.header(buffer:sub(1, wire.HEADER))
-    if not textSize then
+    if textSize == false then
+      -- a first line that is not one of wire's is never read on, so the link ends
+      buffer = ""
+      close()
+      break
+    elseif not textSize then
       break
     end
     if #buffer < headerEnd - 1 + textSize + blockSize then

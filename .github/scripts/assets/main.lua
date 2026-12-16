@@ -57,7 +57,7 @@ local function tone(frequency, seconds)
 end
 
 function love.load()
-  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/maps samples/audio/sounds")
+  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/images samples/audio/sounds samples/text/sounds samples/gallery/sounds samples/paths/images samples/gallery/images")
 
   image("samples/properties/images/dot.png", 4, 4, { 1, 0, 0 })
   wav("samples/properties/sounds/beep.wav", 0.05, tone(880, 0.05))
@@ -65,6 +65,9 @@ function love.load()
   wav("samples/audio/sounds/hum.wav", 0.5, tone(110, 0.5))
   wav("samples/audio/sounds/song.wav", 1, tone(330, 1))
   wav("samples/audio/sounds/wide.wav", 0.2, tone(440, 0.2), 2)
+  -- a blip for each letter that onlr.typing types
+  wav("samples/text/sounds/blip.wav", 0.04, tone(990, 0.04))
+  wav("samples/gallery/sounds/blip.wav", 0.04, tone(990, 0.04))
 
   image("samples/loading/images/one.png", 2, 2, { 1, 0, 0 })
   image("samples/loading/images/two.png", 2, 2, { 0, 1, 0 })
@@ -74,6 +77,13 @@ function love.load()
 
   image("samples/speed/images/dot.png", 4, 4, { 1, 1, 1 }, circle(2, 2, 2))
 
+  -- the gallery's window, a shadows.light's cookie: four panes that let the light through, in a frame that blocks it
+  image("samples/gallery/images/window.png", 32, 32, { 1, 1, 1 }, function(x, y)
+    local function pane(v)
+      return v > 3 and v < 29 and math.abs(v - 16) > 1.5
+    end
+    return pane(x) and pane(y)
+  end)
   image("samples/coinrun/images/player.png", 32, 48, { 0.3, 0.5, 0.9 })
   image("samples/coinrun/images/shadow.png", 32, 8, { 0, 0, 0, 0.4 }, function(x, y)
     return ((x - 16) / 16) ^ 2 + ((y - 4) / 4) ^ 2 <= 1
@@ -115,7 +125,25 @@ function love.load()
     end
     return 0, 0, 1, 1
   end)
-  write("samples/tilemap/maps/tiles.png", tiles:encode("png"):getString())
+  write("samples/tilemap/images/tiles.png", tiles:encode("png"):getString())
+
+  -- The pathfinding tilesets: ground, a wall, a swamp, a road and thorns, in a row of tiles of a size, each inset by a pixel
+  -- of dark ground, as the paths sample's and the gallery's Paths room's tilesets take them (DESIGN 11.18).
+  local TERRAIN = { { 0.2, 0.24, 0.2 }, { 0.45, 0.45, 0.5 }, { 0.25, 0.4, 0.3 }, { 0.55, 0.45, 0.3 }, { 0.5, 0.2, 0.3 } }
+  local function terrain(path, size, count)
+    local data = love.image.newImageData(size * count, size)
+    data:mapPixel(function(x, y)
+      local kind, inner = math.floor(x / size), x % size
+      if inner == 0 or inner == size - 1 or y == 0 or y == size - 1 then
+        return 0.12, 0.14, 0.12, 1
+      end
+      local color = TERRAIN[kind + 1]
+      return color[1], color[2], color[3], 1
+    end)
+    write(path, data:encode("png"):getString())
+  end
+  terrain("samples/paths/images/terrain.png", 10, 5)
+  terrain("samples/gallery/images/terrain.png", 24, 4)
 
   love.event.quit(0)
 end

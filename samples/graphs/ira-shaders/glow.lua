@@ -37,7 +37,7 @@ return {
       id = "str3n0",
       type = "property.get",
       x = 0,
-      y = 120,
+      y = 140,
       values = {
         name = "strength",
       },

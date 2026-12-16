@@ -15,7 +15,7 @@ format.FORMAT = data.FORMAT
 local NODE = { "format", "id", "instance", "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "componentOrder", "components", "children" }
 -- The order of a manifest's fields (DESIGN 3.2). LÖVE's other settings come between window and defaultFilter.
 local MANIFEST_FIRST = { "format", "name", "id", "gameVersion", "loveVersion", "startNode", "topNode", "window" }
-local MANIFEST_LAST = { "defaultFilter", "fixedRate", "exclude" }
+local MANIFEST_LAST = { "defaultFilter", "fixedRate", "packages", "exclude" }
 local INSTANCE = { "base", "changes" }
 -- The order of a graph's fields, of its properties' and of its blocks' (DESIGN 6.8).
 local GRAPH = { "format", "properties", "needs", "blocks" }
@@ -246,8 +246,8 @@ local out = buffer.new()
 
 ---The text that the editor writes for a data file's table (DESIGN 4.2).
 ---@param t table the table that the file returns
----@param kind "node"|"manifest"|"graph"|"data" a node file, the project's manifest, a graph, or another table, whose fields are in the order of
----their names
+---@param kind "node"|"manifest"|"graph"|"tileset"|"data" a node file, the project's manifest, a graph, a tileset, or another table, whose
+---fields are in the order of their names
 ---@return string
 function format.write(t, kind)
   out:reset()
@@ -257,9 +257,11 @@ function format.write(t, kind)
     out:put("---@type onlr.Project\n")
   elseif kind == "graph" then
     out:put("---@type onlr.Graph\n")
+  elseif kind == "tileset" then
+    out:put("---@type onlr.TilesetFile\n")
   end
   out:put("return ")
-  local ok, err = pcall(write, out, t, 0, kind ~= "data" and kind or nil)
+  local ok, err = pcall(write, out, t, 0, kind ~= "data" and kind ~= "tileset" and kind or nil)
   if not ok then
     out:reset()
     error(err, 0)
@@ -270,11 +272,12 @@ end
 
 ---Runs a data file's text in its sandbox and gives the table that it returns, as the engine reads it (DESIGN 4.1).
 ---@param text string the file's Lua
----@param path string its path, for the messages
+---@param path string its path, which names it in the messages
+---@param anyFormat boolean? a file of another tool, such as a map that Tiled exported as Lua, read without the check of ONLR's format
 ---@return table? t the table, or nil when the file does not load
 ---@return string? message why it does not load
-function format.read(text, path)
-  local ok, result = pcall(data.run, text, path)
+function format.read(text, path, anyFormat)
+  local ok, result = pcall(data.run, text, path, anyFormat)
   if not ok then
     return nil, tostring(result)
   end
@@ -361,6 +364,14 @@ end
 function format.writeFile(path, text)
   local ok, message = fs.write(path, text)
   return ok == true, message
+end
+
+---Lists a folder's entries, or none when the folder is not there, as a project's ira-scripts/ or the user's packages folder may not
+---be: fs is not asked, so it does not warn of it in the console (DESIGN 13.11).
+---@param path string
+---@return fs.Entry[]
+function format.list(path)
+  return fs.info(path) and fs.list(path, "") or {}
 end
 
 return format

@@ -3,6 +3,9 @@
 -- kind that the block's pins have, so a build never converts: in an ira-script a vector is a table of x and y and a colour a
 -- list of four, and in an ira-shader both are GLSL's vectors, whose operators and functions work on each number.
 
+local wires = require("onlr.library.wires")
+local curve = require("onlr.library.curve")
+
 -- How many numbers each kind of an ira-script's that has several holds: a vector's x and y, and a colour's four.
 local COUNTS = { vector = 2, color = 4 }
 
@@ -93,6 +96,30 @@ local function logic(name, label, op)
   }
 end
 
+-- An expression's code (DESIGN 6.8): its tokens again, each input's name replaced by code(name), in brackets, a call of Lua's
+-- math under math., pi as a number, and in an ira-shader each whole number as a float, as GLSL's numbers are.
+local EXPRESSION = "a * 2 + b"
+
+local function expressionCode(tokens, graphKind, code)
+  local out = {}
+  for _, token in ipairs(tokens) do
+    local text = token.text
+    if token.kind == "name" then
+      text = wires.CONSTANTS[text] and (graphKind == "script" and "math.pi" or wires.CONSTANTS[text]) or "(" .. code(text) .. ")"
+    elseif token.kind == "call" and graphKind == "script" then
+      text = "math." .. text
+    elseif token.kind == "number" and graphKind == "shader" and not text:find("[%.eE]") then
+      text = text .. ".0"
+    elseif text == "," then
+      text = ", "
+    elseif token.kind == "symbol" and text ~= "(" and text ~= ")" then
+      text = " " .. text .. " "
+    end
+    out[#out + 1] = text
+  end
+  return (table.concat(out):gsub("  +", " "):gsub("^ ", ""):gsub("%( ", "("))
+end
+
 local NUMBERS = { "integer", "number", "vector", "vector3", "color" }
 
 local SHADER = { "shader" }
@@ -102,7 +129,7 @@ local PARTS = { "x", "y", "z", "w" }
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   operator("add", "Add", "+", 0, NUMBERS),
   operator("subtract", "Subtract", "-", 0, NUMBERS),
   operator("multiply", "Multiply", "*", 1, NUMBERS),
@@ -114,10 +141,14 @@ return {
   {
     name = "equal",
     label = "Equal",
-    graphs = { "script" },
+    graphs = { "script", "shader" },
     inputs = { { name = "a", kind = "any", default = 0 }, { name = "b", kind = "any", default = 0 } },
     outputs = { { name = "result", kind = "bool" } },
     build = function(ctx)
+      if ctx.graph == "shader" then
+        -- a number, 1 or 0, as an ira-shader's toggles are; vectors are equal when each of their numbers is
+        return ("float(%s == %s)"):format(ctx.inputs.a, ctx.inputs.b)
+      end
       local count = COUNTS[ctx.any]
       if not count then
         return ctx.inputs.a .. " == " .. ctx.inputs.b
@@ -132,11 +163,44 @@ return {
   {
     name = "less",
     label = "Less",
-    graphs = { "script" },
+    graphs = { "script", "shader" },
     inputs = { { name = "a", kind = "number", default = 0 }, { name = "b", kind = "number", default = 0 } },
     outputs = { { name = "result", kind = "bool" } },
     build = function(ctx)
+      if ctx.graph == "shader" then
+        return ("float(%s < %s)"):format(ctx.inputs.a, ctx.inputs.b)
+      end
       return ctx.inputs.a .. " < " .. ctx.inputs.b
+    end,
+  },
+  -- one line of maths, whose names are its inputs (DESIGN 6.8): in an ira-script it runs on each number of a vector or a colour
+  {
+    name = "expression",
+    label = "Expression",
+    graphs = { "script", "shader" },
+    options = { { name = "expression", kind = "string", default = EXPRESSION } },
+    pinsOf = { option = "expression", rule = "expression" },
+    inputs = {},
+    outputs = { { name = "result", kind = "any" } },
+    accepts = NUMBERS,
+    build = function(ctx)
+      local tokens, names = wires.expression(ctx.values.expression or EXPRESSION)
+      tokens = assert(tokens, names)
+      ---@cast names string[]
+      if ctx.graph == "shader" then
+        return expressionCode(tokens, "shader", function(name)
+          return ctx.inputs[name]
+        end)
+      end
+      return each(ctx, names, function(...)
+        local args, codes = { ... }, {}
+        for i, name in ipairs(names) do
+          codes[name] = args[i]
+        end
+        return expressionCode(tokens, "script", function(name)
+          return codes[name]
+        end)
+      end)
     end,
   },
   logic("and", "And", "and"),
@@ -231,4 +295,78 @@ return {
       }
     end,
   },
+  -- a value through a curve that the author draws, as Godot's and Unity's curve blocks remap one: a number, or each number of a vector
+  -- or a colour, as the other blocks of maths take any; the block's own curve, built into the code once, or a curve property's, which
+  -- a Get gives (DESIGN 6.8). An ira-shader builds its own curve as a function of its own, and an ira-script as a curve at its top.
+  {
+    name = "curve",
+    label = "Curve",
+    graphs = { "script", "shader" },
+    declares = function(block)
+      if block.inputs and block.inputs.curve then
+        return { curve.SEGMENT, curve.curveFunction() }
+      end
+      local own = block.values and block.values.curve
+      return { curve.SEGMENT, curve.code(type(own) == "table" and own or nil, "onlr_curve_" .. block.id) }
+    end,
+    heads = function(block)
+      if block.inputs and block.inputs.curve then
+        return {}
+      end
+      local own = block.values and block.values.curve
+      return { ("local curve_%s = onlr.curve.new(%s)"):format(block.id, curve.lua(type(own) == "table" and own or nil)) }
+    end,
+    inputs = {
+      { name = "curve", kind = "curve", default = { { x = 0, y = 0 }, { x = 1, y = 1 } } },
+      { name = "value", kind = "any", default = 0, given = "uv.x", givenKind = "number", givenLabel = "the drawn place's x" },
+    },
+    outputs = { { name = "value", kind = "any" } },
+    accepts = NUMBERS,
+    build = function(ctx)
+      if ctx.graph == "shader" then
+        if ctx.fed.curve then
+          return ("onlr_curve(%s, %s)"):format(ctx.inputs.curve, ctx.inputs.value)
+        end
+        return ("onlr_curve_%s(%s)"):format(ctx.id, ctx.inputs.value)
+      end
+      local own = ctx.fed.curve and ctx.inputs.curve or "curve_" .. ctx.id
+      return each(ctx, { "value" }, function(value)
+        return ("%s:at(%s)"):format(own, value)
+      end)
+    end,
+  },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  add = "Adds a and b: numbers, or vectors and colours part by part",
+  subtract = "Takes b from a",
+  multiply = "Multiplies a by b; a colour times a colour tints it",
+  divide = "Divides a by b",
+  min = "The smaller of a and b",
+  max = "The larger of a and b",
+  clamp = "Keeps value between min and max",
+  equal = "Whether a and b are equal; in an ira-shader 1 when they are, else 0",
+  less = "Whether a is less than b; in an ira-shader 1 when it is, else 0",
+  expression = "A formula typed in its field, such as a * 2 + b: each name in it becomes an input",
+  ["not"] = "True when its value is false, false when it is true",
+  random = "A random number between min and max, a new one each time it runs",
+  ["and"] = "True when a and b are both true",
+  ["or"] = "True when a or b is true",
+  mix = "Blends a into b by t: 0 gives a, 1 gives b, 0.5 half of each",
+  step = "0 while value is below edge, 1 from edge on: a hard edge",
+  smoothstep = "0 below low, 1 above high, and a smooth curve between: a soft edge",
+  sin = "The sine of an angle in radians, from -1 to 1: with Time, a wave",
+  cos = "The cosine of an angle in radians, from -1 to 1",
+  fract = "The part after the point, so 2.75 gives 0.75: makes a pattern repeat",
+  length = "How long a vector is, such as the distance from the middle",
+  split = "Takes a vector or a colour apart into its numbers: x, y, z and w, which are a colour's red, green, blue and alpha",
+  combine = "Makes a vector or a colour from numbers",
+  curve = "Gives the curve's y at Value's x, from 0 to 1: the drawn place's x when no wire gives one. Shape the curve in the block, "
+    .. "or give it a curve property with a wire",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

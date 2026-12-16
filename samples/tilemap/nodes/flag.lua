@@ -1,4 +1,4 @@
--- A flag, which the map's object Goal names in its property node: sti.objects makes it a node under the map.
+-- A flag, a child instance of the ground's Objects node, as an object of Tiled that names a node file becomes on Import (DESIGN 11.7).
 ---@type onlr.NodeFile
 return {
   format = 1,

@@ -1,9 +1,10 @@
--- The component type audio.source: a sound of LÖVE's at its node. It plays, loops and pauses with its node, and may
+-- The component type audio.source: a sound of LÖVE's at its node. It plays, loops, and pauses when its node is turned off or paused, and may
 -- play from the node's place. Its sound is decoded whole when it loads, for short sounds such as a jump or a coin, or
 -- streamed as it plays, for music and other long sounds.
 local onlr = require("onlr")
 local mix = require("audio.mix")
 
+---Audio player attached to a node.
 ---@class audio.source : onlr.Component
 ---@field sound love.Source?
 ---@field autoPlay boolean
@@ -14,46 +15,70 @@ local mix = require("audio.mix")
 ---@field positional boolean
 ---@field attenuation {reference: number, max: number}
 ---@field rolloff number
+---@field falloff "model"|"curve"
+---@field fade onlr.Curve
 ---@field private copies love.Source[]? what playNew plays, until each ends
----@field private held love.Source[]? what disable paused, which enable plays on
+---@field private held love.Source[]? what disable or nodePaused paused, which enable or nodeResumed plays on
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
 ---@field private started boolean? it has been enabled once, so autoPlay is done
 ---@field private applied table? the values last given to LÖVE
 local Source = {}
 
 Source.sound = onlr.property.sound({
-  description = "A sound file. Stream: LÖVE streams it as it plays, as music needs; without, it decodes it whole when it loads, as short sounds need",
+  description = "Sound file to play; enable Stream for long tracks like music",
 })
-Source.autoPlay = onlr.property.bool(false, { description = "It plays from its start. Without, a script calls play" })
-Source.looping = onlr.property.bool(false, { description = "It plays again from the start when it ends" })
+Source.autoPlay = onlr.property.bool(false, { description = "Play automatically when the node loads" })
+Source.looping = onlr.property.bool(false, { description = "Loop the sound when it finishes" })
 Source.volume = onlr.property.number(1, { min = 0, max = 1 })
 Source.kind = onlr.property.string("", {
-  description = "The kind of sound in the audio.mixer, such as music or effects, whose volume it takes too. Empty: its own volume only",
+  description = "Mixer category in audio.mixer (eg. music); leave empty to use only this volume",
 })
-Source.pitch = onlr.property.number(1, { min = 0.01, description = "1 is as the file is; 2 is an octave higher, and faster" })
+Source.pitch = onlr.property.number(1, { min = 0.01, description = "Playback speed and pitch multiplier (1 = normal, 2 = double)" })
 Source.positional = onlr.property.bool(false, {
   heading = "Place",
-  description = "It plays from its node's place, louder near the audio.listener and from its side. The file must be mono",
+  description = "Play in 2D space relative to audio.listener (requires a mono audio file)",
 })
 Source.attenuation = onlr.property.group({
   reference = onlr.property.number(100, { min = 0 }),
   max = onlr.property.number(1000, { min = 0 }),
-}, { description = "In pixels: nearer than reference it is at its volume; farther, it fades, until max. As setAttenuationDistances" })
-Source.rolloff = onlr.property.number(1, { min = 0, description = "How fast it fades with distance. 0 does not fade" })
+}, { when = { positional = true }, description = "Distance range in pixels where attenuation starts (reference) and stops (max)" })
+Source.falloff = onlr.property.choice("model", {
+  choices = { "model", "curve" },
+  when = { positional = true },
+  description = "Attenuation mode between reference and max: listener distance model or custom curve",
+})
+Source.rolloff = onlr.property.number(1, { min = 0, description = "Roll-off rate with distance (0 = no fade)", when = { positional = true, falloff = "model" } })
+Source.fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } }, {
+  description = "Volume curve over distance from reference (left) to max (right)",
+  when = { positional = true, falloff = "curve" },
+})
 
 -- What the component is, for its errors.
 local function where(self)
   return ("audio.source on %s"):format(self.node.name)
 end
 
--- Its volume, times its kind's in the mixer that runs.
+-- Whether its volume falls off by its fade curve, which it computes itself, in place of OpenAL's distance model (DESIGN 11.12).
+local function curved(self)
+  return self.positional and self.falloff == "curve"
+end
+
+-- Its volume, times its kind's in the mixer that runs, and with a fade curve, times the curve's y at the distance to the listener.
 ---@param self audio.source
 local function volumeOf(self)
+  local volume = self.volume
+  if curved(self) then
+    local x, y = self.node:toWorld(0, 0)
+    local lx, ly = love.audio.getPosition()
+    local reference, max = self.attenuation.reference, self.attenuation.max
+    local distance = math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
+    volume = volume * math.max(self.fade:at(max > reference and (distance - reference) / (max - reference) or (distance > reference and 1 or 0)), 0)
+  end
   local mixer = mix.mixer
   if self.kind == "" or not mixer then
-    return self.volume
+    return volume
   end
-  return self.volume * mixer:volumeOf(self.kind, where(self))
+  return volume * mixer:volumeOf(self.kind, where(self))
 end
 
 -- Gives a source the properties that a script may change while it plays.
@@ -63,7 +88,8 @@ local function settle(self, source)
   source:setPitch(self.pitch)
   if self.positional then
     source:setAttenuationDistances(self.attenuation.reference, self.attenuation.max)
-    source:setRolloff(self.rolloff)
+    -- a fade curve is its own volume, so OpenAL fades it no more: a rolloff of 0
+    source:setRolloff(curved(self) and 0 or self.rolloff)
   end
 end
 
@@ -108,7 +134,28 @@ function Source:load()
     reference = self.attenuation.reference,
     max = self.attenuation.max,
     rolloff = self.rolloff,
+    falloff = self.falloff,
   }
+end
+
+-- Pauses what plays and keeps it, to play on later: when its node is turned off or paused. What was kept already stays kept.
+local function hold(self)
+  local held = self.held or {}
+  for _, source in ipairs({ self.sound, unpack(self.copies) }) do
+    if source:isPlaying() then
+      source:pause()
+      held[#held + 1] = source
+    end
+  end
+  self.held = held
+end
+
+-- Plays on what hold kept.
+local function playOn(self)
+  for _, source in ipairs(self.held or {}) do
+    source:play()
+  end
+  self.held = nil
 end
 
 function Source:enable()
@@ -122,25 +169,25 @@ function Source:enable()
     end
     return
   end
-  for _, source in ipairs(self.held or {}) do
-    source:play()
-  end
-  self.held = nil
+  playOn(self)
 end
 
 -- A node turned off pauses its sounds, and they play on when it is on again.
 function Source:disable()
-  if not self.sound then
-    return
+  if self.sound then
+    hold(self)
   end
-  local held = {}
-  for _, source in ipairs({ self.sound, unpack(self.copies) }) do
-    if source:isPlaying() then
-      source:pause()
-      held[#held + 1] = source
-    end
+end
+
+-- A node that setPaused pauses pauses its sounds too, and they play on when it is resumed (DESIGN 6.4, 11.12).
+function Source:nodePaused()
+  if self.sound then
+    hold(self)
   end
-  self.held = held
+end
+
+function Source:nodeResumed()
+  playOn(self)
 end
 
 function Source:destroy()
@@ -170,12 +217,12 @@ function Source:update()
   end
   local volume = volumeOf(self)
   if a.volume ~= volume or a.pitch ~= self.pitch or a.reference ~= self.attenuation.reference
-    or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff then
+    or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff or a.falloff ~= self.falloff then
     settle(self, source)
     for _, copy in ipairs(self.copies) do
       settle(self, copy)
     end
-    a.volume, a.pitch, a.rolloff = volume, self.pitch, self.rolloff
+    a.volume, a.pitch, a.rolloff, a.falloff = volume, self.pitch, self.rolloff, self.falloff
     a.reference, a.max = self.attenuation.reference, self.attenuation.max
   end
   if a.looping ~= self.looping then
@@ -196,7 +243,7 @@ end
 
 -- In the node view, a speaker at the node, and for a sound with a place, the circles where it starts to fade and
 -- where it fades no more.
-function Source:drawEditor(chosen)
+function Source:drawMarks(chosen)
   love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
   love.graphics.polygon("fill", -6, -3, -2, -3, 3, -7, 3, 7, -2, 3, -6, 3)
   if chosen and self.positional then
@@ -213,8 +260,7 @@ end
 
 -- Not called by the engine: scripts call these. They are LÖVE's own, on the source.
 
--- Plays the sound: from its start when it is stopped, or on from where pause left it. A sound that plays already
--- plays on; playNew plays it over itself. Its node is told soundEnd() when it plays to its end, and not at stop.
+--- Play or resume the sound.
 function Source:play()
   local source = assert(self.sound, where(self) .. ": no sound")
   self.playing = true
@@ -233,7 +279,7 @@ function Source:playNew()
   return copy
 end
 
--- Stops the sound and its copies, and goes back to its start. Its node is not told soundEnd.
+--- Stop the sound and reset to the start.
 function Source:stop()
   self.playing = false
   self.held = nil
@@ -246,7 +292,7 @@ function Source:stop()
   self.copies = {}
 end
 
--- Pauses the sound where it is, and play plays on from there. The copies play on.
+--- Pause the sound at its current position.
 function Source:pause()
   if self.sound then
     self.sound:pause()

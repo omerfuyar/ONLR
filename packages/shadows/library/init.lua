@@ -12,6 +12,8 @@ end
 --- @field DarkenShader love.Shader Ambient-darkening shader.
 --- @field AberrationShader love.Shader Chromatic-aberration shader.
 --- @field LightShader love.Shader Radial light falloff shader.
+--- @field CookieShader love.Shader Transformed RGB/alpha illumination mask shader.
+--- @field ReceiverShader love.Shader Receiver-layer illumination compositor.
 --- @field OccluderSeedShader love.Shader Occluder-coordinate initialization shader.
 --- @field OccluderDistanceShader love.Shader Nearest-occluder jump-flood shader.
 --- @field PenumbraRadiusShader love.Shader Per-pixel contact-hardening footprint shader.
@@ -29,18 +31,22 @@ local Shadows                                         = {}
 
 package.loaded["shadows"]                             = Shadows
 package.preload["shadows.DPI"]                        = assert(love.filesystem.load(Path .. "/DPI.lua"))
+package.preload["shadows.Settings"]                   = assert(love.filesystem.load(Path .. "/Settings.lua"))
+package.preload["shadows.Mask"]                       = assert(love.filesystem.load(Path .. "/Mask.lua"))
 package.preload["shadows.Penumbra"]                   = assert(love.filesystem.load(Path .. "/Penumbra.lua"))
 package.preload["shadows.Object"]                     = assert(love.filesystem.load(Path .. "/Object.lua"))
 package.preload["shadows.Transform"]                  = assert(love.filesystem.load(Path .. "/Transform.lua"))
 package.preload["shadows.LightWorld"]                 = assert(love.filesystem.load(Path .. "/LightWorld.lua"))
+package.preload["shadows.LightCamera"]                = assert(love.filesystem.load(Path .. "/LightCamera.lua"))
+package.preload["shadows.DebugOverlay"]               = assert(love.filesystem.load(Path .. "/DebugOverlay.lua"))
 package.preload["shadows.Light"]                      = assert(love.filesystem.load(Path .. "/Light.lua"))
 package.preload["shadows.ParticleLight"]              = assert(love.filesystem.load(Path .. "/ParticleLight.lua"))
 package.preload["shadows.Star"]                       = assert(love.filesystem.load(Path .. "/Star.lua"))
 package.preload["shadows.Body"]                       = assert(love.filesystem.load(Path .. "/Body.lua"))
--- ONLR: the only module that upstream finds by its path and not by a preload, which a package's folder would not give.
-package.preload["shadows.BodyTransform"]              = assert(love.filesystem.load(Path .. "/BodyTransform.lua"))
 package.preload["shadows.OutputShadow"]               = assert(love.filesystem.load(Path .. "/OutputShadow.lua"))
 package.preload["shadows.PriorityQueue"]              = assert(love.filesystem.load(Path .. "/PriorityQueue.lua"))
+-- ONLR: the only module that upstream finds by its path and not by a preload, which a package's folder would not give.
+package.preload["shadows.BodyTransform"]              = assert(love.filesystem.load(Path .. "/BodyTransform.lua"))
 
 -- Shadow shapes
 

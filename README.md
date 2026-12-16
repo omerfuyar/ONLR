@@ -1,26 +1,26 @@
 # ONLR Not Love Runtime
 
-ONLR is an editor and an engine layer for 2D games that run on [LÖVE 11.5](https://love2d.org) built with [OpenECS](https://github.com/omerfuyar/OpenECS). Its engine is a Lua library that gives a LÖVE game nodes and components. Its editor is where you arrange them, run the game and export it. It also ships useful, already existing Lua libraries built for LÖVE.
+ONLR is the visual editor [LÖVE 11.5](https://love2d.org) never had, without taking LÖVE away. Built with [OpenECS](https://github.com/omerfuyar/OpenECS), it adds a small Lua engine layer for nodes and components and an editor where you arrange scenes, tweak values live, run your game and export it.
 
-Libraries used in ONLR named packages. Like onlr (engine itself), bump (for box collision), moonshine (for post processing) etc. You can add any package by yourself if it doesn't ship with ONLR.
+A project stays a plain, git-friendly LÖVE folder of Lua scripts and plain Lua data tables — `love mygame` runs it with zero lock-in. Optional LÖVE libraries ship as **packages**, such as `bump` for box collision or `moonshine` for screen effects, and you can add your own packages beside them.
 
-LÖVE stays unchanged as the runtime for every exported game built with ONLR. You can export `.love` files that any LÖVE runs, or ship LÖVE together with that file as single native executable.
+LÖVE stays unchanged as the runtime for every exported game. You can export `.love` files that any LÖVE 11.5 runs, or ship LÖVE together with your game as a standalone build for Linux, Windows or Android.
 
 ## Documents
 
-- [GUIDE.md](GUIDE.md): how to make a game with ONLR, step by step.
-- [OVERVIEW.md](OVERVIEW.md): what ONLR is.
-- [DESIGN.md](DESIGN.md): how it is built.
-- [TODO.md](TODO.md): what is open.
-
+- [docs/GUIDE.md](docs/GUIDE.md): what ONLR is, and how to make a game with it, step by step.
+- [docs/DESIGN.md](https://github.com/omerfuyar/ONLR/blob/dev/docs/DESIGN.md): its rules, and how it is built.
+- [docs/TODO.md](https://github.com/omerfuyar/ONLR/blob/dev/docs/TODO.md): what is open.
 
 ## Starting up
 
-Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS), LÖVE 11.5 and included packages.
+Download the archive for your platform from the [releases](https://github.com/omerfuyar/ONLR/releases), unpack it anywhere, and run `ONLR` (`ONLR.cmd` on Windows) script. It holds the editor (OpenECS) and the included packages; the editor downloads LÖVE 11.5 when you first click its button in the Game bar. A release's archive holds this file and `GUIDE.md` (from [docs/GUIDE.md](docs/GUIDE.md)) as they are at that release.
+
+`ONLR --install` adds ONLR to your system's list of programs; `ONLR --uninstall` removes it.
 
 See `ONLR gallery` for an example project that shows what ONLR does. Presented as different scenes.
 
-See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
+See [docs/GUIDE.md](docs/GUIDE.md) to learn how to use ONLR.
 
 ## Development
 
@@ -28,33 +28,18 @@ See [GUIDE.md](GUIDE.md) to learn how to use ONLR.
 
 See [development](https://github.com/omerfuyar/OpenECS#development) section of OpenECS and build it.
 
-ONLR needs [LÖVE 11.5](https://love2d.org) as `love`. Install it with:
+The editor downloads LÖVE 11.5 itself: the first time, its Game bar holds one button, **Download LÖVE 11.5** (DESIGN 15.2). Nothing needs installing.
 
-#### Linux
-
-##### apt
+The samples' tests run games with the LÖVE that the variable `LOVE` names, or else with `love`. Point it at the one that the editor downloaded:
 
 ``` shell
-sudo apt-get update
-sudo apt-get install love
+export LOVE=~/.local/share/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes/11.5/linux-x86_64/love/AppRun
 ```
 
-##### dnf
+On Windows:
 
 ``` shell
-sudo dnf install love
-```
-
-##### pacman
-
-``` shell
-sudo pacman -S love
-```
-
-#### Windows
-
-``` shell
-winget install -e --id Love2d.Love2d
+set LOVE=%APPDATA%\OpenECS\tools\io.github.omerfuyar.ONLR\data\runtimes\11.5\windows-x86_64\love\love.exe
 ```
 
 ### Cloning

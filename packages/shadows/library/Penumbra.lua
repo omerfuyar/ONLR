@@ -11,22 +11,40 @@ local FILTER_RADIUS_SCALE = 0.9
 ---@field private Scratch love.Canvas Jump-flood ping-pong target.
 ---@field private Radius love.Canvas Per-pixel shadow filter radius.
 ---@field private Scale number World-to-canvas scale used for filtering.
+---@field private QualityScale number Penumbra-buffer resolution scale.
 ---@field private __index Penumbra Instance method lookup.
 local Penumbra = {}
 Penumbra.__index = Penumbra
 
----@description Allocates filtering buffers with the shadow canvas dimensions and DPI.
+---@description Allocates a filtering canvas through its renderer when allocation accounting is available.
+---@param Owner Light|Star? Renderer receiving allocation counts; defaults to direct allocation.
+---@param width number Logical canvas width.
+---@param height number Logical canvas height.
+---@param options table Canvas settings, including explicit penumbra DPI.
+---@return love.Canvas canvas New filtering canvas.
+local function newCanvas(Owner, width, height, options)
+    if Owner then return Owner:NewCanvas(width, height, options) end
+    return love.graphics.newCanvas(width, height, options)
+end
+
+---@description Allocates filtering buffers at the requested fraction of shadow resolution.
 ---@param Canvas love.Canvas Shadow canvas whose dimensions and DPI are matched.
+---@param QualityScale number? Penumbra buffer resolution factor; defaults to 1.
+---@param MSAA integer? Silhouette antialiasing sample count; defaults to 4.
+---@param Owner Light|Star? Renderer receiving allocation counts; defaults to direct allocation.
 ---@return Penumbra penumbra New filtering buffers.
-function Penumbra:new(Canvas)
+function Penumbra:new(Canvas, QualityScale, MSAA, Owner)
     local width, height = Canvas:getDimensions()
     local scale = DPI.getCanvasScale(Canvas)
+    QualityScale = QualityScale or 1
+    MSAA = MSAA == nil and 4 or MSAA
     local self = setmetatable({}, Penumbra)
-    self.Mask = love.graphics.newCanvas(width, height, { dpiscale = scale, msaa = 4 })
-    self.Field = love.graphics.newCanvas(width, height, { dpiscale = scale, format = "rgba16f" })
-    self.Scratch = love.graphics.newCanvas(width, height, { dpiscale = scale, format = "rgba16f" })
-    self.Radius = love.graphics.newCanvas(width, height, { dpiscale = scale, format = "rgba16f" })
+    self.Mask = newCanvas(Owner, width, height, { dpiscale = scale * QualityScale, msaa = MSAA })
+    self.Field = newCanvas(Owner, width, height, { dpiscale = scale * QualityScale, format = "rgba16f" })
+    self.Scratch = newCanvas(Owner, width, height, { dpiscale = scale * QualityScale, format = "rgba16f" })
+    self.Radius = newCanvas(Owner, width, height, { dpiscale = scale * QualityScale, format = "rgba16f" })
     self.Scale = 1
+    self.QualityScale = QualityScale
     self.Field:setFilter("nearest", "nearest")
     self.Scratch:setFilter("nearest", "nearest")
     return self
@@ -44,7 +62,7 @@ function Penumbra:DrawOccluders(Light)
             local shape = shapes:Get(j)
             local sx, sy, sz = shape:GetCentroid()
             local radius = Light:GetRadius() + shape:GetRadius()
-            if sz > 0 and (sx - x)^2 + (sy - y)^2 < radius^2 then
+            if sz > 0 and (sx - x)^2 + (sy - y)^2 < radius^2 and Light:CanCastShadow(shape) then
                 love.graphics.setShader(Shadows.ShapeShader)
                 if shape.Texture then
                     love.graphics.draw(shape.Texture, sx, sy, shape:GetTransform():GetRadians(),
@@ -104,7 +122,7 @@ function Penumbra:UpdateRadius(Light, Scale)
     love.graphics.origin()
     love.graphics.setBlendMode("replace", "premultiplied")
     love.graphics.setColor(1, 1, 1, 1)
-    local scale = Scale or (Light.Star and select(3, Light.World:GetPosition())) or 1
+    local scale = Scale or (Light.Star and select(3, Light.Camera:GetPosition())) or 1
     self.Scale = scale
     local x, y = Light:GetCanvasCenter()
     Shadows.PenumbraRadiusShader:send("DpiScale", DPI.getCanvasScale(Light.ShadowCanvas))

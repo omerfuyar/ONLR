@@ -1,6 +1,6 @@
--- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row of the screen is
--- the sine of the row and of time, smoothed from 0 to 1, times amount, which mixes the colour in. The row is the screen's, not
--- uv's, since a shape has no image for uv to cross. The drawn alpha is kept, through
+-- Bands of a colour that move down what is drawn, with the engine's time (DESIGN 6.8): the band at each row is an
+-- Expression, sin(y * 10 - t * 4), of uv's y and of time, smoothed from 0 to 1, times amount, which mixes the colour in. uv
+-- goes across a sprite and a shape alike, so the bands follow each, as it moves and scales. The drawn alpha is kept, through
 -- split and combine, so a sprite's clear pixels stay clear.
 ---@type onlr.Graph
 return {
@@ -36,7 +36,7 @@ return {
       id = "4m0unt",
       type = "property.get",
       x = 720,
-      y = 360,
+      y = 560,
       values = {
         name = "amount",
       },
@@ -45,7 +45,7 @@ return {
       id = "4m0vnt",
       type = "math.multiply",
       x = 960,
-      y = 240,
+      y = 260,
       inputs = {
         a = "4m0unt.value",
         b = "sm00th.result",
@@ -55,7 +55,7 @@ return {
       id = "c0l0r0",
       type = "input.color",
       x = 0,
-      y = 120,
+      y = 220,
     },
     {
       id = "c0mb1n",
@@ -67,6 +67,38 @@ return {
         x = "sp1rgb.x",
         y = "sp1rgb.y",
         z = "sp1rgb.z",
+      },
+    },
+    {
+      id = "ex0000",
+      type = "call.function",
+      x = 240,
+      y = 360,
+      call = {
+        code = "bands",
+        file = "shared/bands.glsl",
+        inputs = {
+          {
+            kind = "number",
+            name = "y",
+          },
+          {
+            kind = "number",
+            name = "t",
+          },
+        },
+        label = "bands",
+        outputs = {
+          {
+            kind = "number",
+            name = "result",
+          },
+        },
+        pure = true,
+      },
+      inputs = {
+        t = "t1me00.seconds",
+        y = "sp1sc0.y",
       },
     },
     {
@@ -97,51 +129,12 @@ return {
       },
     },
     {
-      id = "mu1t01",
-      type = "math.multiply",
-      x = 240,
-      y = 360,
-      inputs = {
-        a = "sp1sc0.y",
-      },
-      values = {
-        b = 0.08,
-      },
-    },
-    {
-      id = "mu1t02",
-      type = "math.multiply",
-      x = 240,
-      y = 480,
-      inputs = {
-        a = "t1me00.seconds",
-      },
-      values = {
-        b = 4,
-      },
-    },
-    {
-      id = "s1n000",
-      type = "math.sin",
-      x = 480,
-      y = 360,
-      inputs = {
-        value = "sub000.result",
-      },
-    },
-    {
-      id = "sc4een",
-      type = "input.screen",
-      x = 0,
-      y = 240,
-    },
-    {
       id = "sm00th",
       type = "math.smoothstep",
       x = 720,
-      y = 240,
+      y = 260,
       inputs = {
-        value = "s1n000.result",
+        value = "ex0000.result",
       },
       values = {
         high = 1,
@@ -152,7 +145,7 @@ return {
       id = "sp1a00",
       type = "math.split",
       x = 1200,
-      y = 120,
+      y = 300,
       inputs = {
         value = "mu1t00.result",
       },
@@ -170,26 +163,16 @@ return {
       id = "sp1sc0",
       type = "math.split",
       x = 0,
-      y = 360,
+      y = 520,
       inputs = {
-        value = "sc4een.position",
-      },
-    },
-    {
-      id = "sub000",
-      type = "math.subtract",
-      x = 480,
-      y = 480,
-      inputs = {
-        a = "mu1t01.result",
-        b = "mu1t02.result",
+        value = "uv0000.uv",
       },
     },
     {
       id = "t1me00",
       type = "input.time",
       x = 0,
-      y = 480,
+      y = 820,
     },
     {
       id = "t1nt00",
@@ -199,6 +182,12 @@ return {
       values = {
         name = "tint",
       },
+    },
+    {
+      id = "uv0000",
+      type = "input.uv",
+      x = 0,
+      y = 320,
     },
   },
 }

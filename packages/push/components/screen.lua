@@ -4,16 +4,25 @@
 local onlr = require("onlr")
 local push = require("push")
 
+---Scales the game canvas or virtual resolution to fit the window.
 ---@class push.screen : onlr.Component
 ---@field private applied string the settings that push was set up with
 local Screen = {}
 
-Screen.width = onlr.property.number(320, { min = 1, description = "The game's width, in its own pixels" })
-Screen.height = onlr.property.number(180, { min = 1, description = "The game's height, in its own pixels" })
-Screen.pixelPerfect = onlr.property.bool(false, { description = "Scales by whole numbers only, so each pixel of the game is a square of the window's; the bars are wider" })
-Screen.stretched = onlr.property.bool(false, { description = "Fills the window, with no bars, and stretches the game where the window's shape differs" })
-Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { description = "The colour of the bars" })
-Screen.canvas = onlr.property.bool(false, { description = "Draws the game into a canvas of its size, then scales the canvas, as pixel art needs; without it the drawing is scaled, so text and large images stay sharp" })
+Screen.size = onlr.property.choice("fixed", {
+  choices = { "fixed", "window", "expand", "keepWidth", "keepHeight" },
+  description = "Virtual resolution mode (fixed, window, expand, keepWidth, keepHeight)",
+})
+Screen.width = onlr.property.number(320, { min = 1, when = { size = { ["not"] = "window" } }, description = "Virtual game width in pixels" })
+Screen.height = onlr.property.number(180, { min = 1, when = { size = { ["not"] = "window" } }, description = "Virtual game height in pixels" })
+Screen.divide = onlr.property.integer(1, { min = 1, when = { size = "window" }, description = "Integer divisor for window size mode (eg. 2 doubles pixel size)" })
+Screen.pixelPerfect = onlr.property.bool(false, { description = "Scale only by integer multiples for crisp pixels" })
+Screen.stretched = onlr.property.bool(false, { description = "Stretch to fill the entire window without letterboxing" })
+Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "Letterbox bar colour" })
+Screen.scaling = onlr.property.choice("draw", {
+  choices = { "draw", "canvas" },
+  description = "Scaling method: transform draws at full resolution (draw), or render into a fixed-size canvas (canvas)",
+})
 
 -- push is one table for the whole game, so one screen runs at a time.
 ---@type push.screen?
@@ -27,9 +36,32 @@ function Screen:enable()
   self:_setup()
 end
 
--- What push was set up with, so a property that a script changes sets it up again before the next draw.
+---Calculate the virtual screen size for a given window size.
+---@param size string
+---@param width number
+---@param height number
+---@param divide integer
+---@param windowWidth number
+---@param windowHeight number
+---@return integer width, integer height
+function Screen.sizeFor(size, width, height, divide, windowWidth, windowHeight)
+  local w, h = width, height
+  if size == "window" then
+    w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
+  elseif size == "keepWidth" or (size == "expand" and windowWidth * height < windowHeight * width) then
+    h = width * windowHeight / windowWidth
+  elseif size == "keepHeight" or size == "expand" then
+    w = height * windowWidth / windowHeight
+  end
+  return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
+end
+
+-- What push was set up with, so a property that a script changes, or a window that changes its size, sets it up again before the next
+-- draw.
 function Screen:_settings()
-  return ("%s %s %s %s %s"):format(self.width, self.height, self.pixelPerfect, self.stretched, self.canvas)
+  local w, h = love.graphics.getDimensions()
+  return ("%s %s %s %s %s %s %s %s %s"):format(self.size, self.width, self.height, self.divide, self.pixelPerfect, self.stretched, self.scaling,
+    self.size ~= "fixed" and w or "", self.size ~= "fixed" and h or "")
 end
 
 -- Sets push up again when a script changed the settings since.
@@ -41,27 +73,42 @@ end
 
 function Screen:_setup()
   self.applied = self:_settings()
-  -- push sets the window's mode itself; it is given the window's own, so the manifest's window stays as it is.
+  -- keepwindow, ONLR's setting of push (library/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
-  push:setupScreen(self.width, self.height, w, h, {
+  local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
+  onlr.setScreenSize(gameWidth, gameHeight)
+  push:setupScreen(gameWidth, gameHeight, w, h, {
     fullscreen = flags.fullscreen,
     resizable = flags.resizable,
     highdpi = flags.highdpi,
     pixelperfect = self.pixelPerfect,
     stretched = self.stretched,
-    canvas = self.canvas,
+    canvas = self.scaling == "canvas",
+    keepwindow = true,
   })
 end
 
 function Screen:disable()
   if running == self then
     running = nil
+    onlr.setScreenSize(nil, nil)
   end
 end
 
--- LÖVE's event: the window's new size.
+-- LÖVE's event: the window's new size. A size that follows the window sets push up again, for the game's new size.
 function Screen:resize(w, h)
-  push:resize(w, h)
+  if self.size == "fixed" then
+    push:resize(w, h)
+  else
+    self:_fresh()
+  end
+end
+
+---Get the current virtual screen width and height.
+---@return integer width, integer height
+function Screen:getGameSize()
+  self:_fresh()
+  return push:getDimensions()
 end
 
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group into push's canvas.
@@ -79,15 +126,16 @@ end
 
 -- In the node view, the frame of the game's screen, as a camera's (DESIGN 10): the window's frame shows the
 -- manifest's window, which push scales the game into.
-function Screen:drawEditor(chosen)
+function Screen:drawMarks(chosen)
+  local w, h = self:getGameSize()
   love.graphics.setColor(0.4, 0.9, 0.5, chosen and 1 or 0.7)
   love.graphics.setLineWidth(2)
-  love.graphics.rectangle("line", 0, 0, self.width, self.height)
-  love.graphics.print(("Screen %d × %d"):format(self.width, self.height), 4, 4)
+  love.graphics.rectangle("line", 0, 0, w, h)
+  love.graphics.print(("Screen %d × %d"):format(w, h), 4, 4)
 end
 
 function Screen:bounds()
-  return 0, 0, self.width, self.height
+  return 0, 0, self:getGameSize()
 end
 
 -- Not called by the engine: scripts call these.
@@ -97,8 +145,8 @@ end
 ---@return boolean
 function Screen:hasCanvas()
   self:_fresh()
-  ---@diagnostic disable-next-line: invisible
-  return push._canvas == true
+  -- push draws into a canvas when scaling is canvas
+  return self.scaling == "canvas"
 end
 
 -- The place in the game of a place in the window, such as the mouse's, or nil on the bars:

@@ -15,8 +15,11 @@ return {
         particles = {
           emitter = {
             colors = {
-              { 0.4, 0.7, 1, 1 },
-              { 0.4, 0.7, 1, 0 },
+              blend = "smooth",
+              stops = {
+                { color = { 0.4, 0.7, 1, 1 }, position = 0 },
+                { color = { 0.4, 0.7, 1, 0 }, position = 1 },
+              },
             },
             direction = -1.5708,
             emissionRate = 60,
@@ -24,7 +27,10 @@ return {
               max = { x = 0, y = 200 },
               min = { x = 0, y = 200 },
             },
-            sizes = { 1, 0.5 },
+            sizes = {
+              { x = 0, y = 1 },
+              { x = 1, y = 0.5 },
+            },
             speed = { max = 120, min = 80 },
             spread = 0.4,
           },
@@ -42,8 +48,11 @@ return {
           emitter = {
             autoPlay = false,
             colors = {
-              { 1, 0.8, 0.2, 1 },
-              { 1, 0.2, 0.1, 0 },
+              blend = "smooth",
+              stops = {
+                { color = { 1, 0.8, 0.2, 1 }, position = 0 },
+                { color = { 1, 0.2, 0.1, 0 }, position = 1 },
+              },
             },
             particleLifetime = { max = 0.5, min = 0.5 },
             speed = { max = 100, min = 40 },

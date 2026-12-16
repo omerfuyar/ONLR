@@ -6,11 +6,12 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
+local format = require("format")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
-local viewer = require("viewer")
 local files = require("files")
+local shared = require("shared")
 
 local STYLES = ui.styles()
 local LIMIT = 200 -- the most results that show, so a short query in a big project stays quick
@@ -30,7 +31,7 @@ local target -- the panel that had the focus when the search was opened, for a c
 
 -- The project's files, apart from what starts with a dot, with their paths from the project's folder.
 local function eachFile(folder, prefix, out)
-  for _, entry in ipairs(fs.list(folder .. prefix, "") or {}) do
+  for _, entry in ipairs(format.list(folder .. prefix)) do
     if entry.name:sub(1, 1) ~= "." then
       if entry.type == "folder" then
         eachFile(folder, prefix .. entry.name .. "/", out)
@@ -42,17 +43,10 @@ local function eachFile(folder, prefix, out)
   return out
 end
 
--- Opens a file as a double click in the files panel does: a node file in a node view, a script in the code editor, any other in the
--- asset viewer.
+-- Opens a file as a double click in the files panel does: an ira-script in a graph panel, not as its code (shared.openFile).
 local function openFile(path)
   files.reveal(path)
-  if path:match("^nodes/.+%.lua$") then
-    nodeview.openFile(path)
-  elseif path:match("%.lua$") then
-    console.open(path, 1)
-  else
-    viewer.open(project.folder() .. path)
-  end
+  shared.openFile(path)
 end
 
 -- The functions that a script defines, `function Player:jump(` and `local function step(`, with their lines.
@@ -83,7 +77,7 @@ local function build()
     table.sort(files)
     for _, path in ipairs(files) do
       -- the nodes of every node file, its own ones: an instance's are found in its base's file
-      if path:match("^nodes/.+%.lua$") and project.file(path) then
+      if project.isNodeFile(path) and project.file(path) then
         local tree = project.tree(path)
         for _, node in ipairs(tree.order or {}) do
           if node.own then
@@ -94,8 +88,10 @@ local function build()
           end
         end
       end
-      -- the functions of the project's own code, not of the engine and the packages, which it holds as copies
-      if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua" then
+      -- the functions of the project's own code, not of the engine and the packages, which it holds as copies, nor of the graphs,
+      -- whose code is built from their blocks (DESIGN 6.8)
+      if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua"
+        and not project.graphKind(path) then
         functionsOf(path, items)
       end
       items[#items + 1] = { kind = "File", label = path:match("[^/]*$"), detail = path, open = function()
@@ -106,8 +102,7 @@ local function build()
       local file = project.typeFile(name)
       items[#items + 1] = { kind = "Type", label = name, detail = file, open = function()
         if file ~= "" then
-          files.reveal(file)
-          console.open(file, 1)
+          openFile(file)
         end
       end }
     end
@@ -238,7 +233,7 @@ function Search:view()
   if #self.items == 0 then
     list = ui.list({ id = "results", grow = 1 }, {
       ui.text(self.query == "" and "Type to find nodes, files, types, functions and commands." or "Nothing matches the search.",
-        { color = "textDim", selectable = false }),
+        { style = STYLES.note, wrap = true, selectable = false }),
     })
   else
     list = ui.list({
@@ -300,7 +295,8 @@ function Search:shown()
   return shown
 end
 
-function Search:saveState()
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Search:testState()
   -- not read back; a test reads what shows
   return { query = self.query, selected = self.selected, shown = self:shown() }
 end
@@ -321,9 +317,11 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "search",
   title = "Search",
+  category = "Scene",
+  open = "onlr.search",
   create = Search.create,
   view = Search.view,
-  saveState = Search.saveState,
+  testState = Search.testState,
   destroy = Search.destroy,
 }))
 
@@ -393,8 +391,8 @@ function search.palette()
 end
 
 search.functions = {
-  search = { sig = "void()", doc = "Search everything in the Search panel, which stays open", fn = search.open },
-  palette = { sig = "void()", doc = "Search everything: nodes, files, types, functions and commands", fn = search.palette },
+  search = { sig = "void()", doc = "Open Search panel", fn = search.open },
+  palette = { sig = "void()", doc = "Quick search across nodes, files, types, and commands", fn = search.palette },
   paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, and each result's kind, name and place; nil when it is closed",
     fn = function()
       local shown = palette()

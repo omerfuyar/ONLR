@@ -4,9 +4,12 @@
 
 local ecs = require("ecs")
 
+-- ONLR's icons, registered first, so every panel finds them (DESIGN 13.3)
+require("icons")
+
 -- The plugin's functions, onlr.*, are those of its parts, which each part returns.
 local functions = {}
-for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph" }) do
+for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "tilepanels", "tileimport", "startpanel" }) do
   for name, entry in pairs(require(part).functions) do
     assert(functions[name] == nil, "two parts have the function " .. name)
     functions[name] = entry
@@ -15,5 +18,11 @@ end
 ecs.service.register(functions)
 
 require("panels")
+-- the title bar's menus and its search box (DESIGN 13.2)
+require("menus")
 -- the Preview panel of ira-shaders (DESIGN 13.9)
 require("shaderpreview")
+-- the Tile workspace's palette (DESIGN 13.10)
+require("palette")
+-- the Packages panel (DESIGN 11.2, 13.11)
+require("packagepanel")

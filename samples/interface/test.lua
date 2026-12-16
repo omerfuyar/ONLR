@@ -93,12 +93,19 @@ check.run(function()
   love.event.push("textinput", "c")
   check.frames(2)
   check.equal(input.text, "abc", "typing adds to its text")
-  love.event.push("keypressed", "backspace", "backspace", false)
+  -- two texts in one frame, as fast typing or a slow frame gives, are both kept
+  love.event.push("textinput", "d")
+  love.event.push("textinput", "e")
   check.frames(2)
+  check.equal(input.text, "abcde", "every text of a frame is typed")
+  for _ = 1, 3 do
+    love.event.push("keypressed", "backspace", "backspace", false)
+    check.frames(2)
+  end
   check.equal(input.text, "ab", "backspace takes away")
   love.event.push("keypressed", "return", "return", false)
   check.frames(2)
-  check.equal(name.components.probe.told, { "abc", "ab", "submitted ab" }, "its node is told each change, and Enter")
+  check.equal(name.components.probe.told, { "abc", "abcde", "abcd", "abc", "ab", "submitted ab" }, "its node is told each change, and Enter")
   input.text = "zed"
   check.frames(2)
   check.equal(input.text, "zed", "a script sets its text")

@@ -16,13 +16,25 @@ return {
     },
     {
       id = "s3tc00",
-      type = "node.setComponent",
+      type = "property.set",
+      x = 480,
+      y = 0,
+      inputs = {
+        component = "gc0000.component",
+      },
+      values = {
+        kind = "number",
+        name = "open",
+        value = 1,
+      },
+    },
+    {
+      id = "gc0000",
+      type = "node.getComponent",
       x = 240,
       y = 0,
       values = {
-        name = "open",
         type = "door",
-        value = 1,
       },
     },
   },

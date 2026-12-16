@@ -1,5 +1,6 @@
 -- The Preview panel (DESIGN 13.9): the ira-shader of the graph panel that had the focus last, drawn by the preview on a picture, a
--- checker until the user chooses an image of the project, at the panel's size. Its foot chooses the picture and pauses time. A graph
+-- checker until the user chooses an image of the project, at the panel's size. Its foot chooses the picture and sets the graph's time,
+-- which the blocks' pictures show too: it pauses it, sets it back to 0, takes typed seconds, and starts it again after a loop. A graph
 -- that does not build keeps its last picture, which the preview dims, with the error under it.
 
 local ecs = require("ecs")
@@ -11,8 +12,12 @@ local project = require("project")
 local runners = require("runners")
 local graph = require("graph")
 
--- The height of the panel's foot, in layout units.
+-- The estimated minimum height of the panel's foot, in layout units (foot wraps in narrow panels).
 local FOOT = 36
+local STYLES = ui.styles()
+
+-- The seconds after which time starts again at 0, at first, so it never grows without end (DESIGN 13.9).
+local LOOP = 10
 
 ---@class onlr.editor.ShaderPreview
 ---@field panel ecs.Panel
@@ -20,6 +25,8 @@ local FOOT = 36
 ---@field image string? the picture that the shader draws on, a path of the project; the checker when nil
 ---@field paused boolean time stands still
 ---@field time number the seconds of time that the last frame was drawn at
+---@field loop number the seconds after which time starts again at 0; 0 never
+---@field clocked string? the graph and the settings that it gave the preview's clock last
 ---@field picture draw.image? the last frame
 ---@field problem string? why the shader does not build
 ---@field asked string? what it asked of the preview last
@@ -28,11 +35,12 @@ local Preview = {}
 Preview.__index = Preview
 
 function Preview.create(panel, saved)
-  local self = setmetatable({ panel = panel, id = runners.newShaderView(), paused = false, time = 0, scale = 1 }, Preview)
+  local self = setmetatable({ panel = panel, id = runners.newShaderView(), paused = false, time = 0, loop = LOOP, scale = 1 }, Preview)
   if type(saved) == "table" then
     self.image = type(saved.image) == "string" and saved.image or nil
     self.paused = saved.paused == true
     self.time = tonumber(saved.time) or 0
+    self.loop = math.max(0, tonumber(saved.loop) or LOOP)
   end
   return self
 end
@@ -66,9 +74,24 @@ function Preview:onFrame(kind, message, block, size)
   self.panel:redraw()
 end
 
+-- Sets the graph's time in the preview, whose pictures all show it: whether it stands still and its loop, when they or the graph
+-- changed, and seconds, when the user set them.
+function Preview:clock(path, time)
+  local key = table.concat({ path, tostring(self.paused), self.loop }, "|")
+  if key == self.clocked and time == nil then
+    return
+  end
+  self.clocked = key
+  if time then
+    self.time = time
+  end
+  runners.setShaderClock(path, { paused = self.paused, loop = self.loop, time = time })
+end
+
 -- Asks the preview to draw the shader at the panel's size, on its picture, when any of them changed.
 function Preview:ask(path, width, height)
-  local key = table.concat({ path, width, height, self.image or "", tostring(self.paused) }, "|")
+  self:clock(path)
+  local key = table.concat({ path, width, height, self.image or "" }, "|")
   if key == self.asked then
     return
   end
@@ -78,7 +101,7 @@ function Preview:ask(path, width, height)
     self.problem = nil
   end
   runners.setShaderView(self.id, {
-    kind = "shader", path = path, image = self.image, width = width, height = height, paused = self.paused, time = self.time,
+    kind = "shader", path = path, image = self.image, width = width, height = height,
   }, function(kind, message, block, size)
     self:onFrame(kind, message, block, size)
   end)
@@ -98,14 +121,14 @@ end
 
 function Preview:view(surface)
   self.scale = surface.scale
-  local path = graph.lastShader()
+  local path = graph.lastGraph("shader")
   if not path then
     if self.asked then
       runners.setShaderView(self.id, nil)
       self.asked = nil
     end
     return ui.column({ id = "root", grow = 1, padding = 16 }, {
-      ui.text("Open an ira-shader in a graph panel: its preview shows here.", { color = "textDim", wrap = true }),
+      ui.text("Open an ira-shader in Graph to preview it here.", { color = "textDim", wrap = true }),
     })
   end
   local width = math.max(1, math.floor(surface.width))
@@ -119,15 +142,15 @@ function Preview:view(surface)
     ui.column({ id = "area", grow = 1, align = "center" }, area),
   }
   if self.problem then
-    rows[#rows + 1] = ui.text(self.problem, { id = "problem", color = "error", wrap = true, padding = 6 })
+    rows[#rows + 1] = ui.notice("error", self.problem, { id = "problem", padding = 6 })
   end
-  rows[#rows + 1] = ui.row({ id = "foot", height = FOOT, padding = 6, gap = 6, align = "center" }, {
+  rows[#rows + 1] = ui.row({ id = "foot", style = STYLES.bar, padding = 6, gap = 6, align = "center", wrap = true }, {
     ui.text("On", { color = "textDim" }),
-    ui.button(self.image and self.image:match("[^/]*$") or "Checker", { id = "image", tooltip = "Choose an image of the project to draw the shader on",
+    ui.button(self.image and self.image:match("[^/]*$") or "Checker", { id = "image", tooltip = "Choose a test image from the project",
       onClick = function()
         self:choose()
       end }),
-    self.image and ui.button("Checker", { id = "checker", tooltip = "Draw the shader on a checker", onClick = function()
+    self.image and ui.button("Checker", { id = "checker", tooltip = "Preview on a checkerboard background", onClick = function()
       self.image = nil
       self.panel:redraw()
     end }) or false,
@@ -137,13 +160,34 @@ function Preview:view(surface)
         self.paused = not self.paused
         self.panel:redraw()
       end }),
-    ui.text(("%.1f s"):format(self.time), { id = "time", color = "textDim" }),
+    ui.button({ ui.icon("reset") }, { id = "reset", tooltip = "Set time back to 0", onClick = function()
+      self:clock(path, 0)
+      self.panel:redraw()
+    end }),
+    ui.number(math.floor(self.time * 10 + 0.5) / 10, { id = "time", width = 56, min = 0, step = 0.1, unit = "s",
+      tooltip = "Current shader time in seconds", onSubmit = function(value)
+        self:clock(path, value)
+        self.panel:redraw()
+      end }),
+    ui.text("loop", { color = "textDim" }),
+    ui.number(self.loop, { id = "loop", width = 56, min = 0, step = 1, unit = "s",
+      tooltip = "Loop duration in seconds (0 plays continuously)", onSubmit = function(value)
+        self.loop = math.max(0, value)
+        self:clock(path)
+        self.panel:redraw()
+      end }),
   })
   return ui.column({ id = "root", grow = 1 }, rows)
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Preview:saveState()
-  return { image = self.image, paused = self.paused, time = self.time, problem = self.problem, shown = self.picture ~= nil }
+  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Preview:testState()
+  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop, problem = self.problem, shown = self.picture ~= nil }
 end
 
 function Preview:destroy()
@@ -152,18 +196,19 @@ function Preview:destroy()
     draw.freeImage(self.picture)
     self.picture = nil
   end
-  ui.forget(self.panel)
 end
 
 ecs.panel.registerType(ui.panelType({
   name = "preview",
   title = "Preview",
+  category = "Graphs",
+  open = "onlr.showPreview",
   surface = "gpu",
   redrawOn = { "onlr.shaderGraph", "onlr.changed", "onlr.settings" },
   stateVersion = 1,
   create = Preview.create,
   view = Preview.view,
-  saveState = Preview.saveState,
+  saveState = Preview.saveState, testState = Preview.testState,
   destroy = Preview.destroy,
 }))
 

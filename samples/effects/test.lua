@@ -61,13 +61,14 @@ check.run(function()
   moon.effect.desaturate.strength = 0
   moon.chain.order = {}
 
-  -- The effects measure with the size of what the chain draws into, such as push's canvas, and not with the window's;
-  -- the group's nodes still see the window's. A new size makes the chain anew.
+  -- The effects measure with the size of what the chain draws into, such as push's canvas, and not with the window's,
+  -- through moonshine's own functions in ONLR's copy; LÖVE's are never replaced, and the group's nodes see the window's.
+  -- A new size makes the chain anew.
   local moonshine = require("moonshine")
   local real = moonshine.effects.desaturate
   local made
   moonshine.effects.desaturate = function(m)
-    made = { love.graphics.getWidth(), love.graphics.getHeight(), love.graphics.newCanvas():getWidth() }
+    made = { moonshine.getWidth(), moonshine.getHeight(), moonshine.newCanvas():getWidth(), love.graphics.getWidth == getWidth }
     return real(m)
   end
   local seen
@@ -80,9 +81,22 @@ check.run(function()
   love.graphics.pop()
   moonshine.effects.desaturate = real
   local windowWidth = love.graphics.getWidth()
-  check.equal(made, { 64, 32, 64 }, "an effect is made at the size of the canvas that the chain draws into")
+  check.equal(made, { 64, 32, 64, true }, "an effect is made at the size of the canvas that the chain draws into")
   check.equal(seen, windowWidth, "the group's nodes measure the window")
-  check.ok(windowWidth ~= 64 and love.graphics.getWidth == getWidth, "and the window's functions are back")
+  check.ok(windowWidth ~= 64 and love.graphics.getWidth == getWidth, "and LÖVE's functions are its own")
+  check.equal(moonshine.getWidth(), windowWidth, "outside a chain, moonshine measures the window")
+
+  -- The chain changes its own nodes only (DESIGN 11.3): a green mark drawn before it, outside its square, stays green, and
+  -- is neither covered by the chain's picture nor greyed by its effects.
+  local mark = onlr.tree.newNode("Mark")
+  mark:setParent(onlr.tree.root, 1)
+  mark.posX, mark.posY = 100, 60
+  mark:addComponent("onlr.shape", { width = 20, height = 20 })
+  mark:addComponent("onlr.paint", { color = { 0, 1, 0, 1 } })
+  check.frames(1)
+  check.equal(color(110, 70), "0 255 0", "what drew before the chain is not covered")
+  mark:destroy()
+  check.frames(1)
 
   -- An effect removed: the chain is made again without it.
   local built = moon.chain:get()

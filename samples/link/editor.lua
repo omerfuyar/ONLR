@@ -1,12 +1,47 @@
 -- The editor's side of the link, for the test: it listens on a free port of 127.0.0.1, starts a runner,
 -- and sends and reads messages as DESIGN 12.2 says.
 local socket = require("socket")
+local ffi = require("ffi")
 
 local editor = {}
 
 -- The repository's folder, and LÖVE's executable, which test.sh names in LOVE.
 local root = love.filesystem.getSource() .. "/../.."
+-- the repository, whose runner the test also loads in part (touch.lua)
+editor.root = root
 local love2d = os.getenv("LOVE") or "love"
+-- the memory that the runner shares, where its frames' pixels lie (DESIGN 12.4)
+local memory = assert(loadfile(root .. "/plugins/onlr/runner/memory.lua"))()
+-- how a message's text is read (DESIGN 12.2)
+local wire = assert(loadfile(root .. "/plugins/onlr/runner/wire.lua"))()
+editor.wire = wire
+-- the bounds of a view of the running game as numbers (DESIGN 12.6)
+local records = assert(loadfile(root .. "/plugins/onlr/runner/records.lua"))()
+
+-- A view of the running game's bounds, read from their block into nodes, or changed and order, as the editor reads them.
+local function readBounds(message, block)
+  if message.type ~= "bounds" or message.records == nil then
+    return
+  end
+  local data = records.doubles(ffi.cast("const char *", block))
+  local list = {}
+  for i = 0, message.records - 1 do
+    list[i + 1] = records.read(data, i, tostring, message.errors)
+  end
+  local order = message.order
+  message.nodes, message.changed, message.order = nil, nil, nil
+  if message.full then
+    message.nodes = list
+  else
+    message.changed = list
+    if order then
+      message.order = {}
+      for i = 0, order - 1 do
+        message.order[i + 1] = tostring(data[message.records * records.RECORD + i])
+      end
+    end
+  end
+end
 
 local function escape(c)
   return ("\\%03d"):format(c:byte())
@@ -35,16 +70,46 @@ function editor.start(sample, mode, more)
   local server = assert(socket.bind("127.0.0.1", 0))
   local _, port = server:getsockname()
   local log = os.tmpname()
-  -- timeout ends a runner that the test leaves behind, such as one that shows an error.
-  os.execute(("timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
-    love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  if log:find("^\\") then
+    -- Windows' C runtime names a file at the drive's root, where a program may not write: the user's temporary folder holds it
+    log = (os.getenv("TEMP") or ".") .. log
+  end
+  -- the runner's token, which the editor gives it in its environment, and the link's first message gives back (DESIGN 12.2)
+  local token = ("test%d%d"):format(os.time(), math.random(1e9))
+  if package.config:sub(1, 1) == "\\" then
+    -- Windows' cmd: start runs it beside the test, and shuild's job for the test ends a runner that the test leaves behind
+    os.execute(('start "" /b cmd /c "set ONLR_LINK_TOKEN=%s&& "%s" "%s" --onlr-runner="%s" --onlr-mode=%s --onlr-port=%d %s > "%s" 2>&1"'):format(
+      token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  else
+    -- timeout ends a runner that the test leaves behind, such as one that shows an error.
+    os.execute(("ONLR_LINK_TOKEN=%s timeout 60 %q %q --onlr-runner=%q --onlr-mode=%s --onlr-port=%d %s > %q 2>&1 &"):format(
+      token, love2d, root .. "/samples/" .. sample, root .. "/plugins/onlr/runner", mode, port, more or "", log))
+  end
   server:settimeout(10)
   local connection = assert(server:accept(), "the runner did not connect")
   server:close()
   connection:settimeout(0)
 
-  local runner = { log = log }
+  local runner = { log = log, token = token }
   local buffer = ""
+  local regions = {}
+
+  -- A frame's pixels, from the memory that it names, as the editor reads them (DESIGN 12.4); the block of a frame that came through
+  -- the link. runner.memoryFrames counts the frames that came through memory.
+  local function pixelsOf(message, block)
+    if message.type == "memoryGone" and regions[message.name] then
+      memory.close(regions[message.name])
+      regions[message.name] = nil
+    end
+    if message.type ~= "frame" or not message.memory then
+      return block
+    end
+    local region = regions[message.memory] or assert(memory.open(message.memory, message.memorySize), "the frame's memory does not open")
+    regions[message.memory] = region
+    runner.memoryFrames = (runner.memoryFrames or 0) + 1
+    local size = message.width * message.height * 4
+    return ffi.string(region.ptr + memory.slotStart(region.size, message.slot), size)
+  end
 
   function runner.send(message, block)
     local text = write(message)
@@ -63,9 +128,9 @@ function editor.start(sample, mode, more)
         local text = buffer:sub(headerEnd, headerEnd + textSize - 1)
         local block = buffer:sub(headerEnd + textSize, headerEnd + textSize + blockSize - 1)
         buffer = buffer:sub(headerEnd + textSize + blockSize)
-        local chunk = assert(loadstring("return " .. text))
-        setfenv(chunk, { math = { huge = math.huge } })
-        return chunk(), block
+        local message = assert(wire.read(text), "a message that is not wire's")
+        readBounds(message, block)
+        return message, pixelsOf(message, block)
       end
       local left = deadline - socket.gettime()
       if left <= 0 then

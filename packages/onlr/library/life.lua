@@ -21,6 +21,7 @@ local life = {}
 ---@field live boolean it gets start, events and the updates: it runs, is not paused, and a frame has ended since it started to run
 ---@field drawn boolean it draws: it runs, and a frame has ended since it started to run
 ---@field pending boolean it waits for the end of the frame, to become live or drawn
+---@field held boolean? it runs under a paused node, and was told so by nodePaused
 ---@field removing boolean node:removeComponent was called on it
 ---@field removed boolean it was taken out, or is being taken out, of the tree
 ---@field holds string[] the keys of the files that it holds
@@ -126,6 +127,21 @@ end
 
 local join, show
 
+-- Tells a running component that its node was paused or resumed, by nodePaused or nodeResumed, when that changed since it was last
+-- told (DESIGN 6.4). One that stops running while paused gets disable alone.
+local function hold(r)
+  local held = r.running and r.node._pausedIn
+  if held and not r.held then
+    r.held = true
+    call(r, "nodePaused")
+  elseif not held and r.held then
+    r.held = false
+    if r.running then
+      call(r, "nodeResumed")
+    end
+  end
+end
+
 -- Starts or stops a component to match its flags, and calls enable or disable.
 local function refresh(r)
   local run = r.alive and r.loaded and r.enabled and r.node._activeIn and not r.removed
@@ -133,6 +149,8 @@ local function refresh(r)
     r.running = true
     wait(r)
     call(r, "enable")
+    -- one that starts under a paused node is told at once, so it holds what enable started
+    hold(r)
   elseif not run and r.running then
     r.running = false
     if r.live and r.listed == listsBuild then
@@ -148,6 +166,7 @@ local function refresh(r)
         drawStale = drawStale + 1
       end
     end
+    r.held = false
     call(r, "disable")
   end
 end
@@ -211,10 +230,12 @@ function life.changed(node, moved)
 end
 
 ---After node:setPaused: a paused node's components stop getting calls at once, and a resumed one's get them from the next frame on.
+---Each running one gets nodePaused, in the reverse of the tree's order, as disable, or nodeResumed, in the tree's order, as enable.
 ---@param node onlr.Node
 function life.paused(node)
   inherit(node)
-  for _, r in ipairs(collect(node, {})) do
+  local records = collect(node, {})
+  for _, r in ipairs(records) do
     if r.node._pausedIn then
       r.live = false
     elseif r.running then
@@ -222,6 +243,14 @@ function life.paused(node)
     end
   end
   listsDirty = true
+  for i = #records, 1, -1 do
+    if records[i].node._pausedIn then
+      hold(records[i])
+    end
+  end
+  for _, r in ipairs(records) do
+    hold(r)
+  end
 end
 
 ---component:setEnabled.

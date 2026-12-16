@@ -2,55 +2,76 @@
 -- Run it with: OpenECS/OpenECS --preset preset.lua, and a project's folder after it to open the project.
 ---@type ecs.Preset
 return {
-  format = 3,
+  format = 5,
   name = "onlr",
-  version = "0.2.0",
+  version = "1.0.0",
   app = { id = "io.github.omerfuyar.ONLR", name = "ONLR", icon = "plugins/onlr/icon.png", categories = { "Development", "IDE" } },
-  depends = { onlr = "0.1", console = "0.1", files = "0.1", viewer = "0.1" },
+  depends = { onlr = "0.1", console = "0.1", files = "0.1", viewer = "0.1", git = "0.1" },
   pluginsDir = "plugins",
   -- a project's folder, or a file in it, named on the command line opens the project (DESIGN 13.2)
   open = "onlr.openPath",
-  -- the search over everything's palette, from any panel, on Unity's key for it (DESIGN 13.8), the game's functions, which the Game bar and
-  -- the Game menu show, and save, which acts on the whole project; the core binds undo and redo to OpenECS-std's history (DESIGN 13.1)
-  keys = {
-    ["Ctrl+K"] = "onlr.palette",
-    ["Ctrl+S"] = "onlr.save",
-    F5 = "onlr.play", F6 = "onlr.playFile", F7 = "onlr.pause", F8 = "onlr.step", ["Shift+F5"] = "onlr.stop",
-  },
+  -- the title bar's menus, in their order: the plugin onlr fills File, Edit and Game, OpenECS-std's history adds Undo and Redo to
+  -- Edit, and the core gives Panel and Window (DESIGN 13.2, OpenECS DESIGN 6.11)
+  menus = { "File", "Edit", "Game", "Panel", "Window" },
   settings = {
+    -- the window opens at 1920 by 1080, the screen that the layout is made for, as the owner chose on 2026-12-04; on a smaller
+    -- screen the bars over the node view wrap (DESIGN 13.1)
+    ["ecs.windowWidth"] = 1920,
+    ["ecs.windowHeight"] = 1080,
     -- the editor starts as it was closed: the project, the panels and their locks, and the projects opened last (DESIGN 13.2)
     ["ecs.keepSession"] = true,
     -- a new console shows from Info up, where the game's prints are; OpenECS-std's console starts at Warnings
     ["console.show"] = "Info",
-    -- the search's box at the right of the title bar, with its keys, which opens the palette below it (DESIGN 13.8)
-    ["ecs.titleButtons"] = { { "onlr.palette", label = "Search everything", side = "right", look = "field", width = 260 } },
-    -- the title bar's menus, which are the tool's menu (DESIGN 13.2, OpenECS DESIGN 6.11): what acts on the whole project, as
-    -- Unity's File, Edit and a menu of the game; the settings and the panels put themselves under Tools
-    ["ecs.titleMenus"] = {
-      { label = "File", "onlr.newProject", "onlr.openProject", "onlr.save", { "ecs.app.quit", label = "Quit" } },
-      {
-        label = "Edit",
-        { "history.undo", label = "Undo" }, { "history.redo", label = "Redo" },
-        { "onlr.copyChosen", label = "Copy" }, { "onlr.pasteChosen", label = "Paste" },
-        { "onlr.duplicateChosen", label = "Duplicate" }, { "onlr.deleteChosen", label = "Delete" },
-        { "onlr.selectAll", label = "Select All" }, { "onlr.selectWithChildren", label = "Select Children" },
-        { "onlr.palette", label = "Search" },
-      },
-      {
-        label = "Game",
-        { "onlr.play", setting = "onlr.playing" }, { "onlr.playFile", label = "Play This Node" }, { "onlr.pause", label = "Pause", setting = "onlr.paused" },
-        "onlr.step", "onlr.stop", { "onlr.restart", label = "Restart the Node Preview" },
-      },
-      -- every panel of the editor: an entry gives the focus to the open one, or opens one (DESIGN 13.2)
-      {
-        label = "Panel",
-        { "onlr.showNodeView", label = "Node View" }, { "onlr.showHierarchy", label = "Node Hierarchy" },
-        { "onlr.showInspector", label = "Inspector" }, { "onlr.showTransform", label = "Transform" }, { "onlr.showGame", label = "Game" },
-        { "onlr.showAction", label = "Action" }, { "onlr.showFiles", label = "Files" }, { "onlr.showConsole", label = "Console" },
-        { "onlr.showViewer", label = "Viewer" }, { "onlr.showHistory", label = "History" }, { "onlr.showPreview", label = "Preview" }, { "onlr.search", label = "Search" },
-        { "onlr.showProjectSettings", label = "Project Settings" }, { "onlr.showExport", label = "Export" },
-      },
-      { label = "Window", "ecs.layout.reopen", "ecs.layout.maximize", "ecs.layout.popOut", "ecs.layout.lock", "ecs.layout.moveToNewWorkspace", "ecs.layout.reset" },
+    -- ONLR opens in its LÖVE theme (dark navy with LÖVE pink and blue)
+    ["ecs.theme"] = "love",
+  },
+  -- LÖVE2D dark and light themes in LÖVE's colours (DESIGN 13.1)
+  themes = {
+    love = {
+      ["ecs.colorBackground"] = "#11161D",
+      ["ecs.colorFrame"] = "#0B0F14",
+      ["ecs.colorTabRow"] = "#151B24",
+      ["ecs.colorTab"] = "#1A222D",
+      ["ecs.colorTabShown"] = "#6B2951",
+      ["ecs.colorPanel"] = "#1A2029",
+      ["ecs.colorCard"] = "#212935",
+      ["ecs.colorField"] = "#131820",
+      ["ecs.colorButton"] = "#2B3442",
+      ["ecs.colorButtonHover"] = "#4A3548",
+      ["ecs.colorHover"] = "#3E2B3E",
+      ["ecs.colorSelected"] = "#6B2951",
+      ["ecs.colorAccent"] = "#EC5AA4",
+      ["ecs.colorText"] = "#E7ECF2",
+      ["ecs.colorTextDim"] = "#9DA8B8",
+      ["ecs.colorOverlay"] = "#141921F8",
+      ["ecs.colorDrop"] = "#EC5AA446",
+      ["ecs.colorPlaceholder"] = "#3B222D",
+      ["ecs.colorError"] = "#F07178",
+      ["ecs.colorWarning"] = "#E5C07B",
+      ["ecs.colorInfo"] = "#27AAE1",
+    },
+    loveLight = {
+      ["ecs.colorBackground"] = "#C5CCD6",
+      ["ecs.colorFrame"] = "#8F99A8",
+      ["ecs.colorTabRow"] = "#D8DEE8",
+      ["ecs.colorTab"] = "#DFE4ED",
+      ["ecs.colorTabShown"] = "#E8B7D1",
+      ["ecs.colorPanel"] = "#ECEFF4",
+      ["ecs.colorCard"] = "#E2E6EE",
+      ["ecs.colorField"] = "#F8FAFC",
+      ["ecs.colorButton"] = "#F4F6FA",
+      ["ecs.colorButtonHover"] = "#EEDCE8",
+      ["ecs.colorHover"] = "#E6D2DF",
+      ["ecs.colorSelected"] = "#E8B7D1",
+      ["ecs.colorAccent"] = "#B81D6A",
+      ["ecs.colorText"] = "#161B22",
+      ["ecs.colorTextDim"] = "#4B5565",
+      ["ecs.colorOverlay"] = "#F4F6FAF8",
+      ["ecs.colorDrop"] = "#B81D6A46",
+      ["ecs.colorPlaceholder"] = "#EBCFD2",
+      ["ecs.colorError"] = "#A1231B",
+      ["ecs.colorWarning"] = "#7A5200",
+      ["ecs.colorInfo"] = "#0F75A8",
     },
   },
   -- a workspace for each kind of editing, as Blender's are: a file opens in the workspace of its kind, and a future tool, as a tile
@@ -77,85 +98,129 @@ return {
                 {
                   size = 40,
                   split = "horizontal",
-                  -- Transform holds more than Game, so it takes more of the row, and each fits one line at 1280 across
-                  { share = 11, panels = { { type = "onlr.transform" } } },
-                  { share = 9, panels = { { type = "onlr.game" } } },
+                  -- Game holds more than Transform, with its window's dropdown, Turn and Touch, so it takes more of the row, and each
+                  -- fits one line at 1920 across; Overlays, at the Game bar's right, as the owner chose on 2026-12-04, is as wide as its
+                  -- six icons (DESIGN 13.3)
+                  { share = 9, panels = { { type = "onlr.transform" } } },
+                  { share = 11, panels = { { type = "onlr.game" } } },
+                  { size = 236, panels = { { type = "onlr.overlays" } } },
                 },
                 { share = 1, panels = { { type = "onlr.view" } } },
               },
             },
-            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" } } },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
           },
           {
             share = 440,
             split = "vertical",
+            -- Action, the history's buttons and Save, on top of the inspector and the history, whose changes it acts on, as in the
+            -- Script and Shader workspaces
+            { size = 40, panels = { { type = "onlr.action" } } },
             { share = 2, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
             { share = 1, panels = { { type = "viewer.file" } } },
-            -- Action, the history's buttons and Save, under the inspector and the history, whose changes it acts on
-            { size = 40, panels = { { type = "onlr.action" } } },
           },
         },
       },
     },
-    -- Script: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action, and at
-    -- its right a node view under the Game bar, where a change of a block is played and watched (DESIGN 13.9)
+    -- Script: the graph panel at the left, over the files where the graphs are and the console where their errors show; at its
+    -- right, as the owner drew it on 2026-12-03, Action, the inspector of the chosen nodes, and a node view over its Game bar, where a
+    -- change of a block is played and watched (DESIGN 13.9); that column is 600 of 2000, wider than the Scene's, so the Game bar holds
+    -- its buttons, its Window, Turn and Touch on one line at 1920 across, as the owner chose on 2026-12-04
     {
       name = "Script",
       windows = {
         {
           split = "horizontal",
           {
-            share = 290,
+            share = 1400,
             split = "vertical",
-            -- the tree of folders is off, and the files start in ira-scripts/, where the graphs are; the files panel reads a state of its version (OpenECS-std DESIGN 29)
-            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/" }, stateVersion = 2 } } },
-            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
+            -- the tree of folders is off, and the files show ira-scripts/, where the graphs are, locked there, as the owner chose on
+            -- 2026-12-05, so opening another file does not move them; the files panel reads a state of its version (OpenECS-std DESIGN 29)
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-scripts/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
+            },
           },
           {
-            share = 1710,
+            share = 600,
             split = "vertical",
-            {
-              share = 3,
-              split = "horizontal",
-              { share = 3, panels = { { type = "onlr.graph", state = { kind = "script" } } } },
-              {
-                share = 2,
-                split = "vertical",
-                { size = 40, panels = { { type = "onlr.game" } } },
-                -- its title's dropdown chooses Follow Scene, the Scene's node file, at first, or a node file of its own, which the
-                -- Game bar's Play plays alone (DESIGN 13.9)
-                { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
-              },
-            },
-            { share = 1, panels = { { type = "console.log" } } },
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            -- its title's dropdown chooses the node file that it shows, of those that use the graph (DESIGN 13.9), and the Game bar
+            -- under it plays that one alone
+            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { size = 40, panels = { { type = "onlr.game" } } },
           },
         },
       },
     },
-    -- Shader: a graph panel, beside the files where the graphs are and over the console where their errors show, with Action (DESIGN 13.9)
+    -- Shader: as Script, with the Preview panel, the shader on a picture, in place of the node view and its Game bar (DESIGN 13.9)
     {
       name = "Shader",
       windows = {
         {
           split = "horizontal",
           {
-            share = 290,
+            share = 1560,
             split = "vertical",
-            -- the tree of folders is off, and the files start in ira-shaders/, as in the Script workspace
-            { share = 1, panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/" }, stateVersion = 2 } } },
-            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
+            -- the tree of folders is off, and the files show ira-shaders/, locked there, as in the Script workspace
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { treeShown = false, dir = "ira-shaders/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
+            },
           },
           {
-            share = 1710,
+            share = 440,
             split = "vertical",
-            -- the Preview panel at the graph's right, the shader on a picture (DESIGN 13.9)
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            { share = 1, panels = { { type = "onlr.preview" } } },
+          },
+        },
+      },
+    },
+    -- Tile, as the owner drew it on 2026-12-10: the node hierarchy at the left; the Tiles bar and the Game bar over the node view, where
+    -- the tile tools paint the chosen grid; the files, at tilesets/ and locked there as the Script workspace's are at ira-scripts/, the
+    -- console and Git under both; at the right, Action, the inspector, the palette and the Tileset bar under it (DESIGN 13.10)
+    {
+      name = "Tile",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 1360,
+            split = "vertical",
             {
               share = 3,
               split = "horizontal",
-              { share = 3, panels = { { type = "onlr.graph", state = { kind = "shader" } } } },
-              { share = 1, panels = { { type = "onlr.preview" } } },
+              { share = 320, panels = { { type = "onlr.hierarchy" } } },
+              {
+                share = 1040,
+                split = "vertical",
+                {
+                  size = 40,
+                  split = "horizontal",
+                  { share = 1, panels = { { type = "onlr.tiletools" } } },
+                  { share = 1, panels = { { type = "onlr.game" } } },
+                },
+                -- its title's dropdown chooses the node file that it shows, of those that hold a grid (DESIGN 13.10)
+                { share = 1, panels = { { type = "onlr.view", state = { follow = true, kind = "tile" } } } },
+              },
             },
-            { share = 1, panels = { { type = "console.log" } } },
+            {
+              share = 1,
+              panels = { { type = "files.tree", state = { dir = "tilesets/", locked = true }, stateVersion = 2 }, { type = "console.log" }, { type = "git.view" } },
+            },
+          },
+          {
+            share = 560,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 9, panels = { { type = "onlr.inspector" } } },
+            { share = 5, panels = { { type = "onlr.palette" } } },
+            { size = 40, panels = { { type = "onlr.tilesets" } } },
           },
         },
       },

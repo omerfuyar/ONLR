@@ -93,6 +93,19 @@ check.run(function()
   love.graphics.pop()
   check.equal({ sharp:getHeight(), scale }, { text.font:getHeight() * 2, 0.5 }, "onlr.font.sharp: a font twice as large, drawn at half")
   check.equal(onlr.font.sharp(text.font), text.font, "unscaled, the font itself")
+  -- a smooth zoom makes a font at each size it passes, of which only the last 16 stay loaded; the one drawn last stays the same
+  local last
+  for i = 1, 40 do
+    love.graphics.push()
+    love.graphics.scale(1 + i * 0.25)
+    last = onlr.font.sharp(text.font)
+    love.graphics.pop()
+  end
+  check.equal(onlr.font._kept(), 16, "a zoom through 40 sizes keeps the last 16")
+  love.graphics.push()
+  love.graphics.scale(1 + 40 * 0.25)
+  check.equal(onlr.font.sharp(text.font), last, "the size drawn last is the same font again, not made again")
+  love.graphics.pop()
   -- Scaled by 3, the letters' edges are as hard as unscaled: few pixels are neither the text's colour nor the ground's.
   local alone = love.graphics.newCanvas(200, 200)
   local function soft(sx)

@@ -3,6 +3,7 @@
 -- theme on its node, and a whole menu shares one on its parent.
 local onlr = require("onlr")
 
+---Widget colors applied to SUIT widgets under this node.
 ---@class suit.theme : onlr.Component
 ---@field normal suit.Colors
 ---@field hovered suit.Colors
@@ -16,13 +17,13 @@ local function state(bg, fg, options)
   return onlr.property.group({ bg = onlr.property.color(bg), fg = onlr.property.color(fg) }, options)
 end
 
-Theme.normal = state({ 0.25, 0.25, 0.25, 1 }, { 0.73, 0.73, 0.73, 1 }, { description = "bg is the box's colour, and fg the text's or the mark's" })
-Theme.hovered = state({ 0.19, 0.6, 0.73, 1 }, { 1, 1, 1, 1 }, { description = "Under the pointer" })
-Theme.active = state({ 1, 0.6, 0, 1 }, { 1, 1, 1, 1 }, { description = "While the pointer holds it" })
-Theme.cornerRadius = onlr.property.number(4, { min = 0, description = "How round the boxes' corners are, in pixels" })
+Theme.normal = state({ 0.25, 0.25, 0.25, 1 }, { 0.73, 0.73, 0.73, 1 }, { description = "Default state (bg = background, fg = text or mark)" })
+Theme.hovered = state({ 0.19, 0.6, 0.73, 1 }, { 1, 1, 1, 1 }, { description = "Colors while hovered" })
+Theme.active = state({ 1, 0.6, 0, 1 }, { 1, 1, 1, 1 }, { description = "Colors while pressed" })
+Theme.cornerRadius = onlr.property.number(4, { min = 0, description = "Corner radius in pixels" })
 
 -- Not called by scripts: the widgets under it call it. The colours as SUIT's option color takes them.
----@return {normal: suit.Colors, hovered: suit.Colors, active: suit.Colors}
+---@return {normal: table, hovered: table, active: table}
 function Theme:_colors()
   local c = self.colors or {}
   c.normal, c.hovered, c.active = self.normal, self.hovered, self.active

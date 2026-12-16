@@ -3,6 +3,7 @@
 -- destroyed, and none calls a function of a node that is gone.
 local flux = require("flux")
 
+---Smoothly animates numeric properties over time.
 ---@class flux.tweens : onlr.Component
 ---@field private group flux.Group
 local Tweens = {}
@@ -18,10 +19,11 @@ end
 -- Not called by the engine: scripts call these.
 
 -- Moves the numbers of a table to the values in vars, in time seconds, as flux.to does: the node itself, such as
--- { posX = 100 }, another component, or any table. Its functions chain: :ease("linear"):oncomplete(fn).
+-- { posX = 100 }, another component, or any table. Its functions chain: :ease("linear"):oncomplete(fn). ease takes a curve
+-- property too, :ease(self.swing), whose y at the time's part is the part of the way (DESIGN 11.8).
 ---@param obj table
 ---@param time number
----@param vars table<any, number>
+---@param vars table<any, number> Target field values to animate
 ---@return flux.Tween
 function Tweens:to(obj, time, vars)
   return self.group:to(obj, time, vars)

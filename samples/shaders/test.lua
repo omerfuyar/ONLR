@@ -54,6 +54,40 @@ check.run(function()
   check.equal(at(113, 14), "255 255 255", "picture moves what its nodes drew")
   check.equal(at(102, 14), "0 0 0", "and leaves where they were")
 
+  -- the pictures go with their component: a destroyed node's are released, not left to the garbage collector (DESIGN 10)
+  local moved = assert(onlr.tree.find("Moved")).components.onlr.shader
+  local canvases = moved._canvases
+  check.ok(canvases and canvases[1], "a picture's passes keep a canvas")
+  moved.node:destroy()
+  check.frames(1)
+  check.fails(function()
+    canvases[1]:getWidth()
+  end, "released", "the destroyed node's canvas is released")
+
+  -- a shape's UV goes from 0 to 1 across its bounds, as a sprite's does, so a shader by uv looks the same on both (DESIGN 10):
+  -- uv.glsl's red is uv's x, and its green uv's y
+  local function uvAt(x, y)
+    local r, g = at(x, y):match("^(%d+) (%d+)")
+    return tonumber(r) / 255, tonumber(g) / 255
+  end
+  local function uvNear(x, y, u, v, what)
+    local r, g = uvAt(x, y)
+    check.ok(math.abs(r - u) < 0.02 and math.abs(g - v) < 0.02, ("%s: uv %.2f %.2f, not %.2f %.2f"):format(what, r, g, u, v))
+  end
+  -- a pixel's uv is its middle's place across the bounds, left, top, width and height
+  local function across(x, y, left, top, width, height, what)
+    uvNear(x, y, (x + 0.5 - left) / width, (y + 0.5 - top) / height, what)
+  end
+  across(231, 151, 230, 150, 40, 40, "a square's uv starts at 0 0 at its top left")
+  across(268, 151, 230, 150, 40, 40, "and goes to 1 across")
+  across(250, 188, 230, 150, 40, 40, "and down")
+  across(271, 200, 270, 180, 40, 40, "a circle's uv goes across its bounds")
+  across(308, 200, 270, 180, 40, 40, "to its right")
+  across(290, 181, 270, 180, 40, 40, "and down from its top")
+  across(231, 201, 230, 200, 40, 30, "a polygon's uv goes across its bounds")
+  across(260, 201, 230, 200, 40, 30, "to its right")
+  across(231, 226, 230, 200, 40, 30, "and down")
+
   -- a draw that sets a shader and does not set it back shades nothing after it
   check.equal(at(193, 14), "0 0 255", "a script draws through its own shader")
   check.equal(at(212, 18), "255 255 255", "the node drawn after it is not shaded: the engine set the shader back")
@@ -140,6 +174,38 @@ check.run(function()
     and amount.default == 0.5 and amount.description == "how much of the colour", "a number property is a value with its options")
   check.ok(tint and tint.type == "vec4" and tint.color and table.concat(tint.default, " ") == "0 0 1 1", "a colour property is a colour")
   check.equal(#read.values, 2, "and nothing else: time is the engine's")
+
+  -- a gradient property is an array of vec4s that gradient.uniform fills (DESIGN 6.7): the node's ramp, red then blue in steps
+  at = draw()
+  near(rgb(at, 144, 98), { 255, 0, 0 }, "a gradient's first stop holds until the next, in steps")
+  near(rgb(at, 168, 98), { 0, 0, 255 }, "and the next from its place on")
+  local ramp = shaders.read("ira-shaders/ramp.lua").values[1]
+  check.ok(ramp and ramp.type == "gradient" and #ramp.default.stops == 2 and ramp.default.blend == "smooth",
+    "a gradient property is a value with its default ramp")
+  local declared = shaders.values("extern vec4 colors[11];\nextern vec4 heat[11]; // gradient, steps, default 0 1 0 0 1 1 0 0 1 1: how hot\n")
+  check.equal(#declared, 1, "an array that its note does not name a gradient is a script's to send")
+  check.ok(declared[1].name == "heat" and declared[1].default.blend == "steps" and declared[1].description == "how hot"
+    and table.concat(declared[1].default.stops[2].color, " ") == "0 0 1 1", "a GLSL file's gradient, read from its note")
+
+  -- a curve property is an array of vec4s that curve.uniform fills, and a Curve block's own curve is built into the code (DESIGN
+  -- 6.7, 6.8): red is the node's curve, 1 held in a step to the middle, then straight from 0 to 1; green the block's own, which
+  -- the game's onlr.Curve computes the same
+  local curves = require("onlr.library.curve")
+  local own = curves.new({ { x = 0, y = 0.2, blend = "steps" }, { x = 0.5, y = 0.8, slope = 0 }, { x = 1, y = 1 } })
+  at = draw()
+  for _, x in ipairs({ 14, 30, 41, 50, 60, 70 }) do
+    local u = (x + 0.5 - 10) / 64
+    local wanted = { (u < 0.5 and 1 or (u - 0.5) / 0.5) * 255, own:at(u) * 255 }
+    local got = rgb(at, x, 138)
+    check.ok(math.abs(got[1] - wanted[1]) <= 2 and math.abs(got[2] - wanted[2]) <= 2,
+      ("a curve in a shader, at %.2f: %d %d against %.1f %.1f"):format(u, got[1], got[2], wanted[1], wanted[2]))
+  end
+  local bend = shaders.read("ira-shaders/curved.lua").values[1]
+  check.ok(bend and bend.type == "curve" and #bend.default == 2 and bend.default[2].y == 1, "a curve property is a value with its default")
+  declared = shaders.values("extern vec4 sizes[9];\nextern vec4 fade[9]; // curve, default 0 1 steps auto 0.5 0.5 1 0: how it fades\n")
+  check.equal(#declared, 1, "an array that its note does not name a curve is a script's to send")
+  check.ok(declared[1].name == "fade" and declared[1].default[1].blend == "steps" and declared[1].default[2].slope == nil
+    and #declared[1].default == 3 and declared[1].description == "how it fades", "a GLSL file's curve, read from its note")
 
   -- time: the graph of clock.glsl is as red as the part of a second that the game has run
   local timedRed = rgb(draw(), 108, 98)[1]

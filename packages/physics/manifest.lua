@@ -4,7 +4,7 @@
 return {
   format = 1,
   name = "physics",
-  description = "LÖVE's physics: bodies that fall, collide, bounce and turn",
+  description = "2D rigid-body physics (bodies, colliders, joints)",
   version = "0.3.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/body.lua is physics.body.

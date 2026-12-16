@@ -6,6 +6,7 @@ local onlr = require("onlr")
 require("shadows") -- the library, which makes its modules ready to require
 local LightWorld = require("shadows.LightWorld")
 
+---Lighting world that darkens unlit areas under this node.
 ---@class shadows.world : onlr.Component
 ---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld
@@ -14,7 +15,12 @@ local LightWorld = require("shadows.LightWorld")
 local World = {}
 
 World.color = onlr.property.color({ 0, 0, 0, 1 }, {
-  description = "The colour where no light reaches, which the scene is multiplied by: black is dark, white is no darkness",
+  description = "Ambient color multiplied over unlit areas",
+})
+
+World.quality = onlr.property.choice("high", {
+  choices = { "low", "medium", "high" },
+  description = "Shadow map resolution and edge smoothing",
 })
 
 -- Shädows' world, made when it is first needed: its lights and casters may load before it on the same node.
@@ -75,6 +81,9 @@ function World:drawTree(draw)
     lit:Resize(side, side)
     self.side = side
   end
+  if lit:GetSettings():GetQuality() ~= self.quality then
+    lit:SetQuality(self.quality)
+  end
   lit:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
   lit:SetPosition(cx - half, cy - half, scale)
   for _, member in ipairs(self.members) do
@@ -100,7 +109,7 @@ function World:drawTree(draw)
   love.graphics.scale(1 / scale)
   love.graphics.setBlendMode("multiply", "premultiplied")
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(lit:GetCanvas(), 0, 0)
+  love.graphics.draw(lit:GetCamera().Canvas, 0, 0)
   love.graphics.pop()
 
   love.graphics.push("all")
@@ -122,28 +131,6 @@ end
 ---@return table
 function World:get()
   return self:_world()
-end
-
--- The shadows.world on a node or the nearest above it, for a light or a caster. When there is none, one is added to the root,
--- as a body of physics or of bump adds its world (DESIGN 11.3). While the top node loads there is no root, and that is an error.
----@param component onlr.Component
----@param type string the component's type, for the error
----@return shadows.world
-function World.find(component, type)
-  local node = component.node ---@type onlr.Node?
-  while node do
-    local world = node.components.shadows.world
-    if world then
-      return world
-    end
-    node = node:getParent()
-  end
-  -- while the top node loads, there is no root yet (DESIGN 5)
-  if not onlr.tree.root then
-    error(("%s on %s finds no shadows.world on its node or above it, and there is no root to add one to while the top node "
-      .. "loads: put a shadows.world on the top node"):format(type, component.node.name), 0)
-  end
-  return onlr.tree.root:addComponent("shadows.world")
 end
 
 return World

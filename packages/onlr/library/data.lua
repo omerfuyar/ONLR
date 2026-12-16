@@ -49,8 +49,9 @@ data.texts = {}
 ---Runs a data file's text in its sandbox and gives the table it returns.
 ---@param text string the file's Lua
 ---@param path string its path, for the messages
+---@param anyFormat boolean? a file of another tool, such as a map of Tiled's, which has no format of ONLR's to check
 ---@return table
-function data.run(text, path)
+function data.run(text, path, anyFormat)
   local chunk, err = loadstring(text, "@" .. path)
   if not chunk then
     error(err, 0)
@@ -63,7 +64,7 @@ function data.run(text, path)
   if type(result) ~= "table" then
     error(path .. ": a data file returns a table", 0)
   end
-  if result.format ~= data.FORMAT then
+  if not anyFormat and result.format ~= data.FORMAT then
     error(("%s: format %s is not %d, the one that this version of ONLR reads"):format(path, tostring(result.format), data.FORMAT), 0)
   end
   return result
@@ -71,8 +72,9 @@ end
 
 ---Reads a data file of the game, in its sandbox, and checks its format.
 ---@param path string such as "nodes/level.lua"
+---@param anyFormat boolean? a file of another tool, whose format is not checked
 ---@return table
-function data.read(path)
+function data.read(path, anyFormat)
   local text = data.texts[path]
   if not text then
     if not love.filesystem.getInfo(path, "file") then
@@ -80,7 +82,7 @@ function data.read(path)
     end
     text = assert(love.filesystem.read(path))
   end
-  return data.run(text, path)
+  return data.run(text, path, anyFormat)
 end
 
 local manifest
@@ -147,9 +149,10 @@ local function need(path)
 end
 
 ---A loaded file, by its kind, and the key under which it is held.
----kind is "image", "font", "sound", "shader" or "node". A sound is the source that each component clones,
----a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), and a node file is its table.
----@param kind "image"|"font"|"sound"|"shader"|"node"
+---kind is "image", "font", "sound", "shader", "tileset" or "node". A sound is the source that each component clones,
+---a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), a tileset its file read with its
+---image (11.7), and a node file is its table.
+---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams
 ---@return any value
@@ -184,13 +187,23 @@ function data.load(kind, path, option)
     entry = loaded[key] or (need(path) or get(key, function()
       return require("onlr.library.shader").load(path --[[@as string]])
     end))
+  elseif kind == "tileset" then
+    -- a tileset's file, with its image, which the tileset holds as long as it is loaded (DESIGN 11.7)
+    key = "tileset:" .. tostring(path)
+    entry = loaded[key] or (need(path) or get(key, function()
+      local t = data.read(path --[[@as string]])
+      if type(t.image) ~= "string" or not data.exists(t.image) then
+        error(("%s: its image %s is no file of the game"):format(path, tostring(t.image)), 0)
+      end
+      return require("onlr.library.tileset").new(t, path --[[@as string]], (data.load("image", t.image)))
+    end))
   else
     key = "node:" .. tostring(path)
     entry = loaded[key] or get(key, function()
       return data.read(path --[[@as string]])
     end)
   end
-  if kind == "image" or kind == "sound" or kind == "shader" then
+  if kind == "image" or kind == "sound" or kind == "shader" or kind == "tileset" then
     data.paths[entry.value] = path
   elseif kind == "font" and not data.paths[entry.value] then
     data.paths[entry.value] = { path = path, size = option }
@@ -225,11 +238,24 @@ function data.collect()
   end
 end
 
+---Lets go of one loaded file when nothing holds it, as onlr.font does with the sizes that it made for a scale and no longer draws.
+---@param key string
+---@return boolean dropped false when something holds it, or it was not loaded
+function data.drop(key)
+  local entry = loaded[key]
+  if entry and entry.holds <= 0 then
+    loaded[key] = nil
+    return true
+  end
+  return false
+end
+
 ---Forgets every loaded file, held or not, such as when the runner reads a changed image again (DESIGN 12.2).
 ---@param path string? only the files of this path
 function data.forget(path)
   for key in pairs(loaded) do
-    if not path or key:find(":" .. path, 1, true) then
+    -- a tileset holds its image, so it is read again with any file that changed, as its image may be the one
+    if not path or key:find(":" .. path, 1, true) or key:match("^tileset:") then
       loaded[key] = nil
     end
   end

@@ -323,6 +323,83 @@ return {
       },
     },
     {
+      id = "r4mp00",
+      name = "Graph ramp",
+      components = {
+        onlr = {
+          shader = {
+            passes = {
+              {
+                shader = "ira-shaders/ramp.lua",
+                values = {
+                  ramp = {
+                    blend = "steps",
+                    stops = { { color = { 1, 0, 0, 1 }, position = 0 }, { color = { 0, 0, 1, 1 }, position = 0.5 } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqr4mp",
+          name = "Graph ramp square",
+          posX = 140,
+          posY = 90,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 32,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "cvr000",
+      name = "Graph curve",
+      components = {
+        onlr = {
+          shader = {
+            passes = {
+              {
+                shader = "ira-shaders/curved.lua",
+                values = {
+                  bend = {
+                    { blend = "steps", x = 0, y = 1 },
+                    { blend = "linear", x = 0.5, y = 0 },
+                    { x = 1, y = 1 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      children = {
+        {
+          id = "sqcvr0",
+          name = "Graph curve square",
+          posX = 10,
+          posY = 130,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 16,
+                width = 64,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
       id = "grd3f0",
       name = "Graph defaulted",
       components = {
@@ -372,6 +449,64 @@ return {
               shape = {
                 height = 16,
                 width = 16,
+              },
+            },
+          },
+        },
+      },
+    },
+    {
+      id = "uv0000",
+      name = "By UV",
+      components = {
+        onlr = {
+          shader = {
+            passes = { { shader = "effects/uv.glsl" } },
+          },
+        },
+      },
+      children = {
+        {
+          id = "uv0001",
+          name = "UV square",
+          posX = 230,
+          posY = 150,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                height = 40,
+                width = 40,
+              },
+            },
+          },
+        },
+        {
+          id = "uv0002",
+          name = "UV circle",
+          posX = 290,
+          posY = 200,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                kind = "circle",
+                radius = 20,
+              },
+            },
+          },
+        },
+        {
+          id = "uv0003",
+          name = "UV triangle",
+          posX = 230,
+          posY = 200,
+          components = {
+            onlr = {
+              paint = {},
+              shape = {
+                kind = "polygon",
+                points = { { x = 0, y = 0 }, { x = 40, y = 0 }, { x = 0, y = 30 } },
               },
             },
           },

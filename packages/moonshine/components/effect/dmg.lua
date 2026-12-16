@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Four-colour Game Boy style palette effect.
 ---@class moonshine.effect.dmg : onlr.Component
 local Effect = {}
 

@@ -30,7 +30,20 @@ check.run(function()
   second.tint[1] = 0
   check.equal(Every.tint[1], 1, "a default that is a table is copied into each component")
   check.equal(first.offset, { x = 2, y = 3 }, "a vector")
+  check.equal(first.facing, { x = 0, y = 0, z = 1 }, "a vector of three")
   check.equal(first.points, { { x = 1, y = 2 } }, "a list of vectors")
+  -- A curve is an onlr.Curve: its points, and at(x), smooth through them and never past them (DESIGN 6.2).
+  check.equal({ first.fade[2].x, first.fade[2].y, #first.fade }, { 0.5, 1, 3 }, "a curve's points")
+  check.equal({ first.fade:at(0), first.fade:at(0.5), first.fade:at(1), first.fade:at(2) }, { 0, 1, 0, 0 }, "a curve's y at its points, and past its end")
+  check.ok(first.fade:at(0.25) > 0 and first.fade:at(0.25) < 1, "a curve between its points")
+  check.ok(second.fade:at(0.5) > 0.49 and second.fade:at(0.5) < 0.51 and second.fade[1].y == 1, "a curve's default, a line down")
+  check.fails(function() onlr.property.curve({ { x = 0, y = 0 } }) end, "two points or more", "a curve of one point")
+  -- A gradient is an onlr.Gradient: its stops in the order of their places, and at(t), blended or held in steps (DESIGN 6.2).
+  check.equal({ first.ramp.stops[1].position, first.ramp.blend }, { 0, "steps" }, "a gradient's stops, in order")
+  check.equal({ first.ramp:at(0.25) }, { 1, 1, 1, 1 }, "in steps, a stop's colour holds until the next")
+  check.equal({ first.ramp:at(0.75) }, { 0, 1, 0, 1 }, "and the last's after it")
+  check.equal({ second.ramp:at(0.5) }, { 0.5, 0, 0.5, 1 }, "a gradient's default, blended")
+  check.fails(function() onlr.property.gradient({ { position = 0, color = { 0, 0, 0, 1 } } }) end, "two stops or more", "a gradient of one stop")
   check.equal(second.points, {}, "a list's default is empty")
   check.equal(first.gone, nil, "a value that the type no longer declares is not given")
 
@@ -76,6 +89,18 @@ check.run(function()
   check.fails(function() component.type("badupdate") end, "a property cannot be named update: the engine calls a function of that name",
     "a property named as a function of the engine")
 
+  -- A type whose needs fail is refused whole: its table keeps its declarations, so loading it again fails the same way (DESIGN 6.6).
+  check.fails(function() component.type("badneed") end, "nosuchtype", "a type that needs a type that does not exist")
+  check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badneed"].speed), "its table is as it was")
+  check.fails(function() component.type("badneed") end, "nosuchtype", "and it fails again the same way")
+
+  -- conflicts metadata accepts arbitrary type names (even from uninstalled packages) and rejects non-string/empty entries cleanly.
+  local hasConflict = component.type("hasconflict")
+  check.equal(hasConflict.conflicts, { "nosuch.package.comp", "every" }, "conflicts preserves declared names")
+  check.fails(function() component.type("badconflict") end, "conflicts is a list of types' names", "empty conflict entry is rejected")
+  check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badconflict"].speed), "badconflict keeps its declaration table")
+  check.fails(function() component.type("badconflict") end, "conflicts is a list of types' names", "and fails the same way again")
+
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")
@@ -87,4 +112,22 @@ check.run(function()
   check.equal({ made.count, made.speed, made.tint[2] }, { 4, 1.5, 1 }, "addComponent's values")
   check.equal(made.picture, first.picture, "addComponent loads a path")
   check.equal(made.font:typeOf("Font"), true, "and gives the defaults")
+
+  -- when operator tables and group-level when validation (DESIGN 6.2).
+  local d1 = onlr.property.number(1, { when = { kind = { ["not"] = "none" } } })
+  local d2 = onlr.property.number(1, { when = { kind = { ["not"] = { "a", "b" } }, image = { set = true }, width = { min = 1, max = 10 } } })
+  check.ok(d1 and d2, "valid when operator tables")
+  local g1 = onlr.property.group({
+    mode = onlr.property.choice("none", { choices = { "none", "box" } }),
+    size = onlr.property.number(10, { when = { mode = { ["not"] = "none" } } }),
+  })
+  check.ok(g1, "valid group field when")
+  check.fails(function() onlr.property.number(1, { when = { kind = {} } }) end, "operator table", "empty when operator table")
+  check.fails(function() onlr.property.number(1, { when = { kind = { gt = 1 } } }) end, "unknown operator", "unknown when operator")
+  check.fails(function() onlr.property.number(1, { when = { kind = { set = "yes" } } }) end, "boolean", "set expects boolean")
+  check.fails(function() onlr.property.number(1, { when = { kind = { min = "x" } } }) end, "number", "min expects number")
+  check.fails(function() onlr.property.number(1, { when = { kind = { ["not"] = {} } } }) end, "value or a list", "not expects non-empty")
+  check.fails(function()
+    onlr.property.group({ x = onlr.property.number(0), y = onlr.property.number(0, { when = { missing = 1 } }) })
+  end, "does not declare", "group field when names missing sibling")
 end)

@@ -4,11 +4,13 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local fields = require("fields")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
+local tile = require("tile")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -60,8 +62,8 @@ local function treeNodes(node, open, search, opened, marked)
   -- the eye and the lock of the node view (DESIGN 13.4): icons at the row's end, which a click turns; a hidden node is dimmed
   local hidden, locked = marked.hidden[node.path] == true, marked.locked[node.path] == true
   local marks = {
-    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Hidden in the node view: a click shows it again" or "A click hides it in the node view", keys = "H" },
-    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Locked in the node view: a click lets it be chosen there again" or "A click keeps it from being chosen in the node view", keys = "L" },
+    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Show in Node view" or "Hide in Node view", keys = "H" },
+    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Unlock in Node view" or "Lock in Node view", keys = "L" },
   }
   local children
   if #node.children > 0 then
@@ -209,7 +211,7 @@ local function dropped(file, id, where, dataType, value)
       local inside = project.bringIn(path)
       local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
       local madeId, message
-      if inside and inside:match("^nodes/.+%.lua$") then
+      if inside and project.isNodeFile(inside) then
         madeId, message = project.addInstance(file, target.path, inside, 0, 0)
       elseif inside and IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
@@ -265,16 +267,16 @@ function Hierarchy:setOpen(path, open)
   self.opened = self.opened + 1
 end
 
--- A new node file's path in nodes/, from a name: the name's own, or with a number after it when that is taken.
-local function freePath(name)
-  local base = (name or ""):gsub("[^%w_%-]+", "_"):lower()
-  base = base ~= "" and base or "node"
-  local path, number = "nodes/" .. base .. ".lua", 1
-  while fs.info(project.folder() .. path) do
-    number = number + 1
-    path = ("nodes/%s_%d.lua"):format(base, number)
+-- A node of a layer of tiles (DESIGN 11.7, 13.10): onlr.grid, with the palette's tileset, else the project's first.
+local function grid()
+  local tileset = tile.paletteTileset() or ""
+  for _, path in ipairs(fields.filesOfKind("tileset")) do
+    if tileset ~= "" then
+      break
+    end
+    tileset = path
   end
-  return path
+  return { name = "Grid", components = { onlr = { grid = { tileset = tileset } } } }
 end
 
 -- The menu of a right click on the tree (DESIGN 13.4): about the chosen nodes, which the click chose when it was on a node that was not
@@ -285,8 +287,8 @@ function Hierarchy:menu(file, id, x, y)
   local paths = id and project.chosen().paths or {}
   local node = id and tree.index[id]
   local one = #paths == 1
-  local function add(parent)
-    local made = project.addNode(file, parent, {})
+  local function add(parent, entry)
+    local made = project.addNode(file, parent, entry or {})
     if made then
       self:setOpen(parent, true)
       project.choose(file, { made })
@@ -295,9 +297,10 @@ function Hierarchy:menu(file, id, x, y)
   if not node then
     self.panel:openMenu({
       { label = "Add node", onClick = function() add(first.path) end },
+      { label = "Add grid", onClick = function() add(first.path, grid()) end },
       { line = true },
       { label = "New variant", onClick = function()
-        local path = freePath(file:match("([^/]*)%.lua$") .. "_variant")
+        local path = shared.freeNodeFile(file:match("([^/]*)%.lua$") .. "_variant")
         local ok, message = project.newNodeFile(path, file)
         say(ok, message)
         if ok then
@@ -318,6 +321,7 @@ function Hierarchy:menu(file, id, x, y)
   end
   self.panel:openMenu({
     { label = "Add child", enabled = one, onClick = function() add(id) end },
+    { label = "Add grid", enabled = one, onClick = function() add(id, grid()) end },
     { label = "Rename", keys = "F2", enabled = one, onClick = function() self:rename(file, id) end },
     { label = "Duplicate", keys = "Ctrl+D", enabled = not isFirst, onClick = function()
       local made = project.duplicate(file, paths)
@@ -335,13 +339,16 @@ function Hierarchy:menu(file, id, x, y)
     { label = "Hide in the view", keys = "H", onClick = nodeview.hideChosen },
     { label = "Lock in the view", keys = "L", onClick = nodeview.lockChosen },
     { line = true },
-    { label = "Move up", enabled = one and at > 1, onClick = function() reorder(file, "up") end },
-    { label = "Move down", enabled = one and at > 0 and at < #siblings, onClick = function() reorder(file, "down") end },
-    { label = "Move out of its parent", enabled = one and node.parent ~= nil and node.parent.parent ~= nil, onClick = function() reorder(file, "out") end },
-    { label = "Move into the node above", enabled = one and at > 1, onClick = function() reorder(file, "in") end },
+    -- the moves take one node, in a submenu as OpenECS's panel menu has its Move (DESIGN 13.4)
+    { label = "Move", enabled = one, entries = {
+      { label = "Up", enabled = one and at > 1, onClick = function() reorder(file, "up") end },
+      { label = "Down", enabled = one and at > 0 and at < #siblings, onClick = function() reorder(file, "down") end },
+      { label = "Out of its parent", enabled = one and node.parent ~= nil and node.parent.parent ~= nil, onClick = function() reorder(file, "out") end },
+      { label = "Into the node above", enabled = one and at > 1, onClick = function() reorder(file, "in") end },
+    } },
     { line = true },
     { label = "Save as node file", enabled = one, onClick = function()
-      say(project.saveAsNodeFile(file, id, freePath(node.name)))
+      say(project.saveAsNodeFile(file, { id }, { shared.freeNodeFile(node.name) }))
     end },
     { label = "Open base", enabled = one and node.instanceOf ~= nil, onClick = function()
       nodeview.openFile(node.instanceOf)
@@ -406,7 +413,7 @@ function Hierarchy:fileTree(file, children)
   local chosen = project.chosen()
   children[#children + 1] = ui.text(file, { style = STYLES.heading })
   if tree.error then
-    children[#children + 1] = ui.text(tree.error, { color = "error", wrap = true })
+    children[#children + 1] = ui.notice("error", tree.error)
     return
   end
   if self.openFile ~= file then
@@ -415,7 +422,7 @@ function Hierarchy:fileTree(file, children)
   end
   local paths = chosen.file == file and chosen.paths or {}
   children[#children + 1] = ui.search(self.search or "", {
-    placeholder = "Search nodes", tooltip = "Shows the nodes whose name holds each word; t: and words, those with a component of such a type", keys = "Ctrl+F",
+    placeholder = "Search nodes", tooltip = "Filter by node name, or t:type for components", keys = "Ctrl+F",
     onChange = function(text)
       self.search = text ~= "" and text or nil
     end,
@@ -424,13 +431,13 @@ function Hierarchy:fileTree(file, children)
   local renaming = self.renaming
   if renaming and renaming.file == file then
     children[#children + 1] = ui.row({ gap = 4, align = "center" }, {
-      ui.field(renaming.text, { id = "rename", grow = 1, tooltip = "Return takes the name", onChange = function(text)
+      ui.field(renaming.text, { id = "rename", grow = 1, tooltip = "Node name", onChange = function(text)
         renaming.text = text
       end, onSubmit = function(text)
         self.renaming = nil
         project.setField(file, { renaming.path }, "name", text)
       end }),
-      ui.button("Cancel", { id = "cancel", tooltip = "Close the field", keys = "Escape", onClick = function()
+      ui.button("Cancel", { id = "cancel", tooltip = "Cancel", keys = "Escape", onClick = function()
         self.renaming = nil
       end }),
     })
@@ -438,7 +445,7 @@ function Hierarchy:fileTree(file, children)
   -- the tree builds only the rows in view
   children[#children + 1] = ui.tree(rows.nodes, {
     id = "tree", open = rows.open, selected = paths, grow = 1,
-    tooltip = "A drag moves a node before, into or after another, or to a reference in the inspector; a right click opens a menu",
+    tooltip = "Drag to reorder or reparent nodes; right-click for actions",
     onSelect = function(id, how, between)
       self:select(file, paths, id, how, between)
     end,
@@ -478,7 +485,7 @@ function Hierarchy:view()
 
   if running.playing then
     children[#children + 1] = ui.selector(shared.running and 2 or 1, { "Node file", "Running game" }, {
-      id = "mode", tooltip = "Show the node file, or the running game's tree, whose changes are gone at Stop",
+      id = "mode", tooltip = "Switch between the saved node file and the running game tree",
       onChange = function(choice)
         shared.setRunning(choice == 2)
       end,
@@ -486,7 +493,7 @@ function Hierarchy:view()
   end
 
   if shared.running and running.playing then
-    children[#children + 1] = ui.text("The running game. A change here is gone at Stop.", { style = STYLES.note, wrap = true })
+    children[#children + 1] = ui.notice("info", "Viewing running game (changes are discarded on Stop).")
     children[#children + 1] = ui.tree(runningNodes(running.tree, self.openRunning, self.seenRunning), {
       id = "running", open = self.openRunning, selected = shared.runningNode, grow = 1,
       onSelect = shared.chooseRunning,
@@ -499,7 +506,7 @@ function Hierarchy:view()
       end,
     })
   elseif not file then
-    children[#children + 1] = ui.text(project.folder() == "" and "No project is open." or "No node file is open.", { style = STYLES.note })
+    children[#children + 1] = project.folder() == "" and fields.noProject() or fields.empty("Open a node file from Files to view its hierarchy.")
   else
     self:fileTree(file, children)
   end
@@ -531,7 +538,13 @@ function Hierarchy:event(event)
   end
 end
 
+-- what the panel reads back when it opens again (DESIGN 13.1)
 function Hierarchy:saveState()
+  return { open = self.open, file = self.openFile }
+end
+
+-- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
+function Hierarchy:testState()
   -- What is chosen is the project's, and is not read back; a test reads it, and the marks' rectangles of the rows built, here.
   local chosen = project.chosen()
   local marks = {}
@@ -545,7 +558,9 @@ end
 
 ecs.panel.registerType(ui.panelType({
   name = "hierarchy",
-  title = "Node Hierarchy",
+  title = "Node hierarchy",
+  category = "Scene",
+  open = "onlr.showHierarchy",
   -- the events whose change the panel shows (DESIGN 13.1)
   redrawOn = {
     "onlr.opened", "onlr.closed", "onlr.changed", "onlr.chosen", "onlr.state", "onlr.runningTree", "onlr.settings", "onlr.shown",
@@ -554,5 +569,5 @@ ecs.panel.registerType(ui.panelType({
   create = Hierarchy.create,
   view = Hierarchy.view,
   event = Hierarchy.event,
-  saveState = Hierarchy.saveState,
+  saveState = Hierarchy.saveState, testState = Hierarchy.testState,
 }))

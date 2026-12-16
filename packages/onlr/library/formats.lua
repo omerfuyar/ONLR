@@ -17,7 +17,8 @@
 ---@field console? boolean as LÖVE's t.console
 ---@field gammacorrect? boolean as LÖVE's t.gammacorrect
 ---@field defaultFilter? "linear"|"nearest" as love.graphics.setDefaultFilter; linear when left out
----@field fixedRate? number how many times a second fixedUpdate is called; 60 when left out
+---@field fixedRate? number how many times a second fixedUpdate is called; 50 when left out
+---@field packages? string[] ONLR packages used by the project, restored when missing from packages/
 ---@field exclude? string[]
 
 ---A component's entry: its properties' values.
@@ -83,6 +84,7 @@
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary
 ---@field version string the library's own version, or its last commit when it names none
+---@field commit string? the full SHA of the commit of the library's repository that ONLR's copy in library/ was made from
 ---@field source string where it comes from
 ---@field license string its licence
 

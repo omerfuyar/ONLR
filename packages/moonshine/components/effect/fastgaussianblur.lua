@@ -4,13 +4,14 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
+---Fast separable Gaussian blur effect.
 ---@class moonshine.effect.fastgaussianblur : onlr.Component
 local Effect = {}
 
-Effect.taps = onlr.property.integer(7, { min = 3, description = "Samples on each side and the middle: odd, and more is a larger, slower blur" })
-Effect.offset = onlr.property.number(1, { min = 0, description = "The space between samples: above 1 blurs more with fewer taps" })
+Effect.taps = onlr.property.integer(7, { min = 3, description = "Odd number of blur samples per pass (higher is softer and slower)" })
+Effect.offset = onlr.property.number(1, { min = 0, description = "Spacing between blur samples" })
 Effect.offset_type = onlr.property.choice("weighted", { choices = { "weighted", "center" }, label = "Offset type" })
-Effect.sigma = onlr.property.number(-1, { description = "The gaussian's width; -1 works it out from taps" })
+Effect.sigma = onlr.property.number(-1, { description = "Gaussian standard deviation (-1 calculates from taps)" })
 
 effect.declare(Effect, "fastgaussianblur", function(self)
   return { taps = self.taps, offset = self.offset, offset_type = self.offset_type, sigma = self.sigma }

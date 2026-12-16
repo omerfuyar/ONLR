@@ -63,9 +63,19 @@ check.run(function()
       check.frames(120)
       local y = ball.posY
       check.frames(30)
-      check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the map's ground: " .. y .. ", " .. ball.posY)
-      check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the map's object Goal is a flag")
-      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "the object's property of Tiled colours the pole")
+      check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the ground's grid: " .. y .. ", " .. ball.posY)
+      local objects = assert(tree.find("Objects"))
+      check.equal(objects:getParent(), root, "the objects are beside the ground, not under its scale")
+      local top ---@type onlr.Node?
+      for _, child in ipairs(root:getChildren()) do
+        top = child.name == "Top" and child or top
+      end
+      local grid = assert(top).components.onlr.grid
+      check.equal(#grid.cells, grid.rows, "the top's cells are its rows")
+      check.equal({ tree.find("Goal"):toWorld(0, 0) }, { 352, 186 }, "the goal stands on the ground, in pixels")
+      check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the Goal is an instance of the flag")
+      check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "whose change colours the pole")
+      check.equal(#tree.findAll("Coin"), 2, "and the coins are instances too")
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)
@@ -88,6 +98,13 @@ check.run(function()
       tree.find("Music volume"):send("changed", 0.25)
       check.equal(tree.findComponent("audio.mixer"):getVolume("music"), 0.25, "the slider sets the music's volume in the mixer")
       tree.find("Music volume"):send("changed", 1)
+      local hum = assert(tree.find("Hum"))
+      tree.find("Pause the hum"):send("changed", true)
+      local heldAt = hum.posX
+      check.frames(5)
+      check.ok(hum.posX == heldAt and not hum.components.audio.source:isPlaying(), "Pause the hum holds its slide and its sound")
+      tree.find("Pause the hum"):send("changed", false)
+      check.ok(hum.components.audio.source:isPlaying(), "and they go on")
     elseif root.name == "Interface" then
       tree.find("Size"):send("changed", 50)
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")
@@ -95,6 +112,93 @@ check.run(function()
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
       local say = tree.find("Button").components.suit
       check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+    elseif root.name == "Text" then
+      -- the box's first line typed to its [wait], which Space moves past, and the hint shows while it waits
+      local line = assert(tree.find("Line"))
+      local typing, hint = line.components.onlr.typing, assert(tree.find("Hint"))
+      for _ = 1, 300 do
+        if typing:isWaiting() then
+          break
+        end
+        check.frames(1)
+      end
+      check.ok(typing:isWaiting() and hint:isActive(), "the dialogue waits for Space, with its hint")
+      love.event.push("keypressed", "space", "space", false)
+      check.frames(2)
+      check.ok(not typing:isWaiting() and not hint:isActive(), "Space types on")
+      love.event.push("keypressed", "space", "space", false)
+      love.event.push("keypressed", "space", "space", false)
+      check.frames(2)
+      check.ok(line.components.onlr.text.text:find("^Marks"), "Space at the end goes to the next line")
+    elseif root.name == "Save" then
+      -- S saves, the player walks onto a coin and takes it, and L puts the place and the coins back, with the coin
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
+      love.event.push("keypressed", "s", "s", false)
+      check.frames(2)
+      local player = assert(tree.find("Player"))
+      local x = player.posX
+      player.components.bump.body:move(assert(tree.find("Coin")):toWorld(0, 0))
+      check.frames(2)
+      check.equal(tree.find("Coin"), nil, "the player takes a coin")
+      check.equal(player.components.keeper.coins, 1, "and counts it")
+      love.event.push("keypressed", "l", "l", false)
+      check.frames(2)
+      player = assert(tree.find("Player"))
+      check.equal(player.posX, x, "L puts the player back where it was saved")
+      check.equal(player.components.keeper.coins, 0, "with its coins")
+      check.ok(tree.find("Coin") ~= nil, "and the coin, not yet taken then")
+      love.event.push("keypressed", "r", "r", false)
+      check.frames(2)
+    elseif root.name == "Language" then
+      -- the texts hold ids, in English at first; a click on Deutsch makes every text German, and English back
+      local greeting = assert(assert(tree.find("Greeting")).components.onlr.text)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "the greeting is the English of its id")
+      assert(tree.find("Deutsch")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hallo, [wave]Reisender[/wave]!", "Deutsch makes it German")
+      check.ok(tree.find("Count").components.onlr.text.text:find("^Du hast 3"), "and the script's own text, with its value")
+      check.equal(tree.find("Suit").components.suit.label.text, "Ein Knopf von SUIT", "and SUIT's label")
+      assert(tree.find("English")):send("clicked")
+      check.frames(2)
+      check.equal(greeting.text, "Hello, [wave]traveller[/wave]!", "English makes it English again")
+    elseif root.name == "States" then
+      -- the player walks near the guard, which sees it and chases; a hit makes it hurt, from any state
+      local guard, player = assert(tree.find("Guard")), assert(tree.find("Player"))
+      local machine = guard.components.statemachine.machine
+      check.equal(machine:getState(), "idle", "the guard starts idle")
+      player.posX, player.posY = guard.posX - 60, guard.posY
+      check.frames(2)
+      check.equal(machine:getState(), "chase", "it sees the player near and chases")
+      check.equal(assert(tree.find("State")).components.onlr.text.text, "chase", "its label follows stateChanged")
+      guard:send("mousepressed", 0, 0, 1)
+      check.frames(1)
+      check.equal(machine:getState(), "hurt", "a hit makes it hurt")
+    elseif root.name == "Paths" then
+      -- a click walks the ball round the swamp, which costs more, to the far side; a right click puts a wall, and takes it
+      local level, walker = assert(tree.find("Level")), assert(tree.find("Walker"))
+      local finder = level.components.astar.finder
+      local ground = assert(assert(tree.find("Ground")).components.onlr.grid)
+      local screen = assert(tree.findComponent("push.screen"))
+      local tx, ty = finder:toWorld(18, 4)
+      local cx, cy = screen:toReal(tx, ty)
+      walker:send("mousepressed", cx, cy, 1)
+      local path = assert(walker.components.astar.mover:getPath(), "a click walks the walker")
+      local swamp = false
+      for i = 1, #path, 2 do
+        local column, row = finder:toTile(path[i], path[i + 1])
+        swamp = swamp or ground:getProperties(column, row).cost == 4
+      end
+      check.ok(not swamp, "round the swamp, which costs more than going round")
+      check.frames(240)
+      local wx, wy = walker:toWorld(0, 0)
+      check.ok(math.abs(wx - tx) < 1e-6 and math.abs(wy - ty) < 1e-6, "and it gets there")
+      local rx, ry = screen:toReal(finder:toWorld(2, 1))
+      local walls = assert(tree.find("Walls"))
+      walls:send("mousepressed", rx, ry, 2)
+      check.equal(finder:isOpen(2, 1), false, "a right click puts a wall")
+      walls:send("mousepressed", rx, ry, 2)
+      check.equal(finder:isOpen(2, 1), true, "and takes it")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
@@ -141,6 +245,27 @@ check.run(function()
       check.equal(pass.values.amount, 0, "a click sets the ira-shader's value")
       press(100, 100)
       check.equal(pass.values.amount, 0.8, "and sets it back")
+      -- the patterns (DESIGN 6.8): each square draws through its ira-shader; the board's first square is its dark colour, the next
+      -- its light one, and the ripple reads the image that its value names
+      for _, name in ipairs({ "Ripple", "Clouds", "Stones", "Board", "Static" }) do
+        check.ok(assert(tree.find(name)).components.onlr.shader.passes[1].shader ~= nil, name .. " draws through its ira-shader")
+      end
+      local shot
+      love.graphics.captureScreenshot(function(data)
+        shot = data
+      end)
+      check.frames(2)
+      local function near(x, y, want, what)
+        local r, g, b = assert(shot):getPixel(x * 1.5, y * 1.5)
+        check.ok(math.abs(r - want[1]) < 0.02 and math.abs(g - want[2]) < 0.02 and math.abs(b - want[3]) < 0.02,
+          ("%s: %.2f %.2f %.2f"):format(what, r, g, b))
+      end
+      near(315, 230, { 0.2, 0.25, 0.35 }, "Checkers' first square is its dark colour")
+      near(343, 230, { 0.85, 0.85, 0.75 }, "and the next its light one")
+      -- the banded sky's curve holds in steps: its top quarter is the Gradient's first colour all down, at its middle, where its
+      -- own Curve darkens nothing
+      near(220, 255, { 0.05, 0.05, 0.2 }, "a curve property in steps holds the sky's top band")
+      near(220, 268, { 0.05, 0.05, 0.2 }, "all down the band")
     elseif root.name == "Ira-scripts" then
       local spinner = assert(tree.find("Spinner"))
       local component = spinner.components.spinner
@@ -151,6 +276,21 @@ check.run(function()
       check.equal(component.flips, 1, "and counts")
       check.frames(1)
       check.ok(tree.find("Count").components.onlr.text.text:find("1 so far", 1, true), "which a plain script shows")
+      -- Lamp: an Every grows and shrinks it each half second; a Delay echoes the click a second later
+      local lamp = assert(tree.find("Lamp"))
+      local sizes = {}
+      for _ = 1, 40 do
+        sizes[lamp.sclX] = true
+        check.frames(1)
+      end
+      check.ok(sizes[1] and sizes[1.4], "an Every grows and shrinks the lamp each half second")
+      check.equal(lamp.components.lamp.echoes, 0, "a Delay waits its second after the click")
+      check.frames(25)
+      check.equal(lamp.components.lamp.echoes, 1, "then goes on")
+      check.ok(tree.find("Count").components.onlr.text.text:find("Lamp of room 18 echoed 1, in room 18, and rolled ", 1, true),
+        "which the plain script shows, under the title that Replace made and the room that Match found")
+      local spot = lamp.components.lamp.spot
+      check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
       tree.find("CRT"):send("changed", false)
       check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")

@@ -38,21 +38,27 @@ check.run(function()
   check.frames(70)
   check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing")
   emitter.speed.max = 150
-  emitter.colors[#emitter.colors + 1] = { 1, 0, 0, 1 }
+  emitter.colors.stops[2].color = { 1, 0, 0, 1 }
   check.frames(1)
   check.equal(select(2, system:getSpeed()), 150, "a group's field that a script changes")
   local colors = { system:getColors() }
-  check.equal(#colors, #emitter.colors, "and a colour that it adds")
-  check.equal(colors[#colors], { 1, 0, 0, 1 }, "at the end of the list")
+  check.equal(#colors, 8, "the gradient is read at LÖVE's 8 places of a particle's life")
+  check.equal(colors[1], { 0.4, 0.7, 1, 1 }, "its first colour at the birth")
+  check.equal(colors[8], { 1, 0, 0, 1 }, "and the stop's colour that a script changes at the end")
+  near(colors[4][1], 0.4 + 0.6 * 3 / 7, "blended straight between the stops")
+  -- the curve, times size, read at the same 8 places: a step holds its point's y until the next
+  emitter.size = 2
+  emitter.sizes[1].y, emitter.sizes[1].blend = 1, "steps"
+  emitter.sizes[2].x, emitter.sizes[2].y = 0.5, 0.25
+  emitter.sizes[3] = { x = 1, y = 0.25 }
+  check.frames(1)
+  local sizes = { system:getSizes() }
+  check.equal(#sizes, 8, "the curve is read at 8 places")
+  check.equal({ sizes[1], sizes[4], sizes[5], sizes[8] }, { 2, 2, 0.5, 0.5 }, "times size, held by a step")
   local image = love.graphics.newImage(love.image.newImageData(4, 4))
   emitter.image = image
   check.frames(1)
   check.equal(system:getTexture(), image, "and an image")
-  emitter.sizes = { 1, 1, 1, 1, 1, 1, 1, 1, 1 }
-  check.fails(function()
-    emitter:update(0)
-  end, "up to 8 sizes", "9 sizes are an error")
-  emitter.sizes = {}
 
   -- A burst: no emission at its start, then 20 at once; its node is told when the last dies.
   local burst = assert(tree.find("Burst"))

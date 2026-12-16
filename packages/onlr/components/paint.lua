@@ -2,13 +2,14 @@
 -- Its properties' names are LÖVE's: mode is "fill" or "line".
 local onlr = require("onlr")
 
+---Draws the node's onlr.shape filled or outlined.
 ---@class onlr.paint : onlr.Component
 local Paint = {}
 
 Paint.needs = { "onlr.shape" }
 
-Paint.mode = onlr.property.choice("fill", { choices = { "fill", "line" }, description = "A line shape is drawn as a line in either" })
-Paint.lineWidth = onlr.property.number(1, { min = 0, description = "The width of a line and of an outline, as love.graphics.setLineWidth" })
+Paint.mode = onlr.property.choice("fill", { choices = { "fill", "line" }, description = "Fill or outline mode (line shapes always draw as lines)" })
+Paint.lineWidth = onlr.property.number(1, { min = 0, when = { mode = "line" }, description = "Stroke width in pixels" })
 Paint.color = onlr.property.color({ 1, 1, 1, 1 })
 
 -- Draws the shape, and sets the colour and the line width back.

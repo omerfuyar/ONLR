@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "anim8",
-  description = "Animations of a sprite sheet",
+  description = "Sprite sheet animations",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.2.0",
   license = "0BSD",

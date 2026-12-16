@@ -23,6 +23,27 @@ return {
             "images/dot.png",
             "images/dot.png",
           },
+          ramp = {
+            blend = "steps",
+            stops = {
+              { color = { 0, 1, 0, 1 }, position = 0.5 },
+              { color = { 1, 1, 1, 1 }, position = 0 },
+            },
+          },
+          fade = {
+            {
+              x = 0,
+              y = 0,
+            },
+            {
+              x = 0.5,
+              y = 1,
+            },
+            {
+              x = 1,
+              y = 0,
+            },
+          },
           gone = "a value of a property that the type no longer declares",
           next = "nodes/start.lua",
           notes = "notes.txt",

@@ -2,19 +2,20 @@
 -- It moves the camera's own point, posX and posY, in lateUpdate, after the scripts and the physics moved the target.
 local onlr = require("onlr")
 
+---Moves the camera to follow a target node.
 ---@class onlr.camera.follow : onlr.Component
 local Follow = {}
 
 Follow.needs = { "onlr.camera.view" }
 
-Follow.target = onlr.property.node({ description = "The node that the camera follows, such as the player. A script may set it" })
-Follow.offset = onlr.property.vector(0, 0, { description = "Added to the target's place: the camera shows a point ahead of it or above it" })
+Follow.target = onlr.property.node({ description = "Target node for the camera to follow" })
+Follow.offset = onlr.property.vector(0, 0, { description = "Offset added to the target position" })
 Follow.smoothing = onlr.property.number(0.1, {
   min = 0,
-  description = "About the seconds that the camera takes to catch up: 0 keeps it on the target",
+  description = "Smoothing time in seconds to catch up to the target (0 = instant)",
 })
 Follow.deadzone = onlr.property.vector(0, 0, {
-  description = "A rectangle around the camera's point, in its node's units, in which the target moves and the camera does not",
+  description = "Deadzone size around the camera centre where target movement does not move the camera",
 })
 
 -- The point that the camera goes to: the target's place, kept inside the deadzone. Nil without a target.
@@ -50,8 +51,7 @@ local function limit(self)
   end
 end
 
--- Not called by the engine: scripts call it. Puts the camera on its target at once, as after a level starts or the
--- player is put somewhere else. It is called when the component starts to run.
+--- Snap the camera immediately to its target.
 function Follow:snap()
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local x, y = aim(self, camera)
@@ -82,7 +82,7 @@ function Follow:lateUpdate(dt)
 end
 
 -- In the node view, the deadzone, around the camera's point.
-function Follow:drawEditor(chosen)
+function Follow:drawMarks(chosen)
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local w, h = self.deadzone.x, self.deadzone.y
   if w <= 0 and h <= 0 then

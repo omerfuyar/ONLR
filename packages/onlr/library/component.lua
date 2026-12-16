@@ -4,26 +4,35 @@
 -- And a node's components: the table components, which holds them by their types' names, and the order they run in.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
-local graph = require("onlr.library.graph")
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
 
 local component = {}
 
+-- Whether a file is an ira-script. graph.lua is required only for a graph's file, so a game that holds no graphs runs without
+-- the graph compiler, which its export leaves out (DESIGN 14.1).
+local function isScript(file)
+  local inner = file:match("^packages/[%w_]+/(.*)$") or file
+  return inner:match("^ira%-scripts/") ~= nil
+end
+
 ---What every component has. A type also defines the functions it wants called, here in the order
 ---of a component's life: load(), enable(), start(), then each frame any callback of LÖVE,
----fixedUpdate(dt), update(dt), lateUpdate(dt) and draw(), and at its end disable() and destroy().
+---fixedUpdate(dt), update(dt), lateUpdate(dt) and draw(), and at its end disable() and destroy(). nodePaused() and nodeResumed() are
+---called when its node, or a node above it, is paused or resumed while it runs (node:setPaused).
 ---A type that has drawTree(draw) draws its node and all under it as a group: the engine calls it
 ---in place of drawing them, and draw draws them, so it sets up before and ends after.
 ---For the editor: loadEditor(), which the node view calls once a node's components are made and after each change of
----their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds() and drawEditor(chosen).
+---their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds(), drawEditor(chosen), which draws
+---how it looks, and drawMarks(chosen), which draws what only the editor shows, such as a camera's frame.
 ---A type names the types that it needs on its node: Type.needs = { "bump.body" }.
 ---Its properties are plain fields, which other components read and set too: other.components.coin.worth.
 ---A type does not inherit another: the colon in a type's annotation only tells a code editor
 ---that its components have these fields.
 ---@class onlr.Component
 ---@field node onlr.Node
----@field needs? string[]
+---@field needs? (string|string[])[] the types that its node needs: a name, or a list of names of which one is needed (DESIGN 6.6)
+---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
 ---@field setEnabled fun(self: onlr.Component, enabled: boolean) turns the component on or off, at once: enable or disable is called before it returns
 
@@ -32,7 +41,7 @@ local component = {}
 ---In the game, the engine's name, each package's and each folder of components/ are always tables, empty on a node
 ---without their types: node.components.bump.body is nil on a node without a body, and components.bmup.body is an error.
 ---@class onlr.Components
----@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, paint: onlr.paint?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
+---@field onlr {sprite: onlr.sprite?, text: onlr.text?, shape: onlr.shape?, grid: onlr.grid?, paint: onlr.paint?, camera: {view: onlr.camera.view?, follow: onlr.camera.follow?, limits: onlr.camera.limits?, shake: onlr.camera.shake?}}
 ---@field [string] any a script's component, or the table of a package or of a folder
 
 ---A component type, as the engine keeps it.
@@ -41,18 +50,19 @@ local component = {}
 ---@field table table the table that the type's file returns
 ---@field file string the type's file
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
----@field needs string[] the types that its components need on their node (DESIGN 6.6)
+---@field needs (string|string[])[] the types that its components need on their node: a name, or a list of which one (DESIGN 6.6)
+---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
 ---@field meta table the metatable that its components share
 ---@field walked string[]? the frame functions that it has, which the lists keep
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, needs = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
-for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy bounds drawEditor drawTreeEditor
-  loadEditor updateEditor quit]]):gmatch("%a+") do
+for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy nodePaused nodeResumed bounds drawEditor drawMarks
+  drawTreeEditor loadEditor updateEditor quit]]):gmatch("%a+") do
   CALLED[name] = true
 end
 
@@ -141,15 +151,23 @@ function component.space()
   if love.filesystem.getInfo("ira-scripts", "directory") then
     scan("ira-scripts", root, true)
   end
+  -- a package's components/ and ira-scripts/, beside each other, into one space of its name (DESIGN 11.2)
   for _, package in ipairs(love.filesystem.getDirectoryItems("packages")) do
     local dir = "packages/" .. package .. "/components"
-    if component.isName(package) and love.filesystem.getInfo(dir, "directory") then
+    local graphs = "packages/" .. package .. "/ira-scripts"
+    local hasDir, hasGraphs = love.filesystem.getInfo(dir, "directory"), love.filesystem.getInfo(graphs, "directory")
+    if component.isName(package) and (hasDir or hasGraphs) then
       if root.names[package] ~= nil then
         root.names[package] = ("a script has the name of the package %s"):format(package)
       else
         local space = newSpace(package .. ".", package)
         root.names[package] = space
-        scan(dir, space)
+        if hasDir then
+          scan(dir, space)
+        end
+        if hasGraphs then
+          scan(graphs, space, true)
+        end
       end
     end
   end
@@ -242,7 +260,7 @@ local function find(name)
   if type(first) == "table" and first.owner and #parts > 1 then
     local rest = table.concat(parts, "/", 2)
     local dir = "packages/" .. parts[1] .. "/components/"
-    candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua" }
+    candidates = { dir .. rest .. ".lua", dir .. rest .. "/init.lua", "packages/" .. parts[1] .. "/ira-scripts/" .. rest .. ".lua" }
   else
     local rest = table.concat(parts, "/")
     candidates = { "components/" .. rest .. ".lua", "components/" .. rest .. "/init.lua", "ira-scripts/" .. rest .. ".lua" }
@@ -250,7 +268,7 @@ local function find(name)
   local found
   for _, file in ipairs(candidates) do
     if love.filesystem.getInfo(file, "file") then
-      if found and graph.kind(file) == "script" then
+      if found and isScript(file) then
         error(("a script and an ira-script cannot have one name: %s"):format(name), 0)
       end
       found = found or file
@@ -297,9 +315,9 @@ function component.type(name)
   end
   local file = find(name)
   local ok, t
-  if graph.kind(file) == "script" then
+  if isScript(file) then
     -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
-    ok, t = pcall(graph.loadScript, file, name)
+    ok, t = pcall(require("onlr.library.graph").loadScript, file, name)
   else
     local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
     ok, t = pcall(require, module)
@@ -314,7 +332,7 @@ function component.type(name)
     error(file .. ": isEnabled and setEnabled are the engine's", 0)
   end
 
-  info = { name = name, table = t, file = file, properties = {}, needs = {}, meta = { __index = t } }
+  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, meta = { __index = t } }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
       local why = refused(key)
@@ -334,30 +352,44 @@ function component.type(name)
       end
     end
   end
-  for _, p in ipairs(info.properties) do
-    local default = p.decl.default
-    t[p.name] = type(default) == "table" and property.copy(default) or default
-  end
-  t.isEnabled = isEnabled
-  t.setEnabled = setEnabled
-
   loading[name] = true
   local ok2, err = pcall(function()
+    -- a need is a type's name, or a list of names of which the node needs one, the first added when it has none (DESIGN 6.6)
     for _, need in ipairs(t.needs or {}) do
-      if type(need) ~= "string" then
-        error(file .. ": needs is a list of types' names", 0)
+      local names = type(need) == "table" and need or { need }
+      if #names == 0 then
+        error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
       end
-      if need == name then
-        error(("the types %s need each other in a circle"):format(name), 0)
+      for _, one in ipairs(names) do
+        if type(one) ~= "string" then
+          error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
+        end
+        if one == name then
+          error(("the types %s need each other in a circle"):format(name), 0)
+        end
+        component.type(one)
       end
-      component.type(need)
       info.needs[#info.needs + 1] = need
+    end
+    for _, clash in ipairs(t.conflicts or {}) do
+      if type(clash) ~= "string" or clash == "" then
+        error(file .. ": conflicts is a list of types' names", 0)
+      end
+      info.conflicts[#info.conflicts + 1] = clash
     end
   end)
   loading[name] = nil
   if not ok2 then
     error(err, 0)
   end
+
+  -- the table is changed only once the type loaded whole, so a type that failed keeps its declarations, and loads again as it was
+  for _, p in ipairs(info.properties) do
+    local default = p.decl.default
+    t[p.name] = type(default) == "table" and property.copy(default) or default
+  end
+  t.isEnabled = isEnabled
+  t.setEnabled = setEnabled
 
   know(name)
   types[name] = info
@@ -433,8 +465,10 @@ local function order(node)
     end
     done[r] = true
     for _, need in ipairs(r.type.needs) do
-      if byName[need] then
-        visit(byName[need])
+      for _, one in ipairs(component.oneOf(need)) do
+        if byName[one] then
+          visit(byName[one])
+        end
       end
     end
     out[#out + 1] = r
@@ -466,6 +500,26 @@ function component.make(node, info)
   return r
 end
 
+---The names of a need: a type's name alone, or the list of which one is needed (DESIGN 6.6).
+---@param need string|string[]
+---@return string[]
+function component.oneOf(need)
+  return type(need) == "table" and need or { need }
+end
+
+---Whether a need is met by the types that a node has, given as a set of names.
+---@param need string|string[]
+---@param have table<string, any>
+---@return boolean
+function component.met(need, have)
+  for _, one in ipairs(component.oneOf(need)) do
+    if have[one] then
+      return true
+    end
+  end
+  return false
+end
+
 ---The types that a node lacks among those that the given types need, with what they need in turn.
 ---@param node onlr.Node
 ---@param names string[]
@@ -480,10 +534,11 @@ function component.missingNeeds(node, names)
   end
   local function add(name)
     for _, need in ipairs(component.type(name).needs) do
-      if not have[need] then
-        have[need] = true
-        out[#out + 1] = need
-        add(need)
+      if not component.met(need, have) then
+        local first = component.oneOf(need)[1]
+        have[first] = true
+        out[#out + 1] = first
+        add(first)
       end
     end
   end

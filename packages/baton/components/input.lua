@@ -5,6 +5,7 @@
 local onlr = require("onlr")
 local baton = require("baton")
 
+---Player input mapping for keyboard, mouse, and gamepads.
 ---@class baton.input : onlr.Component
 ---@field private player baton.Player?
 ---@field private made table? the properties that the player was made from, to tell whether a script changed one
@@ -13,21 +14,24 @@ local Input = {}
 Input.controls = onlr.property.list(onlr.property.group({
   name = onlr.property.string("jump"),
   sources = onlr.property.string("key:space", {
-    description = "Sources, apart by commas: key:left, sc:a (where a is on the keyboard), mouse:1, button:a or button:3, axis:leftx- or axis:2+, hat:1u",
+    description = "Comma-separated bindings (eg. key:space, sc:a, mouse:1, button:a, axis:leftx-, hat:1u)",
   }),
-}), { description = "Each a name that scripts ask for, and the sources that move it" })
+}), { description = "Named input actions and their bindings" })
 Input.pairs = onlr.property.list(onlr.property.group({
   name = onlr.property.string("move"),
   left = onlr.property.string("left"),
   right = onlr.property.string("right"),
   up = onlr.property.string("up"),
   down = onlr.property.string("down"),
-}), { description = "Four controls read as one stick: get gives its x and y from -1 to 1" })
-Input.deadzone = onlr.property.number(0.5, { min = 0, max = 1, description = "How far a stick moves before it counts" })
-Input.squareDeadzone = onlr.property.bool(false, { description = "The deadzone of a pair is a square, for each axis apart, not a circle" })
+}), { description = "Named 2D directional pairs mapped to four actions" })
+Input.deadzone = onlr.property.number(0.5, { min = 0, max = 1, description = "Minimum stick deflection before input registers" })
+Input.deadzoneShape = onlr.property.choice("circle", {
+  choices = { "circle", "square" },
+  description = "Deadzone shape for directional pairs",
+})
 Input.joystick = onlr.property.integer(1, {
   min = 0,
-  description = "Which joystick is this player's, by the order they were connected: 1 is the first. 0 reads none",
+  description = "Gamepad slot number (1 = first connected, 0 = disabled)",
 })
 
 local KINDS = { key = true, sc = true, mouse = true, axis = true, button = true, hat = true }
@@ -55,7 +59,7 @@ local function config(self)
     end
     axes[p.name] = { p.left, p.right, p.up, p.down }
   end
-  return { controls = controls, pairs = axes, deadzone = self.deadzone, squareDeadzone = self.squareDeadzone }
+  return { controls = controls, pairs = axes, deadzone = self.deadzone, squareDeadzone = self.deadzoneShape == "square" }
 end
 
 -- The joystick that the property names, when it is connected.
@@ -67,7 +71,7 @@ local function joystickOf(index)
 end
 
 -- The properties that the player is made from: a script that changes one binds the controls again (DESIGN 11.9).
-local MADE_FROM = { "controls", "pairs", "deadzone", "squareDeadzone", "joystick" }
+local MADE_FROM = { "controls", "pairs", "deadzone", "deadzoneShape", "joystick" }
 
 -- A copy of a property's value, to tell later whether a script changed it.
 local function copy(value)

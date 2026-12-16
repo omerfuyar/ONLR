@@ -2,7 +2,7 @@
 -- that the game prints shows in its console (DESIGN 12.1).
 
 ---@type onlr.BlockType[]
-return {
+local types = {
   {
     name = "print",
     label = "Print",
@@ -29,3 +29,13 @@ return {
     end,
   },
 }
+
+-- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
+local DOCS = {
+  print = "Prints a value in the console",
+}
+for _, t in ipairs(types) do
+  t.doc = t.doc or DOCS[t.name]
+end
+
+return types

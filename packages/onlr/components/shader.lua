@@ -4,24 +4,25 @@
 local onlr = require("onlr")
 local shaders = require("onlr.library.shader")
 
----A pass of onlr.shader: a shader and its values.
+---Shader pass entry.
 ---@class onlr.ShaderPass
 ---@field shader love.Shader?
 ---@field values table<string, any>
 
+---Applies custom GLSL shaders or ira-shaders to this node and its children.
 ---@class onlr.shader : onlr.Component
 ---@field passes onlr.ShaderPass[]
 local Shader = {}
 
 Shader.covers = onlr.property.choice("draws", {
   choices = { "draws", "picture" },
-  description = "How the first pass shades. draws: each draw of the nodes goes through its shader, as a hit's flash needs. picture: the nodes draw into one picture, which its shader shades, as a blur over a level needs. Each later pass shades the picture",
+  description = "Apply first pass to individual draws (draws) or render the subtree to a buffer first (picture)",
 })
--- Each pass's values by their names, as { amount = 0.5 }; a script sets one as shader.passes[1].values.amount = 1.
+---Ordered list of shader passes
 Shader.passes = onlr.property.list(onlr.property.group({
-  shader = onlr.property.shader({ description = "A GLSL file, in LÖVE's own form, or an ira-shader" }),
-  values = onlr.property.values({ description = "The shader's values" }),
-}), { description = "The shaders, in the order that they shade" })
+  shader = onlr.property.shader({ description = "GLSL file or ira-shader asset" }),
+  values = onlr.property.values({ description = "Shader uniform overrides" }),
+}), { description = "Shader passes applied in order" })
 
 -- The pictures that the passes draw into, kept while the size of what they draw into stays.
 ---@type love.Canvas[]
@@ -47,6 +48,9 @@ function Shader:_canvas(index)
   self._canvases = self._canvases or {}
   local canvas = self._canvases[index]
   if not canvas or canvas:getWidth() ~= w or canvas:getHeight() ~= h or canvas:getDPIScale() ~= dpi then
+    if canvas then
+      canvas:release()
+    end
     canvas = love.graphics.newCanvas(w, h, { dpiscale = dpi })
     self._canvases[index] = canvas
   end
@@ -79,11 +83,18 @@ end
 -- are passed over; without any, the group draws as it would without the component.
 ---@param draw fun()
 function Shader:drawTree(draw)
-  local passes = {}
+  -- the list of passes that draw is kept, so a frame makes no table
+  local passes = self._passes or {}
+  self._passes = passes
+  local count = 0
   for _, pass in ipairs(self.passes or {}) do
     if pass.shader then
-      passes[#passes + 1] = pass
+      count = count + 1
+      passes[count] = pass
     end
+  end
+  for i = #passes, count + 1, -1 do
+    passes[i] = nil
   end
   if #passes == 0 then
     draw()
@@ -123,6 +134,15 @@ function Shader:drawTree(draw)
       canvas = other
     end
   end
+end
+
+-- The pictures go with the component, not when the garbage collector finds them, as each holds the window's size in the graphics
+-- card's memory.
+function Shader:destroy()
+  for _, canvas in ipairs(self._canvases or {}) do
+    canvas:release()
+  end
+  self._canvases = nil
 end
 
 -- The node view's time of this component: 0, and moving while its node is chosen, so a shader that moves with time plays

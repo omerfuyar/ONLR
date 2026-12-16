@@ -2,7 +2,9 @@
 -- ira-script, and watch, a plain script that it needs, are on one node and reach each other; its events run, its branch,
 -- sequence and For Each Child go as they say, a Get after a Set reads the new value, a message that node:send sends runs, and
 -- debug.print prints. graph.lua gives its whole Lua, a line for each block. An error at run time and a graph that cannot be
--- built name their block; a second event and a value carried across flows are refused, with why.
+-- built name their block; a second event and a value carried across flows are refused, with why. Delay and Every count the
+-- seconds of their component's update: a Delay started again while it waits does not start over, and both wait while their
+-- node is paused.
 local check = require("check")
 local onlr = require("onlr")
 local component = require("onlr.library.component")
@@ -69,7 +71,56 @@ check.run(function()
   check.equal(door.pinged, 3, "a Message block is the function that node:send names")
   check.equal(printed, { "3" }, "Print prints its value")
 
-  -- the whole Lua, as Copy as Lua Script writes it: the type, a line for each block, each with its block
+  -- Delay and Every (DESIGN 6.8): timers' Message wait waits a second, then adds 1 to fired; its Every adds 1 to ticks each
+  -- half second. The frames are of a fixed 1/60 s.
+  local timer, paused = assert(tree.find("Timer")), assert(tree.find("Paused"))
+  local t, p = timer.components.timers, paused.components.timers
+  local ticks = t.ticks
+  for _ = 1, 40 do
+    if t.ticks ~= ticks then
+      break
+    end
+    check.frames(1)
+  end
+  ticks = t.ticks
+  check.ok(ticks > 0, "Every runs")
+  check.frames(29)
+  check.equal(t.ticks, ticks, "Every waits its half second")
+  check.frames(1)
+  check.equal(t.ticks, ticks + 1, "then runs again")
+
+  timer:send("wait")
+  paused:send("wait")
+  check.frames(30)
+  timer:send("wait")
+  paused:setPaused(true)
+  local pausedTicks = p.ticks
+  check.frames(28)
+  check.equal(t.fired, 0, "a Delay waits")
+  check.frames(4)
+  check.equal(t.fired, 1, "a Delay goes on after its seconds")
+  check.frames(40)
+  check.equal(t.fired, 1, "started again while it waits, it does not start over: it went on once, at the first one's second")
+  check.equal(p.fired, 0, "a paused node's Delay waits")
+  check.equal(p.ticks, pausedTicks, "and so does its Every")
+  paused:setPaused(false)
+  check.frames(26)
+  check.equal(p.fired, 0, "resumed, the Delay waits what was left of its second")
+  check.frames(8)
+  check.equal(p.fired, 1, "then goes on")
+  check.ok(p.ticks > pausedTicks, "and Every runs again")
+  timer:send("wait")
+  check.frames(62)
+  check.equal(t.fired, 2, "a Delay started after it went on waits again")
+  timer:send("wait")
+  t:setEnabled(false)
+  check.frames(62)
+  check.equal(t.fired, 2, "a Delay of a component that is off waits")
+  t:setEnabled(true)
+  check.frames(62)
+  check.equal(t.fired, 3, "and goes on when it is on again")
+
+  -- the whole Lua, as Copy as Lua script writes it: the type, a line for each block, each with its block
   local g = graph.read("ira-scripts/door.lua")
   local source, lines = graph.lua(g, "door")
   check.ok(source, "the ira-script builds: " .. tostring(type(lines) == "table" and lines.message))
@@ -94,20 +145,22 @@ check.run(function()
     { "function Door:load()", "ld0000" },
     { "  self.loaded = true", "sl0000" },
     { "function Door:update(dt)", "up0000" },
-    { "  for forEach_fe0000_index, forEach_fe0000_child in ipairs(self.node:getChildren()) do", "fe0000" },
-    { "    local multiply_mu0000 = forEach_fe0000_index * 10", "mu0000" },
-    { "    forEach_fe0000_child.posX = multiply_mu0000", "ns0000" },
+    { "  for index, child in ipairs(self.node:getChildren()) do", "fe0000" },
+    { "    local multiply = index * 10", "mu0000" },
+    { "    child.posX = multiply", "ns0000" },
     { "  do", "st0001" },
-    { "    local get_gt0001 = self.total", "gt0001" },
-    { "    local add_ad0000 = get_gt0001 + dt", "ad0000" },
-    { "    self.total = add_ad0000", "st0001" },
+    { "    local total = self.total", "gt0001" },
+    { "    local add = total + dt", "ad0000" },
+    { "    self.total = add", "st0001" },
     { "  self.a = 1", "sa0000" },
-    { "    local get_ga0000 = self.a", "ga0000" },
-    { "  local getComponent_gc0000 = self.node.components.watch.calls", "gc0000" },
-    { "  self.fromScript = getComponent_gc0000", "sf0000" },
+    { "    local a = self.a", "ga0000" },
+    { "    local add2 = a + 1", "ad0001" },
+    { "  local watch = self.node.components.watch", "gc0000" },
+    { "  local calls = watch.calls", "gw0000" },
+    { "  self.fromScript = calls", "sf0000" },
     { "function Door:keypressed(key, scancode, isrepeat)", "kp0000" },
-    { '  local equal_eq0000 = key == "e"', "eq0000" },
-    { "  if equal_eq0000 then", "br0000" },
+    { '  local equal = key == "e"', "eq0000" },
+    { "  if equal then", "br0000" },
     { '    self.node:send("pressed", key)', "sn0000" },
     { "function Door:ping(value)", "ms0000" },
     { "  print(value)", "pr0000" },
@@ -117,12 +170,51 @@ check.run(function()
     check.ok(at, "the Lua holds " .. expected[1] .. "\n" .. tostring(source))
     check.equal(at and lines[at], expected[2], "the block of " .. expected[1])
   end
-  check.ok(lineOf("    local get_ga0000 = self.a") > lineOf("  self.a = 1"), "a Get is built after the Set before it")
+  check.ok(lineOf("    local a = self.a") > lineOf("  self.a = 1"), "a Get is built after the Set before it")
+
+  -- Delay and Every build into the type's update, which counts each frame's dt, Every's before Delay's, as the list orders
+  -- them; a Delay keeps its done as a function of the component
+  local timersSource, timersLines = graph.lua(graph.read("ira-scripts/timers.lua"), "timers")
+  local timersText = {}
+  for line in tostring(timersSource):gmatch("([^\n]*)\n") do
+    timersText[#timersText + 1] = line
+  end
+  local function timersLine(wanted)
+    for i, line in ipairs(timersText) do
+      if line == wanted then
+        return i
+      end
+    end
+  end
+  for _, expected in ipairs({
+    { "function Timers:update(dt)" },
+    { "  self._every_ev0000 = (self._every_ev0000 or 0) + dt", "ev0000" },
+    { "  if self._delay_dl0000 then", "dl0000" },
+    { "function Timers:wait()", "ms0000" },
+    { "  if not self._delay_dl0000 then", "dl0000" },
+    { "    self._delay_dl0000.done = function()", "dl0000" },
+    { "      self.fired = add", "st0000" },
+  }) do
+    local at = timersLine(expected[1])
+    check.ok(at, "the Lua holds " .. expected[1] .. "\n" .. tostring(timersSource))
+    check.equal(at and timersLines[at], expected[2], "the block of " .. expected[1])
+  end
+  local clash = copy(graph.read("ira-scripts/timers.lua"))
+  for _, b in ipairs(clash.blocks) do
+    if b.id == "ms0000" then
+      b.values.name = "update"
+    end
+  end
+  local none, why3 = graph.lua(clash)
+  check.equal({ none, why3 and why3.block }, { nil, "ms0000" }, "a Message named update beside a Delay is refused: "
+    .. tostring(why3 and why3.message))
+  check.ok(timersLine("  self._every_ev0000 = (self._every_ev0000 or 0) + dt") < timersLine("  if self._delay_dl0000 then"),
+    "Every's tick before Delay's")
 
   -- an error at run time names the graph's file and its block
   local lonely = assert(tree.find("Lonely"))
   local ok, err = pcall(lonely.send, lonely, "explode")
-  check.ok(not ok, "a Set Component of a node without the component fails")
+  check.ok(not ok, "a Set of the component of a node without it fails")
   local path, block = graph.errorBlock(tostring(err))
   check.equal({ path, block }, { "ira-scripts/broken.lua", "s3tc00" }, "its error names the graph and the block: " .. tostring(err))
   check.ok(graph.explain(tostring(err)):find("^ira%-scripts/broken%.lua: block s3tc00: "), "explain gives it so: "
@@ -149,6 +241,8 @@ check.run(function()
   check.ok(wires.canAdd(g, types, "script", "event.message", { name = "other" }), "a Message of another name is added")
   check.ok(not wires.canAdd(g, types, "script", "event.message", { name = "ping" }), "of the same name it is not")
   check.ok(wires.canAdd(g, types, "script", "event.message"), "nor one that names none yet")
+  local timersGraph = graph.read("ira-scripts/timers.lua")
+  check.ok(wires.canAdd(timersGraph, types, "script", "event.every"), "a graph holds many Every blocks, each its own count")
   local twice = copy(g)
   twice.blocks[#twice.blocks + 1] = { id = "up0001", type = "event.update", x = 0, y = 0 }
   local problem = wires.check(twice, types, "script")[1]
@@ -169,7 +263,7 @@ check.run(function()
   end
   ok2, why = wires.canJoin(through, types, "script", "eq0001", "result", "pr0001", "value")
   check.equal(why, "key is given by Key Pressed, and Update runs apart from it", "also through a block without flow")
-  check.ok(wires.canJoin(g, types, "script", "kp0000", "key", "sn0000", "value"), "a wire in its own flow joins")
+  check.ok(wires.canJoin(g, types, "script", "kp0000", "key", "sn0000", "key"), "a wire in its own flow joins")
   ok2, why = wires.canJoin(g, types, "script", "fe0000", "index", "sb0000", "value")
   check.equal(why, "index is given by For Each Child, and Update runs apart from it",
     "For Each Child's values reach only its do")

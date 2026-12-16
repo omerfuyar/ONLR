@@ -3,12 +3,13 @@
 -- from its node's place, such as the player's.
 local onlr = require("onlr")
 
+---Audio listener position for positional sounds.
 ---@class audio.listener : onlr.Component
 local Listener = {}
 
 Listener.distanceModel = onlr.property.choice("inverseclamped", {
   choices = { "none", "inverse", "inverseclamped", "linear", "linearclamped", "exponent", "exponentclamped" },
-  description = "How sounds fade with distance, as love.audio.setDistanceModel. linearclamped is at its volume to reference, and silent at max",
+  description = "Distance attenuation model for positional sounds",
 })
 
 -- LÖVE has one listener, so one component is it at a time.
@@ -44,12 +45,15 @@ function Listener:disable()
   end
 end
 
--- After the scripts, the physics and the camera's follow moved what it hears from.
+-- After the scripts, the physics and the camera's follow moved what it hears from. Only the listener that runs: a second one,
+-- which its enable refused, moves nothing.
 function Listener:lateUpdate()
-  apply(self)
+  if running == self then
+    apply(self)
+  end
 end
 
-function Listener:drawEditor(chosen)
+function Listener:drawMarks(chosen)
   love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
   love.graphics.setLineWidth(2)
   local x, y = 0, 0

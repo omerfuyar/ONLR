@@ -40,7 +40,7 @@ end
 ---Called after love.update.
 ---@param dt number seconds since the last frame
 function loop.update(dt)
-  local step = 1 / (data.manifest().fixedRate or 60)
+  local step = 1 / (data.manifest().fixedRate or 50)
   rest = rest + dt
   local count = 0
   while rest >= step and count < 8 do
@@ -111,7 +111,7 @@ function loop.run()
       dt = love.timer.step()
     end
     if runner and runner.step then
-      dt = 1 / (data.manifest().fixedRate or 60)
+      dt = 1 / (data.manifest().fixedRate or 50)
       rest = 0
     end
     local started = runner and love.timer and love.timer.getTime()

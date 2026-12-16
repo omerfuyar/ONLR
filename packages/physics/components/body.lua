@@ -1,14 +1,16 @@
 -- The component type physics.body: a body of love.physics, as a component.
 -- It does what a game with love.physics does by hand: it makes the body in the root's world at the node's place,
--- fixes to it the fixtures of its node and of the nodes under it, keeps it and the node in step, and ends it.
--- Its fixtures are components of their own, physics.fixture, which take their nodes' onlr.shape. So are its joints, physics.joint.
+-- fixes to it the colliders of its node and of the nodes under it, keeps it and the node in step, and ends it.
+-- Its colliders are components of their own, physics.collider, which take their nodes' onlr.shape. So are its joints, physics.joint.
 local onlr = require("onlr")
 local find = require("physics.find")
 
+---2D rigid physics body.
 ---@class physics.body : onlr.Component
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs
----@field fixtures physics.fixture[] the fixtures fixed to it, which their own components add
+---@field paused true? its node is paused, so its body is not active (nodePaused)
+---@field colliders physics.collider[] the colliders fixed to it, which their own components add
 ---@field joints table[] the joints that hold it, which their own components add
 ---@field private x number where the node was when the body and it were last in step
 ---@field private y number
@@ -16,15 +18,17 @@ local find = require("physics.find")
 ---@field private applied table<string, any> the properties as they were last set on the body
 local Body = {}
 
+Body.conflicts = { "bump.body" }
+
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
-  description = "dynamic falls and is pushed, and moves its node; static and kinematic follow their node, and kinematic carries what stands on it",
+  description = "Body motion mode: dynamic (simulated), static (immovable), or kinematic (scripted)",
 })
-Body.fixedRotation = onlr.property.bool(false, { description = "It does not turn" })
-Body.bullet = onlr.property.bool(false, { description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
-Body.gravityScale = onlr.property.number(1, { description = "How much gravity pulls it: 0 floats" })
-Body.linearDamping = onlr.property.number(0, { min = 0, description = "How fast it slows down by itself" })
-Body.angularDamping = onlr.property.number(0, { min = 0, description = "How fast its turning slows down by itself" })
+Body.fixedRotation = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Prevent physics forces from rotating the body" })
+Body.bullet = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Enable continuous collision detection for fast-moving objects" })
+Body.gravityScale = onlr.property.number(1, { when = { type = "dynamic" }, description = "Gravity multiplier (0 = weightless)" })
+Body.linearDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Linear velocity damping" })
+Body.angularDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Angular velocity damping" })
 
 -- A node's place and angle in the world, as Box2D takes them: the angle of its x axis, clockwise, in radians.
 local function place(node)
@@ -46,11 +50,11 @@ function Body:load()
     world = onlr.tree.root:addComponent("physics.world")
   end
   self.world = world
-  self.fixtures = self.fixtures or {}
+  self.colliders = self.colliders or {}
   self.joints = self.joints or {}
 end
 
--- Each time the body starts to run: it is made at the node's place, with the fixtures that are fixed to it.
+-- Each time the body starts to run: it is made at the node's place, with the colliders that are fixed to it.
 function Body:enable()
   local x, y, angle = place(self.node)
   local b = love.physics.newBody(self.world:get(), x, y, self.type)
@@ -58,8 +62,8 @@ function Body:enable()
   self.b, self.x, self.y, self.angle = b, x, y, angle
   self.applied = {}
   self:_apply()
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_fix()
+  for _, collider in ipairs(self.colliders) do
+    collider:_fix()
   end
   self.world:_add(self)
   -- a joint is made when both of its bodies run, so the second of the two to start makes it
@@ -74,49 +78,65 @@ function Body:disable()
   for _, joint in ipairs(self.joints) do
     joint:_unjoin()
   end
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_unfix()
+  for _, collider in ipairs(self.colliders) do
+    collider:_unfix()
   end
   if self.b and not self.b:isDestroyed() then
     self.b:destroy()
   end
   self.b = nil
+  self.paused = nil
 end
 
----The body of love.physics, for all that LÖVE's own functions do: applyForce, setLinearVelocity and the rest.
----nil while the component is not running.
+-- A node that setPaused pauses holds its body where it is: Box2D leaves it out of its steps and its contacts, and it keeps its speed,
+-- which it goes on with when the node is resumed (DESIGN 6.4, 11.4).
+function Body:nodePaused()
+  self.paused = true
+  if self.b then
+    self.b:setActive(false)
+  end
+end
+
+function Body:nodeResumed()
+  self.paused = nil
+  if self.b then
+    self.b:setActive(true)
+  end
+end
+
+---Get the active physics body (nil when not running).
 ---@return love.Body?
 function Body:get()
   return self.b
 end
 
----A fixture fixes itself to the body. Not called by scripts.
-function Body:_attach(fixture)
-  self.fixtures = self.fixtures or {}
-  self.fixtures[#self.fixtures + 1] = fixture
+---Attach a collider to this body.
+function Body:_attach(collider)
+  self.colliders = self.colliders or {}
+  self.colliders[#self.colliders + 1] = collider
   if self.b then
-    fixture:_fix()
+    collider:_fix()
   end
 end
 
----A fixture takes itself off the body. Not called by scripts.
-function Body:_detach(fixture)
-  for i, other in ipairs(self.fixtures or {}) do
-    if other == fixture then
-      table.remove(self.fixtures, i)
+---Detach a collider from this body.
+function Body:_detach(collider)
+  for i, other in ipairs(self.colliders or {}) do
+    if other == collider then
+      table.remove(self.colliders, i)
       break
     end
   end
-  fixture:_unfix()
+  collider:_unfix()
 end
 
----A joint's component holds the body. Not called by scripts.
+---Register a joint attached to this body.
 function Body:_hold(joint)
   self.joints = self.joints or {}
   self.joints[#self.joints + 1] = joint
 end
 
----A joint's component lets the body go. Not called by scripts.
+---Unregister a joint from this body.
 function Body:_release(joint)
   for i, other in ipairs(self.joints or {}) do
     if other == joint then
@@ -149,8 +169,8 @@ end
 -- Before each step: a kinematic body takes the speed that brings it to its node's place and angle in the step, so a
 -- tween or an animation that moves its node moves it, and it carries what stands on it (DESIGN 11.3). Another body
 -- goes to its node at once when a script moved or turned the node. What a script changed in the body's properties, in
--- its fixtures and in its joints is set (DESIGN 11.4).
----@param dt number the step's time
+-- its colliders and in its joints is set (DESIGN 11.4).
+---@param dt number Frame delta time in seconds
 function Body:_push(dt)
   -- first, so a script's change of the type counts in this step
   self:_apply()
@@ -167,8 +187,8 @@ function Body:_push(dt)
     self.b:setAwake(true)
     self.x, self.y, self.angle = x, y, angle
   end
-  for _, fixture in ipairs(self.fixtures) do
-    fixture:_sync()
+  for _, collider in ipairs(self.colliders) do
+    collider:_sync()
   end
   for _, joint in ipairs(self.joints) do
     if joint:_stepper() == self then

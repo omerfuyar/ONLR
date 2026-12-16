@@ -9,6 +9,7 @@
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
 local property = require("onlr.library.property")
+local translate = require("onlr.library.translate")
 
 ---@class onlr.Node
 ---@field name string
@@ -32,6 +33,8 @@ local property = require("onlr.library.property")
 ---@field package _id string? its id in its node file
 ---@field package _path string? its path of ids from the node file that was loaded
 ---@field package _file string? the node file that wrote it
+---@field package _spawned string? the node file that onlr.tree.spawn made it of, as a whole: a save's scope (DESIGN 7.3)
+---@field package _scopeWas onlr.Node? the scope that its onlr.saved found when it loaded, for a save to note it destroyed
 ---@field package _componentOrder string[]? the types that its components run in the order of, from its node file (DESIGN 5)
 ---@field package _layers table? its components' values, while its node file is made
 ---@field package _errors string[]? what was wrong with it, in the node view
@@ -171,7 +174,7 @@ function nodes.assign(r, values)
   for _, p in ipairs(r.type.properties) do
     local decl, value = p.decl, values and values[p.name]
     local kind = decl.kind
-    if value ~= nil and (kind == "image" or kind == "sound") and _G.type(value) == "string" then
+    if value ~= nil and (kind == "image" or kind == "sound" or kind == "tileset") and _G.type(value) == "string" then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
     elseif value ~= nil and (kind == "font" or kind == "sound") and _G.type(value) == "table" and not value.typeOf then
       value = property.convert(decl, value, ctx, p.name, function() return nil end)
@@ -180,6 +183,10 @@ function nodes.assign(r, values)
     end
     if value ~= nil then
       c[p.name] = value
+    end
+    -- a translated property's ids, a script's as a node file's, become the language's texts (DESIGN 7.4)
+    if translate.has(decl) then
+      translate.give(c, p.name, decl)
     end
   end
   if values and values.enabled == false then
@@ -200,7 +207,18 @@ function Node:removeComponent(type)
   for _, r in ipairs(self._records) do
     if not r.removing then
       for _, need in ipairs(r.type.needs) do
-        if need == type then
+        -- a need of one of many is met while the node keeps another of them (DESIGN 6.6)
+        local others = false
+        local named = false
+        for _, one in ipairs(component.oneOf(need)) do
+          if one == type then
+            named = true
+          elseif self._byType[one] and not life.records[self._byType[one]].removing then
+            -- another that this frame already takes off meets nothing after the frame ends
+            others = true
+          end
+        end
+        if named and not others then
           error(("the node %s's %s needs its %s"):format(self.name, r.type.name, type), 2)
         end
       end
@@ -230,6 +248,7 @@ end
 
 ---Whether the node runs: it and every node above it are active.
 ---@return boolean
+---@pure
 function Node:isActive()
   return self._activeIn
 end
@@ -252,12 +271,14 @@ end
 
 ---Whether the node, or a node above it, is paused.
 ---@return boolean
+---@pure
 function Node:isPaused()
   return self._pausedIn
 end
 
 ---Pauses or resumes the node, with all under it. A paused node still draws, and its components get
----no start, events, fixedUpdate, update or lateUpdate. Pausing calls neither enable nor disable.
+---no start, events, fixedUpdate, update or lateUpdate. Pausing calls neither enable nor disable: each running component gets
+---nodePaused, and nodeResumed when it is resumed, so it holds what runs by itself, such as a sound (DESIGN 6.4).
 ---A node file does not hold it: every node starts unpaused.
 ---@param paused boolean
 function Node:setPaused(paused)
@@ -271,6 +292,7 @@ end
 
 ---The node's order in drawing, added to its parent's.
 ---@return number
+---@pure
 function Node:getZ()
   return self._z
 end
@@ -288,12 +310,14 @@ end
 
 ---The node's parent: nil for the top node.
 ---@return onlr.Node?
+---@pure
 function Node:getParent()
   return self._parent
 end
 
 ---The node's children, in their order. The list is the engine's own: read it, do not change it.
 ---@return onlr.Node[]
+---@pure
 function Node:getChildren()
   return self._children
 end
@@ -370,6 +394,7 @@ end
 ---Whether node:destroy() was called on the node or on one above it,
 ---so a component that holds the node knows that it is gone.
 ---@return boolean
+---@pure
 function Node:isDestroyed()
   return self._destroyed
 end
@@ -435,21 +460,32 @@ end
 ---@param x? number 0 when left out
 ---@param y? number 0 when left out
 ---@return number x, number y
+---@pure
 function Node:toWorld(x, y)
   world(self)
   x, y = x or 0, y or 0
   return self._a * x + self._c * y + self._tx, self._b * x + self._d * y + self._ty
 end
 
----Turns a point of the world into the node's space.
+---Turns a point of the world into the node's space. Under a scale of 0, on the node or one above it, many points of its space are
+---one point of the world, and it gives the nearest to its place (DESIGN 7): its place itself under a scale of 0 on both axes.
 ---@param x number
 ---@param y number
 ---@return number x, number y
+---@pure
 function Node:toLocal(x, y)
   world(self)
   local a, b, c, d = self._a, self._b, self._c, self._d
   local det = a * d - b * c
   local dx, dy = x - self._tx, y - self._ty
+  local size = a * a + b * b + c * c + d * d
+  if math.abs(det) <= 1e-12 * size then
+    -- the matrix flattens the space onto a line or a point: its pseudo-inverse, the transpose over the squared size, gives finite numbers
+    if size == 0 then
+      return 0, 0
+    end
+    return (a * dx + b * dy) / size, (c * dx + d * dy) / size
+  end
   return (d * dx - c * dy) / det, (a * dy - b * dx) / det
 end
 

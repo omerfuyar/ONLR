@@ -105,9 +105,21 @@ check.run(function()
   c.components.log:setEnabled(false)
   check.equal(log.take(), { "C.disable" }, "setEnabled(false)")
 
-  -- A paused node still draws, and gets no update or event. Pausing calls neither enable nor disable.
+  -- A paused node still draws, and gets no update or event. Pausing calls neither enable nor disable: each running component
+  -- gets nodePaused at once, in the reverse of the tree's order, and nodeResumed in the tree's order (DESIGN 6.4).
   root:setPaused(true)
   check.equal(a:isPaused(), true, "a node under a paused node")
+  local told = log.take()
+  check.equal(told[1], "A1.nodePaused", "nodePaused, children first")
+  check.equal(told[#told], "Root.nodePaused", "nodePaused, the paused node last")
+  check.ok(not table.concat(told, " "):find("[BC]%.") and not table.concat(told, " "):find("Resumed"), "only running components are told: " .. table.concat(told, " "))
+  root:setPaused(true)
+  check.equal(log.take(), {}, "pausing twice tells nothing")
+  -- one turned on under a paused node is told at once; one turned off while paused gets disable alone
+  c.components.log:setEnabled(true)
+  check.equal(log.take(), { "C.enable", "C.nodePaused" }, "turned on under a paused node")
+  c.components.log:setEnabled(false)
+  check.equal(log.take(), { "C.disable" }, "turned off while paused")
   love.event.push("keypressed", "x", "x", false)
   check.frames(2)
   lines = log.take()
@@ -117,6 +129,10 @@ check.run(function()
   check.ok(text:find("Root.draw", 1, true) and text:find("A1.draw", 1, true), "a paused node draws")
   check.ok(not text:find("able", 1, true), "pausing calls neither enable nor disable")
   root:setPaused(false)
+  told = log.take()
+  check.equal(told[1], "Root.nodeResumed", "nodeResumed, parents first")
+  check.equal(told[#told], "A1.nodeResumed", "nodeResumed, children last")
+  check.ok(not table.concat(told, " "):find("C.", 1, true), "one that was turned off while paused is not resumed")
   check.frames(2)
   check.ok(table.concat(log.take(), " "):find("Root.update", 1, true), "resumed")
 
@@ -160,6 +176,52 @@ check.run(function()
   check.equal(node.components.needy, nil, "then it is gone")
   check.ok(table.concat(log.take(), " "):find("New.needy destroy", 1, true), "its destroy was called")
   node:addComponent("needy")
+  log.take()
+
+  -- a need of one of two is met while the node keeps one of them: removing the first in a frame leaves the second, which the same
+  -- frame cannot take too, as the first is gone when it ends (DESIGN 6.6)
+  local two = tree.newNode("Two")
+  two:addComponent("log")
+  two:addComponent("later")
+  two:addComponent("either")
+  check.equal(two.components.log ~= nil and two.components.later ~= nil, true, "the node has both of either's needs")
+  two:removeComponent("log")
+  check.fails(function() two:removeComponent("later") end, "needs its later", "removing the other of one of two in the same frame")
+  check.frames(1)
+  check.equal({ two.components.log == nil, two.components.later ~= nil, two.components.either ~= nil }, { true, true, true },
+    "the node keeps later and either")
+  two:destroy()
+  check.frames(1)
+  log.take()
+
+  -- a node with two components that draw it as a group draws through both, the first outermost, in the game and in the node view,
+  -- which the runner's scene.lua draws (DESIGN 6.5, 12.3)
+  local function wraps()
+    local out = {}
+    for _, line in ipairs(log.take()) do
+      if line:find("^[ab] ") then
+        out[#out + 1] = line
+      end
+    end
+    return out
+  end
+  local wrapped = tree.newNode("Wrapped")
+  wrapped:addComponent("wrap_a")
+  wrapped:addComponent("wrap_b")
+  log.take()
+  -- the components that a script adds draw from the frame after the next, once they have started
+  check.frames(2)
+  check.equal(wraps(), { "a tree", "b tree", "b tree end", "a tree end" }, "the game chains drawTree, the first outermost")
+  local scene = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/scene.lua"))()
+  local pixels = scene.draw({ x = 0, y = 0, zoom = 1, width = 8, height = 8 }, wrapped, nil, function()
+    return false
+  end)
+  if pixels then
+    pixels:release()
+  end
+  check.equal(wraps(), { "a editor", "b editor", "b editor end", "a editor end" }, "the node view chains drawTreeEditor so too")
+  wrapped:destroy()
+  check.frames(1)
   log.take()
 
   -- a node's componentOrder sets the order that its components load in: log before later, though later's name comes first

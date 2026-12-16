@@ -7,6 +7,8 @@
 --   --onlr-port=PORT       where the editor listens, on 127.0.0.1
 --   --onlr-start=PATH      in the game, the node file to run as the first root in place of the manifest's start node
 --   --onlr-size=WxH       in the game, the window's size in place of the manifest's, such as a phone's
+--   --onlr-turn=1         in the game, the window turned on its side: its width and height swapped (DESIGN 14.3)
+--   --onlr-touch=1        in the game, the mouse as one finger (DESIGN 14.3, runner/touch.lua)
 
 local folder = ...
 
@@ -33,7 +35,8 @@ io.stderr:setvbuf("no")
 
 local link = part("link")
 if options.port then
-  link.connect(tonumber(options.port))
+  -- the editor gives each runner a token of its own in its environment, not in its arguments, which other programs see (DESIGN 12.2)
+  link.connect(tonumber(options.port), os.getenv("ONLR_LINK_TOKEN") or "")
 end
 
 -- The component whose function the engine called when the error came, and its node, which the editor names and chooses.
@@ -125,10 +128,21 @@ function runner.conf(t)
     t.window.vsync = 0
     t.window.fullscreen = false
     t.console = false
+    -- On Windows LÖVE opens its window, which the preview hides at once (DESIGN 12.1): it opens far outside the screen and with no
+    -- border, so nothing shows for the moment before. Its size stays the manifest's, which a game may read.
+    if jit and jit.os == "Windows" then
+      t.window.x, t.window.y = -20000, -20000
+      t.window.borderless = true
+    end
   end
   local width, height = (options.size or ""):match("^(%d+)x(%d+)$")
   if options.mode == "game" and width then
     t.window.width, t.window.height = tonumber(width), tonumber(height)
+    t.window.fullscreen = false
+  end
+  -- the Game bar's Turn: the window on its side, so a game whose manifest's orientation is "any" shows both ways (DESIGN 14.3)
+  if options.mode == "game" and options.turn then
+    t.window.width, t.window.height = t.window.height, t.window.width
     t.window.fullscreen = false
   end
 end
@@ -140,6 +154,9 @@ function runner.start(onlr)
   if options.mode == "preview" then
     part("preview").start(onlr)
   else
+    if options.touch then
+      part("touch")()
+    end
     part("game").start(onlr, options)
   end
 end

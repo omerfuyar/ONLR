@@ -16,7 +16,7 @@ local tree = {}
 -- The node file that loadRoot asked for, which loads when the frame ends.
 local nextRoot
 
--- The node file that Play This Node names in place of the manifest's start node (DESIGN 12.1).
+-- The node file that Play this node names in place of the manifest's start node (DESIGN 12.1).
 ---@type string?
 tree._startNode = nil
 
@@ -83,6 +83,8 @@ function tree._endFrame()
     end
     tree.root = nil
     makeRoot(path, index)
+    -- a snapshot that onlr.save.restore put back sets the new root's nodes before they start (DESIGN 7.3)
+    require("onlr.library.save")._rootLoaded()
     life.takeOut(data)
     data.collect()
   end
@@ -103,6 +105,7 @@ end
 ---Gives the tree's first node of that name, in the tree's order.
 ---@param name string
 ---@return onlr.Node?
+---@pure
 function tree.find(name)
   local found
   walk(tree.top, function(node)
@@ -117,6 +120,7 @@ end
 ---Gives a list of the tree's nodes of that name, in the tree's order.
 ---@param name string
 ---@return onlr.Node[]
+---@pure
 function tree.findAll(name)
   local found = {}
   walk(tree.top, function(node)
@@ -131,6 +135,7 @@ end
 ---@generic T
 ---@param type `T` a type's name, dots and all: "bump.world"
 ---@return T?
+---@pure
 function tree.findComponent(type)
   local found
   walk(tree.top, function(node)
@@ -145,6 +150,7 @@ end
 ---@generic T
 ---@param type `T`
 ---@return T[]
+---@pure
 function tree.findAllComponents(type)
   local found = {}
   walk(tree.top, function(node)
@@ -179,6 +185,8 @@ function tree.spawn(path, x, y, parent)
   life.guard("onlr.tree.spawn")
   parent = parentOf(parent, "onlr.tree.spawn")
   local node = build.file(path)
+  -- a spawned node is a scope of its own, whose nodes a save finds by their ids in its file (DESIGN 7.3)
+  node._spawned = path
   node.posX, node.posY = x or node.posX, y or node.posY
   nodes.attach(node, parent)
   if nodes.inTree(node) then

@@ -5,13 +5,16 @@
 local onlr = require("onlr")
 local bump = require("bump")
 
+---Spatial hash collision world for bump.body components.
 ---@class bump.world : onlr.Component
 local World = {}
 
-World.cellSize = onlr.property.number(64, { min = 1, description = "The size of the cells that bump sorts boxes into" })
+World.conflicts = { "physics.world" }
 
--- Not called by the engine: bodies call it. It makes bump's world at the first call,
--- so it does not matter whose load runs first.
+World.cellSize = onlr.property.number(64, { min = 1, description = "Spatial hash cell size in pixels" })
+
+--- Get the bump collision world instance.
+---@return bump.World The bump world
 function World:get()
   self.world = self.world or bump.newWorld(self.cellSize)
   return self.world

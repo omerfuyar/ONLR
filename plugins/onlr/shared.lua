@@ -2,7 +2,8 @@
 
 local ecs = require("ecs")
 local project = require("project")
-local nodeview = require("nodeview")
+local fs = require("fs")
+local runners = require("runners")
 
 local shared = {}
 
@@ -14,6 +15,9 @@ shared.runningNode = nil
 ---The file that a click chose in the files panel, which the inspector shows until nodes are chosen (DESIGN 13.7).
 ---@type string?
 shared.chosenFile = nil
+---All files chosen together in the files panel (primary first), when one or more files are chosen.
+---@type string[]?
+shared.chosenFiles = nil
 
 -- What the node hierarchy and the inspector show changed: the running game or a node file, the chosen running node, or the file chosen
 -- in the files panel. Their panel types redraw on it (redrawOn).
@@ -25,14 +29,21 @@ shared.inspectors = {} ---@type table<ecs.Panel, true> the open inspectors, besi
 ---(DESIGN 13.2).
 ---@param typeName string
 function shared.show(typeName)
-  -- one in the current workspace first (OpenECS DESIGN 8.4)
+  -- the one in the current workspace; one in another workspace is left there, and one opens here (DESIGN 13.2)
+  local here = ecs.workspace.getCurrent()
   local panel = ecs.layout.findByType(typeName)
-  if panel then
+  if panel and panel.workspace == here then
     ecs.layout.focus(panel)
     return
   end
-  -- as a tab beside an inspector, where the project's details are; beside the focused panel when no inspector is open
-  local beside = next(shared.inspectors)
+  -- as a tab beside an inspector of this workspace, where the project's details are; else beside the focused panel
+  local beside
+  for inspector in pairs(shared.inspectors) do
+    if inspector.workspace == here then
+      beside = inspector
+      break
+    end
+  end
   local made, message = ecs.layout.open(typeName, nil, beside, beside and "center" or nil)
   if not made then
     require("console").add(message or (typeName .. " cannot open."), "warn", nil, "onlr")
@@ -43,23 +54,58 @@ end
 ---@param running boolean
 function shared.setRunning(running)
   shared.running = running
-  nodeview.watch(running, running and shared.runningNode and { shared.runningNode } or {})
-  nodeview.followRunning()
+  runners.watch(running, running and shared.runningNode and { shared.runningNode } or {})
   ecs.event.emit("onlr.shown")
 end
 
 ---@param n integer?
 function shared.chooseRunning(n)
   shared.runningNode = n
-  nodeview.watch(true, n and { n } or {})
-  nodeview.followRunning()
+  runners.watch(true, n and { n } or {})
   ecs.event.emit("onlr.shown")
 end
 
----Shows a file in the inspector, by its path in the project.
+---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
+---file of one of ONLR's kinds with its kind's opener, which panels.lua gives fs (a node file in a node view, a graph in a graph panel,
+---a tileset in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; any other
+---Lua or GLSL file in the user's code editor, and any other file in the asset viewer (DESIGN 13.7).
+---@param path string The file's path in the project, such as ira-scripts/door.lua.
+function shared.openFile(path)
+  local kind = fs.kindOf(path)
+  if kind and kind.opens and kind.name:match("^onlr%.") then
+    fs.openFile(path)
+  elseif path:match("%.lua$") or path:match("%.glsl$") then
+    require("console").open(path, 1)
+  else
+    require("viewer").open(project.folder() .. path)
+  end
+end
+
+---Switches to the workspace of a name, as the preset names them (DESIGN 13.1), and gives whether there is one.
+---@param name string
+---@return boolean
+function shared.switchWorkspace(name)
+  for _, workspace in ipairs(ecs.workspace.list()) do
+    if workspace.name == name then
+      ecs.workspace.switch(workspace.number)
+      return true
+    end
+  end
+  return false
+end
+
+---Shows a file or multi-file selection in the inspector, by path(s) in the project.
 ---@param path string?
-function shared.chooseFile(path)
+---@param paths string[]?
+function shared.chooseFile(path, paths)
   shared.chosenFile = path
+  if type(paths) == "table" and #paths > 0 then
+    shared.chosenFiles = paths
+  elseif path then
+    shared.chosenFiles = { path }
+  else
+    shared.chosenFiles = nil
+  end
   ecs.event.emit("onlr.shown")
 end
 
@@ -76,11 +122,12 @@ end
 for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
   ecs.event.subscribe(name, function()
     shared.chosenFile = nil
+    shared.chosenFiles = nil
   end)
 end
 
 ecs.event.subscribe("onlr.state", function()
-  if shared.running and not nodeview.running().playing then
+  if shared.running and not runners.running.playing then
     shared.running, shared.runningNode = false, nil
     ecs.event.emit("onlr.shown")
   end
@@ -96,26 +143,207 @@ function shared.words(name)
   return text:sub(1, 1):upper() .. text:sub(2)
 end
 
--- The title bar's Panel menu (DESIGN 13.2): a function for each panel of the editor, which gives the focus to the open one, or opens
--- one beside an inspector. The menu's labels are the preset's.
+-- The functions that show the editor's panels (DESIGN 13.2): each gives the focus to the open one of the shown workspace, or opens one
+-- there, beside its inspector. ONLR's panel types name theirs as their `open`, which the core's Panel menu runs.
 local PANELS = {
   showNodeView = { "onlr.view", "the node view" },
   showHierarchy = { "onlr.hierarchy", "the node hierarchy" },
   showInspector = { "onlr.inspector", "the inspector" },
   showTransform = { "onlr.transform", "the Transform bar" },
   showGame = { "onlr.game", "the Game bar" },
+  showOverlays = { "onlr.overlays", "the Overlays bar of the node view" },
   showAction = { "onlr.action", "the Action bar" },
-  showFiles = { "files.tree", "the files panel" },
-  showConsole = { "console.log", "the console" },
-  showViewer = { "viewer.file", "the asset viewer" },
-  showHistory = { "history.list", "the History panel" },
   showPreview = { "onlr.preview", "the Preview panel of ira-shaders" },
+  showPalette = { "onlr.palette", "the palette of tiles" },
+  showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
+  showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
+  showPackages = { "onlr.packages", "the Packages panel, of the project's packages" },
 }
-shared.functions = {}
+shared.functions = {
+  openProjectFile = { sig = "void(string path)", doc = "Open a file of the project where it is edited, as a double click in the files panel does", fn = function(path)
+    shared.openFile(path)
+  end },
+}
 for name, panel in pairs(PANELS) do
   shared.functions[name] = { sig = "void()", doc = "Show " .. panel[2], fn = function()
     shared.show(panel[1])
   end }
+end
+
+---Where a component type comes from (DESIGN 13.4): its file, the picture that the inspector shows before its name, which is that of
+---its file in the files panel (13.7), and the word that the type menus show at an entry's end. A script of the project's
+---components/ is a page of code in green and an ira-script one in cyan, as the files panel draws them; a package's type is a folder
+---with a box in it, in the accent, as the files panel draws a package; and the engine's is a page of code, dimmed, as the files panel
+---draws the engine's files. Nothing for a type that the project does not have.
+---@param name string
+---@return {file: string, icon: string, color: string, word: string}?
+function shared.typeSource(name)
+  local path = project.typeFile(name)
+  local package = path:match("^packages/([^/]+)/")
+  if path == "" then
+    return nil
+  elseif package == "onlr" then
+    return { file = path, icon = "fileCode", color = "textDim", word = "engine" }
+  elseif package then
+    return { file = path, icon = "folderPackage", color = "accent", word = package }
+  elseif path:match("^ira%-scripts/") then
+    return { file = path, icon = "fileCode", color = "#56b6c2", word = "ira-script" }
+  end
+  return { file = path, icon = "fileCode", color = "#98c379", word = "script" }
+end
+
+-- The descriptions read from each type's file, by its path, with the file's size and time that they were read at.
+local docsKept = {} ---@type table<string, { size: integer, modified: integer, docs: { type: string?, properties: table<string, string> } }>
+
+-- The text of the `---` lines just above a line, without the ones of annotations, such as ---@class, joined by spaces; nil without one.
+local function docAbove(lines, at)
+  local parts, i = {}, at - 1
+  while i >= 1 and lines[i]:match("^%s*%-%-%-") do
+    local text = lines[i]:match("^%s*%-%-%-%s*(.-)%s*$")
+    if not text:match("^@") then
+      table.insert(parts, 1, text)
+    end
+    i = i - 1
+  end
+  return #parts > 0 and table.concat(parts, " ") or nil
+end
+
+---A component type's descriptions, from the `---` comments of its file, as LuaCATS writes them and the language server shows them
+---(DESIGN 13.4): the type's, the lines above its ---@class, and each property's, the lines above the line that declares it, such as
+---Player.speed = onlr.property.number(200). The inspector shows them as tooltips. They are read again when the file changes.
+---@param name string
+---@return { type: string?, properties: table<string, string> }?
+function shared.typeDocs(name)
+  local path = project.typeFile(name)
+  if path == "" or not path:match("%.lua$") or project.graphKind(path) then
+    return nil
+  end
+  local info = fs.info(project.folder() .. path)
+  if not info then
+    return nil
+  end
+  local kept = docsKept[path]
+  if kept and kept.size == info.size and kept.modified == info.modified then
+    return kept.docs
+  end
+  local text = fs.read(project.folder() .. path)
+  local docs = { properties = {} }
+  if text then
+    local lines = {}
+    for line in (text:gsub("\r\n", "\n") .. "\n"):gmatch("(.-)\n") do
+      lines[#lines + 1] = line
+    end
+    for i, line in ipairs(lines) do
+      if line:match("^%-%-%-@class ") and not docs.type then
+        docs.type = docAbove(lines, i)
+      end
+      local property = line:match("^[%w_]+%.([%w_]+)%s*=%s*onlr%.property%.")
+      if property then
+        docs.properties[property] = docAbove(lines, i)
+      end
+    end
+  end
+  docsKept[path] = { size = info.size, modified = info.modified, docs = docs }
+  return docs
+end
+
+---A menu of component types, by where each comes from, for Add component, Give values to and Get Component (DESIGN 13.4, 13.9):
+---Engine, the engine's, as onlr.camera.view under camera; Packages › bump, each package's; and My components, the project's own of
+---components/ and ira-scripts/, under their folders.
+---Each entry is its type's last name, with its whole name and its file as its tooltip, and at its end, dimmed where keys show, where it
+---comes from: script, ira-script, the package's name or engine, as a core menu's entry holds no picture (OpenECS DESIGN 4.7);
+---choose gets the type's name.
+---@param names string[]
+---@param choose fun(name: string)
+---@param conflicts? table<string, string[]>
+---@return ecs.MenuEntry[]
+function shared.componentMenu(names, choose, conflicts)
+  local roots = { Engine = { entries = {} }, Packages = { entries = {} }, ["My components"] = { entries = {} } }
+  -- the submenu of a path under a root, made as it is first needed
+  local function submenu(root, parts)
+    local menu = roots[root]
+    for _, part in ipairs(parts) do
+      menu.subs = menu.subs or {}
+      if not menu.subs[part] then
+        menu.subs[part] = { label = part, entries = {} }
+        menu.entries[#menu.entries + 1] = menu.subs[part]
+      end
+      menu = menu.subs[part]
+    end
+    return menu
+  end
+  for _, name in ipairs(names) do
+    local path = project.typeFile(name)
+    local package = path:match("^packages/([^/]+)/")
+    local parts = {}
+    for part in name:gmatch("[^.]+") do
+      parts[#parts + 1] = part
+    end
+    local last = table.remove(parts)
+    local menu
+    if package == "onlr" then
+      table.remove(parts, 1)
+      menu = submenu("Engine", parts)
+    elseif package then
+      menu = submenu("Packages", parts)
+    else
+      menu = submenu("My components", parts)
+    end
+    local source = shared.typeSource(name)
+    local clashes = conflicts and conflicts[name]
+    local tip = name .. (source and (", " .. source.file) or "")
+    if clashes and #clashes > 0 then
+      tip = tip .. " — Conflicts with " .. table.concat(clashes, ", ")
+    end
+    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = tip, onClick = function()
+      choose(name)
+    end }
+  end
+  -- each menu's submenus first, then its types, each in the order of their labels
+  local function sorted(menu)
+    table.sort(menu.entries, function(a, b)
+      if (a.entries ~= nil) ~= (b.entries ~= nil) then
+        return a.entries ~= nil
+      end
+      return a.label < b.label
+    end)
+    for _, entry in ipairs(menu.entries) do
+      entry.subs = nil
+      if entry.entries then
+        sorted(entry)
+      end
+    end
+    return menu.entries
+  end
+  local entries = {}
+  for _, root in ipairs({ "My components", "Engine", "Packages" }) do
+    if #roots[root].entries > 0 then
+      entries[#entries + 1] = { label = root, entries = sorted(roots[root]) }
+    end
+  end
+  if #entries == 0 then
+    entries[1] = { label = "The nodes have every type", enabled = false }
+  end
+  return entries
+end
+
+---A free path for a node file named after a node, in a folder of the project's that ends with a slash, `nodes/` when it is left out or is
+---not in `nodes/`, as a node file is there (DESIGN 3.1): the name in lower case, with `_` for what is not a letter, a digit, `_` or `-`,
+---and a number after it when that name is taken, on disk or in taken, as `nodes/ring_2.lua` (DESIGN 13.5).
+---@param name string? the node's name
+---@param dir string? the folder
+---@param taken table<string, true>? paths given already, to files not yet written
+---@return string path
+function shared.freeNodeFile(name, dir, taken)
+  dir = dir and dir:match("^nodes/") and dir or "nodes/"
+  local base = (name or ""):gsub("[^%w_%-]+", "_"):lower()
+  base = base ~= "" and base or "node"
+  local path, number = dir .. base .. ".lua", 1
+  while (taken and taken[path]) or fs.info(project.folder() .. path) do
+    number = number + 1
+    path = ("%s%s_%d.lua"):format(dir, base, number)
+  end
+  return path
 end
 
 return shared

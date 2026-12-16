@@ -1,6 +1,6 @@
 -- The preview (DESIGN 12.3 to 12.5): it draws views of node files for the editor's node views, and answers
 -- what a component type declares. It runs no game: no load, update or event reaches a component.
--- It draws a view only when the editor asked and has taken the view's last frame.
+-- It draws a view only when the editor asked, and while fewer than two of the view's frames are on their way (DESIGN 12.4).
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
 local part = ...
@@ -15,6 +15,7 @@ local build = require("onlr.library.build")
 local component = require("onlr.library.component")
 local shaders = require("onlr.library.shader")
 local graph = require("onlr.library.graph")
+local save = require("onlr.library.save")
 
 local preview = {}
 
@@ -22,6 +23,7 @@ local preview = {}
 ---@class onlr.View
 ---@field id integer the editor's number for it
 ---@field path string the node file
+---@field overlays table? what the editor's node view leaves out: each overlay that is off is false (DESIGN 13.3)
 ---@field x number the point of the world at the view's top left
 ---@field y number
 ---@field zoom number
@@ -35,10 +37,20 @@ local preview = {}
 ---@field files table<string, boolean>? the node files that its nodes come from: its own and its instances' bases
 ---@field dirty boolean it must be drawn again
 ---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
----@field boundsDue boolean? its nodes changed, so their bounds are sent again
----@field waiting boolean its last frame was sent, and the editor has not taken it yet
+---@field boundsDue boolean? its nodes changed, so all their bounds are sent again
+---@field boundsChanged table<onlr.Node, boolean>? the nodes that an edit changed, whose bounds and those under them are sent again
+---@field inFlight integer how many of its frames the editor has not taken yet, at most link.IN_FLIGHT (DESIGN 12.4)
+---@field memory onlr.memory.region? where its frames' pixels lie, which the editor shares (DESIGN 12.4)
+---@field slot integer? the slot of its memory that its last frame went in
 ---@field canvas love.Canvas?
 ---@field swapped love.Canvas?
+---@field ghost onlr.Node? what a file dragged over the node view makes when it drops, drawn half seen under its first node (DESIGN 13.3)
+---@field ghostText string? the node file of the ghost, which the editor sent
+---@field ghostCanvas love.Canvas?
+---@field keepOrder boolean? set by the preview, so scene.draw keeps the order of drawing in orders (DESIGN 12.4)
+---@field orders table? the kept order of drawing, which the preview drops when the order may have changed
+---@field extents table<onlr.Node, table> where each node draws, as a rectangle in the world, so a view draws only the nodes in it;
+---the preview drops a node's, and those of the nodes under it, when its place or its values change (DESIGN 12.4)
 
 ---@type table<integer, onlr.View>
 local views = {}
@@ -66,13 +78,49 @@ local function loadEditor(node)
   end
 end
 
+-- Drops where a node and the nodes under it draw, which the view's next draw works out again (DESIGN 12.4): after a change of the
+-- node's place or values, or a step of its updateEditor.
+local function dropExtents(view, node)
+  view.extents[node] = nil
+  for _, child in ipairs(node._children) do
+    dropExtents(view, child)
+  end
+end
+
 -- Forgets a view's nodes: the engine lets go of their components and of the files that they held, so a long session does not
 -- keep every view it ever made (DESIGN 12.3). The preview never called their load, so no destroy is called.
 local function forget(view)
   if view.root then
     life.finish(view.root, data)
   end
-  view.root, view.scope, view.files = nil, nil, nil
+  -- the kept order of drawing holds the old nodes too (DESIGN 12.4)
+  view.root, view.scope, view.files, view.orders = nil, nil, nil, nil
+  view.extents = setmetatable({}, { __mode = "k" })
+end
+
+-- Makes a view's ghost from the node file that the editor made of the dragged files, as their drop would add them under the view's first
+-- node, or forgets it for false (DESIGN 13.3). It is a node file of its own, kept by a name that no file of the project has.
+local function setGhost(view, text)
+  if (text or nil) == view.ghostText then
+    return
+  end
+  if view.ghost then
+    life.finish(view.ghost, data)
+  end
+  local name = "?ghost/" .. view.id
+  view.ghost, view.ghostText = nil, text or nil
+  data.texts[name] = text or nil
+  data.forget(name)
+  if text then
+    local ok, root = pcall(build.file, name, true)
+    if ok then
+      view.ghost = root
+      for _, entry in ipairs(ordered(root)) do
+        loadEditor(entry.node)
+      end
+    end
+  end
+  view.dirty = true
 end
 
 -- Makes a view's nodes from its node file, as the editor holds it. A file that does not load leaves the view empty.
@@ -101,28 +149,41 @@ local function loadAll()
   end
 end
 
--- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3).
+-- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3): all of them, as a list in the order of
+-- drawing, or after edits only those of the edited nodes and of the nodes under them, as changed, which the editor puts in place of
+-- what it has. So a drag in a file of thousands of nodes sends a few of them.
 local function sendBounds(view)
-  view.boundsDue = false
-  send({ type = "bounds", view = view.id, nodes = view.root and scene.bounds(view.root, pathOf) or {} })
+  local message = { type = "bounds", view = view.id }
+  if view.boundsDue or not view.root then
+    message.nodes = view.root and scene.bounds(view.root, pathOf) or {}
+  else
+    message.changed = scene.boundsUnder(view.boundsChanged or {}, pathOf)
+  end
+  view.boundsDue, view.boundsChanged = false, nil
+  send(message)
 end
 
 -- Draws a view into its canvas, and sends its pixels as a frame (DESIGN 12.4).
 local function draw(view)
   view.dirty = false
-  local pixels, failed = scene.draw(view, view.root, function(node)
+  view.keepOrder = true
+  local data, failed = scene.draw(view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
-  end, function(node)
+  end or nil, function(node)
     return view.chosen[node._path] == true
   end)
-  if not pixels then
+  if not data then
     return
   end
-  if failed or view.boundsDue then
+  view.inFlight = view.inFlight + 1
+  link.sendFrame(view, { type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, data)
+  -- after the frame, so the editor shows it before it reads them
+  if failed then
+    view.boundsDue = true
+  end
+  if view.boundsDue or view.boundsChanged then
     sendBounds(view)
   end
-  view.waiting = true
-  send({ type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, pixels)
 end
 
 -- A declaration as the editor gets it: its kind, default and options, and for a group its fields in their order.
@@ -145,7 +206,8 @@ local function declared(name, decl)
   return out
 end
 
--- Answers what a component type declares: its properties in their order, and the types that it needs (DESIGN 12.5).
+-- Answers what a component type declares: its properties in their order, with whether a save keeps each, and the types that it needs
+-- (DESIGN 12.5).
 local function answer(name)
   local ok, info = pcall(component.type, name)
   if not ok then
@@ -155,6 +217,7 @@ local function answer(name)
   local properties = {}
   for i, p in ipairs(info.properties) do
     properties[i] = declared(p.name, p.decl)
+    properties[i].kept = save._kept(p.decl)
   end
   send({
     type = "answer",
@@ -162,7 +225,8 @@ local function answer(name)
     file = info.file,
     properties = properties,
     needs = info.needs,
-    shows = info.table.drawEditor ~= nil,
+    conflicts = info.conflicts,
+    shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end
 
@@ -193,7 +257,7 @@ end
 -- editor holds, in the block, or else from the file, or the text that the editor sent for it (DESIGN 12.2). The answer holds the code and, for each of its lines, its block's id; or
 -- the error, which names the block that it is about, when there is one.
 -- With whole, an ira-shader's answer is the whole shader, as Copy as GLSL writes it (DESIGN 13.9), with its externs and effect, and an
--- ira-script's the whole script, as Copy as Lua Script writes it: graph.lua's component type with its functions.
+-- ira-script's the whole script, as Copy as Lua script writes it: graph.lua's component type with its functions.
 local function answerBuild(path, kind, block, whole)
   local out = { type = "buildAnswer", path = path }
   local ok, g = pcall(function()
@@ -211,7 +275,7 @@ local function answerBuild(path, kind, block, whole)
       code, lines = graph.glsl(g)
     elseif whole and kind == "script" then
       -- named as the type that the game loads it as: ira-scripts/door.lua is door (DESIGN 6.1)
-      code, lines = graph.lua(g, (path:gsub("^ira%-scripts/", ""):gsub("%.lua$", ""):gsub("/", ".")))
+      code, lines = graph.lua(g, graph.typeName(path))
     else
       code, lines = graph.build(g, kind)
     end
@@ -241,6 +305,12 @@ function handlers.file(message, block)
     end
     return
   end
+  -- another file that a component reads, such as a tileset that the Tile workspace's inspector changed: every view is made again, as the
+  -- preview does not know which components read it (DESIGN 12.2, 11.7)
+  if not message.path:match("^nodes/") then
+    loadAll()
+    return
+  end
   for _, view in pairs(views) do
     if not view.root or view.files[message.path] then
       load(view)
@@ -259,8 +329,12 @@ function handlers.change(message)
           node[field] = value
         elseif field == "z" then
           node._z = value
+          view.orders = nil
+          -- the order of drawing changes, which the editor's list of all the bounds follows
+          view.boundsDue = true
         elseif field == "active" then
           node._active = value and true or false
+          view.orders = nil
         end
       end
       for typeName, values in pairs(message.values or {}) do
@@ -272,10 +346,14 @@ function handlers.change(message)
         end
       end
       if message.values then
+        -- loadEditor may change what the node draws as, such as a group
         loadEditor(node)
+        view.orders = nil
       end
+      dropExtents(view, node)
       view.dirty = true
-      view.boundsDue = true
+      view.boundsChanged = view.boundsChanged or {}
+      view.boundsChanged[node] = true
     end
   end
 end
@@ -285,18 +363,25 @@ function handlers.view(message)
   local view = views[message.id]
   if message.closed then
     if view then
+      setGhost(view, false)
       forget(view)
+      link.dropMemory(view)
     end
     views[message.id] = nil
     return
   end
   if not view then
-    view = { id = message.id, path = message.path, chosen = {}, hidden = {}, waiting = false, dirty = true, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+    view = {
+      id = message.id, path = message.path, chosen = {}, hidden = {}, inFlight = 0, dirty = true, x = 0, y = 0, zoom = 1, width = 0,
+      height = 0, extents = setmetatable({}, { __mode = "k" }),
+    }
     views[message.id] = view
   end
   view.path = message.path or view.path
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)
+  -- what the node view's Overlays bar leaves out (DESIGN 13.3): marks, shaders and motion
+  view.overlays = message.overlays or view.overlays
   if message.hidden then
     view.hidden = {}
     for _, id in ipairs(message.hidden) do
@@ -313,17 +398,37 @@ function handlers.view(message)
   if view.path ~= view.loaded then
     load(view)
   end
+  if message.ghost ~= nil then
+    setGhost(view, message.ghost)
+  end
+  -- the editor's view dropped the nodes that it had, so it gets all their bounds, not only those that changed (DESIGN 12.3)
+  if message.fresh then
+    view.boundsDue = true
+  end
   view.dirty = true
 end
 
 -- A picture of an ira-shader, for the Preview panel or a graph panel's blocks, and the editor's taking of its frame (DESIGN 13.9).
 handlers.shaderView = shaderview.view
 handlers.shaderShown = shaderview.shown
+handlers.shaderClock = shaderview.clock
 
--- The editor has taken the view's last frame.
+-- The editor has taken the view's oldest frame on its way, and its slot of memory may be written again.
 function handlers.shown(message)
-  if views[message.id] then
-    views[message.id].waiting = false
+  local view = views[message.id]
+  if view then
+    view.inFlight = math.max(0, view.inFlight - 1)
+  end
+end
+
+-- The editor cannot open the memory that the frames lie in: they go through the link from now on, and each view is drawn again, as
+-- the editor did not show the frame (DESIGN 12.4).
+function handlers.memory(message)
+  if message.ok == false then
+    link.memory = false
+    for _, view in pairs(views) do
+      view.dirty = true
+    end
   end
 end
 
@@ -358,6 +463,11 @@ local MOVES = 30
 -- Calls updateEditor on the components of a view's chosen nodes, when the time of a step has passed, and gives whether one
 -- moved, so the view is drawn again. A component that fails marks its node, and moves no more until its node is made again.
 local function move(view, now)
+  -- with Motion off in the node view's Overlays bar, nothing moves (DESIGN 13.3)
+  if view.overlays and view.overlays.motion == false then
+    view.moved = nil
+    return false
+  end
   local dt = now - (view.moved or now)
   if view.moved and dt < 1 / MOVES then
     return false
@@ -368,6 +478,8 @@ local function move(view, now)
     for _, r in ipairs(node and node._active and node._records or {}) do
       local c = r.component
       if r.enabled and c.updateEditor and not c._stopped then
+        -- what the node draws may change with it, such as an animation's frame, or its place
+        dropExtents(view, node)
         local ok, err = pcall(c.updateEditor, c, math.min(dt, 0.1))
         if not ok then
           c._stopped = true
@@ -379,6 +491,10 @@ local function move(view, now)
     end
   end
   view.moved = moved and now or nil
+  if moved then
+    -- an updateEditor may change the order of drawing, such as a node's z (DESIGN 6.5)
+    view.orders = nil
+  end
   return moved
 end
 
@@ -404,14 +520,16 @@ local function run()
     end
     local moving = false
     for _, view in pairs(views) do
-      if not view.waiting and move(view, love.timer.getTime()) then
+      -- a chosen node moves only when the editor took every frame, so a slow editor gets fewer steps (DESIGN 6.5)
+      if view.inFlight == 0 and move(view, love.timer.getTime()) then
         view.dirty = true
       end
       moving = moving or view.moved ~= nil
-      if view.dirty and not view.waiting then
+      if view.dirty and view.inFlight < link.IN_FLIGHT then
         draw(view)
         busy = true
-      elseif view.boundsDue then
+      elseif (view.boundsDue or view.boundsChanged) and not view.dirty then
+        -- bounds with no frame to come; else they go after the frame that shows them (DESIGN 12.4)
         sendBounds(view)
       end
     end
