@@ -2283,13 +2283,10 @@ function part.newFile(folder, path)
   return ok, message
 end
 
----Marks the block that an error names red, in the graph panels that show its graph, with the error as its tooltip, until the graph
----changes or the game plays again (DESIGN 6.8, 13.9). With open, as the console's link does, opens the graph and chooses the block.
----@param path string the graph's file
----@param block string? the block's id
----@param message string
----@param open boolean?
-function part.showError(path, block, message, open)
+-- Marks the block that an error names red, in the graph panels that show its graph, with the error as its tooltip, until the graph
+-- changes or the game plays again (DESIGN 6.8, 13.9). With open, as the console's link does, opens the graph and chooses the block.
+-- The runners tell of the error with onlr.graphError, as they know no panel.
+local function showError(path, block, message, open)
   if not project.graphKind(path) then
     return
   end
@@ -2308,10 +2305,17 @@ function part.showError(path, block, message, open)
   end
 end
 
+ecs.event.subscribe("onlr.graphError", function(_, named)
+  showError(named.file, named.block, named.text, named.open)
+end)
+
 ---The graph panel that has the focus, for the node view's functions that act on it (DESIGN 13.9).
 ---@return onlr.editor.Graph?
 function part.focused()
   return focused and graphs[focused.panel] and focused or nil
 end
+
+-- the node view asks which graph had the focus and which was shown last, and this file requires the node view, so it gives them
+nodeview.useGraphs(part.lastGraph, part.focused)
 
 return part

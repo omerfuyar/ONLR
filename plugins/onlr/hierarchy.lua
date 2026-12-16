@@ -10,6 +10,7 @@ local nodeview = require("nodeview")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
+local tile = require("tile")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -268,8 +269,8 @@ end
 
 -- A node of a layer of tiles (DESIGN 11.7, 13.10): onlr.grid, with the palette's tileset, else the project's first.
 local function grid()
-  local tileset = require("tile").paletteTileset() or ""
-  for _, path in ipairs(require("fields").filesOfKind("tileset")) do
+  local tileset = tile.paletteTileset() or ""
+  for _, path in ipairs(fields.filesOfKind("tileset")) do
     if tileset ~= "" then
       break
     end

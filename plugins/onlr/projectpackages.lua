@@ -1,0 +1,392 @@
+-- The open project's packages (DESIGN 11.2, 13.11): ONLR's beside the project's, copying one in, updating and removing one, and
+-- what of the project uses one.
+
+local ecs = require("ecs")
+local fs = require("fs")
+local format = require("format")
+local resolve = require("resolve")
+local cache = require("projectfiles")
+local edits = require("projectedits")
+local absolute, writeFile, walk, getFile, tree = cache.absolute, cache.writeFile, cache.walk, cache.getFile, cache.tree
+local forgetTypes, scanTypes, edit, copyFolder = cache.forgetTypes, cache.scanTypes, cache.edit, cache.copyFolder
+local removeFolder, replaceFolder, home = cache.removeFolder, cache.replaceFolder, cache.home
+local target, newNodeFile, nodeFiles = edits.target, edits.newNodeFile, edits.nodeFiles
+
+-- Where user-added packages live outside projects, when OpenECS has a tool folder.
+local function userPackagesFolder()
+  local tool = ecs.path.known("tool")
+  return tool and (tool .. "packages/") or nil
+end
+
+-- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
+local function packageSource(name)
+  if type(name) ~= "string" or name == "onlr" or not name:match("^[%w_]+$") then
+    return nil
+  end
+  if fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
+    return home() .. "packages/" .. name
+  end
+  local user = userPackagesFolder()
+  if user and fs.info(user .. name .. "/manifest.lua") then
+    return user .. name
+  end
+end
+
+-- Offers to copy ONLR packages declared in manifest.packages when their folders are missing from packages/, e.g. in a freshly cloned git repo.
+local function restoreMissingPackages(folder)
+  local manifestText = format.readFile(folder .. "manifest.lua")
+  local okRead, manifest = pcall(format.read, manifestText or "", folder .. "manifest.lua")
+  if not okRead or type(manifest) ~= "table" or type(manifest.packages) ~= "table" then
+    return
+  end
+  local missing = {}
+  for _, name in ipairs(manifest.packages) do
+    if type(name) == "string" and name ~= "onlr" and not fs.info(folder .. "packages/" .. name .. "/manifest.lua") and packageSource(name) then
+      missing[#missing + 1] = name
+    end
+  end
+  if #missing == 0 then
+    return
+  end
+  local answer = ecs.dialog.showMessage("Restore packages",
+    ("The project lists %s in manifest.lua, which %s missing from packages/. Restore from ONLR?"):format(
+      table.concat(missing, ", "), #missing == 1 and "is" or "are"),
+    { "Restore", "Skip" })
+  if answer ~= 1 then
+    return
+  end
+  for _, name in ipairs(missing) do
+    local src = assert(packageSource(name))
+    local ok, why = copyFolder(src, folder .. "packages/" .. name)
+    if not ok then
+      ecs.dialog.showMessage("Restore packages",
+        ("The package %s could not be copied: %s"):format(name, tostring(why)), { "OK" })
+    end
+  end
+end
+
+local function syncManifestPackages(addName, removeName)
+  local file = getFile("manifest.lua")
+  if not (file and file.data) then
+    return
+  end
+  local list, has = {}, {}
+  for _, name in ipairs(type(file.data.packages) == "table" and file.data.packages or {}) do
+    if name ~= "onlr" and name ~= removeName and not has[name] then
+      has[name] = true
+      list[#list + 1] = name
+    end
+  end
+  if addName and addName ~= "onlr" and not has[addName] then
+    list[#list + 1] = addName
+  end
+  table.sort(list)
+  local nextList = #list > 0 and list or nil
+  if format.same(file.data.packages, nextList) then
+    return
+  end
+  file.data.packages = nextList
+  local text = format.write(file.data, "manifest")
+  file.text = text
+  if not file.dirty then
+    writeFile("manifest.lua", text)
+    file.saved, file.disk = text, text
+  end
+end
+
+-- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
+-- 11.10, 13.10), and makes its types known.
+---@param name string such as "push"
+---@return boolean done
+---@return string? message why it is not
+local function addPackage(name)
+  if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
+    syncManifestPackages(name, nil)
+    return true
+  end
+  local src = packageSource(name)
+  if not src then
+    return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
+  end
+  copyFolder(src, absolute("packages/" .. name))
+  syncManifestPackages(name, nil)
+  scanTypes()
+  forgetTypes(assert(cache.P))
+  -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
+  ecs.event.emit("onlr.restartPreview")
+  ecs.event.emit("onlr.types")
+  return true
+end
+
+-- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): the push package, copied from ONLR's
+-- own when the project lacks it, and a push.screen of the window's size on the top node, which is made when there is none.
+---@return boolean done
+---@return string? message why it is not
+local function scaleToWindow()
+  local manifest = getFile("manifest.lua")
+  local data = manifest and manifest.data
+  if not data then
+    return false, "The manifest does not load."
+  end
+  local added, why = addPackage("push")
+  if not added then
+    return false, why
+  end
+  -- the top node that the manifest names, else nodes/top.lua, the one there or a new one, as a reset of Top node leaves the file
+  local named = type(data.topNode) == "string" and data.topNode or nil
+  local top = named and fs.info(absolute(named)) and named or "nodes/top.lua"
+  if not fs.info(absolute(top)) then
+    local ok, message = newNodeFile(top)
+    if not ok then
+      return false, message
+    end
+  end
+  local file = getFile(top)
+  if not (file and file.data) then
+    return false, top .. " is not a node file that loads."
+  end
+  local window = type(data.window) == "table" and data.window or {}
+  local changed = edit("Scale the game to the window", function(touch)
+    touch("manifest.lua").topNode = top
+    touch(top)
+    local first = tree(top).first
+    local screen = resolve.component(target(first, true), "push.screen", true)
+    screen.width, screen.height = window.width or 800, window.height or 600
+  end)
+  return changed
+end
+
+-- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, and what of the project uses one.
+
+-- A package's manifest, read as data, or nil.
+local function packageManifest(folder)
+  local text = format.readFile(folder .. "manifest.lua")
+  local ok, data = pcall(format.read, text or "", "manifest.lua")
+  return ok and type(data) == "table" and data or nil
+end
+
+-- Whether a version, "1.2.3", is older than another.
+local function older(a, b)
+  local x, y = {}, {}
+  for n in tostring(a):gmatch("%d+") do
+    x[#x + 1] = tonumber(n)
+  end
+  for n in tostring(b):gmatch("%d+") do
+    y[#y + 1] = tonumber(n)
+  end
+  for i = 1, math.max(#x, #y) do
+    if (x[i] or 0) ~= (y[i] or 0) then
+      return (x[i] or 0) < (y[i] or 0)
+    end
+  end
+  return false
+end
+
+-- What packages() found last, kept until a package or the project's files change, as the panels that show it draw it again on each
+-- hover, and finding it reads every package's folder and manifest (DESIGN 13.11).
+local packagesFound
+
+-- The folders of a folder, or none when it is not there, as the user's packages folder is until the user makes it.
+local function folders(dir)
+  local out = {}
+  for _, entry in ipairs(format.list(dir)) do
+    if entry.type == "folder" then
+      out[#out + 1] = entry.name
+    end
+  end
+  return out
+end
+
+-- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, whether
+-- the project's is older than ONLR's, and the component types that the project's holds.
+---@return { name: string, group: "builtin"|"firstParty"|"user", ours: table?, user: table?, theirs: table?, older: boolean, types: string[] }[]
+local function packages()
+  if packagesFound then
+    return packagesFound
+  end
+  local byName, list = {}, {}
+  local function add(name, key, manifest)
+    if name == "onlr" or not manifest then
+      return
+    end
+    if not byName[name] then
+      byName[name] = { name = name, older = false, group = "user" }
+      list[#list + 1] = byName[name]
+    end
+    byName[name][key] = manifest
+  end
+  for _, name in ipairs(folders(home() .. "packages")) do
+    add(name, "ours", packageManifest(home() .. "packages/" .. name .. "/"))
+  end
+  local user = userPackagesFolder()
+  if user then
+    for _, name in ipairs(folders(user)) do
+      if not (byName[name] and byName[name].ours) then
+        add(name, "user", packageManifest(user .. name .. "/"))
+      end
+    end
+  end
+  if cache.P then
+    for _, name in ipairs(folders(absolute("packages"))) do
+      add(name, "theirs", packageManifest(absolute("packages/" .. name .. "/")) or { name = name })
+    end
+  end
+  for _, entry in ipairs(list) do
+    entry.types = {}
+    if entry.theirs then
+      local components = absolute("packages/" .. entry.name .. "/components")
+      for _, file in ipairs(format.list(components)) do
+        if file.type == "file" and file.name:match("%.lua$") then
+          entry.types[#entry.types + 1] = entry.name .. "." .. file.name:gsub("%.lua$", "")
+        end
+      end
+      table.sort(entry.types)
+    end
+    local upstream = entry.ours or entry.user
+    if entry.ours then
+      entry.group = type(entry.ours.library) == "table" and "firstParty" or "builtin"
+    else
+      entry.group = "user"
+    end
+    entry.older = upstream ~= nil and entry.theirs ~= nil and older(entry.theirs.version, upstream.version)
+  end
+  table.sort(list, function(a, b)
+    return a.name < b.name
+  end)
+  packagesFound = list
+  return list
+end
+
+for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.disk" }) do
+  ecs.event.subscribe(name, function()
+    packagesFound = nil
+  end)
+end
+
+-- What of the project uses a package, each a file and how: a node of a node file with one of its component types, or a file of the
+-- project's own, outside packages/, that requires it, a graph that names one of its types, or one that names one of its files.
+---@param name string
+---@return { file: string, how: string }[]
+local function packageUses(name)
+  local uses = {}
+  if not cache.P then
+    return uses
+  end
+  local prefix, own = name .. ".", "packages/" .. name .. "/"
+  local seen = {}
+  local function use(file, how)
+    if not seen[file] then
+      seen[file] = true
+      uses[#uses + 1] = { file = file, how = how }
+    end
+  end
+  for _, file in ipairs(nodeFiles()) do
+    -- a package's own node files use its types, as its components do, and are not the project's uses
+    for _, node in ipairs(file:sub(1, #own) ~= own and tree(file).order or {}) do
+      for typeName in pairs(node.components) do
+        if typeName:sub(1, #prefix) == prefix then
+          use(file, typeName .. " on " .. (node.name or node.path))
+        end
+      end
+    end
+  end
+  local quoted = name:gsub("%p", "%%%0")
+  walk("", function(path)
+    -- the packages' own files, the engine's too, are not the project's uses: they name one another in their comments and definitions
+    if seen[path] or not path:match("%.lua$") or path:match("^packages/") or path:match("^build/") then
+      return
+    end
+    local text = format.readFile(absolute(path)) or ""
+    if path == "manifest.lua" then
+      -- the manifest names a package's file as a node or an icon; its exclude, which leaves the package's definitions out, is no use
+      local manifest = getFile("manifest.lua")
+      local fields = format.copy(manifest and manifest.data or {})
+      fields.exclude = nil
+      text = format.write(fields, "data")
+    end
+    if text:match("require%s*%(?%s*[\"']" .. quoted .. "[\"'.]") then
+      use(path, "requires " .. name)
+    elseif text:match("[\"']" .. quoted .. "%.[%w_]+[\"']") and (path:match("ira%-scripts/") or path:match("ira%-shaders/")) then
+      use(path, "names a type of " .. name)
+    elseif text:find(own, 1, true) then
+      use(path, "names a file of " .. name)
+    end
+  end)
+  table.sort(uses, function(a, b)
+    return a.file < b.file
+  end)
+  return uses
+end
+
+-- After a package came, went or changed: its types known again, and the preview started again, as it loads them when it starts.
+local function packagesChanged()
+  scanTypes()
+  forgetTypes(assert(cache.P))
+  ecs.event.emit("onlr.restartPreview")
+  ecs.event.emit("onlr.types")
+  ecs.event.emit("onlr.packages")
+end
+
+-- Replaces a package of ONLR's in the project with ONLR's version, edits in its folder lost (DESIGN 11.2).
+---@return boolean done
+---@return string? message
+local function updatePackage(name)
+  if not cache.P or not name:match("^[%w_]+$") or name == "onlr" then
+    return false, "No such package."
+  end
+  local src = packageSource(name)
+  if not src then
+    return false, ("ONLR has no package %s; it is the project's own."):format(name)
+  end
+  local done, why = replaceFolder(src, absolute("packages/" .. name))
+  if not done then
+    return false, ("%s could not be copied, so the project keeps its own: %s"):format(name, tostring(why))
+  end
+  packagesChanged()
+  return true
+end
+
+-- Removes a package from the project, refused while anything uses it (DESIGN 11.2).
+---@return boolean done
+---@return string? message
+local function removePackage(name)
+  if not cache.P or not name:match("^[%w_]+$") or name == "onlr" then
+    return false, "No such package."
+  end
+  if not fs.info(absolute("packages/" .. name)) then
+    return true
+  end
+  local uses = packageUses(name)
+  if #uses > 0 then
+    return false, ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
+  end
+  removeFolder(absolute("packages/" .. name))
+  syncManifestPackages(nil, name)
+  packagesChanged()
+  return true
+end
+
+-- The project's packages that nothing uses, which Remove unused takes away.
+---@return string[]
+local function unusedPackages()
+  local list = {}
+  for _, entry in ipairs(packages()) do
+    if entry.theirs and #packageUses(entry.name) == 0 then
+      list[#list + 1] = entry.name
+    end
+  end
+  return list
+end
+
+local packaging = {
+  packageSource = packageSource,
+  restoreMissingPackages = restoreMissingPackages,
+  addPackage = addPackage,
+  scaleToWindow = scaleToWindow,
+  packages = packages,
+  packageUses = packageUses,
+  updatePackage = updatePackage,
+  removePackage = removePackage,
+  unusedPackages = unusedPackages,
+}
+return packaging

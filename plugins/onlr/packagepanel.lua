@@ -5,6 +5,8 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
+local fields = require("fields")
+local shared = require("shared")
 
 local STYLES = ui.styles()
 
@@ -42,7 +44,7 @@ function Packages:testState()
     ids[#ids + 1] = "Add" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
   end
-  return { chosen = self.chosen, message = self.message, rects = require("fields").rects(self.panel, ids) }
+  return { chosen = self.chosen, message = self.message, rects = fields.rects(self.panel, ids) }
 end
 
 local function usesOf(name)
@@ -117,7 +119,7 @@ function Packages:details(entry)
     for i, use in ipairs(uses) do
       rows[#rows + 1] = ui.button({ use.file, ui.text("  " .. use.how, { style = STYLES.note }) }, { id = "use" .. i, stretch = true,
         align = "start", tooltip = "Open it", onClick = function()
-          require("shared").openFile(use.file)
+          shared.openFile(use.file)
         end })
     end
     if #rows == 0 then
@@ -139,7 +141,7 @@ end
 
 function Packages:view()
   if project.folder() == "" then
-    return ui.column({ padding = 8 }, { require("fields").empty("No project is open.") })
+    return ui.column({ padding = 8 }, { fields.empty("No project is open.") })
   end
   local list = project.packages()
   local groups = { builtin = {}, firstParty = {}, user = {} }
@@ -230,7 +232,7 @@ return {
   ---Shows the Packages panel with a package chosen, as a double click on its manifest does (DESIGN 13.7).
   ---@param name string
   choose = function(name)
-    require("shared").show("onlr.packages")
+    shared.show("onlr.packages")
     for state in pairs(shown) do
       state.chosen = name
       state.message = nil
