@@ -1,5 +1,5 @@
 -- The component type onlr.shape: a node's outline, a rectangle, a circle, a polygon or a line (DESIGN 10). It draws nothing in the
--- game: onlr.paint draws it, physics.fixture collides with it, shadows.caster casts a shadow of it, and bump.body takes it as its box.
+-- game: onlr.paint draws it, physics.collider collides with it, shadows.caster casts a shadow of it, and bump.body takes it as its box.
 -- So the node's look, its collision and its shadow are one outline, which the user sizes once.
 local onlr = require("onlr")
 

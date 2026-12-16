@@ -15,7 +15,7 @@ format.FORMAT = data.FORMAT
 local NODE = { "format", "id", "instance", "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "componentOrder", "components", "children" }
 -- The order of a manifest's fields (DESIGN 3.2). LÖVE's other settings come between window and defaultFilter.
 local MANIFEST_FIRST = { "format", "name", "id", "gameVersion", "loveVersion", "startNode", "topNode", "window" }
-local MANIFEST_LAST = { "defaultFilter", "fixedRate", "exclude" }
+local MANIFEST_LAST = { "defaultFilter", "fixedRate", "packages", "exclude" }
 local INSTANCE = { "base", "changes" }
 -- The order of a graph's fields, of its properties' and of its blocks' (DESIGN 6.8).
 local GRAPH = { "format", "properties", "needs", "blocks" }

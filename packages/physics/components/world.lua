@@ -12,6 +12,8 @@ local onlr = require("onlr")
 ---@field private contacts table[] what Box2D told during the last step, which the nodes are told after it
 local World = {}
 
+World.conflicts = { "bump.world" }
+
 World.gravity = onlr.property.vector(0, 640, { description = "Pixels a second, each second: 640 down is about Earth's at the default meter" })
 World.meter = onlr.property.number(64, { min = 1, description = "How many pixels are a meter, read when the world is made. Box2D works best with bodies of 0.1 to 10 meters" })
 

@@ -263,8 +263,9 @@ end
 ---choose gets the type's name.
 ---@param names string[]
 ---@param choose fun(name: string)
+---@param conflicts? table<string, string[]>
 ---@return ecs.MenuEntry[]
-function shared.componentMenu(names, choose)
+function shared.componentMenu(names, choose, conflicts)
   local roots = { Engine = { entries = {} }, Packages = { entries = {} }, ["My components"] = { entries = {} } }
   -- the submenu of a path under a root, made as it is first needed
   local function submenu(root, parts)
@@ -297,7 +298,12 @@ function shared.componentMenu(names, choose)
       menu = submenu("My components", parts)
     end
     local source = shared.typeSource(name)
-    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = name .. (source and (", " .. source.file) or ""), onClick = function()
+    local clashes = conflicts and conflicts[name]
+    local tip = name .. (source and (", " .. source.file) or "")
+    if clashes and #clashes > 0 then
+      tip = tip .. " — Conflicts with " .. table.concat(clashes, ", ")
+    end
+    menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = tip, onClick = function()
       choose(name)
     end }
   end

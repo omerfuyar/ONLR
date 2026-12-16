@@ -15,7 +15,7 @@ check.run(function()
   local tree = onlr.tree
   local ground, ball, crate = assert(tree.find("Ground")), assert(tree.find("Ball")), assert(tree.find("Crate"))
   check.equal(tree.root.components.physics.world.meter, 64, "the root has the world")
-  check.equal(#crate.components.physics.body.fixtures, 2, "the crate's body holds the fixtures of the nodes under it")
+  check.equal(#crate.components.physics.body.colliders, 2, "the crate's body holds the colliders of the nodes under it")
   check.equal(ground.components.physics.body:get():getType(), "static", "the ground's body is static")
 
   -- Both fall onto the ground, whose top is at 210: the ball's middle rests at 200, and so does the crate's.
@@ -64,7 +64,7 @@ check.run(function()
   drop.posX, drop.posY = 3000, 0
   drop:addComponent("onlr.shape", { kind = "circle", radius = 4 })
   drop:addComponent("physics.body", { type = "dynamic" })
-  drop:addComponent("physics.fixture")
+  drop:addComponent("physics.collider")
   check.frames(10)
   local falling = assert(drop.components.physics.body:get())
   local _, speed = falling:getLinearVelocity()
@@ -81,19 +81,19 @@ check.run(function()
   check.ok(drop.posY > heldAt, "resumed, it falls on")
   drop:destroy()
 
-  -- A fixture takes its node's onlr.shape: a line of two points is an edge, and of more a chain, both of which collide.
+  -- A collider takes its node's onlr.shape: a line of two points is an edge, and of more a chain, both of which collide.
   local function lineOf(name, points)
     local node = tree.newNode(name)
     -- far beside the level, where nothing falls on it
     node.posX = 2000
     node:addComponent("onlr.shape", { kind = "line", points = points })
     node:addComponent("physics.body", { type = "static" })
-    node:addComponent("physics.fixture")
-    return assert(node.components.physics.fixture:get()):getShape():getType()
+    node:addComponent("physics.collider")
+    return assert(node.components.physics.collider:get()):getShape():getType()
   end
   check.equal(lineOf("Edge", { { x = 0, y = 0 }, { x = 40, y = 0 } }), "edge", "a line of two points is an edge")
   check.equal(lineOf("Chain", { { x = 0, y = 0 }, { x = 40, y = 0 }, { x = 80, y = 20 } }), "chain", "a line of three is a chain")
-  check.equal(ground.components.physics.fixture:get():getShape():getType(), "polygon", "a rectangle is a box, Box2D's polygon")
+  check.equal(ground.components.physics.collider:get():getShape():getType(), "polygon", "a rectangle is a box, Box2D's polygon")
 
   -- A script moves a node: the body goes there, and falls from there.
   ball.posY = 0
@@ -111,29 +111,29 @@ check.run(function()
   check.equal(ground.components.physics.body:get(), nil, "the ground's body is gone")
 
   -- What a script changes after the start reaches Box2D before the next step (DESIGN 11.4). Far beside the level, without
-  -- gravity's help: a static body with a fixture on a node under it.
+  -- gravity's help: a static body with a collider on a node under it.
   local holder = tree.newNode("Holder")
   holder.posX = 3000
   holder:addComponent("physics.body", { type = "static" })
   local part = tree.newNode("Part", holder)
   part:addComponent("onlr.shape", { width = 10, height = 10 })
-  local fixture = part:addComponent("physics.fixture")
+  local collider = part:addComponent("physics.collider")
   check.frames(1)
-  local x1 = assert(fixture:get()):getBoundingBox()
+  local x1 = assert(collider:get()):getBoundingBox()
   part.posX = 50
   check.frames(1)
-  near(assert(fixture:get()):getBoundingBox() - x1, 50, "a fixture's node that moves under its body moves the fixture")
+  near(assert(collider:get()):getBoundingBox() - x1, 50, "a collider's node that moves under its body moves the fixture")
   local function width()
-    local left, _, right = assert(fixture:get()):getBoundingBox()
+    local left, _, right = assert(collider:get()):getBoundingBox()
     return right - left
   end
   local before = width()
   part.components.onlr.shape.width = 30
   check.frames(1)
   near(width() - before, 20, "a shape that a script resizes collides at its new size")
-  fixture.friction = 0.9
+  collider.friction = 0.9
   check.frames(1)
-  near(assert(fixture:get()):getFriction(), 0.9, "a fixture's property that a script changes is set")
+  near(assert(collider:get()):getFriction(), 0.9, "a collider's property that a script changes is set")
   local body = holder.components.physics.body
   body.gravityScale = 0
   body.type = "kinematic"
@@ -150,7 +150,7 @@ check.run(function()
   local function chainOf(loop)
     local node = tree.newNode("Chain", holder)
     node:addComponent("onlr.shape", { kind = "line", points = { { x = 0, y = 0 }, { x = 40, y = 0 }, { x = 20, y = 30 } } })
-    local f = node:addComponent("physics.fixture", { loop = loop })
+    local f = node:addComponent("physics.collider", { loop = loop })
     return assert(f:get()):getShape():getChildCount()
   end
   check.equal({ chainOf(false), chainOf(true) }, { 2, 3 }, "a chain's loop joins its last point to its first")
@@ -167,7 +167,7 @@ check.run(function()
     b.posX, b.posY = a.posX, 50
     b:addComponent("onlr.shape", { kind = "circle", radius = 5 })
     local other = b:addComponent("physics.body", { gravityScale = 0 })
-    b:addComponent("physics.fixture")
+    b:addComponent("physics.collider")
     values = values or {}
     values.kind, values.other = kind, other
     return a:addComponent("physics.joint", values)
@@ -191,7 +191,7 @@ check.run(function()
   dragged.posX, dragged.posY = 7000, 0
   dragged:addComponent("onlr.shape", { kind = "circle", radius = 5 })
   local draggedBody = dragged:addComponent("physics.body", { gravityScale = 0 })
-  dragged:addComponent("physics.fixture")
+  dragged:addComponent("physics.collider")
   local hand = tree.newNode("Hand")
   hand.posX, hand.posY = 7000, 0
   local grab = hand:addComponent("physics.joint", { kind = "mouse", other = draggedBody, maxForce = 100000 })
@@ -210,12 +210,12 @@ check.run(function()
   platform.posX, platform.posY = 9000, 100
   platform:addComponent("onlr.shape", { width = 120, height = 10 })
   platform:addComponent("physics.body", { type = "kinematic" })
-  platform:addComponent("physics.fixture", { friction = 1 })
+  platform:addComponent("physics.collider", { friction = 1 })
   local rider = tree.newNode("Rider")
   rider.posX, rider.posY = 9050, 85
   rider:addComponent("onlr.shape", { width = 10, height = 10 })
   rider:addComponent("physics.body")
-  rider:addComponent("physics.fixture", { friction = 1 })
+  rider:addComponent("physics.collider", { friction = 1 })
   check.frames(60)
   local riderX, riderY = rider.posX, rider.posY
   for _ = 1, 60 do

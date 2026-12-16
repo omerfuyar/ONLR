@@ -18,6 +18,7 @@
 ---@field gammacorrect? boolean as LÖVE's t.gammacorrect
 ---@field defaultFilter? "linear"|"nearest" as love.graphics.setDefaultFilter; linear when left out
 ---@field fixedRate? number how many times a second fixedUpdate is called; 50 when left out
+---@field packages? string[] ONLR packages used by the project, restored when missing from packages/
 ---@field exclude? string[]
 
 ---A component's entry: its properties' values.

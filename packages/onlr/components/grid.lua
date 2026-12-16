@@ -1,6 +1,6 @@
 -- The component type onlr.grid: a layer of tiles at its node, its cells in the node file, drawn from its tileset with a LÖVE sprite
 -- batch, as onlr.sprite draws an image (DESIGN 10, 11.7). Its top left corner is at the node's place, and the node's turn and scale
--- turn and scale it. It is the one owner of its tiles (0.1): bump.body and physics.fixture make its collidable cells collide, and
+-- turn and scale it. It is the one owner of its tiles (0.1): bump.body and physics.collider make its collidable cells collide, and
 -- astar.finder finds paths through them, reading them here, as they read onlr.shape (11.3, 11.4, 11.18).
 -- A cell is its tile's number in the tileset, from 1, 0 for none, with h, v and d after it for a tile flipped across, flipped down,
 -- or flipped along its diagonal, as Tiled keeps them: "12h", "7vd".
@@ -185,7 +185,7 @@ function Grid:_animate(dt)
 end
 
 -- Each frame: animated tiles move on, and the node is told tileChanged(column, row) of each cell that a script changed in cells
--- since the last frame, as set tells it at once, so bump.body and physics.fixture make that cell's collision again (DESIGN 11.7).
+-- since the last frame, as set tells it at once, so bump.body and physics.collider make that cell's collision again (DESIGN 11.7).
 -- The cells are gathered in a list that the grid keeps and empties, so a frame makes no garbage.
 function Grid:update(dt)
   local changed = self._changed or {}

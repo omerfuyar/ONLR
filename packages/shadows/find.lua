@@ -1,5 +1,5 @@
 -- What the shadows package's components share: finding the shadows.world that a light or a caster belongs to (DESIGN 11.14),
--- as physics.find finds a fixture's body. A module of the package, not a component type, so no component requires another's
+-- as physics.find finds a collider's body. A module of the package, not a component type, so no component requires another's
 -- file past the component loader (DESIGN 6.1, 11.2).
 local onlr = require("onlr")
 

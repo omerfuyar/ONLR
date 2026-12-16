@@ -34,7 +34,7 @@ return {
         },
         physics = {
           body = { type = "kinematic" },
-          fixture = { friction = 0.8 },
+          collider = { friction = 0.8 },
         },
       },
     },
@@ -50,7 +50,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = { friction = 0.8 },
+          collider = { friction = 0.8 },
         },
       },
     },
@@ -88,7 +88,7 @@ return {
           body = {
             type = "static",
           },
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -117,7 +117,7 @@ return {
           body = {
             type = "static",
           },
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -164,7 +164,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
       -- each axle holds a wheel to the cart, on a spring along the cart's own down, and its motor turns the wheel
@@ -224,7 +224,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {
+          collider = {
             friction = 1,
           },
         },
@@ -247,7 +247,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {
+          collider = {
             friction = 1,
           },
         },
@@ -298,7 +298,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
     },

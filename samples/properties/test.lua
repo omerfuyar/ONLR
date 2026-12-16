@@ -94,6 +94,13 @@ check.run(function()
   check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badneed"].speed), "its table is as it was")
   check.fails(function() component.type("badneed") end, "nosuchtype", "and it fails again the same way")
 
+  -- conflicts metadata accepts arbitrary type names (even from uninstalled packages) and rejects non-string/empty entries cleanly.
+  local hasConflict = component.type("hasconflict")
+  check.equal(hasConflict.conflicts, { "nosuch.package.comp", "every" }, "conflicts preserves declared names")
+  check.fails(function() component.type("badconflict") end, "conflicts is a list of types' names", "empty conflict entry is rejected")
+  check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badconflict"].speed), "badconflict keeps its declaration table")
+  check.fails(function() component.type("badconflict") end, "conflicts is a list of types' names", "and fails the same way again")
+
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")

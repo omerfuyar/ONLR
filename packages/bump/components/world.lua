@@ -9,6 +9,8 @@ local bump = require("bump")
 ---@class bump.world : onlr.Component
 local World = {}
 
+World.conflicts = { "physics.world" }
+
 World.cellSize = onlr.property.number(64, { min = 1, description = "The size of the cells that bump sorts boxes into" })
 
 --- Not called by the engine: bodies call it. It makes bump's world at the first call,

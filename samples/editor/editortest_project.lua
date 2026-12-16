@@ -151,8 +151,13 @@ local function newProjectTest(test, save, waitUntil)
   end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
   local manifest = read(made .. "manifest.lua")
   for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
-    "height = 720" }) do
+    "height = 720", 'packages = {', '"push"' }) do
     check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
+  end
+  check(not manifest:find('"onlr"', 1, true), "manifest packages excludes onlr engine")
+  local gitignore = read(made .. ".gitignore")
+  for _, line in ipairs({ ".onlr/", "out/", "packages/" }) do
+    check(gitignore:find(line, 1, true), ".gitignore ignores " .. line .. ":\n" .. gitignore)
   end
   check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
   check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
@@ -190,7 +195,7 @@ local function newProjectTest(test, save, waitUntil)
   -- a node with bump.body uses bump, so Remove is refused, and Remove unused keeps it
   local start = read(made .. "nodes/start.lua")
   local file = assert(io.open(made .. "nodes/start.lua", "w"))
-  file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = { bump = { body = {} } },', 1)))
+  file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = {\n    bump = {\n      body = {},\n    },\n  },', 1)))
   file:close()
   check(waitUntil(function()
     local uses = test.call("onlr.packageUses", "bump")
@@ -219,8 +224,89 @@ local function newProjectTest(test, save, waitUntil)
   check(test.dialog().message:find("push", 1, true) and not test.dialog().message:find("bump", 1, true), "naming the unused: " .. test.dialog().message)
   test.key("Return")
   check(waitUntil(function()
+    local m = read(made .. "manifest.lua")
     return read(made .. "packages/push/manifest.lua") == "" and read(made .. "packages/bump/manifest.lua") ~= ""
-  end), "Remove unused takes push and keeps bump")
+      and m:find('"bump"', 1, true) ~= nil and not m:find('"push"', 1, true)
+  end), "Remove unused takes push, keeps bump, and syncs manifest.packages")
+
+  -- Physics + collider ergonomics and component conflicts in Inspector (DESIGN 11.4, 13.4)
+  check(test.call("onlr.addPackage", "physics"), "addPackage copies physics into the project")
+  check(waitUntil(function()
+    return test.call("onlr.previewReady")
+      and table.concat(test.call("onlr.typeNames") or {}, ","):find("physics.collider", 1, true) ~= nil
+  end), "preview loads physics package types")
+  local rootId = assert(read(made .. "nodes/start.lua"):match('id = "([^"]+)"'), "root node has an id")
+  test.call("onlr.showInspector")
+  test.call("onlr.choose", "nodes/start.lua", { rootId })
+  check(test.call("onlr.addComponent", "nodes/start.lua", { rootId }, "physics.body"), "addComponent adds physics.body")
+  save()
+  do
+    local savedStart = read(made .. "nodes/start.lua")
+    check(savedStart:find("body = {", 1, true) and savedStart:find("collider = {", 1, true) and savedStart:find("shape = {", 1, true),
+      "adding physics.body auto-adds physics.collider and onlr.shape:\n" .. savedStart)
+  end
+  local inspId = assert(shown("onlr.inspector"), "Inspector is shown")
+  check(waitUntil(function()
+    local r = test.panel(inspId).state.rects
+    return r and r[rootId .. ":bump.body:conflicts"] ~= nil and r[rootId .. ":physics.body:conflicts"] ~= nil
+  end), "Inspector shows conflicts notices on bump.body and physics.body")
+  check(test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider"), "remove physics.collider")
+  check(waitUntil(function()
+    local r = test.panel(inspId).state.rects
+    return r and r[rootId .. ":physics.body:addCollider"] ~= nil
+  end), "Inspector warns and offers Add collider when physics.body lacks physics.collider")
+  do
+    local ir = test.rect(inspId)
+    local btn = test.panel(inspId).state.rects[rootId .. ":physics.body:addCollider"]
+    for _ = 1, 15 do
+      if btn and btn.y >= 0 and btn.y + btn.height <= ir.height then
+        break
+      end
+      test.wheel(ir.x + ir.width / 2, ir.y + ir.height / 2, (btn and btn.y < 0) and 3 or -3)
+      test.wait(0.05)
+      btn = test.panel(inspId).state.rects[rootId .. ":physics.body:addCollider"]
+    end
+    check(btn ~= nil, "Add collider button has a rect")
+    test.click(ir.x + btn.x + btn.width / 2, ir.y + btn.y + btn.height / 2)
+  end
+  check(waitUntil(function()
+    local r = test.panel(inspId).state.rects
+    return r and r[rootId .. ":physics.body:addCollider"] == nil and r[rootId .. ":physics.collider:enabled"] ~= nil
+  end), "clicking Add collider restores physics.collider")
+  save()
+
+  -- Closing and reopening after deleting packages/bump prompts to restore missing declared packages.
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return test.call("onlr.folder") == "" and p and p.state and p.state.rects and p.state.rects.recent1 ~= nil
+  end), "Start panel offers recent project")
+  os.execute(("rm -rf '%spackages/bump'"):format(made))
+  do
+    local sid = shown("onlr.start")
+    local sp = test.rect(sid)
+    local r1 = test.panel(sid).state.rects.recent1
+    for _ = 1, 15 do
+      if r1 and r1.y + r1.height <= sp.height then
+        break
+      end
+      test.wheel(sp.x + sp.width / 2, sp.y + sp.height / 2, -5)
+      test.wait(0.05)
+      r1 = test.panel(sid).state.rects.recent1
+    end
+    test.click(sp.x + r1.x + r1.width / 2, sp.y + r1.y + r1.height / 2)
+  end
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 6), "opening a project with missing declared packages asks to restore them")
+  check(test.dialog().title == "Restore packages" and test.dialog().message:find("bump", 1, true),
+    "Restore packages dialog names bump: " .. tostring(test.dialog().message))
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.folder") == made and read(made .. "packages/bump/manifest.lua") ~= ""
+  end, 8), "Restore copies missing bump package back into the project")
+
   test.call("onlr.open", here)
   test.wait(0.5)
   os.execute(("rm -rf '%s'"):format(made))
