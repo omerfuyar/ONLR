@@ -174,8 +174,8 @@ end
 
 -- Whether a game plays, and whether it is paused: settings that the editor sets for the run only, so the Game menu shows its Play
 -- and Pause entries on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
-ecs.setting.declare({ name = "playing", type = "bool", default = false, description = "Whether a game plays; the editor sets it, for the Game menu's Play" })
-ecs.setting.declare({ name = "paused", type = "bool", default = false, description = "Whether the game is paused; the editor sets it, for the Game menu's Pause" })
+ecs.setting.declare({ name = "playing", type = "bool", default = false, hidden = true, description = "Whether a game plays; the editor sets it, for the Game menu's Play" })
+ecs.setting.declare({ name = "paused", type = "bool", default = false, hidden = true, description = "Whether the game is paused; the editor sets it, for the Game menu's Pause" })
 
 ecs.event.subscribe("onlr.state", function()
   local playing = runners.running.playing == true
@@ -201,9 +201,9 @@ ecs.setting.declare({
 
 ecs.setting.declare({
   name = "love",
-  type = "string",
-  description = "LÖVE's executable, which runs the preview and the game; when empty, the variable LOVE names it, or else the LÖVE that the Game bar downloaded",
-  default = "",
+  type = "path",
+  description = "LÖVE's executable, which runs the preview and the game",
+  default = runtimes.defaultLove(),
 })
 
 local isWindows = package.config:sub(1, 1) == "\\"
