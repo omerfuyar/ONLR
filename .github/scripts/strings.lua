@@ -21,7 +21,8 @@ local files = list("find plugins/onlr packages/*/components packages/onlr/librar
 
 -- The props whose string a user reads, and the calls whose first string is.
 local KEYS = { tooltips = true, tooltip = true, label = true, title = true, description = true, placeholder = true, heading = true, note = true, doc = true }
-local CALLS = { "console%.add%(", "fields%.empty%(", "ui%.text%(", "ui%.button%(", "ui%.notice%(%s*\"%w+\"%s*,", "ui%.notice%(%s*'%w+'%s*," }
+local CALLS = { "console%.add%(", "fields%.empty%(", "ui%.text%(", "ui%.button%(", "ui%.notice%(%s*\"%w+\"%s*,",
+  "ui%.notice%(%s*'%w+'%s*," }
 
 -- A string literal at i, in quotes or long brackets: its text and the position after it, or nil.
 local function literal(text, i)
@@ -223,14 +224,16 @@ os.execute("mkdir -p \"$(dirname '" .. out .. "')\"")
 local file = assert(io.open(out, "wb"))
 local up = ("../"):rep(select(2, out:gsub("/", "")))
 file:write("# ONLR's text\n\n")
-file:write(("%d texts in %d files, by file and line, as `.github/scripts/strings.lua` found them on %s. A link opens the line. "):format(total,
+file:write(("%d texts in %d files, by file and line, as `.github/scripts/strings.lua` found them on %s. A link opens the line. ")
+:format(total,
   #sections, os.date("%Y-%m-%d")))
-file:write("A value joined into a text shows as …. OpenECS-std's panels, such as Files, Console and Git, keep theirs in OpenECS-std.\n")
+file:write(
+"A value joined into a text shows as …. OpenECS-std's panels, such as Files, Console and Git, keep theirs in OpenECS-std.\n")
 for _, section in ipairs(sections) do
   file:write(("\n## %s\n\n"):format(section.path))
   for _, entry in ipairs(section.entries) do
     local shown = entry.text:gsub("|", "\\|"):gsub("\n", " ")
-    file:write(("- [%d](%s%s:%d) **%s** %s\n"):format(entry.line, up, section.path, entry.line, entry.kind, shown))
+    file:write(("- [%d](%s%s#L%d) **%s** %s\n"):format(entry.line, up, section.path, entry.line, entry.kind, shown))
   end
 end
 file:close()
