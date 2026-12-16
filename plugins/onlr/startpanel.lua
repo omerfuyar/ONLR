@@ -23,15 +23,6 @@ local function firstLocation()
   return beside or os.getenv("HOME") or os.getenv("USERPROFILE") or ""
 end
 
--- The places of the elements with these ids, for a test.
-local function rectsOf(panel, ids)
-  local found = {}
-  for _, id in ipairs(ids) do
-    local r = ui.rect(panel, id)
-    found[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
-  end
-  return found
-end
 
 ---@class onlr.editor.Start
 ---@field panel ecs.Panel
@@ -226,7 +217,7 @@ function Start:saveState()
     ids[#ids + 1] = "package:" .. name
   end
   return {
-    rects = rectsOf(self.panel, ids),
+    rects = fields.rects(self.panel, ids),
     message = self.message,
     width = self.form.width,
     height = self.form.height,

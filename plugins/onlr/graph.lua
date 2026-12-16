@@ -686,20 +686,7 @@ end
 
 -- Colours as ui takes them
 
-local function hex(c)
-  local function part(v)
-    return math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5)
-  end
-  return ("#%02X%02X%02X%02X"):format(part(c[1]), part(c[2]), part(c[3]), part(c[4] or 1))
-end
-
-local function unhex(text)
-  local r, g, b, a = tostring(text):match("^#(%x%x)(%x%x)(%x%x)(%x?%x?)$")
-  if not r then
-    return { 1, 1, 1, 1 }
-  end
-  return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a ~= "" and tonumber(a, 16) / 255 or 1 }
-end
+local hex, unhex = fields.hex, fields.rgba
 
 -- A curve's field, as the inspector shapes it, from the y at its bottom to the y at its top, range's min and max, 0 and 1 when left out;
 -- with setRange, two numbers under it set them, and setRange gets the points too, each kept between the new two (DESIGN 13.9).

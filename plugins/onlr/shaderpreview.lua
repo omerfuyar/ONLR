@@ -142,7 +142,7 @@ function Preview:view(surface)
     ui.column({ id = "area", grow = 1, align = "center" }, area),
   }
   if self.problem then
-    rows[#rows + 1] = ui.text(self.problem, { id = "problem", color = "error", wrap = true, padding = 6 })
+    rows[#rows + 1] = ui.notice("error", self.problem, { id = "problem", padding = 6 })
   end
   rows[#rows + 1] = ui.row({ id = "foot", style = STYLES.bar, padding = 6, gap = 6, align = "center", wrap = true }, {
     ui.text("On", { color = "textDim" }),
