@@ -11,7 +11,6 @@ local fields = require("fields")
 local tile = require("tile")
 
 local STYLES = ui.styles()
-local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
 
 local part = { functions = {} }
 
@@ -59,7 +58,7 @@ function TilesBar:view()
   else
     note = ("Stamp %d × %d on %s"):format(stamp.width, stamp.height, grid.node.name or "the grid")
   end
-  return ui.row(BAR, {
+  return fields.bar({
     ui.selector(selected, choices, {
       id = "tool", keys = keys, tooltips = tooltips,
       onChange = function(choice)
@@ -204,7 +203,7 @@ function TilesetBar:view()
     end
     labels[i] = path:match("^tilesets/(.*)$") or path
   end
-  return ui.row(BAR, {
+  return fields.bar({
     #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The chosen grid's tileset",
       tooltip = "The tileset that the palette shows", onChange = function(choice)
         tile.setPaletteTileset(paths[choice])
