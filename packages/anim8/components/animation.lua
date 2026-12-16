@@ -6,34 +6,44 @@ local anim8 = require("anim8")
 
 ---Plays the frames of a sprite sheet on the node's onlr.sprite.
 ---@class anim8.animation : onlr.Component
----@field current string? the name of the animation that plays, or that stopped at its end
+---@field current string? the name of the animation that plays, or waiting at end frame
 ---@field private built table<string, anim8.Animation> anim8's animations, by their names
----@field private made table? the properties that the animations were made from, to tell whether a script changed one
----@field private madeImage love.Image? the sprite's image that they were made from
----@field private _editor boolean? it is in the node view, which tells no node
+---@field private made table? a record of the properties of animations in this component
+---@field private madeImage love.Image? a record of the onlr.sprite's image when the animations were made
+---@field private _editor boolean? is in the node view or not
 local Animation = {}
 
 Animation.needs = { "onlr.sprite" }
 
----The grid: how the sprite's image is cut into frames, as anim8.newGrid takes it.
+---Grid used to cut the sprite's images into frames, a sprite sheet
 Animation.frameWidth = onlr.property.integer(32, { min = 1, heading = "Grid" })
 Animation.frameHeight = onlr.property.integer(32, { min = 1 })
-Animation.left = onlr.property.integer(0, { min = 0, description = "Where the first frame starts, from the image's left" })
-Animation.top = onlr.property.integer(0, { min = 0, description = "Where the first frame starts, from the image's top" })
-Animation.border = onlr.property.integer(0, { min = 0, description = "The space between frames" })
+Animation.left = onlr.property.integer(0,
+  { min = 0, description = "The space between the image's left and the first frame" })
+Animation.top = onlr.property.integer(0,
+  { min = 0, description = "The space between the image's top and the first frame" })
+Animation.border = onlr.property.integer(0,
+  { min = 0, description = "The space between frames, both horizontally and vertically" })
 
----The animations: each plays its runs of the grid's frames one after another. A run takes the frames of its columns and rows,
----in rows, as anim8's grid does, each for its duration.
+---Animations playing through the grid's frames one after another.
 Animation.animations = onlr.property.list(onlr.property.group({
   name = onlr.property.string("idle"),
-  loop = onlr.property.bool(true, { description = "It starts again at its end. Without, it stops on its last frame and its node is told animationEnd(name)" }),
+  loop = onlr.property.bool(true,
+    {
+      description =
+      "Animation goes back to start when it reaches the end. Without, animation stops on its last frame and functionally ends"
+    }),
   frames = onlr.property.list(onlr.property.group({
-    columns = onlr.property.string("1-4", { description = "A column, or a range of them: 3, 1-4, or 4-1 backwards" }),
-    rows = onlr.property.string("1", { description = "A row, or a range of them" }),
-    duration = onlr.property.number(0.1, { min = 0.001, description = "The seconds that each of these frames shows" }),
-  }), { description = "Runs of the grid's frames, played one after another: a run of its own holds a frame longer, or goes on in another row" }),
+      columns = onlr.property.string("1-4", { description = "A single column, or a range (eg. 3, 1-4, 4-1)" }),
+      rows = onlr.property.string("1", { description = "A single row, or a range (eg. 1, 1-3, 3-1)" }),
+      duration = onlr.property.number(0.1, { min = 0.001, description = "Seconds each frame is shown" }),
+    }),
+    {
+      description = "Sequence of the grid's frames"
+    }),
 }), { heading = "Animations" })
-Animation.first = onlr.property.string("", { description = "The animation that plays first: the first of the list when empty" })
+Animation.first = onlr.property.string("",
+  { description = "The animation that plays first, leave it empty to go sequentially" })
 
 -- A column or a row as anim8 takes it: a number, or a range such as "1-4".
 local function interval(text)
@@ -74,7 +84,7 @@ end
 -- The image and the properties that the animations are made from.
 local MADE_FROM = { "frameWidth", "frameHeight", "left", "top", "border", "animations" }
 
--- Cuts the sprite's image into the grid, and makes each animation, the one that played going on at its frame.
+-- Cuts the sprite's image into the grid, and makes each animation
 function Animation:_make()
   local sprite = self.node.components.onlr.sprite --[[@as onlr.sprite]] -- always there: the type needs it
   local image = sprite.image
@@ -139,7 +149,7 @@ function Animation:_make()
   end
 end
 
--- Makes the animations again when a script changed the sprite's image or a property since they were made (DESIGN 11.5).
+-- Remakes the animations again when a script changed the sprite's image or a property since they were made.
 function Animation:_fresh()
   local made = self.made
   if not made then
@@ -191,10 +201,9 @@ function Animation:_show()
   quad.x, quad.y, quad.width, quad.height = x, y, w, h
 end
 
--- Not called by the engine: scripts call it. Plays an animation from its first frame.
--- The one that plays already goes on, unless restart is true, so a script may call play each frame.
----@param name string
----@param restart? boolean
+-- Plays an animation from its first frame.
+---@param name string The name of the animation to play
+---@param restart? boolean Whether to restart it if it is already playing
 function Animation:play(name, restart)
   self:_fresh()
   local animation = self.built[name]
@@ -210,7 +219,7 @@ function Animation:play(name, restart)
   self:_show()
 end
 
---- Stops the animation on its frame, and resume goes on from there.
+--- Stops the animation at its current frame.
 function Animation:pause()
   self:_fresh()
   local animation = self.built[self.current]
@@ -228,17 +237,17 @@ function Animation:resume()
   end
 end
 
--- Whether the current animation plays: false when it is paused, or stopped at its end.
----@return boolean
+-- Whether there is an animation currently playing.
+---@return boolean false if it is paused or stopped at its end
 function Animation:isPlaying()
   self:_fresh()
   local animation = self.built[self.current]
   return animation ~= nil and animation.status == "playing"
 end
 
--- anim8's animation, by its name, or the current one: for what the component does not do, such as its frame or its timer.
----@param name? string
----@return anim8.Animation?
+-- Get an anim8 animation in the component.
+---@param name? string The name of the animation to get, leave it empty to get the current one
+---@return anim8.Animation? The animation, or nil if it doesn't exist
 function Animation:get(name)
   self:_fresh()
   return self.built[name or self.current]
