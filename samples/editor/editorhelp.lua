@@ -75,15 +75,10 @@ end
 
 -- Waits until condition gives true, at most seconds (10 if left out), and gives whether it did: the editor sees a change on disk
 -- and the preview, another process, answers in their own time, so a check waits for what it checks, not for a fixed time that a
--- slower computer outlasts
+-- slower computer outlasts. OpenECS's test.waitUntil checks after each pass of the editor's loop (OpenECS DESIGN 17.5); a check
+-- that fails says what it waited for
 function help.waitUntil(test, condition, seconds)
-  for _ = 1, (seconds or 10) / 0.05 do
-    if condition() then
-      return true
-    end
-    test.wait(0.05)
-  end
-  return condition() and true or false
+  return (pcall(test.waitUntil, condition, seconds))
 end
 
 -- Saves: every changed file is written before Ctrl+S is handled, so the file is read right after it

@@ -975,12 +975,20 @@ end
 -- connection's buffer, and the messages are read where they lie in it, so a frame is copied once (DESIGN 12.2). A message that has not
 -- all arrived waits in the buffer for the rest, which the watch tells of.
 -- A connection is the runner's only once its first message is the token that the editor gave the runner: any other is closed, and so
--- is one that sends what is not a message of wire's (DESIGN 12.2).
+-- is one that sends what is not a message of wire's. Until it gave the token, a connection is read PENDING bytes at most, and a
+-- message larger than that closes it, so a program that is not the runner cannot make the editor hold a large message (DESIGN 12.2).
+local PENDING = 4 * 1024
+
 local function readLink(runner, c, handlers)
   local connection, buf = c.connection, c.buffer
+  local pending = runner.link ~= c
   local got = false
   while not c.closed do
-    local bytes = connection:receive(4 * 1024 * 1024)
+    local room = pending and PENDING - #buf or 4 * 1024 * 1024
+    if room <= 0 then
+      break
+    end
+    local bytes = connection:receive(room)
     if not bytes or bytes == "" then
       break
     end
@@ -1013,9 +1021,14 @@ local function readLink(runner, c, handlers)
       handler(message, block, size)
     end
     return not c.closed
+  end, function()
+    return runner.link ~= c and PENDING or nil
   end)
-  if not ok then
+  if not ok or (runner.link ~= c and #buf >= PENDING) then
     closeConnection(c)
+  elseif pending and runner.link == c then
+    -- the token came: what the runner sent after it, which a pending connection did not read, is read now
+    readLink(runner, c, handlers)
   end
 end
 
