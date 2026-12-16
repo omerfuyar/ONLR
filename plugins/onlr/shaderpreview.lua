@@ -196,7 +196,6 @@ function Preview:destroy()
     draw.freeImage(self.picture)
     self.picture = nil
   end
-  ui.forget(self.panel)
 end
 
 ecs.panel.registerType(ui.panelType({

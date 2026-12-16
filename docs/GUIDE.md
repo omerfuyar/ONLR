@@ -64,7 +64,7 @@ To start ONLR from your system's launcher, as any program, run `ONLR --install` 
 
 To work on ONLR itself, or to run it from its repository, see [README.md](https://github.com/omerfuyar/ONLR/blob/dev/README.md).
 
-ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Project settings** panel lists the projects opened last. `ONLR --fresh` runs as on a new computer instead: ONLR's own layout, no projects opened last and none of your settings, and it keeps nothing when it quits, not even an open project's layout.
+ONLR starts as you closed it: with the project that was open, the panels where you put them, and the node files you had open. While no project is open, the **Start** panel lists the projects opened last, and every panel that shows a part of a project says **No project is open.**, with a **Start** button that shows it. `ONLR --fresh` runs as on a new computer instead: ONLR's own layout, no projects opened last and none of your settings, and it keeps nothing when it quits, not even an open project's layout.
 
 Each project keeps its own layout, in its `.onlr/session.lua`. When you open another project, ONLR keeps the layout of the one you leave, and starts again in the other's, which takes about a second; a project opened for the first time keeps the layout you have. A new version of ONLR starts with its own layout, and asks once whether to keep your settings. **Window › Add to launcher** puts ONLR in your system's application menu; once it is there, the same entry says **Remove from launcher**, and takes it out.
 

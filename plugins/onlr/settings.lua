@@ -32,7 +32,7 @@ end
 
 -- With no project, it says so: the Start panel makes and opens projects (DESIGN 13.2).
 local function noProject(out)
-  out[#out + 1] = fields.empty("No project is open. Use Start to open or create one.")
+  out[#out + 1] = fields.noProject()
 end
 
 -- The manifest's fields in sections by what they are about, each a property row whose control is at the row's right edge, then the

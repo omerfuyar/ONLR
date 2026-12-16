@@ -123,62 +123,50 @@ local function newTileset(panel, anchor)
   local images = project.filesEnding(IMAGES)
   local now = tile.tileset(tile.paletteTileset())
   local form = { image = images[1] or "", tileWidth = now and now.tileWidth or 16, tileHeight = now and now.tileHeight or 16, margin = 0, spacing = 0, name = nil }
-  local why
-  local popup
+  local function image()
+    return form.image ~= "" and form.image or nil
+  end
   local function number(id, label, key, min)
     return ui.property(label, nil, {
-      ui.number(tonumber(form[key]) or 0, { id = id, width = 90, min = min, step = 1, unit = "px", onChange = function(value)
+      ui.number(tonumber(form[key]) or 0, { id = id, min = min, step = 1, unit = "px", onChange = function(value)
         form[key] = value
       end }),
     })
   end
-  popup = ui.popup(panel, {
-    anchor = anchor, width = 380, height = 270, edit = "name",
-    view = function()
-      local image = form.image ~= "" and form.image or nil
-      return ui.column({ padding = 12, gap = 8 }, {
-        ui.text("New tileset", { style = STYLES.title }),
+  fields.form(panel, {
+    anchor = anchor, width = 380, height = 290, edit = "name", heading = "New tileset", confirm = "Add",
+    disabled = function()
+      return not image()
+    end,
+    rows = function(redraw, submit)
+      local chosen = image()
+      return {
         ui.property("Image", nil, {
-          fields.reference(panel, "image", form.image, {
-            kind = "image",
-            none = false,
-            set = function(path)
-              form.image = path
-              if popup then
-                popup:redraw()
-              end
-            end,
-          }),
+          fields.reference(panel, "image", form.image, { kind = "image", none = false, set = function(path)
+            form.image = path
+            redraw()
+          end }),
         }),
         number("tileWidth", "Tile width", "tileWidth", 1),
         number("tileHeight", "Tile height", "tileHeight", 1),
         number("margin", "Margin", "margin", 0),
         number("spacing", "Spacing", "spacing", 0),
         ui.property("Name", nil, {
-          ui.field(form.name or "", { id = "name", width = 200, placeholder = image and image:match("([^/]*)%.[^.]*$") or "",
-            onChange = function(text)
-              form.name = text ~= "" and text or nil
-            end }),
+          ui.field(form.name or "", { id = "name", placeholder = chosen and chosen:match("([^/]*)%.[^.]*$") or "", onChange = function(text)
+            form.name = text ~= "" and text or nil
+          end, onSubmit = submit }),
         }),
-        why and ui.notice("error", why) or false,
-        ui.row({ gap = 8, align = "end" }, {
-          ui.space({}),
-          ui.button("Cancel", { id = "cancel", onClick = function()
-            popup:close()
-          end }),
-          ui.button("Add", { id = "add", disabled = not image, onClick = function()
-            local path = freeTileset(form.name or (image and image:match("([^/]*)%.[^.]*$")) or "tiles")
-            local ok, message = project.newTileset(path, { image = image, tileWidth = form.tileWidth, tileHeight = form.tileHeight,
-              margin = form.margin, spacing = form.spacing })
-            if ok then
-              tile.setPaletteTileset(path)
-              popup:close()
-            else
-              why = message
-            end
-          end }),
-        }),
-      })
+      }
+    end,
+    submit = function()
+      local chosen = image()
+      local path = freeTileset(form.name or (chosen and chosen:match("([^/]*)%.[^.]*$")) or "tiles")
+      local ok, message = project.newTileset(path, { image = chosen, tileWidth = form.tileWidth, tileHeight = form.tileHeight,
+        margin = form.margin, spacing = form.spacing })
+      if not ok then
+        return message or "The tileset cannot be made."
+      end
+      tile.setPaletteTileset(path)
     end,
   })
 end
@@ -209,7 +197,7 @@ function TilesetBar:view()
     #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The chosen grid's tileset",
       tooltip = "Tileset displayed in the palette", onChange = function(choice)
         tile.setPaletteTileset(paths[choice])
-      end }) or ui.text("The project has no tileset", { style = STYLES.note, grow = 1, width = 0 }),
+      end }) or ui.text(project.folder() == "" and "No project is open." or "The project has no tileset", { style = STYLES.note, grow = 1, width = 0 }),
     ui.button({ ui.icon("fileImage"), " New tileset" }, { id = "newTileset", disabled = project.folder() == "",
       tooltip = "Create a tileset from a project image", onClick = function()
         -- the dialog opens below the bar, from its left, so it stays inside the column

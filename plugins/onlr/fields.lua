@@ -1,7 +1,8 @@
 -- ONLR's own elements, made of ui's (DESIGN 13.1): what every panel of ONLR shows alike that ui, which knows nothing of a project, does not
 -- give. A reference to a file of the project, as the inspector, the Project settings panel and Export show it (DESIGN 13.4), a gradient's
--- editor, as the inspector and the graph panel show it (DESIGN 13.4, 13.9), and a panel's empty state.
+-- editor, as the inspector and the graph panel show it (DESIGN 13.4, 13.9), a form in a popup, and a panel's empty state.
 
+local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
 local project = require("project")
@@ -327,6 +328,13 @@ function fields.bar(children, gap)
   return ui.scroll({ id = "bar" }, { ui.row({ style = STYLES.bar, gap = gap or 8, align = "center", wrap = true, grow = 1 }, children) })
 end
 
+---The size of ui's text and of its notes, for a panel that draws its own text on the GPU, as the node view and the palette do, so their
+---text is as large as the other panels' (DESIGN 13.1).
+---@return number text, number note
+function fields.textSizes()
+  return ecs.setting.get("ecs.fontSize") or 14, STYLES.note.size or 12
+end
+
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).
 ---@param text string
 ---@param button { label: string, id: string, tooltip: string?, onClick: fun() }?
@@ -336,6 +344,74 @@ function fields.empty(text, button)
     ui.text(text, { style = STYLES.note, wrap = true }),
     button and ui.button(button.label, { id = button.id, tooltip = button.tooltip, onClick = button.onClick }) or false,
   })
+end
+
+---The empty state of a panel that shows a part of the project, while none is open (DESIGN 13.1): one sentence for every panel, and a
+---button that shows Start, which makes and opens projects (DESIGN 13.2).
+---@return ui.Element
+function fields.noProject()
+  return fields.empty("No project is open.", { label = "Start", id = "start", tooltip = "Make or open a project", onClick = function()
+    ecs.service.get("onlr.showStart")()
+  end })
+end
+
+---@class onlr.editor.Form
+---@field anchor table? where the popup opens, as ui.popup takes it
+---@field width number
+---@field height number
+---@field edit string? the field that has the keys when it opens
+---@field heading string
+---@field confirm string the confirm button's label
+---@field disabled (fun(): boolean)? whether the form cannot be confirmed yet
+---@field rows fun(redraw: fun(), submit: fun()): ui.Element[] the form's rows, given again at each draw
+---@field submit fun(): string? does what the form asks, and gives what is wrong, if anything
+
+---A form in a popup, such as New tileset or a key's password (DESIGN 13.1): its heading, a row for each of its properties, what is
+---wrong, and Cancel and its confirm button, at the bottom right. confirm gives what is wrong, which the form shows, or nothing, and the
+---popup closes. Enter in a field confirms too. Gives the popup, or nil and why it cannot open.
+---@param panel ecs.Panel
+---@param options onlr.editor.Form
+---@return ecs.Popup?, string?
+function fields.form(panel, options)
+  local popup, problem ---@type ecs.Popup?, string?
+  local function redraw()
+    if popup then
+      popup:redraw()
+    end
+  end
+  local function close()
+    if popup then
+      popup:close()
+    end
+  end
+  local function submit()
+    if options.disabled and options.disabled() then
+      return
+    end
+    problem = options.submit()
+    if problem then
+      return redraw()
+    end
+    close()
+  end
+  local message
+  popup, message = ui.popup(panel, {
+    anchor = options.anchor, width = options.width, height = options.height, edit = options.edit,
+    view = function()
+      local children = { ui.text(options.heading, { style = STYLES.title }) } ---@type (ui.Element|false)[]
+      for _, row in ipairs(options.rows(redraw, submit)) do
+        children[#children + 1] = row
+      end
+      children[#children + 1] = problem and ui.notice("error", problem) or false
+      children[#children + 1] = ui.row({ gap = 8, align = "center" }, {
+        ui.space({}),
+        ui.button("Cancel", { id = "form:cancel", onClick = close }),
+        ui.button(options.confirm, { id = "form:confirm", disabled = options.disabled and options.disabled() or nil, onClick = submit }),
+      })
+      return ui.column({ padding = 12, gap = 8 }, children)
+    end,
+  })
+  return popup, message
 end
 
 -- A gradient's value, { stops = { { position = , color = { r, g, b, a } } }, blend = }, as ui.gradient's stops, in the same order.

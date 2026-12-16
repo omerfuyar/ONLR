@@ -506,7 +506,7 @@ function Hierarchy:view()
       end,
     })
   elseif not file then
-    children[#children + 1] = fields.empty(project.folder() == "" and "No project is open." or "Open a node file from Files to view its hierarchy.")
+    children[#children + 1] = project.folder() == "" and fields.noProject() or fields.empty("Open a node file from Files to view its hierarchy.")
   else
     self:fileTree(file, children)
   end

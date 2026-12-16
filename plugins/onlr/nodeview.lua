@@ -11,6 +11,7 @@ local format = require("format")
 local console = require("console")
 local runners = require("runners")
 local ui = require("ui")
+local fields = require("fields")
 local tile = require("tile")
 local shared = require("shared")
 
@@ -951,7 +952,7 @@ function View:draw(surface)
   if self:shows("frame") then
     local name, fw, fh = gameFrame()
     frameRect(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
-    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, 12, "textDim")
+    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, select(2, fields.textSizes()), "textDim")
   end
 
   -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline
@@ -1061,11 +1062,11 @@ function View:draw(surface)
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
   if picking and self.file == picking.file then
-    gpu.text(surface, draw.font("ui"), ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), 12, h - 22, 13, "accent")
+    gpu.text(surface, draw.font("ui"), ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), 12, h - 22, fields.textSizes(), "accent")
   end
 
   if self.live then
-    gpu.text(surface, draw.font("ui"), "The running game. A change here is gone at Stop.", 12, h - 22, 13, "accent")
+    gpu.text(surface, draw.font("ui"), "The running game. A change here is gone at Stop.", 12, h - 22, fields.textSizes(), "accent")
   end
 
   local message = self.error or (not self.live and runners.down) or nil
@@ -1083,7 +1084,7 @@ function View:draw(surface)
     local font = draw.font("ui")
     local y = self.picker and HEADER + 12 or 12
     for line in (message .. "\n"):gmatch("(.-)\n") do
-      gpu.text(surface, font, line, 12, y, 13, self.file and "error" or "textDim")
+      gpu.text(surface, font, line, 12, y, (fields.textSizes()), self.file and "error" or "textDim")
       y = y + 18
     end
   end
@@ -1095,7 +1096,7 @@ function View:draw(surface)
     local bannerW = math.max(120, w - 24)
     gpu.fill(surface, 12, bannerY, bannerW, bannerH, "panel")
     frameRect(surface, 12, bannerY, bannerW, bannerH, 1, "accent")
-    gpu.text(surface, font, "Drop images to copy into images/ and add sprites", 22, bannerY + 7, 13, "accent")
+    gpu.text(surface, font, "Drop images to copy into images/ and add sprites", 22, bannerY + 7, (fields.textSizes()), "accent")
   end
 end
 
@@ -1109,7 +1110,7 @@ function View:drawPicker(surface, w)
   local name = self.file or "No node file"
   local text = self.follow and ("Follow Scene · " .. name) or name
   local font = draw.font("ui")
-  gpu.text(surface, font, text, 14, 9, 13, "text")
+  gpu.text(surface, font, text, 14, 9, (fields.textSizes()), "text")
   -- the arrow of a dropdown, a small triangle that points down
   local ax, ay = 6 + box - 18, HEADER / 2 - 2
   for i = 0, 4 do

@@ -117,7 +117,7 @@ function Packages:details(entry)
     local uses = usesOf(entry.name)
     local rows = {}
     for i, use in ipairs(uses) do
-      rows[#rows + 1] = ui.button({ use.file, ui.text("  " .. use.how, { style = STYLES.note }) }, { id = "use" .. i, stretch = true,
+      rows[#rows + 1] = ui.button({ use.file, { text = "  " .. use.how, color = "textDim" } }, { id = "use" .. i, stretch = true,
         align = "start", tooltip = "Open it", onClick = function()
           shared.openFile(use.file)
         end })
@@ -141,7 +141,7 @@ end
 
 function Packages:view()
   if project.folder() == "" then
-    return ui.column({ padding = 8 }, { fields.empty("No project is open.") })
+    return ui.column({ padding = 8 }, { fields.noProject() })
   end
   local list = project.packages()
   local groups = { builtin = {}, firstParty = {}, user = {} }
