@@ -227,7 +227,7 @@ end
 
 -- Every file under a folder of the project, apart from what starts with a dot.
 local function walk(dir, visit, folders)
-  for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
+  for _, entry in ipairs(format.list(absolute(dir))) do
     if entry.name:sub(1, 1) ~= "." then
       local path = dir == "" and entry.name or (dir .. "/" .. entry.name)
       if entry.type == "folder" then
@@ -250,7 +250,7 @@ local function eachNodeFile(visit)
     end
   end
   walk("nodes", each)
-  for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
+  for _, entry in ipairs(format.list(absolute("packages"))) do
     if entry.type == "folder" and entry.name:sub(1, 1) ~= "." then
       walk("packages/" .. entry.name .. "/nodes", each)
     end
@@ -399,7 +399,7 @@ local function scanTypes()
   -- and a name that a script already has stays the script's, which the engine refuses with an error
   local function scan(dir, into, prefix, graphs)
     -- a project need not have the folder, as one without graphs has no ira-scripts/, so fs is not asked to list it and warn
-    local listed = fs.info(absolute(dir)) and fs.list(absolute(dir), "") or {}
+    local listed = format.list(absolute(dir))
     for _, entry in ipairs(listed) do
       local name = entry.name:match("^(.*)%.lua$")
       if entry.type == "file" and name and format.isName(name) then
@@ -423,7 +423,7 @@ local function scanTypes()
   scan("components", space, "")
   scan("ira-scripts", space, "", true)
   -- a package's components/ and ira-scripts/, beside each other, in one space of its name, as the engine reads them (DESIGN 11.2)
-  for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
+  for _, entry in ipairs(format.list(absolute("packages"))) do
     local dir = "packages/" .. entry.name
     if entry.type == "folder" and format.isName(entry.name) and space[entry.name] == nil
       and (fs.info(absolute(dir .. "/components")) or fs.info(absolute(dir .. "/ira-scripts"))) then
@@ -928,7 +928,7 @@ end
 
 -- Marks each file of a folder, and of the folders in it, as changed, so they are read again, as after an overflow.
 local function changedAll(dir)
-  for _, entry in ipairs(fs.list(absolute(dir), "") or {}) do
+  for _, entry in ipairs(format.list(absolute(dir))) do
     local path = dir == "" and entry.name or (dir .. "/" .. entry.name)
     if entry.name:sub(1, 1) == "." then
       -- what starts with a dot is the editor's own, or a tool's, such as git's
@@ -1263,7 +1263,7 @@ end
 local function defaultExclude()
   local root, found = home() .. "packages/", {}
   local function visit(dir)
-    for _, entry in ipairs(fs.list(root .. dir, "") or {}) do
+    for _, entry in ipairs(format.list(root .. dir)) do
       local path = dir .. entry.name
       if entry.type == "folder" then
         visit(path .. "/")
@@ -1294,7 +1294,7 @@ local function new(folder, settings)
     folder = folder .. "/"
   end
   fs.makeFolder(folder)
-  if #(fs.list(folder, "") or {}) > 0 then
+  if #format.list(folder) > 0 then
     say(folder .. " is not empty, so no project is made in it")
     return false
   end
@@ -2630,10 +2630,28 @@ local function older(a, b)
   return false
 end
 
--- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, and whether
--- the project's is older than ONLR's.
----@return { name: string, group: "builtin"|"firstParty"|"user", ours: table?, user: table?, theirs: table?, older: boolean }[]
+-- What packages() found last, kept until a package or the project's files change, as the panels that show it draw it again on each
+-- hover, and finding it reads every package's folder and manifest (DESIGN 13.11).
+local packagesFound
+
+-- The folders of a folder, or none when it is not there, as the user's packages folder is until the user makes it.
+local function folders(dir)
+  local out = {}
+  for _, entry in ipairs(format.list(dir)) do
+    if entry.type == "folder" then
+      out[#out + 1] = entry.name
+    end
+  end
+  return out
+end
+
+-- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, whether
+-- the project's is older than ONLR's, and the component types that the project's holds.
+---@return { name: string, group: "builtin"|"firstParty"|"user", ours: table?, user: table?, theirs: table?, older: boolean, types: string[] }[]
 local function packages()
+  if packagesFound then
+    return packagesFound
+  end
   local byName, list = {}, {}
   local function add(name, key, manifest)
     if name == "onlr" or not manifest then
@@ -2645,27 +2663,33 @@ local function packages()
     end
     byName[name][key] = manifest
   end
-  for _, entry in ipairs(fs.list(home() .. "packages", "") or {}) do
-    if entry.type == "folder" then
-      add(entry.name, "ours", packageManifest(home() .. "packages/" .. entry.name .. "/"))
-    end
+  for _, name in ipairs(folders(home() .. "packages")) do
+    add(name, "ours", packageManifest(home() .. "packages/" .. name .. "/"))
   end
   local user = userPackagesFolder()
   if user then
-    for _, entry in ipairs(fs.list(user, "") or {}) do
-      if entry.type == "folder" and not (byName[entry.name] and byName[entry.name].ours) then
-        add(entry.name, "user", packageManifest(user .. entry.name .. "/"))
+    for _, name in ipairs(folders(user)) do
+      if not (byName[name] and byName[name].ours) then
+        add(name, "user", packageManifest(user .. name .. "/"))
       end
     end
   end
   if P then
-    for _, entry in ipairs(fs.list(absolute("packages"), "") or {}) do
-      if entry.type == "folder" then
-        add(entry.name, "theirs", packageManifest(absolute("packages/" .. entry.name .. "/")) or { name = entry.name })
-      end
+    for _, name in ipairs(folders(absolute("packages"))) do
+      add(name, "theirs", packageManifest(absolute("packages/" .. name .. "/")) or { name = name })
     end
   end
   for _, entry in ipairs(list) do
+    entry.types = {}
+    if entry.theirs then
+      local components = absolute("packages/" .. entry.name .. "/components")
+      for _, file in ipairs(format.list(components)) do
+        if file.type == "file" and file.name:match("%.lua$") then
+          entry.types[#entry.types + 1] = entry.name .. "." .. file.name:gsub("%.lua$", "")
+        end
+      end
+      table.sort(entry.types)
+    end
     local upstream = entry.ours or entry.user
     if entry.ours then
       entry.group = type(entry.ours.library) == "table" and "firstParty" or "builtin"
@@ -2677,7 +2701,14 @@ local function packages()
   table.sort(list, function(a, b)
     return a.name < b.name
   end)
+  packagesFound = list
   return list
+end
+
+for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.disk" }) do
+  ecs.event.subscribe(name, function()
+    packagesFound = nil
+  end)
 end
 
 -- What of the project uses a package, each a file and how: a node of a node file with one of its component types, or a file of the

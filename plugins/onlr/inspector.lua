@@ -364,7 +364,7 @@ function Inspector:control(subject, id, decl, value, set)
   elseif kind == "string" and options.pick == "name" then
     -- the names of the files of a folder of the project, without their endings, such as a language's (DESIGN 6.2, 11.16)
     local names = {}
-    for _, entry in ipairs(project.folder() ~= "" and fs.list(project.folder() .. options.folder, "") or {}) do
+    for _, entry in ipairs(project.folder() ~= "" and format.list(project.folder() .. options.folder) or {}) do
       local name = entry.type ~= "folder" and entry.name:match("^(.+)%.[^.]+$")
       if name then
         names[#names + 1] = name

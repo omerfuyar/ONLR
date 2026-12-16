@@ -6,6 +6,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
+local format = require("format")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
@@ -30,7 +31,7 @@ local target -- the panel that had the focus when the search was opened, for a c
 
 -- The project's files, apart from what starts with a dot, with their paths from the project's folder.
 local function eachFile(folder, prefix, out)
-  for _, entry in ipairs(fs.list(folder .. prefix, "") or {}) do
+  for _, entry in ipairs(format.list(folder .. prefix)) do
     if entry.name:sub(1, 1) ~= "." then
       if entry.type == "folder" then
         eachFile(folder, prefix .. entry.name .. "/", out)

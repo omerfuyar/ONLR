@@ -4,6 +4,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
+local format = require("format")
 local project = require("project")
 local shared = require("shared")
 local fields = require("fields")
@@ -52,8 +53,8 @@ end
 function Start:createProject()
   local form = self.form
   local target = self:target()
-  local list = fs.list(target, "")
-  if list and #list > 0 then
+  local list = format.list(target)
+  if #list > 0 then
     self.message = target .. " is not empty. Choose another name or folder."
     return
   end
@@ -190,10 +191,6 @@ end
 
 function Start:view()
   local out = {}
-  if project.folder() ~= "" then
-    out[#out + 1] = require("fields").empty("A project is open: " .. project.folder())
-    return ui.scroll({ id = "start", padding = 8, gap = 8 }, out)
-  end
   out[#out + 1] = self:newProject()
   local open = {
     ui.button("Open project\u{2026}", { id = "open", onClick = function()
@@ -236,12 +233,9 @@ ecs.panel.registerType(ui.panelType({
   saveState = Start.saveState,
 }))
 
--- Shows the Start panel where the node view is, in the workspace that is shown, while no project is open; one that is open goes when
--- a project opens.
+-- Shows the Start panel where the node view is, in the workspace that is shown: by itself while no project is open, and from the menu
+-- Panel with one open too, to make or open another; one that is open goes when a project opens (DESIGN 13.2).
 local function show()
-  if project.folder() ~= "" then
-    return
-  end
   local panel = ecs.layout.findByType("onlr.start")
   local here = ecs.workspace.getCurrent()
   if panel and panel.workspace == here then
@@ -267,7 +261,11 @@ ecs.event.subscribe("onlr.opened", function()
   end
 end)
 -- the editor that starts with no project shows it
-ecs.timer.start(0, false, show)
+ecs.timer.start(0, false, function()
+  if project.folder() == "" then
+    show()
+  end
+end)
 
 return {
   functions = {

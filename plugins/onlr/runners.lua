@@ -237,7 +237,7 @@ local function sweepMemory(pid)
   if ffi.os ~= "Linux" then
     return
   end
-  for _, entry in ipairs(fs.list("/dev/shm/", "onlr-*") or {}) do
+  for _, entry in ipairs(fs.info("/dev/shm/") and fs.list("/dev/shm/", "onlr-*") or {}) do
     local owner = tonumber(entry.name:match("^onlr%-(%d+)%-%d+$"))
     if owner and (owner == pid or (pid == nil and not fs.info("/proc/" .. owner))) then
       link.dropMemory({}, owner, "/" .. entry.name)

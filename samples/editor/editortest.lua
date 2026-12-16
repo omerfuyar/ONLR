@@ -10,6 +10,8 @@ return {
   files = { "manifest.lua" },
   run = function(test)
     local start, outer = read("nodes/start.lua"), read("nodes/outer.lua")
+    -- the editor starts with no warning of fs in the console, as a listed folder that is not there gives (DESIGN 13.11)
+    test.match((test.panel(panelOf(test, "console.log")).state.sources or {}).fs, nil, "the editor lists no folder that is not there")
 
     -- ONLR's packages, which the editor reads to offer a newer one (DESIGN 11.2): each has its own version, and one that wraps a library,
     -- which its library/ holds, names the library's version, source and licence in library; the engine wraps none
@@ -2254,6 +2256,21 @@ return {
       check(moved, "a drag in the node view moves the running B: " .. select(2, greenAt(136, 136)))
       check(read("nodes/start.lua"):find("posY = 40,\n      components = {\n        onlr = {\n          paint = {\n            color = {\n              0,", 1, true) ~= nil,
         "the node file keeps B where it was")
+      -- a click on the running B shows it in the inspector, its rows named by its running number, not the node file's (DESIGN 12.6);
+      -- the inspector is shown first, as History is the tab in front here, and a panel behind a tab draws nothing
+      test.call("onlr.showInspector")
+      test.click(onView(136, 136))
+      local runningRows = false
+      for _ = 1, 30 do
+        test.wait(0.1)
+        for id in pairs(test.panel(panelOf(test, "onlr.inspector")).state.rects or {}) do
+          runningRows = runningRows or id:match("^run%d+") ~= nil
+        end
+        if runningRows then
+          break
+        end
+      end
+      check(runningRows, "a click on the running B shows its rows in the inspector")
     end
     -- the Game menu's Play shows on while the game plays
     test.match(test.setting("onlr.playing"), true, "Play is on while the game plays")

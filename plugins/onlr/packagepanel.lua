@@ -4,7 +4,6 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
-local fs = require("fs")
 local project = require("project")
 
 local STYLES = ui.styles()
@@ -103,16 +102,8 @@ function Packages:details(entry)
       ui.text(("%s, %s"):format(tostring(library.version or "?"), tostring(library.license or "?")), {}),
     })
   end
-  local folder = entry.theirs and (project.folder() .. "packages/" .. entry.name .. "/components")
-  local types = {}
-  for _, file in ipairs(folder and fs.list(folder, "") or {}) do
-    if file.type == "file" and file.name:match("%.lua$") then
-      types[#types + 1] = entry.name .. "." .. file.name:gsub("%.lua$", "")
-    end
-  end
-  if #types > 0 then
-    table.sort(types)
-    out[#out + 1] = ui.property("Components", nil, { ui.text(table.concat(types, ", "), { wrap = true }) })
+  if #entry.types > 0 then
+    out[#out + 1] = ui.property("Components", nil, { ui.text(table.concat(entry.types, ", "), { wrap = true }) })
   end
   if entry.theirs then
     local uses = usesOf(entry.name)

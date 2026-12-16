@@ -70,7 +70,7 @@ Each project keeps its own layout, in its `.onlr/session.lua`. When you open ano
 
 ### 1.3 A new project
 
-While no project is open, the **Start** panel shows. **File › New project** shows it too, after closing the project that is open.
+While no project is open, the **Start** panel shows. **File › New project** shows it too, after closing the project that is open, and **Panel › onlr › Project › Start** shows it beside the open project, to make or open another.
 
 1. Under **New project**, give the game its **Name**, and the **Location**, the folder that the project's folder goes in; the line under them shows the folder that **Create** makes, such as `~/Games/my-game/`, which must be empty.
 2. Set the **Window**'s size, 1280 by 720 at first, which Project settings change later. A new project keeps small pictures sharp, with the `nearest` **Default filter**; for large, smooth pictures, set it to `linear` in Project settings.
