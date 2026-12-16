@@ -2089,6 +2089,7 @@ end
 ecs.panel.registerType({
   name = "graph",
   title = "Graph",
+  category = "Graphs",
   surface = "gpu",
   redrawOn = { "onlr.changed", "onlr.types", "onlr.saved", "onlr.settings" },
   stateVersion = 1,

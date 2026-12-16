@@ -223,6 +223,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "packages",
   title = "Packages",
+  category = "Project",
   open = "onlr.showPackages",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.packages", "onlr.saved", "onlr.disk" },
   create = Packages.create,

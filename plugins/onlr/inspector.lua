@@ -1775,6 +1775,7 @@ end
 local panelType = ui.panelType({
   name = "inspector",
   title = "Inspector",
+  category = "Scene",
   open = "onlr.showInspector",
   stateVersion = STATE_VERSION,
   -- the events whose change the panel shows (DESIGN 13.1); a row's Pick shows that it waits, until a node is clicked (onlr.picking)

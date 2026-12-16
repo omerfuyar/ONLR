@@ -247,6 +247,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "settings",
   title = "Project settings",
+  category = "Project",
   open = "onlr.showProjectSettings",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
   create = Settings.create,

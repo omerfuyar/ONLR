@@ -2165,6 +2165,7 @@ end
 ecs.panel.registerType({
   name = "view",
   title = "Node view",
+  category = "Scene",
   open = "onlr.showNodeView",
   surface = "gpu",
   -- the tool and the settings, such as the grid, change every view; other events draw again only the views of their file

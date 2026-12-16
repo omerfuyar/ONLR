@@ -107,21 +107,36 @@ return {
     check(edit:find("^Undo, Redo, Copy"), "the Edit menu starts with Undo and Redo: " .. edit)
     check(game:find("Play this node", 1, true) and game:find("Restart LÖVE link", 1, true), "the Game menu: " .. game)
     do
-      -- Panel lists ONLR's panel types directly at the top sorted by title, separated from OpenECS-std's below, with a bullet on each
-      -- type open in the current workspace; Window holds the layout's entries alone (DESIGN 13.2)
+      -- Panel lists the panel types in a submenu for each folder, onlr then std, and in each by category, with a bullet on each type
+      -- open in the current workspace; Window holds the layout's entries alone (DESIGN 13.1, 13.2)
+      local function entries()
+        local byLabel, order = {}, {}
+        for i, entry in ipairs(test.menu() or {}) do
+          byLabel[entry.label] = { at = i, keys = entry.keys }
+          order[#order + 1] = entry.label
+        end
+        return byLabel, table.concat(order, ", ")
+      end
       test.click(parts[4].rect.x + parts[4].rect.width / 2, parts[4].rect.y + parts[4].rect.height / 2)
       test.wait(0.2)
-      local byLabel, order = {}, {}
-      for i, entry in ipairs(test.menu() or {}) do
-        byLabel[entry.label] = { at = i, keys = entry.keys }
-        order[#order + 1] = entry.label
-      end
+      local _, folders = entries()
+      test.choose("onlr")
+      local _, categories = entries()
+      test.choose("Scene")
+      local scene, scenes = entries()
       test.key("Escape")
+      test.choose("Project")
+      local project, projects = entries()
+      for _ = 1, 3 do
+        test.key("Escape")
+      end
       test.wait(0.2)
-      local panelMenu, window = ", " .. table.concat(order, ", ") .. ", ", menuLabels(parts[5])
-      check(not panelMenu:find(", onlr, ", 1, true) and byLabel.Transform and byLabel.Console and byLabel.History
-        and byLabel.Transform.at < byLabel.Console.at and byLabel.Console.at < byLabel.History.at, "the Panel menu: " .. panelMenu)
-      check(byLabel.Inspector.keys == "\u{2022}" and byLabel["Project settings"].keys == nil, "open panel types in Scene are marked with a bullet")
+      check(folders == "onlr, std", "the Panel menu's folders: " .. folders)
+      check(categories == "Graphs, Project, Scene, Tiles, Toolbars", "ONLR's categories: " .. categories)
+      check(scenes == "Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
+        "Scene's and Project's panels: " .. scenes .. "; " .. projects)
+      check(scene.Inspector.keys == "\u{2022}" and project["Project settings"].keys == nil, "open panel types in Scene are marked with a bullet")
+      local window = menuLabels(parts[5])
       check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
     -- the preset puts the asset viewer under the inspector, in the same column
