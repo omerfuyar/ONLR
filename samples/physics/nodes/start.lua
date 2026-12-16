@@ -32,7 +32,7 @@ return {
           body = {
             type = "static",
           },
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -50,7 +50,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
         probe = {},
       },
@@ -85,7 +85,7 @@ return {
               },
             },
             physics = {
-              fixture = {},
+              collider = {},
             },
           },
         },
@@ -105,7 +105,7 @@ return {
               },
             },
             physics = {
-              fixture = {},
+              collider = {},
             },
           },
         },
@@ -140,7 +140,7 @@ return {
           body = {
             fixedRotation = true,
           },
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -174,7 +174,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -210,7 +210,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -245,7 +245,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
         },
       },
     },
@@ -267,7 +267,7 @@ return {
         },
         physics = {
           body = {},
-          fixture = {},
+          collider = {},
           joint = {
             kind = "weld",
             other = "cr8te0",

@@ -74,7 +74,7 @@ While no project is open, the **Start** panel shows. **File › New project** sh
 
 1. Under **New project**, give the game its **Name**, and the **Location**, the folder that the project's folder goes in; the line under them shows the folder that **Create** makes, such as `~/Games/my-game/`, which must be empty.
 2. Set the **Window**'s size, 1280 by 720 at first, which Project settings change later. A new project keeps small pictures sharp, with the `nearest` **Default filter**; for large, smooth pictures, set it to `linear` in Project settings.
-3. Under **Packages**, packages are grouped into **Built-in (LÖVE)** (`audio`, `particles`, `physics`, ticked by default), **First-party** (unticked), and **User's** (when present in your ONLR user packages folder): tick any you want now, or add and remove packages later in the **Packages** panel (7). Each package adds to the exported game.
+3. Under **Packages**, packages are grouped into **Built-in (LÖVE)** (`audio`, `particles`, `physics`, ticked by default), **First-party** (unticked), and **User's** (when present in your ONLR user packages folder): tick any you want now, or add and remove packages later in the **Packages** panel (7). Each package adds to the exported game. A new project creates a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/` and records ticked non-engine packages in `manifest.lua`, so opening a freshly cloned project offers to restore missing packages automatically.
 4. Choose **Create**. The editor makes the project and opens it.
 
 Under **Open**, **Open project…** opens one you have, and a click on one of the projects that you opened last opens it again; **File › Open recent** lists them too.
@@ -207,7 +207,7 @@ A level's tiles are nodes: each layer of tiles, such as the ground, the walls or
    }
    ```
 2. Make a layer: **Add grid** in the node hierarchy's menu adds a node with an **onlr › grid** of the palette's tileset, or give a node one with **Add component**. Its **Tileset** names the file, **Columns** and **Rows** its size, and **Cells** its rows of tiles, from the top, each the tiles' numbers from the left with spaces between, 0 for none, such as `0 0 2 2 2`. A tile's size is the cell's. `12h` is the tile 12 flipped across, `v` flips it down and `d` along its diagonal, as Tiled does.
-3. For walls that stop bodies, give the same node a **bump › body**, or a **physics › body** whose **Type** is `static` and a **physics › fixture**: each cell whose tile is `collidable` collides. With a `kinematic` body, moving the node moves its tiles as a platform.
+3. For walls that stop bodies, give the same node a **bump › body** (enable **Static** on tiles or non-moving walls that never move by script), or a **physics › body** whose **Type** is `static` and a **physics › collider**: each cell whose tile is `collidable` collides. With a `kinematic` body, moving the node moves its tiles as a platform.
 4. A script reads and sets cells: `grid:get(column, row)`, `grid:set(column, row, tile)`, `grid:toTile(x, y)` for the cell at a place of the world, and `grid:getProperties(column, row)` for its tile's properties, where `grid` is `self.node.components.onlr.grid`. A wall that a script puts stops a body at once.
 
 A map that you made in [Tiled](https://www.mapeditor.org) comes in with **File › Import map…**: a `.tmx`, a `.tmj` or one that Tiled exported as Lua. It becomes a node file in `nodes/`, which opens in Scene:
@@ -688,7 +688,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | `flux`         | Tweens: numbers that move to a value over time                                        | `tweens`                               |
 | `moonshine`    | Screen effects: blur, glow, vignette, CRT and more                                    | `chain`, `effect`                      |
 | `particles`    | LÖVE's particle systems                                                               | `emitter`                              |
-| `physics`      | LÖVE's physics: bodies that fall, collide, bounce, turn and join                      | `world`, `body`, `fixture`, `joint`    |
+| `physics`      | LÖVE's physics: bodies that fall, collide, bounce, turn and join                      | `world`, `body`, `collider`, `joint`   |
 | `push`         | The game drawn at a fixed size and scaled to the window                               | `screen`                               |
 | `shadows`      | Lights that cast shadows                                                              | `world`, `light`, `caster`             |
 | `smiti18n`     | Translation: the game's texts in the player's language                                | `language`                             |
@@ -696,7 +696,7 @@ A package is a library of LÖVE's world with components for ONLR (DESIGN 11.2). 
 | `suit`         | Buttons, labels, sliders and text fields inside the game                              | `button`, `label`, `slider` and others |
 | `tick`         | Timers                                                                                | `timers`                               |
 
-- **Panel › Packages** lists packages grouped into **Built-in (LÖVE)**, **First-party**, and **User's** (when present). **Add** copies one into your project's `packages/`, such as `packages/bump/`, and its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. Choose a package to see what it is and what in your project uses it.
+- **Panel › Packages** lists packages grouped into **Built-in (LÖVE)**, **First-party**, and **User's** (when present). **Add** copies one into your project's `packages/`, such as `packages/bump/`, and records it in `manifest.packages`, and its components show in **Add component** at once, under **Packages** and its name: **Packages › bump › body** is `bump.body`. Choose a package to see what it is and what in your project uses it. If a project you open lists missing ONLR packages in `manifest.lua` (such as a fresh git clone where `packages/` is gitignored), the editor offers **Restore packages**. Adding `physics.body` attaches `physics.collider` automatically when the node lacks one (or warns in the Inspector with an **Add collider** button if removed), and clashing components on one node (such as `bump.body` and `physics.body`) display a warning notice.
 - When ONLR has a newer version of one that your project holds, its row says so, such as `0.1.0 → 0.2.0`, with **Update**, which replaces the project's copy: changes that you made inside it are lost.
 - Every package adds to the size of your exported game. **Remove** takes one away once nothing uses it: the panel lists what does. **Remove unused** takes away every package that nothing in your project uses.
 - A package of your own, or someone else's, goes into `packages/` by hand; the panel lists it as the project's own.
