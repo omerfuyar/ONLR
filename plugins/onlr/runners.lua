@@ -121,7 +121,7 @@ ecs.event.declare("runningValues", "The game sent the watched nodes' values")
 ecs.setting.declare({
   name = "playTint",
   type = "color",
-  description = "The colour that the editor takes while a game plays, mixed into its panels, tabs and space around them, so the user sees that changes to the running game are not kept",
+  description = "Editor tint color applied while playing to distinguish live state from saved files",
   default = "#9C6B3C",
 })
 
@@ -174,8 +174,8 @@ end
 
 -- Whether a game plays, and whether it is paused: settings that the editor sets for the run only, so the Game menu shows its Play
 -- and Pause entries on while they are true (DESIGN 13.2, OpenECS DESIGN 6.11). Their values in the user's files mean nothing.
-ecs.setting.declare({ name = "playing", type = "bool", default = false, hidden = true, description = "Whether a game plays; the editor sets it, for the Game menu's Play" })
-ecs.setting.declare({ name = "paused", type = "bool", default = false, hidden = true, description = "Whether the game is paused; the editor sets it, for the Game menu's Pause" })
+ecs.setting.declare({ name = "playing", type = "bool", default = false, hidden = true, description = "Internal play state flag" })
+ecs.setting.declare({ name = "paused", type = "bool", default = false, hidden = true, description = "Internal pause state flag" })
 
 ecs.event.subscribe("onlr.state", function()
   local playing = runners.running.playing == true
@@ -195,14 +195,14 @@ end)
 ecs.setting.declare({
   name = "clearOnPlay",
   type = "bool",
-  description = "Whether Play and Play this node clear the console first, so it shows the new game's output alone",
+  description = "Clear Console output before starting Play",
   default = true,
 })
 
 ecs.setting.declare({
   name = "love",
   type = "path",
-  description = "LÖVE's executable, which runs the preview and the game",
+  description = "Path to the LÖVE executable used for previews and playing",
   default = runtimes.defaultLove(),
 })
 
@@ -260,8 +260,7 @@ local function start(mode, startPath)
   if not runtimes.love() then
     if not saidMissing or mode == "game" then
       saidMissing = true
-      console.add(("LÖVE %s is missing, so the game cannot play and the node views show nothing. Download it with the Game bar's "
-        .. "button, or name a LÖVE in the setting onlr.love."):format(runtimes.VERSION), "warning", nil, mode)
+      console.add(("LÖVE %s not found. Click Download LÖVE in the Game toolbar or set onlr.love in Settings."):format(runtimes.VERSION), "warning", nil, mode)
     end
     return nil
   end
@@ -323,7 +322,7 @@ local function sayError(from, text, stack, source, graphFile, block)
     local graph = require("graph")
     graph.showError(graphFile, type(block) == "string" and block or nil, text)
     links = { { text = type(block) == "string" and ("Block " .. block .. " of " .. graphFile) or graphFile,
-      tooltip = "Open the graph, with the block that the error names chosen", onClick = function()
+      tooltip = "Open graph at the error block", onClick = function()
         graph.showError(graphFile, type(block) == "string" and block or nil, text, true)
       end } }
   end
@@ -331,7 +330,7 @@ local function sayError(from, text, stack, source, graphFile, block)
     local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
     if source.file and source.id then
       links = links or {}
-      links[#links + 1] = { text = name, tooltip = "Choose the node whose component raised the error", onClick = function()
+      links[#links + 1] = { text = name, tooltip = "Select the node that raised the error", onClick = function()
         require("nodeview").openFile(source.file)
         project.choose(source.file, { source.id })
       end }
@@ -705,7 +704,7 @@ local function previewEnded(why)
   if strikes >= 2 then
     blocked = true
     console.add("The preview stopped twice in a row. It starts again when asked: Restart LÖVE link, in the Game menu.", "error", {
-      { text = "Restart LÖVE link", tooltip = "Start the preview that draws the node views again", onClick = runners.restartPreview },
+      { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process", onClick = runners.restartPreview },
     }, "preview")
   end
   runners.onView("down", { message = why })

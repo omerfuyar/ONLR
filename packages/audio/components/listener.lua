@@ -3,13 +3,13 @@
 -- from its node's place, such as the player's.
 local onlr = require("onlr")
 
----Where the game hears from.
+---Audio listener position for positional sounds.
 ---@class audio.listener : onlr.Component
 local Listener = {}
 
 Listener.distanceModel = onlr.property.choice("inverseclamped", {
   choices = { "none", "inverse", "inverseclamped", "linear", "linearclamped", "exponent", "exponentclamped" },
-  description = "How sounds fade with distance, as love.audio.setDistanceModel. linearclamped is at its volume to reference, and silent at max",
+  description = "Distance attenuation model for positional sounds",
 })
 
 -- LÖVE has one listener, so one component is it at a time.

@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "tick",
-  description = "Timers: a function called after a delay, or every few seconds",
+  description = "Delayed and repeating timers",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.2.0",
   license = "0BSD",

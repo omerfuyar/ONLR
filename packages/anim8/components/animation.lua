@@ -201,7 +201,7 @@ function Animation:_show()
   quad.x, quad.y, quad.width, quad.height = x, y, w, h
 end
 
--- Plays an animation from its first frame.
+--- Plays an animation from its first frame.
 ---@param name string The name of the animation to play
 ---@param restart? boolean Whether to restart it if it is already playing
 function Animation:play(name, restart)
@@ -237,7 +237,7 @@ function Animation:resume()
   end
 end
 
--- Whether there is an animation currently playing.
+--- Whether there is an animation currently playing.
 ---@return boolean false if it is paused or stopped at its end
 function Animation:isPlaying()
   self:_fresh()
@@ -245,7 +245,7 @@ function Animation:isPlaying()
   return animation ~= nil and animation.status == "playing"
 end
 
--- Get an anim8 animation in the component.
+--- Get an anim8 animation in the component.
 ---@param name? string The name of the animation to get, leave it empty to get the current one
 ---@return anim8.Animation? The animation, or nil if it doesn't exist
 function Animation:get(name)

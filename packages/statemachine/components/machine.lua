@@ -4,18 +4,18 @@
 local onlr = require("onlr")
 local machine = require("statemachine")
 
----A state machine: the state that its node is in, and the events that move it from one to another.
+---Finite state machine for the node.
 ---@class statemachine.machine : onlr.Component
 ---@field private fsm table lua-state-machine's machine
 ---@field private built table[] the events that the machine was made of, to tell when a script changed them
 local Machine = {}
 
----The state that the machine starts in. Empty is lua-state-machine's none.
+---Starting state name; leave empty for none.
 Machine.initial = onlr.property.string("idle")
----Each event: its name, the states that it is fired from, one, several parted by commas, or * for any, and the state it goes to.
+---Transition events defined by name, source states, and target state.
 Machine.events = onlr.property.list(onlr.property.group({
   name = onlr.property.string("go"),
-  from = onlr.property.string("idle", { description = "A state, several parted by commas, such as idle, walk, or * for any" }),
+  from = onlr.property.string("idle", { description = "Source states separated by commas, or * for any" }),
   to = onlr.property.string("idle"),
 }))
 
@@ -95,12 +95,10 @@ function Machine:update()
   self:fresh()
 end
 
----Fires an event: the machine goes to its state, and tells its node stateChanged(event, from, to). Returns false, and changes
----nothing, when the event cannot be fired from the state that the machine is in, or a callback of lua-state-machine refused it.
----An event that the machine does not have is an error.
+---Fires an event and runs its transition if valid.
 ---@param event string
----@param ... any what lua-state-machine's callbacks get after event, from and to
----@return boolean fired
+---@param ... any Extra arguments passed to transition callbacks
+---@return boolean
 function Machine:fire(event, ...)
   self:fresh()
   if not self.fsm.events[event] then
@@ -109,14 +107,14 @@ function Machine:fire(event, ...)
   return self.fsm[event](self.fsm, ...) == true
 end
 
----The state that the machine is in.
+---Current state name.
 ---@return string
 ---@pure
 function Machine:getState()
   return self.fsm.current
 end
 
----Whether the machine is in a state.
+---Whether the machine is currently in state.
 ---@param state string
 ---@return boolean
 ---@pure
@@ -124,7 +122,7 @@ function Machine:is(state)
   return self.fsm:is(state)
 end
 
----Whether an event can be fired from the state that the machine is in.
+---Whether event can fire in the current state.
 ---@param event string
 ---@return boolean
 ---@pure
@@ -133,8 +131,7 @@ function Machine:can(event)
   return (self.fsm:can(event))
 end
 
----lua-state-machine's machine, for all of its own functions and callbacks, such as an event's method, onbefore<event> that
----refuses a transition, or onleave<state> that returns ASYNC and waits for transition(event).
+---Underlying lua-state-machine instance.
 ---@return table
 function Machine:get()
   self:fresh()

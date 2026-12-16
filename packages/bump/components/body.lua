@@ -8,7 +8,7 @@
 -- collidable is true in its tileset, which other bodies stop at; such a body does not move by move (DESIGN 11.3, 11.7).
 local onlr = require("onlr")
 
----A box of bump, as a component.
+---Axis-aligned collision box using the node's onlr.shape rectangle or onlr.grid.
 ---@class bump.body : onlr.Component
 ---@field private warned boolean? the game was told that its node is turned
 ---@field private boxes table<integer, table>? a grid's boxes in bump's world, by row * 65536 + column
@@ -21,9 +21,9 @@ Body.needs = { { "onlr.shape", "onlr.grid" } }
 Body.conflicts = { "physics.body", "physics.collider" }
 
 Body.static = onlr.property.bool(false, {
-  description = "Stays where it is placed without tracking node moves each frame; move() refuses a static body",
+  description = "Skip per-frame position sync for immovable bodies (cannot call move())",
 })
-Body.solid = onlr.property.bool(true, { description = "Other bodies stop at it. They pass through one that is not solid, and are still told of the contact" })
+Body.solid = onlr.property.bool(true, { description = "Block overlapping bodies (disable for pass-through triggers)" })
 
 -- Once: finds the tree's one world. It is a component of the root, found by its type.
 -- When the tree has none, the body adds one to the root. While the top node loads there is none, and that is an error.
@@ -164,8 +164,7 @@ function Body:tileChanged(column, row)
   end
 end
 
----The boxes of a grid's collidable cells in bump's world, by row * 65536 + column, each with node, column and row; nil for a shape's
----body, which is its own box.
+---Collision box items registered for an onlr.grid body.
 ---@return table<integer, table>?
 function Body:getBoxes()
   return self:_grid() and self.boxes or nil
@@ -178,10 +177,9 @@ local function meet(_, other)
   return other.solid and "slide" or "cross"
 end
 
---- Not called by the engine: scripts call it. Moves the body's node to a point of the world, as far as bump lets
---- it, and tells both nodes contact(other, nx, ny) for each box that it meets.
----@param x number where the node goes in the world
----@param y number
+--- Move the body toward a world position with collision resolution.
+---@param x number Target X position in world space
+---@param y number Target Y position in world space
 function Body:move(x, y)
   if self:_grid() then
     error(("bump.body on %s is a grid's, whose cells stand where the grid is: a script moves its node, and its boxes follow"):format(self.node.name), 2)

@@ -6,35 +6,35 @@ local Light = require("shadows.Light")
 local Mask = require("shadows.Mask")
 local find = require("shadows.find")
 
----A light at its node, which casters in its way cast shadows from.
+---Point or cone light at its node.
 ---@class shadows.light : onlr.Component
 ---@field private world shadows.world?
 ---@field private light table? Shädows' Light
 ---@field private given table? the cookie, its place and the ignored groups that Shädows was given last
 local Lamp = {}
 
-Lamp.radius = onlr.property.number(200, { min = 1, description = "How far it reaches, in the world's pixels" })
-Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Its colour. Its alpha is how bright it is" })
+Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels" })
+Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
 Lamp.arc = onlr.property.number(2 * math.pi, {
   min = 0,
   max = 2 * math.pi,
   angle = true,
-  description = "The angle that it lights around its node's way: a whole turn lights all around, a sixth of one is a torch's beam",
+  description = "Beam angle; 360 lights all around",
 })
-Lamp.blur = onlr.property.bool(true, { description = "Soft edges of its shadows, which harden near what casts them" })
-Lamp.sizeRadius = onlr.property.number(10, { min = 0, when = { blur = true }, description = "How large the light's source is: larger softens far shadows more" })
+Lamp.blur = onlr.property.bool(true, { description = "Soften shadow edges" })
+Lamp.sizeRadius = onlr.property.number(10, { min = 0, when = { blur = true }, description = "Size of the light source for edge softening" })
 Lamp.cookie = onlr.property.image({
   heading = "Cookie",
-  description = "A picture that the light shines through, as a window's frame or leaves: white lets it through, black and transparent block it, and a colour tints it. Its longest side spans the light's reach",
+  description = "Image projected by the light (white passes through, dark blocks, color tints)",
 })
 Lamp.cookiePlace = onlr.property.group({
   offset = onlr.property.vector(0, 0),
   angle = onlr.property.number(0, { angle = true }),
   scale = onlr.property.vector(1, 1),
-}, { when = { cookie = { set = true } }, description = "Where the cookie is, from the light's node: in pixels along the node's axes, turned from the node's way, and stretched. Its scale is above 0" })
+}, { when = { cookie = { set = true } }, description = "Cookie transform relative to the node; scale must be positive" })
 Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
   heading = "Groups",
-  description = "The groups of shadows.caster that cast no shadow from this light, as a torch that its carrier's body does not darken",
+  description = "Caster groups ignored by this light",
 })
 
 function Lamp:enable()
@@ -79,8 +79,8 @@ end
 
 -- Gives Shädows the cookie and its place when they changed. Shädows turns a cookie with the light's angle, a quarter turn
 -- more than the node's way, and moves it along the light's axes: so the node's x is the light's y, and its y the light's -x.
----@param light table Shädows' Light
----@param given table what it gave Shädows last
+---@param light table Light instance
+---@param given table Cached projection shape
 function Lamp:_cookie(light, given)
   local place = self.cookiePlace
   if given.cookie ~= self.cookie then
@@ -100,8 +100,8 @@ end
 
 -- Gives Shädows the groups whose casters block the light: all but those it ignores, when the list changed. Group n is
 -- Shädows' bit n - 1.
----@param light table Shädows' Light
----@param given table what it gave Shädows last
+---@param light table Light instance
+---@param given table Cached projection shape
 function Lamp:_ignore(light, given)
   local ignores = self.ignores
   local same = given.ignores and #given.ignores == #ignores

@@ -7,11 +7,11 @@ local widget = require("suit.widget")
 ---@field private info {value: number, min: number, max: number, step: number}?
 local Slider = {}
 
-Slider.value = onlr.property.number(0.5, { description = "Its value. A script may set it" })
+Slider.value = onlr.property.number(0.5, { description = "Current slider value" })
 Slider.min = onlr.property.number(0)
 Slider.max = onlr.property.number(1)
-Slider.step = onlr.property.number(0.1, { min = 0, description = "How far an arrow key moves it" })
-Slider.direction = onlr.property.choice("horizontal", { choices = { "horizontal", "vertical" }, description = "How the bar runs" })
+Slider.step = onlr.property.number(0.1, { min = 0, description = "Step size when adjusted with arrow keys" })
+Slider.direction = onlr.property.choice("horizontal", { choices = { "horizontal", "vertical" }, description = "Slider orientation" })
 Slider.width = onlr.property.number(100, { min = 1 })
 Slider.height = onlr.property.number(16, { min = 1 })
 widget.declare(Slider, false)

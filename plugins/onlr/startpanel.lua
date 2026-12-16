@@ -117,7 +117,7 @@ function Start:newProject()
         end
       end }),
     }),
-    ui.notice("info", "Every package adds to the exported game's size. Remove the ones that the game does not use, in the Packages panel."),
+    ui.notice("info", "Each package increases export size; you can remove unused ones later in Packages."),
   }
   for _, spec in ipairs({
     { key = "builtin", title = "Built-in (LÖVE)", list = groups.builtin },
@@ -131,13 +131,13 @@ function Start:newProject()
     end
   end
   return ui.section("New project", { id = "new", fold = false, icon = "folder" }, {
-    ui.property("Name", { tooltip = "The game's name, which the window's title shows" }, {
+    ui.property("Name", { tooltip = "Game title shown in the window bar" }, {
       ui.field(form.name, { id = "name", onChange = function(text)
         form.name = text
         self.message = nil
       end }),
     }),
-    ui.property("Location", { tooltip = "The folder that the project's folder goes in" }, {
+    ui.property("Location", { tooltip = "Parent folder where the project folder will be created" }, {
       ui.field(form.location, { id = "location", onChange = function(text)
         form.location = text
         self.message = nil
@@ -145,7 +145,7 @@ function Start:newProject()
     }),
     ui.row({ gap = 8 }, {
       ui.text("The project: " .. self:target(), { style = STYLES.note, grow = 1, width = 0 }),
-      ui.button("Choose folder\u{2026}", { id = "browse", tooltip = "Choose the folder that the project's folder goes in", onClick = function()
+      ui.button("Choose folder\u{2026}", { id = "browse", tooltip = "Choose parent folder", onClick = function()
         ecs.dialog.show({ type = "openFolder", location = form.location ~= "" and form.location or nil }, function(files)
           if files and files[1] then
             form.location = files[1]
@@ -154,7 +154,7 @@ function Start:newProject()
         end)
       end }),
     }),
-    ui.property("Window", { tooltip = "The window's size in pixels; Project settings changes it later" }, {
+    ui.property("Window", { tooltip = "Initial window size in pixels" }, {
       ui.row({ gap = 4, align = "center" }, {
         ui.number(form.width, { id = "width", width = 80, min = 1, step = 1, unit = "px", onChange = function(value)
           local nextW = math.max(1, math.floor(value + 0.5))

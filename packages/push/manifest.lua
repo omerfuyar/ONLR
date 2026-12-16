@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "push",
-  description = "The game drawn at a fixed size, and scaled to the window",
+  description = "Resolution scaling and letterbox viewport",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.2.0",
   license = "0BSD",

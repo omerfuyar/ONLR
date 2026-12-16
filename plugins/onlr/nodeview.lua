@@ -70,10 +70,10 @@ local NO_MARKS = {}
 local OVERLAYS = {
   { id = "grid", icon = "grid", label = "Grid" },
   { id = "frame", icon = "window", label = "Window frame" },
-  { id = "gizmos", icon = "axes", label = "Handles and outlines of the chosen nodes" },
-  { id = "marks", icon = "target", label = "Marks, such as a camera's frame or a light's reach" },
+  { id = "gizmos", icon = "axes", label = "Handles and outlines of selected nodes" },
+  { id = "marks", icon = "target", label = "Marks (such as camera bounds or light range)" },
   { id = "shaders", icon = "sparkle", label = "Shaders" },
-  { id = "motion", icon = "motion", label = "Motion: animations, particles and shaders move while their node is chosen" },
+  { id = "motion", icon = "motion", label = "Animate sprites, particles, and shaders while their node is selected" },
 }
 
 -- Whether a view shows an overlay.
@@ -355,7 +355,7 @@ end
 -- last, or, in the Tile workspace, those that hold a grid, the shown one checked (DESIGN 13.9, 13.10). graph.lua requires this file, so it is required when the dropdown opens.
 function View:openPicker()
   local entries = {
-    { label = "Follow Scene", checked = self.follow == true, tooltip = "Show the node file that the Scene's node view shows; Play plays the game",
+    { label = "Follow Scene", checked = self.follow == true, tooltip = "Follow the active Scene node file",
       onClick = function()
         self:choosePicked(true, nil)
       end },
@@ -371,14 +371,14 @@ function View:openPicker()
     end
     if not holders[1] then
       entries[#entries + 1] = { label = "No node file has a grid", enabled = false,
-        tooltip = "Add onlr.grid to a node as a component, in the Scene's inspector, to paint it here" }
+        tooltip = "Add an onlr.grid component to a node to paint tiles" }
     end
     return self.panel:openMenu(entries)
   end
   local graphFile = require("graph").lastGraph("script")
   if not graphFile then
     entries[#entries + 1] = { label = "Node files", heading = true }
-    entries[#entries + 1] = { label = "No ira-script is open", enabled = false, tooltip = "Open an ira-script to choose a node file that uses it" }
+    entries[#entries + 1] = { label = "No ira-script is open", enabled = false, tooltip = "Open an ira-script to preview it on a node file" }
   else
     local name = graphFile:match("([^/]+)%.lua$") or graphFile
     entries[#entries + 1] = { label = "Node files that use " .. name, heading = true }
@@ -390,7 +390,7 @@ function View:openPicker()
     end
     if not users[1] then
       entries[#entries + 1] = { label = "No node file uses " .. name, enabled = false,
-        tooltip = "Add " .. name .. " to a node as a component, in the Scene's inspector, to try it here" }
+        tooltip = "Add " .. name .. " to a node in Scene to preview it here" }
     end
   end
   self.panel:openMenu(entries)
@@ -2425,7 +2425,7 @@ functions = {
   set = { sig = "void(value message)", doc = "Set a value of a running node", fn = runners.set },
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
   view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
-  deleteChosen = { sig = "void()", doc = "Delete the chosen nodes; with the Shape tool, the point clicked last", fn = function()
+  deleteChosen = { sig = "void()", doc = "Delete selected nodes (or active Shape point)", fn = function()
     if graphFocused("deleteChosen") then
       return
     end
@@ -2437,13 +2437,13 @@ functions = {
       say(project.deleteNodes(file, paths))
     end)()
   end },
-  duplicateChosen = { sig = "void()", doc = "Duplicate the chosen nodes", fn = onGraph("duplicateChosen", function(file, paths)
+  duplicateChosen = { sig = "void()", doc = "Duplicate selected nodes", fn = onGraph("duplicateChosen", function(file, paths)
     local made = project.duplicate(file, paths)
     if #made > 0 then
       project.choose(file, made)
     end
   end) },
-  copyChosen = { sig = "void()", doc = "Copy the chosen nodes", fn = onGraph("copyChosen", project.copyNodes) },
+  copyChosen = { sig = "void()", doc = "Copy selected nodes", fn = onGraph("copyChosen", project.copyNodes) },
   pasteChosen = { sig = "void()", doc = "Paste the copied nodes", fn = function()
     if graphFocused("paste") then
       return
@@ -2456,7 +2456,7 @@ functions = {
       end
     end
   end },
-  frame = { sig = "void()", doc = "Fit the node view to the chosen nodes, or to every node when none is chosen", fn = function()
+  frame = { sig = "void()", doc = "Frame selected nodes (or all nodes when none are selected)", fn = function()
     local view = current()
     if view then
       view:fit()
@@ -2478,7 +2478,7 @@ functions = {
       project.choose(file, withChildren(top, {}, {}))
     end
   end },
-  selectWithChildren = { sig = "void()", doc = "Choose the chosen nodes and every node under them", fn = onGraph("selectWithChildren", function(file, paths)
+  selectWithChildren = { sig = "void()", doc = "Select nodes along with all their children", fn = onGraph("selectWithChildren", function(file, paths)
     local tree, out, seen = project.tree(file), {}, {}
     for _, path in ipairs(paths) do
       local node = tree.index[path]
@@ -2488,10 +2488,10 @@ functions = {
     end
     project.choose(file, out)
   end) },
-  hideChosen = { sig = "void()", doc = "Hide the chosen nodes in the node view, or show them again", fn = onChosen(function(file, paths)
+  hideChosen = { sig = "void()", doc = "Toggle visibility of selected nodes in Node view", fn = onChosen(function(file, paths)
     toggleMarks("hidden", file, paths)
   end) },
-  lockChosen = { sig = "void()", doc = "Lock the chosen nodes against being chosen in the node view, or unlock them", fn = onChosen(function(file, paths)
+  lockChosen = { sig = "void()", doc = "Toggle selection lock on selected nodes in Node view", fn = onChosen(function(file, paths)
     toggleMarks("locked", file, paths)
   end) },
   toggleOverlay = { sig = "void(string id)", doc = "Show or hide an overlay of the node view that had the focus last: grid, frame, gizmos, marks, shaders or motion",
@@ -2511,7 +2511,7 @@ functions = {
   keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is chosen", fn = function()
     project.setTool(tile.tool() and "rectangle" or "scale")
   end },
-  keyF = { sig = "void()", doc = "In the node view: frame the chosen nodes, or Fill while a tile tool is chosen", fn = function()
+  keyF = { sig = "void()", doc = "Frame selected nodes (or Fill with a tile tool active)", fn = function()
     if tile.tool() then
       project.setTool("fill")
     else
@@ -2527,13 +2527,13 @@ functions = {
   toolShape = { sig = "void()", doc = "The Shape tool, which drags a shape's corners and edges, a node's bounds and the points of a property", fn = function()
     project.setTool("shape")
   end },
-  pivotOwn = { sig = "void()", doc = "Turn and scale the chosen nodes each around its own place", fn = function()
+  pivotOwn = { sig = "void()", doc = "Rotate and scale each node around its own origin", fn = function()
     project.setSetting("pivot", "own")
   end },
-  pivotBounds = { sig = "void()", doc = "Turn and scale the chosen nodes each around the middle of its bounds", fn = function()
+  pivotBounds = { sig = "void()", doc = "Rotate and scale each node around its own center", fn = function()
     project.setSetting("pivot", "bounds")
   end },
-  pivotSelection = { sig = "void()", doc = "Turn and scale the chosen nodes around the middle of all of them", fn = function()
+  pivotSelection = { sig = "void()", doc = "Rotate and scale selected nodes around their combined center", fn = function()
     project.setSetting("pivot", "selection")
   end },
 }

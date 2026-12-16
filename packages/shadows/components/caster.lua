@@ -9,7 +9,7 @@ local CircleShadow = require("shadows.ShadowShapes.CircleShadow")
 local Mask = require("shadows.Mask")
 local find = require("shadows.find")
 
----Its node's onlr.shape blocks light, and casts shadows.
+---Shadow-casting obstacle using the node's onlr.shape.
 ---@class shadows.caster : onlr.Component
 ---@field private world shadows.world?
 ---@field private body table? Shädows' Body, which its shadow shape is on
@@ -22,12 +22,12 @@ local Caster = {}
 Caster.needs = { "onlr.shape" }
 
 Caster.transmission = onlr.property.color({ 0, 0, 0, 1 }, {
-  description = "The light that passes through it, as through glass: black blocks all, as a wall, white lets all through, and a colour tints its shadow. Its alpha is not used",
+  description = "Light colour transmitted through the caster (black blocks all light)",
 })
 Caster.group = onlr.property.integer(1, {
   min = 1,
   max = 32,
-  description = "Its group, from 1 to 32: a shadows.light whose ignores lists it casts no shadow from it",
+  description = "Shadow group (1..32); ignored by lights that list this group",
 })
 
 function Caster:enable()
@@ -165,8 +165,7 @@ function Caster:_sync()
   self:_look()
 end
 
----Not called by the engine: scripts call it. Shädows' shadow shape, for what the component does not do; nil for a shape that
----casts nothing.
+---Get the underlying shadow body shape (nil if non-casting).
 ---@return table?
 function Caster:get()
   return self.shadow

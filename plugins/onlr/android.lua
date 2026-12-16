@@ -144,13 +144,13 @@ end
 ecs.setting.declare({
   name = "androidSdk",
   type = "folder",
-  description = "The Android SDK's folder, for Android builds",
+  description = "Android SDK folder for Android exports",
   default = defaultSdk(),
 })
 ecs.setting.declare({
   name = "jdk",
   type = "folder",
-  description = "JDK 17's folder, which builds for Android",
+  description = "JDK 17 folder used for Android builds",
   default = defaultJdk(),
 })
 
@@ -492,11 +492,11 @@ end
 ---its Gradle task and its output, of love-android's variant, EmbedNoRecord or EmbedRecord, and the ending of the exported file's name.
 ---@type {id: string, label: string, tooltip: string, task: string, output: string, ending: string, signed: boolean?}[]
 android.BUILDS = {
-  { id = "try", label = "Try on a phone (.apk)", tooltip = "A debug .apk, signed with Android's debug key, to install on your own phone",
+  { id = "try", label = "Try on a phone (.apk)", tooltip = "Debug .apk signed with the debug key for local testing",
     task = "assemble%sDebug", output = "apk/%s/debug/app-%s-debug.apk", ending = "-android.apk" },
-  { id = "play", label = "Google Play (.aab)", tooltip = "An .aab, signed with your key, to upload to Google Play",
+  { id = "play", label = "Google Play (.aab)", tooltip = "Signed .aab bundle for Google Play",
     task = "bundle%sRelease", output = "bundle/%sRelease/app-%s-release.aab", ending = "-android.aab", signed = true },
-  { id = "store", label = "Other stores (.apk)", tooltip = "A release .apk, signed with your key, for itch.io or other stores, or to hand out",
+  { id = "store", label = "Other stores (.apk)", tooltip = "Signed release .apk for direct distribution or other stores",
     task = "assemble%sRelease", output = "apk/%s/release/app-%s-release-unsigned.apk", ending = "-android-release.apk", signed = true },
 }
 

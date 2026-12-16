@@ -4,12 +4,12 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
----Takes the colour out, toward a tint.
+---Desaturates colours toward a tint.
 ---@class moonshine.effect.desaturate : onlr.Component
 local Effect = {}
 
-Effect.tint = onlr.property.color({ 1, 1, 1, 1 }, { description = "The colour of grey" })
-Effect.strength = onlr.property.number(0.5, { min = 0, max = 1, description = "1 is grey only" })
+Effect.tint = onlr.property.color({ 1, 1, 1, 1 }, { description = "Target tint colour" })
+Effect.strength = onlr.property.number(0.5, { min = 0, max = 1, description = "Desaturation strength (0 = original, 1 = full tint)" })
 
 effect.declare(Effect, "desaturate", function(self)
   return { tint = effect.color255(self.tint), strength = self.strength }

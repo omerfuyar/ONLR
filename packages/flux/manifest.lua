@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "flux",
-  description = "Tweens: numbers that move to a value over time",
+  description = "Property tweening over time",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.2.0",
   license = "0BSD",

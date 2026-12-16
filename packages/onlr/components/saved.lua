@@ -3,18 +3,17 @@
 local onlr = require("onlr")
 local save = require("onlr.library.save")
 
----What a save keeps of its node: its place, whether it is on, whether it still exists, and the properties of its components that
----it names. A spawned node with it is spawned again when the save is read.
+---Marks a node and selected component properties to persist in save files.
 ---@class onlr.saved : onlr.Component
 local Saved = {}
 
----The node's place, turn, scale and z.
+---Save node transform (position, rotation, scale, z)
 Saved.place = onlr.property.bool(true)
----Whether the node is on, as node:setActive sets it.
+---Save whether the node is active
 Saved.active = onlr.property.bool(false, { label = "On or off" })
----A node that was destroyed stays destroyed, as a coin that was taken; a spawned node is spawned again.
+---Remember whether this node was destroyed or dynamically spawned
 Saved.exists = onlr.property.bool(true)
----The properties that the save keeps, each its type and its name, such as player.coins: values and paths, not images or nodes.
+---Component properties to include in save files (eg. player.coins)
 Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }))
 
 function Saved:load()

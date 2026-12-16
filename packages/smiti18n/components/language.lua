@@ -4,16 +4,16 @@
 local onlr = require("onlr")
 local i18n = require("smiti18n")
 
----The game's language, which every translated text follows. It goes on the top node, so it outlives the levels.
+---Active game language; place on the root node so it stays loaded across scenes.
 ---@class smiti18n.language : onlr.Component
 local Language = {}
 
 -- The folder of the languages' files. Each returns a table of one language, { de = { menu = { start = "Starten" } } }.
 local FOLDER = "languages"
 
----The language that the game shows: the name of a file of languages/, such as de for languages/de.lua. A script may change it.
+---Active language name, matching a file in languages/ (such as de for languages/de.lua).
 Language.language = onlr.property.string("en", { pick = "name", folder = FOLDER })
----The language whose text shows where the language has none for an id.
+---Fallback language used when a key is missing in the active language.
 Language.fallback = onlr.property.string("en", { pick = "name", folder = FOLDER })
 
 -- The translator that the engine is given: smiti18n's text of an id, with the values of its %{name}s.
@@ -37,7 +37,7 @@ function Language:load()
   end
 end
 
----The names of the languages that its folder holds, such as { "de", "en" }, for a menu of languages.
+---Language names found in languages/, sorted alphabetically.
 ---@return string[]
 ---@pure
 function Language:getLanguages()

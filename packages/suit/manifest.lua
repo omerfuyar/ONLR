@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "suit",
-  description = "An interface inside the game: buttons, labels, checkboxes, sliders and text fields on nodes",
+  description = "In-game UI widgets (buttons, labels, checkboxes, sliders, inputs)",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.3.1",
   license = "0BSD",

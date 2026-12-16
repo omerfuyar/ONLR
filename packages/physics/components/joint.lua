@@ -21,7 +21,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
----One of Box2D's joints, by its kind.
+---Connects two physics.body components with a constraint.
 ---@class physics.joint : onlr.Component
 ---@field owner physics.body? the body of its node or above it; none for a mouse joint
 ---@field private held physics.body? the other body, while it runs
@@ -32,31 +32,31 @@ local find = require("physics.find")
 local Joint = {}
 
 Joint.kind = onlr.property.choice("hinge", { choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" } })
-Joint.other = onlr.property.component("physics.body", { description = "The body that it joins to its own, or that a mouse joint drags" })
-Joint.collide = onlr.property.bool(false, { description = "Its two bodies still collide with each other" })
+Joint.other = onlr.property.component("physics.body", { description = "Target physics.body to connect to" })
+Joint.collide = onlr.property.bool(false, { description = "Allow connected bodies to collide with each other" })
 Joint.otherAnchor = onlr.property.vector(0, 0, {
   when = { kind = { "distance", "rope", "pulley" } },
-  description = "The point of the other body that it holds, in the other body's node's space",
+  description = "Local anchor point on the other body",
 })
-Joint.axis = onlr.property.vector(1, 0, { when = { kind = { "prismatic", "wheel" } }, description = "The way that it slides, in its node's space" })
-Joint.limit = onlr.property.bool(false, { when = { kind = { "hinge", "prismatic" } }, description = "The angle between the bodies, or the slide, stays between lower and upper" })
-Joint.lower = onlr.property.number(-math.pi / 4, { when = { kind = { "hinge", "prismatic" }, limit = true }, angle = { kind = "hinge" }, description = "The least angle, or slide, in pixels, from where they were when joined" })
-Joint.upper = onlr.property.number(math.pi / 4, { when = { kind = { "hinge", "prismatic" }, limit = true }, angle = { kind = "hinge" }, description = "The greatest angle, or slide, in pixels" })
-Joint.motor = onlr.property.bool(false, { when = { kind = { "hinge", "prismatic", "wheel" } }, description = "A motor turns or slides the bodies" })
-Joint.motorSpeed = onlr.property.number(0, { when = { kind = { "hinge", "prismatic", "wheel" }, motor = true }, angle = { kind = { "hinge", "wheel" } }, description = "Degrees a second, or pixels a second for a prismatic joint" })
-Joint.motorTorque = onlr.property.number(1000, { min = 0, when = { kind = { "hinge", "wheel" }, motor = true }, description = "How hard the motor turns" })
-Joint.motorForce = onlr.property.number(1000, { min = 0, when = { kind = "prismatic", motor = true }, description = "How hard the motor slides" })
-Joint.frequency = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "How fast it springs, in times a second: 0 is a stick" })
-Joint.damping = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "How fast the spring calms down: 1 does not swing past" })
-Joint.springFrequency = onlr.property.number(2, { min = 0.01, when = { kind = { "wheel", "mouse" } }, description = "How fast the spring springs, in times a second: more is stiffer" })
-Joint.springDamping = onlr.property.number(0.7, { min = 0, when = { kind = { "wheel", "mouse" } }, description = "How fast the spring calms down: 1 does not swing past" })
-Joint.length = onlr.property.number(0, { min = 0, when = { kind = "rope" }, description = "The longest it gets, in pixels: 0 is as far as they were when joined" })
-Joint.maxForce = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor", "mouse" } }, description = "The most force with which it slows, pushes or pulls" })
-Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor" } }, description = "The most torque with which it slows or turns" })
-Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "How much of the way back it pushes in each step" })
-Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Where its own side of the rope hangs from, in its node's space" })
-Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Where the other side hangs from, in the other body's node's space" })
-Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "How much more its own side moves than the other: 2 is a block and tackle" })
+Joint.axis = onlr.property.vector(1, 0, { when = { kind = { "prismatic", "wheel" } }, description = "Local sliding axis vector" })
+Joint.limit = onlr.property.bool(false, { when = { kind = { "hinge", "prismatic" } }, description = "Restrict rotation or slide between lower and upper limits" })
+Joint.lower = onlr.property.number(-math.pi / 4, { when = { kind = { "hinge", "prismatic" }, limit = true }, angle = { kind = "hinge" }, description = "Minimum angle or slide distance" })
+Joint.upper = onlr.property.number(math.pi / 4, { when = { kind = { "hinge", "prismatic" }, limit = true }, angle = { kind = "hinge" }, description = "Maximum angle or slide distance" })
+Joint.motor = onlr.property.bool(false, { when = { kind = { "hinge", "prismatic", "wheel" } }, description = "Drive the joint with a powered motor" })
+Joint.motorSpeed = onlr.property.number(0, { when = { kind = { "hinge", "prismatic", "wheel" }, motor = true }, angle = { kind = { "hinge", "wheel" } }, description = "Target motor speed (degrees/s or pixels/s)" })
+Joint.motorTorque = onlr.property.number(1000, { min = 0, when = { kind = { "hinge", "wheel" }, motor = true }, description = "Maximum motor torque" })
+Joint.motorForce = onlr.property.number(1000, { min = 0, when = { kind = "prismatic", motor = true }, description = "Maximum motor force" })
+Joint.frequency = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "Spring oscillation frequency in Hz (0 = rigid)" })
+Joint.damping = onlr.property.number(0, { min = 0, when = { kind = "distance" }, description = "Spring damping ratio (0..1)" })
+Joint.springFrequency = onlr.property.number(2, { min = 0.01, when = { kind = { "wheel", "mouse" } }, description = "Suspension spring frequency in Hz" })
+Joint.springDamping = onlr.property.number(0.7, { min = 0, when = { kind = { "wheel", "mouse" } }, description = "Spring damping ratio (0..1)" })
+Joint.length = onlr.property.number(0, { min = 0, when = { kind = "rope" }, description = "Maximum rope length in pixels (0 = initial distance)" })
+Joint.maxForce = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor", "mouse" } }, description = "Maximum joint force" })
+Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor" } }, description = "Maximum joint torque" })
+Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "Error correction factor (0..1)" })
+Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on this body" })
+Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on the other body" })
+Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "Pulley ratio between sides" })
 
 function Joint:enable()
   -- a mouse joint holds one body, the other, and its node needs none
@@ -93,7 +93,7 @@ function Joint:_stepper()
   return self.owner or self.held
 end
 
----The joint of love.physics, for all that LÖVE's own functions do; nil while either body does not run.
+---Get the active physics joint (nil when not running).
 ---@return love.Joint?
 function Joint:get()
   return self.joint

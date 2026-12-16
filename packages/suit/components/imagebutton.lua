@@ -6,10 +6,10 @@ local widget = require("suit.widget")
 ---@class suit.imagebutton : suit.widget
 local ImageButton = {}
 
-ImageButton.image = onlr.property.image({ description = "The image. The button is its size" })
-ImageButton.hovered = onlr.property.image({ description = "The image while the pointer is over it. The image when left out" })
-ImageButton.active = onlr.property.image({ description = "The image while the pointer holds it. The hovered one when left out" })
-ImageButton.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "What the image is multiplied by" })
+ImageButton.image = onlr.property.image({ description = "Button image (sets the button size)" })
+ImageButton.hovered = onlr.property.image({ description = "Image shown while hovered; falls back to image" })
+ImageButton.active = onlr.property.image({ description = "Image shown while pressed; falls back to hovered" })
+ImageButton.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Image tint color" })
 widget.declare(ImageButton, false)
 
 function ImageButton:_ask(core, opt)
