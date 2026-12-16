@@ -15,6 +15,9 @@ shared.runningNode = nil
 ---The file that a click chose in the files panel, which the inspector shows until nodes are chosen (DESIGN 13.7).
 ---@type string?
 shared.chosenFile = nil
+---All files chosen together in the files panel (primary first), when one or more files are chosen.
+---@type string[]?
+shared.chosenFiles = nil
 
 -- What the node hierarchy and the inspector show changed: the running game or a node file, the chosen running node, or the file chosen
 -- in the files panel. Their panel types redraw on it (redrawOn).
@@ -95,10 +98,18 @@ function shared.openFile(path)
   end
 end
 
----Shows a file in the inspector, by its path in the project.
+---Shows a file or multi-file selection in the inspector, by path(s) in the project.
 ---@param path string?
-function shared.chooseFile(path)
+---@param paths string[]?
+function shared.chooseFile(path, paths)
   shared.chosenFile = path
+  if type(paths) == "table" and #paths > 0 then
+    shared.chosenFiles = paths
+  elseif path then
+    shared.chosenFiles = { path }
+  else
+    shared.chosenFiles = nil
+  end
   ecs.event.emit("onlr.shown")
 end
 
@@ -115,6 +126,7 @@ end
 for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
   ecs.event.subscribe(name, function()
     shared.chosenFile = nil
+    shared.chosenFiles = nil
   end)
 end
 

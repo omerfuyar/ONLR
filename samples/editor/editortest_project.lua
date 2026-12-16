@@ -226,6 +226,87 @@ local function newProjectTest(test, save, waitUntil)
   os.execute(("rm -rf '%s'"):format(made))
 end
 
+local function filesAndBackTest(test, waitUntil)
+  local frect = help.showTab(test, "files.tree", "console.log", 24)
+  local filesId = panelOf(test, "files.tree")
+  local viewId = panelOf(test, "onlr.view")
+  local vrect = test.rect(viewId)
+  test.call("onlr.showInspector")
+  test.wait(0.1)
+  local inspId = panelOf(test, "onlr.inspector")
+  local irect = test.rect(inspId)
+
+  -- Ensure root shows in Files and click Back/Forward + MouseBack/MouseForward.
+  test.click(frect.x + 210, frect.y + 50) -- crumb: top
+  test.wait(0.1)
+  local tile1x, tile1y = frect.x + 216, frect.y + 96
+  test.click(tile1x, tile1y)
+  test.click(tile1x, tile1y) -- enter first folder (components/)
+  check(waitUntil(function()
+    return test.panel(filesId).state.dir ~= ""
+  end), "double-clicking folder in ONLR Files enters it and adds history")
+  local subDir = test.panel(filesId).state.dir
+  test.click(frect.x + 220, frect.y + frect.height - 24, 4) -- MouseBack button 4
+  check(waitUntil(function()
+    local st = test.panel(filesId).state
+    return st.dir == "" and st.canForward == true
+  end), "MouseBack navigates back in ONLR Files")
+  test.click(frect.x + 220, frect.y + frect.height - 24, 5) -- MouseForward button 5
+  check(waitUntil(function()
+    return test.panel(filesId).state.dir == subDir
+  end), "MouseForward navigates forward in ONLR Files")
+  test.key("Alt+Left")
+  check(waitUntil(function()
+    return test.panel(filesId).state.dir == ""
+  end), "Alt+Left navigates back to project root")
+
+  -- Multi-selection in Files updates Viewer with primary and Inspector with N files selected.
+  test.click(frect.x + 220, frect.y + frect.height - 24)
+  test.key("Ctrl+A")
+  check(waitUntil(function()
+    local fst = test.panel(filesId).state
+    local ist = test.panel(inspId).state
+    return #fst.chosen > 1 and ist.files ~= nil and #ist.files > 1
+  end), "multi-selection in ONLR Files shows multiple files in Inspector")
+
+  -- External dragOver in Node view shows accent border + banner, cleared on dropLeave.
+  test.call("onlr.showNodeView")
+  test.call("onlr.choose", "nodes/start.lua", {})
+  test.wait(0.2)
+  test.dropOver(vrect.x + vrect.width / 2, vrect.y + vrect.height / 2)
+  check(waitUntil(function()
+    return test.panel(viewId).state.externalDrop == true
+  end), "external dropOver activates Node view drop frame and banner")
+  test.dropLeave()
+  check(waitUntil(function()
+    return test.panel(viewId).state.externalDrop == nil
+  end), "dropLeave clears Node view externalDrop")
+
+  -- External dropOver on an Inspector image reference row highlights that row cleanly.
+  test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
+  check(waitUntil(function()
+    local r = test.panel(inspId).state.rects
+    return r and r["aaaaaa:thing:picture:path"] ~= nil
+  end), "Inspector shows thing.picture reference row for dropOver check")
+  local imgRow = test.panel(inspId).state.rects["aaaaaa:thing:picture:path"]
+  for _ = 1, 10 do
+    if imgRow.y + imgRow.height <= irect.height then
+      break
+    end
+    test.wheel(irect.x + irect.width / 2, irect.y + irect.height / 2, -3)
+    test.wait(0.05)
+    imgRow = test.panel(inspId).state.rects["aaaaaa:thing:picture:path"]
+  end
+  test.dropOver(irect.x + imgRow.x + imgRow.width / 2, irect.y + imgRow.y + imgRow.height / 2)
+  check(waitUntil(function()
+    return test.panel(inspId).state.dropHover == "aaaaaa:thing:picture"
+  end), "external dropOver highlights hovered Inspector image reference row")
+  test.dropLeave()
+  check(waitUntil(function()
+    return test.panel(inspId).state.dropHover == nil
+  end), "dropLeave clears Inspector dropHover")
+end
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -238,6 +319,7 @@ return {
     panelsAlikeTest(test, function()
       help.save(test)
     end, waitUntil)
+    filesAndBackTest(test, waitUntil)
     newProjectTest(test, function()
       help.save(test)
     end, waitUntil)

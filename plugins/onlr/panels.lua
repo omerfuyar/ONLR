@@ -122,9 +122,9 @@ fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifes
 
 files.setHandlers({
   -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.
-  choose = function(path)
+  choose = function(path, paths)
     viewer.show(project.folder() .. path)
-    shared.chooseFile(path)
+    shared.chooseFile(path, paths)
   end,
   -- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile)
   open = shared.openFile,

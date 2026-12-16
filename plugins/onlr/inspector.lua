@@ -58,8 +58,12 @@ end
 
 -- A row of a value: ui's property, its name, then its controls at the row's right edge, the names of a card sharing one width, a lock in
 -- the slot at its start and a mark or a button in the slot at its end (DESIGN 13.4).
-local function property(name, tooltip, children)
-  return ui.property(name, { tooltip = tooltip }, children)
+local function property(name, tooltip, children, dropHovered)
+  return ui.property(name, {
+    tooltip = tooltip,
+    background = dropHovered and "selected" or nil,
+    border = dropHovered and "accent" or nil,
+  }, children)
 end
 
 -- Dims a made control and all in it, as ui's disabled does for a container's children when it is made: a locked value's control keeps
@@ -677,7 +681,16 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       end)
     end
     local label = reset and { { text = name, color = "accent" } } or name
-    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) })
+    local dropHovered = false
+    if self.dropHover then
+      for i = dropsBefore + 1, #self.drops do
+        if self.drops[i].id == self.dropHover then
+          dropHovered = true
+          break
+        end
+      end
+    end
+    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) }, dropHovered)
   end
 end
 
@@ -1528,6 +1541,30 @@ local function chosenFileSubject(out)
   out[#out + 1] = ui.notice("info", "A double click in the files panel opens it.")
 end
 
+-- Multi-file selection in the files panel: shows count, total size, and the selected file names until a single file or node is chosen.
+local function chosenFilesSubject(out)
+  local list = assert(shared.chosenFiles)
+  local total = 0
+  for _, path in ipairs(list) do
+    local info = fs.info(project.folder() .. path)
+    if info and info.type == "file" then
+      total = total + (info.size or 0)
+    end
+  end
+  out[#out + 1] = ui.text(("%d files selected"):format(#list), { style = STYLES.title })
+  out[#out + 1] = property("Size", nil, {
+    ui.text(total < 1024 and ("%d bytes"):format(total) or ("%.1f KB"):format(total / 1024), { grow = 1 }),
+  })
+  local shown = math.min(#list, 10)
+  for i = 1, shown do
+    out[#out + 1] = ui.text(list[i], { color = "textDim", wrap = true })
+  end
+  if #list > shown then
+    out[#out + 1] = ui.text(("… and %d more"):format(#list - shown), { color = "textDim" })
+  end
+  out[#out + 1] = ui.notice("info", "Drag them onto a folder to move, or press Delete to trash them.")
+end
+
 function Inspector:view(surface)
   self.drops = {}
   self.scale = surface.scale
@@ -1536,6 +1573,8 @@ function Inspector:view(surface)
     self:fileSubject(out)
   elseif shared.running and nodeview.running().playing then
     self:runningSubject(out)
+  elseif shared.chosenFiles and #shared.chosenFiles > 1 then
+    chosenFilesSubject(out)
   elseif shared.chosenFile then
     local file = project.file(shared.chosenFile)
     if file and file.kind == "tileset" then
@@ -1566,6 +1605,38 @@ function Inspector:rects()
     walk(self.shown)
   end
   return found
+end
+
+-- Returns the drop-target row under a DragOver/Drop event if it accepts that data type, or nil.
+function Inspector:dropRowAt(event)
+  local x, y = event.x / self.scale, event.y / self.scale
+  local external = event.dataType == "file-list" and type(event.value) == "table" and #event.value == 0
+  for _, row in ipairs(self.drops) do
+    local rect = ui.rect(self.panel, row.id)
+    if rect and not row.locked and row.type == event.dataType and not (external and row.nodeFile)
+      and x >= rect.x - 120 and x <= rect.x + rect.width and y >= rect.y and y <= rect.y + rect.height then
+      if not external and row.type == "file-list" and type(event.value) == "table" and event.value[1] then
+        local path = tostring(event.value[1]):gsub("\\", "/")
+        if row.nodeFile then
+          local folder = project.folder()
+          local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or ""
+          if not inside:match("^nodes/.+%.lua$") then
+            return nil
+          end
+        elseif row.extensions then
+          local ending = (path:match("%.(%w+)$") or ""):lower()
+          local fits = false
+          for _, extension in ipairs(row.extensions) do
+            fits = fits or extension:lower() == ending
+          end
+          if not fits then
+            return nil
+          end
+        end
+      end
+      return row
+    end
+  end
 end
 
 -- A file or a node dropped on a reference's row sets it (DESIGN 13.4).
@@ -1630,14 +1701,31 @@ end
 
 -- ui gives the elements the events that reach them, and a drop that no element takes comes here
 function Inspector:event(event)
-  if event.type == "drop" then
+  if event.type == "dragOver" then
+    local row = self:dropRowAt(event)
+    local hover = row and row.id or nil
+    if hover ~= self.dropHover then
+      self.dropHover = hover
+      self.panel:redraw()
+    end
+  elseif event.type == "dragLeave" then
+    if self.dropHover ~= nil then
+      self.dropHover = nil
+      self.panel:redraw()
+    end
+  elseif event.type == "drop" then
+    if self.dropHover ~= nil then
+      self.dropHover = nil
+      self.panel:redraw()
+    end
     self:drop(event)
   end
 end
 
 function Inspector:saveState()
   -- The file that it shows is not read back; a test reads it here.
-  return { folded = self.folded, lock = self.lock, file = shared.chosenFile, rects = self:rects() }
+  return { folded = self.folded, lock = self.lock, file = shared.chosenFile, files = shared.chosenFiles, dropHover = self.dropHover,
+    rects = self:rects() }
 end
 
 function Inspector:destroy()
