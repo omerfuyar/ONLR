@@ -146,7 +146,7 @@ local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont"
 -- a Lua script or a GLSL file in the code editor, and any other file in the asset viewer.
 local function placeOf(path)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
-  if path:match("^nodes/.+%.lua$") then
+  if project.isNodeFile(path) then
     return "Scene"
   elseif inner:match("^ira%-scripts/.+%.lua$") then
     return "Script"

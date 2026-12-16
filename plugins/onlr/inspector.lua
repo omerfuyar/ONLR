@@ -1560,7 +1560,7 @@ local KINDS = {
 -- A file that the files panel chose: its name, its kind, its size, and a node file's nodes (DESIGN 13.7).
 local function chosenFileSubject(out)
   local path = assert(shared.chosenFile)
-  local kind = path:match("^nodes/.+%.lua$") and "Node file" or path:match("%.lua$") and "Script"
+  local kind = project.isNodeFile(path) and "Node file" or path:match("%.lua$") and "Script"
     or KINDS[(path:match("%.([^./]+)$") or ""):lower()] or "File"
   local info = fs.info(project.folder() .. path)
   out[#out + 1] = ui.text(path:match("[^/]*$"), { style = STYLES.title })
@@ -1660,7 +1660,7 @@ function Inspector:dropRowAt(event)
         if row.nodeFile then
           local folder = project.folder()
           local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or ""
-          if not inside:match("^nodes/.+%.lua$") then
+          if not project.isNodeFile(inside) then
             return nil
           end
         elseif row.extensions then
@@ -1699,8 +1699,8 @@ function Inspector:drop(event)
           -- a node file must be one of the project's already
           local folder = project.folder()
           inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or nil
-          if not (inside and inside:match("^nodes/.+%.lua$")) then
-            console.add(("%s is no node file of the project's nodes/ folder."):format(path), "warn", nil, "onlr")
+          if not (inside and project.isNodeFile(inside)) then
+            console.add(("%s is no node file of the project's nodes/ folder, or a package's."):format(path), "warn", nil, "onlr")
             inside = nil
           end
         elseif fits then

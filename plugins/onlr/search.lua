@@ -76,7 +76,7 @@ local function build()
     table.sort(files)
     for _, path in ipairs(files) do
       -- the nodes of every node file, its own ones: an instance's are found in its base's file
-      if path:match("^nodes/.+%.lua$") and project.file(path) then
+      if project.isNodeFile(path) and project.file(path) then
         local tree = project.tree(path)
         for _, node in ipairs(tree.order or {}) do
           if node.own then

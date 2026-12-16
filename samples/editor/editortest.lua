@@ -2136,11 +2136,22 @@ return {
         end
         return n
       end
-      test.call("onlr.showConsole")
-      test.wait(0.2)
+      -- std's panels are in the Panel menu by their plugin's category, as the core gives them (OpenECS DESIGN 6.8)
+      local function fromPanelMenu(category, title)
+        for _, part in ipairs(test.titleBar()) do
+          if part.kind == "menu" and part.label == "Panel" then
+            test.click(part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2)
+          end
+        end
+        test.wait(0.2)
+        test.choose("std")
+        test.choose(category)
+        test.choose(title)
+        test.wait(0.2)
+      end
+      fromPanelMenu("Debug", "Console")
       check(count("console.log") == 1 and pcall(test.rect, panelOf(test, "console.log")), "Panel's Console shows the open console")
-      test.call("onlr.showFiles")
-      test.wait(0.2)
+      fromPanelMenu("Project", "Files")
       check(count("files.tree") == 1 and pcall(test.rect, panelOf(test, "files.tree")), "Panel's Files shows the open files panel")
     end
 
