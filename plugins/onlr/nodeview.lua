@@ -1080,6 +1080,16 @@ function View:draw(surface)
       y = y + 18
     end
   end
+  if self.externalDrop then
+    frameRect(surface, 1, 1, w - 2, h - 2, 3, "accent")
+    local font = draw.font("ui")
+    local bannerH = 28
+    local bannerY = h - bannerH - 12
+    local bannerW = math.max(120, w - 24)
+    gpu.fill(surface, 12, bannerY, bannerW, bannerH, "panel")
+    frameRect(surface, 12, bannerY, bannerW, bannerH, 1, "accent")
+    gpu.text(surface, font, "Drop images to copy into images/ and add sprites", 22, bannerY + 7, 13, "accent")
+  end
 end
 
 -- The bar at the top of a view with a dropdown, which chooses what it shows (DESIGN 13.9): its title, Follow Scene and the file, or the
@@ -1485,6 +1495,12 @@ end
 -- where they land, half seen, which the preview draws as a node file of their nodes (DESIGN 13.3). A file from outside the project, which a
 -- drop asks to copy in first, shows nothing; nil, at the drag's leave, takes the ghost away.
 function View:ghostAt(event)
+  local external = event ~= nil and not self.live and self.file ~= nil and event.dataType == "file-list"
+    and type(event.value) == "table" and #event.value == 0
+  if (external or nil) ~= self.externalDrop then
+    self.externalDrop = external or nil
+    self.panel:redraw()
+  end
   local tree = event and not self.live and self.file and type(event.value) == "table" and project.tree(self.file)
   local children = {}
   if tree and tree.first then
@@ -1508,6 +1524,10 @@ function View:ghostAt(event)
 end
 
 function View:drop(event)
+  if self.externalDrop then
+    self.externalDrop = nil
+    self.panel:redraw()
+  end
   if self.live then
     console.add("The node view shows the running game; drop files on it after Stop.", "warn", nil, "onlr")
     return
@@ -2095,7 +2115,8 @@ end
 
 function View:saveState()
   -- error is not read back: a test reads why the view cannot show its file
-  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom, error = self.error }
+  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom, error = self.error,
+    externalDrop = self.externalDrop or nil }
   if next(self.overlays) then
     state.overlays = format.copy(self.overlays)
   end
