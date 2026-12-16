@@ -170,6 +170,18 @@ local function newProjectTest(test, save, waitUntil)
     end
   end
   check(not shown("onlr.start"), "the Start panel goes when a project opens")
+  -- the menu Panel's Start shows it with a project open too, with its form and the projects opened last, to make or open another
+  test.call("onlr.showStart")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return p and p.state and p.state.rects and p.state.rects.create ~= nil and p.state.rects.open ~= nil
+  end), "Start opens from the menu Panel while a project is open")
+  check(test.call("onlr.folder") == made, "showing Start keeps the project open")
+  test.call("ecs.layout.close")
+  check(waitUntil(function()
+    return not shown("onlr.start")
+  end), "the Start panel closes")
 
   -- the Packages panel: Add bump with its button
   test.call("onlr.showPackages")
@@ -182,6 +194,25 @@ local function newProjectTest(test, save, waitUntil)
     local pr = test.panel(packagesId).state.rects
     check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
       "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
+  end
+  -- binser holds no components/: choosing it and hovering the rows, which draws the panel again on each frame, lists no folder that
+  -- is not there, which fs would warn of in the console (DESIGN 13.11)
+  do
+    check(test.call("onlr.addPackage", "binser"), "addPackage copies binser into the project")
+    test.call("fs.openFile", "packages/binser/manifest.lua")
+    test.wait(0.2)
+    test.match(test.panel(packagesId).state.chosen, "binser", "a package's manifest opens in the Packages panel")
+    local function fsWarnings()
+      return (test.panel(panelOf(test, "console.log")).state.sources or {}).fs or 0
+    end
+    local before = fsWarnings()
+    local p, list = test.rect(packagesId), test.panel(packagesId).state.rects["packages:firstParty"]
+    for y = list.y + 4, list.y + list.height - 4, 6 do
+      test.move(p.x + list.x + list.width / 2, p.y + y)
+      test.wait(0.02)
+    end
+    test.match(fsWarnings(), before, "hovering the Packages panel's rows lists no folder that is not there")
+    check(test.call("onlr.removePackage", "binser"), "binser is removed again")
   end
   local function click(name)
     local r = assert(test.panel(packagesId).state.rects[name], "the Packages panel shows " .. name)
@@ -214,7 +245,10 @@ local function newProjectTest(test, save, waitUntil)
       end
     end
   end
-  check(entry("push").older, "an older copy is told")
+  -- what the panels show of the packages is found again once the disk's watch tells of the change (DESIGN 13.11)
+  check(waitUntil(function()
+    return entry("push").older
+  end), "an older copy is told")
   check(test.call("onlr.updatePackage", "push") and read(made .. "packages/push/manifest.lua") == pushManifest, "Update puts ONLR's copy back")
   -- push is used by nothing: Remove unused asks, and takes it
   click("removeUnused")

@@ -366,4 +366,12 @@ function format.writeFile(path, text)
   return ok == true, message
 end
 
+---Lists a folder's entries, or none when the folder is not there, as a project's ira-scripts/ or the user's packages folder may not
+---be: fs is not asked, so it does not warn of it in the console (DESIGN 13.11).
+---@param path string
+---@return fs.Entry[]
+function format.list(path)
+  return fs.info(path) and fs.list(path, "") or {}
+end
+
 return format

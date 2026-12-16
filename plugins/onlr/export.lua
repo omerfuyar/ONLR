@@ -4,6 +4,7 @@ local ecs = require("ecs")
 local shared = require("shared")
 local ui = require("ui")
 local fs = require("fs")
+local format = require("format")
 local paths = require("paths")
 local compress = require("compress")
 local project = require("project")
@@ -190,7 +191,7 @@ local function collect()
     return false
   end
   local function walk(dir)
-    for _, entry in ipairs(fs.list(root .. dir, "") or {}) do
+    for _, entry in ipairs(format.list(root .. dir)) do
       local path = dir .. entry.name
       if entry.name:sub(1, 1) ~= "." then
         if entry.type == "folder" then
@@ -286,7 +287,7 @@ end
 local function runtimeFiles(folder)
   local files = {}
   local function walk(dir)
-    for _, entry in ipairs(fs.list(folder .. dir, "") or {}) do
+    for _, entry in ipairs(format.list(folder .. dir)) do
       if entry.name:sub(1, 1) ~= "." then
         if entry.type == "folder" then
           walk(dir .. entry.name .. "/")

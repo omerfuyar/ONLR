@@ -4,6 +4,7 @@
 
 local ecs = require("ecs")
 local fs = require("fs")
+local format = require("format")
 local web = require("web")
 local hash = require("hash")
 local runtimes = require("runtimes")
@@ -127,7 +128,7 @@ local function defaultJdk()
     "C:/Program Files/Android/Android Studio/",
   } or { "/usr/lib/jvm/", "/usr/lib64/jvm/", "/opt/", home() .. "/.jdks/", "/opt/android-studio/", home() .. "/android-studio/" }
   for _, place in ipairs(places) do
-    for _, entry in ipairs(fs.info(place) and fs.list(place, "") or {}) do
+    for _, entry in ipairs(format.list(place)) do
       if entry.type == "folder" and (entry.name:find("17", 1, true) or entry.name == "jbr") then
         candidates[#candidates + 1] = place .. entry.name .. "/"
       end
@@ -359,7 +360,7 @@ function android.fill(folder, game)
     end
   end
   local assets = folder .. "app/src/embed/assets/"
-  for _, entry in ipairs(fs.list(assets, "") or {}) do
+  for _, entry in ipairs(format.list(assets)) do
     if entry.name ~= ".gitkeep" then
       fs.remove(assets .. entry.name)
     end
@@ -558,7 +559,7 @@ end
 local function buildTools(sdk)
   local newest, newestParts
   local folder = sdk .. "build-tools/"
-  for _, entry in ipairs(fs.info(folder) and fs.list(folder, "") or {}) do
+  for _, entry in ipairs(format.list(folder)) do
     if entry.type == "folder" and entry.name:match("^%d") then
       local parts = {}
       for number in entry.name:gmatch("%d+") do

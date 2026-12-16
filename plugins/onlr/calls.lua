@@ -49,7 +49,7 @@ local function loveCalls()
   local root = project.home() .. "dependencies/love2d/library/"
   local files = { { path = root .. "love.lua", place = { "LÖVE" } } }
   local listed = {}
-  for _, entry in ipairs(fs.list(root .. "love", "") or {}) do
+  for _, entry in ipairs(format.list(root .. "love")) do
     if entry.type ~= "folder" and entry.name:match("%.lua$") then
       listed[#listed + 1] = entry.name
     end
@@ -87,7 +87,7 @@ end
 -- shared/maths.lua as maths, components/enemies/bat.lua as enemies.bat.
 local function luaFiles(folder, dir, prefix, out)
   out = out or {}
-  local entries = fs.list(folder .. dir, "") or {}
+  local entries = format.list(folder .. dir)
   table.sort(entries, function(a, b)
     return a.name < b.name
   end)
@@ -134,7 +134,7 @@ end
 -- The GLSL files of a folder of the project, and of its folders: shared/noise.glsl.
 local function glslFiles(folder, dir, out)
   out = out or {}
-  local entries = fs.list(folder .. dir, "") or {}
+  local entries = format.list(folder .. dir)
   table.sort(entries, function(a, b)
     return a.name < b.name
   end)
@@ -204,7 +204,7 @@ function calls.entries(kind)
   -- the engine's own components, as the camera's methods (DESIGN 10)
   types(engine .. "components", "onlr.", { "Engine" }, true)
   -- each package's definitions, called as require("bump").newWorld, and its component types (DESIGN 11.2)
-  local packages = folder ~= "" and fs.list(folder .. "packages", "") or {}
+  local packages = folder ~= "" and format.list(folder .. "packages") or {}
   local graphs = {}
   table.sort(packages, function(a, b)
     return a.name < b.name
