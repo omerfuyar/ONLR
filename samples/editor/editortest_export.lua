@@ -500,7 +500,28 @@ end
   test.misuses()
   test.call("ecs.layout.close")
   test.wait(0.1)
+end
 
+-- A new project's exclude starts with ONLR's files that a game never reads (DESIGN 3.2, 14.1): each package's ONLR.md and the
+-- definitions of ---@meta, so its export holds the packages' code and none of them
+local function newProjectTest(test)
+  local made = assert(os.getenv("PWD"), "the test runs in a folder") .. "/../editor-fresh/"
+  os.execute('rm -rf "' .. made .. '"')
+  check(test.call("onlr.create", made, { name = "Fresh", packages = { "push", "bump" } }), "a new project is made")
+  local manifest = read(made .. "manifest.lua")
+  for _, line in ipairs({ '"packages/*/library/ONLR.md"', '"packages/onlr/library/formats.lua"', '"packages/bump/bump.lua"',
+    '"packages/push/push.lua"' }) do
+    check(manifest:find(line, 1, true), "the new project's exclude holds " .. line .. ":\n" .. manifest)
+  end
+  check(not manifest:find('"packages/onlr/library/component.lua"', 1, true), "the engine's code is not left out")
+  test.call("onlr.setSetting", "exportFolder", "out")
+  test.call("onlr.exportLove")
+  test.wait(0.3)
+  local list = assert(io.popen('unzip -l "' .. made .. 'out/Fresh.love"')):read("a")
+  check(list:find(" packages/push/components/screen.lua\n", 1, true) and list:find(" packages/bump/init.lua\n", 1, true)
+    and list:find(" packages/onlr/library/component.lua\n", 1, true), "the export holds the packages' code:\n" .. list)
+  check(not list:find("ONLR.md", 1, true) and not list:find("formats.lua", 1, true) and not list:find(" packages/push/push.lua\n", 1, true)
+    and not list:find(" packages/bump/bump.lua\n", 1, true), "and none of ONLR's files that a game never reads:\n" .. list)
 end
 
 return {
@@ -509,6 +530,7 @@ return {
   run = function(test)
     help.ready(test)
     exportTest(test)
+    newProjectTest(test)
     help.noFault(test)
   end,
 }
