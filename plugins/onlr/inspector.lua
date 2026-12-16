@@ -222,13 +222,8 @@ local function text(id, value, set, valid)
   end })
 end
 
--- The kinds of property that a save keeps, as the engine's onlr.save does (DESIGN 7.3).
-local SAVED_KINDS = {
-  bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true,
-  group = true, list = true, file = true, nodeFile = true,
-}
-
--- A dropdown of the properties of the first chosen node's components, as type.property, that a save keeps.
+-- A dropdown of the properties of the first chosen node's components, as type.property, that a save keeps, as the preview says (DESIGN
+-- 7.3, 12.5).
 local function propertyPick(subject, id, value, set)
   local names = {}
   local node = subject.nodes[1]
@@ -242,7 +237,7 @@ local function propertyPick(subject, id, value, set)
   for _, typeName in ipairs(types) do
     local info = project.typeInfo(typeName)
     for _, decl in ipairs(info and info.properties or {}) do
-      if SAVED_KINDS[decl.kind] then
+      if decl.kept then
         names[#names + 1] = typeName .. "." .. decl.name
       end
     end

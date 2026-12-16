@@ -15,6 +15,7 @@ local build = require("onlr.library.build")
 local component = require("onlr.library.component")
 local shaders = require("onlr.library.shader")
 local graph = require("onlr.library.graph")
+local save = require("onlr.library.save")
 
 local preview = {}
 
@@ -205,7 +206,8 @@ local function declared(name, decl)
   return out
 end
 
--- Answers what a component type declares: its properties in their order, and the types that it needs (DESIGN 12.5).
+-- Answers what a component type declares: its properties in their order, with whether a save keeps each, and the types that it needs
+-- (DESIGN 12.5).
 local function answer(name)
   local ok, info = pcall(component.type, name)
   if not ok then
@@ -215,6 +217,7 @@ local function answer(name)
   local properties = {}
   for i, p in ipairs(info.properties) do
     properties[i] = declared(p.name, p.decl)
+    properties[i].kept = save._kept(p.decl)
   end
   send({
     type = "answer",
