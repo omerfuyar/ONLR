@@ -376,7 +376,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Editor**
 
-- **P1 · New projects copy all 16 optional packages by default.** `plugins/onlr/startpanel.lua:42-48` Copies 187 files (~1.16 MB), mixes `bump` and `physics` in `Add component`, and bloats exports. Tick only LÖVE's built-in packages (`audio`, `particles`, `physics`) by default (DESIGN 13.2). Batch 10 (or Batch 3). Size: S.
 - **P1 · `shared.lua` bypasses `fs.registerKind` openers with path regexes, breaking package node files.** `plugins/onlr/panels.lua:76-130`, `plugins/onlr/shared.lua:71-96` `path:match("^nodes/.+%.lua$")` misses `packages/<pkg>/nodes/*.lua`, opening them in the code editor. Pass concrete openers to `fs.registerKind` and delegate `shared.openFile` to `fs`. Batch 10. Size: S.
 - **P1 · Circular module dependencies across `plugins/onlr/`.** `nodeview.lua`, `shared.lua`, `graph.lua`, `project.lua`, `runners.lua`, `fields.lua` depend on each other in cycles via lazy `require()`. Enforce a DAG using events (`onlr.restartPreview`) and a low-level `state.lua`. Batch 10. Size: M.
 - **P1 · Top Transform and Game bars clip wrapped controls at UI scale 1.5.** Verified by offscreen screenshots at `ecs.scale = 1.5`: wrapped controls (`Own middle`, `Snap`, `Manifest`, `Turn`, `Touch`) are cut off by the fixed-height bar strip. Let the bars grow or overflow cleanly at 1.5 scale (with [Next](#next) Batch 3 / Batch 10). Size: S.
@@ -393,7 +392,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Export**
 
-- **P2 · Shipped `.love` exports carry `@meta` stubs and `ONLR.md` docs.** `plugins/onlr/startpanel.lua`, `plugins/onlr/project.lua` Since 2026-12-16 an export leaves the graph compiler out of a project without graphs, and no project holds `annotations.lua` (DESIGN 14.1). 14.1 says that a new project's `manifest.exclude` starts with ONLR's non-runtime files, which the code does not do yet: add them. Batch 10. Size: S.
 - **P3 · Export holds the whole project in memory, on the editor's thread.** `export.lua:107`, `:189-216` The editor stops while it writes. OpenECS's workers now take buffers (OpenECS DESIGN 3.3), so an export can run beside the editor. Size: M.
 
 **Packages**

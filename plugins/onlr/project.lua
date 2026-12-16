@@ -1245,6 +1245,26 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
+-- What a new project's export leaves out (DESIGN 3.2, 14.1): ONLR's files that a game never reads, each package's ONLR.md and every
+-- Lua file of ONLR's packages that starts with ---@meta, definitions for a code editor, whether the project holds the package yet or not
+local function defaultExclude()
+  local root, found = home() .. "packages/", {}
+  local function visit(dir)
+    for _, entry in ipairs(fs.list(root .. dir, "") or {}) do
+      local path = dir .. entry.name
+      if entry.type == "folder" then
+        visit(path .. "/")
+      elseif path:match("%.lua$") and (format.readFile(root .. path) or ""):match("^%-%-%-@meta") then
+        found[#found + 1] = "packages/" .. path
+      end
+    end
+  end
+  visit("")
+  table.sort(found)
+  table.insert(found, 1, "packages/*/library/ONLR.md")
+  return found
+end
+
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 local function new(folder, settings)
@@ -1275,7 +1295,7 @@ local function new(folder, settings)
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
-    defaultFilter = "nearest", packages = #packagesList > 0 and packagesList or nil,
+    defaultFilter = "nearest", packages = #packagesList > 0 and packagesList or nil, exclude = defaultExclude(),
   }, "manifest"))
   write(".gitignore", ".onlr/\nout/\npackages/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
@@ -2683,6 +2703,13 @@ local function packageUses(name)
       return
     end
     local text = format.readFile(absolute(path)) or ""
+    if path == "manifest.lua" then
+      -- the manifest names a package's file as a node or an icon; its exclude, which leaves the package's definitions out, is no use
+      local manifest = getFile("manifest.lua")
+      local fields = format.copy(manifest and manifest.data or {})
+      fields.exclude = nil
+      text = format.write(fields, "data")
+    end
     if text:match("require%s*%(?%s*[\"']" .. quoted .. "[\"'.]") then
       use(path, "requires " .. name)
     elseif text:match("[\"']" .. quoted .. "%.[%w_]+[\"']") and (path:match("ira%-scripts/") or path:match("ira%-shaders/")) then
