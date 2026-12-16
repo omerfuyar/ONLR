@@ -58,11 +58,13 @@ end
 
 -- A row of a value: ui's property, its name, then its controls at the row's right edge, the names of a card sharing one width, a lock in
 -- the slot at its start and a mark or a button in the slot at its end (DESIGN 13.4).
-local function property(name, tooltip, children, dropHovered)
+-- drop: the row's onDragOver and onDrop, when it takes a dragged file or node (Inspector:dropProps); ui marks it while data that it takes
+-- is dragged over it (OpenECS-std DESIGN 5)
+local function property(name, tooltip, children, drop)
   return ui.property(name, {
     tooltip = tooltip,
-    background = dropHovered and "selected" or nil,
-    border = dropHovered and "accent" or nil,
+    onDragOver = drop and drop.onDragOver,
+    onDrop = drop and drop.onDrop,
   }, children)
 end
 
@@ -416,20 +418,12 @@ function Inspector:control(subject, id, decl, value, set)
   elseif kind == "color" then
     -- the swatch alone fills the row, as its picker has the numbers and a hex field; nodes whose colours differ show it empty, as a
     -- number field shows empty, and a pick gives each of them the colour (DESIGN 13.4)
-    local function byte(n)
-      return math.floor(math.max(0, math.min(1, tonumber(n) or 1)) * 255 + 0.5)
-    end
-    local color = type(value) == "table" and value or { 1, 1, 1, 1 }
-    local shown = value ~= MIXED and ("#%02x%02x%02x%02x"):format(byte(color[1]), byte(color[2]), byte(color[3]), byte(color[4])) or ""
+    local shown = value ~= MIXED and fields.hex(type(value) == "table" and value or {}) or ""
     return ui.color(shown, { id = id .. ":pick", alpha = true, grow = 1,
       tooltip = (value == MIXED and "The nodes differ: a pick gives each of them the colour. " or "")
         .. "A click opens a picker, with the numbers and the hex text",
       onChange = function(picked)
-        local new = {}
-        for i = 1, 4 do
-          new[i] = (tonumber(picked:sub(2 * i, 2 * i + 1), 16) or 255) / 255
-        end
-        set(new)
+        set(fields.rgba(picked))
       end })
   elseif kind == "curve" then
     -- a curve is shaped with the pointer, as Unity's and Godot's curves are, and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
@@ -484,7 +478,7 @@ function Inspector:control(subject, id, decl, value, set)
       end
     end
     local known = path == nil or path == MIXED or path == "" or fs.info(project.folder() .. tostring(path)) ~= nil
-    self.drops[#self.drops + 1] = { id = id, type = "file-list", set = function(new)
+    self.rowDrop = { id = id, type = "file-list", set = function(new)
       write(new, stream)
     end }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
@@ -500,14 +494,14 @@ function Inspector:control(subject, id, decl, value, set)
   elseif kind == "image" or kind == "shader" or kind == "tileset" or kind == "file" or kind == "nodeFile" then
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
     local known = value == nil or value == MIXED or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
-    self.drops[#self.drops + 1] = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
+    self.rowDrop = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
     return self:fileRow(id, value, kind, options.extensions, function(new)
       set(new ~= "" and new or nil)
     end, known)
   elseif kind == "font" then
     local font = type(value) == "table" and value or {}
     local known = not font.path or fs.info(project.folder() .. tostring(font.path)) ~= nil
-    self.drops[#self.drops + 1] = { id = id, type = "file-list", set = function(path)
+    self.rowDrop = { id = id, type = "file-list", set = function(path)
       set({ path = path, size = font.size or options.size or 12 })
     end }
     return ui.row({ gap = 4, grow = 1 }, {
@@ -524,7 +518,7 @@ function Inspector:control(subject, id, decl, value, set)
     local named = type(value) == "string" and subject.tree.index[value]
     local shown = value == MIXED and "" or named and (named.name or value) or value and (tostring(value) .. " (no such node)") or "(none)"
     local needs = kind == "component" and decl.type or nil
-    self.drops[#self.drops + 1] = { id = id, type = "onlr.node", set = set, needs = needs, tree = subject.tree, file = subject.file }
+    self.rowDrop = { id = id, type = "onlr.node", set = set, needs = needs, tree = subject.tree, file = subject.file }
     local waiting = nodeview.picking()
     local mine = waiting ~= nil and waiting.id == id
     return ui.row({ id = id, gap = 4, grow = 1, align = "center" }, {
@@ -570,7 +564,6 @@ end
 -- and take nothing, nor a drop (DESIGN 13.4).
 ---@param lock onlr.editor.Lock?
 function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove, lock)
-  local dropsBefore = #self.drops
   local name = title or (decl.options and decl.options.label) or shared.words(decl.name or "")
   local description = decl.options and decl.options.description
   if decl.kind == "group" or decl.kind == "list" then
@@ -579,6 +572,9 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     -- (DESIGN 13.4)
     local foldKey = id:gsub("^[^:]*:", "")
     local inner = {}
+    -- the rows of a locked group or list take no drop, as their controls are dimmed
+    local wasLocked = self.locked
+    self.locked = wasLocked or (lock and lock.on) or nil
     if mark then
       inner[1] = ui.row({}, { ui.space(), mark })
     end
@@ -652,9 +648,9 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
         set(whole)
       end) })
     end
+    self.locked = wasLocked
     if lock and lock.on then
       inner = { ui.column({ gap = 6, stretch = true, disabled = true }, inner) }
-      self:lockDrops(dropsBefore)
     end
     local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
       onChange = function(open)
@@ -664,11 +660,16 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     -- an item that is a group or a list has its × beside its heading, and a property its lock before it
     out[#out + 1] = (remove or lock) and ui.row({ gap = 6, align = "start" }, { lock and lock.element or false, section, remove or false }) or section
   else
+    self.rowDrop = nil
     local control = self:control(subject, id, decl, value, set)
-    -- a locked value's control is dimmed and takes nothing, in its own place, so locking moves nothing
-    if lock and lock.on then
-      disable(control)
-      self:lockDrops(dropsBefore)
+    local drop = self.rowDrop
+    self.rowDrop = nil
+    -- a locked value's control is dimmed and takes nothing, a drop neither, in its own place, so locking moves nothing
+    if (lock and lock.on) or self.locked then
+      if lock and lock.on then
+        disable(control)
+      end
+      drop = nil
     end
     -- a value that differs from its type's default shows its name in the accent and a reset after its control, which gives it the
     -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which puts back
@@ -681,23 +682,8 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       end)
     end
     local label = reset and { { text = name, color = "accent" } } or name
-    local dropHovered = false
-    if self.dropHover then
-      for i = dropsBefore + 1, #self.drops do
-        if self.drops[i].id == self.dropHover then
-          dropHovered = true
-          break
-        end
-      end
-    end
-    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) }, dropHovered)
-  end
-end
-
--- The rows that take a drop, noted since a number of them, belong to a locked value, which takes none.
-function Inspector:lockDrops(since)
-  for i = since + 1, #self.drops do
-    self.drops[i].locked = true
+    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) },
+      drop and self:dropProps(drop))
   end
 end
 
@@ -759,9 +745,9 @@ function Inspector:shaderValues(subject, out, id, path, values, set)
     return
   end
   if info.error then
-    out[#out + 1] = ui.text(info.error, { id = id .. ":error", color = "error", wrap = true })
+    out[#out + 1] = ui.notice("error", info.error, { id = id .. ":error" })
   elseif info.warning then
-    out[#out + 1] = ui.text(info.warning, { id = id .. ":warning", color = "warning", wrap = true })
+    out[#out + 1] = ui.notice("warning", info.warning, { id = id .. ":warning" })
   end
   local own = values ~= MIXED and type(values) == "table" and values or {}
   for _, v in ipairs(info.values or {}) do
@@ -879,14 +865,13 @@ function Inspector:fileSubject(out)
   end
   for _, node in ipairs(nodes) do
     for _, message in ipairs(node.errors) do
-      out[#out + 1] = ui.text(message, { color = "error", wrap = true })
+      out[#out + 1] = ui.notice("error", message)
     end
   end
   -- A change of an instance that names no node is marked, and can be cleared (DESIGN 13.6).
   if #nodes == 1 and first.holder and first.path == first.holder.id then
     for _, unused in ipairs(tree.unused[first.path] or {}) do
-      out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-        ui.text(("A change names %s, which is no node."):format(unused), { color = "error", grow = 1 }),
+      out[#out + 1] = ui.notice("error", ("A change names %s, which is no node."):format(unused), nil, {
         ui.button("Clear", { id = "unused:" .. unused, tooltip = "Take the change out, as its node is gone", onClick = function()
           project.dropChange(file, first.path, unused)
         end }),
@@ -1026,7 +1011,7 @@ function Inspector:fileSubject(out)
         self.panel:redraw()
       end)
     end
-    ownRow(names, row[1], #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1], stored, defaults)
+    ownRow(names, row[1], #parts > 1 and fields.fieldRow(parts) or parts[1], stored, defaults)
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
@@ -1135,8 +1120,7 @@ function Inspector:fileSubject(out)
     end
     if #missing > 0 then
       local names = table.concat(missing, ", ")
-      body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-        ui.text(("The node lacks %s, which the game adds with its defaults when it loads."):format(names), { color = "warning", wrap = true, grow = 1 }),
+      body[#body + 1] = ui.notice("warning", ("The node lacks %s, which the game adds with its defaults when it loads."):format(names), nil, {
         ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to the chosen nodes that lack it", onClick = function()
           for _, need in ipairs(missing) do
             project.addComponent(file, paths, need)
@@ -1163,8 +1147,7 @@ function Inspector:fileSubject(out)
         missingCollider = missingCollider or not project.hasPhysicsCollider(node)
       end
       if missingCollider then
-        body[#body + 1] = ui.row({ gap = 6, align = "center" }, {
-          ui.text("This body has no physics.collider on it or its children, so it will not collide.", { color = "warning", wrap = true, grow = 1 }),
+        body[#body + 1] = ui.notice("warning", "This body has no physics.collider on it or its children, so it will not collide.", nil, {
           ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to the chosen nodes", onClick = function()
             project.addComponent(file, paths, "physics.collider")
           end }),
@@ -1174,7 +1157,7 @@ function Inspector:fileSubject(out)
     local declared = {}
     if not known[typeName] then
       -- A type that the editor does not find shows as the node file writes it, and its values can be given to another.
-      body[#body + 1] = ui.text("The project has no such type. Its values are kept.", { color = "error", wrap = true })
+      body[#body + 1] = ui.notice("error", "The project has no such type. Its values are kept.")
       -- the types to give them to, as a menu of the types by where each comes from, as Add component's (DESIGN 13.4)
       body[#body + 1] = ui.button("Give values to…", { id = cid .. ":give", stretch = true, tooltip = "Give the values to a type of the project",
         onClick = function()
@@ -1183,7 +1166,7 @@ function Inspector:fileSubject(out)
           end))
         end })
     elseif info and info.error then
-      body[#body + 1] = ui.text(tostring(info.error), { color = "error", wrap = true })
+      body[#body + 1] = ui.notice("error", tostring(info.error))
     elseif not info then
       body[#body + 1] = ui.notice("warning", "The preview is down, so the values show without their kinds.")
     elseif runners.down and not project.typeAnswered(typeName) then
@@ -1504,16 +1487,18 @@ function Inspector:runningSubject(out)
     ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Whether the node runs and draws", onChange = setField("active") }),
   })
   own[#own + 1] = property("Name", nil, { text(key .. ":name", node.name, setField("name")) })
-  for _, field in ipairs(FIELDS) do
-    local value, set = node[field[1]], setField(field[1])
-    if field[1] == "rot" then
-      value = math.floor(math.deg(value) * 1000 + 0.5) / 1000
-      local inner = set
-      set = function(degrees, live)
-        inner(math.rad(degrees), live)
+  -- each row of FIELDS, its label and its fields side by side, as a node file's (DESIGN 13.4)
+  for _, row in ipairs(FIELDS) do
+    local parts = {}
+    for i = 2, #row do
+      local name = row[i][1]
+      local decl, value, set = nil, node[name], setField(name)
+      if name == "rot" then
+        decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
+      parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
     end
-    own[#own + 1] = property(field[2], nil, { number(key .. ":" .. field[1], value, set) })
+    own[#own + 1] = property(row[1], nil, { fields.fieldRow(parts) })
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   local types = {}
@@ -1560,7 +1545,7 @@ local KINDS = {
 -- A file that the files panel chose: its name, its kind, its size, and a node file's nodes (DESIGN 13.7).
 local function chosenFileSubject(out)
   local path = assert(shared.chosenFile)
-  local kind = project.isNodeFile(path) and "Node file" or path:match("%.lua$") and "Script"
+  local kind = path:match("^nodes/.+%.lua$") and "Node file" or path:match("%.lua$") and "Script"
     or KINDS[(path:match("%.([^./]+)$") or ""):lower()] or "File"
   local info = fs.info(project.folder() .. path)
   out[#out + 1] = ui.text(path:match("[^/]*$"), { style = STYLES.title })
@@ -1606,7 +1591,6 @@ local function chosenFilesSubject(out)
 end
 
 function Inspector:view(surface)
-  self.drops = {}
   self.scale = surface.scale
   local out = {}
   if self.lock then
@@ -1625,111 +1609,88 @@ function Inspector:view(surface)
   else
     self:fileSubject(out)
   end
-  self.shown = ui.scroll({ id = "inspector", padding = 8, gap = CARD_GAP }, out)
-  return self.shown
+  local shown = ui.scroll({ id = "inspector", padding = 8, gap = CARD_GAP }, out)
+  -- the ids, not the elements, which ui uses again after the show (OpenECS-std DESIGN 5)
+  self.ids = fields.ids(shown)
+  return shown
 end
 
--- The rectangles of the elements that have ids, in the panel's pixels, as the last draw laid them out, for a test (DESIGN 16).
+-- The rectangles of the elements that have ids, as the last show laid them out, for a test (DESIGN 16).
 function Inspector:rects()
-  local found = {}
-  local function walk(element)
-    if element.id and not element.id:match("^root%.") then
-      local r = ui.rect(self.panel, element.id)
-      found[element.id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
-    end
-    for _, child in ipairs(element.children or {}) do
-      walk(child)
-    end
-  end
-  if self.shown then
-    walk(self.shown)
-  end
-  return found
+  return fields.rects(self.panel, self.ids or {})
 end
 
--- Returns the drop-target row under a DragOver/Drop event if it accepts that data type, or nil.
-function Inspector:dropRowAt(event)
-  local x, y = event.x / self.scale, event.y / self.scale
-  local external = event.dataType == "file-list" and type(event.value) == "table" and #event.value == 0
-  for _, row in ipairs(self.drops) do
-    local rect = ui.rect(self.panel, row.id)
-    if rect and not row.locked and row.type == event.dataType and not (external and row.nodeFile)
-      and x >= rect.x - 120 and x <= rect.x + rect.width and y >= rect.y and y <= rect.y + rect.height then
-      if not external and row.type == "file-list" and type(event.value) == "table" and event.value[1] then
-        local path = tostring(event.value[1]):gsub("\\", "/")
-        if row.nodeFile then
-          local folder = project.folder()
-          local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or ""
-          if not project.isNodeFile(inside) then
-            return nil
-          end
-        elseif row.extensions then
-          local ending = (path:match("%.(%w+)$") or ""):lower()
-          local fits = false
-          for _, extension in ipairs(row.extensions) do
-            fits = fits or extension:lower() == ending
-          end
-          if not fits then
-            return nil
-          end
-        end
+-- A file dropped on a file's row: its path in the project, or nil and why the row does not take it (DESIGN 13.4). A file from the
+-- files panel is one of the project's; one from another application, which a drag over names not yet, is copied in at its drop.
+local function droppedFile(row, value, dropping)
+  local path = type(value) == "table" and tostring(value[1] or ""):gsub("\\", "/") or ""
+  if path == "" then
+    -- from another application, whose paths come with the drop alone (OpenECS DESIGN 7.9)
+    return nil, not row.nodeFile and "" or nil
+  end
+  local ending = (path:match("%.(%w+)$") or ""):lower()
+  local fits = not row.extensions
+  for _, extension in ipairs(row.extensions or {}) do
+    fits = fits or extension:lower() == ending
+  end
+  if not fits then
+    return nil, ("%s is not a file that this row takes."):format(path)
+  end
+  if row.nodeFile then
+    -- a node file must be one of the project's already
+    local folder = project.folder()
+    local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or nil
+    if not (inside and project.isNodeFile(inside)) then
+      return nil, ("%s is no node file of the project's nodes/ folder, or a package's."):format(path)
+    end
+    return inside
+  end
+  -- a file from outside the project is copied in first, after asking, as a drop on a node view does (DESIGN 13.4)
+  return dropping and project.bringIn(path) or path
+end
+
+-- The props that make a row take a dragged file or node (DESIGN 13.4): onDragOver says whether it lands, so ui marks the row while it
+-- would, and onDrop sets the value. A reference names a node of the file of the inspector's nodes, also while the inspector is locked
+-- on another file. dropHover names the row that a drag is over, for a test.
+---@param row table what control gave as the row's drop: its type, set, and what it takes
+function Inspector:dropProps(row)
+  local function takes(dataType, value)
+    if dataType ~= row.type then
+      return false
+    elseif row.type == "file-list" then
+      local path, why = droppedFile(row, value, false)
+      return path ~= nil or why == ""
+    end
+    local node = type(value) == "table" and value.file == row.file and row.tree.index[value.path]
+    return node and (not row.needs or node.components[row.needs] ~= nil) or false
+  end
+  return {
+    onDragOver = function(dataType, value)
+      local ok = takes(dataType, value)
+      local hover = ok and row.id or nil
+      if hover ~= self.dropHover then
+        self.dropHover = hover
       end
-      return row
-    end
-  end
-end
-
--- A file or a node dropped on a reference's row sets it (DESIGN 13.4).
-function Inspector:drop(event)
-  local x, y = event.x / self.scale, event.y / self.scale
-  for _, row in ipairs(self.drops) do
-    local rect = ui.rect(self.panel, row.id)
-    if rect and row.type == event.dataType and x >= rect.x - 120 and x <= rect.x + rect.width and y >= rect.y and y <= rect.y + rect.height then
-      if row.locked then
-        console.add("The value is locked: its lock, at its row's start, unlocks it.", "warn", nil, "onlr")
-      elseif row.type == "file-list" then
-        local path = type(event.value) == "table" and tostring(event.value[1] or ""):gsub("\\", "/") or ""
-        local ending = (path:match("%.(%w+)$") or ""):lower()
-        local fits = path ~= "" and not row.extensions
-        for _, extension in ipairs(row.extensions or {}) do
-          fits = fits or extension:lower() == ending
-        end
-        local inside
-        if fits and row.nodeFile then
-          -- a node file must be one of the project's already
-          local folder = project.folder()
-          inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or nil
-          if not (inside and project.isNodeFile(inside)) then
-            console.add(("%s is no node file of the project's nodes/ folder, or a package's."):format(path), "warn", nil, "onlr")
-            inside = nil
-          end
-        elseif fits then
-          -- a file from outside the project is copied in first, after asking, as a drop on a node view does (DESIGN 13.4)
-          inside = project.bringIn(path)
-        elseif path ~= "" then
-          console.add(("%s is not a file that this row takes."):format(path), "warn", nil, "onlr")
-        end
+      return ok
+    end,
+    onDrop = function(dataType, value)
+      self.dropHover = nil
+      if row.type == "file-list" then
+        local inside, why = droppedFile(row, value, true)
         if inside then
           row.set(inside)
+        elseif why and why ~= "" then
+          console.add(why, "warn", nil, "onlr")
         end
-      elseif type(event.value) == "table" then
-        -- a reference names a node of the file of the inspector's nodes, also while the inspector is locked on another file
-        local node = event.value.file == row.file and row.tree.index[event.value.path]
-        if node and (not row.needs or node.components[row.needs]) then
-          row.set(event.value.path)
-        elseif node then
-          console.add(("The node %s has no component %s."):format(node.name or node.path, row.needs), "warn", nil, "onlr")
-        else
-          console.add(("A reference names a node of %s, the file of the inspector's nodes."):format(tostring(row.file)), "warn", nil, "onlr")
-        end
+      elseif type(value) == "table" and dataType == "onlr.node" then
+        row.set(value.path)
       end
-      return
-    end
-  end
+    end,
+  }
 end
 
 function Inspector.create(panel, saved, version)
-  local self = setmetatable({ panel = panel, folded = {}, links = {}, drops = {}, scale = 1 }, Inspector)
+  local self = setmetatable({ panel = panel, folded = {}, links = {}, scale = 1 }, Inspector)
   shared.inspectors[panel] = true
   if version == STATE_VERSION and type(saved) == "table" then
     self.folded = saved.folded or {}
@@ -1739,26 +1700,10 @@ function Inspector.create(panel, saved, version)
   return self
 end
 
--- ui gives the elements the events that reach them, and a drop that no element takes comes here
+-- ui gives the elements the events that reach them, the rows' drops among them; a drag that no row takes, or that leaves, comes here
 function Inspector:event(event)
-  if event.type == "dragOver" then
-    local row = self:dropRowAt(event)
-    local hover = row and row.id or nil
-    if hover ~= self.dropHover then
-      self.dropHover = hover
-      self.panel:redraw()
-    end
-  elseif event.type == "dragLeave" then
-    if self.dropHover ~= nil then
-      self.dropHover = nil
-      self.panel:redraw()
-    end
-  elseif event.type == "drop" then
-    if self.dropHover ~= nil then
-      self.dropHover = nil
-      self.panel:redraw()
-    end
-    self:drop(event)
+  if event.type == "dragOver" or event.type == "dragLeave" or event.type == "drop" then
+    self.dropHover = nil
   end
 end
 

@@ -1006,7 +1006,8 @@ function Export:view()
   if #settings > 0 then
     children[#children + 1] = ui.section("Settings", { id = "settings" }, settings)
   end
-  children[#children + 1] = ui.button("Export for " .. target.label, { id = "export", stretch = true,
+  -- dimmed while a need is missing, its tooltip saying which (DESIGN 14.4)
+  children[#children + 1] = ui.button("Export for " .. target.label, { id = "export", stretch = true, disabled = missingText ~= nil,
     tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
   -- while a long export or a download runs, the panel's controls wait, so another export cannot change its settings or start beside
   -- it, and its steps show under them (DESIGN 14.4)
@@ -1019,10 +1020,10 @@ function Export:view()
       ui.text(("Step %d of %d: %s"):format(task.step, #task.steps, task.steps[task.step]), { wrap = true }),
       ui.text(("%d:%02d"):format(math.floor(seconds / 60), seconds % 60), { style = STYLES.note }),
     }
-    -- a bar of the steps: those done filled, the one under way and those to come empty
+    -- a bar of the steps: those done filled, the one under way and those to come in the fields' colour, as a slider's track, which shows on the section's card
     local bar = {}
     for i = 1, #task.steps do
-      bar[i] = ui.row({ grow = 1, width = 0, height = 6, background = i < task.step and "accent" or "hover" }, {})
+      bar[i] = ui.row({ grow = 1, width = 0, height = 6, background = i < task.step and "accent" or "field" }, {})
     end
     lines[#lines + 1] = ui.row({ gap = 4 }, bar)
     if task.line then

@@ -13,15 +13,6 @@ local STYLES = ui.styles()
 ---@field panel ecs.Panel
 ---@field chosen string? the chosen package's name
 ---@field message string? why the last action was refused
--- The places of the elements with these ids, for a test.
-local function rectsOf(panel, ids)
-  local found = {}
-  for _, id in ipairs(ids) do
-    local r = ui.rect(panel, id)
-    found[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
-  end
-  return found
-end
 
 local Packages = {}
 Packages.__index = Packages
@@ -46,7 +37,7 @@ function Packages:saveState()
     ids[#ids + 1] = "Add" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
   end
-  return { chosen = self.chosen, message = self.message, rects = rectsOf(self.panel, ids) }
+  return { chosen = self.chosen, message = self.message, rects = require("fields").rects(self.panel, ids) }
 end
 
 local function usesOf(name)
