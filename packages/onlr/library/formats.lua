@@ -84,6 +84,7 @@
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary
 ---@field version string the library's own version, or its last commit when it names none
+---@field commit string? the full SHA of the commit of the library's repository that ONLR's copy in library/ was made from
 ---@field source string where it comes from
 ---@field license string its licence
 

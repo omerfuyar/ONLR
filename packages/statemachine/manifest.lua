@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/, changed by ONLR as library/ONLR.md says.
   library = {
     version = "1.0.0",
+    commit = "96fc10ee123479cf2e5fb8ffe9cdde2fd6df0877",
     source = "https://github.com/kyleconroy/lua-state-machine",
     license = "MIT",
   },

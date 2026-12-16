@@ -7,14 +7,31 @@ local RT_ICON, RT_GROUP_ICON, RT_VERSION = 3, 14, 16
 local ENGLISH = 0x409 -- the version information's language, United States English, with its code page, Unicode
 local UNICODE = 0x04B0
 
+-- What a read past the file's end, or before its start, gives: the executable is refused with this, not a Lua error (DESIGN 14.2).
+local BROKEN = "its headers point outside the file"
+
 local function u16(data, at)
+  if at < 0 or at + 2 > #data then
+    error(BROKEN, 0)
+  end
   local a, b = data:byte(at + 1, at + 2)
   return a + b * 256
 end
 
 local function u32(data, at)
+  if at < 0 or at + 4 > #data then
+    error(BROKEN, 0)
+  end
   local a, b, c, d = data:byte(at + 1, at + 4)
   return a + b * 256 + c * 65536 + d * 16777216
+end
+
+-- The bytes of a range of the file, which must be inside it.
+local function bytes(data, at, length)
+  if at < 0 or length < 0 or at + length > #data then
+    error(BROKEN, 0)
+  end
+  return data:sub(at + 1, at + length)
 end
 
 local function w16(n)
@@ -78,17 +95,20 @@ local function utf16(text)
   return table.concat(parts)
 end
 
----The parts of a PE file that the resources need.
+---The parts of a PE file that the resources need, each offset checked against the file's size before it is read.
 local function headers(data)
-  if data:sub(1, 2) ~= "MZ" then
+  if #data < 0x40 or data:sub(1, 2) ~= "MZ" then
     return nil, "it is not a Windows executable"
   end
   local pe = u32(data, 0x3C)
-  if data:sub(pe + 1, pe + 4) ~= "PE\0\0" then
+  if pe + 24 > #data or data:sub(pe + 1, pe + 4) ~= "PE\0\0" then
     return nil, "it is not a Windows executable"
   end
   local h = { pe = pe, count = u16(data, pe + 6), optional = pe + 24 }
   h.optionalSize = u16(data, pe + 20)
+  if h.optional + h.optionalSize > #data then
+    return nil, BROKEN
+  end
   local magic = u16(data, h.optional)
   if magic ~= 0x20B and magic ~= 0x10B then
     return nil, "its kind of executable is unknown"
@@ -96,31 +116,50 @@ local function headers(data)
   h.sectionAlignment = u32(data, h.optional + 32)
   h.fileAlignment = u32(data, h.optional + 36)
   h.sizeOfHeaders = u32(data, h.optional + 60)
+  -- the alignments are powers of two, a file's at most 64 KiB, as Windows loads them, and a section's no smaller: a broken
+  -- one would pad the new section with gigabytes of zeros
+  local function power(n)
+    return n > 0 and n % 1 == 0 and math.frexp(n) == 0.5
+  end
+  if not power(h.fileAlignment) or h.fileAlignment > 0x10000 or not power(h.sectionAlignment)
+    or h.sectionAlignment < h.fileAlignment then
+    return nil, "its alignment is not one that Windows loads"
+  end
   h.directories = h.optional + (magic == 0x20B and 112 or 96)
   h.directoryCount = u32(data, h.directories - 4)
-  if h.directoryCount < 5 then
+  -- the table of resources is the third directory, and the signature's, which a rewrite clears, the fifth
+  if h.directoryCount < 5 or h.directories + 5 * 8 > h.optional + h.optionalSize then
     return nil, "it has no table of resources"
   end
   h.sections = {}
   h.table = h.optional + h.optionalSize
+  -- Windows loads at most 96 sections
+  if h.count > 96 or h.table + h.count * 40 > #data then
+    return nil, BROKEN
+  end
   for i = 0, h.count - 1 do
     local at = h.table + i * 40
-    h.sections[#h.sections + 1] = {
+    local s = {
       header = at,
       virtualSize = u32(data, at + 8),
       address = u32(data, at + 12),
       rawSize = u32(data, at + 16),
       raw = u32(data, at + 20),
     }
+    if s.rawSize > 0 and s.raw + s.rawSize > #data then
+      return nil, "a section lies outside the file"
+    end
+    h.sections[#h.sections + 1] = s
   end
   return h
 end
 
--- The offset in the file of an address in the image.
+-- The offset in the file of an address in the image, when its bytes are in the file: the part of a section past its raw
+-- size is zeros in memory, with no bytes in the file.
 local function offsetOf(h, rva)
   for _, s in ipairs(h.sections) do
     if rva >= s.address and rva < s.address + math.max(s.virtualSize, s.rawSize) then
-      return s.raw + rva - s.address
+      return rva - s.address < s.rawSize and s.raw + rva - s.address or nil
     end
   end
   return nil
@@ -140,7 +179,7 @@ local function readTree(data, h, base)
       local entry = {}
       if name >= 0x80000000 then
         local s = base + name - 0x80000000
-        entry.name = data:sub(s + 3, s + 2 + u16(data, s) * 2)
+        entry.name = bytes(data, s + 2, u16(data, s) * 2)
       else
         entry.id = name
       end
@@ -149,7 +188,7 @@ local function readTree(data, h, base)
       else
         local d = base + target
         local at2 = offsetOf(h, u32(data, d))
-        entry.data = at2 and data:sub(at2 + 1, at2 + u32(data, d + 4)) or ""
+        entry.data = at2 and bytes(data, at2, u32(data, d + 4)) or ""
         entry.codePage = u32(data, d + 8)
       end
       dir.entries[#dir.entries + 1] = entry
@@ -316,13 +355,8 @@ local function child(dir, id)
   end
 end
 
----Gives love.exe's bytes with the game's icon and details in place of LÖVE's (DESIGN 14.2).
----@param data string The executable's bytes
----@param icons {size: integer, pixels: string}[] The icon at each size, square, its pixels BGRA from the top row down, or none to keep LÖVE's
----@param details {name: string, version: string, fileName: string} The game's name and version, and the executable's file name
----@return string? data The new executable's bytes; nothing if it cannot be changed
----@return string? error Why it cannot be changed; nothing if it can
-function exe.rewrite(data, icons, details)
+---Rewrites love.exe's resources (exe.rewrite).
+local function rewrite(data, icons, details)
   local h, err = headers(data)
   if not h then
     return nil, err
@@ -414,6 +448,25 @@ function exe.rewrite(data, icons, details)
   out = put32(out, h.directories + 4 * 8, 0) -- the signature's place and size
   out = put32(out, h.directories + 4 * 8 + 4, 0)
   return out
+end
+
+---Gives love.exe's bytes with the game's icon and details in place of LÖVE's (DESIGN 14.2).
+---@param data string The executable's bytes
+---@param icons {size: integer, pixels: string}[] The icon at each size, square, its pixels from the top row down, B, G, R, A
+---in each, as Windows holds them and as OpenECS-std's draw.imagePixels gives them, ARGB in the byte order of a little-endian
+---computer, or none to keep LÖVE's
+---@param details {name: string, version: string, fileName: string} The game's name and version, and the executable's file name
+---@return string? data The new executable's bytes; nothing if it cannot be changed
+---@return string? error Why it cannot be changed; nothing if it can
+function exe.rewrite(data, icons, details)
+  -- a header or a resource that points outside the file refuses the executable, as any other fault of its own does
+  local ok, out, err = pcall(rewrite, data, icons, details)
+  if ok then
+    return out, err
+  elseif out == BROKEN then
+    return nil, BROKEN
+  end
+  error(out, 0)
 end
 
 return exe

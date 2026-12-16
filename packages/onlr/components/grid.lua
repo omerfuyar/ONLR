@@ -16,6 +16,7 @@ local onlr = require("onlr")
 ---@field private _batch love.SpriteBatch? the cells, drawn
 ---@field private _batchOf onlr.Tileset? the tileset that the batch draws
 ---@field private _dirty boolean the batch is made again before the next draw
+---@field private _changed integer[]? the cells that update gathers, column and row after each other, kept between frames
 ---@field private _moving {index: integer, column: integer, row: integer, tile: integer, shown: integer}[] the animated cells in the batch
 ---@field private _time number the seconds that its animations have played
 local Grid = {}
@@ -172,7 +173,9 @@ function Grid:_animate(dt)
   if not tileset or self._dirty then
     return
   end
-  for _, m in ipairs(self._moving or {}) do
+  local moving = self._moving
+  for i = 1, moving and #moving or 0 do
+    local m = moving[i]
     local shown = tileset:frameAt(m.tile, self._time)
     if shown ~= m.shown then
       m.shown = shown
@@ -183,12 +186,18 @@ end
 
 -- Each frame: animated tiles move on, and the node is told tileChanged(column, row) of each cell that a script changed in cells
 -- since the last frame, as set tells it at once, so bump.body and physics.collider make that cell's collision again (DESIGN 11.7).
+-- The cells are gathered in a list that the grid keeps and empties, so a frame makes no garbage.
 function Grid:update(dt)
-  local changed = {}
+  local changed = self._changed or {}
+  self._changed = nil -- a script that tileChanged runs may update the grid again: that one takes a list of its own
   self:_fresh(changed)
   for i = 1, #changed, 2 do
     self.node:send("tileChanged", changed[i], changed[i + 1])
   end
+  for i = #changed, 1, -1 do
+    changed[i] = nil
+  end
+  self._changed = changed
   self:_animate(dt)
 end
 

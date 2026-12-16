@@ -56,6 +56,22 @@ local function exportTest(test)
   local love = list("unzip -l out/Editor.love")
   check(love:find(" main.lua\n") and love:find(" nodes/start.lua\n") and love:find(" packages/onlr/init.lua\n"), "the .love file holds the project:\n" .. love)
   check(not love:find("%.onlr") and not love:find("%d   out/"), "without .onlr/ and the export's folder")
+  -- a project of no graphs leaves the graph compiler out, and no project holds the editor's annotations.lua (DESIGN 14.1)
+  check(not love:find("packages/onlr/library/graph.lua", 1, true) and not love:find("packages/onlr/library/wires.lua", 1, true)
+    and not love:find("packages/onlr/library/blocks/", 1, true) and love:find(" packages/onlr/library/component.lua\n")
+    and not love:find("annotations.lua", 1, true), "without the graph compiler:\n" .. love)
+  -- with a graph, the export holds the compiler
+  test.call("onlr.newGraph", "ira-scripts/kept.lua")
+  test.wait(0.3)
+  test.call("onlr.exportLove")
+  test.wait(0.3)
+  love = list("unzip -l out/Editor.love")
+  check(love:find(" ira-scripts/kept.lua\n", 1, true) and love:find(" packages/onlr/library/graph.lua\n", 1, true)
+    and love:find(" packages/onlr/library/wires.lua\n", 1, true) and love:find(" packages/onlr/library/blocks/math.lua\n", 1, true),
+    "a project of a graph holds the compiler:\n" .. love)
+  os.remove("ira-scripts/kept.lua")
+  os.remove("ira-scripts")
+  test.wait(0.5)
 
   -- ./out names the same folder, which the next export leaves out too, so no export holds the ones before it (DESIGN 14.1)
   local function exportTo(folder)
@@ -429,6 +445,12 @@ end
       "the executable's details are the game's name and version")
     check(built:find(le(40, 4) .. le(256, 4) .. le(512, 4), 1, true) and built:find(le(40, 4) .. le(16, 4) .. le(32, 4), 1, true),
       "the executable's icon is the window's, from 16 to 256 pixels")
+    -- Windows holds an icon's pixels as B, G, R, A, from the bottom row up: the yellow coin's middle, 255, 204, 26, is
+    -- 26, 204, 255 there, so red and blue are not swapped (DESIGN 14.2)
+    local icon16 = built:find(le(40, 4) .. le(16, 4) .. le(32, 4), 1, true)
+    local b, g, r, a = built:byte(icon16 + 40 + (7 * 16 + 8) * 4, icon16 + 40 + (7 * 16 + 8) * 4 + 3)
+    check(b < 64 and g > 160 and r > 224 and a == 255,
+      ("the executable's icon is B, G, R, A, as Windows reads it: %s, %s, %s, %s"):format(b, g, r, a))
   end
   file = assert(io.open("manifest.lua", "wb"))
   file:write(manifest)

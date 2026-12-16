@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/, changed by ONLR as library/ONLR.md says.
   library = {
     version = "0.0-8",
+    commit = "30e59591ce0e3c949312578ea67820bed10516c3",
     source = "https://github.com/bakpakin/binser",
     license = "MIT",
   },

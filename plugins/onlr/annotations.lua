@@ -1,7 +1,8 @@
 -- The calls that a graph's list offers, read from LuaCATS annotations (DESIGN 6.8): LÖVE's definitions, the engine's files,
 -- the packages' definitions and component types, and the project's own modules and types. The editor reads them, and a
 -- call's block keeps what it needs, its function and its pins (blocks/call.lua), so a game and an export need no annotations.
--- It requires nothing, so the editor loads it from the engine, as it does wires.lua, and the samples test it in LÖVE.
+-- It is the editor's, so no project holds it (DESIGN 14.1). It requires nothing, so the graphs sample tests it in LÖVE, where
+-- shuild puts a copy of it beside the tests' helper (DESIGN 16).
 
 local annotations = {}
 

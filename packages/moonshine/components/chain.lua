@@ -12,7 +12,7 @@ local moonshine = require("moonshine")
 ---@field private dirty boolean? the effects changed since the chain was made
 ---@field private width number?
 ---@field private height number?
----@field private ordered string? the order that the chain was made in
+---@field private ordered string[]? a copy of the order that the chain was made in, which each frame compares with order
 local Chain = {}
 
 Chain.order = onlr.property.list(onlr.property.string("vignette"), {
@@ -40,16 +40,50 @@ function Chain:_remove(component)
   end
 end
 
--- A value as a key, to tell whether it changed: numbers, strings, and tables of them.
-local function key(v)
+-- Whether a parameter differs from what was sent: numbers, strings, and lists of them, compared item by item, so a frame
+-- makes no garbage.
+local function differs(sent, v)
   if type(v) ~= "table" then
-    return tostring(v)
+    return sent ~= v
+  elseif type(sent) ~= "table" or #sent ~= #v then
+    return true
   end
-  local parts = {}
   for i = 1, #v do
-    parts[i] = tostring(v[i])
+    if sent[i] ~= v[i] then
+      return true
+    end
   end
-  return table.concat(parts, ",")
+  return false
+end
+
+-- What is kept as sent: the value itself, or a list's items copied into the table kept before, so a change of the list's
+-- items is seen next frame. moonshine gets the list itself.
+local function kept(sent, v)
+  if type(v) ~= "table" then
+    return v
+  end
+  local copy = type(sent) == "table" and sent or {}
+  for i = 1, #v do
+    copy[i] = v[i]
+  end
+  for i = #copy, #v + 1, -1 do
+    copy[i] = nil
+  end
+  return copy
+end
+
+-- Whether order is the order that the chain was made in.
+local function sameOrder(self)
+  local order, ordered = self.order, self.ordered
+  if not ordered or #order ~= #ordered then
+    return false
+  end
+  for i = 1, #order do
+    if order[i] ~= ordered[i] then
+      return false
+    end
+  end
+  return true
 end
 
 -- The effects' components in the order they apply: those that order names, in its order, then the rest by name.
@@ -65,12 +99,12 @@ function Chain:_sort()
     end
     return a._effect < b._effect
   end)
-  return table.concat(self.order, ",")
 end
 
 -- Makes moonshine's chain anew, at a size, with the effects of the components.
 function Chain:_build(w, h)
-  self.ordered = self:_sort()
+  self:_sort()
+  self.ordered = kept(self.ordered, self.order)
   local first = self.effects[1]
   local built = moonshine(w, h, moonshine.effects[first._effect])
   for i = 2, #self.effects do
@@ -94,10 +128,9 @@ function Chain:_settle()
     end
     local sent = c._sent
     for k, v in pairs(c:_params()) do
-      local now = key(v)
-      if sent[k] ~= now then
+      if differs(sent[k], v) then
         built[name][k] = v
-        sent[k] = now
+        sent[k] = kept(sent[k], v)
       end
     end
   end
@@ -108,7 +141,7 @@ local placed
 -- Makes the chain when it is new, its effects changed or the size changed, as effects such as filmgrain measure when they
 -- are made, and sends what changed.
 function Chain:_ready(w, h)
-  if self.dirty or not self.built or self.ordered ~= table.concat(self.order, ",") or w ~= self.width or h ~= self.height then
+  if self.dirty or not self.built or not sameOrder(self) or w ~= self.width or h ~= self.height then
     self:_build(w, h)
   end
   self:_settle()

@@ -1,8 +1,8 @@
 # ONLR's copy of Shädows
 
 These are the files of [Shädows](https://github.com/matiasah/shadows)'s `src/shadows/`, at commit `2567484`
-(2026-11-27), with its licence. They are changed so that the library sets no global, as every library in ONLR must
-(TODO.md, Libraries), and so that it loads from a package's folder. ONLR maintains them.
+(`25674842492553b0fe9e8acc66e05373cff89889`, of 2026-11-27, the manifest's `library.commit`), with its licence. They are
+changed so that the library sets no global, as every library in ONLR must (DESIGN.md, section 11.2), and so that it loads from a package's folder. ONLR maintains them.
 
 Each change is marked with a comment that starts with `ONLR:`. To take a newer version, copy its `src/shadows/` here
 and make the same changes:

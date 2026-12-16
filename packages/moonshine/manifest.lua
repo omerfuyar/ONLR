@@ -11,6 +11,7 @@ return {
   -- moonshine names no version: this is its last commit.
   library = {
     version = "d39271e",
+    commit = "d39271e0c000e2fedbc2e3ad286b78b5a5146065",
     source = "https://github.com/vrld/moonshine",
     license = "MIT",
   },
