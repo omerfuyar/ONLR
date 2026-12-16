@@ -3,7 +3,7 @@
 -- So the node's look, its collision and its shadow are one outline, which the user sizes once.
 local onlr = require("onlr")
 
----The shape in its node's space, as LÖVE's functions take it.
+---Resolved shape outline in local space.
 ---@class onlr.Outline
 ---@field kind "rectangle"|"circle"|"polygon"|"line"
 ---@field x number a rectangle's left, or a circle's middle
@@ -13,7 +13,7 @@ local onlr = require("onlr")
 ---@field radius number a circle's
 ---@field points number[] a polygon's corners or a line's points, x, y, x, y, as love.graphics.polygon takes them
 
----A node's outline, a rectangle, a circle, a polygon or a line.
+---2D geometry shape (rectangle, circle, polygon, or line).
 ---@class onlr.shape : onlr.Component
 ---@field private _flat number[]? the points as one list, x, y, x, y, which drawShape fills again at each draw
 ---@field private _mesh love.Mesh? the filled shape, whose UV goes from 0 to 1 across its bounds, made again when the shape changes
@@ -27,14 +27,14 @@ Shape.radius = onlr.property.number(16, { min = 0, when = { kind = "circle" } })
 Shape.points = onlr.property.list(onlr.property.vector(), {
   when = { kind = { "polygon", "line" } },
   handles = true,
-  description = "A polygon's corners, or a line's points, in the node's space. The Shape tool drags them",
+  description = "Local vertices for polygons or lines",
 })
 Shape.origin = onlr.property.vector(0, 0, {
   when = { kind = { "rectangle", "circle" } },
-  description = "The point of the shape that is at the node's place: a rectangle's from its top left, a circle's from its middle",
+  description = "Local origin offset of the shape",
 })
 
----The shape in its node's space: the origin taken off a rectangle and a circle.
+---Get the shape geometry in local node space.
 ---@return onlr.Outline
 function Shape:outline()
   local ox, oy = self.origin.x, self.origin.y
@@ -125,13 +125,7 @@ local function vertices(self)
   return list
 end
 
----Draws the shape with LÖVE in the colour and the line width that are set: filled, or as an outline. A line is drawn as a line,
----and a polygon of fewer than 3 corners, or a line of fewer than 2 points, draws nothing.
----While a shader is set, a filled shape is a mesh, a fan as love.graphics.polygon fills, whose UV goes from 0 to 1 across the
----shape's bounds, so the shader's uv goes across it as across a sprite (DESIGN 10). The shape keeps it, and makes it again only
----when it changes. Without a shader, the UV shows nowhere, and LÖVE's own functions draw it, which LÖVE batches.
----Those make no garbage: a rectangle and a circle draw from the values themselves, and the points go into one list that
----the shape keeps and fills again at each draw, as `outline` would give them.
+---Draw the shape using the current graphics colour and line width.
 ---@param mode "fill"|"line"
 function Shape:drawShape(mode)
   local kind = self.kind

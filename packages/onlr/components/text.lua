@@ -1,20 +1,18 @@
 -- The component type onlr.text: a text in a font, with marks (DESIGN 10, 10.1).
 local onlr = require("onlr")
 
----A text in a font. Marks in square brackets colour and move parts of it, such as [wave]sing[/wave], and onlr.typing
----types it letter by letter.
+---Renders text with optional rich-text tags (eg. [color=#ff4040], [wave], [shake]).
 ---@class onlr.text : onlr.Component
 ---@field shown integer? how many letters show, from the first: all when nil. onlr.typing sets it; it is not a property.
 local Text = {}
 
----Marks: [color=#ff4040]...[/color], [shake]...[/shake], [wave]...[/wave], [rainbow]...[/rainbow], [fade]...[/fade], and for
----onlr.typing [pause=0.5], [wait], [speed=2]...[/speed] and [voice=sounds/x.wav]...[/voice]. [[ is a plain [.
+---Text content with optional rich-text markup
 Text.text = onlr.property.string("", { translate = true })
----Without a file, LÖVE's default font at this size.
+---Font file and size (uses default font if no file is set)
 Text.font = onlr.property.font()
 Text.color = onlr.property.color({ 1, 1, 1, 1 })
----As the limit and align of love.graphics.printf. A width of 0 wraps nothing.
-Text.width = onlr.property.number(0, { min = 0, description = "Where lines wrap" })
+---Text alignment within the wrap width
+Text.width = onlr.property.number(0, { min = 0, description = "Maximum line width in pixels before wrapping (0 disables wrapping)" })
 Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" }, when = { width = { min = 0.001 } } })
 
 ---The text parsed, with its marks (onlr.richtext): made again when the text changes.

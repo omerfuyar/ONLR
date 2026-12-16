@@ -15,11 +15,11 @@ local tile = {}
 -- cells alike that touch, Rectangle fills a dragged rectangle with the stamp, and Pick takes the tiles under the pointer as the stamp.
 -- B and I start painting; E, F and R are these tools only while one of them is chosen, and the Scene's Turn, Frame and Scale else.
 tile.TOOLS = {
-  { id = "brush", icon = "onlr.brush", label = "Brush", key = "B", tooltip = "Brush: puts the stamp on the chosen grid" },
-  { id = "erase", icon = "onlr.erase", label = "Erase", key = "E", tooltip = "Erase: takes tiles" },
-  { id = "fill", icon = "onlr.fill", label = "Fill", key = "F", tooltip = "Fill: fills the cells alike that touch" },
-  { id = "rectangle", icon = "rect", label = "Rectangle", key = "R", tooltip = "Rectangle: fills a dragged rectangle with the stamp" },
-  { id = "pick", icon = "onlr.pick", label = "Pick", key = "I", tooltip = "Pick: takes the tiles under the pointer as the stamp; a right click picks with every tool" },
+  { id = "brush", icon = "onlr.brush", label = "Brush", key = "B", tooltip = "Paint tiles onto the selected grid" },
+  { id = "erase", icon = "onlr.erase", label = "Erase", key = "E", tooltip = "Erase tiles from the grid" },
+  { id = "fill", icon = "onlr.fill", label = "Fill", key = "F", tooltip = "Flood-fill contiguous matching cells" },
+  { id = "rectangle", icon = "rect", label = "Rectangle", key = "R", tooltip = "Fill a dragged rectangle with the stamp" },
+  { id = "pick", icon = "onlr.pick", label = "Pick", key = "I", tooltip = "Sample tiles from the grid (right-click also picks)" },
 }
 local IS_TOOL = {}
 for _, t in ipairs(tile.TOOLS) do

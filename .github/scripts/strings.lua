@@ -17,7 +17,7 @@ local function list(command)
   table.sort(found)
   return found
 end
-local files = list("find plugins/onlr packages/*/components packages/onlr/library/blocks -name '*.lua' 2>/dev/null")
+local files = list("find plugins/onlr packages/*/components packages/onlr/library/blocks packages/*/manifest.lua -name '*.lua' 2>/dev/null")
 
 -- The props whose string a user reads, and the calls whose first string is.
 local KEYS = { tooltips = true, tooltip = true, label = true, title = true, description = true, placeholder = true, heading = true, note = true, doc = true }
@@ -187,6 +187,49 @@ for _, path in ipairs(files) do
     for start, value in text:gmatch('(),%s*\n%s*"([^"\n]+)"%s*}') do
       add(start, "hint", value)
     end
+  end
+  if path:match("^packages/") then
+    -- Doc comments (`---`) in package components and manifests become tooltips in the inspector and graph calls (DESIGN 6.8, 13.4).
+    local offset = 1
+    local docParts, docStart
+    local function flushDoc()
+      if docParts and #docParts > 0 then
+        add(docStart, "docComment", table.concat(docParts, " "))
+      end
+      docParts, docStart = nil, nil
+    end
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+      local body = line:match("^%s*%-%-%-%s*(.-)%s*$")
+      if body then
+        local tag, rest = body:match("^@([%w_]+)%s*(.-)%s*$")
+        if not tag then
+          if body ~= "" then
+            docParts = docParts or {}
+            docStart = docStart or offset
+            docParts[#docParts + 1] = body
+          else
+            flushDoc()
+          end
+        else
+          flushDoc()
+          if tag == "param" then
+            local name, typ, desc = rest:match("^([%w_%.%?]+)%s+(%S+)%s*(.-)%s*$")
+            if desc and desc:find("%a") then
+              add(offset, "param " .. name, desc)
+            end
+          elseif tag == "return" then
+            local typ, desc = rest:match("^(%S+)%s*(.-)%s*$")
+            if desc and desc:find("%a") then
+              add(offset, "return", desc)
+            end
+          end
+        end
+      else
+        flushDoc()
+      end
+      offset = offset + #line + 1
+    end
+    flushDoc()
   end
   for key in pairs(KEYS) do
     local at = 1

@@ -5,7 +5,7 @@
 local onlr = require("onlr")
 local AStar = require("astar")
 
----Finds the cheapest path through the tiles of grids.
+---Finds the shortest path through tile grids.
 ---@class astar.finder : onlr.Component
 ---@field private nodes table[][] the library's node of each cell, by row and column, made once, as the library takes a node by its table
 ---@field private read onlr.grid[] the grids that it reads, the top one first
@@ -17,10 +17,10 @@ local AStar = require("astar")
 local Finder = {}
 
 Finder.diagonal = onlr.property.bool(true, {
-  description = "Steps go to the 8 cells around, not only the 4 beside. A diagonal step never cuts a blocked cell's corner",
+  description = "Allow diagonal movement between adjacent cells without cutting blocked corners",
 })
 Finder.grids = onlr.property.list(onlr.property.node(), {
-  description = "The nodes whose onlr.grid it reads, which lie on one another, of one cell's size. Empty reads every grid of its node and under it",
+  description = "Grid nodes to pathfind across; leave empty to use all grids on or under this node",
 })
 
 local SQRT2 = math.sqrt(2)
@@ -194,14 +194,12 @@ end
 
 -- Not called by the engine: scripts and astar.mover call these.
 
----The cheapest path between two tiles, by their columns and rows from 1: the tiles that it steps into, without the first, as
----columns and rows, column, row, column, row, and what it costs. nil when there is none: an end outside the grids or blocked, or
----no way between them. The first cell may be blocked, as a walker that stands on a wall still finds its way off it.
+---Find the shortest path between two grid cells.
 ---@param fromColumn integer
 ---@param fromRow integer
 ---@param toColumn integer
 ---@param toRow integer
----@return integer[]? cells, number? cost
+---@return integer[]? cells, number? cost Flat 1-based column/row path (nil if blocked or unreachable) and total cost
 function Finder:findCells(fromColumn, fromRow, toColumn, toRow)
   self:_read()
   if fromColumn < 1 or fromRow < 1 or fromColumn > self.width or fromRow > self.height or not costAt(self, toColumn, toRow) then
@@ -223,7 +221,7 @@ function Finder:findCells(fromColumn, fromRow, toColumn, toRow)
   return cells, g[goal]
 end
 
----The column and the row, from 1, of the cell at a place in the world, as the grids' toTile.
+---Get the 1-based grid cell at a world position.
 ---@param x number
 ---@param y number
 ---@return integer column, integer row
@@ -232,7 +230,7 @@ function Finder:toTile(x, y)
   return self.first:toTile(x, y)
 end
 
----The place in the world of the middle of a cell, by its column and row from 1.
+---Get the world position of a cell's centre.
 ---@param column integer
 ---@param row integer
 ---@return number x, number y
@@ -242,13 +240,12 @@ function Finder:toWorld(column, row)
   return self.first.node:toWorld((column - 0.5) * (w or 0), (row - 0.5) * (h or 0))
 end
 
----The cheapest path between two places in the world: the middles of the tiles that it steps into, in the world, x, y, x, y, as
----love.graphics.line takes them, ending at the middle of the tile of the end, and what it costs. nil when there is none.
+---Find the shortest path between two world positions.
 ---@param fromX number
 ---@param fromY number
 ---@param toX number
 ---@param toY number
----@return number[]? points, number? cost
+---@return number[]? points, number? cost Flat list of world waypoints (nil if blocked or unreachable) and total cost
 function Finder:find(fromX, fromY, toX, toY)
   local fc, fr = self:toTile(fromX, fromY)
   local tc, tr = self:toTile(toX, toY)
@@ -300,7 +297,7 @@ function Finder:drawMarks(chosen)
   love.graphics.setColor(1, 1, 1, 1)
 end
 
----Whether a cell can be stepped into: inside the grids, and nothing of the grids that it reads collides there.
+---Whether a grid cell is inside bounds and walkable.
 ---@param column integer
 ---@param row integer
 ---@return boolean

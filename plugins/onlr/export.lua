@@ -792,12 +792,12 @@ end
 -- The targets of an export, in the Export panel's dropdown (DESIGN 14.4): each its label, the platform of its runtime, the
 -- button's tooltip and the function that exports.
 local TARGETS = {
-  { id = "love", label = ".love file", tooltip = "The game as one file, which LÖVE runs anywhere", export = function() exportLove() end },
+  { id = "love", label = ".love file", tooltip = "Single .love archive that runs with LÖVE on any platform", export = function() exportLove() end },
   { id = "linux", label = "Linux", platform = "linux-x86_64",
-    tooltip = "The game with LÖVE's files, in a .tar.gz with a launcher named after the game", export = exportLinux },
+    tooltip = "Packaged Linux build (.tar.gz) with LÖVE runtime and launcher", export = exportLinux },
   { id = "windows", label = "Windows", platform = "windows-x86_64",
-    tooltip = "The game with LÖVE, its .exe showing the game's icon and details, in a .zip", export = exportWindows },
-  { id = "android", label = "Android", tooltip = "An .apk or an .aab, as Build chooses, built by love-android's Gradle", export = function()
+    tooltip = "Packaged Windows build (.zip) with LÖVE runtime and custom .exe icon", export = exportWindows },
+  { id = "android", label = "Android", tooltip = "Android .apk or .aab built with Gradle", export = function()
     exportAndroid()
   end },
 }
@@ -867,29 +867,24 @@ local function androidRows()
   end
   row(found.source, "love-android " .. android.VERSION, found.source,
     ui.button(android.downloading() and "Downloading…" or ("Download " .. megabytes(android.downloadSize())), {
-      id = "download:android", tooltip = "Download love-android, LÖVE's Android project, and LÖVE's source from GitHub, once for every "
-        .. "project and version of ONLR", onClick = downloadAndroid }))
+      id = "download:android", tooltip = "Download love-android and LÖVE source from GitHub", onClick = downloadAndroid }))
   if not row(found.jdk, "JDK 17", found.jdk) then
-    rows[#rows + 1] = guideText("guide:jdk", { "Install JDK 17, such as Eclipse Temurin 17: not a later one, which love-android's "
-      .. "Gradle does not run on. Name its folder in the setting ", setting("onlr.jdk"), ", or in JAVA_HOME." })
+    rows[#rows + 1] = guideText("guide:jdk", { "Install JDK 17 (such as Eclipse Temurin 17; newer versions are unsupported by love-android). Set its folder in ", setting("onlr.jdk"), ", or in JAVA_HOME." })
   end
   if not row(found.sdk, "Android SDK", found.sdk) then
-    rows[#rows + 1] = guideText("guide:sdk", { "Install Android Studio, and open it once, which installs the SDK in "
-      .. tostring(found.sdkPlace) .. ". Or name the SDK's folder in the setting ", setting("onlr.androidSdk"), ". The SDK's folder "
-      .. "must be one you can write to: a system package's SDK, such as one in /opt, makes the SDK Manager call it missing or out of "
-      .. "date." })
+    rows[#rows + 1] = guideText("guide:sdk", { "Install Android Studio and run it once to install the SDK in "
+      .. tostring(found.sdkPlace) .. ", or set the folder in ", setting("onlr.androidSdk"), ". The SDK folder must be writable." })
   end
   -- the package id, which nothing downloads: the manifest's id when Android takes it, else one typed under Settings (DESIGN 14.3)
   local manifest = project.manifest() or {}
   local packageId = type(manifest.android) == "table" and manifest.android.packageId or android.suggestId(manifest.id)
   if not row(packageId ~= nil, "Package id", packageId) then
-    rows[#rows + 1] = guideText("guide:packageId", { "The game's id, " .. tostring(manifest.id or "none") .. ", is not one that Android takes, "
-      .. "which needs two parts or more between dots: type one under Settings, such as com.yourname." .. tostring(manifest.id or "game") .. "." })
+    rows[#rows + 1] = guideText("guide:packageId", { "Game ID " .. tostring(manifest.id or "none") .. " is invalid for Android (must contain at least two dot-separated parts, like com.yourname." .. tostring(manifest.id or "game") .. ")." })
   end
   if not row(found.ndk, "NDK " .. android.NDK, found.ndk) then
-    rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio's SDK Manager, under SDK Platforms, tick Android API "
-      .. android.PLATFORM .. ", which love-android builds against. Under SDK Tools, tick Show Package Details, then NDK (Side by side) "
-      .. android.NDK .. ", Android SDK Build-Tools " .. android.PLATFORM .. " and Android SDK Command-line Tools (latest), and Apply." })
+    rows[#rows + 1] = guideText("guide:ndk", { "In Android Studio SDK Manager: under SDK Platforms, select Android API "
+      .. android.PLATFORM .. ". Under SDK Tools, enable Show Package Details, then select NDK (Side by side) "
+      .. android.NDK .. ", Android SDK Build-Tools " .. android.PLATFORM .. ", and Android SDK Command-line Tools (latest), then Apply." })
   end
   return rows, missingText
 end
@@ -906,8 +901,7 @@ local function needs(target)
   local folder, message, download = runtimes.find(target.platform)
   need(rows, folder ~= nil, name, folder, download and ui.button(runtimes.downloading(target.platform) and "Downloading…" or
       ("Download" .. (download.size and " " .. megabytes(download.size) or "")),
-      { id = "download:" .. target.id, tooltip = "Download LÖVE's runtime for " .. target.label .. " from " .. download.url
-        .. ", once for every project and version of ONLR",
+      { id = "download:" .. target.id, tooltip = "Download the " .. target.label .. " LÖVE runtime from " .. download.url,
         onClick = function()
           downloadRuntime(target.platform)
         end }) or nil)
@@ -932,14 +926,14 @@ local function targetSettings(target)
     local id = type(manifest.android) == "table" and manifest.android.packageId or nil
     local suggested = android.suggestId(manifest.id)
     rows[#rows + 1] = ui.property("Package id", {
-      tooltip = "The app's identity on a phone and on Google Play, such as com.mystudio.coinrun; it never changes once the game is on Play" }, {
+      tooltip = "Application package ID (e.g. com.mystudio.coinrun); cannot change after publishing to Google Play" }, {
       ui.field(id or "", { id = "packageId", valid = id == nil or android.validId(id), placeholder = suggested or "com.yourname.game",
         onSubmit = function(text)
           project.setManifest("android.packageId", text ~= "" and text or nil)
         end }),
     })
     if tostring(id or suggested or ""):match("^com%.example%.") then
-      rows[#rows + 1] = ui.notice("warning", "com.example is for trying only: give your own, such as com.yourname.game, before Google Play.")
+      rows[#rows + 1] = ui.notice("warning", "com.example is for testing only; change it before uploading to Google Play.")
     end
     local build = chosenBuild()
     local buildLabels, buildIndex = {}, 1
@@ -955,23 +949,21 @@ local function targetSettings(target)
     if build.signed then
       -- the author's key, kept as a path on this computer, outside the project unless they put it there (DESIGN 14.3)
       local key = chosenKey()
-      rows[#rows + 1] = ui.property("Key", { tooltip = "The key file that signs the build: the same for every update of the game on a store" }, {
+      rows[#rows + 1] = ui.property("Key", { tooltip = "Signing keystore file (must stay the same across store updates)" }, {
         ui.path(key or "", { id = "androidKey", dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
-          placeholder = "Your key file, such as upload.jks", onSubmit = function(text)
+          placeholder = "Keystore file (e.g. upload.jks)", onSubmit = function(text)
             project.setSetting("androidKey", text ~= "" and text or nil)
           end }),
-        ui.button("Make a key…", { id = "makeKey", slot = "end", tooltip = "Make a new key with the JDK's keytool, once for all your games",
+        ui.button("Make a key…", { id = "makeKey", slot = "end", tooltip = "Create a new signing key using keytool",
           onClick = function()
             makeAndroidKey()
           end }),
       })
-      rows[#rows + 1] = ui.notice("info", "The export asks for the key's password each time, and keeps it nowhere. Keep the key file "
-        .. "outside the project, and a copy of it and its password: every update must be signed with the same key.")
+      rows[#rows + 1] = ui.notice("info", "Password is requested each export and never saved. Keep the keystore outside the project and back up both the file and password.")
     end
-    rows[#rows + 1] = ui.notice("info", "Which side the phone faces is the project's setting Phone faces, and whether the game records the "
-      .. "microphone, its setting Microphone.")
+    rows[#rows + 1] = ui.notice("info", "Screen orientation and microphone permission come from Project settings.")
   elseif target.id == "windows" then
-    rows[#rows + 1] = ui.notice("info", "The .exe shows the game's icon, the Window icon of the project's settings, and its name and version.")
+    rows[#rows + 1] = ui.notice("info", "The .exe uses the game name, version, and window icon from Project settings.")
   end
   return rows
 end
@@ -979,7 +971,7 @@ end
 function Export:view()
   shownPanel = self.panel
   if project.folder() == "" then
-    return ui.scroll({ id = "panel", padding = 8, gap = 8 }, { fields.empty("No project is open: open one to export it.") })
+    return ui.scroll({ id = "panel", padding = 8, gap = 8 }, { fields.empty("Open a project to export it.") })
   end
   local target, index = chosenTarget()
   local labels = {}
@@ -987,12 +979,12 @@ function Export:view()
     labels[i] = each.label
   end
   local children = {
-    ui.property("Folder", { tooltip = "The folder that exports go to: Return keeps a typed one, and the button chooses one in the system's dialog" }, {
+    ui.property("Folder", { tooltip = "Destination folder for exported builds" }, {
       ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", dialog = "openFolder", onSubmit = function(text)
         project.setSetting("exportFolder", text)
       end }),
     }),
-    ui.property("Target", { tooltip = "Where the game is exported to: only its needs and settings show below" }, {
+    ui.property("Target", { tooltip = "Target platform to export for" }, {
       ui.dropdown(index, labels, { id = "target", onChange = function(choice)
         project.setSetting("exportTarget", TARGETS[choice].id)
       end }),
@@ -1030,11 +1022,11 @@ function Export:view()
       lines[#lines + 1] = ui.text(task.line, { style = STYLES.note, wrap = true })
     end
     if android.building() and task.steps[task.step] == "Building with Gradle" then
-      lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Stop Gradle's build", onClick = android.cancel })
+      lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Cancel Gradle build", onClick = android.cancel })
     end
     out[#out + 1] = ui.section("Exporting", { id = "progress", fold = false }, lines)
   elseif busy then
-    out[#out + 1] = ui.notice("info", "Downloading: the panel waits until it ends.")
+    out[#out + 1] = ui.notice("info", "Downloading; export controls will resume when finished.")
   end
   if status ~= "" then
     out[#out + 1] = ui.text(status, { wrap = true })
@@ -1067,17 +1059,17 @@ local functions = {
   end },
   exportLinux = { sig = "void()", doc = "Export a Linux build", fn = exportLinux },
   exportWindows = { sig = "void()", doc = "Export a Windows build", fn = exportWindows },
-  exportAndroid = { sig = "void()", doc = "Export an Android build, as the Export panel's Build chooses", fn = function()
+  exportAndroid = { sig = "void()", doc = "Export the selected Android build", fn = function()
     exportAndroid()
   end },
-  exportAndroidSigned = { sig = "void(string password)", doc = "Export an Android build for a store, signed with the key and this password",
+  exportAndroidSigned = { sig = "void(string password)", doc = "Export a signed Android build with the given keystore password",
     fn = exportAndroid },
-  makeAndroidKey = { sig = "void(string path, string name, string password)", doc = "Make a key that signs Android builds", fn = makeAndroidKey },
-  downloadAndroid = { sig = "void()", doc = "Download love-android, for Android builds", fn = downloadAndroid },
-  downloadLinuxRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Linux builds", fn = function()
+  makeAndroidKey = { sig = "void(string path, string name, string password)", doc = "Create an Android signing keystore", fn = makeAndroidKey },
+  downloadAndroid = { sig = "void()", doc = "Download love-android for Android exports", fn = downloadAndroid },
+  downloadLinuxRuntime = { sig = "void()", doc = "Download the Linux LÖVE runtime", fn = function()
     downloadRuntime("linux-x86_64")
   end },
-  downloadWindowsRuntime = { sig = "void()", doc = "Download LÖVE's runtime for Windows builds", fn = function()
+  downloadWindowsRuntime = { sig = "void()", doc = "Download the Windows LÖVE runtime", fn = function()
     downloadRuntime("windows-x86_64")
   end },
 }

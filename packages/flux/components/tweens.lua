@@ -3,7 +3,7 @@
 -- destroyed, and none calls a function of a node that is gone.
 local flux = require("flux")
 
----The tweens of a node.
+---Smoothly animates numeric properties over time.
 ---@class flux.tweens : onlr.Component
 ---@field private group flux.Group
 local Tweens = {}
@@ -23,7 +23,7 @@ end
 -- property too, :ease(self.swing), whose y at the time's part is the part of the way (DESIGN 11.8).
 ---@param obj table
 ---@param time number
----@param vars table<any, number>
+---@param vars table<any, number> Target field values to animate
 ---@return flux.Tween
 function Tweens:to(obj, time, vars)
   return self.group:to(obj, time, vars)

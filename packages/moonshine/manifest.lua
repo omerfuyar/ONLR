@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "moonshine",
-  description = "Screen effects: blur, glow, vignette, CRT and more, drawn over a node and all under it",
+  description = "Post-processing screen shaders (blur, glow, CRT, vignette, and more)",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.3.0",
   license = "0BSD",

@@ -134,7 +134,7 @@ end
 ---@param id string the reference's id; the button's is id .. ":list"
 ---@param entries fun(): ecs.MenuEntry[]
 function fields.pickButton(panel, id, entries)
-  return ui.button({ ui.icon("target") }, { id = id .. ":list", tooltip = "Choose from a list of what it takes; typing searches it", onClick = function()
+  return ui.button({ ui.icon("target") }, { id = id .. ":list", tooltip = "Pick from matching items", onClick = function()
     panel:openMenu(entries())
   end })
 end
@@ -170,9 +170,9 @@ function fields.openButton(id, path, kind)
   local icon = info and info.icon or KIND_ICONS[kind] or "file"
   local tooltip
   if path == nil or path == "" then
-    tooltip = "Open: it holds no file"
+    tooltip = "No file selected"
   elseif not exists then
-    tooltip = "Open: " .. path .. " is missing"
+    tooltip = "Missing file: " .. path
   else
     tooltip = "Open in " .. placeOf(path)
   end
@@ -198,7 +198,7 @@ function fields.reference(panel, id, value, options)
   local pattern = PATTERNS[kind] or (options.extensions and table.concat(options.extensions, ";")) or nil
   return ui.row({ gap = 4, grow = 1, align = "center" }, {
     ui.path(shown, { id = id, grow = 1, valid = options.valid, dialog = "openFile", pattern = pattern, location = dialogStart(shown, kind),
-      tooltip = options.tooltip or "Return takes a typed path; the button chooses a file of the project", onSubmit = function(new)
+      tooltip = options.tooltip or "Path inside the project", onSubmit = function(new)
         local path = new == "" and "" or project.bringIn(new)
         if path then
           set(path)
@@ -232,7 +232,7 @@ end
 function fields.linkButton(id, linked, onToggle)
   return ui.button({ ui.icon(linked and "onlr.link" or "onlr.unlink", { color = linked and "accent" or "textDim" }) }, {
     id = id,
-    tooltip = linked and "Keep in proportion: on. A click unlocks them" or "Keep in proportion: off. A click keeps their ratio",
+    tooltip = linked and "Unlink aspect ratio" or "Lock aspect ratio",
     onClick = onToggle,
   })
 end
@@ -383,13 +383,13 @@ function fields.gradient(id, value, set, options)
   local row = {}
   local stop = chosen and stops[chosen]
   if stop then
-    row[#row + 1] = ui.color(stop.color, { id = id .. ":color", alpha = true, grow = 1, tooltip = "The chosen stop's colour",
+    row[#row + 1] = ui.color(stop.color, { id = id .. ":color", alpha = true, grow = 1, tooltip = "Selected stop color",
       onChange = function(picked)
         local new = uiStops(valueOf(stops, blend))
         new[chosen].color = picked
         give(new)
       end })
-    row[#row + 1] = ui.number(stop.position, { id = id .. ":position", width = 56, tooltip = "The chosen stop's place, from 0 to 1",
+    row[#row + 1] = ui.number(stop.position, { id = id .. ":position", width = 56, tooltip = "Selected stop position (0 to 1)",
       onSubmit = function(n)
         local new = uiStops(valueOf(stops, blend))
         new[chosen].position = math.max(0, math.min(1, n))
@@ -399,13 +399,13 @@ function fields.gradient(id, value, set, options)
     row[#row + 1] = ui.text("Choose a stop", { color = "textDim", grow = 1 })
   end
   row[#row + 1] = ui.selector(blend == "steps" and 2 or 1, { "Smooth", "Steps" }, { id = id .. ":blend",
-    tooltips = { "Each colour blends into the next", "Each colour holds until the next stop" },
+    tooltips = { "Blend smoothly between stops", "Step colors without blending" },
     onChange = function(choice)
       set(valueOf(stops, choice == 2 and "steps" or "smooth"))
     end })
   return ui.column({ gap = 4, grow = options.grow or 1, width = options.width }, {
     ui.gradient(stops, { id = id, grow = 1, selected = chosen, look = blend == "steps" and "steps" or nil,
-      tooltip = options.tooltip or "A press on the bar adds a stop, a drag moves one, and a drag off it or Delete takes one away",
+      tooltip = options.tooltip or "Click to add a stop, drag to move, drag off or Delete to remove",
       onSelect = function(index)
         kept.index = index
       end,

@@ -20,12 +20,12 @@ local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
 local bar = fields.bar
 
 -- Each tool's step beside Snap: the setting of the project that holds it (DESIGN 13.3).
-local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid size" }
+local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid snap size" }
 local STEPS = {
   move = GRID_STEP,
   shape = GRID_STEP,
-  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, unit = "°", tooltip = "Turn step" },
-  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale step" },
+  turn = { setting = "turnStep", default = 15, min = 1, increment = 1, unit = "°", tooltip = "Rotation snap step" },
+  scale = { setting = "scaleStep", default = 0.1, min = 0.01, increment = 0.01, unit = "×", tooltip = "Scale snap step" },
 }
 
 -- A setting that is on or off, as a button of its icon: in the accent while on and dimmed while off, as the Overlays bar's are, with its
@@ -62,22 +62,22 @@ function Transform:view()
       id = "tool", keys = { "W", "E", "R", "T" },
       tooltips = {
         "Move",
-        "Turn",
+        "Rotate",
         "Scale",
-        "Shape: corners, edges and points",
+        "Edit shape, bounds, or curve points",
       },
       onChange = function(choice)
         project.setTool(TOOLS[choice])
       end,
     }),
     ui.dropdown(PIVOT_INDEX[project.setting("pivot")] or 2, { "Own place", "Own middle", "Selection" }, {
-      id = "pivot", width = 120, tooltip = "Pivot: what nodes turn and scale around",
+      id = "pivot", width = 120, tooltip = "Pivot point for rotation and scaling",
       onChange = function(choice)
         project.setSetting("pivot", PIVOTS[choice])
       end,
     }),
     -- Snap, an icon lit while it is on, as the Overlays bar's are, as the owner chose on 2026-12-05 (DESIGN 13.3)
-    onOff("snap", "onlr.snap", "Snap", project.setting("snap") == true, "Moves, turns and scales keep to the step; Ctrl in a drag flips it", function(on)
+    onOff("snap", "onlr.snap", "Snap", project.setting("snap") == true, "Snap transforms to grid/angle/scale steps (hold Ctrl to toggle while dragging)", function(on)
       project.setSetting("snap", on)
     end),
     -- the chosen tool's step, which Snap keeps to, dimmed and closed while Snap is off, as the owner chose on 2026-12-04 (DESIGN 13.3)
@@ -136,7 +136,7 @@ function Game:view()
     -- no LÖVE yet: nothing plays, so the bar holds only its download, which nothing starts by itself (DESIGN 15.2)
     return bar({
       ui.button(downloading and "Downloading LÖVE…" or ("Download LÖVE " .. runtimes.VERSION .. " (" .. size .. ")"), {
-        id = "downloadLove", tooltip = "LÖVE plays the game and draws the node views. ONLR downloads it once, for every project and version of ONLR",
+        id = "downloadLove", tooltip = "Download LÖVE to play the game and draw Node view previews",
         onClick = runners.downloadLove }),
       ui.text("to play and see the nodes", { style = STYLES.note }),
     })
@@ -158,17 +158,17 @@ function Game:view()
         project.setSetting("playSize", runners.SIZES[choice].size)
       end }),
     onOff("playTurned", "onlr.turnPhone", "Turn", project.setting("playTurned") == true,
-      "Play with the window on its side, its width and height swapped, as a phone turned", function(on)
+      "Swap window width and height when playing (simulates rotated phone)", function(on)
         project.setSetting("playTurned", on or nil)
       end),
     onOff("playTouch", "onlr.touch", "Touch", project.setting("playTouch") == true,
-      "Play with the mouse as one finger: a press, a drag and a release also give touchpressed, touchmoved and touchreleased", function(on)
+      "Simulate touch input with the mouse when playing", function(on)
         project.setSetting("playTouch", on or nil)
       end),
     ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
 
     running.playing and running.stats and ui.text(stats(running.stats), {
-      id = "stats", style = STYLES.note, tooltip = "Frames a second; update and draw times",
+      id = "stats", style = STYLES.note, tooltip = "Frames per second, update time, and draw time",
     }) or false,
   })
 end

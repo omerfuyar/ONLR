@@ -98,7 +98,7 @@ local function number(id, value, set, decl, width)
   local options = decl and decl.options or {}
   local grow = width and 0 or 1
   if value == MIXED or type(value) ~= "number" then
-    return ui.field("", { id = id, width = width, grow = grow, tooltip = "The nodes differ; Return sets the typed number on all of them", onSubmit = function(text)
+    return ui.field("", { id = id, width = width, grow = grow, tooltip = "Selected nodes have different values; Enter sets all", onSubmit = function(text)
       local n = tonumber(text)
       if n then
         set(n)
@@ -108,7 +108,7 @@ local function number(id, value, set, decl, width)
   return ui.number(value, {
     id = id, grow = grow, width = width, digits = NUMBER_DIGITS, min = options.min, max = options.max,
     step = decl and decl.kind == "integer" and 1 or nil,
-    tooltip = (options.degrees and "In degrees; a script reads radians. " or "") .. "Return takes the number; Up and Down change it; Escape ends a drag where it started",
+    tooltip = (options.degrees and "Shown in degrees (stored as radians). " or "") .. "Enter confirms, Up/Down steps, drag to scrub",
     onChange = function(n, dragging)
       if dragging then
         set(n, true)
@@ -217,7 +217,7 @@ local function settleAngles(decl, holds)
 end
 
 local function text(id, value, set, valid)
-  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, tooltip = "Return takes the text", onSubmit = function(new)
+  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, tooltip = "Press Enter to apply", onSubmit = function(new)
     set(new)
   end })
 end
@@ -253,8 +253,8 @@ local function propertyPick(subject, id, value, set)
     selected = 1
   end
   return ui.dropdown(selected, names, { id = id, grow = 1,
-    tooltip = #names == 0 and "The node has no component with a property that a save keeps"
-      or "A property of the node's components: values and paths, not images or nodes", onChange = function(i)
+    tooltip = #names == 0 and "No saveable properties on this node"
+      or "Serializable component property on this node", onChange = function(i)
       set(names[i])
     end })
 end
@@ -305,7 +305,7 @@ local function lockOf(id, file, paths, key)
   local on = isLocked(file, paths, key)
   return { on = on, element = ui.row({ id = id .. ":lock", slot = "start", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
     toggleLock(file, paths, key)
-  end, tooltip = on and "Locked: the inspector does not change it. A click unlocks it" or "A click locks it, so the inspector does not change it; scripts and the game still do" },
+  end, tooltip = on and "Locked in Inspector (click to unlock)" or "Lock value in Inspector" },
     { ui.icon(on and "lock" or "lockOpen", { color = on and "accent" or "textDim" }) }) }
 end
 
@@ -343,14 +343,14 @@ function Inspector:control(subject, id, decl, value, set)
     options = decl.options
   end
   if kind == "bool" then
-    return ui.toggle(value == true, { id = id, tooltip = "On or off", onChange = set })
+    return ui.toggle(value == true, { id = id, tooltip = "Toggle on/off", onChange = set })
   elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
     -- A number with a range shows a slider beside its field, as Unity's Range does; the preview follows its drag, and its release is one
     -- change.
     local field = number(id, value, set, decl, SLIDER_NUMBER_WIDTH)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       ui.slider(value, { id = id .. ":slide", grow = 1, min = options.min, max = options.max, step = kind == "integer" and 1 or nil,
-        tooltip = ("From %s to %s; a drag changes it"):format(options.min, options.max), onChange = function(v, dragging)
+        tooltip = ("Range: %s to %s"):format(options.min, options.max), onChange = function(v, dragging)
           if dragging then
             set(v, true)
           end
@@ -382,8 +382,8 @@ function Inspector:control(subject, id, decl, value, set)
       selected = 1
     end
     return ui.dropdown(selected, names, { id = id, grow = 1,
-      tooltip = #names == 0 and ("The folder %s/ has no files yet"):format(options.folder)
-        or ("One of the files of %s/, by its name"):format(options.folder), onChange = function(i)
+      tooltip = #names == 0 and ("Folder %s/ is empty"):format(options.folder)
+        or ("File in %s/"):format(options.folder), onChange = function(i)
         set(names[i])
       end })
   elseif kind == "string" and options.pick == "property" then
@@ -393,7 +393,7 @@ function Inspector:control(subject, id, decl, value, set)
   elseif kind == "string" and options.translate == true then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
-      tooltip = "An id of a text in the languages' files, such as menu.start: the game shows its text in the game's language. Return takes it",
+      tooltip = "Translation key in languages/ files (e.g. menu.start)",
       onSubmit = function(new)
         set(new)
       end })
@@ -407,7 +407,7 @@ function Inspector:control(subject, id, decl, value, set)
         selected = i
       end
     end
-    return ui.dropdown(selected, choices, { id = id, grow = 1, tooltip = "One of the choices that the property declares", onChange = function(choice)
+    return ui.dropdown(selected, choices, { id = id, grow = 1, tooltip = "Select an option", onChange = function(choice)
       set(choices[choice])
     end })
   elseif kind == "color" then
@@ -415,8 +415,7 @@ function Inspector:control(subject, id, decl, value, set)
     -- number field shows empty, and a pick gives each of them the colour (DESIGN 13.4)
     local shown = value ~= MIXED and fields.hex(type(value) == "table" and value or {}) or ""
     return ui.color(shown, { id = id .. ":pick", alpha = true, grow = 1,
-      tooltip = (value == MIXED and "The nodes differ: a pick gives each of them the colour. " or "")
-        .. "A click opens a picker, with the numbers and the hex text",
+      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to open color picker",
       onChange = function(picked)
         set(fields.rgba(picked))
       end })
@@ -425,9 +424,7 @@ function Inspector:control(subject, id, decl, value, set)
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
     local points = type(value) == "table" and value or decl.default
     return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max, columns = options.columns,
-      tooltip = (value == MIXED and "The nodes differ: a change gives each of them these points. " or "")
-        .. "A press on the empty part adds a point, a drag moves one, and a double click or Delete takes one away; a right click on a point "
-        .. "makes its way to the next smooth, straight or in steps, and a chosen point's handles bend its slope; Escape ends a drag where it started",
+      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to add a point, drag to move, double-click or Delete to remove, right-click to change mode",
       onChange = function(new, dragging)
         if dragging then
           set(new, true)
@@ -440,8 +437,7 @@ function Inspector:control(subject, id, decl, value, set)
     -- a colour ramp, edited as OpenECS-std's ui.gradient draws it, as the game's onlr.Gradient computes it (DESIGN 6.2, 13.4); while
     -- the nodes differ it shows the default, and a change gives every node the same stops
     return fields.gradient(id, type(value) == "table" and value or decl.default, set, {
-      tooltip = (value == MIXED and "The nodes differ: a change gives each of them these stops. " or "")
-        .. "A press on the bar adds a stop, a drag moves one, and a drag off it or Delete takes one away" })
+      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to add a stop, drag to move, drag off or Delete to remove" })
   elseif kind == "vector" or kind == "vector3" then
     local fields = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
     local vector = type(value) == "table" and value or {}
@@ -481,7 +477,7 @@ function Inspector:control(subject, id, decl, value, set)
         write(new ~= "" and new or nil, stream)
       end, known),
       ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", look = "switch", label = "Stream",
-        tooltip = "Stream from disk while playing (music); off decodes whole into memory (sound effects)",
+        tooltip = "Stream from disk (good for music); off loads whole sound into memory",
         onChange = function(on)
           write(path, on)
         end }),
@@ -525,14 +521,14 @@ function Inspector:control(subject, id, decl, value, set)
       -- Open, as a file's reference has it (DESIGN 13.4): it chooses the node that the reference names, in its file
       ui.button({ ui.icon("fileNode", { color = named and "accent" or nil }) }, {
         id = id .. ":open", disabled = not named,
-        tooltip = named and ("Open: choose " .. (named.name or value) .. " in the node hierarchy") or "Open: it names no node",
+        tooltip = named and ("Select " .. (named.name or value) .. " in Hierarchy") or "No node selected",
         onClick = function()
           project.choose(subject.file, { value })
         end,
       }),
       ui.button(mine and "Cancel" or "Pick", {
         id = id .. ":pick",
-        tooltip = mine and "End the pick, setting nothing" or "Then click the node, in a node view or in the node hierarchy", keys = mine and "Escape" or nil,
+        tooltip = mine and "Cancel node pick" or "Click a node in Node view or Hierarchy to assign", keys = mine and "Escape" or nil,
         onClick = function()
           if mine then
             nodeview.startPick(nil)
@@ -541,7 +537,7 @@ function Inspector:control(subject, id, decl, value, set)
           end
         end,
       }),
-      (value ~= nil and ui.button("Clear", { id = id .. ":clear", tooltip = "Take the value out", onClick = function()
+      (value ~= nil and ui.button("Clear", { id = id .. ":clear", tooltip = "Clear value", onClick = function()
         set(nil)
       end })) --[[@as ui.Element]],
     })
@@ -787,7 +783,7 @@ end
 
 -- The mark of a value that an instance's change sets: a click puts back the base's value (DESIGN 13.5).
 local function resetMark(id, reset)
-  return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset: the instance changes this value. A click puts back the base's.", onClick = reset })
+  return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset override to base value", onClick = reset })
 end
 
 -- the node's own numbers as rows of one to three fields, a vector's parts side by side, each field with its default, which a reset
@@ -800,7 +796,7 @@ local FIELDS = {
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
 function Inspector:lockToggle(file, paths)
-  return ui.toggle(self.lock ~= nil, { id = "lock", label = "Lock", tooltip = "Keep showing these nodes while others are chosen",
+  return ui.toggle(self.lock ~= nil, { id = "lock", label = "Lock", tooltip = "Lock Inspector to current selection",
     onChange = function(on)
       self.lock = on and { file = file, paths = format.copy(paths) } or nil
       self.panel:redraw()
@@ -813,12 +809,12 @@ function Inspector:fileSubject(out)
   local chosenPaths = lock and lock.paths or project.chosen().paths
   if lock and (project.folder() == "" or not fs.info(project.folder() .. lock.file)) then
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text("The locked node file is gone.", { style = STYLES.note, grow = 1, wrap = true }), self:lockToggle(file, chosenPaths),
+      ui.text("Locked node file no longer exists.", { style = STYLES.note, grow = 1, wrap = true }), self:lockToggle(file, chosenPaths),
     })
     return
   end
   if not file or #chosenPaths == 0 then
-    out[#out + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node is chosen.")
+    out[#out + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node selected.")
     return
   end
   local tree = project.tree(file)
@@ -831,7 +827,7 @@ function Inspector:fileSubject(out)
   end
   if #nodes == 0 then
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text(tree.error or (lock and "The locked nodes are gone." or "No node is chosen."), { style = STYLES.note, wrap = true, grow = 1 }),
+      ui.text(tree.error or (lock and "Locked nodes no longer exist." or "No node selected."), { style = STYLES.note, wrap = true, grow = 1 }),
       lock and self:lockToggle(file, chosenPaths) or nil,
     })
     return
@@ -851,12 +847,12 @@ function Inspector:fileSubject(out)
   if #nodes == 1 and first.instanceOf then
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.text("Instance of " .. first.instanceOf, { style = STYLES.note, grow = 1 }),
-      ui.button("Open base", { id = "openBase", tooltip = "Open the node file that this instance is of", onClick = function()
+      ui.button("Open base", { id = "openBase", tooltip = "Open base node file", onClick = function()
         nodeview.openFile(first.instanceOf)
       end }),
     })
   elseif #nodes == 1 and not first.own then
-    out[#out + 1] = ui.text("A node of an instance's base. Its changes are the instance's.", { style = STYLES.note, wrap = true })
+    out[#out + 1] = ui.text("Part of an instance's base; edits here are stored on the instance.", { style = STYLES.note, wrap = true })
   end
   for _, node in ipairs(nodes) do
     for _, message in ipairs(node.errors) do
@@ -866,8 +862,8 @@ function Inspector:fileSubject(out)
   -- A change of an instance that names no node is marked, and can be cleared (DESIGN 13.6).
   if #nodes == 1 and first.holder and first.path == first.holder.id then
     for _, unused in ipairs(tree.unused[first.path] or {}) do
-      out[#out + 1] = ui.notice("error", ("A change names %s, which is no node."):format(unused), nil, {
-        ui.button("Clear", { id = "unused:" .. unused, tooltip = "Take the change out, as its node is gone", onClick = function()
+      out[#out + 1] = ui.notice("error", ("Override targets missing node %s."):format(unused), nil, {
+        ui.button("Clear", { id = "unused:" .. unused, tooltip = "Remove unused override", onClick = function()
           project.dropChange(file, first.path, unused)
         end }),
       })
@@ -1071,7 +1067,7 @@ function Inspector:fileSubject(out)
     -- first row turns it on and off.
     local body = {
       ui.row({ gap = 6, align = "center" }, {
-        ui.toggle(valueOf("enabled", true) == true, { id = cid .. ":enabled", label = "Enabled", tooltip = "Whether the component is on", onChange = setProperty("enabled") }),
+        ui.toggle(valueOf("enabled", true) == true, { id = cid .. ":enabled", label = "Enabled", tooltip = "Enable or disable this component", onChange = setProperty("enabled") }),
         propertyMark("enabled"),
       }),
     }
@@ -1115,8 +1111,8 @@ function Inspector:fileSubject(out)
     end
     if #missing > 0 then
       local names = table.concat(missing, ", ")
-      body[#body + 1] = ui.notice("warning", ("The node lacks %s, which the game adds with its defaults when it loads."):format(names), nil, {
-        ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to the chosen nodes that lack it", onClick = function()
+      body[#body + 1] = ui.notice("warning", ("Missing required component %s (added with defaults at runtime)."):format(names), nil, {
+        ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to selected nodes", onClick = function()
           for _, need in ipairs(missing) do
             project.addComponent(file, paths, need)
           end
@@ -1142,8 +1138,8 @@ function Inspector:fileSubject(out)
         missingCollider = missingCollider or not project.hasPhysicsCollider(node)
       end
       if missingCollider then
-        body[#body + 1] = ui.notice("warning", "This body has no physics.collider on it or its children, so it will not collide.", nil, {
-          ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to the chosen nodes", onClick = function()
+        body[#body + 1] = ui.notice("warning", "Add a physics.collider on this node or a child for it to collide.", nil, {
+          ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to selected nodes", onClick = function()
             project.addComponent(file, paths, "physics.collider")
           end }),
         })
@@ -1152,9 +1148,9 @@ function Inspector:fileSubject(out)
     local declared = {}
     if not known[typeName] then
       -- A type that the editor does not find shows as the node file writes it, and its values can be given to another.
-      body[#body + 1] = ui.notice("error", "The project has no such type. Its values are kept.")
+      body[#body + 1] = ui.notice("error", "Component type not found in project; existing values preserved.")
       -- the types to give them to, as a menu of the types by where each comes from, as Add component's (DESIGN 13.4)
-      body[#body + 1] = ui.button("Give values to…", { id = cid .. ":give", stretch = true, tooltip = "Give the values to a type of the project",
+      body[#body + 1] = ui.button("Give values to…", { id = cid .. ":give", stretch = true, tooltip = "Reassign stored values to another component type",
         onClick = function()
           self.panel:openMenu(shared.componentMenu(project.typeNames(), function(name)
             project.giveValues(file, paths, typeName, name)
@@ -1163,11 +1159,11 @@ function Inspector:fileSubject(out)
     elseif info and info.error then
       body[#body + 1] = ui.notice("error", tostring(info.error))
     elseif not info then
-      body[#body + 1] = ui.notice("warning", "The preview is down, so the values show without their kinds.")
+      body[#body + 1] = ui.notice("warning", "Preview link is stopped; property types are unavailable.")
     elseif runners.down and not project.typeAnswered(typeName) then
       -- the last answer, kept while the preview answers again (DESIGN 12.5); only a preview that is down says so, as one that starts
       -- again answers within a moment
-      body[#body + 1] = ui.notice("warning", "The preview is down, so these kinds may be old.")
+      body[#body + 1] = ui.notice("warning", "Preview link is stopped; property definitions may be outdated.")
     end
     -- A property with when shows only while the properties that it names satisfy its conditions (DESIGN 6.2); with chosen nodes
     -- of other values, it shows.
@@ -1356,7 +1352,7 @@ function Inspector:fileSubject(out)
       local shown = value == MIXED and "" or type(value) == "table" and "(a table)" or tostring(value)
       body[#body + 1] = property(name, nil, {
         ui.text(shown, { grow = 1, color = info and info.properties and "error" or nil }),
-        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, slot = "end", tooltip = "Give the value to a property", onChange = function(choice)
+        (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, slot = "end", tooltip = "Assign value to a property", onChange = function(choice)
           project.giveValues(file, paths, typeName, typeName, name, targets[choice])
         end })) --[[@as ui.Element]],
       })
@@ -1443,7 +1439,7 @@ end
 -- My components › enemies; typing searches every submenu, as every core menu does (OpenECS DESIGN 6.8).
 function Inspector:addComponent(out, key, file, paths, offered, conflictsMap)
   local id = key .. ":addComponent"
-  out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component of a type that the nodes lack",
+  out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component to selected nodes",
     onClick = function()
       self.panel:openMenu(shared.componentMenu(offered, function(name)
         project.addComponent(file, paths, name)
@@ -1461,9 +1457,9 @@ function Inspector:runningSubject(out)
       node = n
     end
   end
-  out[#out + 1] = ui.notice("info", "The running game. A change here is gone at Stop.")
+  out[#out + 1] = ui.notice("info", "Inspecting running game (changes are discarded on Stop).")
   if not node then
-    out[#out + 1] = fields.empty("No running node is chosen.")
+    out[#out + 1] = fields.empty("No running node selected.")
     return
   end
   local key = "run" .. node.n
@@ -1479,7 +1475,7 @@ function Inspector:runningSubject(out)
   -- the node's own fields and each component are cards, as a node file's are
   local own = {}
   own[#own + 1] = property("Active", nil, {
-    ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Whether the node runs and draws", onChange = setField("active") }),
+    ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Enable or disable this node", onChange = setField("active") }),
   })
   own[#own + 1] = property("Name", nil, { text(key .. ":name", node.name, setField("name")) })
   -- each row of FIELDS, its label and its fields side by side, as a node file's (DESIGN 13.4)
@@ -1508,7 +1504,7 @@ function Inspector:runningSubject(out)
     local cid = key .. ":" .. typeName
     -- the component's on and off is in its heading, at the right
     local body = {
-      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", tooltip = "Whether the component is on", onChange = function(on)
+      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", tooltip = "Enable or disable this component", onChange = function(on)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
       end }),
     }
@@ -1558,7 +1554,7 @@ local function chosenFileSubject(out)
   for _, row in ipairs(rows) do
     out[#out + 1] = property(row[1], nil, { ui.text(row[2], { grow = 1, wrap = true }) })
   end
-  out[#out + 1] = ui.notice("info", "A double click in the files panel opens it.")
+  out[#out + 1] = ui.notice("info", "Double-click in Files to open.")
 end
 
 -- Multi-file selection in the files panel: shows count, total size, and the selected file names until a single file or node is chosen.
@@ -1582,7 +1578,7 @@ local function chosenFilesSubject(out)
   if #list > shown then
     out[#out + 1] = ui.text(("… and %d more"):format(#list - shown), { color = "textDim" })
   end
-  out[#out + 1] = ui.notice("info", "Drag them onto a folder to move, or press Delete to trash them.")
+  out[#out + 1] = ui.notice("info", "Drag onto a folder to move, or press Delete to remove.")
 end
 
 function Inspector:view(surface)

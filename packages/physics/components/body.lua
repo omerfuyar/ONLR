@@ -5,7 +5,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
----A body of love.physics, as a component.
+---2D rigid physics body.
 ---@class physics.body : onlr.Component
 ---@field world physics.world
 ---@field b love.Body? the body of love.physics while the component runs
@@ -22,13 +22,13 @@ Body.conflicts = { "bump.body" }
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },
-  description = "dynamic falls and is pushed, and moves its node; static and kinematic follow their node, and kinematic carries what stands on it",
+  description = "Body motion mode: dynamic (simulated), static (immovable), or kinematic (scripted)",
 })
-Body.fixedRotation = onlr.property.bool(false, { when = { type = "dynamic" }, description = "It does not turn" })
-Body.bullet = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Checks its contacts between steps too, so a fast body does not pass through a thin one" })
-Body.gravityScale = onlr.property.number(1, { when = { type = "dynamic" }, description = "How much gravity pulls it: 0 floats" })
-Body.linearDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "How fast it slows down by itself" })
-Body.angularDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "How fast its turning slows down by itself" })
+Body.fixedRotation = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Prevent physics forces from rotating the body" })
+Body.bullet = onlr.property.bool(false, { when = { type = "dynamic" }, description = "Enable continuous collision detection for fast-moving objects" })
+Body.gravityScale = onlr.property.number(1, { when = { type = "dynamic" }, description = "Gravity multiplier (0 = weightless)" })
+Body.linearDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Linear velocity damping" })
+Body.angularDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Angular velocity damping" })
 
 -- A node's place and angle in the world, as Box2D takes them: the angle of its x axis, clockwise, in radians.
 local function place(node)
@@ -104,14 +104,13 @@ function Body:nodeResumed()
   end
 end
 
----The body of love.physics, for all that LÖVE's own functions do: applyForce, setLinearVelocity and the rest.
----nil while the component is not running.
+---Get the active physics body (nil when not running).
 ---@return love.Body?
 function Body:get()
   return self.b
 end
 
----A collider fixes itself to the body. Not called by scripts.
+---Attach a collider to this body.
 function Body:_attach(collider)
   self.colliders = self.colliders or {}
   self.colliders[#self.colliders + 1] = collider
@@ -120,7 +119,7 @@ function Body:_attach(collider)
   end
 end
 
----A collider takes itself off the body. Not called by scripts.
+---Detach a collider from this body.
 function Body:_detach(collider)
   for i, other in ipairs(self.colliders or {}) do
     if other == collider then
@@ -131,13 +130,13 @@ function Body:_detach(collider)
   collider:_unfix()
 end
 
----A joint's component holds the body. Not called by scripts.
+---Register a joint attached to this body.
 function Body:_hold(joint)
   self.joints = self.joints or {}
   self.joints[#self.joints + 1] = joint
 end
 
----A joint's component lets the body go. Not called by scripts.
+---Unregister a joint from this body.
 function Body:_release(joint)
   for i, other in ipairs(self.joints or {}) do
     if other == joint then
@@ -171,7 +170,7 @@ end
 -- tween or an animation that moves its node moves it, and it carries what stands on it (DESIGN 11.3). Another body
 -- goes to its node at once when a script moved or turned the node. What a script changed in the body's properties, in
 -- its colliders and in its joints is set (DESIGN 11.4).
----@param dt number the step's time
+---@param dt number Frame delta time in seconds
 function Body:_push(dt)
   -- first, so a script's change of the type counts in this step
   self:_apply()

@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "statemachine",
-  description = "State machines: the states of a node, and the events that move it between them",
+  description = "Finite state machines",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.1.0",
   license = "0BSD",

@@ -4,12 +4,12 @@
 local onlr = require("onlr")
 local effect = require("moonshine.effect")
 
----Darkens the screen's edges.
+---Vignette edge darkening effect.
 ---@class moonshine.effect.vignette : onlr.Component
 local Effect = {}
 
-Effect.radius = onlr.property.number(0.8, { min = 0, description = "Where the darkening starts, from the middle: 1 is the screen's edge" })
-Effect.softness = onlr.property.number(0.5, { min = 0, description = "How far the darkening fades in" })
+Effect.radius = onlr.property.number(0.8, { min = 0, description = "Start radius from the screen centre (1 = edge)" })
+Effect.softness = onlr.property.number(0.5, { min = 0, description = "Softness of the vignette falloff" })
 Effect.opacity = onlr.property.number(0.5, { min = 0, max = 1 })
 Effect.color = onlr.property.color({ 0, 0, 0, 1 })
 
