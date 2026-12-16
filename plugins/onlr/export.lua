@@ -146,8 +146,29 @@ local function fileName()
   return name ~= "" and name or "game"
 end
 
+-- The graph compiler, the engine's files that build a graph's code (DESIGN 6.8), which an export leaves out when the project
+-- holds no graph (DESIGN 14.1); the engine requires them only for a graph's file.
+local COMPILER = { "packages/onlr/library/graph.lua", "packages/onlr/library/wires.lua", "packages/onlr/library/blocks/" }
+
+-- Whether a file of the project is a graph: in ira-scripts/ or ira-shaders/, the project's or a package's.
+local function isGraph(path)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  return inner:match("^ira%-scripts/") ~= nil or inner:match("^ira%-shaders/") ~= nil
+end
+
+-- Whether a file is the graph compiler's.
+local function isCompiler(path)
+  for _, part in ipairs(COMPILER) do
+    if path == part or part:sub(-1) == "/" and path:sub(1, #part) == part then
+      return true
+    end
+  end
+  return false
+end
+
 ---The files that an export holds: every file of the project, apart from those whose name starts with a dot, what exclude
----in the manifest names, and the export's folder when it is inside the project (DESIGN 14.1).
+---in the manifest names, the export's folder when it is inside the project, and the graph compiler when the project holds no
+---graph (DESIGN 14.1).
 ---@return {name: string, data: string}[] files in the order of their names
 local function collect()
   local root = project.folder()
@@ -183,6 +204,19 @@ local function collect()
     end
   end
   walk("")
+  local graphs = false
+  for _, file in ipairs(files) do
+    graphs = graphs or isGraph(file.name)
+  end
+  if not graphs then
+    local kept = {}
+    for _, file in ipairs(files) do
+      if not isCompiler(file.name) then
+        kept[#kept + 1] = file
+      end
+    end
+    files = kept
+  end
   table.sort(files, function(a, b)
     return a.name < b.name
   end)

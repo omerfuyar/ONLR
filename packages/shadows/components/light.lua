@@ -4,7 +4,7 @@ local onlr = require("onlr")
 require("shadows")
 local Light = require("shadows.Light")
 local Mask = require("shadows.Mask")
-local World = require("packages.shadows.components.world")
+local find = require("shadows.find")
 
 ---A light at its node, which casters in its way cast shadows from.
 ---@class shadows.light : onlr.Component
@@ -38,7 +38,7 @@ Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }
 })
 
 function Lamp:enable()
-  self.world = World.find(self, "shadows.light")
+  self.world = find.world(self, "shadows.light")
   self.light = Light:new(self.world:_world(), self.radius)
   self.world:_add(self)
   self:_sync()

@@ -608,8 +608,9 @@ check.run(function()
   check.equal(#wires.typesFor(types, "shader")["property.get"].inputs, 0, "an ira-shader's Get has no component")
   check.equal(wires.typesFor(types, "script")["property.get"].inputs[1].name, "component", "an ira-script's has")
 
-  -- calls (DESIGN 6.8): annotations.lua reads a module's annotations into calls, and a call's block keeps its call
-  local annotations = require("onlr.library.annotations")
+  -- calls (DESIGN 6.8): annotations.lua, the editor's, which shuild puts beside check.lua, reads a module's annotations into
+  -- calls, and a call's block keeps its call
+  local annotations = require("annotations")
   local classes, aliases = {}, {}
   local mathsText = assert(love.filesystem.read("shared/maths.lua"))
   annotations.scan(mathsText, classes, aliases)

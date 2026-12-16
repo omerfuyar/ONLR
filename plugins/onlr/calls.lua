@@ -8,9 +8,7 @@ local ecs = require("ecs")
 local fs = require("fs")
 local format = require("format")
 local project = require("project")
-
--- The engine's file that reads annotations, which the editor runs as it does wires.lua.
-local annotations = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/annotations.lua"))()
+local annotations = require("annotations")
 
 local calls = {}
 

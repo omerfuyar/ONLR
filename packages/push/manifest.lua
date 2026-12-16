@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
     version = "0.4",
+    commit = "9c165816a14c868339c3cd0d22eed65c313c8bf8",
     source = "https://github.com/Ulydev/push",
     license = "MIT",
   },

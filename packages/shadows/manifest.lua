@@ -12,6 +12,7 @@ return {
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
     version = "2567484",
+    commit = "25674842492553b0fe9e8acc66e05373cff89889",
     source = "https://github.com/matiasah/shadows",
     license = "MIT",
   },

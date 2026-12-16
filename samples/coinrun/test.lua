@@ -141,4 +141,8 @@ check.run(function()
   round:destroy()
   early:destroy()
   check.frames(1)
+
+  -- A game of no graphs never requires the graph compiler, which its export leaves out (DESIGN 14.1).
+  check.equal({ package.loaded["onlr.library.graph"], package.loaded["onlr.library.wires"] }, {},
+    "a game of no graphs runs without the graph compiler")
 end)

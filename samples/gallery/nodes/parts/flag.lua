@@ -1,4 +1,4 @@
--- A flag, which the Tile map room holds as a child instance of its ground's Objects node, as an object of Tiled that names a node file
+-- A flag, which the Tile map room holds as a child instance of its Objects node, as an object of Tiled that names a node file
 -- becomes on Import (DESIGN 11.7).
 ---@type onlr.NodeFile
 return {

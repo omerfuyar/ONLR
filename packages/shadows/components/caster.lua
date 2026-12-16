@@ -7,7 +7,7 @@ local Body = require("shadows.Body")
 local PolygonShadow = require("shadows.ShadowShapes.PolygonShadow")
 local CircleShadow = require("shadows.ShadowShapes.CircleShadow")
 local Mask = require("shadows.Mask")
-local World = require("packages.shadows.components.world")
+local find = require("shadows.find")
 
 ---Its node's onlr.shape blocks light, and casts shadows.
 ---@class shadows.caster : onlr.Component
@@ -31,7 +31,7 @@ Caster.group = onlr.property.integer(1, {
 })
 
 function Caster:enable()
-  self.world = World.find(self, "shadows.caster")
+  self.world = find.world(self, "shadows.caster")
   self.world:_add(self)
   self:_sync()
 end

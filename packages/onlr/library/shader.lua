@@ -2,7 +2,6 @@
 -- data.load("shader", path) loads a file once, and the components that name it share it. An ira-shader is the GLSL that
 -- graph.glsl builds from its graph (DESIGN 6.8), whose externs' notes give its properties as values.
 
-local graph = require("onlr.library.graph")
 local gradient = require("onlr.library.gradient")
 local curve = require("onlr.library.curve")
 
@@ -243,6 +242,7 @@ function shader.message(path, err, lines)
     line, text = err:match("Line (%d+):%s*([^\n]*)")
   end
   if line and lines then
+    local graph = require("onlr.library.graph")
     local block = graph.blockOf(lines, tonumber(line) --[[@as integer]])
     return graph.message(path, { block = block, message = text }), block
   elseif line then
@@ -258,10 +258,13 @@ end
 ---@param path string
 ---@return {text: string?, lines: table<integer, string>?, values: onlr.ShaderValue[], error: string?, block: string?}
 function shader.read(path)
-  local kind = graph.kind(path)
+  -- graph.lua is required only for a graph's file, so a game that holds no graphs runs without it (DESIGN 14.1)
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  local graph = (inner:match("^ira%-scripts/") or inner:match("^ira%-shaders/")) and require("onlr.library.graph") or nil
+  local kind = graph and graph.kind(path)
   if kind == "script" then
     return { values = {}, error = path .. ": an ira-script is a component type, not a shader" }
-  elseif kind == "shader" then
+  elseif graph and kind == "shader" then
     local ok, g = pcall(graph.read, path)
     if not ok then
       return { values = {}, error = tostring(g) }

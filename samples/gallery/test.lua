@@ -65,7 +65,14 @@ check.run(function()
       check.frames(30)
       check.ok(y > 60 and y < 330 and math.abs(ball.posY - y) < 1, "the ball rests on the ground's grid: " .. y .. ", " .. ball.posY)
       local objects = assert(tree.find("Objects"))
-      check.equal(objects:getParent(), tree.find("Ground"), "the objects are nodes under the ground")
+      check.equal(objects:getParent(), root, "the objects are beside the ground, not under its scale")
+      local top ---@type onlr.Node?
+      for _, child in ipairs(root:getChildren()) do
+        top = child.name == "Top" and child or top
+      end
+      local grid = assert(top).components.onlr.grid
+      check.equal(#grid.cells, grid.rows, "the top's cells are its rows")
+      check.equal({ tree.find("Goal"):toWorld(0, 0) }, { 352, 186 }, "the goal stands on the ground, in pixels")
       check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the Goal is an instance of the flag")
       check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "whose change colours the pole")
       check.equal(#tree.findAll("Coin"), 2, "and the coins are instances too")

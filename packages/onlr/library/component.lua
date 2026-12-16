@@ -4,11 +4,17 @@
 -- And a node's components: the table components, which holds them by their types' names, and the order they run in.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
-local graph = require("onlr.library.graph")
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
 
 local component = {}
+
+-- Whether a file is an ira-script. graph.lua is required only for a graph's file, so a game that holds no graphs runs without
+-- the graph compiler, which its export leaves out (DESIGN 14.1).
+local function isScript(file)
+  local inner = file:match("^packages/[%w_]+/(.*)$") or file
+  return inner:match("^ira%-scripts/") ~= nil
+end
 
 ---What every component has. A type also defines the functions it wants called, here in the order
 ---of a component's life: load(), enable(), start(), then each frame any callback of LÖVE,
@@ -260,7 +266,7 @@ local function find(name)
   local found
   for _, file in ipairs(candidates) do
     if love.filesystem.getInfo(file, "file") then
-      if found and graph.kind(file) == "script" then
+      if found and isScript(file) then
         error(("a script and an ira-script cannot have one name: %s"):format(name), 0)
       end
       found = found or file
@@ -307,9 +313,9 @@ function component.type(name)
   end
   local file = find(name)
   local ok, t
-  if graph.kind(file) == "script" then
+  if isScript(file) then
     -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
-    ok, t = pcall(graph.loadScript, file, name)
+    ok, t = pcall(require("onlr.library.graph").loadScript, file, name)
   else
     local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
     ok, t = pcall(require, module)

@@ -220,6 +220,12 @@ static void PutPackages(const char *path, SHUFileType type, void *data)
             CopyFolder(SHU_UtilFormat("packages/%s/", SAMPLE_PACKAGES[i][1]), SHU_UtilFormat("%s%s/", packages, SAMPLE_PACKAGES[i][1]));
         }
     }
+
+    // the editor's reader of annotations, which no project holds, beside the tests' helper of the sample that tests it (DESIGN 14.1, 16)
+    if (!strcmp(name, "graphs"))
+    {
+        SHU_UtilCopyFile("plugins/onlr/annotations.lua", packages);
+    }
 }
 
 /// @brief Gives the path of OpenECS's executable, or NULL if OpenECS's release is not in its folder.

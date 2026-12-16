@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
     version = "0.1.1",
+    commit = "4708b24b44554a1bc410c618737bfcac66bcc943",
     source = "https://github.com/rxi/tick",
     license = "MIT",
   },
