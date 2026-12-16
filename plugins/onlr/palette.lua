@@ -181,6 +181,7 @@ end
 ecs.panel.registerType({
   name = "palette",
   title = "Palette",
+  category = "Tiles",
   open = "onlr.showPalette",
   surface = "gpu",
   redrawOn = { "onlr.tile", "onlr.chosen", "onlr.changed", "onlr.opened", "onlr.closed", "onlr.disk", "onlr.renamed" },

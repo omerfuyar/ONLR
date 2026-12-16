@@ -252,6 +252,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "transform",
   title = "Transform",
+  category = "Toolbars",
   open = "onlr.showTransform",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.tool", "onlr.settings" },
   create = Transform.create, view = Transform.view, saveState = Transform.saveState,
@@ -259,6 +260,7 @@ ecs.panel.registerType(ui.panelType({
 ecs.panel.registerType(ui.panelType({
   name = "game",
   title = "Game",
+  category = "Toolbars",
   open = "onlr.showGame",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
   create = Game.create, view = Game.view, saveState = Game.saveState,
@@ -266,6 +268,7 @@ ecs.panel.registerType(ui.panelType({
 ecs.panel.registerType(ui.panelType({
   name = "overlays",
   title = "Overlays",
+  category = "Toolbars",
   open = "onlr.showOverlays",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.overlays" },
   create = Overlays.create, view = Overlays.view, saveState = Overlays.saveState,
@@ -273,6 +276,7 @@ ecs.panel.registerType(ui.panelType({
 ecs.panel.registerType(ui.panelType({
   name = "action",
   title = "Action",
+  category = "Toolbars",
   open = "onlr.showAction",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "history.changed" },
   create = Action.create, view = Action.view, saveState = Action.saveState,
