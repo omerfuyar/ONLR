@@ -6,7 +6,7 @@ local onlr = require("onlr")
 require("shadows") -- the library, which makes its modules ready to require
 local LightWorld = require("shadows.LightWorld")
 
----A group that draws its node and all under it, then darkens them where no light reaches.
+---Lighting world that darkens unlit areas under this node.
 ---@class shadows.world : onlr.Component
 ---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld
@@ -15,12 +15,12 @@ local LightWorld = require("shadows.LightWorld")
 local World = {}
 
 World.color = onlr.property.color({ 0, 0, 0, 1 }, {
-  description = "The colour where no light reaches, which the scene is multiplied by: black is dark, white is no darkness",
+  description = "Ambient color multiplied over unlit areas",
 })
 
 World.quality = onlr.property.choice("high", {
   choices = { "low", "medium", "high" },
-  description = "How sharp its shadows are, and what they cost: low draws them at half the size without smoothing their edges, for a weak GPU such as a phone's; medium at three quarters; high at full size, smoothed",
+  description = "Shadow map resolution and edge smoothing",
 })
 
 -- Shädows' world, made when it is first needed: its lights and casters may load before it on the same node.

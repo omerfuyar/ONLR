@@ -121,7 +121,7 @@ function Packages:details(entry)
     out[#out + 1] = ui.row({ gap = 8 }, {
       ui.space({}),
       ui.button("Remove", { id = "remove", disabled = #uses > 0,
-        tooltip = #uses > 0 and "Used by the files above: take those uses away first" or "Delete packages/" .. entry.name .. "/",
+        tooltip = #uses > 0 and "Remove uses listed above before removing this package" or "Delete packages/" .. entry.name .. "/",
         onClick = function()
           local ok, why = project.removePackage(entry.name)
           self.message = not ok and why or nil
@@ -189,12 +189,12 @@ function Packages:view()
   local out = {
     ui.row({ gap = 8 }, {
       ui.text(("%d in the project"):format(held), { style = STYLES.note, grow = 1, width = 0 }),
-      ui.button("Remove unused", { id = "removeUnused", tooltip = "Remove every package that nothing in the project uses",
+      ui.button("Remove unused", { id = "removeUnused", tooltip = "Remove all unused packages",
         onClick = function()
           removeUnused(self)
         end }),
     }),
-    ui.notice("info", "Every package adds to the exported game. Remove the ones that the game does not use."),
+    ui.notice("info", "Each package increases export size; remove unused ones."),
     self.message and ui.notice("warning", self.message) or false,
     ui.scroll({ id = "packages", grow = 1, height = 0 }, sections),
     chosenEntry and self:details(chosenEntry) or false,

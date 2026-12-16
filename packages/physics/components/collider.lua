@@ -9,7 +9,7 @@
 local onlr = require("onlr")
 local find = require("physics.find")
 
----Its node's onlr.shape, fixed to the nearest physics.body on its node or above it, as LÖVE fixes a shape to a body.
+---Collision fixture using the node's onlr.shape or onlr.grid.
 ---@class physics.collider : onlr.Component
 ---@field owner physics.body? the body that it is fixed to
 ---@field fixture love.Fixture?
@@ -22,11 +22,11 @@ local Collider = {}
 Collider.needs = { { "onlr.shape", "onlr.grid" } }
 Collider.conflicts = { "bump.body" }
 
-Collider.friction = onlr.property.number(0.2, { min = 0, description = "How much it holds what slides on it: 0 is ice" })
-Collider.restitution = onlr.property.number(0, { min = 0, description = "How much it bounces: 1 keeps all its speed" })
-Collider.density = onlr.property.number(1, { min = 0, description = "How heavy it is for its size" })
-Collider.sensor = onlr.property.bool(false, { description = "It stops nothing, and is still told of contacts" })
-Collider.loop = onlr.property.bool(false, { description = "A line of more than two points closes into a loop, as Box2D's chain does, from its last point to its first" })
+Collider.friction = onlr.property.number(0.2, { min = 0, description = "Surface friction (0 = frictionless)" })
+Collider.restitution = onlr.property.number(0, { min = 0, description = "Bounciness (0 = no bounce, 1 = elastic)" })
+Collider.density = onlr.property.number(1, { min = 0, description = "Density used to compute mass" })
+Collider.sensor = onlr.property.bool(false, { description = "Trigger-only sensor that detects overlaps without physical response" })
+Collider.loop = onlr.property.bool(false, { description = "Close multi-point line shapes into a continuous loop" })
 
 -- Each time the collider starts to run: it fixes itself to the nearest body above it.
 function Collider:enable()
@@ -44,10 +44,9 @@ function Collider:disable()
   end
 end
 
----The fixture of love.physics, for all that LÖVE's own functions do; nil while it is not fixed to a running body. On a grid's node, the
----fixture of a cell, by its column and row from 1, nil when its tile does not collide.
----@param column integer? a grid's
----@param row integer?
+---Get the physics fixture (optionally for a 1-based grid cell).
+---@param column integer? 1-based grid column
+---@param row integer? 1-based grid row
 ---@return love.Fixture?
 function Collider:get(column, row)
   if column and row then

@@ -128,7 +128,7 @@ function Preview:view(surface)
       self.asked = nil
     end
     return ui.column({ id = "root", grow = 1, padding = 16 }, {
-      ui.text("Open an ira-shader in a graph panel: its preview shows here.", { color = "textDim", wrap = true }),
+      ui.text("Open an ira-shader in Graph to preview it here.", { color = "textDim", wrap = true }),
     })
   end
   local width = math.max(1, math.floor(surface.width))
@@ -146,11 +146,11 @@ function Preview:view(surface)
   end
   rows[#rows + 1] = ui.row({ id = "foot", style = STYLES.bar, padding = 6, gap = 6, align = "center", wrap = true }, {
     ui.text("On", { color = "textDim" }),
-    ui.button(self.image and self.image:match("[^/]*$") or "Checker", { id = "image", tooltip = "Choose an image of the project to draw the shader on",
+    ui.button(self.image and self.image:match("[^/]*$") or "Checker", { id = "image", tooltip = "Choose a test image from the project",
       onClick = function()
         self:choose()
       end }),
-    self.image and ui.button("Checker", { id = "checker", tooltip = "Draw the shader on a checker", onClick = function()
+    self.image and ui.button("Checker", { id = "checker", tooltip = "Preview on a checkerboard background", onClick = function()
       self.image = nil
       self.panel:redraw()
     end }) or false,
@@ -165,13 +165,13 @@ function Preview:view(surface)
       self.panel:redraw()
     end }),
     ui.number(math.floor(self.time * 10 + 0.5) / 10, { id = "time", width = 56, min = 0, step = 0.1, unit = "s",
-      tooltip = "The seconds of time that the pictures show; type a time to go to it", onSubmit = function(value)
+      tooltip = "Current shader time in seconds", onSubmit = function(value)
         self:clock(path, value)
         self.panel:redraw()
       end }),
     ui.text("loop", { color = "textDim" }),
     ui.number(self.loop, { id = "loop", width = 56, min = 0, step = 1, unit = "s",
-      tooltip = "Time starts again at 0 after these seconds; 0 lets it run on", onSubmit = function(value)
+      tooltip = "Loop duration in seconds (0 plays continuously)", onSubmit = function(value)
         self.loop = math.max(0, value)
         self:clock(path)
         self.panel:redraw()

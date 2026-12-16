@@ -62,6 +62,13 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Weigh every choice by three things, for the game's author: consistency, so one thing works as its neighbours do; simplicity, so it is easy to understand; and practicality, so it is easy to use.
 - Plan a new feature with the owner interactively, in place of OpenECS's one batch of questions at the end: before designing, ask a few questions at a time, until the owner's wish is clear. For each, explain what each answer means for someone making a game, with a short example, and show the options as the user would see them: a sketch of the inspector or the panel, or a sample file, not only code.
 - Say plainly when you disagree with the owner, or when something is unclear. Do not guess.
+- Think of feedback generically: when the owner gives a specific example, search the entire repository for the same pattern and apply or record it consistently everywhere.
+
+**Writing user-facing text**
+
+- Write short, natural, easy-to-understand English in tooltips, descriptions, notices, placeholders, and doc comments. Avoid bloated or AI-sounding prose.
+- Do not leak internal implementation names, LÖVE function details, or out-of-context information about sibling properties or callbacks.
+- Check user-facing text with `.github/scripts/strings.lua`.
 
 **Checks**
 

@@ -61,8 +61,8 @@ local function treeNodes(node, open, search, opened, marked)
   -- the eye and the lock of the node view (DESIGN 13.4): icons at the row's end, which a click turns; a hidden node is dimmed
   local hidden, locked = marked.hidden[node.path] == true, marked.locked[node.path] == true
   local marks = {
-    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Hidden in the node view: a click shows it again" or "A click hides it in the node view", keys = "H" },
-    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Locked in the node view: a click lets it be chosen there again" or "A click keeps it from being chosen in the node view", keys = "L" },
+    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Show in Node view" or "Hide in Node view", keys = "H" },
+    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Unlock in Node view" or "Lock in Node view", keys = "L" },
   }
   local children
   if #node.children > 0 then
@@ -421,7 +421,7 @@ function Hierarchy:fileTree(file, children)
   end
   local paths = chosen.file == file and chosen.paths or {}
   children[#children + 1] = ui.search(self.search or "", {
-    placeholder = "Search nodes", tooltip = "Shows the nodes whose name holds each word; t: and words, those with a component of such a type", keys = "Ctrl+F",
+    placeholder = "Search nodes", tooltip = "Filter by node name, or t:type for components", keys = "Ctrl+F",
     onChange = function(text)
       self.search = text ~= "" and text or nil
     end,
@@ -430,13 +430,13 @@ function Hierarchy:fileTree(file, children)
   local renaming = self.renaming
   if renaming and renaming.file == file then
     children[#children + 1] = ui.row({ gap = 4, align = "center" }, {
-      ui.field(renaming.text, { id = "rename", grow = 1, tooltip = "Return takes the name", onChange = function(text)
+      ui.field(renaming.text, { id = "rename", grow = 1, tooltip = "Node name", onChange = function(text)
         renaming.text = text
       end, onSubmit = function(text)
         self.renaming = nil
         project.setField(file, { renaming.path }, "name", text)
       end }),
-      ui.button("Cancel", { id = "cancel", tooltip = "Close the field", keys = "Escape", onClick = function()
+      ui.button("Cancel", { id = "cancel", tooltip = "Cancel", keys = "Escape", onClick = function()
         self.renaming = nil
       end }),
     })
@@ -444,7 +444,7 @@ function Hierarchy:fileTree(file, children)
   -- the tree builds only the rows in view
   children[#children + 1] = ui.tree(rows.nodes, {
     id = "tree", open = rows.open, selected = paths, grow = 1,
-    tooltip = "A drag moves a node before, into or after another, or to a reference in the inspector; a right click opens a menu",
+    tooltip = "Drag to reorder or reparent nodes; right-click for actions",
     onSelect = function(id, how, between)
       self:select(file, paths, id, how, between)
     end,
@@ -484,7 +484,7 @@ function Hierarchy:view()
 
   if running.playing then
     children[#children + 1] = ui.selector(shared.running and 2 or 1, { "Node file", "Running game" }, {
-      id = "mode", tooltip = "Show the node file, or the running game's tree, whose changes are gone at Stop",
+      id = "mode", tooltip = "Switch between the saved node file and the running game tree",
       onChange = function(choice)
         shared.setRunning(choice == 2)
       end,
@@ -492,7 +492,7 @@ function Hierarchy:view()
   end
 
   if shared.running and running.playing then
-    children[#children + 1] = ui.notice("info", "The running game. A change here is gone at Stop.")
+    children[#children + 1] = ui.notice("info", "Viewing running game (changes are discarded on Stop).")
     children[#children + 1] = ui.tree(runningNodes(running.tree, self.openRunning, self.seenRunning), {
       id = "running", open = self.openRunning, selected = shared.runningNode, grow = 1,
       onSelect = shared.chooseRunning,
@@ -505,7 +505,7 @@ function Hierarchy:view()
       end,
     })
   elseif not file then
-    children[#children + 1] = fields.empty(project.folder() == "" and "No project is open." or "No node file is open: a double click on one in the files panel opens it.")
+    children[#children + 1] = fields.empty(project.folder() == "" and "No project is open." or "Open a node file from Files to view its hierarchy.")
   else
     self:fileTree(file, children)
   end

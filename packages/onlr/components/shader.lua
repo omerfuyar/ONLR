@@ -4,25 +4,25 @@
 local onlr = require("onlr")
 local shaders = require("onlr.library.shader")
 
----A pass of onlr.shader: a shader and its values.
+---Shader pass entry.
 ---@class onlr.ShaderPass
 ---@field shader love.Shader?
 ---@field values table<string, any>
 
----Draws its node and all under it through shaders, in passes.
+---Applies custom GLSL shaders or ira-shaders to this node and its children.
 ---@class onlr.shader : onlr.Component
 ---@field passes onlr.ShaderPass[]
 local Shader = {}
 
 Shader.covers = onlr.property.choice("draws", {
   choices = { "draws", "picture" },
-  description = "How the first pass shades. draws: each draw of the nodes goes through its shader, as a hit's flash needs. picture: the nodes draw into one picture, which its shader shades, as a blur over a level needs. Each later pass shades the picture",
+  description = "Apply first pass to individual draws (draws) or render the subtree to a buffer first (picture)",
 })
----Each pass's values by their names, as { amount = 0.5 }; a script sets one as shader.passes[1].values.amount = 1.
+---Ordered list of shader passes
 Shader.passes = onlr.property.list(onlr.property.group({
-  shader = onlr.property.shader({ description = "A GLSL file, in LÖVE's own form, or an ira-shader" }),
-  values = onlr.property.values({ description = "The shader's values" }),
-}), { description = "The shaders, in the order that they shade" })
+  shader = onlr.property.shader({ description = "GLSL file or ira-shader asset" }),
+  values = onlr.property.values({ description = "Shader uniform overrides" }),
+}), { description = "Shader passes applied in order" })
 
 -- The pictures that the passes draw into, kept while the size of what they draw into stays.
 ---@type love.Canvas[]

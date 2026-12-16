@@ -90,7 +90,7 @@ for _, platform in ipairs({ "linux", "windows" }) do
   ecs.setting.declare({
     name = platform .. "Runtime",
     type = "folder",
-    description = ("A folder to use as LÖVE's runtime for %s builds, such as ONLR's downloaded runtime or a LÖVE that you built"):format(
+    description = ("Folder containing the LÖVE runtime for %s exports"):format(
       platform == "linux" and "Linux" or "Windows"),
     default = defaultRuntimeFolder(platform == "linux" and "linux-x86_64" or "windows-x86_64"),
   })

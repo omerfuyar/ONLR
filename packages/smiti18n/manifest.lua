@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "smiti18n",
-  description = "Translation: the game's texts in the player's language",
+  description = "String localization across languages",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
   version = "0.1.0",
   license = "0BSD",

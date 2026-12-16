@@ -1,19 +1,19 @@
 -- The component type onlr.sprite: an image, or a part of one. Written as a script is.
 local onlr = require("onlr")
 
----An image, or a part of one.
+---Draws an image or sprite sheet region.
 ---@class onlr.sprite : onlr.Component
 local Sprite = {}
 
 Sprite.image = onlr.property.image()
----A LÖVE quad: the part of the image to draw. A width or a height of 0 draws the whole image.
+---Sub-rectangle of the image to draw (width/height 0 draws the full image)
 Sprite.quad = onlr.property.group({
   x = onlr.property.number(0),
   y = onlr.property.number(0),
   width = onlr.property.number(0, { min = 0 }),
   height = onlr.property.number(0, { min = 0 }),
 })
-Sprite.origin = onlr.property.vector(0, 0, { description = "The point of the image, in its pixels, that is at the node's place" })
+Sprite.origin = onlr.property.vector(0, 0, { description = "Pivot point of the sprite in image pixels" })
 Sprite.color = onlr.property.color({ 1, 1, 1, 1 })
 
 -- The LÖVE quad of each sprite that draws a part, kept outside the component, whose fields are its properties.

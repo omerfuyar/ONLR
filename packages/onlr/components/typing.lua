@@ -1,22 +1,21 @@
 -- The component type onlr.typing: types its node's onlr.text letter by letter, with a sound, and tells its node (DESIGN 10.1).
 local onlr = require("onlr")
 
----Types its node's text letter by letter, at a speed, with a sound. It stops at each [wait] until a script calls advance(),
----and tells its node typed(letter), waiting() and finished(), with node:send.
+---Typewriter reveal effect for onlr.text.
 ---@class onlr.typing : onlr.Component
 local Typing = {}
 
 Typing.needs = { "onlr.text" }
 
----0 shows the text at once.
-Typing.speed = onlr.property.number(30, { min = 0, description = "Letters a second" })
----Played for each letter that is not a space or a sign; a [voice] tag names another for its letters.
+---Delay settings (speed 0 shows all text immediately)
+Typing.speed = onlr.property.number(30, { min = 0, description = "Characters revealed per second (0 = instant)" })
+---Sound played as characters appear
 Typing.sound = onlr.property.sound()
----1 plays the sound for every letter, 2 for every second one.
-Typing.soundEvery = onlr.property.integer(2, { min = 1, description = "Letters for each sound" })
----Each sound's pitch is chosen between min and max, so it does not drone.
+---Characters revealed between sound plays
+Typing.soundEvery = onlr.property.integer(2, { min = 1, description = "Number of characters per sound trigger" })
+---Random pitch range for typing sounds
 Typing.pitch = onlr.property.group({ min = onlr.property.number(0.9, { min = 0.01 }), max = onlr.property.number(1.1, { min = 0.01 }) })
----Otherwise the text shows whole until a script calls play().
+---Start typing automatically when the node loads
 Typing.playOnStart = onlr.property.bool(true)
 
 function Typing:start()
@@ -25,7 +24,7 @@ function Typing:start()
   end
 end
 
----Types a text from its start: sets onlr.text's text to it, or types the text that it has again.
+---Start typing the given text (or restart existing text).
 ---@param text string?
 function Typing:play(text)
   local view = self.node.components.onlr.text --[[@as onlr.text]]
@@ -136,8 +135,7 @@ function Typing:update(dt)
   end
 end
 
----Moves typing on, as the player's key does: past a [wait] it types on; while typing, it shows the rest up to the next
----[wait], or to the end. When the text is finished, it does nothing.
+---Advance past a [wait] tag or reveal up to the next pause.
 function Typing:advance()
   if not self.shown then
     return
@@ -150,20 +148,20 @@ function Typing:advance()
   end
 end
 
----Shows the whole text at once, past every [wait], and finishes.
+---Reveal the full text immediately.
 function Typing:skip()
   self.held = false
   while self.shown and self:next(false, true) do
   end
 end
 
----Whether typing stopped at a [wait].
+---Whether typing is paused at a [wait] tag.
 ---@return boolean
 function Typing:isWaiting()
   return self.held == true
 end
 
----Whether the whole text has been typed, or a script set the text, which shows at once.
+---Whether the full text has finished revealing.
 ---@return boolean
 function Typing:isFinished()
   return self.done == true

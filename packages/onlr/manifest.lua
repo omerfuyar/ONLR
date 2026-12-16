@@ -4,7 +4,7 @@
 return {
   format = 1,
   name = "onlr",
-  description = "The engine: nodes and components",
+  description = "Core node tree and built-in components",
   version = "0.2.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/sprite.lua is onlr.sprite.

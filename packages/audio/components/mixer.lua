@@ -4,18 +4,18 @@
 local onlr = require("onlr")
 local mix = require("audio.mix")
 
----The volumes of the game's kinds of sound, such as music and effects.
+---Master volume and named sound categories (eg. music, sfx).
 ---@class audio.mixer : onlr.Component
 ---@field master number
 ---@field kinds {name: string, volume: number}[]
 ---@field private applied number? the master volume last given to LÖVE
 local Mixer = {}
 
-Mixer.master = onlr.property.number(1, { min = 0, max = 1, description = "The volume of every sound, as love.audio.setVolume" })
+Mixer.master = onlr.property.number(1, { min = 0, max = 1, description = "Master volume for all sounds" })
 Mixer.kinds = onlr.property.list(onlr.property.group({
   name = onlr.property.string("music"),
   volume = onlr.property.number(1, { min = 0, max = 1 }),
-}), { description = "The kinds of sound, each a name that a source's kind names, and the volume of all its sounds" })
+}), { description = "Named sound categories and their volume multipliers" })
 
 function Mixer:enable()
   local running = mix.mixer

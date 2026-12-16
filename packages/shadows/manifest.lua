@@ -3,7 +3,7 @@
 return {
   format = 1,
   name = "shadows",
-  description = "Lights that cast shadows: a world of light over a node and all under it, lights, and shapes that block them",
+  description = "2D dynamic lights and shadows",
   -- The library's own version, where it comes from, and its licence. Shädows names no version: this is the commit
   -- that ONLR's copy was made from, changed as library/ONLR.md says.
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.

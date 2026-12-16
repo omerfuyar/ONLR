@@ -390,8 +390,8 @@ function search.palette()
 end
 
 search.functions = {
-  search = { sig = "void()", doc = "Search everything in the Search panel, which stays open", fn = search.open },
-  palette = { sig = "void()", doc = "Search everything: nodes, files, types, functions and commands", fn = search.palette },
+  search = { sig = "void()", doc = "Open Search panel", fn = search.open },
+  palette = { sig = "void()", doc = "Quick search across nodes, files, types, and commands", fn = search.palette },
   paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, and each result's kind, name and place; nil when it is closed",
     fn = function()
       local shown = palette()

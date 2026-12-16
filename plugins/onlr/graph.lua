@@ -490,7 +490,7 @@ function Graph:blockMenu(id)
     { label = "Duplicate", keys = "Ctrl+D", onClick = function() self:duplicateChosen() end },
     { label = "Copy", keys = "Ctrl+C", onClick = function() self:copyChosen() end },
     { label = "Delete", keys = "Delete", onClick = function() self:deleteChosen() end },
-    { label = "Disconnect", tooltip = "Take every wire off the chosen blocks", onClick = function()
+    { label = "Disconnect", tooltip = "Disconnect all wires from selected blocks", onClick = function()
       local ids = self.chosen
       self:change("Disconnect", function(d)
         disconnect(d, ids)
@@ -710,11 +710,11 @@ local function curveField(id, value, set, width, range, setRange)
       onSubmit = set }),
     setRange and ui.row({ gap = 4, align = "center" }, {
       ui.text("y from", { color = "textDim" }),
-      ui.number(min, { id = id .. ":min", width = 52, tooltip = "The y at the curve's bottom; its points stay above it", onSubmit = function(n)
+      ui.number(min, { id = id .. ":min", width = 52, tooltip = "Minimum Y value", onSubmit = function(n)
         setBoth(n, max)
       end }),
       ui.text("to", { color = "textDim" }),
-      ui.number(max, { id = id .. ":max", width = 52, tooltip = "The y at the curve's top; its points stay under it", onSubmit = function(n)
+      ui.number(max, { id = id .. ":max", width = 52, tooltip = "Maximum Y value", onSubmit = function(n)
         setBoth(min, n)
       end }),
     }) or false,
@@ -785,7 +785,7 @@ function Graph:defaultField(index, p, id, width)
       end
     end, width and { width = width, grow = 0 } or nil)
   elseif p.kind == "image" then
-    return fields.reference(self.panel, id, p.default, { kind = "image", tooltip = "The image it holds until a component gives another",
+    return fields.reference(self.panel, id, p.default, { kind = "image", tooltip = "Default image used if no value is passed",
       set = function(path)
         self:setProperty(index, "default", path ~= "" and path or nil)
       end })
@@ -849,7 +849,7 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
     side = (side == "in" or side == "flowIn") and "in" or "out",
     shape = isFlow and "triangle" or "dot",
     color = isFlow and FLOW or kindColor(pinKind),
-    tooltip = isFlow and "A flow: drag to a block that it leads to" or (pin.name .. ": " .. pinKind),
+    tooltip = isFlow and "Execution flow; drag to connect to another block" or (pin.name .. ": " .. pinKind),
     onDrag = function()
       return PIN, id
     end,
@@ -1083,7 +1083,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
     -- component's (DESIGN 13.9)
     local choices = option.choices
     if option.types then
-      control = ui.button(value and value ~= "" and (value .. "  ▾") or "Type  ▾", { id = id, tooltip = "The component's type",
+      control = ui.button(value and value ~= "" and (value .. "  ▾") or "Type  ▾", { id = id, tooltip = "Component type",
         onClick = function()
           self.panel:openMenu(shared.componentMenu(project.typeNames(), set))
         end })
@@ -1157,7 +1157,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
       rows[#rows + 1] = ui.image(self.pictures[block.id] or blankPicture(), { id = block.id .. ":picture", fill = true })
     end
     rows[#rows + 1] = ui.button({ ui.icon(folded and "eyeClosed" or "eye") }, { id = block.id .. ":fold", slot = "title",
-      tooltip = folded and "Show the picture of its value" or "Hide the picture of its value",
+      tooltip = folded and "Show preview" or "Hide preview",
       onClick = function()
         self.folded[block.id] = not folded
         self.panel:redraw()
@@ -1392,7 +1392,7 @@ function Graph:openList(px, py, bx, by, fromPin)
     for _, propertyKind in ipairs(PROPERTY_KINDS[kind] or {}) do
       local new = newProperty(data, propertyKind)
       newEntries[#newEntries + 1] = entryOf({ name = "property.get", t = types["property.get"], label = propertyKind, property = new.name,
-        newProperty = new, pin = "", tooltip = ("Adds a %s property, %s, and a block that gets it"):format(propertyKind, new.name) })
+        newProperty = new, pin = "", tooltip = ("Create %s property %s and add a Get block"):format(propertyKind, new.name) })
     end
     entries[#entries + 1] = { label = "New property", entries = newEntries }
     entries[#entries + 1] = { line = true }
@@ -1494,17 +1494,17 @@ function Graph:propertiesList(data, kind)
       end
     end
     properties[#properties + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
-      tooltip = kind == "script" and "Drag onto the board for a block that gets it, and with Alt held at the drop for one that sets it"
-        or "Drag onto the board for a block that gets it",
+      tooltip = kind == "script" and "Drag onto the graph to get (hold Alt to set)"
+        or "Drag onto the graph to get",
       onDrag = function()
         return PROPERTY, p.name
       end }, {
       ui.row({ gap = 4, align = "center" }, {
-        ui.field(p.name, { id = pid .. ":name", grow = 1, tooltip = "Its name; Return renames it and the blocks that get it",
+        ui.field(p.name, { id = pid .. ":name", grow = 1, tooltip = "Property name",
           onSubmit = function(name)
             self:renameProperty(i, name)
           end }),
-        ui.button("×", { id = pid .. ":remove", tooltip = "Remove the property", onClick = function()
+        ui.button("×", { id = pid .. ":remove", tooltip = "Remove property", onClick = function()
           self:removeProperty(i)
         end }),
       }),
@@ -1520,7 +1520,7 @@ function Graph:propertiesList(data, kind)
       (p.kind == "gradient" or p.kind == "curve" or p.kind == "image") and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
     })
   end
-  properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property, which the inspector shows",
+  properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property shown in the Inspector",
     onClick = function()
       self:addProperty()
     end })
@@ -1532,7 +1532,7 @@ function Graph:propertiesList(data, kind)
     for i, need in ipairs(data.needs or {}) do
       needs[#needs + 1] = ui.row({ id = "need:" .. i, gap = 4, align = "center" }, {
         ui.text(tostring(need), { grow = 1 }),
-        ui.button("×", { id = "need:" .. i .. ":remove", tooltip = "It no longer needs " .. tostring(need), onClick = function()
+        ui.button("×", { id = "need:" .. i .. ":remove", tooltip = "Remove required component " .. tostring(need), onClick = function()
           self:change("Remove Need", function(d)
             table.remove(d.needs or {}, i)
             if d.needs and not d.needs[1] then
@@ -1543,7 +1543,7 @@ function Graph:propertiesList(data, kind)
       })
     end
     needs[#needs + 1] = ui.button("Add need", { id = "need:add", stretch = true,
-      tooltip = "A component that its nodes need, which the inspector adds with it, as a script's needs",
+      tooltip = "Add a required component",
       onClick = function()
         local own = self.file and project.graphType(self.file)
         local offered = {}
@@ -1567,18 +1567,18 @@ function Graph:propertiesList(data, kind)
   end
   if kind == "shader" then
     rows[#rows + 1] = ui.button("Copy as GLSL", { id = "copyGlsl", stretch = true,
-      tooltip = "Write the shader's built code into a GLSL file of your own; the graph stays as it is",
+      tooltip = "Export generated GLSL code to a separate file (keeps this graph)",
       onClick = function()
         self:copyAsGlsl()
       end })
   else
     rows[#rows + 1] = ui.button("Copy as Lua script", { id = "copyLua", stretch = true,
-      tooltip = "Write the graph's built code into a script of your own, <name>_generated.lua in components/; the graph stays as it is",
+      tooltip = "Export generated Lua code to components/ (keeps this graph)",
       onClick = function()
         self:copyAsLua()
       end })
     rows[#rows + 1] = ui.button("Convert to script", { id = "convertLua", stretch = true,
-      tooltip = "Replace the graph with a script of the same name in components/, which its nodes then use; the graph goes to the trash",
+      tooltip = "Replace this graph with a Lua script in components/",
       onClick = function()
         self:convertToScript()
       end })

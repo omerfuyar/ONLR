@@ -3,7 +3,7 @@
 -- It steps the world at the fixed rate, keeps each body and its node in step, and tells the nodes of their contacts.
 local onlr = require("onlr")
 
----A world of love.physics, as a component of the root.
+---2D rigid-body physics world for physics.body components.
 ---@class physics.world : onlr.Component
 ---@field private world love.World?
 ---@field private gx number the gravity that the world has
@@ -14,8 +14,8 @@ local World = {}
 
 World.conflicts = { "bump.world" }
 
-World.gravity = onlr.property.vector(0, 640, { description = "Pixels a second, each second: 640 down is about Earth's at the default meter" })
-World.meter = onlr.property.number(64, { min = 1, description = "How many pixels are a meter, read when the world is made. Box2D works best with bodies of 0.1 to 10 meters" })
+World.gravity = onlr.property.vector(0, 640, { description = "Gravity acceleration in pixels/s²" })
+World.meter = onlr.property.number(64, { min = 1, description = "Pixels per meter scale factor (read at startup)" })
 
 -- Not called by the engine: bodies call it. It makes the world at the first call, so it does not matter whose load runs first.
 ---@return love.World

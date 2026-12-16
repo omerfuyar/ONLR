@@ -65,13 +65,13 @@ function TilesBar:view()
         tile.setTool(tile.TOOLS[choice].id)
       end,
     }),
-    ui.button("Flip X", { id = "flipX", keys = "X", disabled = not stamp, tooltip = "Flip the stamp across", onClick = function()
+    ui.button("Flip X", { id = "flipX", keys = "X", disabled = not stamp, tooltip = "Flip stamp horizontally", onClick = function()
       tile.transformStamp("x")
     end }),
-    ui.button("Flip Y", { id = "flipY", keys = "Y", disabled = not stamp, tooltip = "Flip the stamp down", onClick = function()
+    ui.button("Flip Y", { id = "flipY", keys = "Y", disabled = not stamp, tooltip = "Flip stamp vertically", onClick = function()
       tile.transformStamp("y")
     end }),
-    ui.button({ ui.icon("turn") }, { id = "turn", width = 28, keys = "Z", disabled = not stamp, tooltip = "Turn the stamp a quarter clockwise", onClick = function()
+    ui.button({ ui.icon("turn") }, { id = "turn", width = 28, keys = "Z", disabled = not stamp, tooltip = "Rotate stamp 90 degrees clockwise", onClick = function()
       tile.transformStamp("turn")
     end }),
     ui.text(note, { id = "stamp", style = STYLES.note, width = 0, grow = 1 }),
@@ -205,11 +205,11 @@ function TilesetBar:view()
   end
   return fields.bar({
     #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The chosen grid's tileset",
-      tooltip = "The tileset that the palette shows", onChange = function(choice)
+      tooltip = "Tileset displayed in the palette", onChange = function(choice)
         tile.setPaletteTileset(paths[choice])
       end }) or ui.text("The project has no tileset", { style = STYLES.note, grow = 1, width = 0 }),
     ui.button({ ui.icon("fileImage"), " New tileset" }, { id = "newTileset", disabled = project.folder() == "",
-      tooltip = "Make a tileset from an image of the project", onClick = function()
+      tooltip = "Create a tileset from a project image", onClick = function()
         -- the dialog opens below the bar, from its left, so it stays inside the column
         local r = ui.rect(self.panel, "newTileset")
         newTileset(self.panel, r and { x = 0, y = r.y * self.scale, height = r.height * self.scale } or nil)
@@ -250,8 +250,8 @@ ecs.panel.registerType(ui.panelType({
 
 -- The properties that the packages read, which Add property offers first (DESIGN 11.7, 11.18).
 local SUGGESTED = {
-  { name = "collidable", value = true, label = "collidable: on or off", tooltip = "bump.body and physics.collider make the tile solid, and astar.finder goes round it" },
-  { name = "cost", value = 1, label = "cost: a number", tooltip = "astar.finder's cost of a step into the tile" },
+  { name = "collidable", value = true, label = "collidable: on or off", tooltip = "Marks tile solid for bump, physics, and astar pathfinding" },
+  { name = "cost", value = 1, label = "cost: a number", tooltip = "Movement cost multiplier for astar.finder" },
 }
 local KINDS = {
   { value = "", label = "A text" },
@@ -301,7 +301,7 @@ local function propertyRows(out, id, props, set)
       end })
     end
     rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.field(name, { id = id .. ":n:" .. name, width = 0, grow = 1, tooltip = "The property's name; Return renames it",
+      ui.field(name, { id = id .. ":n:" .. name, width = 0, grow = 1, tooltip = "Property name",
         onSubmit = function(text)
           if text ~= "" and text ~= name then
             set(function(p)
@@ -310,7 +310,7 @@ local function propertyRows(out, id, props, set)
           end
         end }),
       control,
-      ui.button("\u{00D7}", { id = id .. ":x:" .. name, width = 28, tooltip = "Remove the property", onClick = function()
+      ui.button("\u{00D7}", { id = id .. ":x:" .. name, width = 28, tooltip = "Remove property", onClick = function()
         set(function(p)
           p[name] = nil
         end, "Remove property")
@@ -327,7 +327,7 @@ local function propertyRows(out, id, props, set)
     choices[#choices + 1], adds[#choices + 1] = k.label, { name = nil, value = k.value }
   end
   rows[#rows + 1] = ui.dropdown(0, choices, { id = id .. ":add", placeholder = "Add property", width = 200,
-    tooltip = "collidable and cost are what bump, physics and astar read; a script reads any with grid:getProperties",
+    tooltip = "Built-in packages read collidable and cost; scripts read any property with grid:getProperties",
     onChange = function(choice)
       local add = adds[choice]
       set(function(p)
@@ -385,7 +385,7 @@ end
 function part.inspect(out, inspector, path)
   path = path or tile.paletteTileset()
   if not path then
-    out[#out + 1] = ui.text("Choose a tileset, or make one in the Tile workspace, to edit its image and tile properties.",
+    out[#out + 1] = ui.text("Select or create a tileset to edit its settings and tile properties.",
       { style = STYLES.note, wrap = true })
     return
   end
@@ -422,13 +422,13 @@ function part.inspect(out, inspector, path)
   local tileH = tonumber(data.tileHeight) or 16
   local tileSizeLinked = inspector and inspector.links and inspector.links["tile:size"] == true
   out[#out + 1] = card("Tileset", "fileImage", {
-    ui.property("Image", { tooltip = "The picture whose tiles the grids draw" }, {
+    ui.property("Image", { tooltip = "Tileset source image" }, {
       fields.reference(inspector.panel, "tile:image", data.image, { kind = "image", none = false, valid = known, set = setImage }),
     }),
-    ui.property("Tile size", { tooltip = "A tile's width and height in pixels, which is a grid's cell's" }, {
+    ui.property("Tile size", { tooltip = "Tile width and height in pixels" }, {
       ui.row({ gap = 4, grow = 1, align = "center" }, {
         ui.number(tileW, { id = "tile:tileWidth", grow = 1, min = 1, step = 1, unit = "px",
-          tooltip = "A tile's width in the image, which is a grid's cell's", onSubmit = function(value)
+          tooltip = "Tile width in pixels", onSubmit = function(value)
             if tileSizeLinked then
               local newH = fields.scalePartner(tileW, tileH, value, 1, true)
               tile.resizeTileset(path, { tileWidth = value, tileHeight = newH }, nil, "Change tile size")
@@ -438,7 +438,7 @@ function part.inspect(out, inspector, path)
           end }),
         ui.text("\u{00d7}", {}),
         ui.number(tileH, { id = "tile:tileHeight", grow = 1, min = 1, step = 1, unit = "px",
-          tooltip = "A tile's height in the image, which is a grid's cell's", onSubmit = function(value)
+          tooltip = "Tile height in pixels", onSubmit = function(value)
             if tileSizeLinked then
               local newW = fields.scalePartner(tileH, tileW, value, 1, true)
               tile.resizeTileset(path, { tileWidth = newW, tileHeight = value }, nil, "Change tile size")
@@ -455,15 +455,15 @@ function part.inspect(out, inspector, path)
         end),
       }),
     }),
-    numberRow("tile:margin", "Margin", tonumber(data.margin) or 0, 0, resizeField("margin", "Change margin"), "The pixels around the tiles, at the image's edges"),
-    numberRow("tile:spacing", "Spacing", tonumber(data.spacing) or 0, 0, resizeField("spacing", "Change spacing"), "The pixels between the tiles"),
+    numberRow("tile:margin", "Margin", tonumber(data.margin) or 0, 0, resizeField("margin", "Change margin"), "Outer margin in pixels"),
+    numberRow("tile:spacing", "Spacing", tonumber(data.spacing) or 0, 0, resizeField("spacing", "Change spacing"), "Spacing between tiles in pixels"),
     ts and ui.property("Tiles", nil, { ui.text(("%d, in %d columns"):format(ts.count, ts.columns), { style = STYLES.note }) })
       or ui.notice("warning", tostring(why)),
   })
   if path ~= tile.paletteTileset() then
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.text("Another tileset is in the palette.", { style = STYLES.note, grow = 1, wrap = true }),
-      ui.button("Show in palette", { id = "tile:showInPalette", tooltip = "Show this tileset in the Tile workspace's palette", onClick = function()
+      ui.button("Show in palette", { id = "tile:showInPalette", tooltip = "Show this tileset in the Palette", onClick = function()
         require("shared").openFile(path)
       end }),
     })
@@ -471,7 +471,7 @@ function part.inspect(out, inspector, path)
   end
   local ids = tile.chosenTiles()
   if #ids == 0 then
-    out[#out + 1] = ui.text("Choose tiles in the palette to give them properties, such as collidable and cost.", { style = STYLES.note, wrap = true })
+    out[#out + 1] = ui.text("Select tiles in the Palette to edit their properties.", { style = STYLES.note, wrap = true })
     return
   end
   out[#out + 1] = ui.text(#ids == 1 and ("Tile %d"):format(ids[1]) or ("%d tiles"):format(#ids), { style = STYLES.title })
@@ -490,7 +490,7 @@ function part.inspect(out, inspector, path)
     end
   end
   if differ then
-    out[#out + 1] = ui.notice("info", "The chosen tiles' properties differ: these are the first's, and a change sets it on every one.")
+    out[#out + 1] = ui.notice("info", "Selected tiles have different values; editing updates all selected tiles.")
   end
   propertyRows(out, "tile:tiles", props, setter(path, ids))
   if first and type(first.animation) == "table" and #first.animation > 0 then

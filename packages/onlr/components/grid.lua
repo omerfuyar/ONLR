@@ -6,7 +6,7 @@
 -- or flipped along its diagonal, as Tiled keeps them: "12h", "7vd".
 local onlr = require("onlr")
 
----A layer of tiles at its node, drawn from its tileset.
+---Tilemap layer drawn from a tileset.
 ---@class onlr.grid : onlr.Component
 ---@field private _values integer[][]? each cell's tile, by row, then column
 ---@field private _flips integer[][]? each cell's flips: 1 across, 2 down, 4 along the diagonal
@@ -21,13 +21,13 @@ local onlr = require("onlr")
 ---@field private _time number the seconds that its animations have played
 local Grid = {}
 
-Grid.tileset = onlr.property.tileset({ description = "The tileset whose tiles the cells name, a file of tilesets/. Its tiles' size is the cells'" })
+Grid.tileset = onlr.property.tileset({ description = "Tileset resource used for tile graphics and properties" })
 Grid.columns = onlr.property.integer(20, { min = 1 })
 Grid.rows = onlr.property.integer(15, { min = 1 })
 Grid.cells = onlr.property.list(onlr.property.string(""), {
-  description = "Each row, from the top: its cells' tiles, from the left, parted by spaces, such as 0 3 3 12h. 0 is none, and a cell that its row does not name is 0. h, v and d flip a tile across, down and along its diagonal",
+  description = "Tile rows with space-separated tile IDs (0 = empty; append h, v, d flags to flip)",
 })
-Grid.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "What the tiles are multiplied by, as love.graphics.setColor does" })
+Grid.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Tint colour for all tiles in the grid" })
 
 local FLIP_H, FLIP_V, FLIP_D = 1, 2, 4
 local LETTERS = { [0] = "", "h", "v", "hv", "d", "hd", "vd", "hvd" }
@@ -241,7 +241,7 @@ end
 
 -- Not called by the engine: scripts and the packages call these.
 
----A cell's width and height, its tileset's tiles', in the node's space; nil without a tileset.
+---Get the tile size of a grid cell (nil without a tileset).
 ---@return number? width, number? height
 function Grid:getCellSize()
   local tileset = self.tileset
@@ -251,7 +251,7 @@ function Grid:getCellSize()
   return tileset.tileWidth, tileset.tileHeight
 end
 
----Whether a column and a row, from 1, are a cell of the grid.
+---Whether 1-based cell coordinates are inside the grid bounds.
 ---@param column integer
 ---@param row integer
 ---@return boolean
@@ -259,7 +259,7 @@ function Grid:contains(column, row)
   return column >= 1 and row >= 1 and column <= self.columns and row <= self.rows and column % 1 == 0 and row % 1 == 0
 end
 
----The tile of a cell, by its column and row from 1, 0 for none, and its flips, such as "hv", "" for none; nil outside the grid.
+---Get the tile ID and flip flags at a 1-based grid cell (nil if out of bounds).
 ---@param column integer
 ---@param row integer
 ---@return integer? tile, string? flips
@@ -271,17 +271,14 @@ function Grid:get(column, row)
   return self._values[row][column], LETTERS[self._flips[row][column]]
 end
 
----Every cell's tile, as rows of numbers, tiles[row][column], 0 for none, read from cells as they are now: for what reads many cells at
----once, as astar.finder does, which a call of get for each would read again. The grid keeps the table: do not change it, but set a cell
----with set, or its row in cells.
+---Get the 2D table of all tile IDs (read-only).
 ---@return integer[][]
 function Grid:getTiles()
   self:_fresh()
   return self._values
 end
 
----The properties of a cell's tile in its tileset, such as collidable and cost: an empty table for no tile, outside the grid, or a
----tile that has none.
+---Get the tileset custom properties for a 1-based cell.
 ---@param column integer
 ---@param row integer
 ---@return table<string, any>
@@ -294,8 +291,7 @@ function Grid:getProperties(column, row)
   return tileset:getProperties(tile)
 end
 
----Sets a cell's tile, by its column and row from 1, 0 for none, flipped as flips says, such as "h", or not when it is left out. The
----node is told tileChanged(column, row) at once, so a wall that a script puts stops a body in the same frame (DESIGN 11.7).
+---Set the tile ID and optional flip flags at a 1-based grid cell.
 ---@param column integer
 ---@param row integer
 ---@param tile integer
@@ -333,7 +329,7 @@ function Grid:set(column, row, tile, flips)
   self.node:send("tileChanged", column, row)
 end
 
----The column and the row, from 1, of the cell at a place in the world; outside the grid when the place is.
+---Convert a world position to 1-based grid cell coordinates.
 ---@param x number
 ---@param y number
 ---@return integer column, integer row
@@ -346,7 +342,7 @@ function Grid:toTile(x, y)
   return math.floor(lx / w) + 1, math.floor(ly / h) + 1
 end
 
----The place in the world of a cell's top left corner, by its column and row from 1.
+---Get the world position of a cell's top-left corner.
 ---@param column integer
 ---@param row integer
 ---@return number x, number y
