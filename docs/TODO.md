@@ -299,7 +299,6 @@ Kept as they are, by the owner's choice:
 
 ## Tasks
 
-- **The next release is 1.0.0,** not 0.3.0, as the owner chose. Tag it only when the owner asks (DESIGN 17).
 - **The owner's feedback of 2026-12-14**, from Windows and Linux; its first batch done on 2026-12-15 (branch `fix/feedback-bugs`). For each, find the cause and every place that shares it, and fix them all (OpenECS-std DESIGN 5, Panels alike, and DESIGN 13.1); never a value hardcoded for one case. OpenECS's and OpenECS-std's parts are in OpenECS's TODO.md, Tasks.
   - Done on 2026-12-15:
     - The `Permission denied` errors: the open project's folder was gone, moved or deleted outside the editor, and every save made it again under a parent it could not write. Now the editor warns once and closes the project, losing what was not saved (DESIGN 13.2); recent projects list only folders still there. Not reproduced on Windows.
@@ -365,7 +364,6 @@ Kept as they are, by the owner's choice:
 - **What the editor does not do yet.** Offering to move a project that names another version of LÖVE (DESIGN 15.1) is not written.
 - **The editor's tests on Windows.** Since 2026-12-15 the tests of the engine run on Windows, in LÖVE's `lovec.exe` on the computer's desktop (DESIGN 16), and the checks run them with Mesa's software `opengl32.dll` beside `lovec.exe`, as GitHub's Windows runner has no OpenGL: without it a job of them ran into its 30 minutes on 2026-12-15. The editor's tests run on Linux only: they use a POSIX shell, `sh -c`, `tar`, `chmod` and `XDG_DATA_HOME`. Running them on Windows needs them written without those.
 - **A warning when a popup opens.** On the owner's computer, a dropdown logs "[ecs] The GPU cannot present to a window (The GPU API doesn't support transparent windows)". It is OpenECS's, not ONLR's: its popups ask for a transparent window.
-- **The next release.** It waits for OpenECS's next release, which holds the standard plugins' `files.reveal` and what OpenECS's `dev` of 2026-11-24 gave the editor (DESIGN 17). Then `.github/workflows/release.yml` and `README.md` name it.
 - **Pick lists open at one click.** Every tree and list follows one rule since 2026-12-01 (OpenECS-std DESIGN 5): a click chooses, a double click or Return goes to it. Lists of choices that do one thing keep opening at one click: the launcher, the panel list, the plugin list, Add component and the search. To ask the owner whether they should follow the rule too.
 - **OpenECS's TODO.md** still lists this editor's open questions. Replace them there with a link to this repository.
 - **Rulesets.** `.github/rulesets/` holds the rules of `dev` and `main`. The owner imports them in the repository's settings.
