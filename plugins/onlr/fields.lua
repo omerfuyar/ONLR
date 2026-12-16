@@ -316,6 +316,16 @@ function fields.rects(panel, ids)
   return found
 end
 
+---A tool's bar (DESIGN 13.1): one row that wraps, so a narrow panel takes the rest to the next line, and a bar docked at a side stands as a
+---column. What does not fit the panel's height is cut, as the owner chose on 2026-12-16, and the bar's scrollbar shows that more is
+---there, which the wheel reaches; the bar takes room for it only then.
+---@param children table
+---@param gap number? between the controls, 8 if not given
+---@return ui.Element
+function fields.bar(children, gap)
+  return ui.scroll({ id = "bar" }, { ui.row({ style = STYLES.bar, gap = gap or 8, align = "center", wrap = true, grow = 1 }, children) })
+end
+
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).
 ---@param text string
 ---@param button { label: string, id: string, tooltip: string?, onClick: fun() }?

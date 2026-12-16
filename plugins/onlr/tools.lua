@@ -5,6 +5,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
+local fields = require("fields")
 local nodeview = require("nodeview")
 local runners = require("runners")
 local runtimes = require("runtimes")
@@ -14,9 +15,9 @@ local TOOLS = { "move", "turn", "scale", "shape" }
 -- The pivots, as the project keeps them (DESIGN 13.3).
 local PIVOTS = { "own", "bounds", "selection" }
 local PIVOT_INDEX = { own = 1, bounds = 2, selection = 3 }
--- A bar is one row that wraps, so a narrow panel takes the rest to the next line and every control stays visible. The tools and the
--- game's functions are icons, so Transform and Game each fit one line in OpenECS's default window (DESIGN 13.1).
-local BAR = { style = STYLES.bar, gap = 8, align = "center", wrap = true, grow = 1 }
+-- A bar is fields.bar, a row that wraps (DESIGN 13.1). The tools and the game's functions are icons, so Transform and Game each fit one
+-- line in OpenECS's default window.
+local bar = fields.bar
 
 -- Each tool's step beside Snap: the setting of the project that holds it (DESIGN 13.3).
 local GRID_STEP = { setting = "grid", default = 32, min = 1, unit = "px", tooltip = "Grid size" }
@@ -55,7 +56,7 @@ function Transform:view()
       selected = i
     end
   end
-  return ui.row(BAR, {
+  return bar({
     -- each tool is its icon, and its tooltip names it, what it does and its key (DESIGN 13.1)
     ui.selector(selected, { { ui.icon("move") }, { ui.icon("turn") }, { ui.icon("scale") }, { ui.icon("shape") } }, {
       id = "tool", keys = { "W", "E", "R", "T" },
@@ -133,7 +134,7 @@ function Game:view()
   local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
   if missing then
     -- no LÖVE yet: nothing plays, so the bar holds only its download, which nothing starts by itself (DESIGN 15.2)
-    return ui.row(BAR, {
+    return bar({
       ui.button(downloading and "Downloading LÖVE…" or ("Download LÖVE " .. runtimes.VERSION .. " (" .. size .. ")"), {
         id = "downloadLove", tooltip = "LÖVE plays the game and draws the node views. ONLR downloads it once, for every project and version of ONLR",
         onClick = runners.downloadLove }),
@@ -144,7 +145,7 @@ function Game:view()
   for i, each in ipairs(runners.SIZES) do
     labels[i] = each.label
   end
-  return ui.row(BAR, {
+  return bar({
     ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
     ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
     ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
@@ -200,7 +201,7 @@ function Overlays:view()
   if #buttons == 0 then
     buttons[1] = ui.text("No node view is open.", { style = STYLES.note })
   end
-  return ui.row({ style = STYLES.bar, gap = 4, align = "center", wrap = true, grow = 1 }, buttons)
+  return bar(buttons, 4)
 end
 
 function Overlays:saveState()
@@ -225,7 +226,7 @@ end
 function Action:view()
   local history = project.historyState()
   local count = ("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
-  return ui.row(BAR, {
+  return bar({
     ui.button("Undo", { id = "undo", tooltip = "Undo", keys = "Ctrl+Z", onClick = project.undo }),
     ui.button("Redo", { id = "redo", tooltip = "Redo", keys = "Ctrl+Y", onClick = project.redo }),
     ui.button("Save", { id = "save", tooltip = "Save all", keys = "Ctrl+S", onClick = project.save }),
