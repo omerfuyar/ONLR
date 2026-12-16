@@ -991,6 +991,16 @@ return {
     save()
     check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
       "Move up writes the order:\n" .. read("nodes/start.lua"))
+    -- the preview says which properties a save keeps, as the engine's onlr.save decides: values, and groups and lists of them, so
+    -- onlr.saved's pick offers no image or node (DESIGN 7.3, 12.5)
+    do
+      local kept = {}
+      for _, decl in ipairs((test.call("onlr.typeInfo", "thing") or {}).properties or {}) do
+        kept[decl.name] = decl.kept
+      end
+      check(kept.speed and kept.box and kept.tags and kept.offset, "a save keeps thing's values, its group and its list")
+      check(kept.picture == false and kept.target == false and kept.friend == false, "a save keeps no image, node or component")
+    end
     -- adjacent width and height share a Size row with a proportional link, and component rows have a gap between them
     do
       local ordered = test.panel(panelOf(test, "onlr.inspector")).state.rects
