@@ -8,13 +8,7 @@ local function graphTest(test)
     test.wait()
   end
   local function waitUntil(condition, seconds)
-    for _ = 1, (seconds or 10) / 0.05 do
-      if condition() then
-        return true
-      end
-      test.wait(0.05)
-    end
-    return condition() and true or false
+    return help.waitUntil(test, condition, seconds)
   end
   -- a graph (DESIGN 6.8, 13.9): New Ira-Script makes it and shows it in the Script workspace's graph panel, whose list adds blocks;
   -- a drag from a pin to a pin wires them, a field sets a value, and each change is undone as one

@@ -92,6 +92,7 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 ## Editor
 
+- **The owner's reports of 2026-12-16, not yet looked into.** Hovering a package in the Packages panel logs `Can't open directory: No such file or directory`, 127 times in a row, and the editor logs the same warning twice at its start (DESIGN 13.2). The Start panel does not open (DESIGN 13.2).
 - **The owner's ideas of 2026-12-01.** Second in [Next](#next), in these groups and this order; each is planned with the owner before it is built. What lies in OpenECS or OpenECS-std is in OpenECS's TODO.
   - **The node view's tools:** built on 2026-12-04, planned with the owner that day (DESIGN 13.3): Shift in a move keeps to the axis that the pointer went farther along; the Overlays bar at the Game bar's right, whose Grid, Frame, Gizmos, Marks, Shaders and Motion each node view keeps, with components' `drawMarks` apart from `drawEditor` (6.5); a click on empty space clears the choice with every tool; the pivots miss nothing, as the owner said. With them, as the owner asked that day: the Game bar's window is a dropdown with the check boxes Turn and Touch beside it (14.3); Snap's step is dimmed while Snap is off, with OpenECS-std ui's new `disabled`; and the preset opens a window of 1920 by 1080, the screen that the layout is made for, as a smaller one wraps the bars (13.1).
   - **The inspector's fields:** built on 2026-12-05, planned with the owner that day (DESIGN 6.2, 13.4): number fields of one width, their numbers at their right with at most 3 digits after the point, with OpenECS-std's `digits` and `align = "end"`; a lock at each row's start, the editor's setting `lockedValues` in `.onlr/editor.lua`; a target button on each reference's row, a core menu of what it takes; descriptions from the types' `---` comments, as tooltips, written for every type of the engine and the packages; Escape that ends a number's or a slider's drag where it started; the colour picker's field that takes a typed colour; and the `curve` kind with OpenECS-std's `ui.curve`, shown in the gallery's Tweens room by `pulse`. Left, by what DESIGN 6.2 and 13.4 list as their limits:
@@ -376,7 +377,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Editor**
 
-- **P1 · New projects copy all 16 optional packages by default.** `plugins/onlr/startpanel.lua:42-48` Copies 187 files (~1.16 MB), mixes `bump` and `physics` in `Add component`, and bloats exports. Tick only LÖVE's built-in packages (`audio`, `particles`, `physics`) by default (DESIGN 13.2). Batch 10 (or Batch 3). Size: S.
 - **P1 · Circular module dependencies across `plugins/onlr/`.** `nodeview.lua`, `shared.lua`, `graph.lua`, `project.lua`, `runners.lua`, `fields.lua` depend on each other in cycles via lazy `require()`. Enforce a DAG using events (`onlr.restartPreview`) and a low-level `state.lua`. Batch 10. Size: M.
 - **P1 · Top Transform and Game bars clip wrapped controls at UI scale 1.5.** Verified by offscreen screenshots at `ecs.scale = 1.5`: wrapped controls (`Own middle`, `Snap`, `Manifest`, `Turn`, `Touch`) are cut off by the fixed-height bar strip. Let the bars grow or overflow cleanly at 1.5 scale (with [Next](#next) Batch 3 / Batch 10). Size: S.
 - **P1 · Inspector reference drops bypass `ui`'s `onDrop`/`onDragOver`.** `plugins/onlr/inspector.lua:1362-1366`, `:1426-1429` Uses a manual loop with a hardcoded `-120` left offset and gives no drop highlight. Attach `onDragOver`/`onDrop` directly to `ui.property` / `fields.reference` once Batch 9 adds `onDrop` on `ui.property`. Batch 10. Size: M.
@@ -390,7 +390,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Export**
 
-- **P2 · Shipped `.love` exports carry `@meta` stubs and `ONLR.md` docs.** `plugins/onlr/startpanel.lua`, `plugins/onlr/project.lua` Since 2026-12-16 an export leaves the graph compiler out of a project without graphs, and no project holds `annotations.lua` (DESIGN 14.1). 14.1 says that a new project's `manifest.exclude` starts with ONLR's non-runtime files, which the code does not do yet: add them. Batch 10. Size: S.
 - **P3 · Export holds the whole project in memory, on the editor's thread.** `export.lua:107`, `:189-216` The editor stops while it writes. OpenECS's workers now take buffers (OpenECS DESIGN 3.3), so an export can run beside the editor. Size: M.
 
 **Packages**

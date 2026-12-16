@@ -45,17 +45,18 @@ end
 -- with the Brush, which one Undo takes back; R's Rectangle fills a dragged rectangle, E's Erase takes a tile, and Escape leaves painting.
 local function paintTest(test)
   local function waitUntil(condition, seconds)
-    for _ = 1, (seconds or 10) / 0.05 do
-      if condition() then
-        return true
-      end
-      test.wait(0.05)
-    end
-    return condition() and true or false
+    return help.waitUntil(test, condition, seconds)
   end
   local function save()
     test.key("Ctrl+S")
     test.wait()
+  end
+  -- saves until the node file holds what a stroke painted: a stroke is an edit of the editor, made as its loop handles the input
+  local function savedUntil(pattern, message)
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua"):find(pattern)
+    end, 10, message .. ":\n" .. read("nodes/level.lua"))
   end
   local function shown(type)
     local found
@@ -141,21 +142,34 @@ local function paintTest(test)
   test.key("B")
   save()
   check(read("nodes/level.lua") == level, "the middle button's pans paint nothing:\n" .. read("nodes/level.lua"))
+  -- F glides to the chosen ground, 48 by 32 at the world's start, over timers; a frame asked before the preview's bounds came does
+  -- nothing, so it is asked again once the view stands still away from the ground's middle
+  local last
   test.call("onlr.frame")
-  test.wait(1)
+  test.waitUntil(function()
+    local s = test.panel(viewId).state
+    local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
+    if math.abs(mx - 24) < 0.5 and math.abs(my - 16) < 0.5 then
+      return true
+    end
+    local now = s.x .. " " .. s.y .. " " .. s.zoom
+    if now == last then
+      test.call("onlr.frame")
+    end
+    last = now
+  end, 10, "F frames the ground")
   local state = test.panel(viewId).state
   local function cell(column, row)
     return view.x + ((column - 0.5) * 16 - state.x) * state.zoom, view.y + ((row - 0.5) * 16 - state.y) * state.zoom
   end
   -- the ground is "1 2 0" over "0 1 2"
   test.click(cell(3, 1))
-  test.wait(0.2)
-  save()
-  check(read("nodes/level.lua"):find('"1 2 2",', 1, true), "the Brush puts the chosen tile on the grid:\n" .. read("nodes/level.lua"))
+  savedUntil('"1 2 2",', "the Brush puts the chosen tile on the grid")
   test.key("Ctrl+Z")
-  test.wait(0.1)
-  save()
-  check(read("nodes/level.lua") == level, "one Undo takes the tile back")
+  test.waitUntil(function()
+    save()
+    return read("nodes/level.lua") == level
+  end, 10, "one Undo takes the tile back")
   test.key("R")
   check(test.call("onlr.tool") == "rectangle", "R is Rectangle while painting")
   local ax, ay = cell(1, 2)
@@ -164,12 +178,10 @@ local function paintTest(test)
   test.move((ax + bx) / 2, ay)
   test.move(bx, by)
   test.release(bx, by)
-  test.wait(0.2)
+  savedUntil('"2 2 2",', "Rectangle fills the dragged cells")
   test.key("E")
   test.click(cell(1, 1))
-  test.wait(0.2)
-  save()
-  check(read("nodes/level.lua"):find('"0 2 0",%s*"2 2 2",'), "Rectangle fills the dragged cells, and Erase takes a tile:\n" .. read("nodes/level.lua"))
+  savedUntil('"0 2 0",%s*"2 2 2",', "Rectangle fills the dragged cells, and Erase takes a tile")
   test.key("Escape")
   check(test.call("onlr.tool") == "move", "Escape leaves painting")
   test.key("Ctrl+Z")

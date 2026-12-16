@@ -144,8 +144,10 @@ end
 ---without a copy, as an array of bytes, so it is read during handle only, which must not change buf.
 ---@param buf string.buffer what arrived and was not read yet; what is left is the start of a message
 ---@param handle fun(message: table, block: ffi.cdata*?, size: integer): boolean? false stops the reading, as when the link must end
+---@param largest (fun(): integer?)? the most bytes that the next message may take, or nil for wire's own limit; asked before each
+---message, as a connection's limit changes once it gave the runner's token (DESIGN 12.2)
 ---@return boolean ok false when what arrived is not a message of wire's, or handle stopped it, and the link must end (DESIGN 12.2)
-function link.unpack(buf, handle)
+function link.unpack(buf, handle, largest)
   while true do
     local ptr, len = buf:ref()
     local textSize, blockSize, headerEnd = wire.header(ffi.string(ptr, math.min(len, HEADER)))
@@ -155,7 +157,10 @@ function link.unpack(buf, handle)
       return true
     end
     local total = headerEnd - 1 + textSize + blockSize
-    if len < total then
+    local most = largest and largest()
+    if most and total > most then
+      return false
+    elseif len < total then
       return true
     end
     local text = ffi.string(ptr + headerEnd - 1, textSize)
