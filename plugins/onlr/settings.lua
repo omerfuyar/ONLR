@@ -109,22 +109,46 @@ function Settings:view()
   })
 
   local window = type(manifest.window) == "table" and manifest.window or {}
+  local wVal = tonumber(window.width) or 800
+  local hVal = tonumber(window.height) or 600
+  local windowChanged = window.width ~= nil or window.height ~= nil
+  local sizeLinked = self.windowLinked == true
+  local function setWindowDim(which, value)
+    if sizeLinked then
+      local partner = which == "width" and fields.scalePartner(wVal, hVal, value, 1, true)
+        or fields.scalePartner(hVal, wVal, value, 1, true)
+      project.setManifestFields({
+        ["window.width"] = which == "width" and value or partner,
+        ["window.height"] = which == "height" and value or partner,
+      }, "Change window size")
+    else
+      project.setManifest("window." .. which, value)
+    end
+  end
   local windowRows = {
-    number("window.width", "Width", window.width, 800, 1, "The window's width in pixels; LÖVE's is 800"),
-    number("window.height", "Height", window.height, 600, 1, "The window's height in pixels; LÖVE's is 600"),
+    row("window.width", "Size", "The window's width and height in pixels; LÖVE's is 800 × 600",
+      ui.row({ gap = 4, grow = 1, align = "center" }, {
+        ui.number(wVal, { id = "window.width", grow = 1, min = 1, step = 1, unit = "px", tooltip = "The window's width in pixels; LÖVE's is 800. Return writes it to the manifest",
+          onSubmit = function(v)
+            setWindowDim("width", v)
+          end }),
+        ui.text("\u{00d7}", {}),
+        ui.number(hVal, { id = "window.height", grow = 1, min = 1, step = 1, unit = "px", tooltip = "The window's height in pixels; LÖVE's is 600. Return writes it to the manifest",
+          onSubmit = function(v)
+            setWindowDim("height", v)
+          end }),
+        fields.linkButton("window.size:link", sizeLinked, function()
+          self.windowLinked = not sizeLinked
+          self.panel:redraw()
+        end),
+      }), windowChanged, function()
+        project.setManifestFields({}, "Reset window size", { "window.width", "window.height" })
+      end),
     switch("window.resizable", "Resizable", window.resizable == true, "Whether the player may change the window's size"),
     switch("window.fullscreen", "Fullscreen", window.fullscreen == true, "Whether the game fills the screen"),
-    -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
-    -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
-    (function()
-      local icon = fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
-        project.setManifest("window.icon", path ~= "" and path or nil)
-      end })
-      return row("window.icon", "Icon", "An image of the project, which the window, the taskbar and the Windows build show", icon, window.icon ~= nil, unset("window.icon"))
-    end)(),
   }
   -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
-  -- top node scales the game to it (DESIGN 11.10), which one click sets up.
+  -- top node scales the game to it (DESIGN 11.10), which one click sets up; placed right beside Resizable/Fullscreen, before Icon.
   local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
   if top and top.components["push.screen"] then
     windowRows[#windowRows + 1] = ui.notice("done", "The top node's screen scales the game to the window.")
@@ -136,6 +160,14 @@ function Settings:view()
           onClick = project.scaleToWindow }),
       })
   end
+  -- LÖVE's window icon, which the window and the taskbar show, and the Windows build's executable (DESIGN 14.2). A game reads only
+  -- its own folder, so a file outside it is copied in first, after asking, as the inspector's fields do (DESIGN 13.4).
+  windowRows[#windowRows + 1] = (function()
+    local icon = fields.reference(self.panel, "window.icon", type(window.icon) == "string" and window.icon or nil, { kind = "image", set = function(path)
+      project.setManifest("window.icon", path ~= "" and path or nil)
+    end })
+    return row("window.icon", "Icon", "An image of the project, which the window, the taskbar and the Windows build show", icon, window.icon ~= nil, unset("window.icon"))
+  end)()
   out[#out + 1] = ui.section("Window", { id = "window" }, windowRows)
 
   -- which side a phone shows the game on, the manifest's orientation, and LÖVE's t.audio.mic, which a phone asks the player to allow;
@@ -203,6 +235,15 @@ function Settings:destroy()
   end
 end
 
+function Settings:saveState()
+  local found = {}
+  for _, id in ipairs({ "window.width", "window.height", "window.size:link", "scaleToWindow", "window.icon:path" }) do
+    local r = ui.rect(self.panel, id)
+    found[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
+  end
+  return { rects = found }
+end
+
 ecs.panel.registerType(ui.panelType({
   name = "settings",
   title = "Project settings",
@@ -212,6 +253,7 @@ ecs.panel.registerType(ui.panelType({
   view = Settings.view,
   save = Settings.save,
   destroy = Settings.destroy,
+  saveState = Settings.saveState,
 }))
 
 return {

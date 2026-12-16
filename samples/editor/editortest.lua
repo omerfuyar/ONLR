@@ -571,6 +571,38 @@ return {
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "one undo takes back the reset:\n" .. read("nodes/start.lua"))
+      -- Scale defaults to linked when sclX == sclY: editing sclX updates both sclX and sclY atomically
+      local scaleLink = assert(rects["aaaaaa:scaleLink"], "Inspector shows aaaaaa:scaleLink")
+      check(scaleLink.y == rects["aaaaaa:sclX"].y, "scaleLink sits on the Scale row")
+      local sxRect = rects["aaaaaa:sclX"]
+      test.click(inspector.x + sxRect.x + sxRect.width / 2, inspector.y + sxRect.y + sxRect.height / 2)
+      test.key("Ctrl+A")
+      test.text("2")
+      test.key("Return")
+      test.wait(0.2)
+      save()
+      check(read("nodes/start.lua"):find("sclX = 2,") and read("nodes/start.lua"):find("sclY = 2,"),
+        "linked Scale scales both sclX and sclY:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one undo restores both sclX and sclY")
+      test.click(inspector.x + scaleLink.x + scaleLink.width / 2, inspector.y + scaleLink.y + scaleLink.height / 2)
+      test.wait(0.1)
+      sxRect = assert(test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:sclX"])
+      test.click(inspector.x + sxRect.x + sxRect.width / 2, inspector.y + sxRect.y + sxRect.height / 2)
+      test.key("Ctrl+A")
+      test.text("3")
+      test.key("Return")
+      test.wait(0.2)
+      save()
+      check(read("nodes/start.lua"):find("sclX = 3,") and not read("nodes/start.lua"):find("sclY = 3,"),
+        "unlinked Scale changes sclX alone:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "unlinked Scale edit is undone")
+      scaleLink = assert(test.panel(panelOf(test, "onlr.inspector")).state.rects["aaaaaa:scaleLink"])
+      test.click(inspector.x + scaleLink.x + scaleLink.width / 2, inspector.y + scaleLink.y + scaleLink.height / 2)
+      test.wait(0.1)
     end
 
     -- a drag sideways on a number in the inspector shows each value in the preview at once, and the file and the history get only the
@@ -944,14 +976,41 @@ return {
     save()
     check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
       "Move up writes the order:\n" .. read("nodes/start.lua"))
-    local ordered = test.panel(panelOf(test, "onlr.inspector")).state.rects
-    check(ordered["aaaaaa:thing:heading"].y < ordered["aaaaaa:onlr.shape:heading"].y, "the inspector shows thing above the shape")
-    -- a component's rows have a gap between them, as the node's own rows do, so its fields do not touch
-    local width, height = ordered["aaaaaa:onlr.shape:width"], ordered["aaaaaa:onlr.shape:height"]
-    check(width and height and height.y - (width.y + width.height) >= 4, "the shape's Width and Height fields do not touch")
+    -- adjacent width and height share a Size row with a proportional link, and component rows have a gap between them
+    do
+      local ordered = test.panel(panelOf(test, "onlr.inspector")).state.rects
+      check(ordered["aaaaaa:thing:heading"].y < ordered["aaaaaa:onlr.shape:heading"].y, "the inspector shows thing above the shape")
+      local kindRect = ordered["aaaaaa:onlr.shape:kind"]
+      local width, height = ordered["aaaaaa:onlr.shape:width"], ordered["aaaaaa:onlr.shape:height"]
+      local sizeLink = ordered["aaaaaa:onlr.shape:sizeLink"]
+      check(kindRect and width and height and sizeLink and width.y == height.y and sizeLink.y == width.y,
+        "the shape's Width, Height and sizeLink share the Size row")
+      check(width.y - (kindRect.y + kindRect.height) >= 4, "component rows do not touch")
+    end
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the move is one change, undone")
+    -- linking onlr.shape's Size row scales height proportionally when width changes
+    do
+      local sx, sy = inspected("aaaaaa:onlr.shape:sizeLink")
+      test.click(sx, sy)
+      test.wait(0.1)
+      local wx, wy = inspected("aaaaaa:onlr.shape:width", 0.3)
+      test.click(wx, wy)
+      test.key("Ctrl+A")
+      test.text("64")
+      test.key("Return")
+      test.wait(0.2)
+      save()
+      check(read("nodes/start.lua"):find("height = 64") and read("nodes/start.lua"):find("width = 64"),
+        "linked onlr.shape Size updates width and height atomically:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save()
+      check(read("nodes/start.lua") == start, "one undo restores both shape width and height")
+      sx, sy = inspected("aaaaaa:onlr.shape:sizeLink")
+      test.click(sx, sy)
+      test.wait(0.1)
+    end
 
     -- onlr.paint's lineWidth is hidden while mode is "fill" and shown when mode is "line" (DESIGN 6.2, when)
     do

@@ -19,7 +19,10 @@ Screen.divide = onlr.property.integer(1, { min = 1, when = { size = "window" }, 
 Screen.pixelPerfect = onlr.property.bool(false, { description = "Scales by whole numbers only, so each pixel of the game is a square of the window's; the bars are wider" })
 Screen.stretched = onlr.property.bool(false, { description = "Fills the window, with no bars, and stretches the game where the window's shape differs" })
 Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "The colour of the bars" })
-Screen.canvas = onlr.property.bool(false, { description = "Draws the game into a canvas of its size, then scales the canvas, as pixel art needs; without it the drawing is scaled, so text and large images stay sharp" })
+Screen.scaling = onlr.property.choice("draw", {
+  choices = { "draw", "canvas" },
+  description = "How push scales the game: draw transforms what the game draws so text and large images stay sharp; canvas draws into a fixed canvas first so each pixel scales as a crisp block",
+})
 
 -- push is one table for the whole game, so one screen runs at a time.
 ---@type push.screen?
@@ -58,7 +61,7 @@ end
 -- draw.
 function Screen:_settings()
   local w, h = love.graphics.getDimensions()
-  return ("%s %s %s %s %s %s %s %s %s"):format(self.size, self.width, self.height, self.divide, self.pixelPerfect, self.stretched, self.canvas,
+  return ("%s %s %s %s %s %s %s %s %s"):format(self.size, self.width, self.height, self.divide, self.pixelPerfect, self.stretched, self.scaling,
     self.size ~= "fixed" and w or "", self.size ~= "fixed" and h or "")
 end
 
@@ -81,7 +84,7 @@ function Screen:_setup()
     highdpi = flags.highdpi,
     pixelperfect = self.pixelPerfect,
     stretched = self.stretched,
-    canvas = self.canvas,
+    canvas = self.scaling == "canvas",
     keepwindow = true,
   })
 end
@@ -143,8 +146,8 @@ end
 ---@return boolean
 function Screen:hasCanvas()
   self:_fresh()
-  -- push draws into a canvas exactly when it was set up with canvas
-  return self.canvas == true
+  -- push draws into a canvas when scaling is canvas
+  return self.scaling == "canvas"
 end
 
 -- The place in the game of a place in the window, such as the mouse's, or nil on the bars:

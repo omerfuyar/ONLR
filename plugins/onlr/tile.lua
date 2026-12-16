@@ -197,9 +197,9 @@ end
 ---Changes a tileset's tile size, margin or spacing, remapping its tiles' properties/animations and every painted cell of onlr.grid
 ---that uses it across node files by each old tile's centre in the image, as one change of the history (DESIGN 13.10).
 ---@param path string
----@param key "tileWidth"|"tileHeight"|"margin"|"spacing"
----@param value number
----@param label string
+---@param key "tileWidth"|"tileHeight"|"margin"|"spacing"|table<string, number>
+---@param value number?
+---@param label string?
 function tile.resizeTileset(path, key, value, label)
   local oldTs = tile.tileset(path)
   local file = project.file(path)
@@ -207,10 +207,12 @@ function tile.resizeTileset(path, key, value, label)
   if not current then
     return false
   end
-  local newW = key == "tileWidth" and value or (tonumber(current.tileWidth) or 16)
-  local newH = key == "tileHeight" and value or (tonumber(current.tileHeight) or 16)
-  local newMargin = key == "margin" and value or (tonumber(current.margin) or 0)
-  local newSpacing = key == "spacing" and value or (tonumber(current.spacing) or 0)
+  local updates = type(key) == "table" and key or { [key] = value }
+  label = type(key) == "table" and (label or "Change tile size") or assert(label)
+  local newW = updates.tileWidth or (tonumber(current.tileWidth) or 16)
+  local newH = updates.tileHeight or (tonumber(current.tileHeight) or 16)
+  local newMargin = updates.margin or (tonumber(current.margin) or 0)
+  local newSpacing = updates.spacing or (tonumber(current.spacing) or 0)
   local geomChanged = oldTs ~= nil and oldTs.count > 0
     and (newW ~= oldTs.tileWidth or newH ~= oldTs.tileHeight or newMargin ~= oldTs.margin or newSpacing ~= oldTs.spacing)
 
@@ -268,7 +270,9 @@ function tile.resizeTileset(path, key, value, label)
     if not data then
       return
     end
-    data[key] = (key == "margin" or key == "spacing") and value == 0 and nil or value
+    for field, v in pairs(updates) do
+      data[field] = (field == "margin" or field == "spacing") and v == 0 and nil or v
+    end
     if not geomChanged then
       return
     end

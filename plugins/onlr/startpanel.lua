@@ -6,6 +6,7 @@ local ui = require("ui")
 local fs = require("fs")
 local project = require("project")
 local shared = require("shared")
+local fields = require("fields")
 
 local STYLES = ui.styles()
 
@@ -34,7 +35,7 @@ end
 
 ---@class onlr.editor.Start
 ---@field panel ecs.Panel
----@field form { name: string, location: string, width: integer, height: integer, packages: table<string, boolean> }
+---@field form { name: string, location: string, width: integer, height: integer, windowLinked: boolean, packages: table<string, boolean> }
 ---@field message string? why the last Create was refused
 local Start = {}
 Start.__index = Start
@@ -42,13 +43,13 @@ Start.__index = Start
 function Start.create(panel)
   local packages = {}
   for _, entry in ipairs(project.packages()) do
-    if entry.ours then
-      packages[entry.name] = true
+    if entry.ours or entry.user then
+      packages[entry.name] = entry.group == "builtin"
     end
   end
   return setmetatable({
     panel = panel,
-    form = { name = "My game", location = firstLocation(), width = 1280, height = 720, packages = packages },
+    form = { name = "My game", location = firstLocation(), width = 1280, height = 720, windowLinked = false, packages = packages },
   }, Start)
 end
 
@@ -81,32 +82,61 @@ end
 
 function Start:newProject()
   local form = self.form
-  local packages, count, all = {}, 0, 0
+  local groups = { builtin = {}, firstParty = {}, user = {} }
+  local count, all = 0, 0
   for _, entry in ipairs(project.packages()) do
-    if entry.ours then
+    local manifest = entry.ours or entry.user
+    if manifest then
       all = all + 1
+      if form.packages[entry.name] == nil then
+        form.packages[entry.name] = entry.group == "builtin"
+      end
       count = count + (form.packages[entry.name] and 1 or 0)
-      packages[#packages + 1] = ui.toggle(form.packages[entry.name] == true, { id = "package:" .. entry.name, label = entry.name,
-        tooltip = entry.ours.description, onChange = function(on)
-          form.packages[entry.name] = on
-        end })
+      local desc = manifest.description or ""
+      local list = groups[entry.group] or groups.firstParty
+      list[#list + 1] = ui.column({
+        width = 200,
+        padding = 8,
+        gap = 4,
+        background = "panel",
+        border = "frame",
+        tooltip = desc ~= "" and desc or entry.name,
+      }, {
+        ui.toggle(form.packages[entry.name] == true, {
+          id = "package:" .. entry.name,
+          label = entry.name,
+          onChange = function(on)
+            form.packages[entry.name] = on
+          end,
+        }),
+        desc ~= "" and ui.text(desc, { style = STYLES.note, wrap = true, maxLines = 2 }) or false,
+      })
     end
   end
-  -- four packages to a row, so the form fits beside the Create button
-  local rows = {}
-  for i = 1, #packages, 4 do
-    local cells = {}
-    for j = i, math.min(i + 3, #packages) do
-      cells[#cells + 1] = ui.row({ grow = 1, width = 0 }, { packages[j] })
-    end
-    for _ = #cells + 1, 4 do
-      cells[#cells + 1] = ui.space({ grow = 1, width = 0 })
-    end
-    rows[#rows + 1] = ui.row({ gap = 8 }, cells)
-  end
-  local function setAll(on)
-    for name in pairs(form.packages) do
-      form.packages[name] = on
+  local packageSections = {
+    ui.row({ gap = 8 }, {
+      ui.button("All", { id = "all", onClick = function()
+        for name in pairs(form.packages) do
+          form.packages[name] = true
+        end
+      end }),
+      ui.button("None", { id = "none", onClick = function()
+        for name in pairs(form.packages) do
+          form.packages[name] = false
+        end
+      end }),
+    }),
+    ui.notice("info", "Every package adds to the exported game's size. Remove the ones that the game does not use, in the Packages panel."),
+  }
+  for _, spec in ipairs({
+    { key = "builtin", title = "Built-in (LÖVE)", list = groups.builtin },
+    { key = "firstParty", title = "First-party", list = groups.firstParty },
+    { key = "user", title = "User's", list = groups.user },
+  }) do
+    if #spec.list > 0 then
+      packageSections[#packageSections + 1] = ui.section(spec.title, { id = "packages:" .. spec.key, fold = false }, {
+        ui.row({ wrap = true, gap = 8, stretch = true, align = "start" }, spec.list),
+      })
     end
   end
   return ui.section("New project", { id = "new", fold = false, icon = "folder" }, {
@@ -134,28 +164,29 @@ function Start:newProject()
       end }),
     }),
     ui.property("Window", { tooltip = "The window's size in pixels; Project settings changes it later" }, {
-      ui.row({ gap = 4 }, {
+      ui.row({ gap = 4, align = "center" }, {
         ui.number(form.width, { id = "width", width = 80, min = 1, step = 1, unit = "px", onChange = function(value)
-          form.width = math.floor(value)
+          local nextW = math.max(1, math.floor(value + 0.5))
+          if form.windowLinked then
+            form.height = fields.scalePartner(form.width, form.height, nextW, 1, true)
+          end
+          form.width = nextW
         end }),
         ui.text("\u{00d7}", {}),
         ui.number(form.height, { id = "height", width = 80, min = 1, step = 1, unit = "px", onChange = function(value)
-          form.height = math.floor(value)
+          local nextH = math.max(1, math.floor(value + 0.5))
+          if form.windowLinked then
+            form.width = fields.scalePartner(form.height, form.width, nextH, 1, true)
+          end
+          form.height = nextH
         end }),
+        fields.linkButton("windowLink", form.windowLinked == true, function()
+          form.windowLinked = not form.windowLinked
+          self.panel:redraw()
+        end),
       }),
     }),
-    ui.section(("Packages, %d of %d"):format(count, all), { id = "packages", icon = "folderPackage" }, {
-      ui.row({ gap = 8 }, {
-        ui.button("All", { id = "all", onClick = function()
-          setAll(true)
-        end }),
-        ui.button("None", { id = "none", onClick = function()
-          setAll(false)
-        end }),
-      }),
-      table.unpack(rows),
-    }),
-    ui.notice("info", "Every package adds to the exported game's size. Remove the ones that the game does not use, in the Packages panel."),
+    ui.section(("Packages, %d of %d"):format(count, all), { id = "packages", icon = "folderPackage" }, packageSections),
     self.message and ui.notice("error", self.message) or false,
     ui.row({ gap = 8 }, {
       ui.space({}),
@@ -189,11 +220,18 @@ function Start:view()
 end
 
 function Start:saveState()
-  local ids = { "name", "location", "width", "height", "all", "none", "create", "open" }
+  local ids = { "name", "location", "width", "height", "windowLink", "all", "none", "create", "open",
+    "packages:builtin", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name
   end
-  return { rects = rectsOf(self.panel, ids), message = self.message }
+  return {
+    rects = rectsOf(self.panel, ids),
+    message = self.message,
+    width = self.form.width,
+    height = self.form.height,
+    packages = self.form.packages,
+  }
 end
 
 ecs.panel.registerType(ui.panelType({

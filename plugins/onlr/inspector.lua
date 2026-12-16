@@ -313,6 +313,7 @@ end
 ---@field panel ecs.Panel
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
 ---without either a component and a heading's section open and a group's and a list's folded
+---@field links table<string, boolean> proportional link states for the session alone, by node/component key
 ---@field drops table[] the rows of the last draw that take a dragged file or node
 ---@field scale number the surface's pixels for each layout unit, at the last draw
 ---@field lock { file: string, paths: string[] }? the nodes that it keeps showing while others are chosen
@@ -486,8 +487,8 @@ function Inspector:control(subject, id, decl, value, set)
       self:fileRow(id, value ~= MIXED and path or MIXED, "sound", nil, function(new)
         write(new ~= "" and new or nil, stream)
       end, known),
-      ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", label = "Stream",
-        tooltip = "LÖVE streams the file as it plays, as music needs. Off, it decodes it whole when it loads, as short sounds need",
+      ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", look = "switch", label = "Stream",
+        tooltip = "Stream from disk while playing (music); off decodes whole into memory (sound effects)",
         onChange = function(on)
           write(path, on)
         end }),
@@ -958,19 +959,61 @@ function Inspector:fileSubject(out)
   end), setField("name")))
   for _, row in ipairs(FIELDS) do
     local names, stored, defaults, parts = {}, {}, {}, {}
+    local isScale = row[1] == "Scale"
+    local scaleLinkKey, scaleLinked
+    if isScale then
+      scaleLinkKey = file .. ":" .. key .. ":scale"
+      local sx = common(nodes, function(n)
+        return n.sclX
+      end)
+      local sy = common(nodes, function(n)
+        return n.sclY
+      end)
+      scaleLinked = self.links[scaleLinkKey]
+      if scaleLinked == nil then
+        scaleLinked = sx ~= MIXED and sy ~= MIXED and sx == sy
+      end
+    end
     for i = 2, #row do
       local name = row[i][1]
       local value = common(nodes, function(n)
         return n[name]
       end)
       local set, decl = setField(name), nil
+      if isScale and scaleLinked then
+        set = function(n, live)
+          if live then
+            for _, node in ipairs(nodes) do
+              local oldA = name == "sclX" and (node.sclX or 1) or (node.sclY or 1)
+              local oldB = name == "sclX" and (node.sclY or 1) or (node.sclX or 1)
+              local partner = fields.scalePartner(oldA, oldB, n)
+              runners.change(file, node.path, name == "sclX" and { sclX = n, sclY = partner } or { sclX = partner, sclY = n })
+            end
+          else
+            local changes = {}
+            for _, node in ipairs(nodes) do
+              local oldA = name == "sclX" and (node.sclX or 1) or (node.sclY or 1)
+              local oldB = name == "sclX" and (node.sclY or 1) or (node.sclX or 1)
+              local partner = fields.scalePartner(oldA, oldB, n)
+              changes[node.path] = name == "sclX" and { sclX = n, sclY = partner } or { sclX = partner, sclY = n }
+            end
+            project.setFields(file, changes, "Set Scale")
+          end
+        end
+      end
       names[#names + 1], stored[#stored + 1], defaults[#defaults + 1] = name, value, row[i][2]
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
       parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
     end
-    ownRow(names, row[1], #parts > 1 and ui.row({ gap = 4, grow = 1 }, parts) or parts[1], stored, defaults)
+    if isScale then
+      parts[#parts + 1] = fields.linkButton(key .. ":scaleLink", scaleLinked, function()
+        self.links[scaleLinkKey] = not scaleLinked
+        self.panel:redraw()
+      end)
+    end
+    ownRow(names, row[1], #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1], stored, defaults)
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
@@ -1133,28 +1176,142 @@ function Inspector:fileSubject(out)
         end }, headingRows)
       end
     end
-    for _, decl in ipairs(info and info.properties or {}) do
-      declared[decl.name] = true
+    local props = info and info.properties or {}
+    local i = 1
+    while i <= #props do
+      local decl = props[i]
       local named = decl.options and decl.options.heading
       if type(named) == "string" and named ~= "" then
         endSection()
         heading, headingRows = named, {}
         into = headingRows
       end
-      if holds(decl.options and decl.options.when or {}) then
-        local settled = settleAngles(decl, holds) --[[@as table]]
-        -- a property's description is its option, or the `---` comment above its line in its type's file (DESIGN 13.4)
-        local doc = docs and docs.properties[decl.name]
-        if doc and not (settled.options and settled.options.description) then
-          local options = {}
-          for k, v in pairs(settled.options or {}) do
-            options[k] = v
+      local nextDecl = props[i + 1]
+      local nextNamed = nextDecl and nextDecl.options and nextDecl.options.heading
+      local nextStartsHeading = type(nextNamed) == "string" and nextNamed ~= ""
+      local opts = decl.options or {}
+      local nextOpts = nextDecl and nextDecl.options or {}
+      local isSizePair = decl.name == "width" and nextDecl and nextDecl.name == "height"
+        and (decl.kind == "number" or decl.kind == "integer")
+        and (nextDecl.kind == "number" or nextDecl.kind == "integer")
+        and not nextStartsHeading
+        and not (type(opts.min) == "number" and type(opts.max) == "number")
+        and not (type(nextOpts.min) == "number" and type(nextOpts.max) == "number")
+        and holds(opts.when or {}) and holds(nextOpts.when or {})
+      if isSizePair then
+        declared[decl.name] = true
+        declared[nextDecl.name] = true
+        local wVal = valueOf("width", decl.default)
+        local hVal = valueOf("height", nextDecl.default)
+        local pairLock = lockOf(cid .. ":width", file, paths, { typeName .. ".width", typeName .. ".height" })
+        local sizeLinkKey = file .. ":" .. cid .. ":size"
+        local sizeLinked = self.links[sizeLinkKey] == true
+        local function setSize(changedName)
+          local otherName = changedName == "width" and "height" or "width"
+          local otherDecl = changedName == "width" and nextDecl or decl
+          local otherOpts = otherDecl.options or {}
+          local otherMin = type(otherOpts.min) == "number" and otherOpts.min or nil
+          local otherInt = otherDecl.kind == "integer"
+          return function(newA, live)
+            if not sizeLinked or wVal == MIXED or hVal == MIXED then
+              setProperty(changedName)(newA, live)
+              return
+            end
+            if live then
+              for _, node in ipairs(nodes) do
+                local vals = node.components[typeName].values
+                local oldA = vals[changedName] ~= nil and vals[changedName] or (changedName == "width" and decl.default or nextDecl.default)
+                local oldB = vals[otherName] ~= nil and vals[otherName] or otherDecl.default
+                local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
+                runners.change(file, node.path, nil, { [typeName] = { [changedName] = newA, [otherName] = partner } })
+              end
+              nodeview.showValues(file, typeName, changedName, newA)
+            else
+              nodeview.showValues(nil)
+              local oldA = changedName == "width" and wVal or hVal
+              local oldB = changedName == "width" and hVal or wVal
+              local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
+              project.setValues(file, paths, typeName, { [changedName] = newA, [otherName] = partner }, "Set Size")
+            end
           end
-          options.description = doc
-          settled.options = options
         end
-        self:rows(subject, into, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
-          setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
+        local control = ui.row({ gap = 4, grow = 1, align = "center" }, {
+          number(cid .. ":width", wVal, setSize("width"), decl),
+          number(cid .. ":height", hVal, setSize("height"), nextDecl),
+          fields.linkButton(cid .. ":sizeLink", sizeLinked, function()
+            self.links[sizeLinkKey] = not sizeLinked
+            self.panel:redraw()
+          end),
+        })
+        if pairLock.on then
+          disable(control)
+        end
+        local wChanged, hChanged = false, false
+        for _, node in ipairs(nodes) do
+          local c = node.components[typeName]
+          if not node.own and c.base then
+            wChanged = wChanged or c.changed.width == true
+            hChanged = hChanged or c.changed.height == true
+          end
+        end
+        local mark
+        if wChanged or hChanged then
+          mark = resetMark(cid .. ":width", function()
+            if #nodes == 1 then
+              local base = nodes[1].components[typeName].base
+              if base.width ~= nil and base.height ~= nil then
+                project.setValues(file, paths, typeName, { width = base.width, height = base.height }, "Put back Size")
+                return
+              end
+            end
+            if wChanged then
+              project.setProperty(file, paths, typeName, "width", nil)
+            end
+            if hChanged then
+              project.setProperty(file, paths, typeName, "height", nil)
+            end
+          end)
+        end
+        local reset = false ---@type ui.Element|false
+        local wDiffers = wVal ~= MIXED and decl.default ~= nil and not format.same(wVal, decl.default)
+        local hDiffers = hVal ~= MIXED and nextDecl.default ~= nil and not format.same(hVal, nextDecl.default)
+        if not mark and not pairLock.on and (wDiffers or hDiffers) then
+          reset = fields.reset(cid .. ":width", "Reset: back to the type's default", function()
+            if decl.default ~= nil and nextDecl.default ~= nil then
+              project.setValues(file, paths, typeName, { width = decl.default, height = nextDecl.default }, "Reset Size")
+            else
+              if wDiffers then
+                setProperty("width")(format.copy(decl.default))
+              end
+              if hDiffers then
+                setProperty("height")(format.copy(nextDecl.default))
+              end
+            end
+          end)
+        end
+        local description = opts.description or (docs and docs.properties.width) or nextOpts.description or (docs and docs.properties.height)
+        into[#into + 1] = property(reset and { { text = "Size", color = "accent" } } or "Size", description, {
+          pairLock.element, control, atEnd(mark), reset or false,
+        })
+        i = i + 2
+      else
+        declared[decl.name] = true
+        if holds(opts.when or {}) then
+          local settled = settleAngles(decl, holds) --[[@as table]]
+          -- a property's description is its option, or the `---` comment above its line in its type's file (DESIGN 13.4)
+          local doc = docs and docs.properties[decl.name]
+          if doc and not (settled.options and settled.options.description) then
+            local options = {}
+            for k, v in pairs(settled.options or {}) do
+              options[k] = v
+            end
+            options.description = doc
+            settled.options = options
+          end
+          self:rows(subject, into, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
+            setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
+        end
+        i = i + 1
       end
     end
     endSection()
@@ -1461,7 +1618,7 @@ function Inspector:drop(event)
 end
 
 function Inspector.create(panel, saved, version)
-  local self = setmetatable({ panel = panel, folded = {}, drops = {}, scale = 1 }, Inspector)
+  local self = setmetatable({ panel = panel, folded = {}, links = {}, drops = {}, scale = 1 }, Inspector)
   shared.inspectors[panel] = true
   if version == STATE_VERSION and type(saved) == "table" then
     self.folded = saved.folded or {}
