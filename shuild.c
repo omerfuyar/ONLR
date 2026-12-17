@@ -18,7 +18,7 @@ static struct
     // what the command line chooses
     struct
     {
-        const char *openecs;  // the folder of OpenECS's release
+        const char *openecs;  // the folder of OpenECS's build
         const char *love;     // LÖVE's executable
         const char *compiler; // compiles this file again when it changes
         SHUFlagList editor;   // start the editor, on the project's folder it names, if any
@@ -50,11 +50,11 @@ static const SHUFlag FLAGS[] = {
     SHU_FLAG_SWITCH("-i", "--install", &CONFIG.FLAGS.install, "Add the editor to the system's launcher, with this repository's OpenECS and preset"),
     SHU_FLAG_SWITCH("-u", "--uninstall", &CONFIG.FLAGS.uninstall, "Remove it from the system's launcher"),
     SHU_FLAG_LIST("-t", "--test", "SAMPLE", &CONFIG.FLAGS.tests,
-                  "Then run the tests of the samples named, such as coinrun, or of every sample.\n"
+                  "Then run the tests of the samples named, such as gallery.\n"
                   "Prints pass or FAIL for each"),
     SHU_FLAG_STRING("-j", "--jobs", "N", &CONFIG.FLAGS.jobs,
                     "How many tests run at once, up to 64; 0, the default, runs as many as the computer has processors"),
-    SHU_FLAG_STRING("-o", "--openecs", "FOLDER", &CONFIG.FLAGS.openecs, "The folder of OpenECS's release, from this folder: OpenECS/ (the default)"),
+    SHU_FLAG_STRING("-o", "--openecs", "FOLDER", &CONFIG.FLAGS.openecs, "The folder of OpenECS's build, from this folder: OpenECS/ (the default)"),
     SHU_FLAG_STRING("-l", "--love", "PROGRAM", &CONFIG.FLAGS.love, "LÖVE 11.5's executable: what the variable LOVE names, or love (the default)"),
     SHU_FLAG_STRING("-c", "--compiler", "CC", &CONFIG.FLAGS.compiler, "The compiler that compiles this file again when it changes: gcc (the default), or clang"),
     SHU_FLAG_SWITCH("-h", "--help", &CONFIG.FLAGS.help, "Show this help"),
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     if (CONFIG.FLAGS.help)
     {
         SHU_FlagsPrintHelp(FLAGS);
-        printf("\nPuts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: " SHUM_LOG_COMMAND("love samples/coinrun") "\n");
+        printf("\nPuts the engine and the packages into every sample, as a project holds them, so LÖVE runs a sample: " SHUM_LOG_COMMAND("love samples/gallery") "\n");
         return 0;
     }
 
@@ -342,7 +342,7 @@ static double Now(void)
 /// @brief A sample's test: LÖVE's run of its test.lua, or OpenECS's of one of its editor's tests, editortest.lua or editortest_<part>.lua.
 typedef struct Test
 {
-    char *name;   // the sample's name, such as coinrun
+    char *name;   // the sample's name, such as gallery
     char *kind;   // what follows it when it is printed, such as ", the editor's test of git"
     char *log;    // its output, named from this folder
     char *folder; // where it runs, or NULL for this folder
