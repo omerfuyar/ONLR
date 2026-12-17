@@ -299,7 +299,7 @@ Kept as they are, by the owner's choice:
 
 ## Tasks
 
-- **Package managers, for later,** as the owner asked on 2026-12-17. The goal is the primary repositories, pacman's, apt's and winget's, through the secondary ones first. OpenECS's part is in its TODO.md, Tasks.
+- **Package managers, after the 1.0.0 releases of ONLR and of OpenECS,** as the owner asked on 2026-12-17. The goal is the primary repositories, pacman's, apt's and winget's, through the secondary ones first. OpenECS's part is in its TODO.md, Tasks.
   - **Secondary channels, which the owner submits and keeps:** `onlr-bin` on the AUR, a `PKGBUILD` that unpacks the release's Linux archive into `/opt/onlr` with a `/usr/bin/onlr` wrapper; winget, a manifest of the Windows zip as a portable app, by pull request to `microsoft/winget-pkgs`; Scoop, a manifest in a bucket; Flathub, which needs an AppStream `metainfo.xml` and the sandbox's permissions for running LÖVE, any project folder and the runtimes' download; then Snap, likely with classic confinement, and Chocolatey.
   - **Primary repositories,** Arch's, Debian's and Ubuntu's, Fedora's: a maintainer adopts a package, or the owner becomes one through Debian's sponsors or Fedora's review. They build from source and need:
     - the system's LÖVE: the editor downloads its own (DESIGN 15.2), which distributions do not allow. A default that a packager sets, through `onlr.love`, keeps the release archive as it is;
