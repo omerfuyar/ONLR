@@ -105,21 +105,21 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 
 Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, **Edit**, **Game**, **Panel**, **Window**) cover global actions. Reopen closed panels from **Panel** (grouped under **onlr** and **std** categories; `•` marks panels open in the current workspace). Typing inside any menu filters all submenus. Toolbars wrap when narrow or docked vertically and scroll if overflowed.
 
-| Panel | Default area | Purpose |
-| ----- | ------------ | ------- |
-| **Node hierarchy** | Left | Tree of nodes in the open node file; select, rename, reorder, and reparent nodes. |
-| **Transform** | Top toolbar (left) | Active transform tool, pivot mode, and snap toggle/step (2.1). |
-| **Game** | Top toolbar (right) | Play, Play this node, Pause, Step, Stop, preview window size, Turn/Touch toggles, and live FPS/frame times. |
-| **Node view** | Center | Visual canvas showing the active node file; select, move, rotate, scale, and paint tiles. |
-| **Inspector** | Right | Node properties (`Active`, `Name`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`). |
-| **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9). |
-| **Viewer** | Bottom right | Previews the image, audio, or text selected in **Files**. |
-| **Action** | Top right | Undo, Redo, Save, and unsaved change count. |
-| **Files** | Bottom | Folder tree and file grid. Supports multi-select (marquee, `Ctrl+Click`, `Shift+Click`, `Ctrl+A`), drag/move, delete, Back/Forward history (`Alt+Left`/`Alt+Right` or mouse buttons), and external file drops. |
-| **Console** | Tab beside Files | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**. |
-| **Git** | Tab beside Files/Console | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3). |
-| **History** | Tab beside Inspector | Full undo/redo history; click an entry to jump to that state. |
-| **Search** | Top right (`Ctrl+K`) | Search nodes, files, components, functions, and commands (**Panel › onlr › Scene › Search** pins it as a panel). |
+| Panel                            | Default area               | Purpose                                                                                                                                                                                                        |
+| -------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Node hierarchy**               | Left                       | Tree of nodes in the open node file; select, rename, reorder, and reparent nodes.                                                                                                                              |
+| **Transform**                    | Top toolbar (left)         | Active transform tool, pivot mode, and snap toggle/step (2.1).                                                                                                                                                 |
+| **Game**                         | Top toolbar (right)        | Play, Play this node, Pause, Step, Stop, preview window size, Turn/Touch toggles, and live FPS/frame times.                                                                                                    |
+| **Node view**                    | Center                     | Visual canvas showing the active node file; select, move, rotate, scale, and paint tiles.                                                                                                                      |
+| **Inspector**                    | Right                      | Node properties (`Active`, `Name`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`).                     |
+| **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9).                                                                                                                                                          |
+| **Viewer**                       | Bottom right               | Previews the image, audio, or text selected in **Files**.                                                                                                                                                      |
+| **Action**                       | Top right                  | Undo, Redo, Save, and unsaved change count.                                                                                                                                                                    |
+| **Files**                        | Bottom                     | Folder tree and file grid. Supports multi-select (marquee, `Ctrl+Click`, `Shift+Click`, `Ctrl+A`), drag/move, delete, Back/Forward history (`Alt+Left`/`Alt+Right` or mouse buttons), and external file drops. |
+| **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
+| **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
+| **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, functions, and commands (**Panel › onlr › Scene › Search** pins it as a panel).                                                                                               |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -143,12 +143,12 @@ Common workflows:
 
 The **Transform** toolbar controls mouse actions in **Node view**:
 
-| Tool | Key | Behavior |
-| ---- | --- | -------- |
-| **Move** | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis. |
-| **Rotate** | `E` | Rotate selected nodes around the active pivot. |
-| **Scale** | `R` | Scale selected nodes; drag edge handles to scale one axis. |
-| **Shape** | `T` | Resize shapes or bounds from corners/edges, and drag custom script point handles (4.3). |
+| Tool       | Key | Behavior                                                                                    |
+| ---------- | --- | ------------------------------------------------------------------------------------------- |
+| **Move**   | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis. |
+| **Rotate** | `E` | Rotate selected nodes around the active pivot.                                              |
+| **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                  |
+| **Shape**  | `T` | Resize shapes or bounds from corners/edges, and drag custom script point handles (4.3).     |
 
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
@@ -157,14 +157,14 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 
 The grey **Window** outline marks your game's viewport. The **Overlays** toolbar (top right) toggles per-view visibility:
 
-| Overlay | Shows |
-| ------- | ----- |
-| **Grid** | Snap grid lines (snapping stays active when hidden). |
-| **Window** | Window frame (or `push.screen` frame when configured on Top node). |
-| **Axes** | Transform gizmos and selected node outlines. |
-| **Target** | Editor-only marks (camera bounds, light ranges, collision shapes). |
-| **Sparkle** | Node shaders (when off, nodes draw unshaded). |
-| **Motion** | Live previews for animations, particles, and time-based shaders on selected nodes. |
+| Overlay     | Shows                                                                              |
+| ----------- | ---------------------------------------------------------------------------------- |
+| **Grid**    | Snap grid lines (snapping stays active when hidden).                               |
+| **Window**  | Window frame (or `push.screen` frame when configured on Top node).                 |
+| **Axes**    | Transform gizmos and selected node outlines.                                       |
+| **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                 |
+| **Sparkle** | Node shaders (when off, nodes draw unshaded).                                      |
+| **Motion**  | Live previews for animations, particles, and time-based shaders on selected nodes. |
 
 ### 2.2 Tiles
 
@@ -326,18 +326,18 @@ Use composition instead of inheritance: put shared logic in `shared/` modules or
 
 All component callbacks are optional (DESIGN 6.3):
 
-| Callback | When called |
-| -------- | ----------- |
-| `load()` | Once when the node enters the tree with serialized values already populated. Initialize local state here. |
-| `start()` | Once before the first `update`, after all sibling nodes have loaded. Look up other nodes here. |
-| `update(dt)` | Every frame with frame delta `dt` in seconds. |
-| `fixedUpdate(dt)` | Fixed-timestep update at the rate set in **Project settings** (`fixedRate`). |
-| `lateUpdate(dt)` | Every frame after all `update` calls (useful for camera follow). |
-| `draw()` | Every frame with the node's local transform already pushed (draw at `0, 0`). |
-| LÖVE callbacks | Any LÖVE callback (`keypressed`, `mousepressed`, `resize`, etc.). |
-| `enable()`, `disable()` | When the component or its node is enabled/disabled. |
-| `nodePaused()`, `nodeResumed()` | When `node:setPaused` pauses/resumes the node or an ancestor (e.g. pause audio). |
-| `destroy()` | Once when the node is destroyed or the scene unloads. |
+| Callback                        | When called                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `load()`                        | Once when the node enters the tree with serialized values already populated. Initialize local state here. |
+| `start()`                       | Once before the first `update`, after all sibling nodes have loaded. Look up other nodes here.            |
+| `update(dt)`                    | Every frame with frame delta `dt` in seconds.                                                             |
+| `fixedUpdate(dt)`               | Fixed-timestep update at the rate set in **Project settings** (`fixedRate`).                              |
+| `lateUpdate(dt)`                | Every frame after all `update` calls (useful for camera follow).                                          |
+| `draw()`                        | Every frame with the node's local transform already pushed (draw at `0, 0`).                              |
+| LÖVE callbacks                  | Any LÖVE callback (`keypressed`, `mousepressed`, `resize`, etc.).                                         |
+| `enable()`, `disable()`         | When the component or its node is enabled/disabled.                                                       |
+| `nodePaused()`, `nodeResumed()` | When `node:setPaused` pauses/resumes the node or an ancestor (e.g. pause audio).                          |
+| `destroy()`                     | Once when the node is destroyed or the scene unloads.                                                     |
 
 Top-level code outside callbacks also runs in the editor preview process, so keep module top level purely declarative.
 
@@ -345,22 +345,22 @@ Top-level code outside callbacks also runs in the editor preview process, so kee
 
 Declare Inspector-editable properties with `onlr.property` and read them via `self.<name>` (DESIGN 6.2):
 
-| Helper | Inspector control | Value in script |
-| ------ | ----------------- | --------------- |
-| `bool` | Checkbox/toggle | `boolean` |
-| `integer`, `number` | Number field (plus slider when `min` and `max` are set) | `number` |
-| `string` | Text field | `string` |
-| `choice` | Dropdown of `choices` | Selected `string` |
-| `color` | Color swatch/picker | `{ r, g, b, a }` |
-| `image`, `sound`, `font` | Asset picker + preview | Loaded LÖVE `Image`, `Source`, or `Font` |
-| `file`, `nodeFile` | File picker | Project-relative path string |
-| `node` | Node picker | Node reference |
-| `component` | Node picker filtered by component type | Target component reference |
-| `vector` | Inline `X Y` fields | `{ x, y }` |
-| `vector3` | Inline `X Y Z` fields | `{ x, y, z }` |
-| `curve` | Interactive curve editor | Curve object (`:at(x)`) |
-| `gradient` | Interactive color gradient bar | Gradient object (`:at(t)`) |
-| `group`, `list` | Foldable section / array | Lua table |
+| Helper                   | Inspector control                                       | Value in script                          |
+| ------------------------ | ------------------------------------------------------- | ---------------------------------------- |
+| `bool`                   | Checkbox/toggle                                         | `boolean`                                |
+| `integer`, `number`      | Number field (plus slider when `min` and `max` are set) | `number`                                 |
+| `string`                 | Text field                                              | `string`                                 |
+| `choice`                 | Dropdown of `choices`                                   | Selected `string`                        |
+| `color`                  | Color swatch/picker                                     | `{ r, g, b, a }`                         |
+| `image`, `sound`, `font` | Asset picker + preview                                  | Loaded LÖVE `Image`, `Source`, or `Font` |
+| `file`, `nodeFile`       | File picker                                             | Project-relative path string             |
+| `node`                   | Node picker                                             | Node reference                           |
+| `component`              | Node picker filtered by component type                  | Target component reference               |
+| `vector`                 | Inline `X Y` fields                                     | `{ x, y }`                               |
+| `vector3`                | Inline `X Y Z` fields                                   | `{ x, y, z }`                            |
+| `curve`                  | Interactive curve editor                                | Curve object (`:at(x)`)                  |
+| `gradient`               | Interactive color gradient bar                          | Gradient object (`:at(t)`)               |
+| `group`, `list`          | Foldable section / array                                | Lua table                                |
 
 Notes on property options:
 
@@ -387,20 +387,20 @@ Notes on property options:
 
 ### 4.4 Nodes and components API
 
-| Task | Code |
-| ---- | ---- |
-| Move node | `self.node.posX = self.node.posX + 10` |
-| Rotate node | `self.node.rot = self.node.rot + math.rad(90)` (radians in code, degrees in Inspector) |
-| Access sibling component | `self.node.components.onlr.sprite`, `self.node.components.player` |
-| Find node by name | `onlr.tree.find("Player")` |
-| Find component(s) by type | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")` |
-| Spawn node file instance | `onlr.tree.spawn("nodes/coin.lua", x, y)` |
-| Destroy node | `node:destroy()` (check `node:isDestroyed()` on cached references) |
-| Switch root scene | `onlr.tree.loadRoot("nodes/level2.lua")` |
-| Enable / disable | `node:setActive(false)`, `component:setEnabled(false)` |
-| Pause subtree | `node:setPaused(true)` |
-| Broadcast message | `node:send("hit", 10)` (calls `hit(10)` on components that define it) |
-| Transform point to world | `node:toWorld(0, 0)` |
+| Task                      | Code                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| Move node                 | `self.node.posX = self.node.posX + 10`                                                 |
+| Rotate node               | `self.node.rot = self.node.rot + math.rad(90)` (radians in code, degrees in Inspector) |
+| Access sibling component  | `self.node.components.onlr.sprite`, `self.node.components.player`                      |
+| Find node by name         | `onlr.tree.find("Player")`                                                             |
+| Find component(s) by type | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`            |
+| Spawn node file instance  | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                              |
+| Destroy node              | `node:destroy()` (check `node:isDestroyed()` on cached references)                     |
+| Switch root scene         | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
+| Enable / disable          | `node:setActive(false)`, `component:setEnabled(false)`                                 |
+| Pause subtree             | `node:setPaused(true)`                                                                 |
+| Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
+| Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
 Nodes do not have separate tags—use empty marker components and `onlr.tree.findAllComponents("enemy")`. As in LÖVE, `update(dt)` passes raw `dt` unclamped (`dt = math.min(dt, 0.1)` if needed). Full engine API is documented in `DESIGN 7.2`.
 
@@ -470,12 +470,12 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 - **Covers:** `draws` applies Pass 1 to each child draw separately; `picture` renders the subtree to a canvas first and applies shaders to the composite image (all subsequent passes always shade the composite).
 - **Uniform hints:** Trailing comments on `extern` declarations configure Inspector widgets:
 
-  | Comment hint | Type | Inspector behavior |
-  | ------------ | ---- | ------------------ |
-  | `0 to 1` | `number` / `int` | Slider range |
-  | `color` | `vec3` / `vec4` | Color picker (defaults to white) |
-  | `default 0.5` | any except image | Default value (`default 1 0 0 1` for vectors) |
-  | `: description` | any | Tooltip text |
+  | Comment hint    | Type             | Inspector behavior                            |
+  | --------------- | ---------------- | --------------------------------------------- |
+  | `0 to 1`        | `number` / `int` | Slider range                                  |
+  | `color`         | `vec3` / `vec4`  | Color picker (defaults to white)              |
+  | `default 0.5`   | any except image | Default value (`default 1 0 0 1` for vectors) |
+  | `: description` | any              | Tooltip text                                  |
 
   Combine with commas, e.g. `extern number amount; // 0 to 1, default 0.5: Blend amount`.
 
@@ -487,17 +487,17 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 `onlr.text` supports inline rich-text tags:
 
-| Tag | Effect |
-| --- | ------ |
-| `[color=#ff4040]...[/color]` | Tints text color |
-| `[shake]...[/shake]` | Jitters characters |
-| `[wave]...[/wave]` | Sine-wave vertical motion |
-| `[rainbow]...[/rainbow]` | Cycles rainbow hue |
-| `[fade]...[/fade]` | Fades each glyph as revealed |
-| `[pause=0.5]` | Pauses typing for N seconds |
-| `[wait]` | Pauses typing until `:advance()` |
-| `[speed=2]...[/speed]` | Multiplies typing speed |
-| `[voice=sounds/king.wav]...[/voice]` | Switches typing sound |
+| Tag                                  | Effect                           |
+| ------------------------------------ | -------------------------------- |
+| `[color=#ff4040]...[/color]`         | Tints text color                 |
+| `[shake]...[/shake]`                 | Jitters characters               |
+| `[wave]...[/wave]`                   | Sine-wave vertical motion        |
+| `[rainbow]...[/rainbow]`             | Cycles rainbow hue               |
+| `[fade]...[/fade]`                   | Fades each glyph as revealed     |
+| `[pause=0.5]`                        | Pauses typing for N seconds      |
+| `[wait]`                             | Pauses typing until `:advance()` |
+| `[speed=2]...[/speed]`               | Multiplies typing speed          |
+| `[voice=sounds/king.wav]...[/voice]` | Switches typing sound            |
 
 Combine attributes inside tags (e.g. `[wave amplitude=6 frequency=2]`, `[shake=3]`), nest tags, and escape literal brackets as `[[`. See `DESIGN 10.1` for all options.
 
@@ -539,24 +539,24 @@ return Talk
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
-| Package | Purpose | Components |
-| ------- | ------- | ---------- |
-| `anim8` | Sprite-sheet animations | `animation` |
-| `astar` | Grid A* pathfinding | `finder`, `mover` |
-| `audio` | Positional audio sources, listener, mixer | `source`, `listener`, `mixer` |
-| `baton` | Keyboard/mouse/gamepad action mapping | `input` |
-| `binser` | Save/load `onlr.saved` state | module: `require("binser.save")` |
-| `bump` | AABB collision & sliding | `world`, `body` |
-| `flux` | Property tweening | `tweens` |
-| `moonshine` | Post-processing effect chains | `chain`, `effect` |
-| `particles` | LÖVE particle systems | `emitter` |
-| `physics` | Box2D rigid-body physics | `world`, `body`, `collider`, `joint` |
-| `push` | Fixed-resolution screen scaling | `screen` |
-| `shadows` | 2D dynamic lighting & shadows | `world`, `light`, `caster` |
-| `smiti18n` | Localization from `languages/*.lua` | `language` |
-| `statemachine` | Finite state machines | `machine` |
-| `suit` | In-game UI widgets | `button`, `label`, `slider`, etc. |
-| `tick` | Node-scoped timers | `timers` |
+| Package        | Purpose                                   | Components                           |
+| -------------- | ----------------------------------------- | ------------------------------------ |
+| `anim8`        | Sprite-sheet animations                   | `animation`                          |
+| `astar`        | Grid A* pathfinding                       | `finder`, `mover`                    |
+| `audio`        | Positional audio sources, listener, mixer | `source`, `listener`, `mixer`        |
+| `baton`        | Keyboard/mouse/gamepad action mapping     | `input`                              |
+| `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`     |
+| `bump`         | AABB collision & sliding                  | `world`, `body`                      |
+| `flux`         | Property tweening                         | `tweens`                             |
+| `moonshine`    | Post-processing effect chains             | `chain`, `effect`                    |
+| `particles`    | LÖVE particle systems                     | `emitter`                            |
+| `physics`      | Box2D rigid-body physics                  | `world`, `body`, `collider`, `joint` |
+| `push`         | Fixed-resolution screen scaling           | `screen`                             |
+| `shadows`      | 2D dynamic lighting & shadows             | `world`, `light`, `caster`           |
+| `smiti18n`     | Localization from `languages/*.lua`       | `language`                           |
+| `statemachine` | Finite state machines                     | `machine`                            |
+| `suit`         | In-game UI widgets                        | `button`, `label`, `slider`, etc.    |
+| `tick`         | Node-scoped timers                        | `timers`                             |
 
 - Manage packages in **Panel › onlr › Project › Packages** (**Add**, **Update**, **Remove**, **Remove unused**, and **Restore packages** when cloned from git).
 - Adding `physics.body` attaches `physics.collider` automatically if missing; incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
@@ -580,12 +580,12 @@ Open **Panel › onlr › Project › Export**, set the output **Folder** (relat
 - **Linux** (`.tar.gz`) / **Windows** (`.zip`): Standalone builds bundling LÖVE. Download each platform's runtime under **Needs** (or set `onlr.linuxRuntime` on Windows to an extracted AppImage folder). Windows builds embed your project **Icon**, **Name**, and **Game version** (use an icon ≥ 256 px).
 - **Android** (`.apk` / `.aab`): Built with `love-android` and Gradle. Under **Needs**, download `love-android`, point `onlr.jdk` (or `JAVA_HOME`) to **JDK 17** (later JDKs are unsupported by love-android Gradle), and install **Android Studio** with a writable SDK folder (`~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`) containing **API 34**, **NDK 25.2.9519653**, **Build-Tools 34**, and **Command-line Tools**.
 
-  | System | JDK 17 | Android Studio |
-  | ------ | ------ | -------------- |
-  | Arch | `sudo pacman -S jdk17-openjdk` | `yay -S android-studio` |
-  | Ubuntu | `sudo apt install openjdk-17-jdk` | `sudo snap install android-studio --classic` |
-  | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio` |
-  | Other | Eclipse Temurin 17 (`adoptium.net`) | `developer.android.com/studio` or Flathub |
+  | System  | JDK 17                                          | Android Studio                               |
+  | ------- | ----------------------------------------------- | -------------------------------------------- |
+  | Arch    | `sudo pacman -S jdk17-openjdk`                  | `yay -S android-studio`                      |
+  | Ubuntu  | `sudo apt install openjdk-17-jdk`               | `sudo snap install android-studio --classic` |
+  | Windows | `winget install EclipseAdoptium.Temurin.17.JDK` | `winget install Google.AndroidStudio`        |
+  | Other   | Eclipse Temurin 17 (`adoptium.net`)             | `developer.android.com/studio` or Flathub    |
 
   Set **Package id** (reverse domain like `com.yourname.coinrun`), pick **Build** (**Try on a phone (.apk)** debug build, **Google Play (.aab)**, or **Other stores (.apk)**), and create/select a keystore with **Make a key…** (back up your keystore and password outside the project—store updates require the same key).
 
@@ -593,33 +593,33 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 
 ## 10. Keys
 
-| Key | Where | Action |
-| --- | ----- | ------ |
-| `Ctrl+Z` | Everywhere | Undo |
-| `Ctrl+Y`, `Ctrl+Shift+Z` | Everywhere | Redo |
-| `Ctrl+S` | Everywhere | Save all modified files |
-| `Ctrl+K` | Everywhere | Open global search |
-| `Alt+W`, `1`–`4` | Everywhere | Switch to Scene, Script, Shader, or Tile workspace |
-| `F5`, `F6` | Everywhere | Play / Play this node |
-| `F7`, `F8`, `Shift+F5` | Everywhere | Pause / Step / Stop |
-| `W`, `E`, `R`, `T` | Node view, Transform | Move, Rotate, Scale, Shape tools |
-| `F` | Node view, Hierarchy | Frame selected nodes |
-| `F` | Graph | Frame selected blocks |
-| `H`, `L` | Node view, Hierarchy | Hide / Lock selected nodes in Node view |
-| `Ctrl+D` | Node view, Hierarchy, Graph | Duplicate |
-| `Delete`, `Backspace` | Node view, Hierarchy, Graph | Delete |
-| `Delete` | Files | Delete selected files/folder |
-| `F2` | Files, Hierarchy | Rename |
-| `Ctrl+A` | Files | Select all items in current folder |
-| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files | Folder history back/forward |
-| `Ctrl+C`, `Ctrl+V` | Node view, Graph | Copy / Paste |
-| `Ctrl+A` | Node view, Hierarchy, Graph | Select all nodes or blocks |
-| `Shift+A` | Node view, Hierarchy | Select with children |
-| `Ctrl+F` | Hierarchy, Console | Filter/search |
-| `Ctrl` (while dragging) | Node view | Invert snap setting for this drag |
-| `B`, `I` | Node view, Tiles | Brush / Pick tile tools |
-| `E`, `F`, `R` | Node view, Tiles | Erase / Fill / Rectangle while painting |
-| `X`, `Y`, `Z` | Node view, Tiles, Palette | Flip X / Flip Y / Rotate stamp 90° |
+| Key                                       | Where                       | Action                                             |
+| ----------------------------------------- | --------------------------- | -------------------------------------------------- |
+| `Ctrl+Z`                                  | Everywhere                  | Undo                                               |
+| `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                  | Redo                                               |
+| `Ctrl+S`                                  | Everywhere                  | Save all modified files                            |
+| `Ctrl+K`                                  | Everywhere                  | Open global search                                 |
+| `Alt+W`, `1`–`4`                          | Everywhere                  | Switch to Scene, Script, Shader, or Tile workspace |
+| `F5`, `F6`                                | Everywhere                  | Play / Play this node                              |
+| `F7`, `F8`, `Shift+F5`                    | Everywhere                  | Pause / Step / Stop                                |
+| `W`, `E`, `R`, `T`                        | Node view, Transform        | Move, Rotate, Scale, Shape tools                   |
+| `F`                                       | Node view, Hierarchy        | Frame selected nodes                               |
+| `F`                                       | Graph                       | Frame selected blocks                              |
+| `H`, `L`                                  | Node view, Hierarchy        | Hide / Lock selected nodes in Node view            |
+| `Ctrl+D`                                  | Node view, Hierarchy, Graph | Duplicate                                          |
+| `Delete`, `Backspace`                     | Node view, Hierarchy, Graph | Delete                                             |
+| `Delete`                                  | Files                       | Delete selected files/folder                       |
+| `F2`                                      | Files, Hierarchy            | Rename                                             |
+| `Ctrl+A`                                  | Files                       | Select all items in current folder                 |
+| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                       | Folder history back/forward                        |
+| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph            | Copy / Paste                                       |
+| `Ctrl+A`                                  | Node view, Hierarchy, Graph | Select all nodes or blocks                         |
+| `Shift+A`                                 | Node view, Hierarchy        | Select with children                               |
+| `Ctrl+F`                                  | Hierarchy, Console          | Filter/search                                      |
+| `Ctrl` (while dragging)                   | Node view                   | Invert snap setting for this drag                  |
+| `B`, `I`                                  | Node view, Tiles            | Brush / Pick tile tools                            |
+| `E`, `F`, `R`                             | Node view, Tiles            | Erase / Fill / Rectangle while painting            |
+| `X`, `Y`, `Z`                             | Node view, Tiles, Palette   | Flip X / Flip Y / Rotate stamp 90°                 |
 
 ## Glossary
 

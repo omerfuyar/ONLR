@@ -41,32 +41,32 @@ The libraries were checked against these rules on 2026-12-08, each against its c
 - Typing and effects of a text are `onlr.text`'s and `onlr.typing`'s own, built on 2026-12-08 (10.1), in place of SYSL-Text, which would be a second system of text beside it (rule 3).
 - **Left out**, with the rule each breaks:
 
-  | Library | Rule | Why |
-  | ------- | ---- | --- |
-  | slick | 3 | Collision beside bump and `physics`: bump does boxes, and `physics` every other shape. Its licence is MPL-2.0 too. |
-  | LDtk's loaders | 3, 4, 6 | Levels beside the grids' tiles (11.7). One is archived and sets a global; the other cannot read a file inside a `.love`; LDtk's releases stopped in January 2024. |
-  | bitser | 2, 3 | Its buffers use LuaJIT's FFI, which its README calls slow where the JIT is off, as on Android and iOS, and not endian-safe. binser does its job. |
-  | Talkies | 1, 4 | Sets the global `msgFifo`; one queue of dialogue for the whole game, laid out in the window's space, which calls `setDefaultFilter` while it draws. |
-  | Love-Dialogue | 1, 3, 5 | Its own characters, frames, tweens and transitions, beside anim8 and flux; no licence file. |
-  | Erogodic | 5, 6 | No licence file, only a "public domain" badge; no commit since 2020. |
-  | narrator | 2 | Parsing Ink's `.ink` files needs lpeg, a compiled module. |
-  | Shöve | 4 | Replaces LÖVE's `setCanvas`, and sets the default filter for the whole game. A fork of push by another author, not its successor. |
-  | Retained interface libraries | 1, 3 | Each keeps its own tree of widgets and their layout, beside ONLR's nodes. SUIT's widgets keep their state on their nodes. |
-  | Scene managers, such as roomy | 1, 4 | Their own scenes, beside a root (5); roomy's `hook` replaces LÖVE's callbacks. |
-  | lovebird | 4 | Replaces the global `print`. Its job is the editor's console and inspector while the game plays (12.6). |
-  | lurker | 4 | Replaces `love.update`, `love.draw` and `love.keypressed`. Its job is the editor's, which reads a changed file again (12.5). |
-  | jprof | 4 | Sets the global `_prefix`, and needs the global `PROF_CAPTURE`. Measuring is OpenECS's profiler's, and the measure skill's. |
-  | love-loader, lily | 3 | Loading in a thread is the engine's own job, when it loads a root (6.2; TODO, Engine). Both keep the other rules, so either could serve the engine. |
+  | Library                       | Rule    | Why                                                                                                                                                               |
+  | ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | slick                         | 3       | Collision beside bump and `physics`: bump does boxes, and `physics` every other shape. Its licence is MPL-2.0 too.                                                |
+  | LDtk's loaders                | 3, 4, 6 | Levels beside the grids' tiles (11.7). One is archived and sets a global; the other cannot read a file inside a `.love`; LDtk's releases stopped in January 2024. |
+  | bitser                        | 2, 3    | Its buffers use LuaJIT's FFI, which its README calls slow where the JIT is off, as on Android and iOS, and not endian-safe. binser does its job.                  |
+  | Talkies                       | 1, 4    | Sets the global `msgFifo`; one queue of dialogue for the whole game, laid out in the window's space, which calls `setDefaultFilter` while it draws.               |
+  | Love-Dialogue                 | 1, 3, 5 | Its own characters, frames, tweens and transitions, beside anim8 and flux; no licence file.                                                                       |
+  | Erogodic                      | 5, 6    | No licence file, only a "public domain" badge; no commit since 2020.                                                                                              |
+  | narrator                      | 2       | Parsing Ink's `.ink` files needs lpeg, a compiled module.                                                                                                         |
+  | Shöve                         | 4       | Replaces LÖVE's `setCanvas`, and sets the default filter for the whole game. A fork of push by another author, not its successor.                                 |
+  | Retained interface libraries  | 1, 3    | Each keeps its own tree of widgets and their layout, beside ONLR's nodes. SUIT's widgets keep their state on their nodes.                                         |
+  | Scene managers, such as roomy | 1, 4    | Their own scenes, beside a root (5); roomy's `hook` replaces LÖVE's callbacks.                                                                                    |
+  | lovebird                      | 4       | Replaces the global `print`. Its job is the editor's console and inspector while the game plays (12.6).                                                           |
+  | lurker                        | 4       | Replaces `love.update`, `love.draw` and `love.keypressed`. Its job is the editor's, which reads a changed file again (12.5).                                      |
+  | jprof                         | 4       | Sets the global `_prefix`, and needs the global `PROF_CAPTURE`. Measuring is OpenECS's profiler's, and the measure skill's.                                       |
+  | love-loader, lily             | 3       | Loading in a thread is the engine's own job, when it loads a root (6.2; TODO, Engine). Both keep the other rules, so either could serve the engine.               |
 
-| In `packages/bump/`     | Is                                                              | Read by                                   |
-| ----------------------- | --------------------------------------------------------------- | ----------------------------------------- |
-| `manifest.lua`          | The manifest, which describes the package (4.1).                | The editor. The game never loads it.      |
-| `init.lua`              | Code: one line that returns the library.                        | The game, at `require("bump")`.           |
-| `bump.lua`              | The library's definitions (4.3), named as the package, and written with it, since most libraries ship none. | A code editor only. |
-| `library/`              | The library's own files, with its licence, changed by ONLR where a package needs it (below). | The game, through `init.lua`.             |
-| `components/`           | Component types, one in each file: `world.lua` is `bump.world`, and `body.lua` is `bump.body`. | The game, when a node file names the type. |
+| In `packages/bump/`            | Is                                                                                                                                                                                                                      | Read by                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `manifest.lua`                 | The manifest, which describes the package (4.1).                                                                                                                                                                        | The editor. The game never loads it.                                              |
+| `init.lua`                     | Code: one line that returns the library.                                                                                                                                                                                | The game, at `require("bump")`.                                                   |
+| `bump.lua`                     | The library's definitions (4.3), named as the package, and written with it, since most libraries ship none.                                                                                                             | A code editor only.                                                               |
+| `library/`                     | The library's own files, with its licence, changed by ONLR where a package needs it (below).                                                                                                                            | The game, through `init.lua`.                                                     |
+| `components/`                  | Component types, one in each file: `world.lua` is `bump.world`, and `body.lua` is `bump.body`.                                                                                                                          | The game, when a node file names the type.                                        |
 | `ira-scripts/`, `ira-shaders/` | Graphs (6.8), beside the scripts: an ira-script of `ira-scripts/door.lua` is the type `bump.door`, as a script of `components/` would be, and an ira-shader is named by its path, `packages/bump/ira-shaders/glow.lua`. | The game, as the project's graphs; the editor, which opens them in a graph panel. |
-| `nodes/`                | Node files that the package ships, which a project holds as instances (9). | The game and the editor, as the project's node files. |
+| `nodes/`                       | Node files that the package ships, which a project holds as instances (9).                                                                                                                                              | The game and the editor, as the project's node files.                             |
 
 ``` lua
 ---@type onlr.Package
@@ -220,12 +220,12 @@ What every package does beyond the sample:
 
 A package of LÖVE's own system follows 11.3 too. The first is `physics`, which wraps `love.physics`, LÖVE's Box2D. LÖVE asks the game to make a world, bodies, shapes and fixtures, to keep them in step with what it draws, and to route Box2D's callbacks; the package's components do that, so a node gets physics by its components alone:
 
-| Type              | On                                   | Does                                                                                         |
-| ----------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `physics.world`   | The root                             | The root's one world, with its gravity, as `bump.world` is (11.3). Each root has its own; a body of the top node needs one on the top node (11.3). |
-| `physics.body`    | A node                               | A body: static, dynamic or kinematic. While the game runs, a dynamic body moves its node, and a kinematic one follows it. |
+| Type               | On                                  | Does                                                                                                                                                                                                                         |
+| ------------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `physics.world`    | The root                            | The root's one world, with its gravity, as `bump.world` is (11.3). Each root has its own; a body of the top node needs one on the top node (11.3).                                                                           |
+| `physics.body`     | A node                              | A body: static, dynamic or kinematic. While the game runs, a dynamic body moves its node, and a kinematic one follows it.                                                                                                    |
 | `physics.collider` | The body's node, or a node under it | Its node's `onlr.shape` (10), or each collidable cell of its `onlr.grid` (11.7), fixed to the nearest body above it, with its `friction`, `restitution`, `density` and whether it is a `sensor`, as LÖVE's fixture has them. |
-| `physics.joint`   | The body's node, or a node under it | A joint of its `kind`, hinge, weld, distance, rope, prismatic, wheel, friction, motor or pulley, that holds the nearest body above it to the body that its `other` names, at its node's place. |
+| `physics.joint`    | The body's node, or a node under it | A joint of its `kind`, hinge, weld, distance, rope, prismatic, wheel, friction, motor or pulley, that holds the nearest body above it to the body that its `other` names, at its node's place.                               |
 
 - A collider creates the Box2D fixture from the node's own outline, which `onlr.paint` draws and a shadow caster casts (10), so the user sizes it once. On a grid's node it is a box for each collidable cell, each a fixture of Box2D, made again alone when its cell changes (11.7). A rectangle is Box2D's box, a circle its circle, a polygon its polygon, and a line its edge, or its chain of more than two points, which the collider's `loop` closes from its last point to its first. A body turns around its node's place, so a box centred on it has the shape's `origin` at its middle. `physics.body` and `physics.collider` declare `conflicts = { "bump.body" }` and `physics.world` declares `conflicts = { "bump.world" }`.
 - A node has one component of each type (5), so a body of many colliders holds them on nodes under its own, each with its shape. The user builds a body's outline by placing nodes in the editor. A collider takes its node's place, angle and scale in the body when the body starts. (`body.colliders` lists all attached `physics.collider` components.)
@@ -262,12 +262,12 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
 
 `anim8` wraps kikito's anim8, which cuts an image into a grid of frames and tells which frame shows at each moment. Its one type, `anim8.animation`, needs `onlr.sprite` on its node (6.6) and draws nothing: each frame it copies the rectangle of anim8's frame into the sprite's `quad` (10), and the sprite draws it. So the sprite's colour and origin, and the node's place, turn and scale, hold for every frame, and a scale of -1 on x flips the animation.
 
-| Property                  | Is                                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `frameWidth`, `frameHeight` | A frame's size, in the image's pixels.                                                             |
-| `left`, `top`, `border`   | Where the first frame starts, and the space between frames, as `anim8.newGrid` takes them.           |
-| `animations`              | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds. |
-| `first`                   | The animation that plays first. Empty, the first of the list plays.                                  |
+| Property                    | Is                                                                                                                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frameWidth`, `frameHeight` | A frame's size, in the image's pixels.                                                                                                                                                                                |
+| `left`, `top`, `border`     | Where the first frame starts, and the space between frames, as `anim8.newGrid` takes them.                                                                                                                            |
+| `animations`                | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds. |
+| `first`                     | The animation that plays first. Empty, the first of the list plays.                                                                                                                                                   |
 
 ``` lua
 -- components/player.lua: chooses the animation by what the player does
@@ -404,12 +404,12 @@ end
 
 `baton` wraps tesselode's baton, which reads keys, mouse buttons and joysticks as a game's own controls. Its one type, `baton.input`, is a player's controls. A script asks for a control by its name, such as `jump`, and never for a key, so the game's keys are set in one place, in the inspector, and a gamepad works as the keyboard does.
 
-| Property                 | Is                                                                                                        |
-| ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `controls`               | A list of controls, each a `name` and its `sources`, as baton writes them, apart by commas: `key:left, key:a, axis:leftx-, button:dpleft`. |
-| `pairs`                  | A list of pairs, each a `name` and the four controls that are its `left`, `right`, `up` and `down`, read as one stick. |
-| `deadzone`, `deadzoneShape` | How far a stick moves before it counts, and whether a pair's deadzone is a `"circle"` or `"square"`.  |
-| `joystick`               | Which joystick is this player's, by the order they were connected: 1 is the first, and 0 reads none. Two players are two nodes, of joysticks 1 and 2. |
+| Property                    | Is                                                                                                                                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `controls`                  | A list of controls, each a `name` and its `sources`, as baton writes them, apart by commas: `key:left, key:a, axis:leftx-, button:dpleft`.            |
+| `pairs`                     | A list of pairs, each a `name` and the four controls that are its `left`, `right`, `up` and `down`, read as one stick.                                |
+| `deadzone`, `deadzoneShape` | How far a stick moves before it counts, and whether a pair's deadzone is a `"circle"` or `"square"`.                                                  |
+| `joystick`                  | Which joystick is this player's, by the order they were connected: 1 is the first, and 0 reads none. Two players are two nodes, of joysticks 1 and 2. |
 
 ``` lua
 -- components/player.lua: walks by the pair move, and jumps
@@ -479,11 +479,11 @@ end
 
 `audio` wraps LÖVE's own sound, `love.audio`, as `physics` and `particles` wrap theirs (11.4): it holds no library. LÖVE plays a file through a source, which a game makes, plays, loops and stops by hand; the package's components do that at a node, so a sound is placed and set in the editor.
 
-| Type             | Is                                                                                                       |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| Type             | Is                                                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `audio.source`   | A sound at its node. LÖVE decodes it whole when it loads, its `static` source, for short sounds such as a jump or a coin; or, with Stream, streams it as it plays, its `stream` source, for music and other long sounds. |
-| `audio.listener` | Where the game hears from: LÖVE's one listener, at its node.                                             |
-| `audio.mixer`    | The game's volumes: every sound's, and that of each kind of sound, such as music and effects.            |
+| `audio.listener` | Where the game hears from: LÖVE's one listener, at its node.                                                                                                                                                             |
+| `audio.mixer`    | The game's volumes: every sound's, and that of each kind of sound, such as music and effects.                                                                                                                            |
 
 - Streaming is part of the `sound` property's value (6.2): the inspector shows a Stream toggle beside the file. Music is a source with Stream, `autoPlay` and `looping` on, not a type of its own (0.1). By default a source waits for a script.
 - Its properties are LÖVE's setters' names: `sound`, `autoPlay`, `looping`, `volume` and `pitch`, its `kind` (below), and for a sound with a place `positional`, `attenuation`, a group of `reference` and `max` as `setAttenuationDistances` takes them, and `rolloff`. A value that a script or a tween changes, such as music's `volume` that flux fades out (11.8), reaches LÖVE in the next frame.
@@ -509,14 +509,14 @@ end
 
 `suit` wraps vrld's SUIT, a small library of buttons, labels, checkboxes, sliders and text fields, for a game's menus and its screens of settings. SUIT is immediate: a game asks for each widget every frame, with its place and its size, and SUIT answers whether it was clicked; nothing is kept between frames for an editor to place. So the package gives a component for each widget, which asks SUIT for itself each frame. The user places widgets on nodes in the editor, and sees them in the node view.
 
-| Type               | Is                                                                     | Tells its node              |
-| ------------------ | ---------------------------------------------------------------------- | --------------------------- |
-| `suit.button`      | A box with a text.                                                     | `clicked()`                 |
-| `suit.label`       | A text.                                                                | `clicked()`                 |
-| `suit.checkbox`    | A box that a click checks, with a text beside it: `checked`.           | `changed(checked)`          |
-| `suit.slider`      | A bar that the pointer drags from `min` to `max`: `value`.             | `changed(value)`            |
-| `suit.input`       | A field that the keyboard types into after a click on it: `text`.      | `changed(text)`, and at Enter `submitted(text)` |
-| `suit.imagebutton` | A button that is an image, with others while hovered and held.         | `clicked()`                 |
+| Type               | Is                                                                | Tells its node                                  |
+| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------- |
+| `suit.button`      | A box with a text.                                                | `clicked()`                                     |
+| `suit.label`       | A text.                                                           | `clicked()`                                     |
+| `suit.checkbox`    | A box that a click checks, with a text beside it: `checked`.      | `changed(checked)`                              |
+| `suit.slider`      | A bar that the pointer drags from `min` to `max`: `value`.        | `changed(value)`                                |
+| `suit.input`       | A field that the keyboard types into after a click on it: `text`. | `changed(text)`, and at Enter `submitted(text)` |
+| `suit.imagebutton` | A button that is an image, with others while hovered and held.    | `clicked()`                                     |
 
 - A widget's top left corner is at its node's place. A text's widget has a `width` and a `height`, where 0 fits the text, a `font`, and its text's `align` and `valign`, as SUIT names them; `suit.slider` takes `direction` (`"horizontal"` or `"vertical"`).
 - The texts of a button, a label and a checkbox are translated (7.4): each holds an id, or a text that no language knows, which shows as it is. A text field's `text` is what the player types, and is not.
@@ -541,11 +541,11 @@ end
 
 `shadows` wraps Matías Hermosilla's Shädows, which darkens a scene but where lights reach it, and casts shadows from shapes in a light's way. Its world draws the light into a canvas: dark, of its `color`, where no light reaches, and each light's colour, fading with distance, where one does. The canvas is multiplied over the scene, so a white ground under a white light shows as it is, and in the dark it is black.
 
-| Type                    | Is                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `shadows.world`         | A group (5): it draws its node and all under it, darkened but where the lights reach. Its `color` is that of the dark, and its `quality`, `low`, `medium` or `high`, how sharp its shadows are. |
-| `shadows.light`         | A light at its node: `radius`, `color`, the `arc` that it lights around its node's way, an angle (6.2), soft edges, `blur` and `sizeRadius`, a `cookie` that it shines through with its `cookiePlace`, and the casters' groups that it `ignores`. |
-| `shadows.caster`        | Its node's `onlr.shape` blocks light and casts shadows (10): a rectangle, a circle or a convex polygon. A line casts nothing. Its `transmission` is the colour of the light that passes through it, and its `group` a number from 1 to 32. |
+| Type             | Is                                                                                                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shadows.world`  | A group (5): it draws its node and all under it, darkened but where the lights reach. Its `color` is that of the dark, and its `quality`, `low`, `medium` or `high`, how sharp its shadows are.                                                   |
+| `shadows.light`  | A light at its node: `radius`, `color`, the `arc` that it lights around its node's way, an angle (6.2), soft edges, `blur` and `sizeRadius`, a `cookie` that it shines through with its `cookiePlace`, and the casters' groups that it `ignores`. |
+| `shadows.caster` | Its node's `onlr.shape` blocks light and casts shadows (10): a rectangle, a circle or a convex polygon. A line casts nothing. Its `transmission` is the colour of the light that passes through it, and its `group` a number from 1 to 32.        |
 
 - A light and a caster belong to the nearest `shadows.world` on their node or above it, as a physics collider belongs to the nearest body (11.4). Without one, a world is added to the root, as a body of physics or of bump adds its world (11.3); a world on the root darkens all of the game. While the top node loads there is no root, so a light or a caster of the top node without a world on its node or above it is an error that says so (11.3). So a level puts the world on the node of all that it lights, and a world's lights light only its own casters. The package's own `shadows/find.lua`, `require("shadows.find")`, finds it for both, as `physics/find.lua` finds a collider's body, so no component requires another's file past the component loader (6.1).
 - Lights and casters follow their nodes: a light takes its node's place and its angle, which turns a beam, and a caster its node's place, angle and scale. Before the world draws, each is given its node's place in the world, and a caster's shadow is moved only when its outline moved in the world, since Shädows makes the shadows of the lights that reach a moved shape again. The caster reads the outline's points from the shape's values and compares them in the world with those that it gave last, in one list that it keeps, so a caster that did not move makes no garbage.
@@ -586,12 +586,12 @@ function Menu:keypressed(key)
 end
 ```
 
-| Function                  | Does                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `save.write(slot)`        | Keeps `onlr.save.snapshot()` as `<slot>.sav` in LÖVE's save folder, in place of a save of that name.   |
-| `save.read(slot)`         | Puts the save back with `onlr.save.restore` (7.3), and returns true; false, with nothing changed, when there is none. |
-| `save.exists(slot)`       | Whether there is a save of that name.                                                                  |
-| `save.remove(slot)`       | Deletes it, when it is there.                                                                          |
+| Function            | Does                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `save.write(slot)`  | Keeps `onlr.save.snapshot()` as `<slot>.sav` in LÖVE's save folder, in place of a save of that name.                  |
+| `save.read(slot)`   | Puts the save back with `onlr.save.restore` (7.3), and returns true; false, with nothing changed, when there is none. |
+| `save.exists(slot)` | Whether there is a save of that name.                                                                                 |
+| `save.remove(slot)` | Deletes it, when it is there.                                                                                         |
 
 - A save's name is a text without slashes, such as `slot1` or `auto`, so every save is a file of the save folder, which LÖVE keeps for each game by its `identity`, the manifest's `id` (3.2). A file of another game, or one that is no save, is an error that names it.
 - A script calls the library itself for what it keeps apart from the nodes, such as the settings of the game: `love.filesystem.write("settings.bin", binser.serialize(settings))`. binser keeps numbers, texts, booleans, `nil`, tables, and the classes and resources that a script registers.
@@ -600,14 +600,15 @@ end
   - binser keeps a function as its bytecode, which a read loads and runs. A snapshot holds none, but a save file that someone else made is code: a game reads only its own saves.
   - A save is written at once, on the frame that asks: a large one waits for the disk.
   - There is no list of the saves, nor a time of each: a script keeps them, such as with `love.filesystem.getDirectoryItems` and `getInfo`'s `modtime`.
+
 ### 11.16 Translation
 
 `smiti18n` wraps Oval-Tutu's smiti18n, a fork of kikito's i18n.lua, which keeps a game's texts by dotted ids in each language, with plural forms, values filled into a text and a fallback language. Its one type, `smiti18n.language`, is the game's language, on the top node, so it outlives the levels (5): it loads every Lua file of the project's `languages/`, each the texts of one language, as the owner chose on 2026-12-08, and gives the engine its translator, so every translated property shows that language's text (7.4).
 
-| Property   | Is                                                                                                   |
-| ---------- | ---------------------------------------------------------------------------------------------------- |
+| Property   | Is                                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `language` | The language that the game shows: the name of a file of `languages/`, such as `de` for `languages/de.lua`, which the inspector offers in a dropdown (6.2). A script changes it as a field. |
-| `fallback` | The language whose text shows where `language` has none, `en` by default.                             |
+| `fallback` | The language whose text shows where `language` has none, `en` by default.                                                                                                                  |
 
 ``` lua
 -- languages/de.lua: one language, by its name, then its texts by their ids
@@ -637,9 +638,9 @@ language.language = "de"   -- every translated text is German from the next fram
 
 `statemachine` wraps kyleconroy's lua-state-machine, which keeps a state and the events that move it, after Jake Gordon's javascript-state-machine. Its one type, `statemachine.machine`, is a node's state machine: the states that a guard, a door or a menu goes through, such as idle, chase and hurt, whose events the inspector lists as data, and a script fires. The owner chose on 2026-12-08 to leave it all to the package: the engine holds no state of a node, and what follows a state is a script.
 
-| Property  | Is                                                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------- |
-| `initial` | The state that the machine starts in. Read when it loads (11.3).                                       |
+| Property  | Is                                                                                                                                                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initial` | The state that the machine starts in. Read when it loads (11.3).                                                                                                                                                                                               |
 | `events`  | Each event: its `name`, the states that it is fired `from`, one, several parted by commas, such as `idle, patrol`, or `*` for any, and the state that it goes `to`. An event of one name may be listed again with other states, as lua-state-machine takes it. |
 
 ``` lua
@@ -675,12 +676,12 @@ end
 - The finder reads the grids that its `grids` names, or every grid of its node and under it, so it goes on the level's node, whose children are its layers of tiles. A cell is blocked when a tile of any of them collides there; else its cost is that of the topmost tile, by the `z` that they draw at, that names one, so a road on the walls' grid over a swamp costs the road's. The grids lie on one another: one cell's size, and their cells at the same places; grids of other sizes or places are an error that names them. Its area is the largest grid's.
 - astar was chosen over Jumper on 2026-12-09, since Jumper costs only the distance: its Jump Point Search, the fastest of its finders, needs every open cell to cost the same. So `astar` has no Jump Point Search, and no clearance for units larger than a tile.
 
-| Type            | Property   | Is                                                                                                   |
-| --------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
-| `astar.finder`  | `diagonal` | Steps go to the 8 tiles around, not only the 4 beside. A diagonal step costs its tile's cost times the square root of 2, and never cuts a blocked tile's corner. On by default. |
-|                 | `grids`    | The nodes whose `onlr.grid` it reads, which lie on one another. Empty reads every grid of its node and under it. |
-| `astar.mover`   | `finder`   | The finder whose grids it walks on, a component of the same file. Empty: the game's first `astar.finder`. |
-|                 | `speed`    | How far it walks in a second, in the world. 80 by default.                                           |
+| Type           | Property   | Is                                                                                                                                                                              |
+| -------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `astar.finder` | `diagonal` | Steps go to the 8 tiles around, not only the 4 beside. A diagonal step costs its tile's cost times the square root of 2, and never cuts a blocked tile's corner. On by default. |
+|                | `grids`    | The nodes whose `onlr.grid` it reads, which lie on one another. Empty reads every grid of its node and under it.                                                                |
+| `astar.mover`  | `finder`   | The finder whose grids it walks on, a component of the same file. Empty: the game's first `astar.finder`.                                                                       |
+|                | `speed`    | How far it walks in a second, in the world. 80 by default.                                                                                                                      |
 
 ``` lua
 -- components/guard.lua: walks to the player, and waits there

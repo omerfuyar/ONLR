@@ -8,24 +8,24 @@ ONLR's editor is an OpenECS tool, and this repository is worked on as OpenECS is
 
 ## Where things are
 
-| File | What it holds |
-| ---- | ------------- |
-| [README.md](README.md) | Short introduction. |
-| [docs/DESIGN.md](docs/DESIGN.md) | ONLR's rules (section 0), section map, and chapters in `docs/design/`: the project's files, the engine, the runner and the link, the editor, export. |
-| [docs/GUIDE.md](docs/GUIDE.md) | The user's guide: what ONLR is, its scope and glossary, and how to make a game with it, step by step. |
-| [docs/TODO.md](docs/TODO.md) | Open questions and pending tasks. |
-| `packages/`                | The engine, in `packages/onlr/`, which every project holds as its `packages/onlr/` (`docs/DESIGN.md`, section 8.3), and the packages that ONLR ships, such as `packages/bump/` (`docs/DESIGN.md`, section 11.2). |
-| `plugins/`                 | The editor's plugin, `onlr`, with a file for each part and the runner's files in `onlr/runner/` (`docs/DESIGN.md`, sections 12.1 and 13.1). The panels that know nothing of ONLR, `files`, `viewer` and `console`, are OpenECS-std's. |
-| `preset.lua`               | The editor's preset: the plugins it needs, and where their panels go.                          |
-| `samples/`                 | Small projects, which are the tests, `gallery/`, the demonstration of every feature, and `check.lua`, the tests' helper (`docs/DESIGN.md`, section 16). |
-| `shuild.c`                 | The build script: it puts the engine into the samples, runs the tests and starts the editor (`docs/DESIGN.md`, section 16). |
-| `dependencies/`            | Submodules: shuild and shu, which `shuild.c` builds with, and love2d, LÖVE's definitions from LuaCATS (`docs/DESIGN.md`, section 4.3). |
-| `.clang-format`            | How clang-format formats `shuild.c`, as OpenECS's does.                                        |
-| `.github/`                 | Checks, the release workflow, rulesets, the releases' descriptions in `release-notes/`, and the scripts that agents and CI run: `check.sh`, `test.sh` and `package.sh`, which makes ONLR's archive (`docs/DESIGN.md`, section 15.3), and `strings.lua`, which gathers the text that users see into `build/strings.md` for the owner to read before a release (section 17). `scripts/assets/` makes the samples' images and sounds. |
-| `.agents/`                 | `skills/`, the procedures for verifying, measuring, reviewing and changing OpenECS; `hooks/`, the hook for Claude Code's cloud sessions and the one that keeps Antigravity out of `dependencies/`; `hooks.json`, which runs it; and `notes.md`, why the tools are set up as they are. |
-| `.claude/`                 | Claude Code's settings, and `skills`, a link to `.agents/skills/`.                                                                                                                                 |
-| `.luarc.json`              | How the Lua language server checks the repository's Lua files.                                 |
-| `LICENSE.md`               | The license, 0BSD.                                                                              |
+| File                             | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [README.md](README.md)           | Short introduction.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [docs/DESIGN.md](docs/DESIGN.md) | ONLR's rules (section 0), section map, and chapters in `docs/design/`: the project's files, the engine, the runner and the link, the editor, export.                                                                                                                                                                                                                                                                               |
+| [docs/GUIDE.md](docs/GUIDE.md)   | The user's guide: what ONLR is, its scope and glossary, and how to make a game with it, step by step.                                                                                                                                                                                                                                                                                                                              |
+| [docs/TODO.md](docs/TODO.md)     | Open questions and pending tasks.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `packages/`                      | The engine, in `packages/onlr/`, which every project holds as its `packages/onlr/` (`docs/DESIGN.md`, section 8.3), and the packages that ONLR ships, such as `packages/bump/` (`docs/DESIGN.md`, section 11.2).                                                                                                                                                                                                                   |
+| `plugins/`                       | The editor's plugin, `onlr`, with a file for each part and the runner's files in `onlr/runner/` (`docs/DESIGN.md`, sections 12.1 and 13.1). The panels that know nothing of ONLR, `files`, `viewer` and `console`, are OpenECS-std's.                                                                                                                                                                                              |
+| `preset.lua`                     | The editor's preset: the plugins it needs, and where their panels go.                                                                                                                                                                                                                                                                                                                                                              |
+| `samples/`                       | Small projects, which are the tests, `gallery/`, the demonstration of every feature, and `check.lua`, the tests' helper (`docs/DESIGN.md`, section 16).                                                                                                                                                                                                                                                                            |
+| `shuild.c`                       | The build script: it puts the engine into the samples, runs the tests and starts the editor (`docs/DESIGN.md`, section 16).                                                                                                                                                                                                                                                                                                        |
+| `dependencies/`                  | Submodules: shuild and shu, which `shuild.c` builds with, and love2d, LÖVE's definitions from LuaCATS (`docs/DESIGN.md`, section 4.3).                                                                                                                                                                                                                                                                                             |
+| `.clang-format`                  | How clang-format formats `shuild.c`, as OpenECS's does.                                                                                                                                                                                                                                                                                                                                                                            |
+| `.github/`                       | Checks, the release workflow, rulesets, the releases' descriptions in `release-notes/`, and the scripts that agents and CI run: `check.sh`, `test.sh` and `package.sh`, which makes ONLR's archive (`docs/DESIGN.md`, section 15.3), and `strings.lua`, which gathers the text that users see into `build/strings.md` for the owner to read before a release (section 17). `scripts/assets/` makes the samples' images and sounds. |
+| `.agents/`                       | `skills/`, the procedures for verifying, measuring, reviewing and changing OpenECS; `hooks/`, the hook for Claude Code's cloud sessions and the one that keeps Antigravity out of `dependencies/`; `hooks.json`, which runs it; and `notes.md`, why the tools are set up as they are.                                                                                                                                              |
+| `.claude/`                       | Claude Code's settings, and `skills`, a link to `.agents/skills/`.                                                                                                                                                                                                                                                                                                                                                                 |
+| `.luarc.json`                    | How the Lua language server checks the repository's Lua files.                                                                                                                                                                                                                                                                                                                                                                     |
+| `LICENSE.md`                     | The license, 0BSD.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Before you propose or change anything, read `docs/DESIGN.md`'s section 0 and its Contents, and `docs/GUIDE.md`'s section 1.1, then every chapter in `docs/design/` the task touches.
 
@@ -35,7 +35,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 
 ## Differences
 
-**The project**
+### The project
 
 - LÖVE is never changed, and ONLR ships no changed LÖVE (DESIGN 0.1). Do not propose a design that needs one.
 - Think from the editor's side too. A node file is read, written and tracked by the editor, not by a person: choose its format for that.
@@ -55,7 +55,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Before recommending a library for the engine, check LÖVE first, as OpenECS's file says of SDL. Dependencies stay few (DESIGN 0.1, 11.2).
 - The packages wrap third-party libraries, and must work together as one. Before changing a package, read DESIGN 11.2 and 11.3, which say what every package does and how a library is adapted, and study the library and LÖVE until the best way is clear. Adapt a library through its public functions and the ways it offers to be extended, else ONLR's marked copy; never a workaround, such as replacing one of LÖVE's functions, reading a library's undocumented fields, or a value hardcoded for one case. A change that breaks a rule fixes the package, not the rule.
 
-**Working with the owner**
+### Working with the owner
 
 - Ask whenever instructions clash, in the same batch as the other questions.
 - The owner is new to LÖVE and to engine design. Explain what a decision means for a game's author, not only what it is.
@@ -64,13 +64,13 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Say plainly when you disagree with the owner, or when something is unclear. Do not guess.
 - Think of feedback generically: when the owner gives a specific example, search the entire repository for the same pattern and apply or record it consistently everywhere.
 
-**Writing user-facing text**
+### Writing user-facing text
 
 - Write short, natural, easy-to-understand English in tooltips, descriptions, notices, placeholders, and doc comments. Avoid bloated or AI-sounding prose.
 - Do not leak internal implementation names, LÖVE function details, or out-of-context information about sibling properties or callbacks.
 - Check user-facing text with `.github/scripts/strings.lua`.
 
-**Checks**
+### Checks
 
 - The samples are the tests (DESIGN 16). Run the tests of what a change touches before each push, and all of them before a pull request.
 - A significant feature that a game shows also goes into `samples/gallery`, in the same piece of work (DESIGN 16).
@@ -87,7 +87,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 - ONLR runs on OpenECS's `dev`: lay out `OpenECS/` from `../OpenECS/build/Debug/bin` after building it, and use what `dev` holds. Nothing waits for an OpenECS release.
 - Check documents by reading them: links, section numbers and cross-references.
 
-**Git**
+### Git
 
 - Name your branch as OpenECS's file says, such as `docs/plan`, also when a session's own instructions name a generated branch. The owner wants proper names in pull requests.
 - There are two long-lived branches. `dev` is the default, where work is merged. `main` holds what is stable.

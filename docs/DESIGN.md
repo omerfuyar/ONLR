@@ -15,27 +15,27 @@ This document explains how ONLR is built: its parts, the project's files, the en
 
 ## Contents
 
-| Section | Document | Code area |
-| --- | --- | --- |
-| 0. Rules | [0. Rules](#0-rules) | All parts |
-| 1. Conventions | [design/01-foundations.md](design/01-foundations.md#1-conventions) | `packages/onlr/`, `plugins/onlr/` |
-| 2. Parts | [design/01-foundations.md](design/01-foundations.md#2-parts) | `packages/`, `plugins/`, `samples/` |
-| 3. Projects | [design/01-foundations.md](design/01-foundations.md#3-projects) | `manifest.lua`, project folders |
-| 4. Data files | [design/01-foundations.md](design/01-foundations.md#4-data-files) | `packages/onlr/library/data.lua`, `formats.lua` |
-| 5. Nodes | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#5-nodes) | `packages/onlr/library/node.lua`, `tree.lua` |
-| 6. Components | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#6-components) | `packages/onlr/library/component.lua`, `property.lua`, `graph.lua`, `blocks/` |
-| 7. The engine's functions | [design/03-engine-runtime.md](design/03-engine-runtime.md#7-the-engines-functions) | `packages/onlr/library/tree.lua`, `save.lua`, `translate.lua` |
-| 8. The loop | [design/03-engine-runtime.md](design/03-engine-runtime.md#8-the-loop) | `packages/onlr/library/loop.lua`, `life.lua`, `init.lua` |
-| 9. Instances | [design/03-engine-runtime.md](design/03-engine-runtime.md#9-instances) | `packages/onlr/library/instances.lua` |
-| 10. The engine's components | [design/03-engine-runtime.md](design/03-engine-runtime.md#10-the-engines-components) | `packages/onlr/components/` |
-| 11. Libraries | [design/04-packages.md](design/04-packages.md#11-libraries) | `packages/` |
-| 12. The runner and the link | [design/05-runner.md](design/05-runner.md#12-the-runner-and-the-link) | `plugins/onlr/runner/`, `plugins/onlr/link.lua`, `runners.lua` |
-| 13. The editor | [design/06-editor.md](design/06-editor.md#13-the-editor) | `plugins/onlr/`, `preset.lua` |
-| 14. Export | [design/07-export-and-tests.md](design/07-export-and-tests.md#14-export) | `plugins/onlr/export.lua`, `android.lua`, `exe.lua` |
-| 15. LÖVE | [design/07-export-and-tests.md](design/07-export-and-tests.md#15-löve) | `plugins/onlr/runtimes.lua`, `.github/scripts/package.sh` |
-| 16. Tests | [design/07-export-and-tests.md](design/07-export-and-tests.md#16-tests) | `samples/`, `shuild.c` |
-| 17. Versions and releases | [design/07-export-and-tests.md](design/07-export-and-tests.md#17-versions-and-releases) | `.github/release-notes/`, `.github/workflows/release.yml` |
-| Glossary | [design/07-export-and-tests.md](design/07-export-and-tests.md#glossary) | — |
+| Section                     | Document                                                                                | Code area                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 0. Rules                    | [0. Rules](#0-rules)                                                                    | All parts                                                                     |
+| 1. Conventions              | [design/01-foundations.md](design/01-foundations.md#1-conventions)                      | `packages/onlr/`, `plugins/onlr/`                                             |
+| 2. Parts                    | [design/01-foundations.md](design/01-foundations.md#2-parts)                            | `packages/`, `plugins/`, `samples/`                                           |
+| 3. Projects                 | [design/01-foundations.md](design/01-foundations.md#3-projects)                         | `manifest.lua`, project folders                                               |
+| 4. Data files               | [design/01-foundations.md](design/01-foundations.md#4-data-files)                       | `packages/onlr/library/data.lua`, `formats.lua`                               |
+| 5. Nodes                    | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#5-nodes)          | `packages/onlr/library/node.lua`, `tree.lua`                                  |
+| 6. Components               | [design/02-nodes-and-components.md](design/02-nodes-and-components.md#6-components)     | `packages/onlr/library/component.lua`, `property.lua`, `graph.lua`, `blocks/` |
+| 7. The engine's functions   | [design/03-engine-runtime.md](design/03-engine-runtime.md#7-the-engines-functions)      | `packages/onlr/library/tree.lua`, `save.lua`, `translate.lua`                 |
+| 8. The loop                 | [design/03-engine-runtime.md](design/03-engine-runtime.md#8-the-loop)                   | `packages/onlr/library/loop.lua`, `life.lua`, `init.lua`                      |
+| 9. Instances                | [design/03-engine-runtime.md](design/03-engine-runtime.md#9-instances)                  | `packages/onlr/library/instances.lua`                                         |
+| 10. The engine's components | [design/03-engine-runtime.md](design/03-engine-runtime.md#10-the-engines-components)    | `packages/onlr/components/`                                                   |
+| 11. Libraries               | [design/04-packages.md](design/04-packages.md#11-libraries)                             | `packages/`                                                                   |
+| 12. The runner and the link | [design/05-runner.md](design/05-runner.md#12-the-runner-and-the-link)                   | `plugins/onlr/runner/`, `plugins/onlr/link.lua`, `runners.lua`                |
+| 13. The editor              | [design/06-editor.md](design/06-editor.md#13-the-editor)                                | `plugins/onlr/`, `preset.lua`                                                 |
+| 14. Export                  | [design/07-export-and-tests.md](design/07-export-and-tests.md#14-export)                | `plugins/onlr/export.lua`, `android.lua`, `exe.lua`                           |
+| 15. LÖVE                    | [design/07-export-and-tests.md](design/07-export-and-tests.md#15-löve)                  | `plugins/onlr/runtimes.lua`, `.github/scripts/package.sh`                     |
+| 16. Tests                   | [design/07-export-and-tests.md](design/07-export-and-tests.md#16-tests)                 | `samples/`, `shuild.c`                                                        |
+| 17. Versions and releases   | [design/07-export-and-tests.md](design/07-export-and-tests.md#17-versions-and-releases) | `.github/release-notes/`, `.github/workflows/release.yml`                     |
+| Glossary                    | [design/07-export-and-tests.md](design/07-export-and-tests.md#glossary)                 | —                                                                             |
 
 ---
 

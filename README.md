@@ -125,6 +125,7 @@ set LOVE=%APPDATA%\OpenECS\tools\io.github.omerfuyar.ONLR\data\runtimes\11.5\win
 ### Checks
 
 GitHub CI checks every pull request across:
+
 - **Linux:** builds OpenECS in Debug, runs sample and editor tests (`./shuild.exe -t`) offscreen.
 - **Windows:** runs engine/sample tests (`./shuild.exe -t`) with `lovec.exe`.
 - **Lua:** checks Lua files with [LuaLS](https://luals.github.io) against `dependencies/love2d/library` and generated OpenECS definitions (`.luarc.json`).

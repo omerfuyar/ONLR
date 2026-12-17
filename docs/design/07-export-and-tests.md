@@ -17,10 +17,10 @@ Part of [ONLR Technical Design](../DESIGN.md). Rules and section map are in [DES
 
 A build is made from the `.love` file and LÖVE's runtime for the platform (15.2), by copying and joining files. It runs no tool of the target's platform. The build writes the `.love` file, reads it, and removes it, so it leaves only its own file: the `.apk`, the `.aab`, the `.tar.gz` or the `.zip`, which holds the game; the `.love` file is its own export.
 
-| Target        | The build                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Linux x86_64  | LÖVE's files, with the `.love` file joined to the end of LÖVE's executable, in a `.tar.gz` archive that keeps the files' permissions. A launcher named after the game starts it: the launcher of LÖVE's AppImage, which tells LÖVE where its libraries are. |
-| Windows x86_64 | `love.exe` with the game's icon and details, and the `.love` file joined to its end, named after the game, beside LÖVE's libraries, in a zip archive. |
+| Target         | The build                                                                                                                                                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Linux x86_64   | LÖVE's files, with the `.love` file joined to the end of LÖVE's executable, in a `.tar.gz` archive that keeps the files' permissions. A launcher named after the game starts it: the launcher of LÖVE's AppImage, which tells LÖVE where its libraries are. |
+| Windows x86_64 | `love.exe` with the game's icon and details, and the `.love` file joined to its end, named after the game, beside LÖVE's libraries, in a zip archive.                                                                                                       |
 
 - LÖVE runs a `.love` file that is joined to the end of its executable.
 - A Windows build's executable shows the game's icon and details, which the editor writes into `love.exe`'s resources with `plugins/onlr/exe.lua`, in Lua, so it runs on every system and needs no tool of Windows:
@@ -98,17 +98,18 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 
 - ONLR ships as one archive for each platform, which the user unpacks anywhere: `onlr-0.1.0-linux-x86_64.tar.gz` and `onlr-0.1.0-windows-x86_64.zip`. Nothing is installed (0.1).
 - It holds the repository's own layout, so the plugin finds what it needs where it does in the repository: `plugins/onlr/`, `packages/` with the engine, `preset.lua`, LÖVE's definitions in `dependencies/love2d/library/` (4.3), and `LICENSE.md`. Beside them:
-  | Folder or file      | What it holds                                                                                                    |
-  | ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-  | `OpenECS/`          | OpenECS's release for the platform, unchanged, with its standard plugins.                                        |
-  | `gallery/`          | `samples/gallery` with its packages and without its test: a project to open first (16).                          |
-  | `ONLR`, `ONLR.cmd`  | The program that starts the editor: OpenECS with `--preset` naming the archive's preset, and what it is given. `ONLR gallery` opens the gallery, and `--install` adds ONLR to the system's launcher (OpenECS DESIGN 13.9), with the preset's `app.icon`, `plugins/onlr/icon.png`, and its categories, Development and IDE. |
-  | `README.md`         | The repository's README as it is at the release: what ONLR is and how to start it.                               |
-  | `GUIDE.md`          | The user's guide as it is at the release (17).                                                                   |
+
+  | Folder or file     | What it holds                                                                                                                                                                                                                                                                                                              |
+  | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `OpenECS/`         | OpenECS's release for the platform, unchanged, with its standard plugins.                                                                                                                                                                                                                                                  |
+  | `gallery/`         | `samples/gallery` with its packages and without its test: a project to open first (16).                                                                                                                                                                                                                                    |
+  | `ONLR`, `ONLR.cmd` | The program that starts the editor: OpenECS with `--preset` naming the archive's preset, and what it is given. `ONLR gallery` opens the gallery, and `--install` adds ONLR to the system's launcher (OpenECS DESIGN 13.9), with the preset's `app.icon`, `plugins/onlr/icon.png`, and its categories, Development and IDE. |
+  | `README.md`        | The repository's README as it is at the release: what ONLR is and how to start it.                                                                                                                                                                                                                                         |
+  | `GUIDE.md`         | The user's guide as it is at the release (17).                                                                                                                                                                                                                                                                             |
+
 - It holds no LÖVE: the editor downloads its own at the first Play, from the Game bar's button (15.2).
 - On Windows, `ONLR.cmd` is a command file, so a console window shows for a moment when it starts. A shortcut that `--install` makes starts OpenECS without it.
 - `.github/scripts/package.sh` makes an archive: it downloads OpenECS's release, checks it against its SHA-256 hash, and lays it out with ONLR's files. It runs on Linux for both platforms.
-
 
 ## 16. Tests
 
