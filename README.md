@@ -65,11 +65,11 @@ Flags:
   -e, --editor [PROJECT...]  Then start the editor, on a project's folder if one is named.
   -i, --install              Add the editor to the system's launcher.
   -u, --uninstall            Remove it from the system's launcher.
-  -t, --test [SAMPLE...]     Then run the tests of the samples named, such as gallery. Prints pass or FAIL for each
-  -j, --jobs N               How many tests run at once, up to 64; 0 runs as many as the computer has processors (default 0)
+  -t, --test [SAMPLE...]     Then run the tests of the samples named, such as gallery, or all samples. Prints pass or FAIL for each.
+  -j, --jobs N               How many tests run at once, up to 64; 0 runs as many as the computer has processors. (default 0)
   -o, --openecs FOLDER       The folder of OpenECS's build, relative to this folder. (default 'OpenECS/')
-  -l, --love PROGRAM         LÖVE 11.5's executable command or path. (default 'love')
-  -c, --compiler CC          The compiler that compiles this file again when it changes. (default 'gcc')
+  -l, --love PROGRAM         LÖVE 11.5's executable command or path, or LOVE env var. (default 'love')
+  -c, --compiler CC          The compiler that compiles this file again when it changes. (default 'gcc' on Linux, 'clang' on Windows)
   -h, --help                 Show this help message.
 ```
 
@@ -95,7 +95,22 @@ To uninstall:
 
 ### Testing
 
-The samples' tests run games with the LÖVE that the variable `LOVE` names, or else with `love`. Point it at the one that the editor downloaded:
+The samples under `samples/` are the tests. Sample games run with LÖVE 11.5, and the editor tests (`samples/editor/`) run with OpenECS.
+
+Run all tests, or specific samples:
+
+``` shell
+./shuild.exe -t
+./shuild.exe -t gallery coinrun
+```
+
+If OpenECS is built next to this repo instead of inside `OpenECS/`, pass `-o` so the editor tests run too (without OpenECS, editor tests are skipped):
+
+``` shell
+./shuild.exe -t -o ../OpenECS/build/Debug/bin/
+```
+
+Sample tests use the LÖVE executable passed to `-l`, else the `LOVE` environment variable, else `love`. On Linux, sample tests run offscreen (`SDL_VIDEODRIVER=offscreen`, which requires EGL). To use the LÖVE runtime downloaded by the editor:
 
 ``` shell
 export LOVE=~/.local/share/OpenECS/tools/io.github.omerfuyar.ONLR/data/runtimes/11.5/linux-x86_64/love/AppRun
@@ -105,4 +120,18 @@ On Windows:
 
 ``` shell
 set LOVE=%APPDATA%\OpenECS\tools\io.github.omerfuyar.ONLR\data\runtimes\11.5\windows-x86_64\love\love.exe
+```
+
+### Checks
+
+GitHub CI checks every pull request across:
+- **Linux:** builds OpenECS in Debug, runs sample and editor tests (`./shuild.exe -t`) offscreen.
+- **Windows:** runs engine/sample tests (`./shuild.exe -t`) with `lovec.exe`.
+- **Lua:** checks Lua files with [LuaLS](https://luals.github.io) against `dependencies/love2d/library` and generated OpenECS definitions (`.luarc.json`).
+
+To run the Lua check locally once OpenECS is placed in `OpenECS/`:
+
+``` shell
+./OpenECS/OpenECS --definitions OpenECS/include
+lua-language-server --check=. --checklevel=Warning
 ```
