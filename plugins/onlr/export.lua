@@ -939,7 +939,8 @@ local function targetSettings(target)
       rows[#rows + 1] = ui.property("Key", { tooltip = "Signing keystore file (must stay the same across store updates)" }, {
         ui.path(key or "", { id = "androidKey", dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
           placeholder = "Keystore file (e.g. upload.jks)", onSubmit = function(text)
-            project.setSetting("androidKey", text ~= "" and text or nil)
+            -- kept with / between its folders, as every path that the editor shows (DESIGN 13.1)
+            project.setSetting("androidKey", text ~= "" and paths.normal(text) or nil)
           end }),
         ui.button("Make a key…", { id = "makeKey", slot = "end", tooltip = "Create a new signing key using keytool",
           onClick = function()
@@ -968,7 +969,7 @@ function Export:view(surface)
   local children = {
     ui.property("Folder", { tooltip = "Destination folder for exported builds" }, {
       ui.path(tostring(project.setting("exportFolder") or ""), { id = "folder", dialog = "openFolder", onSubmit = function(text)
-        project.setSetting("exportFolder", text)
+        project.setSetting("exportFolder", paths.normal(text))
       end }),
     }),
     ui.property("Target", { tooltip = "Target platform to export for" }, {

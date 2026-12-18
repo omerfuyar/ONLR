@@ -476,7 +476,8 @@ end
 -- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs. Also attaches physics.collider to a new physics.body
 -- when neither the node nor its children already have one.
 local function addComponent(file, paths, typeName)
-  return edit("Add " .. typeName, function(touch)
+  local extra, listed = {}, {}
+  local changed = edit("Add " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
       local function add(name, seen)
@@ -497,6 +498,10 @@ local function addComponent(file, paths, typeName)
         end
         if not node.components[name] then
           resolve.component(target(node, true), name, true)
+          if name ~= typeName and not listed[name] then
+            listed[name] = true
+            extra[#extra + 1] = name
+          end
         end
       end
       local seen = {}
@@ -506,6 +511,11 @@ local function addComponent(file, paths, typeName)
       end
     end
   end)
+  -- what the editor adds on its own, it says in the console (DESIGN 6.6, 13.6)
+  if changed and #extra > 0 then
+    cache.say(("Added %s with %s, which needs %s."):format(table.concat(extra, ", "), typeName, #extra > 1 and "them" or "it"))
+  end
+  return changed
 end
 
 ---@return boolean changed

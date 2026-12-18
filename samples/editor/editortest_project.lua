@@ -138,6 +138,18 @@ local function newProjectTest(test, save, waitUntil)
   test.text("New Game 2")
   test.click(at("location"))
   test.key("Ctrl+A")
+  -- the project's path shows with / between its folders, whichever way the location was typed, and Create and Open project fill the
+  -- panel's width, as every panel's main action does (DESIGN 13.1, 13.2)
+  test.text(beside:gsub("/", "\\") .. "\\")
+  test.wait(0.1)
+  do
+    local st = test.panel(id).test
+    check(st.target == made, "the project's path has / between its folders: " .. tostring(st.target))
+    check(st.rects["location:browse"] ~= nil, "Location is a path, with the folder dialog behind its button")
+    check(st.rects.create.width == st.rects.open.width and st.rects.create.width > panel.width / 2, "Create and Open project fill the width")
+  end
+  test.click(at("location"))
+  test.key("Ctrl+A")
   test.text(beside)
   test.click(at("none"))
   test.wait(0.1)

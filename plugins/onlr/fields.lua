@@ -165,8 +165,9 @@ end
 ---@param id string the reference's id; the button's is id .. ":open"
 ---@param path string? the file, from the project's folder
 ---@param kind string the property's kind, whose icon shows while it holds no file
+---@param slot? "heading"|"title"|"start"|"end" where it stands in its parent, such as "heading" in a component's heading
 ---@return ui.Element
-function fields.openButton(id, path, kind)
+function fields.openButton(id, path, kind, slot)
   local exists = path ~= nil and path ~= "" and project.folder() ~= nil and fs.info(project.folder() .. path) ~= nil
   local info = exists and fs.kindOf(path --[[@as string]]) or nil
   local icon = info and info.icon or KIND_ICONS[kind] or "file"
@@ -178,7 +179,7 @@ function fields.openButton(id, path, kind)
   else
     tooltip = "Open in " .. placeOf(path)
   end
-  return ui.button({ ui.icon(icon, { color = info and info.color or nil }) }, { id = id .. ":open", disabled = not exists, tooltip = tooltip,
+  return ui.button({ ui.icon(icon, { color = info and info.color or nil }) }, { id = id .. ":open", slot = slot, disabled = not exists, tooltip = tooltip,
     onClick = function()
       -- shared requires the panels that open files, which require this file
       shared.openFile(path --[[@as string]])
@@ -333,6 +334,13 @@ end
 ---@return number text, number note
 function fields.textSizes()
   return ecs.setting.get("ecs.fontSize") or 14, STYLES.note.size or 12
+end
+
+---How far a step of the wheel scrolls, ui's, for a panel that scrolls itself on the GPU, as the node view and the palette do, so the
+---wheel moves every panel alike; a wheel across, which Shift gives with the wheel, is to the right when positive (DESIGN 13.1).
+---@return number
+function fields.wheelStep()
+  return ecs.setting.get("ui.wheelStep") or 48
 end
 
 ---A panel's empty state: a sentence, dimmed, at the panel's top, and a button that does what it says, if it has one (DESIGN 13.1).

@@ -960,6 +960,12 @@ return {
       local tip = test.tooltip()
       return tip ~= nil and tip.text == "From components/thing.lua"
     end, 4), "the heading's tooltip names its file: " .. tostring(test.tooltip() and test.tooltip().text))
+    -- and its Open button, at the heading's right, opens the script where it is edited, as its menu's Open script does
+    test.move(inspected("aaaaaa:thing:open"))
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip ~= nil and tip.text == "Open in the code editor"
+    end, 4), "the heading's Open opens the script: " .. tostring(test.tooltip() and test.tooltip().text))
     test.click(hx, hy, 3)
     test.key("Up")
     test.key("Up")
@@ -1309,6 +1315,12 @@ return {
       -- a saved node file nests a type's dotted name, onlr = { camera = { follow = {}, view = {} } }
       check(added:find("camera = {%s*follow = {},%s*view = {}") ~= nil,
         "Add component adds follow and the view that it needs:\n" .. added)
+      -- and says so in the console, as the editor says everything it adds on its own (DESIGN 13.6)
+      local said = false
+      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+        said = said or line:find("Added onlr.camera.view with onlr.camera.follow, which needs it.", 1, true) ~= nil
+      end
+      check(said, "the console says that view came with follow")
       local rects = test.panel(panelOf(test, "onlr.inspector")).test.rects
       check(rects["aaaaaa:onlr.camera.follow:needs"] and rects["aaaaaa:onlr.camera.view:neededBy"],
         "follow's card says what it needs, and view's what needs it")
@@ -1322,6 +1334,15 @@ return {
       end
       check(removing and removing.enabled == false, "view's Remove component is dimmed while follow needs it")
       test.key("Escape")
+      -- and view stays on: its Enabled is dimmed, and its tooltip names follow (DESIGN 6.6, 13.4)
+      test.click(inspected("aaaaaa:onlr.camera.view:enabled"))
+      save()
+      check(read("nodes/start.lua") == added, "a press on view's Enabled leaves it on while follow needs it")
+      test.move(inspected("aaaaaa:onlr.camera.view:enabled"))
+      check(waitUntil(function()
+        local tip = test.tooltip()
+        return tip and tip.text == "onlr.camera.follow needs it"
+      end, 4), "view's Enabled tooltip names follow: " .. tostring(test.tooltip() and test.tooltip().text))
       test.key("Ctrl+Z")
       save()
       check(read("nodes/start.lua") == start, "the added component is undone")
@@ -1516,9 +1537,8 @@ return {
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Lead"'), "F2 renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save()
-    -- so does Rename, the third entry of the node's menu, after Add child and Add grid
+    -- so does Rename, the second entry of the node's menu, after Add child
     test.click(rx, ry, 3)
-    test.key("Down")
     test.key("Down")
     test.key("Return")
     test.wait()

@@ -55,20 +55,27 @@ local function restoreMissingPackages(folder)
   if answer ~= 1 then
     return
   end
+  local restored = {}
   for _, name in ipairs(missing) do
     local src = assert(packageSource(name))
     local ok, why = copyFolder(src, folder .. "packages/" .. name)
     if not ok then
       ecs.dialog.showMessage("Restore packages",
         ("The package %s could not be copied: %s"):format(name, tostring(why)), { "OK" })
+    else
+      restored[#restored + 1] = name
     end
+  end
+  if #restored > 0 then
+    cache.say(("Restored ONLR's %s in packages/."):format(table.concat(restored, ", ")))
   end
 end
 
+---@return boolean changed
 local function syncManifestPackages(addName, removeName)
   local file = getFile("manifest.lua")
   if not (file and file.data) then
-    return
+    return false
   end
   local list, has = {}, {}
   for _, name in ipairs(type(file.data.packages) == "table" and file.data.packages or {}) do
@@ -83,7 +90,7 @@ local function syncManifestPackages(addName, removeName)
   table.sort(list)
   local nextList = #list > 0 and list or nil
   if format.same(file.data.packages, nextList) then
-    return
+    return false
   end
   file.data.packages = nextList
   local text = format.write(file.data, "manifest")
@@ -92,6 +99,7 @@ local function syncManifestPackages(addName, removeName)
     writeFile("manifest.lua", text)
     file.saved, file.disk = text, text
   end
+  return true
 end
 
 -- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
@@ -100,8 +108,11 @@ end
 ---@return boolean done
 ---@return string? message why it is not
 local function addPackage(name)
+  -- what the editor adds on its own, it says in the console (DESIGN 13.6)
   if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
-    syncManifestPackages(name, nil)
+    if syncManifestPackages(name, nil) then
+      cache.say(("manifest.lua now lists the %s package."):format(name))
+    end
     return true
   end
   local src = packageSource(name)
@@ -110,6 +121,7 @@ local function addPackage(name)
   end
   copyFolder(src, absolute("packages/" .. name))
   syncManifestPackages(name, nil)
+  cache.say(("Added ONLR's %s package to the project, in packages/%s."):format(name, name))
   scanTypes()
   forgetTypes(assert(cache.P))
   -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
@@ -135,7 +147,8 @@ local function scaleToWindow()
   -- the top node that the manifest names, else nodes/top.lua, the one there or a new one, as a reset of Top node leaves the file
   local named = type(data.topNode) == "string" and data.topNode or nil
   local top = named and fs.info(absolute(named)) and named or "nodes/top.lua"
-  if not fs.info(absolute(top)) then
+  local made = not fs.info(absolute(top))
+  if made then
     local ok, message = newNodeFile(top)
     if not ok then
       return false, message
@@ -153,6 +166,10 @@ local function scaleToWindow()
     local screen = resolve.component(target(first, true), "push.screen", true)
     screen.width, screen.height = window.width or 800, window.height or 600
   end)
+  if changed then
+    cache.say(("Scale to window gave the top node of %s%s a push.screen of %dx%d."):format(top, made and ", a new node file," or "",
+      window.width or 800, window.height or 600))
+  end
   return changed
 end
 
