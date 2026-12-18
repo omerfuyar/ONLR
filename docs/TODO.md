@@ -93,6 +93,44 @@ What the owner wants worked on, in this order, as the owner set it on 2026-12-01
 
 ## Editor
 
+- **The owner's Windows 0.3.0 release feedback of 2026-12-18 (apply patterns consistently across all panels, packages, and graphs):**
+  - **Packages panel & built-in `push` (`plugins/onlr/packagepanel.lua`, `packages/push/`):**
+    - Make `push` built-in to the engine instead of an optional package.
+    - Add multi-selection so packages can be added or removed in batches.
+    - Replace the always-expanded "Used by" list (which will not scale for large games) with a compact used/unused indicator and an on-demand button to show where a package is used.
+  - **Start panel (`plugins/onlr/startpanel.lua`):**
+    - Make **Open project** and **Create** grow to full width like **Add component**, and check primary action buttons across panels for consistency.
+    - Change **Location** to a `ui.path` path input field (and audit remaining string path inputs across ONLR panels).
+    - Normalize mixed `/` and `\` path separators in `"The project: ..."` on Windows, and check displayed paths across Start, Export, Project settings, and Inspector.
+  - **Editor panels, toolbars & workflow:**
+    - **Toolbar background mismatch:** UI elements in the Transform toolbar (`fields.bar` using `STYLES.bar` inside `ui.scroll`) have a different background color from the panel background — applies across all toolbars (`Transform`, `Game`, `Overlays`, `Action`, `Tiles`, `Tileset`; coordinate with OpenECS-std `STYLES.bar`).
+    - **Consistent Lock button placement:** Align Lock toggle placement between Inspector (top-right) and OpenECS-std `files` (top-left) and any other lockable panels.
+    - **Horizontal scrolling in Palette (`plugins/onlr/palette.lua`):** Make `Shift` + mouse wheel scroll horizontally in Palette (`palette.lua`'s wheel handler ignores `event.shift`), matching OpenECS-std `ui.scroll` and other scrollable views.
+    - **Color property consistency:** Match color property controls between OpenECS-std `settings` and Inspector properties such as `onlr.grid` (see OpenECS's `TODO.md`).
+    - **Remove redundant "Add grid" in Hierarchy (`plugins/onlr/hierarchy.lua`):** A grid is just a node with an `onlr.grid` component; remove the special-cased "Add grid" menu item and audit Hierarchy's Add menu for any other single-component shortcuts.
+    - **Log automatic edits and package additions:** Write an Info log entry to Console whenever the editor automatically adds a package, adds a required component, or modifies project or user data on the user's behalf.
+    - **Restrict tile drawing tools to the Tile workspace (`plugins/onlr/nodeview.lua`):** Keep tile brush and drawing tools exclusive to the Tile workspace so Node preview in the Script (or Scene) workspace cannot paint grids.
+    - *Core and standard-plugin Windows 0.3.0 items tracked in OpenECS's `docs/TODO.md`:* flashing `cmd` windows on subprocesses (`git`, save, etc.), VS Code `.cmd` `CreateProcess` false warning, Git panel error routing/scrolling/tree view/`.gitignore`/submodules/repo settings, History clear button, and core menu search.
+  - **Components, Inspector & Hierarchy (`plugins/onlr/inspector.lua`, `menus.lua`, `hierarchy.lua`, `packages/`):**
+    - **Search and auto-add packages from Add component:** Allow Add component to search across all shipped packages, mark components whose package is not yet in the project, and automatically add the package when selected with a Console log (e.g. `Added package '...' for component '...'`).
+    - **Scene-level dependency notices on add:** Inform the user when adding a component that needs a companion component somewhere in the scene tree (such as `bump.body` requiring `bump.world`; audit all packages for scene-level companions like `physics.body` -> `physics.world`, `shadows.body`/`shadows.light` -> `shadows.world`, `audio.source` -> `audio.listener`/`audio.mixer`, `camera.target` -> `camera.view`).
+    - **Prevent disabling components needed by others:** Mirror the removal guard so a component required by another component on the node cannot be silently disabled (block with a tooltip naming its dependents, or warn/cascade consistently in file mode and running mode).
+    - **Create scripts from Add component:** Add **New Lua script** and **New ira-script** entries directly in the Add component menu.
+    - **Drag and drop scripts onto nodes:** Allow dragging Lua component scripts and `ira-script` files from Files onto nodes (in Hierarchy, Node view, and Inspector) to attach them.
+    - **Direct Open graph / Open script button on component headers:** Add an icon/button next to the component name in the Inspector header to open its script or graph directly instead of burying it inside the component menu.
+  - **Graphs (`ira-scripts` and `ira-shaders` — noted for when graph feature work resumes; see [Next](#next) 2026-12-15 direction):**
+    - **Friendlier block search, component-to-LÖVE interop, and pin filtering:** Improve search and discoverability for getting underlying LÖVE/library objects from components (e.g. `physics.body` -> LÖVE `Body` via `body:get`, and similar wrappers in `bump`, `camera`, etc.). Fix dragging an input/output wire showing incompatible blocks (such as `any`-typed pins), and add a toggle in the block picker to show or hide `any`-type matches.
+    - **Docs for LÖVE calls in `ira-scripts` (`plugins/onlr/calls.lua`):** Pull doc comments from `dependencies/love2d` definitions so LÖVE call blocks show docs and tooltips.
+    - **`ira-scripts` / `ira-shaders` block parity & movement/vector math helpers:** Add `Combine` / `Split` and vector manipulation blocks to `ira-scripts` (matching `ira-shaders`), plus `bool` -> `number` conversion / `Select` / input-axis helpers. (In 0.3.0 testing, basic WASD movement on a `physics.body` required ~20 blocks across two `Sequence`s, four `Branch`es, and six `Set Property` blocks because bools could not convert to numbers and vectors could not be combined.)
+    - **Block grouping (custom functions/subgraphs) and in-graph block search:** Support grouping blocks into reusable custom function/subgraph blocks, and searching/jumping to blocks inside the current graph.
+    - **Constants in graphs:** Add constant/literal blocks (numbers, strings, booleans, vectors, colors, named constants).
+    - **Submenus for Math blocks:** Split Math blocks into submenus (Basic, Logic, Comparison, Trig, Vector, etc.).
+    - **Graph validation and reinforcement:** Flag invalid graph states such as unconnected required flow outputs or empty mandatory inputs.
+    - **Remove property value editing from graphs (eliminate Inspector duality):** Evaluate removing default/value editing from both the graph left sidebar and inline `Get Property` / `Set Property` fields so property values live in Inspector only and graphs use them at runtime (plan with the owner before changing).
+    - **Tooltips and Go to Function / Reference on placed blocks:** Ensure block tooltips and **Go to Function** / **Reference** actions shown in the Add menu are also accessible directly on placed blocks in the graph canvas.
+    - **Submenus under `Calls › Engine` (`plugins/onlr/calls.lua`):** Replace the 4 flat `camera.(...)` entries under `Calls › Engine › camera` with proper submenus, and audit all `Calls › Engine` and `Calls › Packages` groups for the same pattern.
+    - **Missing callbacks in `ira-scripts`:** Add missing event/callback blocks such as physics/bump collision callbacks (`beginContact`, `endContact`, `preSolve`, `postSolve`, etc.); audit engine and package callbacks so `ira-scripts` exposes all of them.
+
 - **The owner's inspector and workspace feedback of 2026-12-16 (apply patterns across all components and panels):**
   - **Inspector `heading` sections and double nesting:** `heading = ...` on a property implicitly swallows all following properties into a folding section (`plugins/onlr/inspector.lua`), and double-nests when set on a `property.list` or `property.group` (`anim8.animation`, `audio.source`, `particles.emitter`, `shadows.light`). Replace implicit heading capture with explicit property grouping so sections cannot swallow unrelated properties or nest twice.
   - **Inline layout for related numeric properties:** Paired or 4-tuple numeric properties should sit on one compact row like vectors rather than stacking on separate rows — check `anim8.animation` (`frameWidth`/`frameHeight`), `onlr.sprite` (`quad` `x`/`y`/`width`/`height`), `particles.emitter` (`frameWidth`/`frameHeight`, `min`/`max` ranges), `audio.source` (`attenuation` `reference`/`max`), `onlr.typing` (`pitch` `min`/`max`), `moonshine.effect.colorgradesimple` (`factors` `r`/`g`/`b`), `suit` widget sizes (`input`, `slider`, `imagebutton`), and similar groups across packages.
