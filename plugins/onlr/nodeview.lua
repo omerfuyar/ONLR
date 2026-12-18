@@ -1548,11 +1548,20 @@ function View:drop(event)
     return
   end
   local x, y = self:dropPlace(event, tree)
+  -- a script or an ira-script becomes a component of the node under the pointer, as Add component makes it (DESIGN 13.4)
+  local under = self:hits(event.x / self.scale, event.y / self.scale)[1]
   local made = {}
   for _, path in ipairs(event.value) do
     -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
-    local inside = project.bringIn(path)
-    if inside then
+    local scripted = project.typeOfFile(path)
+    local inside = not scripted and project.bringIn(path)
+    if scripted then
+      if under then
+        project.addScripts(self.file, { under }, { path })
+      else
+        console.add(("Drop %s on a node to add it."):format(scripted), "warn", nil, "onlr")
+      end
+    elseif inside then
       local ending = (inside:match("%.(%w+)$") or ""):lower()
       local id, message
       if project.isNodeFile(inside) then

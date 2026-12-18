@@ -33,6 +33,7 @@ end
 ---@field node onlr.Node
 ---@field needs? (string|string[])[] the types that its node needs: a name, or a list of names of which one is needed (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
+---@field needsInTree? string[] the types that it needs somewhere in the tree, such as its world, not on its node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
 ---@field setEnabled fun(self: onlr.Component, enabled: boolean) turns the component on or off, at once: enable or disable is called before it returns
 
@@ -52,12 +53,13 @@ end
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs (string|string[])[] the types that its components need on their node: a name, or a list of which one (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
+---@field needsInTree string[] the types that it needs somewhere in the tree (DESIGN 6.6)
 ---@field meta table the metatable that its components share
 ---@field walked string[]? the frame functions that it has, which the lists keep
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, needsInTree = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -332,7 +334,7 @@ function component.type(name)
     error(file .. ": isEnabled and setEnabled are the engine's", 0)
   end
 
-  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, meta = { __index = t } }
+  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, needsInTree = {}, meta = { __index = t } }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
       local why = refused(key)
@@ -376,6 +378,13 @@ function component.type(name)
         error(file .. ": conflicts is a list of types' names", 0)
       end
       info.conflicts[#info.conflicts + 1] = clash
+    end
+    -- what it needs in the tree is the editor's to show: the engine loads none of them, as a package may name another's (DESIGN 6.6)
+    for _, other in ipairs(t.needsInTree or {}) do
+      if type(other) ~= "string" or other == "" then
+        error(file .. ": needsInTree is a list of types' names", 0)
+      end
+      info.needsInTree[#info.needsInTree + 1] = other
     end
   end)
   loading[name] = nil

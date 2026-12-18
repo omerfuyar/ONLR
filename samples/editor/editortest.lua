@@ -1402,6 +1402,121 @@ return {
       fold("aaaaaa:onlr.shape")
       fold("aaaaaa:onlr.paint")
 
+      do
+        -- New Lua script, at the top of Add component, makes a script named by what is typed into the search, in components/, adds it
+        -- and opens it with the code editor; the console says nothing is wrong (DESIGN 13.4)
+        test.setSetting("console.editor", "touch {file}.opened")
+        test.click(inspected("aaaaaa:addComponent"))
+        test.text("Enemy AI")
+        local making
+        for _, entry in ipairs(test.menu() or {}) do
+          making = entry.label == "New Lua script" and entry or making
+        end
+        test.match(making, { place = "\u{201C}Enemy AI\u{201D}" }, "the search offers New Lua script, with the search after it")
+        test.choose("New Lua script")
+        check(waitUntil(function()
+          return io.open("components/enemy_ai.lua.opened") ~= nil
+        end, 4), "New Lua script makes components/enemy_ai.lua and opens it")
+        save()
+        check(read("nodes/start.lua"):find("enemy_ai = {}", 1, true), "and adds it:\n" .. read("nodes/start.lua"))
+        test.key("Ctrl+Z")
+        save()
+        check(read("nodes/start.lua") == start, "the added script is undone")
+        -- a second with the same name takes a number, so it never writes over a script
+        test.click(inspected("aaaaaa:addComponent"))
+        test.text("enemy ai")
+        test.choose("New Lua script")
+        check(waitUntil(function()
+          return io.open("components/enemy_ai_2.lua") ~= nil
+        end, 4), "a second Enemy AI is components/enemy_ai_2.lua")
+        test.key("Ctrl+Z")
+        save()
+        os.remove("components/enemy_ai.lua")
+        os.remove("components/enemy_ai.lua.opened")
+        os.remove("components/enemy_ai_2.lua")
+        os.remove("components/enemy_ai_2.lua.opened")
+        test.setSetting("console.editor", nil)
+        settle()
+
+        -- a type of a package that the project lacks is under Packages, marked so; choosing it copies the package in and says so,
+        -- then adds the component and what it needs, once the preview has read the package (DESIGN 11.2, 13.4)
+        local manifest = read("manifest.lua")
+        test.click(inspected("aaaaaa:addComponent"))
+        test.choose("Packages")
+        test.choose("flux")
+        local tween
+        for _, entry in ipairs(test.menu() or {}) do
+          tween = entry.label == "tweens" and entry or tween
+        end
+        test.match(tween, { keys = "flux \u{B7} not in project" }, "flux's tweens is offered, marked as not in the project")
+        test.key("Escape")
+        test.key("Escape")
+        test.key("Escape")
+        test.click(inspected("aaaaaa:addComponent"))
+        test.text("bump body")
+        test.key("Return")
+        check(waitUntil(function()
+          save()
+          return read("nodes/start.lua"):find("bump = {%s*body = {}") ~= nil and io.open("packages/bump/components/body.lua") ~= nil
+        end, 10), "bump.body copies bump in and is added:\n" .. read("nodes/start.lua"))
+        local said = false
+        for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+          said = said or line:find("Added ONLR's bump package to the project, in packages/bump, for bump.body.", 1, true) ~= nil
+        end
+        check(said, "the console says that bump came with bump.body")
+
+        -- bump.body needs a bump.world somewhere in the scene, which the game adds by itself: its card says so, and Add puts one on the
+        -- file's first node (DESIGN 6.6, 13.4)
+        local inTree
+        waitUntil(function()
+          inTree = (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addInTree:bump.world"]
+          return inTree
+        end, 10)
+        check(inTree ~= nil, "bump.body's card says the scene has no bump.world")
+        if inTree then
+          test.click(inspected("aaaaaa:bump.body:addInTree:bump.world"))
+          test.wait(0.2)
+          save()
+          check(read("nodes/start.lua"):find("world = {}", 1, true), "its Add adds bump.world:\n" .. read("nodes/start.lua"))
+          check(waitUntil(function()
+            return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addInTree:bump.world"] == nil
+          end, 4), "and the notice goes")
+        end
+        local written = assert(io.open("nodes/start.lua", "wb"))
+        written:write(start)
+        written:close()
+        os.execute("rm -rf packages/bump")
+        written = assert(io.open("manifest.lua", "wb"))
+        written:write(manifest)
+        written:close()
+        settle()
+
+        -- a script dropped on the inspector becomes a component of its nodes, as Add component makes it (DESIGN 13.4)
+        local ix, iy = inspected("aaaaaa:addComponent")
+        test.dropFiles(ix, iy - 40, { os.getenv("PWD") .. "/components/marker.lua" })
+        test.wait(0.3)
+        save()
+        check(read("nodes/start.lua") ~= start and read("nodes/start.lua"):find("marker = {", 1, true),
+          "a script dropped on the inspector is added:\n" .. read("nodes/start.lua"))
+        test.key("Ctrl+Z")
+        save()
+        check(read("nodes/start.lua") == start, "the dropped script is undone")
+        -- and one dropped on a node of the hierarchy becomes a component of that node, not a child of it
+        local ax, ay = row(2)
+        test.dropFiles(ax, ay, { os.getenv("PWD") .. "/components/marker.lua" })
+        test.wait(0.3)
+        save()
+        local onA = read("nodes/start.lua")
+        check(onA ~= start and onA:find("marker = {", 1, true) and select(2, onA:gsub('id = "', "")) == select(2, start:gsub('id = "', "")),
+          "a script dropped on A in the hierarchy is added to A:\n" .. onA)
+        test.key("Ctrl+Z")
+        save()
+        check(read("nodes/start.lua") == start, "the script dropped on the hierarchy is undone")
+        waitUntil(function()
+          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:addComponent"] ~= nil
+        end, 10)
+      end
+
       -- a folder that goes and comes back, as git does when it changes branches, is watched again: a script written into it
       -- afterwards is a type that Add component offers (DESIGN 13.6)
       local function addLabels()

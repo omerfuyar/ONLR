@@ -107,7 +107,7 @@ end
 ---@param name string such as "push"
 ---@return boolean done
 ---@return string? message why it is not
-local function addPackage(name)
+local function addPackage(name, forType)
   -- what the editor adds on its own, it says in the console (DESIGN 13.6)
   if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
     if syncManifestPackages(name, nil) then
@@ -121,7 +121,7 @@ local function addPackage(name)
   end
   copyFolder(src, absolute("packages/" .. name))
   syncManifestPackages(name, nil)
-  cache.say(("Added ONLR's %s package to the project, in packages/%s."):format(name, name))
+  cache.say(("Added ONLR's %s package to the project, in packages/%s%s."):format(name, name, forType and (", for " .. forType) or ""))
   scanTypes()
   forgetTypes(assert(cache.P))
   -- the preview loads the packages' types when it starts, so it starts again before the panels ask it of the new ones
@@ -395,10 +395,79 @@ local function unusedPackages()
   return list
 end
 
+-- The component types of a folder of components, named from the package, with a folder's name for each folder under it (DESIGN 6.1).
+local function typesIn(dir, prefix, package, out)
+  for _, entry in ipairs(format.list(dir)) do
+    if entry.type == "file" and entry.name:match("%.lua$") then
+      out[#out + 1] = { name = prefix .. "." .. entry.name:gsub("%.lua$", ""), package = package }
+    elseif entry.type == "folder" then
+      typesIn(dir .. "/" .. entry.name, prefix .. "." .. entry.name, package, out)
+    end
+  end
+end
+
+-- The types of the packages that ONLR ships, or the user's folder holds, that the project lacks, each with its package: Add component
+-- offers them, and adds the package with the first (DESIGN 11.2, 13.4).
+---@return { name: string, package: string }[]
+local function missingPackageTypes()
+  local out = {}
+  for _, entry in ipairs(packages()) do
+    local src = not entry.theirs and packageSource(entry.name)
+    if src then
+      typesIn(src .. "/components", entry.name, entry.name, out)
+    end
+  end
+  table.sort(out, function(a, b)
+    return a.name < b.name
+  end)
+  return out
+end
+
+-- The components whose packages came in with them, whose needs come once the preview, started again with the package, answers them
+local waiting = {}
+
+-- Adds a component of a package that the project lacks: the package first, which the console says, then the component; the types that
+-- it needs follow when the preview answers them (DESIGN 11.2, 13.4).
+---@return boolean added
+local function addPackageComponent(file, paths, typeName, package)
+  local ok, why = addPackage(package, typeName)
+  if not ok then
+    cache.say(why or ("The %s package was not added."):format(package))
+    return false
+  end
+  ecs.event.emit("onlr.packages")
+  waiting[#waiting + 1] = { file = file, paths = paths, type = typeName }
+  return edits.addComponent(file, paths, typeName)
+end
+
+ecs.event.subscribe("onlr.types", function()
+  for i = #waiting, 1, -1 do
+    local w = waiting[i]
+    if not cache.P then
+      waiting[i] = nil
+    elseif cache.P.answered[w.type] then
+      table.remove(waiting, i)
+      -- the component is there already, so only what it needs and the nodes lack is added; one that was undone meanwhile is left out
+      local still = {}
+      for _, path in ipairs(w.paths) do
+        local node = tree(w.file).index[path]
+        if node and node.components and node.components[w.type] then
+          still[#still + 1] = path
+        end
+      end
+      if #still > 0 then
+        edits.addComponent(w.file, still, w.type)
+      end
+    end
+  end
+end)
+
 local packaging = {
   packageSource = packageSource,
   restoreMissingPackages = restoreMissingPackages,
   addPackage = addPackage,
+  missingPackageTypes = missingPackageTypes,
+  addPackageComponent = addPackageComponent,
   scaleToWindow = scaleToWindow,
   packages = packages,
   packageUses = packageUses,

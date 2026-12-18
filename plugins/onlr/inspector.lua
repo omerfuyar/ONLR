@@ -327,6 +327,7 @@ end
 
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
+---@field showing {file: string, paths: string[]}? the node file and the nodes that the inspector shows, where a dropped script goes
 ---@field panel ecs.Panel
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
 ---without either a component and a heading's section open and a group's and a list's folded
@@ -850,6 +851,7 @@ function Inspector:fileSubject(out)
   end
   ---@type onlr.editor.Subject
   local subject = { file = file, paths = paths, nodes = nodes, tree = tree }
+  self.showing = { file = file, paths = paths }
   local key = table.concat(paths, ",")
   local first = nodes[1]
 
@@ -1137,6 +1139,18 @@ function Inspector:fileSubject(out)
           end
         end }),
       })
+    end
+    -- what it needs in the scene, not on its node, such as its world: when neither the node file nor the top node file has one, a notice
+    -- says so, with Add, which puts one on the file's first node, where its settings can be set (DESIGN 6.6, 13.4)
+    for _, other in ipairs(info and info.needsInTree or {}) do
+      if tree.first and not project.inScene(file, other) then
+        body[#body + 1] = ui.notice("info", ("This scene has no %s, which %s needs."):format(other, typeName), { id = cid .. ":inTree:" .. other }, {
+          ui.button("Add", { id = cid .. ":addInTree:" .. other, tooltip = ("Add %s to %s"):format(other, tree.first.name or "the first node"),
+            onClick = function()
+              project.addComponent(file, { tree.first.path }, other)
+            end }),
+        })
+      end
     end
     local clashes, seenClash = {}, {}
     for _, node in ipairs(nodes) do
@@ -1459,12 +1473,35 @@ end
 -- My components › enemies; typing searches every submenu, as every core menu does (OpenECS DESIGN 6.8).
 function Inspector:addComponent(out, key, file, paths, offered, conflictsMap)
   local id = key .. ":addComponent"
+  -- a script or an ira-script of its own, named by what is typed into the menu's search, made and added, then opened where it is edited
+  local function make(kind)
+    return function()
+      local path, why = project.newComponent(kind, ecs.menu.search(), file, paths)
+      if path then
+        shared.openFile(path)
+      else
+        ecs.log.warn(why)
+      end
+      self.panel:redraw()
+    end
+  end
   out[#out + 1] = ui.button("Add component", { id = id, stretch = true, tooltip = "Add a component to selected nodes",
     onClick = function()
-      self.panel:openMenu(shared.componentMenu(offered, function(name)
-        project.addComponent(file, paths, name)
+      -- the types of packages that the project lacks too, which bring their package (DESIGN 11.2)
+      local entries = shared.componentMenu(offered, function(name, package)
+        if package then
+          project.addPackageComponent(file, paths, name, package)
+        else
+          project.addComponent(file, paths, name)
+        end
         self.panel:redraw()
-      end, conflictsMap))
+      end, conflictsMap, project.missingPackageTypes())
+      table.insert(entries, 1, { label = "New Lua script", named = true, onClick = make("script"),
+        tooltip = "Make a script in components/, named as you type, and add it" })
+      table.insert(entries, 2, { label = "New ira-script", named = true, onClick = make("graph"),
+        tooltip = "Make an ira-script in ira-scripts/, named as you type, and add it" })
+      table.insert(entries, 3, { line = true })
+      self.panel:openMenu(entries)
     end })
 end
 
@@ -1606,6 +1643,7 @@ end
 
 function Inspector:view(surface)
   self.scale = surface.scale
+  self.showing = nil
   local out = {}
   if self.lock then
     self:fileSubject(out)
@@ -1718,6 +1756,10 @@ end
 function Inspector:event(event)
   if event.type == "dragOver" or event.type == "dragLeave" or event.type == "drop" then
     self.dropHover = nil
+  end
+  -- a script or an ira-script dropped beside the rows becomes a component of the nodes shown, as Add component makes it (DESIGN 13.4)
+  if event.type == "drop" and event.dataType == "file-list" and type(event.value) == "table" and self.showing then
+    project.addScripts(self.showing.file, self.showing.paths, event.value)
   end
 end
 
