@@ -196,7 +196,8 @@ local function lands(file, id, dataType, value)
 end
 
 -- A drop on the tree (DESIGN 13.4). Dragged nodes move before, into or after the node that they land on: the chosen nodes when the dragged
--- one is chosen, or else the dragged one. A node file or an image from the files panel becomes a child of the node, as in the node view.
+-- one is chosen, or else the dragged one. A node file or an image from the files panel becomes a child of the node, as in the node view, and
+-- a script or an ira-script becomes a component of the node, as Add component makes it.
 local function dropped(file, id, where, dataType, value)
   local tree = project.tree(file)
   local target = id and tree.index[id] or tree.first
@@ -204,6 +205,14 @@ local function dropped(file, id, where, dataType, value)
     return
   end
   if dataType == "file-list" then
+    -- scripts are the node's components; the other files are its children
+    if id and project.addScripts(file, { target.path }, value) > 0 then
+      local rest = {}
+      for _, path in ipairs(value) do
+        rest[#rest + 1] = not project.typeOfFile(path) and path or nil
+      end
+      value = rest
+    end
     local made = {}
     for _, path in ipairs(value) do
       -- a file from outside the project is copied in first, after asking (DESIGN 13.4)

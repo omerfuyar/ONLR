@@ -30,6 +30,7 @@ local packageSource, restoreMissingPackages = packaging.packageSource, packaging
 local addPackage, scaleToWindow = packaging.addPackage, packaging.scaleToWindow
 local packages, packageUses, updatePackage = packaging.packages, packaging.packageUses, packaging.updatePackage
 local removePackage, unusedPackages = packaging.removePackage, packaging.unusedPackages
+local missingPackageTypes, addPackageComponent = packaging.missingPackageTypes, packaging.addPackageComponent
 
 -- The folders of the projects opened last, newest first: the tool's own, in its data folder, which every version shares, so a restart in a
 -- project's session, which holds that project's state alone, keeps them (DESIGN 13.2).
@@ -306,6 +307,22 @@ local function discard(path)
   emitChanged({ path }, true)
 end
 
+-- The component type of a script or an ira-script, by its path in the project or anywhere; nil for another file (DESIGN 13.4)
+local function typeOfFile(path)
+  local p = cache.P
+  if not p then
+    return nil
+  end
+  -- a dropped path may have Windows' \ or a doubled /
+  path = path:gsub("\\", "/"):gsub("//+", "/")
+  local inside = path:sub(1, #p.folder) == p.folder and path:sub(#p.folder + 1) or path
+  for name, file in pairs(p.typeFiles) do
+    if file == inside then
+      return name
+    end
+  end
+end
+
 local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
@@ -422,6 +439,21 @@ local functions = {
   typeFile = { sig = "string(string type)", doc = "The file of a component type", fn = function(name)
     return cache.P and cache.P.typeFiles[name] or ""
   end },
+  typeOfFile = { sig = "value(string path)", doc = "The component type of a script or an ira-script, by its path in the project or anywhere; nil for another file",
+    fn = typeOfFile },
+  addScripts = { sig = "value(string file, value paths, value dropped)",
+    doc = "Add the component types of dropped scripts and ira-scripts to nodes, as Add component does; gives how many types (DESIGN 13.4)",
+    fn = function(file, paths, dropped)
+      local count = 0
+      for _, path in ipairs(dropped) do
+        local name = typeOfFile(path)
+        if name then
+          count = count + 1
+          addComponent(file, paths, name)
+        end
+      end
+      return count
+    end },
   typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil; after a change, the old answer until the new one comes", fn = function(name)
     return cache.P and cache.P.types[name]
   end },
@@ -488,6 +520,19 @@ local functions = {
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
   neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
   conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
+  inScene = { sig = "bool(string file, string type)", doc = "Whether a node file, or the top node file, has a component of a type on any node (DESIGN 6.6)", fn = function(file, typeName)
+    -- the scene that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
+    local manifest = getFile("manifest.lua")
+    local top = manifest and manifest.data and manifest.data.topNode
+    for _, path in ipairs({ file, type(top) == "string" and getFile(top) and top or nil }) do
+      for _, node in pairs(tree(path).index or {}) do
+        if node.components and node.components[typeName] ~= nil then
+          return true
+        end
+      end
+    end
+    return false
+  end },
   hasPhysicsCollider = { sig = "bool(value node)", doc = "Whether a node or its children hold physics.collider", fn = hasPhysicsCollider },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
@@ -511,6 +556,9 @@ local functions = {
   newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
   newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = newTileset },
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
+  newComponent = { sig = "value(string kind, string name, string file, value paths)",
+    doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
+    fn = edits.newComponent },
   addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = function(name)
     local ok, why = addPackage(name)
     if ok then
@@ -518,6 +566,9 @@ local functions = {
     end
     return ok, why
   end },
+  missingPackageTypes = { sig = "value()", doc = "The types of ONLR's and the user's packages that the project lacks, each with its package", fn = missingPackageTypes },
+  addPackageComponent = { sig = "bool(string file, value paths, string type, string package)",
+    doc = "Add a component of a package that the project lacks: the package, then the component", fn = addPackageComponent },
   packages = { sig = "value()", doc = "ONLR's packages and the project's: name, ours and theirs, their manifests, and whether the project's is older", fn = packages },
   packageUses = { sig = "value(string name)", doc = "What of the project uses a package: a list of file and how", fn = packageUses },
   updatePackage = { sig = "bool(string name)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },

@@ -252,12 +252,14 @@ end
 ---components/ and ira-scripts/, under their folders.
 ---Each entry is its type's last name, with its whole name and its file as its tooltip, and at its end, dimmed where keys show, where it
 ---comes from: script, ira-script, the package's name or engine, as a core menu's entry holds no picture (OpenECS DESIGN 4.7);
----choose gets the type's name.
+---choose gets the type's name. The types of packages that the project lacks, when given, stand among the packages', marked as not in the
+---project, and choose gets their package too, to add it first (DESIGN 11.2, 13.4).
 ---@param names string[]
----@param choose fun(name: string)
+---@param choose fun(name: string, package: string?)
 ---@param conflicts? table<string, string[]>
+---@param missing? { name: string, package: string }[]
 ---@return ecs.MenuEntry[]
-function shared.componentMenu(names, choose, conflicts)
+function shared.componentMenu(names, choose, conflicts, missing)
   local roots = { Engine = { entries = {} }, Packages = { entries = {} }, ["My components"] = { entries = {} } }
   -- the submenu of a path under a root, made as it is first needed
   local function submenu(root, parts)
@@ -298,6 +300,18 @@ function shared.componentMenu(names, choose, conflicts)
     menu.entries[#menu.entries + 1] = { label = last, keys = source and source.word, tooltip = tip, onClick = function()
       choose(name)
     end }
+  end
+  for _, lacking in ipairs(missing or {}) do
+    local parts = {}
+    for part in lacking.name:gmatch("[^.]+") do
+      parts[#parts + 1] = part
+    end
+    local last = table.remove(parts)
+    local menu = submenu("Packages", parts)
+    menu.entries[#menu.entries + 1] = { label = last, keys = lacking.package .. " \u{B7} not in project",
+      tooltip = ("%s, which adds the %s package to the project"):format(lacking.name, lacking.package), onClick = function()
+        choose(lacking.name, lacking.package)
+      end }
   end
   -- each menu's submenus first, then its types, each in the order of their labels
   local function sorted(menu)

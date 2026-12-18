@@ -226,6 +226,7 @@ local function answer(name)
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,
+    needsInTree = info.needsInTree,
     shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end

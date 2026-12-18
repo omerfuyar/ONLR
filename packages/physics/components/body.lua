@@ -19,6 +19,7 @@ local find = require("physics.find")
 local Body = {}
 
 Body.conflicts = { "bump.body" }
+Body.needsInTree = { "physics.world" }
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },

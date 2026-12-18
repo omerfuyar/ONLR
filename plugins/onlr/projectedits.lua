@@ -1067,6 +1067,35 @@ local function newScript(path)
   return true
 end
 
+-- Makes a script or an ira-script for a component of its own and adds it to nodes, as Add component's New Lua script and New ira-script
+-- do (DESIGN 13.4): named from what was typed, in small letters with _, script when nothing was, and a number after it when a file or a
+-- type of that name is there, as an ira-script's type and a script's share their names (6.1, 6.8).
+---@param kind "script"|"graph"
+---@param name string? what was typed
+---@return string? path the file made, or nil
+---@return string? why it was not
+local function newComponent(kind, name, file, paths)
+  local base = (name or ""):lower():gsub("[^%w_]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+  base = base == "" and "script" or base:match("^%d") and ("script_" .. base) or base
+  local function taken(candidate)
+    return fs.info(absolute("components/" .. candidate .. ".lua")) or fs.info(absolute("components/" .. candidate))
+      or fs.info(absolute("ira-scripts/" .. candidate .. ".lua")) or (cache.P and cache.P.types[candidate] ~= nil)
+  end
+  local free, number = base, 1
+  while taken(free) do
+    number = number + 1
+    free = base .. "_" .. number
+  end
+  local path = (kind == "graph" and "ira-scripts/" or "components/") .. free .. ".lua"
+  local ok, why = (kind == "graph" and newGraph or newScript)(path)
+  if not ok then
+    return nil, why
+  end
+  scanTypes()
+  addComponent(file, paths, free)
+  return path
+end
+
 -- Files: renaming, moving and deleting (DESIGN 13.7)
 
 local function typeOfScript(path)
@@ -1379,6 +1408,7 @@ local edits = {
   newGraph = newGraph,
   newTileset = newTileset,
   newScript = newScript,
+  newComponent = newComponent,
   renameFile = renameFile,
   nodeFiles = nodeFiles,
   filesEnding = filesEnding,

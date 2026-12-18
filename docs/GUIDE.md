@@ -249,6 +249,8 @@ return Player
 
 Inside component methods, `self` is the component instance and `self.node` is its node.
 
+A quicker way to start a script: select the node, click **Add component**, type a name such as `player`, and choose **New Lua script “player”**. It makes `components/player.lua`, adds it to the node and opens it. **New ira-script** does the same for a graph in `ira-scripts/`. You can also drag a script from **Files** onto a node in **Node hierarchy** or **Node view**, or onto the **Inspector**, to add it.
+
 ### 3.3 Coins and shared state
 
 1. Create `components/coin.lua`:
@@ -562,8 +564,9 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `tick`         | Node-scoped timers                        | `timers`                             |
 
 - Manage packages in **Panel › onlr › Project › Packages** (**Add**, **Update**, **Remove**, **Remove unused**, and **Restore packages** when cloned from git).
+- **Add component** also lists the types of packages your project does not have yet, under **Packages**, marked `not in project`. Choosing one adds the package for you, and the Console says so.
 - Adding `physics.body` attaches `physics.collider` automatically if missing; incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
-- Place `bump.world`, `physics.world`, or `shadows.world` on your **Top node** if any top-node entity needs them; otherwise the engine auto-creates them on each level root (DESIGN 11.3).
+- Place `bump.world`, `physics.world`, or `shadows.world` on your **Top node** if any top-node entity needs them; otherwise the engine auto-creates them on each level root (DESIGN 11.3). A body's card says when the scene has no world, with **Add**, which puts one on the file's first node so you can change its settings.
 - You can require any package's underlying Lua library directly by its upstream name (e.g. `require("bump")`), or drop custom Lua libraries into `packages/`.
 - Every shipped package has a dedicated sample in `samples/` and a room in `samples/gallery`.
 
