@@ -125,8 +125,29 @@ local function paintTest(test)
   test.click(palette.x + first.x, palette.y + first.y, 1, "Ctrl")
   test.wait(0.1)
   check(chosenTiles() == "2", "Ctrl and a click take a chosen tile: " .. chosenTiles())
+  -- Shift and the wheel scroll the palette across, as every panel that scrolls sideways (DESIGN 13.10)
+  do
+    local before = test.panel(paletteId).test.tiles[1].x
+    test.wheel(palette.x + palette.width / 2, palette.y + palette.height / 2, -1, "Shift")
+    test.wait(0.1)
+    check(test.panel(paletteId).test.tiles[1].x == before - 48, "Shift and the wheel scroll the palette across: " .. test.panel(paletteId).test.tiles[1].x)
+    test.wheel(palette.x + palette.width / 2, palette.y + palette.height / 2, 1, "Shift")
+    test.wait(0.1)
+    check(test.panel(paletteId).test.tiles[1].x == before, "and back")
+  end
   local viewId = shown("onlr.view")
   local view = test.rect(viewId)
+  -- and the node view's sideways, at the same zoom (DESIGN 13.3)
+  do
+    local s = test.panel(viewId).test
+    test.wheel(view.x + view.width / 2, view.y + view.height / 2, -1, "Shift")
+    test.wait(0.1)
+    local moved = test.panel(viewId).test
+    check(moved.zoom == s.zoom and math.abs(moved.x - (s.x + 48 / s.zoom)) < 0.01 and moved.y == s.y,
+      "Shift and the wheel move the node view sideways: " .. moved.x .. " from " .. s.x)
+    test.wheel(view.x + view.width / 2, view.y + view.height / 2, 1, "Shift")
+    test.wait(0.1)
+  end
   -- the middle button pans the view with every tile tool, as with every tool (DESIGN 13.3, 13.10), and paints nothing
   for _, key in ipairs({ "B", "E", "F", "R", "I" }) do
     test.key(key)
@@ -188,6 +209,35 @@ local function paintTest(test)
   test.key("Ctrl+Z")
   save()
   check(read("nodes/level.lua") == level, "two Undos take both strokes back")
+
+  -- the tile tools paint in the Tile workspace's view only: in the Scene's, B chooses no tool, F frames, and a click paints nothing,
+  -- with a tile tool chosen too (DESIGN 13.10)
+  do
+    test.call("ecs.workspace.switch1")
+    test.wait(0.2)
+    local sceneId = shown("onlr.view")
+    check(sceneId ~= viewId, "the Scene shows its own node view")
+    local scene = test.rect(sceneId)
+    test.click(scene.x + 4, scene.y + scene.height - 4)
+    test.call("onlr.choose", "nodes/level.lua", { ground })
+    test.wait(0.1)
+    test.key("B")
+    check(test.call("onlr.tool") ~= "brush", "B chooses no tile tool in the Scene: " .. tostring(test.call("onlr.tool")))
+    test.call("onlr.tileBrush")
+    test.key("F")
+    check(test.call("onlr.tool") ~= "fill", "F frames in the Scene, as it does with no tile tool")
+    test.waitUntil(function()
+      local st = test.panel(sceneId).test
+      return math.abs(st.x + scene.width / 2 / st.zoom - 24) < 0.5
+    end, 10, "F frames the ground in the Scene")
+    test.click(scene.x + scene.width / 2, scene.y + scene.height / 2)
+    test.wait(0.2)
+    save()
+    check(read("nodes/level.lua") == level, "a click in the Scene's view paints nothing:\n" .. read("nodes/level.lua"))
+    test.key("Escape")
+    test.call("ecs.workspace.switch4")
+    test.wait(0.2)
+  end
 
   -- resizing tileWidth in the tileset inspector remaps painted cells in grids and tileset entries atomically (DESIGN 13.10)
   do

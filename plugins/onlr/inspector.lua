@@ -44,6 +44,21 @@ local function typeTooltip(typeName)
   return from
 end
 
+-- Why a component stays on its node, and on: the components that need it (DESIGN 6.6, 13.4).
+local function needsIt(neededBy)
+  return table.concat(neededBy, ", ") .. (#neededBy > 1 and " need it" or " needs it")
+end
+
+-- The Open button in a component's heading, which opens its type's script or graph where it is edited, as the files panel's double
+-- click does (DESIGN 13.4); a type with no file of the project's has none.
+local function openType(cid, typeName)
+  local file = project.typeFile(typeName)
+  if file == "" then
+    return false
+  end
+  return fields.openButton(cid, file, "script", "heading")
+end
+
 local same, copy = format.same, format.copy
 
 -- The one value that every node gives, or MIXED.
@@ -1066,15 +1081,18 @@ function Inspector:fileSubject(out)
 
     -- A component is a section on a card, which the user folds, and whose menu removes it; its heading is the card's top, and its
     -- first row turns it on and off.
+    -- a component that another needs stays on, as it stays on the node (DESIGN 6.6, 13.4)
+    local neededBy = project.neededBy(first, typeName)
+    local on = valueOf("enabled", true) == true
     local body = {
       ui.row({ gap = 6, align = "center" }, {
-        ui.toggle(valueOf("enabled", true) == true, { id = cid .. ":enabled", label = "Enabled", tooltip = "Enable or disable this component", onChange = setProperty("enabled") }),
+        ui.toggle(on, { id = cid .. ":enabled", label = "Enabled", disabled = on and #neededBy > 0,
+          tooltip = on and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") }),
         propertyMark("enabled"),
       }),
     }
     -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4); a needed type
     -- that a chosen node lacks, as when the type's needs grew after the component was added, shows in the warning colour, with Add
-    local neededBy = project.neededBy(first, typeName)
     -- a need of one of many, such as bump.body's onlr.shape or onlr.grid, is met by any of them, and lacking all, the first is added
     local missing, lacks = {}, {}
     for _, need in ipairs(info and info.needs or {}) do
@@ -1358,6 +1376,7 @@ function Inspector:fileSubject(out)
         end })) --[[@as ui.Element]],
       })
     end
+    table.insert(body, 1, openType(cid, typeName))
     out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, open = not folded,
       tooltip = typeTooltip(typeName),
       onChange = function(open)
@@ -1401,7 +1420,7 @@ function Inspector:fileSubject(out)
           end },
           { line = true },
           { label = "Remove component", enabled = #neededBy == 0,
-            tooltip = #neededBy > 0 and (table.concat(neededBy, ", ") .. (#neededBy > 1 and " need it" or " needs it")) or nil, onClick = function()
+            tooltip = #neededBy > 0 and needsIt(neededBy) or nil, onClick = function()
             local _, message = project.removeComponent(file, paths, typeName)
             if message then
               console.add(message, "warn", nil, "onlr")
@@ -1504,8 +1523,10 @@ function Inspector:runningSubject(out)
     local info = project.typeInfo(typeName)
     local cid = key .. ":" .. typeName
     -- the component's on and off is in its heading, at the right
+    local neededBy = values.enabled == true and project.neededBy(node, typeName) or {}
     local body = {
-      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", tooltip = "Enable or disable this component", onChange = function(on)
+      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", disabled = #neededBy > 0,
+        tooltip = #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = function(on)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
       end }),
     }
@@ -1524,6 +1545,7 @@ function Inspector:runningSubject(out)
         body[#body + 1] = property(shared.words(decl.name), nil, { ui.text(shown, { grow = 1 }) })
       end
     end
+    table.insert(body, 1, openType(cid, typeName))
     out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, tooltip = typeTooltip(typeName) }, body)
   end
 end

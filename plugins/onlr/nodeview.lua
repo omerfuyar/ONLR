@@ -1693,10 +1693,16 @@ end
 
 -- Painting tiles (DESIGN 13.10)
 
--- The grid that the tile tools paint in this view, its node's bounds and its tileset, or nil: while a tile tool is chosen, the one chosen
--- node of the view's file with onlr.grid.
+-- Whether a view paints tiles: the Tile workspace's view, while a tile tool is chosen. The Scene's and the Script workspace's views never
+-- paint; there a tile tool chooses as the move tool does, and E, R and F are the turn and scale tools and Frame.
+local function paints(view)
+  return tile.tool() ~= nil and view ~= nil and view.pickerKind == "tile"
+end
+
+-- The grid that the tile tools paint in this view, its node's bounds and its tileset, or nil: while it paints, the one chosen node of the
+-- view's file with onlr.grid.
 function View:tileTarget()
-  if not tile.tool() or not self.file or self.live then
+  if not paints(self) or not self.file or self.live then
     return nil
   end
   local grid = tile.chosenGrid()
@@ -2020,11 +2026,17 @@ function View:pointer(event)
     end
     self.panel:redraw()
   elseif event.type == "wheel" then
-    -- The wheel zooms around the pointer.
-    local wx, wy = self:toWorld(x, y)
-    local factor = (event.scrollY or 0) > 0 and 1.25 or 0.8
-    self.zoom = math.max(0.05, math.min(32, self.zoom * factor))
-    self.x, self.y = wx - x / self.zoom, wy - y / self.zoom
+    -- The wheel zooms around the pointer; across, as Shift gives it, it moves the view sideways, as a graph's board does (DESIGN 13.3).
+    local across, down = event.scrollX or 0, event.scrollY or 0
+    if down ~= 0 then
+      local wx, wy = self:toWorld(x, y)
+      self.zoom = math.max(0.05, math.min(32, self.zoom * (down > 0 and 1.25 or 0.8)))
+      self.x, self.y = wx - x / self.zoom, wy - y / self.zoom
+    elseif across ~= 0 then
+      self.x = self.x + across * fields.wheelStep() / self.zoom
+    else
+      return
+    end
     self:sync()
     self.panel:redraw()
   end
@@ -2522,15 +2534,26 @@ functions = {
   toolMove = { sig = "void()", doc = "The move tool", fn = function()
     project.setTool("move")
   end },
-  -- the node view's E, R and F, which are the tile tools Erase, Rectangle and Fill while one is chosen (DESIGN 13.10)
-  keyE = { sig = "void()", doc = "In the node view: the turn tool, or Erase while a tile tool is chosen", fn = function()
-    project.setTool(tile.tool() and "erase" or "turn")
+  -- the node view's B and I, which start painting in the Tile workspace's view only, and E, R and F, which are the tile tools Erase,
+  -- Rectangle and Fill while it paints (DESIGN 13.10)
+  keyB = { sig = "void()", doc = "In the Tile workspace's node view: the tile tool Brush", fn = function()
+    if focused and focused.pickerKind == "tile" then
+      tile.setTool("brush")
+    end
   end },
-  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is chosen", fn = function()
-    project.setTool(tile.tool() and "rectangle" or "scale")
+  keyI = { sig = "void()", doc = "In the Tile workspace's node view: the tile tool Pick", fn = function()
+    if focused and focused.pickerKind == "tile" then
+      tile.setTool("pick")
+    end
   end },
-  keyF = { sig = "void()", doc = "Frame selected nodes (or Fill with a tile tool active)", fn = function()
-    if tile.tool() then
+  keyE = { sig = "void()", doc = "In the node view: the turn tool, or Erase while a tile tool is chosen in the Tile workspace", fn = function()
+    project.setTool(paints(focused) and "erase" or "turn")
+  end },
+  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is chosen in the Tile workspace", fn = function()
+    project.setTool(paints(focused) and "rectangle" or "scale")
+  end },
+  keyF = { sig = "void()", doc = "Frame selected nodes (or Fill with a tile tool active in the Tile workspace)", fn = function()
+    if paints(focused) then
       project.setTool("fill")
     else
       functions.frame.fn()
@@ -2562,7 +2585,7 @@ for key, name in pairs({
   ["R"] = "onlr.keyR", ["T"] = "onlr.toolShape", ["F"] = "onlr.keyF", ["H"] = "onlr.hideChosen",
   ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",
   -- the tile tools (DESIGN 13.10): B and I start painting, and E, R and F above are Erase, Rectangle and Fill while it goes on
-  ["B"] = "onlr.tileBrush", ["I"] = "onlr.tilePick", ["X"] = "onlr.flipStampX", ["Y"] = "onlr.flipStampY", ["Z"] = "onlr.turnStamp",
+  ["B"] = "onlr.keyB", ["I"] = "onlr.keyI", ["X"] = "onlr.flipStampX", ["Y"] = "onlr.flipStampY", ["Z"] = "onlr.turnStamp",
 }) do
   ecs.key.bind("onlr.view", key, name)
 end

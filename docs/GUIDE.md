@@ -65,7 +65,7 @@ By default, ONLR reopens your last project, panel layout, and open files. When n
 
 When no project is open, the **Start** panel is visible. You can also open it via **File › New project** or **Panel › onlr › Project › Start**.
 
-1. Under **New project**, set **Name** and **Location** (the line below shows the target folder, which must be empty).
+1. Under **New project**, set **Name** and **Location**: type a folder, or click **…** to choose one. The line below shows the project's folder, which must be empty.
 2. Set initial **Window** size (default `1280 × 720`, changeable later in **Project settings**). New projects default to `nearest` texture filtering for pixel art; switch **Default filter** to `linear` for smooth scaling.
 3. Under **Packages**, pick what to include from **Built-in (LÖVE)** (`audio`, `particles`, `physics` checked by default), **First-party**, and **User's** (when present). You can add or remove packages anytime in **Packages** (section 7). New projects generate a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/`, and record selected packages in `manifest.lua` so fresh git clones offer to restore them.
 4. Click **Create**.
@@ -137,6 +137,9 @@ Common workflows:
 - **Saving & crash recovery:** `Ctrl+S` saves modified files (tab dots mark unsaved files; Play auto-saves first). While unsaved changes exist, `.onlr/recovery/` snapshots them every 20 seconds so reopening after a crash offers **Restore** or **Discard**.
 - **External edits:** Changes made in your external code editor or via `git` reload automatically (prompting if there are conflicting unsaved editor changes).
 - **Context menus:** Right-click nodes, empty Node view space, Inspector component headers (`Open script` / `Open graph`), or files for contextual actions.
+- **Opening a component's script:** Click the file icon at the right of a component's header to open its script in your code editor, or its ira-script in **Script**.
+- **What the editor adds for you:** When ONLR adds something you did not pick yourself, such as a component that another needs or a package, **Console** says what it added.
+- **Scrolling sideways:** Hold `Shift` while you turn the mouse wheel to scroll sideways, in Node view, a graph and **Palette**.
 - **Themes:** Change `ecs.theme` under **Panel › std › Tool › Settings** (`love` dark default, `loveLight`, `dark`, `light`, high-contrast themes, and more).
 
 ### 2.1 Node view tools
@@ -152,7 +155,7 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
-- **Navigation:** Mouse wheel zooms; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
+- **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
 - **Selection, hide & lock:** Click to select, `Shift+Click` to add, drag empty space for marquee box. `H` hides and `L` locks nodes in Node view (or toggle the eye/lock icons in **Node hierarchy**). Hidden/locked nodes still render in the running game.
 
 The grey **Window** outline marks your game's viewport. The **Overlays** toolbar (top right) toggles per-view visibility:
@@ -185,11 +188,11 @@ Tilemaps are regular nodes with an `onlr.grid` component, sorted by **Z** alongs
    }
    ```
 
-2. **Create a grid layer:** Use **Add grid** in **Node hierarchy** (or add `onlr.grid` to any node). Set **Tileset**, **Columns**, **Rows**, and **Cells** (`0` is empty; `12h`, `12v`, `12d` denote horizontal, vertical, and diagonal flips).
+2. **Create a grid layer:** Add a node in **Node hierarchy**, then add `onlr.grid` to it with **Add component** in the **Inspector**. Set **Tileset**, **Columns**, **Rows**, and **Cells** (`0` is empty; `12h`, `12v`, `12d` denote horizontal, vertical, and diagonal flips).
 3. **Add tile collisions:** Attach `bump.body` (enable **Static** for static walls) or `physics.body` (`static` or `kinematic` for moving platforms) + `physics.collider` to the same node; any cell whose tile has `collidable = true` becomes solid.
 4. **Access grids from scripts:** Use `grid:get(col, row)`, `grid:set(col, row, tile)`, `grid:toTile(worldX, worldY)`, and `grid:getProperties(col, row)` via `self.node.components.onlr.grid`.
 5. **Import from Tiled:** **File › Import map…** imports `.tmx`, `.tmj`, and Tiled `.lua` maps (orthogonal, uncompressed layers), creating node layers, object instances (`node` custom property), tilesets, and copying images into `images/`. Any unsupported Tiled features are logged in **Console**.
-6. **Paint tiles:** Select a grid node in **Scene** or **Tile**, pick tiles in **Palette** (`Shift+Click` range, `Ctrl+Click` multi-select), transform your stamp with `X` (flip X), `Y` (flip Y), `Z` (rotate 90°), and paint with `B` (**Brush**), `E` (**Erase**), `F` (**Fill**), `R` (**Rectangle**), or `I` (**Pick**, or right-drag with any tool). Press `W` or `Escape` to return to object tools.
+6. **Paint tiles:** In the **Tile** workspace (tiles are painted only there), select a grid node, pick tiles in **Palette** (`Shift+Click` range, `Ctrl+Click` multi-select), transform your stamp with `X` (flip X), `Y` (flip Y), `Z` (rotate 90°), and paint with `B` (**Brush**), `E` (**Erase**), `F` (**Fill**), `R` (**Rectangle**), or `I` (**Pick**, or right-drag with any tool). Press `W` or `Escape` to return to object tools.
 
 See the **Tile map** room in `samples/gallery` for a complete example.
 
@@ -416,7 +419,7 @@ Graphs let you author components (`ira-scripts`) and shaders (`ira-shaders`) vis
 6. Right-click any pin to disconnect its wires.
 7. Manage exported **Properties** and **Needs** in the left sidebar (`Drag` a property to create a **Get**, `Alt+Drag` to create a **Set**).
 
-Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom, `F` to frame, `Delete`/`Backspace`, `Ctrl+C`/`V`/`D`/`A`, `Ctrl+Z`, and `Ctrl+S`.
+Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom, `Shift` + wheel to move sideways, `F` to frame, `Delete`/`Backspace`, `Ctrl+C`/`V`/`D`/`A`, `Ctrl+Z`, and `Ctrl+S`.
 
 **Ira-scripts:**
 
@@ -451,7 +454,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 
 1. Group world nodes under a `World` parent node in **Node hierarchy**.
 2. Add `onlr.camera.view` to `World` (draws children centered around its view point).
-3. Add `onlr.camera.follow` and assign `Player` to **Target**. Adding `follow` automatically adds `view` if missing; Inspector cards show `Needs` / `Needed by` links and prevent removing a required component while another needs it. If a script adds a new dependency later, missing requirements show in yellow with an **Add** button.
+3. Add `onlr.camera.follow` and assign `Player` to **Target**. Adding `follow` automatically adds `view` if missing; Inspector cards show `Needs` / `Needed by` links and prevent removing or disabling a required component while another needs it (hover the dimmed control to see which). **Console** says what was added for you. If a script adds a new dependency later, missing requirements show in yellow with an **Add** button.
 
 Keep HUD nodes outside `World` so they stay screen-fixed. Move cameras via `world.components.onlr.camera.view.posX` / `posY`. Use `onlr.camera.limits`, `onlr.camera.shake`, and `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
 
@@ -617,8 +620,8 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 | `Shift+A`                                 | Node view, Hierarchy        | Select with children                               |
 | `Ctrl+F`                                  | Hierarchy, Console          | Filter/search                                      |
 | `Ctrl` (while dragging)                   | Node view                   | Invert snap setting for this drag                  |
-| `B`, `I`                                  | Node view, Tiles            | Brush / Pick tile tools                            |
-| `E`, `F`, `R`                             | Node view, Tiles            | Erase / Fill / Rectangle while painting            |
+| `B`, `I`                                  | Tile's Node view            | Brush / Pick tile tools                            |
+| `E`, `F`, `R`                             | Tile's Node view            | Erase / Fill / Rectangle while painting            |
 | `X`, `Y`, `Z`                             | Node view, Tiles, Palette   | Flip X / Flip Y / Rotate stamp 90°                 |
 
 ## Glossary

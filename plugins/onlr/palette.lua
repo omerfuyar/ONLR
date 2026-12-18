@@ -156,15 +156,18 @@ function Palette:event(event)
       self:choose(ts, d.from, d.to, d.ctrl)
     end
   elseif kind == "wheel" then
-    if event.ctrl then
+    local across, down = event.scrollX or 0, event.scrollY or 0
+    if event.ctrl and down ~= 0 then
       -- Ctrl and the wheel zoom around the pointer, by whole steps, so the pixels stay sharp
       local px, py = (x + self.scrollX) / self.zoom, (y + self.scrollY) / self.zoom
-      self.zoom = math.max(1, math.min(8, self.zoom + ((event.scrollY or 0) > 0 and 1 or -1)))
+      self.zoom = math.max(1, math.min(8, self.zoom + (down > 0 and 1 or -1)))
       self.zoomed = true
       self.scrollX, self.scrollY = px * self.zoom - x, py * self.zoom - y
-    else
-      self.scrollY = math.max(0, self.scrollY - (event.scrollY or 0) * 40)
-      self.scrollX = math.max(0, self.scrollX - (event.scrollX or 0) * 40)
+    elseif not event.ctrl then
+      -- the wheel scrolls up and down, and across with Shift, as every panel's does
+      local step = fields.wheelStep()
+      self.scrollY = math.max(0, self.scrollY - down * step)
+      self.scrollX = math.max(0, self.scrollX + across * step)
     end
   else
     return

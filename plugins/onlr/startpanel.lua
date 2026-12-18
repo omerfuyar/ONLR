@@ -8,6 +8,7 @@ local format = require("format")
 local project = require("project")
 local shared = require("shared")
 local fields = require("fields")
+local paths = require("paths")
 
 local STYLES = ui.styles()
 
@@ -17,11 +18,13 @@ local function folderName(name)
   return slug ~= "" and slug or "game"
 end
 
--- Where a new project goes at first: beside the project opened last, else the home folder.
+-- Where a new project goes at first: beside the project opened last, else the home folder, with / between its folders, as every path that
+-- the editor shows (DESIGN 13.1).
 local function firstLocation()
   local last = project.recent()[1]
   local beside = last and last:match("^(.*)[/\\][^/\\]+[/\\]?$")
-  return beside or os.getenv("HOME") or os.getenv("USERPROFILE") or ""
+  local home = beside or os.getenv("HOME") or os.getenv("USERPROFILE")
+  return home and paths.normal(home) or ""
 end
 
 
@@ -45,8 +48,9 @@ function Start.create(panel)
   }, Start)
 end
 
+-- The project's folder that the form makes, with / between its folders, whichever way the location was typed (DESIGN 13.1).
 function Start:target()
-  local location = self.form.location:gsub("[/\\]+$", "")
+  local location = paths.normal(self.form.location):gsub("/+$", "")
   return location .. "/" .. folderName(self.form.name) .. "/"
 end
 
@@ -138,23 +142,14 @@ function Start:newProject()
         self.message = nil
       end }),
     }),
+    -- a path, as every path that the editor asks for: typed, or chosen with the folder dialog
     ui.property("Location", { tooltip = "Parent folder where the project folder will be created" }, {
-      ui.field(form.location, { id = "location", onChange = function(text)
+      ui.path(form.location, { id = "location", grow = 1, dialog = "openFolder", onChange = function(text)
         form.location = text
         self.message = nil
       end }),
     }),
-    ui.row({ gap = 8 }, {
-      ui.text("The project: " .. self:target(), { style = STYLES.note, grow = 1, width = 0 }),
-      ui.button("Choose folder\u{2026}", { id = "browse", tooltip = "Choose parent folder", onClick = function()
-        ecs.dialog.show({ type = "openFolder", location = form.location ~= "" and form.location or nil }, function(files)
-          if files and files[1] then
-            form.location = files[1]
-            self.panel:redraw()
-          end
-        end)
-      end }),
-    }),
+    ui.text("The project: " .. self:target(), { style = STYLES.note, wrap = true }),
     ui.property("Window", { tooltip = "Initial window size in pixels" }, {
       ui.row({ gap = 4, align = "center" }, {
         ui.number(form.width, { id = "width", width = 80, min = 1, step = 1, unit = "px", onChange = function(value)
@@ -180,12 +175,10 @@ function Start:newProject()
     }),
     ui.section(("Packages, %d of %d"):format(count, all), { id = "packages", icon = "folderPackage" }, packageSections),
     self.message and ui.notice("error", self.message) or false,
-    ui.row({ gap = 8 }, {
-      ui.space({}),
-      ui.button("Create", { id = "create", disabled = form.name == "" or form.location == "", onClick = function()
-        self:createProject()
-      end }),
-    }),
+    -- the form's action is as wide as the panel, as every panel's main action is, such as the inspector's Add component
+    ui.button("Create", { id = "create", stretch = true, disabled = form.name == "" or form.location == "", onClick = function()
+      self:createProject()
+    end }),
   })
 end
 
@@ -193,7 +186,7 @@ function Start:view()
   local out = {}
   out[#out + 1] = self:newProject()
   local open = {
-    ui.button("Open project\u{2026}", { id = "open", onClick = function()
+    ui.button("Open project\u{2026}", { id = "open", stretch = true, onClick = function()
       project.openProject()
     end }),
   }
@@ -209,7 +202,7 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Start:testState()
-  local ids = { "name", "location", "width", "height", "windowLink", "all", "none", "create", "open", "recent1",
+  local ids = { "name", "location", "location:browse", "width", "height", "windowLink", "all", "none", "create", "open", "recent1",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name
@@ -217,6 +210,7 @@ function Start:testState()
   return {
     rects = fields.rects(self.panel, ids),
     message = self.message,
+    target = self:target(),
     width = self.form.width,
     height = self.form.height,
     packages = self.form.packages,
