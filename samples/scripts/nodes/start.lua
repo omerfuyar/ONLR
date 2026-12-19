@@ -11,6 +11,7 @@ return {
         door = {
           speed = 4,
         },
+        watch = {},
       },
       children = {
         {

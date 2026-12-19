@@ -239,11 +239,15 @@ check.run(function()
   local _, ay = assert(hinge:get()):getAnchors()
   near(ay, 20, "a joint's node that moves under its body moves the joint")
 
-  -- While the top node loads, there is no root to add a world to: a body that finds none says so (DESIGN 11.4).
-  local early = tree.newNode("Early", tree.top)
-  check.fails(function()
-    check.whileTopLoads(function() early:addComponent("physics.body") end)
-  end, "while the top node loads: put a physics.world on the top node", "a body on the top node without a world")
-  early:destroy()
+  -- A body in a tree without a physics.world is an error that names it, as a missing need is: the game adds none (DESIGN 6.6,
+  -- 11.4). The tree here finds none for a moment, as a tree without one would.
+  local findComponent = tree.findComponent
+  tree.findComponent = function() end
+  local loose = tree.newNode("Loose")
+  local ok, err = pcall(loose.addComponent, loose, "physics.body")
+  tree.findComponent = findComponent
+  check.ok(not ok and tostring(err):find("physics.body on Loose finds no physics.world: add one to a node, such as the root node", 1, true),
+    "a body without a world: " .. tostring(err))
+  loose:destroy()
   check.frames(1)
 end)

@@ -498,14 +498,6 @@ function Graph:blockMenu(id)
       end)
     end },
   }
-  if kind == "shader" then
-    local folded = self:isFolded(data, block)
-    entries[#entries + 1] = { line = true }
-    entries[#entries + 1] = { label = folded and "Show Picture" or "Fold Picture", onClick = function()
-      self.folded[id] = not folded
-      self.panel:redraw()
-    end }
-  end
   if call and (call.source or call.wiki) then
     entries[#entries + 1] = { line = true }
     entries[#entries + 1] = { label = "Go to Function", tooltip = call.source and ("Open " .. call.source .. " at the function")
@@ -1886,7 +1878,7 @@ function Graph:view(surface)
           local px, py = self:panelPoint(x, y)
           self:openList(px, py, x, y, value)
         elseif dataType == PROPERTY then
-          -- with Alt, a block that sets it, as Unreal's variables are; an ira-shader's property is only got (DESIGN 13.9)
+          -- with Alt, a block that sets it (similar to Unreal's variables); an ira-shader's property is only got (DESIGN 13.9)
           local typeName = self.dropAlt and kind == "script" and "property.set" or "property.get"
           if not types[typeName] then
             return
@@ -1950,7 +1942,7 @@ function Graph:event(event)
       focused = nil
     end
   elseif event.type == "keyDown" and event.key == "A" and event.shift and not event.ctrl and not event.alt then
-    -- Shift+A opens the list of blocks, whose block goes to the middle of the view, as Blender's Add (DESIGN 13.9)
+    -- Shift+A opens the list of blocks, whose block goes to the middle of the view (similar to Blender's Add) (DESIGN 13.9)
     local px, py = (self.width or 0) / 2, (self.height or 0) / 2
     local bx, by = ui.boardPoint(self.panel, "board", px, py)
     if bx then

@@ -11,6 +11,7 @@ return {
       id = "aaaaaa",
       name = "A",
       components = {
+        log = {},
         needy = {},
       },
       children = {

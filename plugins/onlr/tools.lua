@@ -181,7 +181,7 @@ function Game:testState()
     playTouch = ui.rect(self.panel, "playTouch") }
 end
 
----Overlays: an icon for each of what the node view that had the focus last shows, as Blender's overlays, lit while it shows; a click
+---Overlays: an icon for each of what the node view that had the focus last shows (similar to Blender's overlays), lit while it shows; a click
 ---shows it or leaves it out, in that view alone (DESIGN 13.3).
 ---@class onlr.editor.Overlays
 ---@field panel ecs.Panel

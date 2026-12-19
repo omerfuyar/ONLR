@@ -105,7 +105,7 @@ function Settings:view()
   -- Any node file can be the start node (DESIGN 13.3).
   out[#out + 1] = ui.section("Nodes", { id = "nodes" }, {
     nodeFile("startNode", "Start node", false, "Initial node file loaded when the game starts"),
-    nodeFile("topNode", "Top node", true, "Persistent root node file kept across scene changes"),
+    nodeFile("topNode", "Top node", true, "Node file that stays loaded while the root node changes"),
   })
 
   local window = type(manifest.window) == "table" and manifest.window or {}

@@ -61,7 +61,7 @@ local types = {
     end,
   },
   -- goes on by done after so many seconds of its component's update, so it waits while its node is paused or the component
-  -- is off. Started again while it waits, it does not start over, as Unreal's Delay. Its done is a function that it keeps on
+  -- is off. Started again while it waits, it does not start over (similar to Unreal's Delay). Its done is a function that it keeps on
   -- the component, which its tick calls (DESIGN 6.8).
   {
     name = "delay",

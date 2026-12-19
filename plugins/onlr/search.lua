@@ -1,5 +1,5 @@
 -- The search over everything (DESIGN 13.8): one key opens it, and it finds the project's nodes, files, component types and the
--- functions that its scripts define, and the editor's functions, as Unity's search does. Return opens what is chosen. It shows in two
+-- functions that its scripts define, and the editor's functions (similar to Unity's search). Return opens what is chosen. It shows in two
 -- places: the palette, a popup below the title bar's box, and the Search panel, which stays open; both show the same results, and
 -- what was opened last before anything is typed.
 
@@ -107,7 +107,7 @@ local function build()
       end }
     end
   end
-  -- the editor's functions, which keys run, as Unity's search finds its menus' items
+  -- the editor's functions, which keys run (similar to Unity's search)
   for _, entry in ipairs(ecs.key.functions()) do
     local name, panel = entry.name, entry.panel
     items[#items + 1] = { kind = "Command", label = entry.description ~= "" and entry.description or name, detail = name, open = function()
@@ -317,7 +317,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "search",
   title = "Search",
-  category = "Scene",
+  category = "Node",
   open = "onlr.search",
   create = Search.create,
   view = Search.view,

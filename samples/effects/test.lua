@@ -27,8 +27,8 @@ end
 local getWidth = love.graphics.getWidth
 
 check.run(function()
-  local scene = assert(onlr.tree.find("Scene"))
-  local moon = scene.components.moonshine
+  local effects = assert(onlr.tree.find("Effects"))
+  local moon = effects.components.moonshine
   check.ok(moon.chain:get() == nil, "the chain is made when it first draws")
 
   -- Desaturated fully: the red square is grey, where its node is.
@@ -100,13 +100,13 @@ check.run(function()
 
   -- An effect removed: the chain is made again without it.
   local built = moon.chain:get()
-  scene:removeComponent("moonshine.effect.colorgradesimple")
+  effects:removeComponent("moonshine.effect.colorgradesimple")
   check.frames(1) -- a component is taken off when the frame ends
   check.equal(color(45, 35), "255 0 0", "without colorgradesimple, the red is whole")
   check.ok(moon.chain:get() ~= built, "the chain was made again")
 
   -- A chain with no effect draws its nodes as they are.
-  scene:removeComponent("moonshine.effect.desaturate")
+  effects:removeComponent("moonshine.effect.desaturate")
   check.frames(1)
   check.equal(color(45, 35), "255 0 0", "a chain with no effect draws as it is")
 end)

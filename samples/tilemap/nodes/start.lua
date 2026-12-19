@@ -6,6 +6,10 @@ return {
   format = 1,
   id = "t1le00",
   name = "Start",
+  components = {
+    bump = { world = {} },
+    physics = { world = {} },
+  },
   children = {
     {
       id = "m4p000",

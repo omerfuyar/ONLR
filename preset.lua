@@ -74,11 +74,11 @@ return {
       ["ecs.colorInfo"] = "#0F75A8",
     },
   },
-  -- a workspace for each kind of editing, as Blender's are: a file opens in the workspace of its kind, and a future tool, as a tile
+  -- a workspace for each kind of editing (similar to Blender): a file opens in the workspace of its kind, and a future tool, as a tile
   -- map's, adds its own when it comes, so the menu holds only what can be used and leaves room for the user's (DESIGN 13.1)
   workspaces = {
     {
-      name = "Scene",
+      name = "Node",
       windows = {
         {
           split = "horizontal",
@@ -124,7 +124,7 @@ return {
     },
     -- Script: the graph panel at the left, over the files where the graphs are and the console where their errors show; at its
     -- right, as the owner drew it on 2026-12-03, Action, the inspector of the chosen nodes, and a node view over its Game bar, where a
-    -- change of a block is played and watched (DESIGN 13.9); that column is 600 of 2000, wider than the Scene's, so the Game bar holds
+    -- change of a block is played and watched (DESIGN 13.9); that column is 600 of 2000, wider than the Node workspace's, so the Game bar holds
     -- its buttons, its Window, Turn and Touch on one line at 1920 across, as the owner chose on 2026-12-04
     {
       name = "Script",

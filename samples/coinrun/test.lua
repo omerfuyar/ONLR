@@ -90,10 +90,18 @@ check.run(function()
   check.frames(2)
   check.equal(tree.root.components.onlr.text.text, "You win! Coins: 6", "the new root shows the score")
 
-  -- A variant, spawned while the game runs: the coin, worth 5. Its body finds no world, so it adds one to the root.
+  -- A variant, spawned while the game runs: the coin, worth 5. The Win root has no world, and the game adds none: its body says so,
+  -- and once the root has one, it is spawned (DESIGN 6.6, 11.3).
+  check.fails(function() tree.spawn("nodes/bigcoin.lua", 10, 10) end,
+    "bump.body on Big coin finds no bump.world: add one to a node, such as the root node", "a body without a world")
+  for _, child in ipairs(tree.root:getChildren()) do
+    if child.name == "Big coin" then
+      child:destroy()
+    end
+  end
+  tree.root:addComponent("bump.world")
   local spawned = tree.spawn("nodes/bigcoin.lua", 10, 10)
   check.equal({ spawned.name, spawned.components.coin.worth }, { "Big coin", 5 }, "a spawned variant")
-  check.ok(tree.root.components.bump.world ~= nil, "the body added a world to the root")
 
   -- The node's scale sizes the box. A turned node collides as the straight rectangle around its turned shape, and the
   -- game is told so once (DESIGN 11.3).
@@ -133,13 +141,7 @@ check.run(function()
   round:addComponent("onlr.shape", { kind = "circle" })
   check.fails(function() round:addComponent("bump.body") end, "takes a rectangle, and its onlr.shape is a circle", "a body of a circle")
 
-  -- While the top node loads, there is no root to add a world to: a body that finds none says so (DESIGN 11.3).
-  local early = tree.newNode("Early", tree.top)
-  check.fails(function()
-    check.whileTopLoads(function() early:addComponent("bump.body") end)
-  end, "while the top node loads: put a bump.world on the top node", "a body on the top node without a world")
   round:destroy()
-  early:destroy()
   check.frames(1)
 
   -- A static bump.body registers in bump's world and blocks moving bodies, ignores node moves on update, and refuses move().

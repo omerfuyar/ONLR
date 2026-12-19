@@ -362,7 +362,7 @@ function Inspector:control(subject, id, decl, value, set)
   if kind == "bool" then
     return ui.toggle(value == true, { id = id, tooltip = "Toggle on/off", onChange = set })
   elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
-    -- A number with a range shows a slider beside its field, as Unity's Range does; the preview follows its drag, and its release is one
+    -- A number with a range shows a slider beside its field (similar to Unity's Range); the preview follows its drag, and its release is one
     -- change.
     local field = number(id, value, set, decl, SLIDER_NUMBER_WIDTH)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
@@ -437,7 +437,7 @@ function Inspector:control(subject, id, decl, value, set)
         set(fields.rgba(picked))
       end })
   elseif kind == "curve" then
-    -- a curve is shaped with the pointer, as Unity's and Godot's curves are, and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
+    -- a curve is shaped with the pointer (similar to Unity's and Godot's curves), and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
     local points = type(value) == "table" and value or decl.default
     return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max, columns = options.columns,
@@ -522,7 +522,7 @@ function Inspector:control(subject, id, decl, value, set)
     })
   elseif kind == "node" or kind == "component" then
     -- A node is set by dragging it from the node hierarchy onto the row, or by Pick and a click on it in a node view or the nodes
-    -- panel, as Unity's round button does (DESIGN 13.4).
+    -- panel (similar to Unity's round button) (DESIGN 13.4).
     local named = type(value) == "string" and subject.tree.index[value]
     local shown = value == MIXED and "" or named and (named.name or value) or value and (tostring(value) .. " (no such node)") or "(none)"
     local needs = kind == "component" and decl.type or nil
@@ -1132,7 +1132,8 @@ function Inspector:fileSubject(out)
     end
     if #missing > 0 then
       local names = table.concat(missing, ", ")
-      body[#body + 1] = ui.notice("warning", ("Missing required component %s (added with defaults at runtime)."):format(names), nil, {
+      -- the game adds no need, and stops with an error where a node file lacks one (DESIGN 6.6)
+      body[#body + 1] = ui.notice("error", ("The node has no %s, which %s needs. The game stops until it is added."):format(names, typeName), nil, {
         ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to selected nodes", onClick = function()
           for _, need in ipairs(missing) do
             project.addComponent(file, paths, need)
@@ -1140,11 +1141,12 @@ function Inspector:fileSubject(out)
         end }),
       })
     end
-    -- what it needs in the scene, not on its node, such as its world: when neither the node file nor the top node file has one, a notice
-    -- says so, with Add, which puts one on the file's first node, where its settings can be set (DESIGN 6.6, 13.4)
+    -- what it needs on some node of the tree, not on its own, such as its world: when neither the node file nor the top node file has
+    -- one, a warning says so, as the game would fail, with Add, which puts one on the file's first node, where its settings can be set
+    -- (DESIGN 6.6, 13.4)
     for _, other in ipairs(info and info.needsInTree or {}) do
-      if tree.first and not project.inScene(file, other) then
-        body[#body + 1] = ui.notice("info", ("This scene has no %s, which %s needs."):format(other, typeName), { id = cid .. ":inTree:" .. other }, {
+      if tree.first and not project.inTree(file, other) then
+        body[#body + 1] = ui.notice("warning", ("No node has a %s, which %s needs."):format(other, typeName), { id = cid .. ":inTree:" .. other }, {
           ui.button("Add", { id = cid .. ":addInTree:" .. other, tooltip = ("Add %s to %s"):format(other, tree.first.name or "the first node"),
             onClick = function()
               project.addComponent(file, { tree.first.path }, other)
@@ -1398,14 +1400,8 @@ function Inspector:fileSubject(out)
         self.panel:redraw()
       end,
       onMenu = function(x, y)
-        local script = project.typeFile(typeName)
+        -- the type's file opens from the heading's Open button, so the menu holds only what no button shows (DESIGN 13.4)
         self.panel:openMenu({
-          -- the type's file opens where it is edited, as a double click in the files panel opens it: a script in the code editor,
-          -- an ira-script in a graph panel of the Script workspace, as Open graph (DESIGN 13.4)
-          { label = project.graphKind(script) and "Open graph" or "Open script", enabled = script ~= "", onClick = function()
-            shared.openFile(script)
-          end },
-          { line = true },
           -- The order is the node file's, in which the components run too (DESIGN 5).
           { label = "Move up", enabled = at > 1, onClick = function()
             project.moveComponent(file, paths, typeName, -1)
@@ -1782,7 +1778,7 @@ end
 local panelType = ui.panelType({
   name = "inspector",
   title = "Inspector",
-  category = "Scene",
+  category = "Node",
   open = "onlr.showInspector",
   stateVersion = STATE_VERSION,
   -- the events whose change the panel shows (DESIGN 13.1); a row's Pick shows that it waits, until a node is clicked (onlr.picking)

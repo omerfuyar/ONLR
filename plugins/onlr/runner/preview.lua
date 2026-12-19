@@ -5,9 +5,9 @@
 
 local part = ...
 local link = part("link")
-local scene = part("scene")
+local treeview = part("treeview")
 local shaderview = part("shaderview")
-local ordered, mark = scene.ordered, scene.mark
+local ordered, mark = treeview.ordered, treeview.mark
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
@@ -47,7 +47,7 @@ local preview = {}
 ---@field ghost onlr.Node? what a file dragged over the node view makes when it drops, drawn half seen under its first node (DESIGN 13.3)
 ---@field ghostText string? the node file of the ghost, which the editor sent
 ---@field ghostCanvas love.Canvas?
----@field keepOrder boolean? set by the preview, so scene.draw keeps the order of drawing in orders (DESIGN 12.4)
+---@field keepOrder boolean? set by the preview, so treeview.draw keeps the order of drawing in orders (DESIGN 12.4)
 ---@field orders table? the kept order of drawing, which the preview drops when the order may have changed
 ---@field extents table<onlr.Node, table> where each node draws, as a rectangle in the world, so a view draws only the nodes in it;
 ---the preview drops a node's, and those of the nodes under it, when its place or its values change (DESIGN 12.4)
@@ -155,9 +155,9 @@ end
 local function sendBounds(view)
   local message = { type = "bounds", view = view.id }
   if view.boundsDue or not view.root then
-    message.nodes = view.root and scene.bounds(view.root, pathOf) or {}
+    message.nodes = view.root and treeview.bounds(view.root, pathOf) or {}
   else
-    message.changed = scene.boundsUnder(view.boundsChanged or {}, pathOf)
+    message.changed = treeview.boundsUnder(view.boundsChanged or {}, pathOf)
   end
   view.boundsDue, view.boundsChanged = false, nil
   send(message)
@@ -167,7 +167,7 @@ end
 local function draw(view)
   view.dirty = false
   view.keepOrder = true
-  local data, failed = scene.draw(view, view.root, next(view.hidden) and function(node)
+  local data, failed = treeview.draw(view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
   end or nil, function(node)
     return view.chosen[node._path] == true

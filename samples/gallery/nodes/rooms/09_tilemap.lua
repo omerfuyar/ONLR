@@ -6,6 +6,7 @@ return {
   id = "r00m09",
   name = "Tile map",
   components = {
+    physics = { world = {} },
     room = {
       about = "Each layer of tiles is a node with onlr.grid, drawn by its z: the coins, child instances of Objects, are between the ground and the top. physics.collider makes the ground's collidable cells fixtures, which the ball falls onto.",
       title = "Tiles as nodes",

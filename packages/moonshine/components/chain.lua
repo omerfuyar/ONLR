@@ -148,7 +148,7 @@ function Chain:_ready(w, h)
 end
 
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group.
--- moonshine draws the scene into canvases of the size of what it draws into: the window, or push's canvas when a
+-- moonshine draws its nodes into canvases of the size of what it draws into: the window, or push's canvas when a
 -- push.screen holds it, and its effects measure with that size, the chain's, through ONLR's copy (library/ONLR.md). It draws its result where the drawing is, so the group's nodes are drawn with the drawing's
 -- place, and the result with none, or they would be moved twice.
 ---@param draw fun()

@@ -3,7 +3,7 @@
 -- that shows the running game.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
-local scene = {}
+local treeview = {}
 
 -- OpenECS's images hold a pixel as blue, green, red and alpha, and LÖVE as red, green, blue and alpha.
 -- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
@@ -42,7 +42,7 @@ end
 ---@param root onlr.Node
 ---@param groups boolean?
 ---@param inside boolean?
-function scene.ordered(root, groups, inside)
+function treeview.ordered(root, groups, inside)
   local list, seq = {}, 0
   local function walk(node, z, active, first)
     z = z + node._z
@@ -91,7 +91,7 @@ end
 ---Notes on a node what went wrong with it, once; true the first time.
 ---@param node onlr.Node
 ---@param message string
-function scene.mark(node, message)
+function treeview.mark(node, message)
   node._errors = node._errors or {}
   for _, known in ipairs(node._errors) do
     if known == message then
@@ -114,7 +114,7 @@ local function rectOf(node)
         x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
         x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
       elseif not ok then
-        scene.mark(node, tostring(x))
+        treeview.mark(node, tostring(x))
       end
     end
   end
@@ -142,9 +142,9 @@ end
 ---drawing, so the panel finds the one that draws last under the pointer.
 ---@param root onlr.Node
 ---@param idOf fun(node: onlr.Node): string what the editor knows a node by: its path of ids, or a running node's number
-function scene.bounds(root, idOf)
+function treeview.bounds(root, idOf)
   local nodes = {}
-  for _, entry in ipairs(scene.ordered(root)) do
+  for _, entry in ipairs(treeview.ordered(root)) do
     nodes[#nodes + 1] = boundsOf(entry.node, entry.active, idOf)
   end
   return nodes
@@ -154,7 +154,7 @@ end
 ---edit of a node's own fields or values, only its bounds and the places of the nodes under it change.
 ---@param changed table<onlr.Node, boolean>
 ---@param idOf fun(node: onlr.Node): string
-function scene.boundsUnder(changed, idOf)
+function treeview.boundsUnder(changed, idOf)
   local nodes, done = {}, {}
   local function walk(node, active)
     if done[node] then
@@ -218,7 +218,7 @@ end
 ---@param root onlr.Node
 ---@param chosen fun(node: onlr.Node): boolean
 ---@return onlr.Node[]
-function scene.boundsInView(view, root, chosen)
+function treeview.boundsInView(view, root, chosen)
   local left, top, right, bottom = viewRect(view)
   local extents = setmetatable({}, { __mode = "k" })
   view.extents = extents
@@ -226,7 +226,7 @@ function scene.boundsInView(view, root, chosen)
   local function add(node)
     nodes[#nodes + 1], sentOf[node] = node, true
   end
-  for _, entry in ipairs(scene.ordered(root)) do
+  for _, entry in ipairs(treeview.ordered(root)) do
     local node = entry.node
     local extent = extentOf(node)
     extents[node] = extent
@@ -270,7 +270,7 @@ end
 ---@param chosen fun(node: onlr.Node): boolean
 ---@return love.ImageData? pixels nil for a view of no size; the caller releases them
 ---@return boolean failed a component failed, for the first time
-function scene.draw(view, root, hidden, chosen)
+function treeview.draw(view, root, hidden, chosen)
   local w, h = view.width, view.height
   if w < 1 or h < 1 then
     return nil, false
@@ -303,12 +303,12 @@ function scene.draw(view, root, hidden, chosen)
   view.orders = orders
   local function orderedOf(node, inside)
     if not orders then
-      return scene.ordered(node, true, inside)
+      return treeview.ordered(node, true, inside)
     elseif inside then
-      orders.inside[node] = orders.inside[node] or scene.ordered(node, true, true)
+      orders.inside[node] = orders.inside[node] or treeview.ordered(node, true, true)
       return orders.inside[node]
     end
-    orders.top = orders.top or scene.ordered(node, true)
+    orders.top = orders.top or treeview.ordered(node, true)
     return orders.top
   end
   -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order. A node
@@ -349,7 +349,7 @@ function scene.draw(view, root, hidden, chosen)
       while love.graphics.getStackDepth() > depth do
         love.graphics.pop()
       end
-      if not ok and scene.mark(node, tostring(err)) then
+      if not ok and treeview.mark(node, tostring(err)) then
         failed = true
       end
       return
@@ -372,7 +372,7 @@ function scene.draw(view, root, hidden, chosen)
         while love.graphics.getStackDepth() > depth do
           love.graphics.pop()
         end
-        if not ok and scene.mark(node, tostring(err)) then
+        if not ok and treeview.mark(node, tostring(err)) then
           failed = true
         end
       end
@@ -413,7 +413,7 @@ function scene.draw(view, root, hidden, chosen)
     love.graphics.clear(0, 0, 0, 0)
     love.graphics.applyTransform(root:_drawTransform())
     ghosting = true
-    drawList(scene.ordered(view.ghost, true))
+    drawList(treeview.ordered(view.ghost, true))
     ghosting = false
     love.graphics.pop()
     love.graphics.push("all")
@@ -438,7 +438,7 @@ function scene.draw(view, root, hidden, chosen)
           while love.graphics.getStackDepth() > depth do
             love.graphics.pop()
           end
-          if not ok and scene.mark(node, tostring(err)) then
+          if not ok and treeview.mark(node, tostring(err)) then
             failed = true
           end
         end
@@ -465,7 +465,7 @@ end
 ---@param canvas love.Canvas
 ---@param into love.Canvas
 ---@return string pixels
-function scene.pixels(canvas, into)
+function treeview.pixels(canvas, into)
   swap = swap or swapShader()
   love.graphics.push("all")
   love.graphics.reset()
@@ -481,4 +481,4 @@ function scene.pixels(canvas, into)
   return pixels
 end
 
-return scene
+return treeview

@@ -92,7 +92,7 @@ return {
       { kind = "menu", label = "Panel" }, { kind = "menu", label = "Window" },
       { kind = "button", label = "Search everything" },
     })
-    -- the menus' entries have short names, as Unity's: Undo and Redo, not the history's descriptions, and the Game menu's names say
+    -- the menus' entries have short names (similar to Unity): Undo and Redo, not the history's descriptions, and the Game menu's names say
     -- what they act on
     local function menuLabels(part)
       test.click(part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2)
@@ -124,8 +124,8 @@ return {
       local _, folders = entries()
       test.choose("onlr")
       local _, categories = entries()
-      test.choose("Scene")
-      local scene, scenes = entries()
+      test.choose("Node")
+      local node, nodes = entries()
       test.key("Escape")
       test.choose("Project")
       local project, projects = entries()
@@ -134,10 +134,10 @@ return {
       end
       test.wait(0.2)
       check(folders == "onlr, std", "the Panel menu's folders: " .. folders)
-      check(categories == "Graphs, Project, Scene, Tiles, Toolbars", "ONLR's categories: " .. categories)
-      check(scenes == "Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
-        "Scene's and Project's panels: " .. scenes .. "; " .. projects)
-      check(scene.Inspector.keys == "\u{2022}" and project["Project settings"].keys == nil, "open panel types in Scene are marked with a bullet")
+      check(categories == "Graphs, Node, Project, Tiles, Toolbars", "ONLR's categories: " .. categories)
+      check(nodes == "Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
+        "Node's and Project's panels: " .. nodes .. "; " .. projects)
+      check(node.Inspector.keys == "\u{2022}" and project["Project settings"].keys == nil, "open panel types in Node are marked with a bullet")
       local window = menuLabels(parts[5])
       check(not window:find("Project settings", 1, true) and not window:find("Export", 1, true), "the Window menu: " .. window)
     end
@@ -960,7 +960,7 @@ return {
       local tip = test.tooltip()
       return tip ~= nil and tip.text == "From components/thing.lua"
     end, 4), "the heading's tooltip names its file: " .. tostring(test.tooltip() and test.tooltip().text))
-    -- and its Open button, at the heading's right, opens the script where it is edited, as its menu's Open script does
+    -- and its Open button, at the heading's right, opens the script where it is edited
     test.move(inspected("aaaaaa:thing:open"))
     check(waitUntil(function()
       local tip = test.tooltip()
@@ -986,14 +986,13 @@ return {
     save()
     check(read("nodes/start.lua") == start, "the paste is one change, undone")
 
-    -- the menu's second entry, Move up, after Open script, moves A's thing above its shape: the node file keeps the order, which
-    -- the inspector shows, and the move is one change (DESIGN 13.4)
+    -- the menu's first entry, Move up, moves A's thing above its shape: the node file keeps the order, which the inspector shows, and
+    -- the move is one change (DESIGN 13.4)
     rx, ry = row(2)
     test.click(rx, ry)
     test.wait(0.2)
     hx, hy = inspected("aaaaaa:thing:heading", 0.2)
     test.click(hx, hy, 3)
-    test.key("Down")
     test.key("Return")
     test.wait(0.2)
     save()
@@ -1065,14 +1064,15 @@ return {
         "Undo puts fill back and hides lineWidth again")
     end
 
-    -- the menu's first entry, Open script, opens the type's script with the command that console.editor names: here one that
-    -- marks the file, so no code editor starts (DESIGN 13.4)
+    -- the heading's Open button opens the type's script with the command that console.editor names: here one that marks the file, so
+    -- no code editor starts; the menu does not repeat it (DESIGN 13.4)
     test.setSetting("console.editor", "touch {file}.opened")
     hx, hy = inspected("aaaaaa:thing:heading", 0.2)
     test.click(hx, hy, 3)
     local entries = test.menu()
-    test.match(entries and entries[1], { label = "Open script", enabled = true, chosen = true }, "the component's menu starts with Open script")
-    test.key("Return")
+    test.match(entries and entries[1] and entries[1].label, "Move up", "the component's menu starts with Move up, not Open")
+    test.key("Escape")
+    test.click(inspected("aaaaaa:thing:open"))
     local opened = false
     for _ = 1, 20 do
       test.wait(0.1)
@@ -1081,7 +1081,7 @@ return {
         break
       end
     end
-    check(opened, "Open script opens components/thing.lua")
+    check(opened, "Open opens components/thing.lua")
     os.remove("components/thing.lua.opened")
     test.setSetting("console.editor", nil)
 
@@ -1372,7 +1372,7 @@ return {
         written:close()
         settle()
       end
-      -- an ira-script's Open graph, in place of Open script, opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
+      -- an ira-script's Open button opens its blocks in the Script workspace's graph panel, not its code (DESIGN 13.4)
       test.call("onlr.newGraph", "ira-scripts/sum.lua")
       -- the new ira-script is a type once the preview has read it
       for _ = 1, 40 do
@@ -1385,11 +1385,9 @@ return {
       test.text("sum")
       test.key("Return")
       test.wait(0.3)
-      local sx, sy = inspected("aaaaaa:sum:heading", 0.2)
-      test.click(sx, sy, 3)
-      test.choose("Open graph")
+      test.click(inspected("aaaaaa:sum:open"))
       test.wait(0.5)
-      test.match(test.panel(panelOf(test, "onlr.graph", 2)).test.file, "ira-scripts/sum.lua", "an ira-script's Open graph opens its graph")
+      test.match(test.panel(panelOf(test, "onlr.graph", 2)).test.file, "ira-scripts/sum.lua", "an ira-script's Open opens its graph")
       test.call("ecs.workspace.switch1")
       test.wait(0.3)
       test.key("Ctrl+Z")
@@ -1465,14 +1463,14 @@ return {
         end
         check(said, "the console says that bump came with bump.body")
 
-        -- bump.body needs a bump.world somewhere in the scene, which the game adds by itself: its card says so, and Add puts one on the
-        -- file's first node (DESIGN 6.6, 13.4)
+        -- bump.body needs a bump.world on some node, which the game does not add: its card says so, and Add puts one on the file's
+        -- first node (DESIGN 6.6, 13.4)
         local inTree
         waitUntil(function()
           inTree = (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addInTree:bump.world"]
           return inTree
         end, 10)
-        check(inTree ~= nil, "bump.body's card says the scene has no bump.world")
+        check(inTree ~= nil, "bump.body's card says no node has a bump.world")
         if inTree then
           test.click(inspected("aaaaaa:bump.body:addInTree:bump.world"))
           test.wait(0.2)
@@ -1729,8 +1727,8 @@ return {
     test.match(chosen(), { "aaaaaa" }, "the node hierarchy works without the instance's base")
     test.wait(0.5)
     do
-      local sceneView = test.panel(panelOf(test, "onlr.view", 1)).test
-      check(sceneView.error == nil, "the node view draws the rest of the file without the instance's base: " .. tostring(sceneView.error))
+      local nodeView = test.panel(panelOf(test, "onlr.view", 1)).test
+      check(nodeView.error == nil, "the node view draws the rest of the file without the instance's base: " .. tostring(nodeView.error))
     end
     local back = assert(io.open("nodes/part.lua", "wb"))
     back:write(partText)
@@ -2278,7 +2276,7 @@ return {
       local function count(type)
         local n = 0
         for _, panel in ipairs(test.panels()) do
-          -- in the Scene, which shows; the Script and Shader workspaces have their own (DESIGN 13.1)
+          -- in the Node workspace, which shows; the Script and Shader workspaces have their own (DESIGN 13.1)
           n = n + ((panel.type == type and panel.workspace == 1) and 1 or 0)
         end
         return n

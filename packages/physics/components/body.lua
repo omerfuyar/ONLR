@@ -1,5 +1,5 @@
 -- The component type physics.body: a body of love.physics, as a component.
--- It does what a game with love.physics does by hand: it makes the body in the root's world at the node's place,
+-- It does what a game with love.physics does by hand: it makes the body in the tree's world at the node's place,
 -- fixes to it the colliders of its node and of the nodes under it, keeps it and the node in step, and ends it.
 -- Its colliders are components of their own, physics.collider, which take their nodes' onlr.shape. So are its joints, physics.joint.
 local onlr = require("onlr")
@@ -38,17 +38,11 @@ local function place(node)
   return x, y, math.atan2(ay - y, ax - x)
 end
 
--- Once: finds the root's one world, and adds one to the root when the tree has none.
--- While the top node loads there is no root, and that is an error.
+-- Once: finds the tree's one world. A tree without one is an error, as a missing need is (DESIGN 6.6, 11.3).
 function Body:load()
   local world = onlr.tree.findComponent("physics.world")
   if not world then
-    -- while the top node loads, there is no root yet (DESIGN 5)
-    if not onlr.tree.root then
-      error(("physics.body on %s finds no physics.world, and there is no root to add one to while the top node loads: put a physics.world on the top node")
-        :format(self.node.name), 0)
-    end
-    world = onlr.tree.root:addComponent("physics.world")
+    error(("physics.body on %s finds no physics.world: add one to a node, such as the root node"):format(self.node.name), 0)
   end
   self.world = world
   self.colliders = self.colliders or {}

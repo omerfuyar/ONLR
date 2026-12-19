@@ -196,7 +196,7 @@ files.setHandlers({
   end,
 })
 
--- Unlocked, the files panel follows what is chosen, as Unity's Project window does: the node file of the node view that has the
+-- Unlocked, the files panel follows what is chosen (similar to Unity's Project window): the node file of the node view that has the
 -- focus, or the base of a chosen instance (DESIGN 13.7); not the node that holds a graph, which the graph chose, so the files panel stays
 -- at the graph's file.
 ecs.event.subscribe("onlr.chosen", function(_, chosen)

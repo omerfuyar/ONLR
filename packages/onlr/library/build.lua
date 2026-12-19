@@ -181,8 +181,9 @@ local function preload(path, ctx, name, seen)
   entries(fileData)
 end
 
--- The second step: makes a node's components, with those that they need. Their values wait for the third step,
--- since a property may name a component of a node that comes later.
+-- The second step: makes a node's components. Their values wait for the third step, since a property may name a component of a
+-- node that comes later. A node that lacks a type that one of its components needs is an error, so a game fails where the file is
+-- wrong; in the node view it is noted on the node, and the need is added with its defaults, so the view still draws it (DESIGN 6.6).
 local function make(node, ctx)
   local layers = node._layers
   node._layers = nil
@@ -216,9 +217,13 @@ local function make(node, ctx)
       note(node, ctx, ("%s, node %s: %s"):format(node._file, node.name, tostring(err)))
     end
   end
-  for _, need in ipairs(component.missingNeeds(node, names)) do
-    names[#names + 1] = need
-    byType[need] = {}
+  local missing = component.missingNeeds(node, names)
+  if #missing > 0 then
+    note(node, ctx, ("%s, node %s: %s"):format(node._file, node.name, component.lacking(node, names)))
+    for _, need in ipairs(missing) do
+      names[#names + 1] = need
+      byType[need] = {}
+    end
   end
 
   for _, name in ipairs(names) do

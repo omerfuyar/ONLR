@@ -63,14 +63,14 @@ check.run(function()
   check.frames(1)
   dark(58, 30, "and the wall casts its shadow again")
 
-  -- A light with no world above it adds one to the root, as a body of physics or bump does.
+  -- A light with no world on its node or above it is an error that names it, as a body of physics or bump without its world is:
+  -- the game adds none (DESIGN 6.6, 11.14).
   local loose = tree.newNode("Loose")
   check.equal(tree.root.components.shadows.world, nil, "the root has no world of its own")
-  loose:addComponent("shadows.light")
-  check.ok(tree.root.components.shadows.world ~= nil, "the light added a world to the root")
-  -- the root's world would darken all under it, the room's own world too, so it goes with the light
+  check.fails(function() loose:addComponent("shadows.light") end,
+    "shadows.light on Loose finds no shadows.world on its node or above it: add one to a node above it, such as the root node", "a light without a world")
+  check.equal(tree.root.components.shadows.world, nil, "and the root still has none")
   loose:destroy()
-  tree.root:removeComponent("shadows.world")
   check.frames(1)
 
   -- The lamp follows its node, and takes its colour.
@@ -206,15 +206,9 @@ check.run(function()
   check.frames(1)
   bright(20, 58, "without its cookie the lamp lights all around")
 
-  -- While the top node loads, there is no root to add a world to: a caster or a light that finds none above it says so
-  -- (DESIGN 11.14).
+  -- A caster of the top node, which outlives the roots, finds no root's world either: it needs one on the top node (DESIGN 11.14).
   local early = tree.newNode("Early", tree.top)
-  check.fails(function()
-    check.whileTopLoads(function() early:addComponent("shadows.caster") end)
-  end, "while the top node loads: put a shadows.world on the top node", "a caster on the top node without a world")
-  check.fails(function()
-    check.whileTopLoads(function() early:addComponent("shadows.light") end)
-  end, "shadows.light on Early finds no shadows.world", "a light on the top node without a world")
+  check.fails(function() early:addComponent("shadows.caster") end, "shadows.caster on Early finds no shadows.world", "a caster on the top node without a world")
   early:destroy()
   check.frames(1)
 end)

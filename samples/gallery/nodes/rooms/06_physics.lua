@@ -28,6 +28,7 @@ return {
       posY = 300,
       components = {
         bouncer = { ease = "sineinout", time = 2, to = { x = 0, y = -110 } },
+        flux = { tweens = {} },
         onlr = {
           paint = { color = { 0.5, 0.7, 0.9, 1 } },
           shape = { height = 8, width = 80 },
@@ -36,6 +37,7 @@ return {
           body = { type = "kinematic" },
           collider = { friction = 0.8 },
         },
+        tick = { timers = {} },
       },
     },
     {
