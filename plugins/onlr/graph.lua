@@ -67,6 +67,8 @@ local PROPERTY_KINDS = {
 
 -- The width of the properties' list, in layout units.
 local LIST_WIDTH = 220
+-- the kinds of property whose default does not fit beside its kind in the list, so it goes under it
+local UNDER = { color = true, gradient = true, curve = true, image = true }
 
 -- The size of a block's picture of an ira-shader that the preview draws, in layout units, which the block shows as wide as itself
 -- (DESIGN 13.9).
@@ -747,7 +749,8 @@ local function valueField(id, kind, value, set, width, choices, range, setRange)
     end
     return ui.row({ gap = 4 }, parts)
   elseif kind == "color" then
-    return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, onChange = function(text)
+    -- as wide as the other fields where a width is given, the swatch taking what the code leaves; else at its own width
+    return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, width = width, onChange = function(text)
       set(unhex(text))
     end })
   elseif kind == "gradient" then
@@ -1505,12 +1508,12 @@ function Graph:propertiesList(data, kind)
         ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
-        p.kind ~= "gradient" and p.kind ~= "curve" and p.kind ~= "image" and valueField(pid .. ":default", p.kind, p.default, function(value)
+        not UNDER[p.kind] and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
         end, 80) or false,
       }),
-      -- a gradient's, a curve's and an image's default is under its kind, as wide as the list
-      (p.kind == "gradient" or p.kind == "curve" or p.kind == "image") and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
+      -- a colour's, a gradient's, a curve's and an image's default is under its kind, as wide as the list, as it does not fit beside it
+      UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
     })
   end
   properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property shown in the Inspector",

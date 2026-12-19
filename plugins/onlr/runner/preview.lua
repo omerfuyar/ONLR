@@ -227,6 +227,7 @@ local function answer(name)
     needs = info.needs,
     conflicts = info.conflicts,
     needsInTree = info.needsInTree,
+    needsAbove = info.needsAbove,
     shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end

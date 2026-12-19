@@ -12,7 +12,7 @@ local find = require("shadows.find")
 ---@field private light table? Shädows' Light
 ---@field private given table? the cookie, its place and the ignored groups that Shädows was given last
 local Lamp = {}
-Lamp.needsInTree = { "shadows.world" }
+Lamp.needsAbove = { "shadows.world" }
 
 Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels" })
 Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
