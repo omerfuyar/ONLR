@@ -1154,6 +1154,24 @@ function Inspector:fileSubject(out)
         })
       end
     end
+    -- what it needs on its node or a node above it, such as the world that a light belongs to: when a chosen node has none there, a
+    -- warning says so, as the game would fail, with Add, which puts one on the file's first node, above every node of the file (DESIGN 6.6,
+    -- 13.4); one on another node beside it does not count, as the game does not find it
+    for _, other in ipairs(info and info.needsAbove or {}) do
+      local lacking = false
+      for _, path in ipairs(paths) do
+        lacking = lacking or not project.above(file, path, other)
+      end
+      if tree.first and lacking then
+        body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(other, typeName),
+          { id = cid .. ":above:" .. other }, {
+          ui.button("Add", { id = cid .. ":addAbove:" .. other, tooltip = ("Add %s to %s"):format(other, tree.first.name or "the first node"),
+            onClick = function()
+              project.addComponent(file, { tree.first.path }, other)
+            end }),
+        })
+      end
+    end
     local clashes, seenClash = {}, {}
     for _, node in ipairs(nodes) do
       for _, other in ipairs(project.conflictsOf(node, typeName)) do

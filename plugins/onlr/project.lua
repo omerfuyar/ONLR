@@ -533,6 +533,21 @@ local functions = {
     end
     return false
   end },
+  above = { sig = "bool(string file, string path, string type)",
+    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (DESIGN 6.6)", fn = function(file, path, typeName)
+    -- the root runs as the top node's last child (DESIGN 5), so above a node of the node file are its parents there, then the top node
+    local node = tree(file).index[path]
+    while node do
+      if node.components and node.components[typeName] ~= nil then
+        return true
+      end
+      node = node.parent
+    end
+    local manifest = getFile("manifest.lua")
+    local top = manifest and manifest.data and manifest.data.topNode
+    local first = type(top) == "string" and top ~= file and getFile(top) and tree(top).first
+    return first and first.components and first.components[typeName] ~= nil or false
+  end },
   hasPhysicsCollider = { sig = "bool(value node)", doc = "Whether a node or its children hold physics.collider", fn = hasPhysicsCollider },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },

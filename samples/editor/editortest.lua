@@ -1489,6 +1489,45 @@ return {
         written:close()
         settle()
 
+        -- shadows.light needs a shadows.world on its node or a node above it, as the game finds it there: its card says so while no node
+        -- above has one, a world on a node beside it does not count, and one on the root does (DESIGN 6.6, 11.14, 13.4)
+        test.click(inspected("aaaaaa:addComponent"))
+        test.text("shadows light")
+        test.key("Return")
+        check(waitUntil(function()
+          save()
+          return read("nodes/start.lua"):find("light = {", 1, true) ~= nil and io.open("packages/shadows/components/light.lua") ~= nil
+        end, 10), "shadows.light copies shadows in and is added:\n" .. read("nodes/start.lua"))
+        local function above()
+          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:shadows.light:addAbove:shadows.world"]
+        end
+        check(waitUntil(above, 10), "shadows.light's card says no node above has a shadows.world")
+        local function rewrite(text)
+          local file = assert(io.open("nodes/start.lua", "wb"))
+          file:write(text)
+          file:close()
+          settle()
+        end
+        local lit = read("nodes/start.lua")
+        local beside, count = lit:gsub("\n        thing = {},\n", "\n        thing = {},\n        shadows = { world = {} },\n")
+        check(count == 1, "B holds a thing alone:\n" .. lit)
+        rewrite(beside)
+        test.wait(0.5)
+        check(above() ~= nil, "a shadows.world on B, beside A, does not count")
+        local onRoot
+        onRoot, count = lit:gsub("\n    marker = {},\n", "\n    marker = {},\n    shadows = { world = {} },\n")
+        check(count == 1, "the root holds a marker:\n" .. lit)
+        rewrite(onRoot)
+        check(waitUntil(function()
+          return above() == nil
+        end, 4), "a shadows.world on the root, above A, does")
+        rewrite(start)
+        os.execute("rm -rf packages/shadows")
+        written = assert(io.open("manifest.lua", "wb"))
+        written:write(manifest)
+        written:close()
+        settle()
+
         -- a script dropped on the inspector becomes a component of its nodes, as Add component makes it (DESIGN 13.4)
         local ix, iy = inspected("aaaaaa:addComponent")
         test.dropFiles(ix, iy - 40, { os.getenv("PWD") .. "/components/marker.lua" })
