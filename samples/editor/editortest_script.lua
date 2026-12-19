@@ -115,7 +115,7 @@ local function scriptTest(test)
   check(waitUntil(function()
     return consoleSays("Key Pressed cannot be added")
   end, 2), "the console says why a second Key Pressed is refused")
-  -- a property dragged onto the board with Alt makes a block that sets it, as Unreal's variables do (DESIGN 13.9)
+  -- a property dragged onto the board with Alt makes a block that sets it (similar to Unreal's variables) (DESIGN 13.9)
   local add = rects()["property:add"]
   check(add, "the properties' list has its button")
   test.click(board.x + add.x + add.width / 2, board.y + add.y + add.height / 2)
@@ -170,15 +170,15 @@ local function scriptTest(test)
   test.wait(0.3)
   check(read(clash) == "", "Copy as Lua script does not write the graph's name")
 
-  -- the Script workspace's node view follows the Scene at first; its dropdown chooses a node file of its own, which F5 plays alone,
+  -- the Script workspace's node view follows the Node workspace at first; its dropdown chooses a node file of its own, which F5 plays alone,
   -- with the ira-script on its node (DESIGN 13.9)
   local file = assert(io.open("nodes/doortest.lua", "wb"))
   file:write('---@type onlr.NodeFile\nreturn {\n  format = 1,\n  id = "d00r00",\n  name = "DoorTest",\n  components = {\n    door = {},\n    marker = {},\n  },\n}\n')
   file:close()
   test.wait(0.5)
   local viewPanel = panelOf(test, "onlr.view", 2)
-  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view follows the Scene")
-  check(test.panel(viewPanel).title:find("^Follow Scene: "), "its title says so: " .. test.panel(viewPanel).title)
+  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view follows the Node workspace")
+  check(test.panel(viewPanel).title:find("^Follow Node workspace: "), "its title says so: " .. test.panel(viewPanel).title)
   local view = test.rect(viewPanel)
   test.click(view.x + 60, view.y + 16)
   test.wait(0.2)
@@ -188,7 +188,7 @@ local function scriptTest(test)
   end
   -- it offers only the node files whose nodes use the ira-script shown, door, which start.lua's do not
   local listed = table.concat(labels, ",")
-  check(labels[1] == "Follow Scene" and listed:find("nodes/doortest.lua", 1, true) and not listed:find("nodes/start.lua", 1, true),
+  check(labels[1] == "Follow Node workspace" and listed:find("nodes/doortest.lua", 1, true) and not listed:find("nodes/start.lua", 1, true),
     "its dropdown: " .. table.concat(labels, ", "))
   test.choose("nodes/doortest.lua")
   test.wait(0.3)
@@ -204,23 +204,23 @@ local function scriptTest(test)
   test.screenshot("script-play.png")
   test.key("Shift+F5")
   test.wait(0.5)
-  -- following the Scene again, Play plays the game from its start
+  -- following the Node workspace again, Play plays the game from its start
   test.click(view.x + 60, view.y + 16)
   test.wait(0.2)
-  test.choose("Follow Scene")
+  test.choose("Follow Node workspace")
   test.wait(0.3)
-  test.match(test.panel(viewPanel).test.follow, true, "Follow Scene follows the Scene again")
+  test.match(test.panel(viewPanel).test.follow, true, "Follow Node workspace follows it again")
   os.remove("played.txt")
   test.key("F5")
   check(waitUntil(function()
     return read("played.txt") ~= ""
   end, 8), "Play plays the game")
-  check(read("played.txt") == "Start", "Play plays the game from its start while the view follows the Scene: " .. read("played.txt"))
+  check(read("played.txt") == "Start", "Play plays the game from its start while the view follows the Node workspace: " .. read("played.txt"))
   test.key("Shift+F5")
   test.wait(0.5)
   os.remove("played.txt")
-  -- a node file opened while the Script workspace shows opens in the Scene's node views, and the Scene shows, as Unity opens a scene
-  -- in its Scene view; the Script workspace's view stays as it was (DESIGN 13.3)
+  -- a node file opened while the Script workspace shows opens in the Node workspace's node views, and the Node workspace shows; the
+  -- Script workspace's view stays as it was (DESIGN 13.3)
   test.call("onlr.openFile", "nodes/doortest.lua")
   local opened
   check(waitUntil(function()
@@ -230,14 +230,14 @@ local function scriptTest(test)
       end
     end
     return opened ~= nil
-  end, 4), "a node file opened from the Script workspace opens in the Scene's node views")
+  end, 4), "a node file opened from the Script workspace opens in the Node workspace's node views")
   local shown
   for _, item in ipairs(test.titleBar()) do
     shown = item.kind == "workspace" and item.label or shown
   end
-  check(tostring(shown):find("Scene", 1, true), "and the Scene workspace shows: " .. tostring(shown))
-  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view still follows the Scene")
-  test.screenshot("script-opens-scene.png")
+  check(tostring(shown):find("Node", 1, true), "and the Node workspace shows: " .. tostring(shown))
+  test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view still follows the Node workspace")
+  test.screenshot("script-opens-node.png")
   -- its view closes again, and the Script workspace shows, where the graph is
   test.call("ecs.layout.close")
   test.call("ecs.workspace.switch2")

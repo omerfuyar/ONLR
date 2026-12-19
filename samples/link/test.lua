@@ -443,6 +443,15 @@ local function errors()
   check.ok(table.concat(names, ","):find("Failing", 1, true), "the tree holds the node that failed: " .. table.concat(names, ","))
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "Stop ends the game at its error")
+
+  -- A node file that lacks what one of its components needs is an error when it loads, which the editor shows as any other:
+  -- the game adds no need (DESIGN 6.6).
+  runner = editor.start("life", "game", "--onlr-start=nodes/lacking.lua")
+  err = assert(runner.expect("error", 10), "no error for a missing need")
+  check.ok(err.message and err.message:find("nodes/lacking.lua, node Lacking: needy needs log, which the node lacks", 1, true),
+    "a missing need's error: " .. tostring(err.message))
+  runner.send({ type = "stop" })
+  check.equal(runner.stopped(), true, "Stop ends the game at a missing need")
 end
 
 -- The Game bar's Touch (DESIGN 14.3): runner/touch.lua gives the left button's press, drag and release as a finger's, before the

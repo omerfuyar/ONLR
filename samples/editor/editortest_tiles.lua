@@ -210,30 +210,30 @@ local function paintTest(test)
   save()
   check(read("nodes/level.lua") == level, "two Undos take both strokes back")
 
-  -- the tile tools paint in the Tile workspace's view only: in the Scene's, B chooses no tool, F frames, and a click paints nothing,
+  -- the tile tools paint in the Tile workspace's view only: in the Node workspace's, B chooses no tool, F frames, and a click paints nothing,
   -- with a tile tool chosen too (DESIGN 13.10)
   do
     test.call("ecs.workspace.switch1")
     test.wait(0.2)
-    local sceneId = shown("onlr.view")
-    check(sceneId ~= viewId, "the Scene shows its own node view")
-    local scene = test.rect(sceneId)
-    test.click(scene.x + 4, scene.y + scene.height - 4)
+    local nodeId = shown("onlr.view")
+    check(nodeId ~= viewId, "the Node workspace shows its own node view")
+    local nodeRect = test.rect(nodeId)
+    test.click(nodeRect.x + 4, nodeRect.y + nodeRect.height - 4)
     test.call("onlr.choose", "nodes/level.lua", { ground })
     test.wait(0.1)
     test.key("B")
-    check(test.call("onlr.tool") ~= "brush", "B chooses no tile tool in the Scene: " .. tostring(test.call("onlr.tool")))
+    check(test.call("onlr.tool") ~= "brush", "B chooses no tile tool in the Node workspace: " .. tostring(test.call("onlr.tool")))
     test.call("onlr.tileBrush")
     test.key("F")
-    check(test.call("onlr.tool") ~= "fill", "F frames in the Scene, as it does with no tile tool")
+    check(test.call("onlr.tool") ~= "fill", "F frames in the Node workspace, as it does with no tile tool")
     test.waitUntil(function()
-      local st = test.panel(sceneId).test
-      return math.abs(st.x + scene.width / 2 / st.zoom - 24) < 0.5
-    end, 10, "F frames the ground in the Scene")
-    test.click(scene.x + scene.width / 2, scene.y + scene.height / 2)
+      local st = test.panel(nodeId).test
+      return math.abs(st.x + nodeRect.width / 2 / st.zoom - 24) < 0.5
+    end, 10, "F frames the ground in the Node workspace")
+    test.click(nodeRect.x + nodeRect.width / 2, nodeRect.y + nodeRect.height / 2)
     test.wait(0.2)
     save()
-    check(read("nodes/level.lua") == level, "a click in the Scene's view paints nothing:\n" .. read("nodes/level.lua"))
+    check(read("nodes/level.lua") == level, "a click in the Node workspace's view paints nothing:\n" .. read("nodes/level.lua"))
     test.key("Escape")
     test.call("ecs.workspace.switch4")
     test.wait(0.2)

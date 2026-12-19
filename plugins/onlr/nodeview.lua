@@ -54,7 +54,7 @@ local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 ---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
 ---@field picker boolean? whether its title's dropdown chooses what it shows, as the Script workspace's does (DESIGN 13.9)
 ---@field pickerKind "script"|"tile"? what its dropdown lists: the node files that use the ira-script, or those that hold a grid (DESIGN 13.10)
----@field follow boolean? while it has the dropdown: whether it follows the Scene, the node file of the node view without one that had the focus last
+---@field follow boolean? while it has the dropdown: whether it follows the Node workspace, the node file of the node view without one that had the focus last
 ---@field pickerHover true? whether the pointer is over the dropdown
 ---@field pickerPress true? whether the first button was pressed on the dropdown
 ---@field overlays table<string, false> what the view leaves out, of OVERLAYS by id; what it does not name shows (DESIGN 13.3)
@@ -65,15 +65,15 @@ local views = {} ---@type table<ecs.Panel, onlr.editor.View>
 -- the component value that the inspector drags, which the chosen node's handles show until the release (DESIGN 13.4)
 local inspected ---@type { file: string, type: string, name: string, value: any }?
 local focused ---@type onlr.editor.View? the node view that had the focus last
--- the node view without a dropdown that had the focus last, the Scene's, whose node file a view that follows the Scene shows (DESIGN 13.9)
-local scene ---@type onlr.editor.View?
+-- the node view without a dropdown that had the focus last, the Node workspace's, whose node file a view that follows it shows (DESIGN 13.9)
+local main ---@type onlr.editor.View?
 
 -- The height of the bar at the top of a node view with a dropdown, which holds it (DESIGN 13.9), in layout units.
 local HEADER = 32
 
 local NO_MARKS = {}
 
----What a node view shows over the nodes, or of them, as Blender's overlays, each of which the Overlays bar turns for the node view that
+---What a node view shows over the nodes, or of them (similar to Blender's overlays), each of which the Overlays bar turns for the node view that
 ---had the focus last (DESIGN 13.3): the grid, the window's frame, the tool's handles with the chosen nodes' outlines, the components'
 ---marks (drawMarks), the shaders (drawTreeEditor) and what moves while chosen (updateEditor). Each view keeps its own, all on at first.
 local OVERLAYS = {
@@ -95,7 +95,7 @@ function View:drawnOverlays()
   return { marks = self:shows("marks"), shaders = self:shows("shaders"), motion = self:shows("motion") }
 end
 
--- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips, as in Unity (DESIGN 13.3).
+-- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips (similar to Unity) (DESIGN 13.3).
 local function snapping(flip)
   local on = project.setting("snap") == true
   if flip then
@@ -152,7 +152,7 @@ function View:isMarked(kind, path)
   return answer
 end
 
--- Marks the nodes, or takes the mark off when each has it already, as Unity's eye does for many.
+-- Marks the nodes, or takes the mark off when each has it already (similar to Unity's eye).
 local function toggleMarks(kind, file, paths)
   local all = format.copy(type(project.setting(kind)) == "table" and project.setting(kind) or {})
   local set = type(all[file]) == "table" and all[file] or {}
@@ -242,8 +242,8 @@ end
 function View:title()
   local file = self.file and project.file(self.file)
   local name = self.file and self.file:match("[^/]*$") or "Node view"
-  self.panel.title = self.live and "Running game" or self.follow and ("Follow Scene: " .. name) or name
-  -- a view that follows the Scene shows the Scene's changes, which the Scene's view marks
+  self.panel.title = self.live and "Running game" or self.follow and ("Follow Node workspace: " .. name) or name
+  -- a view that follows the Node workspace shows its changes, which the Node workspace's view marks
   self.panel.unsaved = file ~= nil and file.dirty and not self.follow
 end
 
@@ -301,23 +301,23 @@ function View:setLive(on)
   self.panel:redraw()
 end
 
--- The node view of a file: one without a dropdown first, as a view that follows the Scene shows the Scene's file too (DESIGN 13.9);
--- with scenes, only such a one.
-local function viewOf(file, scenes)
+-- The node view of a file: one without a dropdown first, as a view that follows the Node workspace shows its file too (DESIGN 13.9);
+-- with mainOnly, only such a one.
+local function viewOf(file, mainOnly)
   local found
   for _, view in pairs(views) do
     if view.file == file and not view.picker then
       return view
-    elseif view.file == file and not scenes then
+    elseif view.file == file and not mainOnly then
       found = found or view
     end
   end
   return found
 end
 
--- The Scene's node file: of the node view without a dropdown that had the focus last, else of any such view (DESIGN 13.9).
-local function sceneFile()
-  local view = scene and views[scene.panel] and scene or nil
+-- The Node workspace's node file: of the node view without a dropdown that had the focus last, else of any such view (DESIGN 13.9).
+local function mainFile()
+  local view = main and views[main.panel] and main or nil
   if not view then
     for _, other in pairs(views) do
       if not other.picker and other.file and (not view or other.id < view.id) then
@@ -328,9 +328,9 @@ local function sceneFile()
   return view and view.file
 end
 
--- The views that follow the Scene show its node file.
+-- The views that follow the Node workspace show its node file.
 function refollow()
-  local file = sceneFile()
+  local file = mainFile()
   for _, view in pairs(views) do
     if view.picker and view.follow and view.file ~= file then
       view:show(file)
@@ -338,13 +338,13 @@ function refollow()
   end
 end
 
----Chooses what a view with a dropdown shows: the Scene's node file while it follows it, or a node file of its own (DESIGN 13.9).
+---Chooses what a view with a dropdown shows: the Node workspace's node file while it follows it, or a node file of its own (DESIGN 13.9).
 ---@param follow boolean
 ---@param file string?
 function View:choosePicked(follow, file)
   self.follow = follow
   if follow then
-    file = sceneFile()
+    file = mainFile()
   end
   if file ~= self.file then
     self:show(file)
@@ -360,11 +360,11 @@ function View:choosePicked(follow, file)
   self.panel:redraw()
 end
 
--- The dropdown of a view's title: Follow Scene, then the node files that use the ira-script of the graph panel that had the focus
+-- The dropdown of a view's title: Follow Node workspace, then the node files that use the ira-script of the graph panel that had the focus
 -- last, or, in the Tile workspace, those that hold a grid, the shown one checked (DESIGN 13.9, 13.10). graph.lua requires this file, so it is required when the dropdown opens.
 function View:openPicker()
   local entries = {
-    { label = "Follow Scene", checked = self.follow == true, tooltip = "Follow the active Scene node file",
+    { label = "Follow Node workspace", checked = self.follow == true, tooltip = "Show the node file that the Node workspace shows",
       onClick = function()
         self:choosePicked(true, nil)
       end },
@@ -399,7 +399,7 @@ function View:openPicker()
     end
     if not users[1] then
       entries[#entries + 1] = { label = "No node file uses " .. name, enabled = false,
-        tooltip = "Add " .. name .. " to a node in Scene to preview it here" }
+        tooltip = "Add " .. name .. " to a node in the Node workspace to preview it here" }
     end
   end
   self.panel:openMenu(entries)
@@ -428,20 +428,20 @@ local function openFile(file, paths)
     ecs.layout.focus(view.panel)
     return
   end
-  local target = scene and views[scene.panel] and scene.panel or nil
+  local target = main and views[main.panel] and main.panel or nil
   for panel, other in pairs(views) do
     if not target and not other.picker then
       target = panel
     end
   end
-  -- A node file opens in the Scene's views, and their workspace shows first, as a panel opens beside a target of the shown workspace:
-  -- so a file opened from the Script workspace, whose view follows its dropdown, shows in the Scene, as Unity opens a scene in its
-  -- Scene view, and the Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the
-  -- workspace named Scene, as the preset names it (DESIGN 13.1).
+  -- A node file opens in the Node workspace's views, and their workspace shows first, as a panel opens beside a target of the shown
+  -- workspace: so a file opened from the Script workspace, whose view follows its dropdown, shows in the Node workspace, and the
+  -- Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the workspace named Node, as
+  -- the preset names it (DESIGN 13.1).
   if target then
     ecs.workspace.switch(target.workspace)
   else
-    shared.switchWorkspace("Scene")
+    shared.switchWorkspace("Node")
   end
   local made = ecs.layout.open("onlr.view", { file = file, chosen = paths }, target, target and "center" or nil)
   if made then
@@ -463,9 +463,9 @@ end
 -- time, half a second (OpenECS DESIGN 8).
 local DOUBLE_CLICK = 0.5
 
--- The move tool's arrows: their length on the screen, and their colours, as Unity's.
+-- The move tool's arrows: their length on the screen, and their colours (similar to Unity).
 local HANDLE = 60
--- the axes are red and green in every theme, as Unity's are, so x and y read the same everywhere
+-- the axes are red and green in every theme (similar to Unity), so x and y read the same everywhere
 local AXIS_X, AXIS_Y = "#e06c75", "#98c379"
 -- The square between the arrows: where it starts from the node's place, and its size.
 local SQUARE, SQUARE_SIZE = 10, 18
@@ -984,10 +984,10 @@ function View:draw(surface)
   if gx and lead and gizmos then
     local x, y = self:toScreen(gx, gy)
     if tool == "move" then
-      -- the arrows along the world's x and y, which a drag moves along their axis alone, as Unity's do; y grows down, as in LÖVE
+      -- the arrows along the world's x and y, which a drag moves along their axis alone (similar to Unity); y grows down, as in LÖVE
       local axis = self.drag and self.drag.kind == "tool" and (self.drag.shiftAxis or self.drag.axis)
       local xColor, yColor = axis == "x" and "accent" or AXIS_X, axis == "y" and "accent" or AXIS_Y
-      -- the axis that a move keeps to, by its arrow or by Shift, a line across the view through the gizmo, as Blender's
+      -- the axis that a move keeps to, by its arrow or by Shift, a line across the view through the gizmo (similar to Blender)
       if axis == "x" then
         gpu.fill(surface, 0, y, w, 1, AXIS_X)
       elseif axis == "y" then
@@ -1011,7 +1011,7 @@ function View:draw(surface)
       local length = math.max(1e-6, math.sqrt((ax - ox) ^ 2 + (ay - oy) ^ 2))
       gpu.line(surface, x, y, x + (ax - ox) / length * 14, y + (ay - oy) / length * 14, 2, "accent")
     elseif tool == "scale" then
-      -- a grip along each of the leading node's own axes scales that axis alone, as Unity's do; the square scales both
+      -- a grip along each of the leading node's own axes scales that axis alone (similar to Unity); the square scales both
       local axis = self.drag and self.drag.kind == "tool" and self.drag.axis
       local ux, uy, vx, vy = ownAxes(lead)
       for _, grip in ipairs({ { "x", ux, uy, AXIS_X }, { "y", vx, vy, AXIS_Y } }) do
@@ -1100,7 +1100,7 @@ function View:draw(surface)
   end
 end
 
--- The bar at the top of a view with a dropdown, which chooses what it shows (DESIGN 13.9): its title, Follow Scene and the file, or the
+-- The bar at the top of a view with a dropdown, which chooses what it shows (DESIGN 13.9): its title, Follow Node workspace and the file, or the
 -- file of its own, and an arrow, as a dropdown looks.
 function View:drawPicker(surface, w)
   gpu.fill(surface, 0, 0, w, HEADER, "tabRow")
@@ -1108,7 +1108,7 @@ function View:drawPicker(surface, w)
   gpu.fill(surface, 6, 4, box, HEADER - 8, self.pickerHover and "buttonHover" or "button")
   frameRect(surface, 6, 4, box, HEADER - 8, 1, "frame")
   local name = self.file or "No node file"
-  local text = self.follow and ("Follow Scene · " .. name) or name
+  local text = self.follow and ("Follow Node workspace · " .. name) or name
   local font = draw.font("ui")
   gpu.text(surface, font, text, 14, 9, (fields.textSizes()), "text")
   -- the arrow of a dropdown, a small triangle that points down
@@ -1297,8 +1297,8 @@ end
 function View:toolDrag(sx, sy, ctrl, shift)
   local d = self.drag --[[@as table]]
   local wx, wy = self:toWorld(sx, sy)
-  -- Shift keeps a move to the world's axis that the pointer went farther along, as Unity's and Godot's do, with the middle square or a
-  -- node too; the axis stays while Shift is held, as Blender's does, and a new press of Shift chooses again (DESIGN 13.3)
+  -- Shift keeps a move to the world's axis that the pointer went farther along (similar to Unity and Godot), with the middle square or a
+  -- node too; the axis stays while Shift is held (similar to Blender), and a new press of Shift chooses again (DESIGN 13.3)
   local free = d.tool == "move" and (d.axis == nil or d.axis == "both")
   if not (shift and free) then
     d.shiftAxis = nil
@@ -1589,7 +1589,7 @@ end
 -- or else about the point. The core opens it at the pointer (OpenECS DESIGN 6.8).
 local functions
 local playedFile
--- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen, as Unity's F does.
+-- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen (similar to Unity's F).
 -- A lone node without bounds is centred at the zoom the view has.
 function View:fit()
   local minX, minY, maxX, maxY
@@ -1702,7 +1702,7 @@ end
 
 -- Painting tiles (DESIGN 13.10)
 
--- Whether a view paints tiles: the Tile workspace's view, while a tile tool is chosen. The Scene's and the Script workspace's views never
+-- Whether a view paints tiles: the Tile workspace's view, while a tile tool is chosen. The Node and Script workspaces' views never
 -- paint; there a tile tool chooses as the move tool does, and E, R and F are the turn and scale tools and Frame.
 local function paints(view)
   return tile.tool() ~= nil and view ~= nil and view.pickerKind == "tile"
@@ -1805,7 +1805,7 @@ function View:tilePointer(event, x, y)
 end
 
 -- The tile tools' marks: the cells that a click would change, the stamp's tiles over them, and the rectangle of a drag, each cell's
--- outline in the accent, as Tiled shows them.
+-- outline in the accent (similar to Tiled).
 function View:drawTiles(surface)
   local grid, placed, ts = self:tileTarget()
   if not grid or not placed or not ts then
@@ -2080,7 +2080,7 @@ function View.create(panel, saved, version)
     self.file = nil
   end
   if self.follow then
-    self.file = sceneFile()
+    self.file = mainFile()
   elseif not self.file and not self.picker and project.folder() ~= "" and next(views) == nil then
     self.file = project.manifest() and project.manifest().startNode
   end
@@ -2098,8 +2098,8 @@ function View:event(event)
       -- the Overlays bar shows this view's (DESIGN 13.3)
       ecs.event.emit("onlr.overlays")
     end
-    if not self.picker and scene ~= self then
-      scene = self
+    if not self.picker and main ~= self then
+      main = self
       refollow()
     end
     if self.file and not self.live then
@@ -2182,12 +2182,12 @@ function View:destroy()
     focused = nil
   end
   views[self.panel] = nil
-  if scene == self then
-    scene = nil
+  if main == self then
+    main = nil
     refollow()
   end
   -- a node file still unsaved when its view closes was discarded, as OpenECS asks first (DESIGN 13.6): the editor reads it back from
-  -- disk, unless another view that marks it shows it. A view that follows the Scene, or shows the running game, asked nothing.
+  -- disk, unless another view that marks it shows it. A view that follows the Node workspace, or shows the running game, asked nothing.
   if self.file and not self.follow and not self.live then
     for _, other in pairs(views) do
       if other.file == self.file and not other.follow and not other.live then
@@ -2201,7 +2201,7 @@ end
 ecs.panel.registerType({
   name = "view",
   title = "Node view",
-  category = "Scene",
+  category = "Node",
   open = "onlr.showNodeView",
   surface = "gpu",
   -- the tool and the settings, such as the grid, change every view; other events draw again only the views of their file
@@ -2669,7 +2669,7 @@ end
 
 ---Goes to the node that holds a graph being edited (DESIGN 13.9), or a grid (13.10): the node views with a dropdown of the kind, the
 ---Script workspace's or the Tile workspace's, show the node's
----file, following the Scene when the Scene shows it, and frames the node when its bounds come; the node is chosen, so the inspector
+---file, following the Node workspace when it shows it, and frames the node when its bounds come; the node is chosen, so the inspector
 ---shows it. A view that shows the running game stays on it.
 ---@param file string
 ---@param nodePath string
@@ -2677,7 +2677,7 @@ end
 function part.showHolder(file, nodePath, kind)
   for _, view in pairs(views) do
     if view.picker and view.pickerKind == (kind or "script") and not view.live then
-      local follow = view.follow == true and sceneFile() == file
+      local follow = view.follow == true and mainFile() == file
       if view.file ~= file or view.follow ~= follow then
         view:choosePicked(follow, file)
       else

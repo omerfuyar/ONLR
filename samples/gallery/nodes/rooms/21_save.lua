@@ -6,6 +6,7 @@ return {
   id = "r00m21",
   name = "Save",
   components = {
+    bump = { world = {} },
     room = {
       about = "onlr.saved keeps the player's place and coins, and the coins that were taken. Arrows move; S saves, L loads, R starts again.",
       title = "Saving the game",

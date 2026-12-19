@@ -3,7 +3,7 @@
 
 local part = ...
 local link = part("link")
-local scene = part("scene")
+local treeview = part("treeview")
 local records = part("records")
 local ffi = require("ffi")
 
@@ -210,8 +210,8 @@ local function drawView(view, now)
   local function chosen(node)
     return view.chosen[idOf(node)] == true
   end
-  local nodes = root and scene.boundsInView(view, root, chosen) or {}
-  local data = scene.draw(view, root, nil, chosen)
+  local nodes = root and treeview.boundsInView(view, root, chosen) or {}
+  local data = treeview.draw(view, root, nil, chosen)
   local extents = view.extents
   view.extents = nil
   if not data then

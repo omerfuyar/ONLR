@@ -295,7 +295,7 @@ local types = {
       }
     end,
   },
-  -- a value through a curve that the author draws, as Godot's and Unity's curve blocks remap one: a number, or each number of a vector
+  -- a value through a curve that the author draws (similar to Godot's and Unity's curve blocks): a number, or each number of a vector
   -- or a colour, as the other blocks of maths take any; the block's own curve, built into the code once, or a curve property's, which
   -- a Get gives (DESIGN 6.8). An ira-shader builds its own curve as a function of its own, and an ira-script as a curve at its top.
   {

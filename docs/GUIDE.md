@@ -32,11 +32,11 @@ This guide explains how to make a 2D game with ONLR and LÖVE 11.5.
 
 ### 1.1 What ONLR is
 
-ONLR is an editor and an engine layer for 2D games that run on [LÖVE 11.5](https://love2d.org), built with [OpenECS](https://github.com/omerfuyar/OpenECS). Its engine is a Lua library that adds **nodes** and **components**, its editor lets you arrange scenes and export builds, and it ships existing Lua libraries for LÖVE as **packages**. LÖVE stays unchanged, and every project stays a plain LÖVE folder you can run directly with `love mygame`.
+ONLR is an editor and an engine layer for 2D games that run on [LÖVE 11.5](https://love2d.org), built with [OpenECS](https://github.com/omerfuyar/OpenECS). Its engine is a Lua library that adds **nodes** and **components**, its editor lets you arrange node trees and export builds, and it ships existing Lua libraries for LÖVE as **packages**. LÖVE stays unchanged, and every project stays a plain LÖVE folder you can run directly with `love mygame`.
 
 - A **node** is an object in your game (such as the player, a coin, or a score label). It has a name, position, rotation, scale, and optional child nodes that transform with it.
 - A **component** gives a node behavior or visuals (such as `onlr.sprite` to draw an image or your own `player` script). Each node can hold multiple components, one per type.
-- A **node file** stores a node tree (a level, menu, or reusable prefab like a coin). The game runs one **root** node file at a time (plus an optional **top node** kept across scene changes) and can embed node files inside others as **instances** (section 5).
+- A **node file** stores a node tree (a level, menu, or reusable prefab like a coin). The game runs one **root** node file at a time (plus an optional **top node** that stays while the root changes) and can embed node files inside others as **instances** (section 5).
 - A **script** is a component type you write in `components/`. It defines LÖVE-style callbacks (`update(dt)`, `draw()`, `keypressed(key)`, etc.), declares properties for the Inspector, and can call any LÖVE API (section 4). An **ira-script** is a component built with visual blocks, and an **ira-shader** is a shader built with blocks (4.5).
 
 How the pieces fit together:
@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`4`: **Scene** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), and **Tile** (tile painting and palette). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`4`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), and **Tile** (tile painting and palette). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -119,7 +119,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, functions, and commands (**Panel › onlr › Scene › Search** pins it as a panel).                                                                                               |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -136,7 +136,7 @@ Common workflows:
 - **Undo/Redo:** `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) works across edits, selections, and file operations in **Files** (up to 1000 steps by default; configurable via `history.limit` in **Settings**). Deleted files go to your OS trash (or ONLR's fallback trash folder configurable under `fs` settings).
 - **Saving & crash recovery:** `Ctrl+S` saves modified files (tab dots mark unsaved files; Play auto-saves first). While unsaved changes exist, `.onlr/recovery/` snapshots them every 20 seconds so reopening after a crash offers **Restore** or **Discard**.
 - **External edits:** Changes made in your external code editor or via `git` reload automatically (prompting if there are conflicting unsaved editor changes).
-- **Context menus:** Right-click nodes, empty Node view space, Inspector component headers (`Open script` / `Open graph`), or files for contextual actions.
+- **Context menus:** Right-click nodes, empty Node view space, Inspector component headers (move, copy and paste values, remove), or files for contextual actions.
 - **Opening a component's script:** Click the file icon at the right of a component's header to open its script in your code editor, or its ira-script in **Script**.
 - **What the editor adds for you:** When ONLR adds something you did not pick yourself, such as a component that another needs or a package, **Console** says what it added.
 - **Scrolling sideways:** Hold `Shift` while you turn the mouse wheel to scroll sideways, in Node view, a graph and **Palette**.
@@ -342,7 +342,7 @@ All component callbacks are optional (DESIGN 6.3):
 | LÖVE callbacks                  | Any LÖVE callback (`keypressed`, `mousepressed`, `resize`, etc.).                                         |
 | `enable()`, `disable()`         | When the component or its node is enabled/disabled.                                                       |
 | `nodePaused()`, `nodeResumed()` | When `node:setPaused` pauses/resumes the node or an ancestor (e.g. pause audio).                          |
-| `destroy()`                     | Once when the node is destroyed or the scene unloads.                                                     |
+| `destroy()`                     | Once when the node is destroyed or its root node unloads.                                                 |
 
 Top-level code outside callbacks also runs in the editor preview process, so keep module top level purely declarative.
 
@@ -384,7 +384,7 @@ Notes on property options:
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.
 - **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, and evaluate with `gradient:at(t)`.
-- **Scene handles & angles:** `handles = true` on a `vector` (or list of vectors) exposes draggable handles for the **Shape** tool (`T`). `angle = true` edits degrees in the Inspector while passing radians to scripts:
+- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) exposes draggable handles for the **Shape** tool (`T`). `angle = true` edits degrees in the Inspector while passing radians to scripts:
 
   ``` lua
   Turret.aim = onlr.property.number(math.pi / 2, { angle = true }) -- shown as 90 in Inspector
@@ -401,7 +401,7 @@ Notes on property options:
 | Find component(s) by type | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`            |
 | Spawn node file instance  | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                              |
 | Destroy node              | `node:destroy()` (check `node:isDestroyed()` on cached references)                     |
-| Switch root scene         | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
+| Switch the root node file | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
 | Enable / disable          | `node:setActive(false)`, `component:setEnabled(false)`                                 |
 | Pause subtree             | `node:setPaused(true)`                                                                 |
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
@@ -413,7 +413,7 @@ Nodes do not have separate tags—use empty marker components and `onlr.tree.fin
 
 Graphs let you author components (`ira-scripts`) and shaders (`ira-shaders`) visually using blocks and wires.
 
-1. Right-click `ira-scripts/` or `ira-shaders/` in **Files** › **New › Ira-Script** or **Ira-Shader** (opens in **Script** / **Shader** workspace; `Alt+W`, `1` returns to **Scene**).
+1. Right-click `ira-scripts/` or `ira-shaders/` in **Files** › **New › Ira-Script** or **Ira-Shader** (opens in **Script** / **Shader** workspace; `Alt+W`, `1` returns to **Node**).
 2. Right-click the canvas (or press `Shift+A`) to add blocks; type to filter across submenus and press `Enter` to insert.
 3. Drag between pins to wire values (typed pins match colors; wildcard blocks like **Add** adapt to connected types).
 4. Drop a wire on empty canvas space to insert a matching block or create/get a property automatically.
@@ -456,7 +456,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 
 1. Group world nodes under a `World` parent node in **Node hierarchy**.
 2. Add `onlr.camera.view` to `World` (draws children centered around its view point).
-3. Add `onlr.camera.follow` and assign `Player` to **Target**. Adding `follow` automatically adds `view` if missing; Inspector cards show `Needs` / `Needed by` links and prevent removing or disabling a required component while another needs it (hover the dimmed control to see which). **Console** says what was added for you. If a script adds a new dependency later, missing requirements show in yellow with an **Add** button.
+3. Add `onlr.camera.follow` and assign `Player` to **Target**. Adding `follow` automatically adds `view` if missing; Inspector cards show `Needs` / `Needed by` links and prevent removing or disabling a required component while another needs it (hover the dimmed control to see which). **Console** says what was added for you. If a script adds a new dependency later, missing requirements show in yellow with an **Add** button. The game does not add them: a node file that lacks one stops with an error that names the node and what it lacks, until you add it. A script's `node:addComponent` still adds what the new component needs.
 
 Keep HUD nodes outside `World` so they stay screen-fixed. Move cameras via `world.components.onlr.camera.view.posX` / `posY`. Use `onlr.camera.limits`, `onlr.camera.shake`, and `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).
 
@@ -566,7 +566,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - Manage packages in **Panel › onlr › Project › Packages** (**Add**, **Update**, **Remove**, **Remove unused**, and **Restore packages** when cloned from git).
 - **Add component** also lists the types of packages your project does not have yet, under **Packages**, marked `not in project`. Choosing one adds the package for you, and the Console says so.
 - Adding `physics.body` attaches `physics.collider` automatically if missing; incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
-- Place `bump.world`, `physics.world`, or `shadows.world` on your **Top node** if any top-node entity needs them; otherwise the engine auto-creates them on each level root (DESIGN 11.3). A body's card says when the scene has no world, with **Add**, which puts one on the file's first node so you can change its settings.
+- A body or a light needs its world on some node: `bump.world`, `physics.world` or `shadows.world` (for a light or caster, on its node or one above it). Put it on the root node of each level, or on your **Top node** if a top-node body or light needs it. The game does not add one: a tree without it stops with an error that names the body. A body's card warns when no node has its world, with **Add**, which puts one on the file's first node so you can change its settings.
 - You can require any package's underlying Lua library directly by its upstream name (e.g. `require("bump")`), or drop custom Lua libraries into `packages/`.
 - Every shipped package has a dedicated sample in `samples/` and a room in `samples/gallery`.
 
@@ -575,7 +575,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
 - While playing, the editor tints brown to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
 - The **Game** toolbar displays live FPS plus `update` and `draw` timings.
-- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. Errors freeze the running scene so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
+- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
 
 ## 9. Export
@@ -605,7 +605,7 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 | `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                  | Redo                                               |
 | `Ctrl+S`                                  | Everywhere                  | Save all modified files                            |
 | `Ctrl+K`                                  | Everywhere                  | Open global search                                 |
-| `Alt+W`, `1`–`4`                          | Everywhere                  | Switch to Scene, Script, Shader, or Tile workspace |
+| `Alt+W`, `1`–`4`                          | Everywhere                  | Switch to Node, Script, Shader, or Tile workspace  |
 | `F5`, `F6`                                | Everywhere                  | Play / Play this node                              |
 | `F7`, `F8`, `Shift+F5`                    | Everywhere                  | Pause / Step / Stop                                |
 | `W`, `E`, `R`, `T`                        | Node view, Transform        | Move, Rotate, Scale, Shape tools                   |
@@ -645,7 +645,7 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 - **LÖVE:** Free 2D Lua game framework (11.5).
 - **`.love` file:** Zipped LÖVE game archive runnable by any LÖVE 11.5 installation.
 - **Manifest:** `manifest.lua` configuration file for a project or package.
-- **Node:** Scene tree entity with transform, components, and children.
+- **Node:** An object of the node tree, with a transform, components, and children.
 - **Node file:** `.lua` file storing a node subtree under `nodes/`.
 - **OpenECS:** Modular C/Lua application shell powering ONLR's editor.
 - **Package:** Bundled or user library under `packages/` with optional components and node files.

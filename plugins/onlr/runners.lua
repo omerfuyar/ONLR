@@ -144,7 +144,7 @@ runners.SIZES = {
 local tinted = false
 -- What takes the tint, and how much of it, over the theme's own colour (OpenECS DESIGN 12.4): the space around the panels, the
 -- title bar, the rows of tabs, the tabs, the panels and their buttons, and the lines around them, each a part, so the whole editor
--- looks other while the game plays, as Unity's does. Fields and text keep their colours, so what is typed stays readable.
+-- looks other while the game plays (similar to Unity). Fields and text keep their colours, so what is typed stays readable.
 local TINTED = {
   ["ecs.colorBackground"] = 0.35,
   ["ecs.colorTabRow"] = 0.35,

@@ -9,7 +9,7 @@ local onlr = require("onlr")
 local Mover = {}
 Mover.needsInTree = { "astar.finder" }
 
-Mover.finder = onlr.property.component("astar.finder", { description = "Pathfinder to use; leave empty to use the first astar.finder in the scene" })
+Mover.finder = onlr.property.component("astar.finder", { description = "Pathfinder to use; leave empty to use the first astar.finder in the node tree" })
 Mover.speed = onlr.property.number(80, { min = 0, description = "Movement speed in pixels per second" })
 
 -- The finder: the property's, else the game's first.

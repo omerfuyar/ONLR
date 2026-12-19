@@ -4,7 +4,7 @@
 local onlr = require("onlr")
 local i18n = require("smiti18n")
 
----Active game language; place on the root node so it stays loaded across scenes.
+---Active game language; place it on the top node so it stays loaded while the root node changes.
 ---@class smiti18n.language : onlr.Component
 local Language = {}
 

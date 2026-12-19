@@ -15,7 +15,7 @@ local tile = {}
 
 -- The tools, in the order of the Tiles bar, and their keys (DESIGN 13.10): Brush puts the stamp, Erase takes tiles, Fill fills the
 -- cells alike that touch, Rectangle fills a dragged rectangle with the stamp, and Pick takes the tiles under the pointer as the stamp.
--- B and I start painting; E, F and R are these tools only while one of them is chosen, and the Scene's Turn, Frame and Scale else.
+-- B and I start painting; E, F and R are these tools only while one of them is chosen, and the node view's Turn, Frame and Scale else.
 tile.TOOLS = {
   { id = "brush", icon = "onlr.brush", label = "Brush", key = "B", tooltip = "Paint tiles onto the selected grid" },
   { id = "erase", icon = "onlr.erase", label = "Erase", key = "E", tooltip = "Erase tiles from the grid" },

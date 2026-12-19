@@ -9,6 +9,7 @@ return {
       id = "m0ver1",
       name = "One",
       components = {
+        flux = { tweens = {} },
         mover = {
           hop = {
             { blend = "steps", x = 0, y = 0.25 },
@@ -16,6 +17,7 @@ return {
             { x = 1, y = 1 },
           },
         },
+        tick = { timers = {} },
       },
     },
     {
@@ -23,7 +25,9 @@ return {
       name = "Two",
       posY = 20,
       components = {
+        flux = { tweens = {} },
         mover = {},
+        tick = { timers = {} },
       },
     },
   },

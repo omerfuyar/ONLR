@@ -8,7 +8,7 @@ return {
   children = {
     {
       id = "sc3ne0",
-      name = "Scene",
+      name = "Effects",
       posX = 40,
       posY = 30,
       components = {

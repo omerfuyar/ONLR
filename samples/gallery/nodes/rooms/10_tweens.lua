@@ -18,7 +18,9 @@ return {
       posY = 80,
       components = {
         bouncer = { ease = "linear" },
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {
@@ -28,7 +30,9 @@ return {
       posY = 140,
       components = {
         bouncer = {},
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {
@@ -38,7 +42,9 @@ return {
       posY = 200,
       components = {
         bouncer = { ease = "backinout" },
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {
@@ -48,7 +54,9 @@ return {
       posY = 260,
       components = {
         bouncer = { ease = "elasticout" },
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {
@@ -58,7 +66,9 @@ return {
       posY = 80,
       components = {
         bouncer = { ease = "expoout", to = { x = 0, y = 240 } },
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, kind = "circle", radius = 15, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {
@@ -68,7 +78,9 @@ return {
       posY = 320,
       components = {
         bouncer = { ease = "curve" },
+        flux = { tweens = {} },
         onlr = { paint = {}, shape = { height = 30, width = 30 } },
+        tick = { timers = {} },
       },
     },
     {

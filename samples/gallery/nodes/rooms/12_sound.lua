@@ -110,10 +110,12 @@ return {
           },
         },
         bouncer = { time = 3, to = { x = 400, y = 0 } },
+        flux = { tweens = {} },
         onlr = {
           paint = { color = { 1, 0.85, 0.4, 1 } },
           shape = { kind = "circle", radius = 10 },
         },
+        tick = { timers = {} },
       },
     },
   },

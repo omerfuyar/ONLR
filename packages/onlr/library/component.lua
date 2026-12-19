@@ -557,4 +557,27 @@ function component.missingNeeds(node, names)
   return out
 end
 
+---What a node lacks among the needs of the given types, for an error: "player needs bump.body, which the node lacks".
+---@param node onlr.Node
+---@param names string[]
+---@return string
+function component.lacking(node, names)
+  local have = {}
+  for _, name in ipairs(names) do
+    have[name] = true
+  end
+  for name in pairs(node._byType) do
+    have[name] = true
+  end
+  local parts = {}
+  for _, name in ipairs(names) do
+    for _, need in ipairs(component.type(name).needs) do
+      if not component.met(need, have) then
+        parts[#parts + 1] = ("%s needs %s, which the node lacks"):format(name, table.concat(component.oneOf(need), " or "))
+      end
+    end
+  end
+  return table.concat(parts, "; ")
+end
+
 return component

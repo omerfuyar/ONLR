@@ -31,6 +31,7 @@ return {
             },
           },
         },
+        flux = { tweens = {} },
         onlr = {
           sprite = { image = "images/player.png", origin = { x = 16, y = 24 } },
         },

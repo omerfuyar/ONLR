@@ -1019,7 +1019,7 @@ local function externs(g)
   return out, problem
 end
 
--- A value of a kind as a colour, as Unity's Shader Graph previews it (DESIGN 13.9): a number grey, a vector's x red and y
+-- A value of a kind as a colour (similar to Unity's Shader Graph) (DESIGN 13.9): a number grey, a vector's x red and y
 -- green, a vector of three as red, green and blue, a colour itself, an image drawn across, and a gradient from left to right, and a
 -- curve's y from left to right, as grey.
 local function asColor(code, kind)
@@ -1184,7 +1184,7 @@ function graph.glsl(g)
 end
 
 ---Builds a shader that gives one block's value as its colour (DESIGN 6.8, 13.9): a number grey, a vector's x red and y green, a
----vector of three as red, green and blue, and a colour itself, as Unity's Shader Graph previews it. It holds only the blocks
+---vector of three as red, green and blue, and a colour itself (similar to Unity's Shader Graph). It holds only the blocks
 ---that this one needs, and fails only on their problems. A block without outputs, the Output block, gives the whole shader.
 ---@param g onlr.Graph
 ---@param id string the block's id

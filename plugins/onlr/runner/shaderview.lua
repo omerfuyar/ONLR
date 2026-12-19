@@ -4,7 +4,7 @@
 
 local part = ...
 local link = part("link")
-local scene = part("scene")
+local treeview = part("treeview")
 
 local data = require("onlr.library.data")
 local graph = require("onlr.library.graph")
@@ -233,7 +233,7 @@ local function draw(view)
   view.drawn = love.timer.getTime()
   view.waiting = true
   send({ type = "shaderFrame", id = view.id, width = w, height = h, time = clockOf(view.path).time, blocks = view.kind == "blocks" and view.blocks or nil },
-    scene.pixels(view.canvas, view.swapped))
+    treeview.pixels(view.canvas, view.swapped))
 end
 
 ---What the editor asks: a picture of an ira-shader, its size, its picture, whether time stands still, and for a graph panel the

@@ -20,7 +20,7 @@ function help.check(condition, message)
   end
 end
 
--- The id of the panel of a type, in a workspace: the Scene's when none is named, as the Script's and the Shader's have files
+-- The id of the panel of a type, in a workspace: the Node workspace's when none is named, as the Script's and the Shader's have files
 -- panels, consoles and Action bars too (DESIGN 13.1).
 function help.panelOf(test, type, workspace)
   for _, panel in ipairs(test.panels()) do

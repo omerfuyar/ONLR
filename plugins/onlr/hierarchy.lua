@@ -36,7 +36,7 @@ local function say(_, message)
 end
 
 -- Whether a node matches a search: its name holds each word of the text, as every search of the tool matches
--- (ui.matches), or with "t:" first, the name of one of its components' types holds them, as Unity's search does.
+-- (ui.matches), or with "t:" first, the name of one of its components' types holds them (similar to Unity's search).
 -- Case does not count.
 local function matches(node, search)
   local typeName = search:match("^t:%s*(.*)$")
@@ -517,7 +517,7 @@ function Hierarchy.create(panel, saved, version)
 end
 
 function Hierarchy:event(event)
-  -- F2 renames the chosen node, as in Unity.
+  -- F2 renames the chosen node (similar to Unity).
   if event.type == "keyDown" and event.key == "F2" and not shared.running then
     local chosen = project.chosen()
     if chosen.file and #chosen.paths == 1 then
@@ -553,7 +553,7 @@ end
 ecs.panel.registerType(ui.panelType({
   name = "hierarchy",
   title = "Node hierarchy",
-  category = "Scene",
+  category = "Node",
   open = "onlr.showHierarchy",
   -- the events whose change the panel shows (DESIGN 13.1)
   redrawOn = {

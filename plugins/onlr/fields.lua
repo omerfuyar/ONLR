@@ -41,7 +41,7 @@ local function dialogStart(value, kind)
   return folder
 end
 
----The list of what a reference takes, as Unity's object picker (DESIGN 13.4): None, then the nodes of a node file, by their places in the
+---The list of what a reference takes (similar to Unity's object picker) (DESIGN 13.4): None, then the nodes of a node file, by their places in the
 ---tree, or the project's files that it takes, in submenus by folder. It is a core menu, so typing searches it.
 ---@param current string? what the reference holds
 ---@param choose fun(path: string?) gets the node's path or the file's path, or nil for None
@@ -131,7 +131,7 @@ function fields.filesOfKind(kind, extensions)
   return files
 end
 
----The button that opens the list of what a reference takes, the target as Unity's round button is.
+---The button that opens the list of what a reference takes, the target (similar to Unity's round button).
 ---@param panel ecs.Panel
 ---@param id string the reference's id; the button's is id .. ":list"
 ---@param entries fun(): ecs.MenuEntry[]
@@ -144,12 +144,12 @@ end
 -- The icon of each kind of reference that holds no file, as the files panel shows such files (DESIGN 13.4).
 local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
 
--- Where shared.openFile opens a file, for the Open button's tooltip (DESIGN 13.7): a node file in Scene, a graph in Script or Shader,
+-- Where shared.openFile opens a file, for the Open button's tooltip (DESIGN 13.7): a node file in the Node workspace, a graph in Script or Shader,
 -- a Lua script or a GLSL file in the code editor, and any other file in the asset viewer.
 local function placeOf(path)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if project.isNodeFile(path) then
-    return "Scene"
+    return "Node"
   elseif inner:match("^ira%-scripts/.+%.lua$") then
     return "Script"
   elseif inner:match("^ira%-shaders/.+%.lua$") then

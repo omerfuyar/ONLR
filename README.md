@@ -19,7 +19,7 @@ Download the archive for your platform from the [releases](https://github.com/om
 
 `ONLR --install` adds ONLR to your system's list of programs; `ONLR --uninstall` removes it.
 
-See `ONLR gallery` for an example project that shows what ONLR does. Presented as different scenes.
+See `ONLR gallery` for an example project that shows what ONLR does. Presented as rooms, one for each feature.
 
 See [docs/GUIDE.md](docs/GUIDE.md) to learn how to use ONLR.
 

@@ -520,8 +520,8 @@ local functions = {
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
   neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
   conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
-  inScene = { sig = "bool(string file, string type)", doc = "Whether a node file, or the top node file, has a component of a type on any node (DESIGN 6.6)", fn = function(file, typeName)
-    -- the scene that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
+  inTree = { sig = "bool(string file, string type)", doc = "Whether a node file, or the top node file, has a component of a type on any node (DESIGN 6.6)", fn = function(file, typeName)
+    -- the tree that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
     local manifest = getFile("manifest.lua")
     local top = manifest and manifest.data and manifest.data.topNode
     for _, path in ipairs({ file, type(top) == "string" and getFile(top) and top or nil }) do

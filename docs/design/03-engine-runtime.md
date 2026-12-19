@@ -395,14 +395,14 @@ Their properties use LÖVE's names wherever LÖVE has one:
 
 ### 10.1 Marks and typing
 
-A text holds marks: tags in square brackets that colour and move parts of it, and tell typing where to pause and wait. `onlr.text` draws them, and `onlr.typing`, beside it, types the text letter by letter, as a game's dialogue needs. Planned with the owner and built on 2026-12-08, in place of the SYSL-Text package (11.2), whose marks they follow: square tags, as SYSL-Text and Godot write them, with named values, as Godot's.
+A text holds marks: tags in square brackets that colour and move parts of it, and tell typing where to pause and wait. `onlr.text` draws them, and `onlr.typing`, beside it, types the text letter by letter, as a game's dialogue needs. Planned with the owner and built on 2026-12-08, in place of the SYSL-Text package (11.2), whose marks they follow: square tags, as SYSL-Text and Godot write them, with named values (similar to Godot's).
 
 ``` text
 Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[/shake].[wait] [speed=0.3]...[/speed]
 ```
 
 - A tag opens with `[name]` and closes with `[/name]`, which ends the last open tag of that name; a tag that is never closed goes to the text's end. A tag takes a main value after `=`, and named values after a space, each optional: `[wave]`, `[wave=4]`, `[wave amplitude=4 frequency=2]`. A value left out is the default below; one that is not a number where a number is wanted is the default too.
-- `[[` is a plain `[`. A tag of a name that is none of these, such as `[1]`, or that is written wrong, such as `[wave spread]`, is plain text, as Godot shows it, so a text that holds brackets shows them.
+- `[[` is a plain `[`. A tag of a name that is none of these, such as `[1]`, or that is written wrong, such as `[wave spread]`, is plain text (similar to Godot), so a text that holds brackets shows them.
 - Spans of letters nest, and add up: a `[wave]` inside a `[shake]` moves its letters by both. Of two colours, speeds or voices, the inner one wins.
 
 | Tag       | Main value  | Named values, and their defaults                           | Does                                                                                             |
@@ -438,7 +438,7 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
 - `samples/text` tests the marks, their drawing by pixels, and typing; the gallery's room Text shows them, with a dialogue box whose script moves its lines on with Space.
 - The limits, as they are now:
   - Only these effects. Effects of the game's own, written as these are, that a tag names; a tag that changes the size or the font; and an image inside a text are not built (TODO, Engine).
-  - A named value that a tag does not take, such as a misspelt one, is passed over, as Godot does, and the default stands.
+  - A named value that a tag does not take, such as a misspelt one, is passed over (similar to Godot), and the default stands.
   - An offset of an effect is not put on a whole pixel, so a waving letter of a pixel font is drawn between pixels.
   - Each moving letter is a draw of LÖVE's own, which LÖVE batches when they share a font; a text of thousands of moving letters costs as many.
   - SUIT's label and button draw their text through SUIT, so a mark shows there as it is written (11.13; TODO, Libraries).

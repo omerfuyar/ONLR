@@ -26,17 +26,11 @@ Body.static = onlr.property.bool(false, {
 })
 Body.solid = onlr.property.bool(true, { description = "Block overlapping bodies (disable for pass-through triggers)" })
 
--- Once: finds the tree's one world. It is a component of the root, found by its type.
--- When the tree has none, the body adds one to the root. While the top node loads there is none, and that is an error.
+-- Once: finds the tree's one world, found by its type. A tree without one is an error, as a missing need is (DESIGN 6.6, 11.3).
 function Body:load()
   local world = onlr.tree.findComponent("bump.world")
   if not world then
-    -- while the top node loads, there is no root yet (DESIGN 5)
-    if not onlr.tree.root then
-      error(("bump.body on %s finds no bump.world, and there is no root to add one to while the top node loads: put a bump.world on the top node")
-        :format(self.node.name), 0)
-    end
-    world = onlr.tree.root:addComponent("bump.world")
+    error(("bump.body on %s finds no bump.world: add one to a node, such as the root node"):format(self.node.name), 0)
   end
   self.world = world:get()
 end

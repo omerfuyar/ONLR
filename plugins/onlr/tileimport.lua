@@ -977,7 +977,7 @@ local function say(text, level)
   require("console").add(text, level or "info", nil, "onlr")
 end
 
----Brings a map from outside in, as a node file and tilesets, and opens the node file in Scene, or says why not. What of the map the node
+---Brings a map from outside in, as a node file and tilesets, and opens the node file in the Node workspace, or says why not. What of the map the node
 ---file does not hold is a warning each.
 ---@param path string
 ---@return string? path

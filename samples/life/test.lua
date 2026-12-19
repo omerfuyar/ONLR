@@ -159,6 +159,11 @@ check.run(function()
   check.fails(function() a:addComponent("not-a-name") end, "each part of it is a name in Lua", "a name that is no name in Lua")
   check.fails(function() a:addComponent("nothing") end, "no component type nothing", "a type without a file")
 
+  -- A node file that lacks a need is an error when it loads, which names the file, the node and what it lacks: the game adds no
+  -- need, so it fails where the file is wrong (DESIGN 6.6).
+  check.fails(function() tree.spawn("nodes/lacking.lua") end, "nodes/lacking.lua, node Lacking: needy needs log, which the node lacks",
+    "a node file that lacks a need")
+
   -- addComponent: needs are added with it, and load and enable are called before it returns.
   b:setActive(true)
   log.take()
@@ -195,7 +200,7 @@ check.run(function()
   log.take()
 
   -- a node with two components that draw it as a group draws through both, the first outermost, in the game and in the node view,
-  -- which the runner's scene.lua draws (DESIGN 6.5, 12.3)
+  -- which the runner's treeview.lua draws (DESIGN 6.5, 12.3)
   local function wraps()
     local out = {}
     for _, line in ipairs(log.take()) do
@@ -212,8 +217,8 @@ check.run(function()
   -- the components that a script adds draw from the frame after the next, once they have started
   check.frames(2)
   check.equal(wraps(), { "a tree", "b tree", "b tree end", "a tree end" }, "the game chains drawTree, the first outermost")
-  local scene = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/scene.lua"))()
-  local pixels = scene.draw({ x = 0, y = 0, zoom = 1, width = 8, height = 8 }, wrapped, nil, function()
+  local treeview = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/treeview.lua"))()
+  local pixels = treeview.draw({ x = 0, y = 0, zoom = 1, width = 8, height = 8 }, wrapped, nil, function()
     return false
   end)
   if pixels then
