@@ -565,7 +565,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
 - Manage packages in **Panel › onlr › Project › Packages** (**Add**, **Update**, **Remove**, **Remove unused**, and **Restore packages** when cloned from git).
 - **Add component** also lists the types of packages your project does not have yet, under **Packages**, marked `not in project`. Choosing one adds the package for you, and the Console says so.
-- Adding `physics.body` attaches `physics.collider` automatically if missing; incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
+- Adding `physics.body` attaches `physics.collider` automatically if missing. A collider or a joint without a body on its node or one above it warns in Inspector, and its **Add** puts the body on that node (a mouse joint needs none); incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
 - A body or a light needs its world on some node: `bump.world`, `physics.world` or `shadows.world` (for a light or caster, on its node or one above it). Put it on the root node of each level, or on your **Top node** if a top-node body or light needs it. The game does not add one: a tree without it stops with an error that names the body. A body's card warns when no node has its world, and a light's or caster's when neither its node nor one above it has one (a world on a node beside it does not count), each with **Add**, which puts one on the file's first node so you can change its settings.
 - You can require any package's underlying Lua library directly by its upstream name (e.g. `require("bump")`), or drop custom Lua libraries into `packages/`.
 - Every shipped package has a dedicated sample in `samples/` and a room in `samples/gallery`.

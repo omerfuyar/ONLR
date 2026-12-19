@@ -1528,6 +1528,49 @@ return {
         written:close()
         settle()
 
+        -- a collider needs a physics.body on its node or above it, and its Add puts the body on the collider's own node; a joint needs
+        -- one too, but a mouse joint, which holds the other body alone (DESIGN 6.6, 11.4, 13.4)
+        local function bodyNotice(id, type)
+          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})[id .. ":" .. type .. ":addAbove:physics.body"]
+        end
+        test.click(inspected("aaaaaa:addComponent"))
+        test.text("physics collider")
+        test.key("Return")
+        check(waitUntil(function()
+          save()
+          return read("nodes/start.lua"):find("collider = {", 1, true) ~= nil and io.open("packages/physics/components/collider.lua") ~= nil
+        end, 10), "physics.collider copies physics in and is added:\n" .. read("nodes/start.lua"))
+        check(waitUntil(function()
+          return bodyNotice("aaaaaa", "physics.collider")
+        end, 10), "physics.collider's card says no node above has a physics.body")
+        test.click(inspected("aaaaaa:physics.collider:addAbove:physics.body"))
+        test.wait(0.2)
+        save()
+        local bodied = read("nodes/start.lua")
+        check(bodied:match('id = "aaaaaa".-physics = {%s*body = {') and not bodied:match('id = "st4rt0",%s*name = "Start",%s*components = {[^}]*physics'),
+          "its Add puts physics.body on A itself:\n" .. bodied)
+        check(waitUntil(function()
+          return bodyNotice("aaaaaa", "physics.collider") == nil
+        end, 4), "and the notice goes")
+        local joined, count = start:gsub("\n        thing = {},\n", "\n        thing = {},\n        physics = { joint = { other = \"aaaaaa\" } },\n")
+        check(count == 1, "B holds a thing alone:\n" .. start)
+        rewrite(joined)
+        test.call("onlr.choose", "nodes/start.lua", { "bbbbbb" })
+        check(waitUntil(function()
+          return bodyNotice("bbbbbb", "physics.joint")
+        end, 10), "a hinge joint without a body above it warns")
+        rewrite((joined:gsub('joint = { other = "aaaaaa" }', 'joint = { kind = "mouse", other = "aaaaaa" }')))
+        check(waitUntil(function()
+          return bodyNotice("bbbbbb", "physics.joint") == nil
+        end, 4), "a mouse joint needs no body")
+        test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
+        rewrite(start)
+        os.execute("rm -rf packages/physics")
+        written = assert(io.open("manifest.lua", "wb"))
+        written:write(manifest)
+        written:close()
+        settle()
+
         -- a script dropped on the inspector becomes a component of its nodes, as Add component makes it (DESIGN 13.4)
         local ix, iy = inspected("aaaaaa:addComponent")
         test.dropFiles(ix, iy - 40, { os.getenv("PWD") .. "/components/marker.lua" })

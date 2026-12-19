@@ -34,7 +34,7 @@ end
 ---@field needs? (string|string[])[] the types that its node needs: a name, or a list of names of which one is needed (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field needsInTree? string[] the types that it needs somewhere in the tree, such as its world, not on its node (DESIGN 6.6)
----@field needsAbove? string[] the types that it needs on its node or a node above it, such as the world that it belongs to (DESIGN 6.6)
+---@field needsAbove? (string|{[1]: string, on: "node"?, when: table?})[] the types that it needs on its node or a node above it, such as the world that it belongs to (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
 ---@field setEnabled fun(self: onlr.Component, enabled: boolean) turns the component on or off, at once: enable or disable is called before it returns
 
@@ -55,7 +55,7 @@ end
 ---@field needs (string|string[])[] the types that its components need on their node: a name, or a list of which one (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
 ---@field needsInTree string[] the types that it needs somewhere in the tree (DESIGN 6.6)
----@field needsAbove string[] the types that it needs on its node or a node above it (DESIGN 6.6)
+---@field needsAbove {name: string, on: "node"?, when: table?}[] the types that it needs on its node or a node above it (DESIGN 6.6)
 ---@field meta table the metatable that its components share
 ---@field walked string[]? the frame functions that it has, which the lists keep
 ---@field walkedVersion integer?
@@ -383,13 +383,26 @@ function component.type(name)
     end
     -- what it needs in the tree, or above its node, is the editor's to show: the engine loads none of them, as a package may name
     -- another's (DESIGN 6.6)
-    for _, field in ipairs({ "needsInTree", "needsAbove" }) do
-      for _, other in ipairs(t[field] or {}) do
-        if type(other) ~= "string" or other == "" then
-          error(file .. ": " .. field .. " is a list of types' names", 0)
-        end
-        info[field][#info[field] + 1] = other
+    for _, other in ipairs(t.needsInTree or {}) do
+      if type(other) ~= "string" or other == "" then
+        error(file .. ": needsInTree is a list of types' names", 0)
       end
+      info.needsInTree[#info.needsInTree + 1] = other
+    end
+    -- an entry above is a name, or a table of the name, on = "node" when Add puts it on the node itself, and when, the properties'
+    -- values that it is needed under, in a property's form (DESIGN 6.2)
+    local NEEDS_ABOVE = file .. ': needsAbove is a list of types\' names, each a name or { "type", on = "node", when = { ... } }'
+    for _, entry in ipairs(t.needsAbove or {}) do
+      local need = type(entry) == "table" and entry or { entry }
+      if type(need[1]) ~= "string" or need[1] == "" or (need.on ~= nil and need.on ~= "node") or (need.when ~= nil and type(need.when) ~= "table") then
+        error(NEEDS_ABOVE, 0)
+      end
+      for other in pairs(need.when or {}) do
+        if not property.isDeclaration(rawget(t, other)) then
+          error(("%s: needsAbove's %s is needed when %s has a value, which the type does not declare"):format(file, need[1], other), 0)
+        end
+      end
+      info.needsAbove[#info.needsAbove + 1] = { name = need[1], on = need.on, when = need.when }
     end
   end)
   loading[name] = nil
