@@ -1154,20 +1154,35 @@ function Inspector:fileSubject(out)
         })
       end
     end
-    -- what it needs on its node or a node above it, such as the world that a light belongs to: when a chosen node has none there, a
-    -- warning says so, as the game would fail, with Add, which puts one on the file's first node, above every node of the file (DESIGN 6.6,
-    -- 13.4); one on another node beside it does not count, as the game does not find it
-    for _, other in ipairs(info and info.needsAbove or {}) do
-      local lacking = false
-      for _, path in ipairs(paths) do
-        lacking = lacking or not project.above(file, path, other)
+    -- what it needs on its node or a node above it, such as the world that a light belongs to or a collider's body: when a chosen node
+    -- has none there, while the entry's when holds for it, a warning says so, as the game would fail, with Add, which puts one on the
+    -- file's first node, above every node of the file, or with on = "node" on the chosen nodes that lack it (DESIGN 6.6, 13.4); one on
+    -- another node beside it does not count, as the game does not find it
+    for _, need in ipairs(info and info.needsAbove or {}) do
+      local other, lacking = need.name, {}
+      for i, path in ipairs(paths) do
+        local own = (nodes[i].components[typeName] or {}).values or {}
+        local needed = matchesWhen(need.when, function(name)
+          local value = own[name]
+          if value == nil then
+            for _, decl in ipairs(info.properties or {}) do
+              value = decl.name == name and decl.default or value
+            end
+          end
+          return value
+        end)
+        if needed and not project.above(file, path, other) then
+          lacking[#lacking + 1] = path
+        end
       end
-      if tree.first and lacking then
+      if tree.first and #lacking > 0 then
+        local onNode = need.on == "node"
         body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(other, typeName),
           { id = cid .. ":above:" .. other }, {
-          ui.button("Add", { id = cid .. ":addAbove:" .. other, tooltip = ("Add %s to %s"):format(other, tree.first.name or "the first node"),
+          ui.button("Add", { id = cid .. ":addAbove:" .. other,
+            tooltip = onNode and ("Add %s to selected nodes"):format(other) or ("Add %s to %s"):format(other, tree.first.name or "the first node"),
             onClick = function()
-              project.addComponent(file, { tree.first.path }, other)
+              project.addComponent(file, onNode and lacking or { tree.first.path }, other)
             end }),
         })
       end

@@ -21,6 +21,8 @@ local Collider = {}
 -- its node's outline, or its grid of tiles
 Collider.needs = { { "onlr.shape", "onlr.grid" } }
 Collider.conflicts = { "bump.body" }
+-- the body that it is fixed to, on its node or above it; the inspector's Add puts one on the collider's node (DESIGN 6.6)
+Collider.needsAbove = { { "physics.body", on = "node" } }
 
 Collider.friction = onlr.property.number(0.2, { min = 0, description = "Surface friction (0 = frictionless)" })
 Collider.restitution = onlr.property.number(0, { min = 0, description = "Bounciness (0 = no bounce, 1 = elastic)" })
