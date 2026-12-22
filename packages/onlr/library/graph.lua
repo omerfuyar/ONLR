@@ -17,7 +17,7 @@ graph.RAMP = gradient.rampFunction()
 graph.CURVE = { curve.SEGMENT, curve.curveFunction() }
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "event", "flow", "value", "input", "property", "node", "math", "pattern", "text", "call", "debug", "output" }
+local FAMILIES = { "event", "flow", "value", "input", "property", "node", "math", "pattern", "text", "table", "call", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?
@@ -466,7 +466,7 @@ function context(g, byId, types, kinds, graphKind, block, names)
   end
   ---@type onlr.BlockBuild
   return {
-    inputs = inputs, any = any, graph = graphKind, id = block.id, values = values, property = property, part = part, fed = isFed,
+    inputs = inputs, any = any, decided = k.any ~= "any" and k.any or nil, graph = graphKind, id = block.id, values = values, property = property, part = part, fed = isFed,
     call = t.call, form = t.form, arguments = t.arguments,
     leads = leads, isName = wires.isName,
     output = function(name)
@@ -818,7 +818,8 @@ local DEFAULTS = { bool = false, integer = 0, number = 0, string = "" }
 local OPTIONS_ONLY = { image = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true }
 
 -- The declaration of a graph's property, as a script declares it: onlr.property.number(3, { min = 0 }) (DESIGN 6.2).
-local function declaration(p)
+local declaration
+function declaration(p)
   local kind, default = p.kind, p.default
   local options = type(p.options) == "table" and next(p.options) ~= nil and luaValue(p.options) or nil
   local args = {}
@@ -837,6 +838,9 @@ local function declaration(p)
     args[1], args[2] = luaNumber(tonumber(v.x or v[1]) or 0), luaNumber(tonumber(v.y or v[2]) or 0)
   elseif kind == "curve" then
     args[1] = curve.lua(default)
+  elseif kind == "list" then
+    -- a list's rows are of one kind, its item, and the inspector fills them, so it has no default (DESIGN 6.2)
+    args[1] = declaration({ name = p.name, kind = p.item or "number" })
   elseif not OPTIONS_ONLY[kind] then
     error(("the property %s is a %s, which an ira-script cannot have"):format(tostring(p.name), tostring(kind)), 0)
   end

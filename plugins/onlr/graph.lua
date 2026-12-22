@@ -48,6 +48,7 @@ local FAMILIES = {
   output = { "#6B4A8A", "#D6C2EC" },
   debug = { "#8A7A2B", "#EDE2A6" },
   text = { "#8A3B6E", "#EDB4D9" },
+  table = { "#5E5348", "#DDD0C0" },
   call = { "#3B4A8A", "#B9C3EE" },
   ["function"] = { "#2B6B7A", "#A6DCE8" },
 }
@@ -57,7 +58,7 @@ local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
 local KINDS = {
   bool = "#E06C75", integer = "#56B6C2", number = "#98C379", string = "#E78FC4", vector = "#E5C07B", vector3 = "#D19A66",
   color = "#C678DD", image = "#E8935A", node = "#61AFEF", gradient = "#D4A5E8", curve = "#A5D4E8",
-  any = "#8C8C8C",
+  table = "#D8CFC0", any = "#8C8C8C",
 }
 -- a component's pin, or another object's, as a LÖVE Source: one indigo for them all, so grey means any alone (DESIGN 13.9)
 local OBJECT = "#8F8CF2"
@@ -69,9 +70,12 @@ local FLOW = "text"
 
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 local PROPERTY_KINDS = {
-  script = { "bool", "integer", "number", "string", "vector", "color", "curve" },
+  script = { "bool", "integer", "number", "string", "vector", "color", "curve", "list" },
   shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient", "curve" },
 }
+
+-- The kinds that the rows of an ira-script's list may be of, which the properties' list offers under Of (DESIGN 13.9).
+local ITEM_KINDS = { "bool", "integer", "number", "string", "vector", "color" }
 
 -- The width of the properties' list, in layout units.
 local LIST_WIDTH = 220
@@ -1527,6 +1531,11 @@ function Graph:setProperty(index, field, value)
       p[field] = value
       if field == "kind" then
         p.default = defaultOf(value)
+        -- a list's rows start as numbers, and the options of its kind before, as a curve's range, are not a list's
+        p.item = value == "list" and "number" or nil
+        if value == "list" then
+          p.options = nil
+        end
       end
     end
   end, "property" .. index .. "." .. field)
@@ -1989,12 +1998,10 @@ function Graph:blockElement(data, kind, types, kinds, block)
       list = info and info.properties or {}
     end
     for _, p in ipairs(list) do
-      if p.kind ~= "group" and p.kind ~= "list" then
-        names[#names + 1] = p.name
-        decls[#names] = p
-        if block.values and p.name == block.values.name then
-          selected = #names
-        end
+      names[#names + 1] = p.name
+      decls[#names] = p
+      if block.values and p.name == block.values.name then
+        selected = #names
       end
     end
     rows[#rows + 1] = ui.dropdown(selected, names, { id = block.id .. ":property", width = 120, placeholder = "Property",
@@ -2221,7 +2228,7 @@ local function newProperty(data, kind)
   while taken[base .. n] do
     n = n + 1
   end
-  return { name = base .. n, kind = kind, default = defaultOf(kind) }
+  return { name = base .. n, kind = kind, default = defaultOf(kind), item = kind == "list" and "number" or nil }
 end
 
 -- Whether an offer joins a dropped wire through a pin that takes any value, as Print's value or a call's of a table, not one of
@@ -2286,9 +2293,10 @@ function Graph:openList(px, py, bx, by, fromPin)
     local pinKind = kinds[id] and kinds[id].inputs[name]
     if not properties[1] and pinKind then
       for _, propertyKind in ipairs(PROPERTY_KINDS[kind] or {}) do
-        if propertyKind == pinKind then
-          local new = newProperty(data, pinKind)
-          local offer = { name = "property.get", t = getType, label = ("New %s property"):format(pinKind), property = new.name, newProperty = new }
+        -- a list is what a graph's property gives a table's pin
+        if propertyKind == (pinKind == "table" and "list" or pinKind) then
+          local new = newProperty(data, propertyKind)
+          local offer = { name = "property.get", t = getType, label = ("New %s property"):format(propertyKind), property = new.name, newProperty = new }
           offer.pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
           if offer.pin then
             properties[1] = offer
@@ -2451,6 +2459,22 @@ function Graph:openList(px, py, bx, by, fromPin)
   self.panel:openMenu(entries)
 end
 
+-- The row of a list property's item kind, Of, in the properties' list (DESIGN 13.9).
+function Graph:itemKindRow(index, p, pid)
+  local selected = 0
+  for k, name in ipairs(ITEM_KINDS) do
+    if name == (p.item or "number") then
+      selected = k
+    end
+  end
+  return ui.row({ gap = 4, align = "center", tooltip = "What each row of the list holds; add the rows in the Inspector" }, {
+    ui.text("Of", { style = STYLES.note, width = LABEL_WIDTH }),
+    ui.dropdown(selected, ITEM_KINDS, { id = pid .. ":item", grow = 1, onChange = function(k)
+      self:setProperty(index, "item", ITEM_KINDS[k])
+    end }),
+  })
+end
+
 -- The properties' list at the panel's left (DESIGN 13.9): each one's name, kind and default, and a button that adds one. A property
 -- dragged onto the board makes a block that gets it.
 function Graph:propertiesList(data, kind)
@@ -2487,7 +2511,8 @@ function Graph:propertiesList(data, kind)
       }),
       -- its default, what a new component of the type starts with, which the inspector changes for each node, as a Lua script's
       -- type gives its defaults, as the owner chose on 2026-12-22 (DESIGN 13.9)
-      ui.row({ gap = 4, align = "center", tooltip = "What a new component starts with; the Inspector sets each node's own" }, {
+      -- a list has no default: the kind of its rows, which the inspector fills for each node (DESIGN 6.2)
+      p.kind == "list" and self:itemKindRow(i, p, pid) or ui.row({ gap = 4, align = "center", tooltip = "What a new component starts with; the Inspector sets each node's own" }, {
         ui.text("Default", { style = STYLES.note, width = LABEL_WIDTH }),
         not UNDER[p.kind] and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)

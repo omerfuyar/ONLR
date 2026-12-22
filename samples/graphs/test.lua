@@ -887,6 +887,122 @@ check.run(function()
   check.ok(wires.meet("Enemy", "Actor", "script", read[2].call.outputs[1].parents) and not wires.meet("Actor", "Enemy", "script"),
     "so it joins an Actor, and an Actor no Enemy")
 
+  -- tables (DESIGN 6.8): an item takes the kind of what it feeds, and a table's own kind joins what Lua keeps in a table
+  local tables = {
+    format = 1,
+    properties = {
+      { name = "points", kind = "list", item = "vector" }, { name = "names", kind = "list", item = "string" },
+      { name = "at", kind = "vector" }, { name = "name", kind = "string", default = "" },
+      { name = "count", kind = "integer", default = 0 }, { name = "sum", kind = "number", default = 0 },
+      { name = "place", kind = "integer", default = 0 }, { name = "has", kind = "bool", default = false },
+    },
+    blocks = {
+      { id = "l0ad00", type = "event.load", x = 0, y = 0, flow = { out = "s3tat0" } },
+      { id = "p0ints", type = "property.get", x = 0, y = 0, values = { name = "points" } },
+      { id = "n4mes0", type = "property.get", x = 0, y = 0, values = { name = "names" } },
+      { id = "it3m00", type = "table.item", x = 0, y = 0, values = { index = 2 }, inputs = { table = "p0ints.value" } },
+      { id = "s3tat0", type = "property.set", x = 0, y = 0, values = { name = "at" }, inputs = { value = "it3m00.item" },
+        flow = { out = "4ddn00" } },
+      { id = "t3xt00", type = "value.text", x = 0, y = 0, values = { value = "Cem" } },
+      { id = "4ddn00", type = "table.add", x = 0, y = 0, inputs = { table = "n4mes0.value", item = "t3xt00.text" },
+        flow = { out = "1nsert" } },
+      { id = "1nsert", type = "table.insert", x = 0, y = 0, values = { index = 1 },
+        inputs = { table = "n4mes0.value", item = "t3xt00.text" }, flow = { out = "r3move" } },
+      { id = "r3move", type = "table.remove", x = 0, y = 0, values = { index = 2 }, inputs = { table = "n4mes0.value" },
+        flow = { out = "s3tnam" } },
+      { id = "s3tnam", type = "property.set", x = 0, y = 0, values = { name = "name" }, inputs = { value = "r3move.item" },
+        flow = { out = "s3tpt0" } },
+      { id = "v3ct00", type = "value.vector", x = 0, y = 0, values = { value = { 7, 8 } } },
+      { id = "s3tpt0", type = "table.set", x = 0, y = 0, values = { index = 1 },
+        inputs = { table = "p0ints.value", item = "v3ct00.vector" }, flow = { out = "s3tcnt" } },
+      { id = "l3ngth", type = "table.length", x = 0, y = 0, inputs = { table = "n4mes0.value" } },
+      { id = "s3tcnt", type = "property.set", x = 0, y = 0, values = { name = "count" }, inputs = { value = "l3ngth.length" },
+        flow = { out = "s3tplc" } },
+      { id = "f1nd00", type = "table.find", x = 0, y = 0, inputs = { table = "p0ints.value", item = "v3ct00.vector" } },
+      { id = "s3tplc", type = "property.set", x = 0, y = 0, values = { name = "place" }, inputs = { value = "f1nd00.index" },
+        flow = { out = "e4ch00" } },
+      { id = "m4ke00", type = "table.make", x = 0, y = 0, values = { count = "3", item1 = 1, item2 = 2, item3 = 4 } },
+      { id = "e4ch00", type = "table.forEach", x = 0, y = 0, inputs = { table = "m4ke00.table" },
+        flow = { ["do"] = "s3tsum", done = "s3tfld" } },
+      { id = "sum000", type = "property.get", x = 0, y = 0, values = { name = "sum" } },
+      { id = "4dd000", type = "math.add", x = 0, y = 0, inputs = { a = "sum000.value", b = "e4ch00.item" } },
+      { id = "s3tsum", type = "property.set", x = 0, y = 0, values = { name = "sum" }, inputs = { value = "4dd000.result" } },
+      { id = "s3tfld", type = "table.setField", x = 0, y = 0, values = { key = "speed", value = 3 },
+        inputs = { table = "n4mes0.value" }, flow = { out = "s3thas" } },
+      { id = "h4s000", type = "table.hasField", x = 0, y = 0, values = { key = "speed" }, inputs = { table = "n4mes0.value" } },
+      { id = "s3thas", type = "property.set", x = 0, y = 0, values = { name = "has" }, inputs = { value = "h4s000.has" },
+        flow = { out = "s3tsm2" } },
+      { id = "f1eld0", type = "table.field", x = 0, y = 0, values = { key = "speed" }, inputs = { table = "n4mes0.value" } },
+      { id = "4dd001", type = "math.add", x = 0, y = 0, inputs = { a = "sum000.value", b = "f1eld0.value" } },
+      { id = "s3tsm2", type = "property.set", x = 0, y = 0, values = { name = "sum" }, inputs = { value = "4dd001.result" } },
+    },
+  }
+  check.equal(wires.check(tables, types, "script"), {}, "a graph of tables")
+  local tableKinds = wires.kinds(tables, types, "script")
+  check.equal({ tableKinds.p0ints.outputs.value, tableKinds.it3m00.outputs.item, tableKinds.r3move.outputs.item,
+    tableKinds.e4ch00.outputs.item }, { "table", "vector", "string", "number" },
+    "a list property is a table, and an item takes the kind of what it feeds")
+  local tablesLua = assert(graph.lua(tables, "tables"))
+  check.ok(tablesLua:find("Tables.points = onlr.property.list(onlr.property.vector(0, 0))", 1, true)
+    and tablesLua:find('local item = onlr_tables.item(points, 2, "vector")', 1, true)
+    and tablesLua:find('in onlr_tables.each(makeList, "number") do', 1, true), "as a script writes them\n" .. tablesLua)
+  local Tables = assert(load(tablesLua, "tables"))()
+  self = { points = { { x = 1, y = 2 }, { x = 3, y = 4 } }, names = { "Ada", "Bob" }, sum = 0 }
+  Tables.load(self)
+  check.equal({ self.at, self.name, self.count, self.place, self.sum, self.has },
+    { { x = 3, y = 4 }, "Ada", 3, 1, 10, true }, "the blocks read and change the lists")
+  check.equal({ self.names[1], self.names[2], self.names[3], self.points[1].x }, { "Cem", "Bob", "Cem", 7 },
+    "an item is inserted, taken out, added and set in the property's own list")
+
+  -- a mistake as the game runs names what the block needs, on the line of its block
+  local lists = require("onlr.library.tables")
+  local function fails(text, ...)
+    local fine, message = pcall(...)
+    check.ok(not fine and tostring(message):find(text, 1, true), text .. ": " .. tostring(message))
+  end
+  fails("Get Item needs an index from 1 to 3, not 5", lists.item, { 1, 2, 3 }, 5)
+  fails("Get Item got an empty table, which has no item 1", lists.item, {}, 1)
+  fails("Get Item needs a table, not nothing", lists.item, nil, 1)
+  fails('Get Item gives a number, but item 2 is the text "b"', lists.item, { 1, "b" }, 2, "number")
+  fails("Get Item gives a node, but item 1 is a vector", lists.item, { { x = 1, y = 2 } }, 1, "node")
+  fails('Get Field finds no field "speed" in the table', lists.field, {}, "speed")
+  fails("Get Field gives a toggle, but the field on is the number 1", lists.field, { on = 1 }, "on", "bool")
+  fails("Insert Item needs an index from 1 to 2, not 3", lists.insert, { 1 }, 3, 1)
+  fails("Remove Item got an empty table", lists.remove, {}, 1)
+  check.equal({ lists.find({ "a", "b" }, "c"), lists.find({ { 1, 0, 0 } }, { 1, 0, 0, 1 }, "color") }, { 0, 1 },
+    "Find Item gives 0 for none, and finds a colour by its numbers")
+  local Bag = graph.loadScript("ira-scripts/bag.lua", "bag")
+  local bagFine, bagWhy = pcall(Bag.load, { numbers = { 1, 2 }, at = 9 })
+  check.ok(not bagFine and graph.explain(tostring(bagWhy)) == "ira-scripts/bag.lua: block it3m00: Get Item needs an index from 1 to 2, not 9",
+    "the error names the block: " .. graph.explain(tostring(bagWhy)))
+  local eachFine, eachWhy = pcall(assert(loadstring('local t = ...\nlocal n\nfor i, item in t.each({ "a" }, "number") do n = item end', "=loop")), lists)
+  check.ok(not eachFine and tostring(eachWhy):find('^loop:3: For Each Item gives a number, but item 1 is the text "a"'),
+    "and a loop's is its line's: " .. tostring(eachWhy))
+
+  -- the wires: a list holds an object of any class, and a block without its table is that block's problem
+  check.ok(wires.meet("color", "table", "script") and wires.meet("table", "vector", "script") and wires.meet("Enemy", "table", "script"),
+    "a table joins what is a table in Lua")
+  check.ok(not wires.meet("number", "table", "script") and not wires.meet("table", "string", "script")
+    and not wires.meet("image", "table", "script") and not wires.meet("love.Source", "table", "script"), "and nothing else")
+  check.ok(wires.canJoin(tables, types, "script", "it3m00", "item", "s3tnam", "value") == false, "a decided item keeps its kind")
+  local loose = { format = 1, properties = {}, blocks = {
+    { id = "s0urce", type = "call.function", x = 0, y = 0, call = { code = "love.audio.newSource", label = "newSource",
+      inputs = {}, outputs = { { name = "source", kind = "love.Source" } } } },
+    { id = "m4ke00", type = "table.make", x = 0, y = 0 },
+    { id = "4dd000", type = "table.add", x = 0, y = 0 },
+    { id = "it3m00", type = "table.item", x = 0, y = 0 },
+    { id = "pl4y00", type = "call.function", x = 0, y = 0, call = { code = "play", label = "Source:play", method = true,
+      inputs = { { name = "source", kind = "love.Source" } }, outputs = {} } },
+  } }
+  check.ok(wires.canJoin(loose, types, "script", "s0urce", "source", "4dd000", "item"), "an object goes into a list")
+  check.ok(wires.canJoin(loose, types, "script", "it3m00", "item", "pl4y00", "source"), "and out of it")
+  check.ok(wires.canJoin(loose, types, "script", "m4ke00", "table", "it3m00", "table"), "a made list is a table")
+  local _, noTable = graph.build({ format = 1, properties = {}, blocks = { { id = "it3m00", type = "table.item", x = 0, y = 0 } } }, "script")
+  check.ok(noTable.block == "it3m00" and noTable.message:find("needs its table", 1, true), "Get Item without a table: " .. tostring(noTable.message))
+  check.equal({ annotations.kindOf("string[]", {}, {}), annotations.kindOf("table<string, number>?", {}, {}),
+    annotations.kindOf("{x: number}", {}, {}), (annotations.kindOf("number|string", {}, {})) }, { "table", "table", "table", "value" },
+    "a list's and a table's annotation is a table")
+
   -- a component type's methods, called on its component, which Get Component gives, as door:open() in a script
   local bodyText = "---@class bump.body : onlr.Component\nlocal Body = {}\n---Moves it.\n---@param x number\n---@param y number\n"
     .. "function Body:move(x, y) end\nfunction Body:update(dt) end\n---Its own.\nfunction Body:load() end\nreturn Body\n"

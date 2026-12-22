@@ -116,6 +116,7 @@
 ---@field name string
 ---@field kind string a kind of DESIGN 6.2, such as "number"; an ira-shader's are bool, integer, number, vector, color and image
 ---@field default? any
+---@field item? string a list's: the kind of its rows, a number when left out; an ira-script's only
 ---@field options? table the property's options, such as min and max
 
 ---A function of a graph (DESIGN 6.8): blocks that a block of the graph stands for, which the build puts in each block that uses
