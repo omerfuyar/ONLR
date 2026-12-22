@@ -1098,7 +1098,7 @@ return {
     test.wait(0.2)
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:thing:heading"], "unlocked, it shows B")
 
-    -- a number with a range shows a slider under its heading, Movement: a drag to its end is one change, at the release (DESIGN 13.4)
+    -- a number with a range shows a slider: a drag to its end is one change, at the release (DESIGN 13.4)
     rx, ry = row(2)
     test.click(rx, ry)
     test.wait(0.2)
@@ -1258,6 +1258,13 @@ return {
       -- Add component, at the inspector's end, opens a core menu of the types, by where each comes from: My components, the project's
       -- marker, and Engine, onlr's, with a submenu for camera. Typing searches every submenu, Return adds the first match, and Escape
       -- clears the search, then closes the menu (DESIGN 13.4).
+      do
+        -- Thing.box is a 2-field plain numeric group: it renders inline on one row without a fold header (DESIGN 13.4)
+        local r = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
+        check(r["aaaaaa:thing:box.width"] and r["aaaaaa:thing:box.height"]
+          and math.abs(r["aaaaaa:thing:box.width"].y - r["aaaaaa:thing:box.height"].y) <= 2,
+          "Thing.box width and height render on one compact inline row")
+      end
       fold("aaaaaa:thing")
       local function labels(entries)
         local out = {}
@@ -1324,6 +1331,23 @@ return {
       local rects = test.panel(panelOf(test, "onlr.inspector")).test.rects
       check(rects["aaaaaa:onlr.camera.follow:needs"] and rects["aaaaaa:onlr.camera.view:neededBy"],
         "follow's card says what it needs, and view's what needs it")
+      -- Needs, Needed by, and Enabled all sit on the component's heading row (DESIGN 13.4)
+      local followHead = rects["aaaaaa:onlr.camera.follow:heading"]
+      local viewHead = rects["aaaaaa:onlr.camera.view:heading"]
+      check(math.abs(rects["aaaaaa:onlr.camera.follow:needs"].y - followHead.y) <= 8
+        and math.abs(rects["aaaaaa:onlr.camera.view:neededBy"].y - viewHead.y) <= 8
+        and math.abs(rects["aaaaaa:onlr.camera.view:enabled"].y - viewHead.y) <= 8,
+        "header Needs, Needed by, and Enabled sit in the component header row")
+      test.move(inspected("aaaaaa:onlr.camera.follow:needs"))
+      check(waitUntil(function()
+        local tip = test.tooltip()
+        return tip and tip.text:find("onlr.camera.view", 1, true) ~= nil
+      end, 4), "follow's Needs header icon tooltip names view")
+      test.move(inspected("aaaaaa:onlr.camera.view:neededBy"))
+      check(waitUntil(function()
+        local tip = test.tooltip()
+        return tip and tip.text:find("onlr.camera.follow", 1, true) ~= nil
+      end, 4), "view's Needed by header icon tooltip names follow")
       local vx, vy = inspected("aaaaaa:onlr.camera.view:heading", 0.2)
       test.click(vx, vy, 3)
       local removing
@@ -1356,13 +1380,13 @@ return {
         local addNeeds
         waitUntil(function()
           local shown = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
-          addNeeds = shown["aaaaaa:onlr.camera.follow:addNeeds"]
+          addNeeds = shown["aaaaaa:onlr.camera.follow:addNeeds:onlr.camera.view"]
           return addNeeds
         end, 4)
         check(addNeeds ~= nil, "follow's card warns that the node lacks view:\n" .. lacking)
         check(read("nodes/start.lua") == lacking, "the warning adds nothing by itself")
         if addNeeds then
-          test.click(inspected("aaaaaa:onlr.camera.follow:addNeeds"))
+          test.click(inspected("aaaaaa:onlr.camera.follow:addNeeds:onlr.camera.view"))
           test.wait(0.2)
           save()
           check(read("nodes/start.lua"):find("view = {}", 1, true), "Add adds the view that follow needs:\n" .. read("nodes/start.lua"))
@@ -1467,17 +1491,17 @@ return {
         -- first node (DESIGN 6.6, 13.4)
         local inTree
         waitUntil(function()
-          inTree = (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addInTree:bump.world"]
+          inTree = (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addTree:bump.world"]
           return inTree
         end, 10)
         check(inTree ~= nil, "bump.body's card says no node has a bump.world")
         if inTree then
-          test.click(inspected("aaaaaa:bump.body:addInTree:bump.world"))
+          test.click(inspected("aaaaaa:bump.body:addTree:bump.world"))
           test.wait(0.2)
           save()
-          check(read("nodes/start.lua"):find("world = {}", 1, true), "its Add adds bump.world:\n" .. read("nodes/start.lua"))
+          check(read("nodes/start.lua"):find("world = {}", 1, true), "its Add on root adds bump.world:\n" .. read("nodes/start.lua"))
           check(waitUntil(function()
-            return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addInTree:bump.world"] == nil
+            return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:bump.body:addTree:bump.world"] == nil
           end, 4), "and the notice goes")
         end
         local written = assert(io.open("nodes/start.lua", "wb"))
@@ -1499,7 +1523,7 @@ return {
           return read("nodes/start.lua"):find("light = {", 1, true) ~= nil and io.open("packages/shadows/components/light.lua") ~= nil
         end, 10), "shadows.light copies shadows in and is added:\n" .. read("nodes/start.lua"))
         local function above()
-          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:shadows.light:addAbove:shadows.world"]
+          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})["aaaaaa:shadows.light:addRoot:shadows.world"]
         end
         check(waitUntil(above, 10), "shadows.light's card says no node above has a shadows.world")
         local function rewrite(text)
@@ -1531,7 +1555,12 @@ return {
         -- a collider needs a physics.body on its node or above it, and its Add puts the body on the collider's own node; a joint needs
         -- one too, but a mouse joint, which holds the other body alone (DESIGN 6.6, 11.4, 13.4)
         local function bodyNotice(id, type)
-          return (test.panel(panelOf(test, "onlr.inspector")).test.rects or {})[id .. ":" .. type .. ":addAbove:physics.body"]
+          local r = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
+          return r[id .. ":" .. type .. ":addHere:physics.body"]
+        end
+        local function bodyRootNotice(id, type)
+          local r = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
+          return r[id .. ":" .. type .. ":addRoot:physics.body"]
         end
         test.click(inspected("aaaaaa:addComponent"))
         test.text("physics collider")
@@ -1541,9 +1570,9 @@ return {
           return read("nodes/start.lua"):find("collider = {", 1, true) ~= nil and io.open("packages/physics/components/collider.lua") ~= nil
         end, 10), "physics.collider copies physics in and is added:\n" .. read("nodes/start.lua"))
         check(waitUntil(function()
-          return bodyNotice("aaaaaa", "physics.collider")
-        end, 10), "physics.collider's card says no node above has a physics.body")
-        test.click(inspected("aaaaaa:physics.collider:addAbove:physics.body"))
+          return bodyNotice("aaaaaa", "physics.collider") and bodyRootNotice("aaaaaa", "physics.collider")
+        end, 10), "physics.collider's card offers Add here and Add on root for physics.body")
+        test.click(inspected("aaaaaa:physics.collider:addHere:physics.body"))
         test.wait(0.2)
         save()
         local bodied = read("nodes/start.lua")
@@ -1552,6 +1581,26 @@ return {
         check(waitUntil(function()
           return bodyNotice("aaaaaa", "physics.collider") == nil
         end, 4), "and the notice goes")
+        check(waitUntil(function()
+          local r = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
+          return r["aaaaaa:physics.body:neededBy"] ~= nil
+        end, 4), "physics.body shows Needed by when only this node supplies physics.collider's body")
+        test.move(inspected("aaaaaa:physics.body:enabled"))
+        check(waitUntil(function()
+          local tip = test.tooltip()
+          return tip and tip.text == "physics.collider needs it"
+        end, 4), "physics.body's Enabled tooltip names physics.collider")
+        -- on the root node itself, a where = "above" need shows a single Add button (DESIGN 13.4)
+        local rootCollider, rCount = start:gsub("\n    marker = {},\n", "\n    marker = {},\n    physics = { collider = {} },\n")
+        check(rCount == 1, "the root holds a marker for root collider test")
+        rewrite(rootCollider)
+        test.call("onlr.choose", "nodes/start.lua", { "st4rt0" })
+        check(waitUntil(function()
+          local r = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}
+          return r["st4rt0:physics.collider:addHere:physics.body"] ~= nil
+            and r["st4rt0:physics.collider:addRoot:physics.body"] == nil
+        end, 6), "on the root node, physics.collider shows only Add (not Add on root)")
+        test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" })
         local joined, count = start:gsub("\n        thing = {},\n", "\n        thing = {},\n        physics = { joint = { other = \"aaaaaa\" } },\n")
         check(count == 1, "B holds a thing alone:\n" .. start)
         rewrite(joined)
@@ -2486,6 +2535,14 @@ return {
         end
       end
       check(runningRows, "a click on the running B shows its rows in the inspector")
+      -- the running card pairs a shape's width and height on one row, as a node file's card does (DESIGN 13.4)
+      local width, height
+      for id, rect in pairs(test.panel(panelOf(test, "onlr.inspector")).test.rects or {}) do
+        width = id:match("^run%d+:onlr%.shape:width$") and rect or width
+        height = id:match("^run%d+:onlr%.shape:height$") and rect or height
+      end
+      check(width and height and width.y == height.y and width.x < height.x,
+        "the running shape's width and height share a row")
     end
     -- the Game menu's Play shows on while the game plays
     test.match(test.setting("onlr.playing"), true, "Play is on while the game plays")

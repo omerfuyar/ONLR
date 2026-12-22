@@ -112,5 +112,9 @@ check.run(function()
   check.fails(function()
     walk:play("small")
   end, "still: it has no frames", "an animation with no frames fails")
+  walk.animations[2] = { name = "empty", loop = true, frames = { { columns = "", rows = "", duration = 0.1 } } }
+  check.fails(function()
+    walk:play("small")
+  end, "set columns and rows for frame 1", "empty columns/rows fails clearly instead of guessing 1-4")
   walk.animations[2] = nil
 end)

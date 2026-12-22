@@ -15,7 +15,6 @@ local gradient = require("onlr.library.gradient")
 ---@class onlr.PropertyOptions
 ---@field description? string shown in the inspector with the property
 ---@field label? string shown in place of the name. Without it, cellSize shows as "Cell size".
----@field heading? string a heading that the inspector shows above the property, to part a type's properties
 ---@field when? table<string, any> the inspector shows the property only while other properties of the type (or of its group) satisfy
 ---each entry: a value, { kind = "circle" }; a list, { kind = { "line", "polygon" } }; or operators { ["not"] = v, set = bool, min = n, max = n }.
 ---the component has the property all the same
@@ -53,6 +52,7 @@ local gradient = require("onlr.library.gradient")
 ---@field extensions? string[] the endings of the files that the inspector offers, such as { "json", "lua" }
 
 ---@class onlr.StringOptions : onlr.PropertyOptions
+---@field required? boolean marks a string as required: the inspector flags it when empty
 ---@field pick? "property"|"name" the inspector offers what to choose: "property", the properties of its node's components, as
 ---player.coins; "name", the names of the files of folder, without their endings, as de for languages/de.lua
 ---@field folder? string the project's folder whose files pick = "name" offers, such as "languages"
@@ -85,7 +85,6 @@ local count = 0
 local TAKEN = {
   description = true,
   label = true,
-  heading = true,
   when = true,
   min = { integer = true, number = true, curve = true },
   max = { integer = true, number = true, curve = true },
@@ -101,6 +100,7 @@ local TAKEN = {
   pick = { string = true },
   folder = { string = true },
   translate = { string = true },
+  required = { string = true },
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).
@@ -148,6 +148,81 @@ local function validCondition(option, kind, v)
       fail(("the operator %s in %s of a %s expects a number"):format(op, option, kind))
     end
   end
+end
+
+---Validates a when-style condition table and returns an error message when invalid.
+---@param value any
+---@param label string
+---@param declared? fun(name: string): boolean
+---@return string?
+function property.validateWhen(value, label, declared)
+  if type(value) ~= "table" or next(value) == nil then
+    return label .. " is a table of properties' names and their conditions"
+  end
+  for name, cond in pairs(value) do
+    if type(name) ~= "string" then
+      return label .. " is a table of properties' names and their conditions"
+    end
+    local ok, err = pcall(validCondition, label, "when", cond)
+    if not ok then
+      return (tostring(err):gsub("^.-:%d+: ", ""))
+    end
+    if declared and not declared(name) then
+      return ("%s names %s, which the type does not declare"):format(label, name)
+    end
+  end
+end
+
+---Whether a value satisfies a when-style condition table (DESIGN 6.2).
+---@param conditions? table<string, any>
+---@param get fun(name: string): any
+---@return boolean
+function property.matchesWhen(conditions, get)
+  for name, want in pairs(conditions or {}) do
+    local have = get(name)
+    if isScalar(want) then
+      if have ~= want then
+        return false
+      end
+    elseif isScalarList(want) then
+      local found = false
+      for _, v in ipairs(want) do
+        if have == v then
+          found = true
+          break
+        end
+      end
+      if not found then
+        return false
+      end
+    elseif type(want) == "table" then
+      if want["not"] ~= nil then
+        local banned = want["not"]
+        if isScalarList(banned) then
+          for _, v in ipairs(banned) do
+            if have == v then
+              return false
+            end
+          end
+        elseif have == banned then
+          return false
+        end
+      end
+      if want.set ~= nil then
+        local isSet = have ~= nil and have ~= ""
+        if isSet ~= want.set then
+          return false
+        end
+      end
+      if want.min ~= nil and (type(have) ~= "number" or have < want.min) then
+        return false
+      end
+      if want.max ~= nil and (type(have) ~= "number" or have > want.max) then
+        return false
+      end
+    end
+  end
+  return true
 end
 
 ---@return any
@@ -243,6 +318,9 @@ function property.string(default, options)
   end
   if options and (options.pick == "name") ~= (type(options.folder) == "string") then
     fail("a string whose pick is \"name\" names its folder, and only such a string")
+  end
+  if options and options.required ~= nil and options.required ~= true then
+    fail("the option required of a string is true")
   end
   return declare("string", default or "", options)
 end

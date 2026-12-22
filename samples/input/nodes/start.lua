@@ -22,7 +22,7 @@ return {
               { name = "jump", sources = "key:space, button:a" },
             },
             pairs = {
-              { name = "move" },
+              { name = "move", left = "left", right = "right", up = "up", down = "down" },
             },
           },
         },

@@ -101,12 +101,19 @@ check.run(function()
   check.ok(require("onlr.library.property").isDeclaration(package.loaded["components.badconflict"].speed), "badconflict keeps its declaration table")
   check.fails(function() component.type("badconflict") end, "conflicts is a list of types' names", "and fails the same way again")
 
-  -- needsAbove keeps each entry as a name, the place that Add puts it on and its condition; a condition on a property that the type
-  -- does not declare is refused (DESIGN 6.6).
-  check.equal(component.type("hasabove").needsAbove, { { name = "nosuch.package.world" }, { name = "every", on = "node", when = { kind = "near" } } },
-    "needsAbove keeps its entries")
-  check.fails(function() component.type("badabove") end, "needsAbove's every is needed when size has a value, which the type does not declare",
+  -- Unified needs keeps each entry as { types, where, when? }, validates unknown keys (like removed `on`), and rejects undeclared when keys (DESIGN 6.6).
+  check.equal(component.type("hasabove").needs, {
+    { types = { "nosuch.package.world" }, where = "tree" },
+    { types = { "every" }, where = "above", when = { kind = "near" } },
+  }, "unified needs normalizes entries")
+  check.fails(function() component.type("badabove") end, "does not declare",
     "a condition on a property that the type does not declare")
+  check.fails(function() onlr.property.number(1, { heading = "Old" }) end, "no option heading",
+    "heading option is removed")
+  local req = onlr.property.string("", { required = true }) --[[@as table]]
+  check.ok(req.options.required == true, "required option on string")
+  check.fails(function() onlr.property.number(1, { required = true }) end, "no option required",
+    "required is string-only")
 
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")

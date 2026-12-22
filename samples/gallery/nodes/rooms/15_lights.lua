@@ -163,9 +163,9 @@ return {
         shadows = {
           light = {
             color = { 1, 0.9, 0.6, 1 },
-            cookie = "images/window.png",
-            cookiePlace = {
+            cookie = {
               angle = 0.3,
+              image = "images/window.png",
             },
             radius = 70,
           },

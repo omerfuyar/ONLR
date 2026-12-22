@@ -217,6 +217,7 @@ local function make(node, ctx)
       note(node, ctx, ("%s, node %s: %s"):format(node._file, node.name, tostring(err)))
     end
   end
+  node._layers = byType
   local missing = component.missingNeeds(node, names)
   if #missing > 0 then
     note(node, ctx, ("%s, node %s: %s"):format(node._file, node.name, component.lacking(node, names)))
@@ -229,7 +230,6 @@ local function make(node, ctx)
   for _, name in ipairs(names) do
     component.make(node, component.type(name))
   end
-  node._layers = byType
 end
 
 -- The third step: gives a node's components their values.

@@ -39,8 +39,7 @@ return {
                 name = "jump",
               },
             },
-            frameHeight = 16,
-            frameWidth = 16,
+            grid = { frameHeight = 16, frameWidth = 16 },
           },
         },
         onlr = {
@@ -88,8 +87,7 @@ return {
               },
             },
             first = "jump",
-            frameHeight = 16,
-            frameWidth = 16,
+            grid = { frameHeight = 16, frameWidth = 16 },
           },
         },
         onlr = {
@@ -130,8 +128,7 @@ return {
                 name = "walk",
               },
             },
-            frameHeight = 16,
-            frameWidth = 16,
+            grid = { frameHeight = 16, frameWidth = 16 },
           },
         },
         onlr = {

@@ -226,8 +226,6 @@ local function answer(name)
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,
-    needsInTree = info.needsInTree,
-    needsAbove = info.needsAbove,
     shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
   })
 end
@@ -320,6 +318,34 @@ function handlers.file(message, block)
   end
 end
 
+-- Finds a component type's declared property by name.
+local function declOf(record, name)
+  for _, prop in ipairs(record and record.type and record.type.properties or {}) do
+    if prop.name == name then
+      return prop.decl
+    end
+  end
+end
+
+-- Merges an incoming partial group value over the component's current table so sibling fields are kept.
+local function mergeGroup(decl, current, incoming)
+  local out = {}
+  if type(current) == "table" then
+    for k, v in pairs(current) do
+      out[k] = v
+    end
+  end
+  for k, v in pairs(incoming) do
+    local sub = decl and decl.fields and decl.fields[k]
+    if sub and sub.kind == "group" and type(v) == "table" then
+      out[k] = mergeGroup(sub, out[k], v)
+    else
+      out[k] = v
+    end
+  end
+  return out
+end
+
 -- One edit of a node's own fields, such as a moved node, or of its components' values, such as a shape's dragged point, set on the
 -- view's nodes without making them anew. A value is one that a node file holds as it is, such as a number or a list of vectors.
 function handlers.change(message)
@@ -342,8 +368,14 @@ function handlers.change(message)
       for typeName, values in pairs(message.values or {}) do
         local c = node._byType[typeName]
         if c then
+          local r = life.records[c]
           for name, value in pairs(values) do
-            c[name] = value
+            local decl = declOf(r, name)
+            if decl and decl.kind == "group" and type(value) == "table" then
+              c[name] = mergeGroup(decl, c[name], value)
+            else
+              c[name] = value
+            end
           end
         end
       end

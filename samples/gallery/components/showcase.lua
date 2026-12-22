@@ -4,12 +4,12 @@ local onlr = require("onlr")
 ---@class showcase : onlr.Component
 local Showcase = {}
 
-Showcase.count = onlr.property.integer(5, { min = 1, max = 12, heading = "Circles", description = "How many: a slider, since it has a least and a most" })
+Showcase.count = onlr.property.integer(5, { min = 1, max = 12, description = "How many: a slider, since it has a least and a most" })
 Showcase.radius = onlr.property.number(10, { min = 2, max = 30 })
 Showcase.gap = onlr.property.vector(30, 0, { description = "From one circle to the next" })
 Showcase.color = onlr.property.color({ 0.95, 0.6, 0.2, 1 })
 Showcase.mode = onlr.property.choice("fill", { choices = { "fill", "line" } })
-Showcase.label = onlr.property.string("Change me in the inspector", { heading = "Text" })
+Showcase.label = onlr.property.string("Change me in the inspector")
 Showcase.colors = onlr.property.list(onlr.property.color(), { description = "Each circle takes the next colour, when the list has any" })
 Showcase.outline = onlr.property.group({
   show = onlr.property.bool(true),

@@ -58,8 +58,8 @@ Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" },
 Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on the other body" })
 Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "Pulley ratio between sides" })
 
--- the body that it holds, on its node or above it, but for a mouse joint; the inspector's Add puts one on the joint's node (DESIGN 6.6)
-Joint.needsAbove = { { "physics.body", on = "node", when = { kind = { ["not"] = "mouse" } } } }
+-- the body that it holds, on its node or above it, but for a mouse joint (DESIGN 6.6)
+Joint.needs = { { "physics.body", where = "above", when = { kind = { ["not"] = "mouse" } } } }
 
 function Joint:enable()
   -- a mouse joint holds one body, the other, and its node needs none

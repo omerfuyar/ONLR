@@ -15,33 +15,32 @@ local Animation = {}
 
 Animation.needs = { "onlr.sprite" }
 
----Grid used to cut the sprite's images into frames, a sprite sheet
-Animation.frameWidth = onlr.property.integer(32, { min = 1, heading = "Grid" })
-Animation.frameHeight = onlr.property.integer(32, { min = 1 })
-Animation.left = onlr.property.integer(0,
-  { min = 0, description = "The space between the image's left and the first frame" })
-Animation.top = onlr.property.integer(0,
-  { min = 0, description = "The space between the image's top and the first frame" })
-Animation.border = onlr.property.integer(0,
-  { min = 0, description = "The space between frames, both horizontally and vertically" })
+---Grid used to cut the sprite's image into frames.
+Animation.grid = onlr.property.group({
+  frameWidth = onlr.property.integer(32, { min = 1 }),
+  frameHeight = onlr.property.integer(32, { min = 1 }),
+  left = onlr.property.integer(0, { min = 0, description = "Space between the image's left edge and the first frame" }),
+  top = onlr.property.integer(0, { min = 0, description = "Space between the image's top edge and the first frame" }),
+  border = onlr.property.integer(0, { min = 0, description = "Space between frames, horizontally and vertically" }),
+})
 
 ---Animations playing through the grid's frames one after another.
 Animation.animations = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("idle"),
+  name = onlr.property.string("idle", { required = true }),
   loop = onlr.property.bool(true,
     {
       description =
       "Animation goes back to start when it reaches the end. Without, animation stops on its last frame and functionally ends"
     }),
   frames = onlr.property.list(onlr.property.group({
-      columns = onlr.property.string("1-4", { description = "A single column, or a range (eg. 3, 1-4, 4-1)" }),
-      rows = onlr.property.string("1", { description = "A single row, or a range (eg. 1, 1-3, 3-1)" }),
+      columns = onlr.property.string("", { required = true, description = "A single column, or a range (eg. 3, 1-4, 4-1)" }),
+      rows = onlr.property.string("", { required = true, description = "A single row, or a range (eg. 1, 1-3, 3-1)" }),
       duration = onlr.property.number(0.1, { min = 0.001, description = "Seconds each frame is shown" }),
     }),
     {
       description = "Sequence of the grid's frames"
     }),
-}), { heading = "Animations" })
+}))
 Animation.first = onlr.property.string("",
   { description = "The animation that plays first, leave it empty to go sequentially" })
 
@@ -82,7 +81,7 @@ local function same(value, kept)
 end
 
 -- The image and the properties that the animations are made from.
-local MADE_FROM = { "frameWidth", "frameHeight", "left", "top", "border", "animations" }
+local MADE_FROM = { "grid", "animations" }
 
 -- Cuts the sprite's image into the grid, and makes each animation
 function Animation:_make()
@@ -92,7 +91,8 @@ function Animation:_make()
     error("anim8.animation: the sprite has no image to cut into frames", 0)
   end
   local w, h = image:getDimensions()
-  local grid = anim8.newGrid(self.frameWidth, self.frameHeight, w, h, self.left, self.top, self.border)
+  local g = self.grid
+  local grid = anim8.newGrid(g.frameWidth, g.frameHeight, w, h, g.left, g.top, g.border)
   local built = {}
   for _, a in ipairs(self.animations) do
     local name = a.name
@@ -103,7 +103,10 @@ function Animation:_make()
       error(("anim8.animation %s: it has no frames"):format(name), 0)
     end
     local frames, durations = {}, {}
-    for _, run in ipairs(a.frames) do
+    for j, run in ipairs(a.frames) do
+      if run.columns:gsub("%s", "") == "" or run.rows:gsub("%s", "") == "" then
+        error(("anim8.animation %s: set columns and rows for frame %d"):format(name, j), 0)
+      end
       local ok, got = pcall(grid.getFrames, grid, interval(run.columns), interval(run.rows))
       if not ok then
         error(("anim8.animation %s: %s"):format(name, tostring(got)), 0)

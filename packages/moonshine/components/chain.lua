@@ -15,7 +15,7 @@ local moonshine = require("moonshine")
 ---@field private ordered string[]? a copy of the order that the chain was made in, which each frame compares with order
 local Chain = {}
 
-Chain.order = onlr.property.list(onlr.property.string("vignette"), {
+Chain.order = onlr.property.list(onlr.property.string(""), {
   description = "Order of effect names (eg. vignette); unlisted effects apply afterwards",
 })
 

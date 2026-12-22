@@ -17,9 +17,8 @@ local onlr = require("onlr")
 local Body = {}
 
 -- its node's outline, or its grid of tiles
-Body.needs = { { "onlr.shape", "onlr.grid" } }
+Body.needs = { { "onlr.shape", "onlr.grid" }, { "bump.world", where = "tree" } }
 Body.conflicts = { "physics.body", "physics.collider" }
-Body.needsInTree = { "bump.world" }
 
 Body.static = onlr.property.bool(false, {
   description = "Skip per-frame position sync for immovable bodies (cannot call move())",

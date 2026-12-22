@@ -12,7 +12,7 @@ local find = require("shadows.find")
 ---@field private light table? Shädows' Light
 ---@field private given table? the cookie, its place and the ignored groups that Shädows was given last
 local Lamp = {}
-Lamp.needsAbove = { "shadows.world" }
+Lamp.needs = { { "shadows.world", where = "above" } }
 
 Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels" })
 Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
@@ -24,17 +24,14 @@ Lamp.arc = onlr.property.number(2 * math.pi, {
 })
 Lamp.blur = onlr.property.bool(true, { description = "Soften shadow edges" })
 Lamp.sizeRadius = onlr.property.number(10, { min = 0, when = { blur = true }, description = "Size of the light source for edge softening" })
-Lamp.cookie = onlr.property.image({
-  heading = "Cookie",
-  description = "Image projected by the light (white passes through, dark blocks, color tints)",
+---Optional image projected by the light (white passes through, dark blocks, color tints).
+Lamp.cookie = onlr.property.group({
+  image = onlr.property.image({ description = "Image projected by the light" }),
+  offset = onlr.property.vector(0, 0, { when = { image = { set = true } } }),
+  angle = onlr.property.number(0, { angle = true, when = { image = { set = true } } }),
+  scale = onlr.property.vector(1, 1, { when = { image = { set = true } } }),
 })
-Lamp.cookiePlace = onlr.property.group({
-  offset = onlr.property.vector(0, 0),
-  angle = onlr.property.number(0, { angle = true }),
-  scale = onlr.property.vector(1, 1),
-}, { when = { cookie = { set = true } }, description = "Cookie transform relative to the node; scale must be positive" })
 Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
-  heading = "Groups",
   description = "Caster groups ignored by this light",
 })
 
@@ -83,16 +80,16 @@ end
 ---@param light table Light instance
 ---@param given table Cached projection shape
 function Lamp:_cookie(light, given)
-  local place = self.cookiePlace
-  if given.cookie ~= self.cookie then
-    light:SetCookie(self.cookie)
-    given.cookie = self.cookie
+  local cookie = self.cookie
+  if given.cookie ~= cookie.image then
+    light:SetCookie(cookie.image)
+    given.cookie = cookie.image
   end
-  local x, y, angle = place.offset.x, place.offset.y, place.angle
-  local sx, sy = place.scale.x, place.scale.y
+  local x, y, angle = cookie.offset.x, cookie.offset.y, cookie.angle
+  local sx, sy = cookie.scale.x, cookie.scale.y
   if given.x ~= x or given.y ~= y or given.angle ~= angle or given.sx ~= sx or given.sy ~= sy then
     if sx <= 0 or sy <= 0 then
-      error(("shadows.light on %s: its cookiePlace's scale must be above 0, not %g, %g"):format(self.node.name, sx, sy), 0)
+      error(("shadows.light on %s: its cookie scale must be above 0, not %g, %g"):format(self.node.name, sx, sy), 0)
     end
     light:SetCookieTransform(y, -x, math.deg(angle) - 90, sx, sy)
     given.x, given.y, given.angle, given.sx, given.sy = x, y, angle, sx, sy

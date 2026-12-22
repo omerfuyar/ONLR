@@ -18,11 +18,11 @@ Input.controls = onlr.property.list(onlr.property.group({
   }),
 }), { description = "Named input actions and their bindings" })
 Input.pairs = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("move"),
-  left = onlr.property.string("left"),
-  right = onlr.property.string("right"),
-  up = onlr.property.string("up"),
-  down = onlr.property.string("down"),
+  name = onlr.property.string("move", { required = true }),
+  left = onlr.property.string("", { required = true, description = "Control name for left" }),
+  right = onlr.property.string("", { required = true, description = "Control name for right" }),
+  up = onlr.property.string("", { required = true, description = "Control name for up" }),
+  down = onlr.property.string("", { required = true, description = "Control name for down" }),
 }), { description = "Named 2D directional pairs mapped to four actions" })
 Input.deadzone = onlr.property.number(0.5, { min = 0, max = 1, description = "Minimum stick deflection before input registers" })
 Input.deadzoneShape = onlr.property.choice("circle", {
@@ -53,6 +53,9 @@ local function config(self)
   end
   for _, p in ipairs(self.pairs) do
     for _, side in ipairs({ "left", "right", "up", "down" }) do
+      if p[side] == "" then
+        error(("baton.input: pair %s has no control name for %s"):format(p.name, side), 0)
+      end
       if not controls[p[side]] then
         error(("baton.input: the pair %s names %s for %s, which is no control"):format(p.name, p[side], side), 0)
       end

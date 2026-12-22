@@ -31,10 +31,8 @@ end
 ---that its components have these fields.
 ---@class onlr.Component
 ---@field node onlr.Node
----@field needs? (string|string[])[] the types that its node needs: a name, or a list of names of which one is needed (DESIGN 6.6)
+---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
----@field needsInTree? string[] the types that it needs somewhere in the tree, such as its world, not on its node (DESIGN 6.6)
----@field needsAbove? (string|{[1]: string, on: "node"?, when: table?})[] the types that it needs on its node or a node above it, such as the world that it belongs to (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
 ---@field setEnabled fun(self: onlr.Component, enabled: boolean) turns the component on or off, at once: enable or disable is called before it returns
 
@@ -47,21 +45,25 @@ end
 ---@field [string] any a script's component, or the table of a package or of a folder
 
 ---A component type, as the engine keeps it.
+---A normalized dependency entry on a component type (DESIGN 6.6).
+---@class onlr.Need
+---@field types string[] one type name, or several of which one meets the need
+---@field where "node"|"above"|"tree" where the needed type must live
+---@field when? table<string, any> property conditions under which the need applies
+
 ---@class onlr.Type
 ---@field name string such as "bump.body"
 ---@field table table the table that the type's file returns
 ---@field file string the type's file
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
----@field needs (string|string[])[] the types that its components need on their node: a name, or a list of which one (DESIGN 6.6)
+---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
----@field needsInTree string[] the types that it needs somewhere in the tree (DESIGN 6.6)
----@field needsAbove {name: string, on: "node"?, when: table?}[] the types that it needs on its node or a node above it (DESIGN 6.6)
 ---@field meta table the metatable that its components share
 ---@field walked string[]? the frame functions that it has, which the lists keep
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, needsInTree = true, needsAbove = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -336,7 +338,7 @@ function component.type(name)
     error(file .. ": isEnabled and setEnabled are the engine's", 0)
   end
 
-  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, needsInTree = {}, needsAbove = {}, meta = { __index = t } }
+  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, meta = { __index = t } }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
       local why = refused(key)
@@ -358,51 +360,77 @@ function component.type(name)
   end
   loading[name] = true
   local ok2, err = pcall(function()
-    -- a need is a type's name, or a list of names of which the node needs one, the first added when it has none (DESIGN 6.6)
-    for _, need in ipairs(t.needs or {}) do
-      local names = type(need) == "table" and need or { need }
-      if #names == 0 then
-        error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
+    -- a need is a type name, a list of names of which one is needed, or { "type" | { "a", "b" }, where = "node"|"above"|"tree", when = { ... } } (DESIGN 6.6)
+    local NEEDS_ERR = file .. ': needs entries are a type name, a list of names, or { typeOrList, where = "node"|"above"|"tree", when = { ... } }'
+    local NEED_WHERE = { node = true, above = true, tree = true }
+    local function isStringList(v)
+      if type(v) ~= "table" or #v == 0 then
+        return false
       end
-      for _, one in ipairs(names) do
-        if type(one) ~= "string" then
-          error(file .. ": needs is a list of types' names, each a name or a list of names of which one is needed", 0)
+      for k, one in pairs(v) do
+        if type(k) ~= "number" or k < 1 or k > #v or k % 1 ~= 0 or type(one) ~= "string" or one == "" then
+          return false
         end
-        if one == name then
-          error(("the types %s need each other in a circle"):format(name), 0)
-        end
-        component.type(one)
       end
-      info.needs[#info.needs + 1] = need
+      return true
+    end
+    for _, entry in ipairs(t.needs or {}) do
+      local names, where, when
+      if type(entry) == "string" and entry ~= "" then
+        names, where = { entry }, "node"
+      elseif isStringList(entry) then
+        names, where = {}, "node"
+        for i, one in ipairs(entry) do
+          names[i] = one
+        end
+      elseif type(entry) == "table" then
+        for k in pairs(entry) do
+          if k ~= 1 and k ~= "where" and k ~= "when" then
+            error(("%s: unknown key %s in needs entry"):format(file, tostring(k)), 0)
+          end
+        end
+        if type(entry[1]) == "string" and entry[1] ~= "" then
+          names = { entry[1] }
+        elseif isStringList(entry[1]) then
+          names = {}
+          for i, one in ipairs(entry[1]) do
+            names[i] = one
+          end
+        else
+          error(NEEDS_ERR, 0)
+        end
+        where = entry.where == nil and "node" or entry.where
+        if type(where) ~= "string" or not NEED_WHERE[where] then
+          error(("%s: needs where must be \"node\", \"above\", or \"tree\", not %s"):format(file, tostring(where)), 0)
+        end
+        if entry.when ~= nil then
+          local why = property.validateWhen(entry.when, ("needs %s when"):format(table.concat(names, " or ")), function(propName)
+            return property.isDeclaration(rawget(t, propName))
+          end)
+          if why then
+            error(("%s: %s"):format(file, why), 0)
+          end
+          when = entry.when
+        end
+      else
+        error(NEEDS_ERR, 0)
+      end
+      -- only node-level needs are loaded and checked for cycles here; above/tree are metadata (so packages can name each other without cycles)
+      if where == "node" then
+        for _, one in ipairs(names) do
+          if one == name then
+            error(("the types %s need each other in a circle"):format(name), 0)
+          end
+          component.type(one)
+        end
+      end
+      info.needs[#info.needs + 1] = { types = names, where = where, when = when }
     end
     for _, clash in ipairs(t.conflicts or {}) do
       if type(clash) ~= "string" or clash == "" then
         error(file .. ": conflicts is a list of types' names", 0)
       end
       info.conflicts[#info.conflicts + 1] = clash
-    end
-    -- what it needs in the tree, or above its node, is the editor's to show: the engine loads none of them, as a package may name
-    -- another's (DESIGN 6.6)
-    for _, other in ipairs(t.needsInTree or {}) do
-      if type(other) ~= "string" or other == "" then
-        error(file .. ": needsInTree is a list of types' names", 0)
-      end
-      info.needsInTree[#info.needsInTree + 1] = other
-    end
-    -- an entry above is a name, or a table of the name, on = "node" when Add puts it on the node itself, and when, the properties'
-    -- values that it is needed under, in a property's form (DESIGN 6.2)
-    local NEEDS_ABOVE = file .. ': needsAbove is a list of types\' names, each a name or { "type", on = "node", when = { ... } }'
-    for _, entry in ipairs(t.needsAbove or {}) do
-      local need = type(entry) == "table" and entry or { entry }
-      if type(need[1]) ~= "string" or need[1] == "" or (need.on ~= nil and need.on ~= "node") or (need.when ~= nil and type(need.when) ~= "table") then
-        error(NEEDS_ABOVE, 0)
-      end
-      for other in pairs(need.when or {}) do
-        if not property.isDeclaration(rawget(t, other)) then
-          error(("%s: needsAbove's %s is needed when %s has a value, which the type does not declare"):format(file, need[1], other), 0)
-        end
-      end
-      info.needsAbove[#info.needsAbove + 1] = { name = need[1], on = need.on, when = need.when }
     end
   end)
   loading[name] = nil
@@ -492,9 +520,11 @@ local function order(node)
     end
     done[r] = true
     for _, need in ipairs(r.type.needs) do
-      for _, one in ipairs(component.oneOf(need)) do
-        if byName[one] then
-          visit(byName[one])
+      if need.where == "node" then
+        for _, one in ipairs(need.types) do
+          if byName[one] then
+            visit(byName[one])
+          end
         end
       end
     end
@@ -527,15 +557,18 @@ function component.make(node, info)
   return r
 end
 
----The names of a need: a type's name alone, or the list of which one is needed (DESIGN 6.6).
----@param need string|string[]
+---The names of a need: a normalized need entry, a type's name alone, or a list of names (DESIGN 6.6).
+---@param need onlr.Need|string|string[]
 ---@return string[]
 function component.oneOf(need)
-  return type(need) == "table" and need or { need }
+  if type(need) == "table" then
+    return need.types or need
+  end
+  return { need }
 end
 
 ---Whether a need is met by the types that a node has, given as a set of names.
----@param need string|string[]
+---@param need onlr.Need|string|string[]
 ---@param have table<string, any>
 ---@return boolean
 function component.met(need, have)
@@ -547,7 +580,31 @@ function component.met(need, have)
   return false
 end
 
----The types that a node lacks among those that the given types need, with what they need in turn.
+-- Whether a need's optional when holds for a node's raw component values (or type defaults).
+local function needApplies(node, info, need)
+  if not need.when then
+    return true
+  end
+  local layers = node._layers and node._layers[info.name]
+  local raw = {}
+  for _, layer in ipairs(layers or {}) do
+    for k, v in pairs(layer.values or {}) do
+      raw[k] = v
+    end
+  end
+  return property.matchesWhen(need.when, function(propName)
+    if raw[propName] ~= nil then
+      return raw[propName]
+    end
+    for _, p in ipairs(info.properties) do
+      if p.name == propName then
+        return p.decl.default
+      end
+    end
+  end)
+end
+
+---The types that a node lacks among those that the given types need on their node, with what they need in turn.
 ---@param node onlr.Node
 ---@param names string[]
 ---@return string[]
@@ -560,9 +617,10 @@ function component.missingNeeds(node, names)
     have[name] = true
   end
   local function add(name)
-    for _, need in ipairs(component.type(name).needs) do
-      if not component.met(need, have) then
-        local first = component.oneOf(need)[1]
+    local info = component.type(name)
+    for _, need in ipairs(info.needs) do
+      if need.where == "node" and needApplies(node, info, need) and not component.met(need, have) then
+        local first = need.types[1]
         have[first] = true
         out[#out + 1] = first
         add(first)
@@ -575,7 +633,7 @@ function component.missingNeeds(node, names)
   return out
 end
 
----What a node lacks among the needs of the given types, for an error: "player needs bump.body, which the node lacks".
+---What a node lacks among the node-level needs of the given types, for an error: "player needs bump.body, which the node lacks".
 ---@param node onlr.Node
 ---@param names string[]
 ---@return string
@@ -589,9 +647,10 @@ function component.lacking(node, names)
   end
   local parts = {}
   for _, name in ipairs(names) do
-    for _, need in ipairs(component.type(name).needs) do
-      if not component.met(need, have) then
-        parts[#parts + 1] = ("%s needs %s, which the node lacks"):format(name, table.concat(component.oneOf(need), " or "))
+    local info = component.type(name)
+    for _, need in ipairs(info.needs) do
+      if need.where == "node" and needApplies(node, info, need) and not component.met(need, have) then
+        parts[#parts + 1] = ("%s needs %s, which the node lacks"):format(name, table.concat(need.types, " or "))
       end
     end
   end
