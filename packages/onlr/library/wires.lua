@@ -41,14 +41,14 @@ local wires = {}
 ---@field heads? fun(block: table): string[] a type of an ira-script's: the lines that a block of it holds once at the script's top, before
 ---its functions, as a Curve block's own curve and Smoothstep's function; a line that several blocks give is held once
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
----@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
+---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component"|"field", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
 ---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers
 ---@field call onlr.Call? a call's block's type's call, which wires.typeOf gives (blocks/call.lua)
 ---@field form {inputs: onlr.BlockPin[], outputs: onlr.BlockPin[]}? a call of several forms: the pins of the chosen one
 ---@field problem string? what wires.typeOf gives a type whose option gives no pins, such as a pattern that is wrong
 ---@field tick? fun(ctx: onlr.BlockBuild): onlr.FlowLine[] a type that waits across frames, as a Delay or an Every: the lines that the type's update runs for it each frame, before the Update block's flow (DESIGN 6.8)
 
----A value that a block names and that is no pin, such as Get Place's part of the place: the block shows a text field, or a
+---A value that a block names and that is no pin, such as Get Node Field's field: the block shows a text field, or a
 ---dropdown of its choices (DESIGN 6.8).
 ---@class onlr.BlockOption
 ---@field name string its name in the block's values
@@ -652,26 +652,34 @@ function wires.isTypeName(text)
   return true
 end
 
----The names of a Message's or a Send's arguments (DESIGN 6.8): "other, nx, ny" gives other, nx and ny, an empty text none.
----Nil and why when a name is not a name in Lua, or comes twice.
+---The names of a Message's or a Send's arguments (DESIGN 6.8), and their kinds: "other, nx, ny" gives other, nx and ny, of
+---no kind of a graph's, and "other: node, nx: number" gives each the kind that it names, one of an ira-script's pins'; an
+---empty text gives none. Nil and why when a name is not a name in Lua, comes twice, or names no kind.
 ---@param text any
 ---@return string[]? names
----@return string? why
+---@return string|table<string, string>? why the kinds of the names that give one, else why the text is wrong
 function wires.arguments(text)
-  local names, seen = {}, {}
+  local names, seen, kinds = {}, {}, {}
   if text == nil then
-    return names
+    return names, kinds
   end
-  for name in tostring(text):gmatch("[^,%s]+") do
-    if not wires.isName(name) then
-      return nil, ("%s is not a name in Lua"):format(name)
-    elseif seen[name] then
-      return nil, ("%s is named twice"):format(name)
+  for piece in tostring(text):gmatch("[^,]+") do
+    local name, kind = piece:match("^%s*(.-)%s*:%s*(.-)%s*$")
+    name = name or piece:match("^%s*(.-)%s*$")
+    if name ~= "" or kind then
+      if not wires.isName(name) then
+        return nil, ("%s is not a name in Lua"):format(name)
+      elseif seen[name] then
+        return nil, ("%s is named twice"):format(name)
+      elseif kind and not contains(wires.KINDS.script, kind) then
+        return nil, ("%s is no kind of a pin: one of %s"):format(kind, table.concat(wires.KINDS.script, ", "))
+      end
+      seen[name] = true
+      names[#names + 1] = name
+      kinds[name] = kind
     end
-    seen[name] = true
-    names[#names + 1] = name
   end
-  return names
+  return names, kinds
 end
 
 ---Reads an expression into its tokens (DESIGN 6.8): each a table of its kind, "name", "call", "number" or "symbol", and its
@@ -968,14 +976,23 @@ function wires.typeOf(types, block)
     local _, why = wires.captures(text)
     d.problem = why
   elseif t.pinsOf.rule == "arguments" then
-    -- a Message's arguments are its outputs, and a Send's its inputs, of no kind of a graph's, as Lua passes them (DESIGN 6.8)
+    -- a Message's arguments are its outputs, and a Send's its inputs, of the kinds that its text names, else of no kind of a
+    -- graph's, as Lua passes them (DESIGN 6.8)
     local names, why = wires.arguments(text)
+    local kinds = names and why or {}
     local side = t.pinsOf.side == "inputs" and inputs or outputs
     for _, name in ipairs(names or {}) do
-      side[#side + 1] = { name = name, kind = "value", optional = t.pinsOf.side == "inputs" or nil }
+      side[#side + 1] = { name = name, kind = kinds[name] or "value", optional = t.pinsOf.side == "inputs" or nil }
     end
     d.arguments = names
-    d.problem = why
+    d.problem = not names and why or nil
+  elseif t.pinsOf.rule == "field" then
+    -- Get Node Field's value and Set Node Field's: a vector of pos and scl, a number of the others (DESIGN 6.8)
+    local vector = text == "pos" or text == "scl"
+    local side = t.pinsOf.side == "inputs" and inputs or outputs
+    local scale = text == "scl" or text == "sclX" or text == "sclY"
+    side[#side + 1] = { name = "value", kind = vector and "vector" or "number",
+      default = t.pinsOf.side == "inputs" and (vector and (scale and { 1, 1 } or { 0, 0 }) or (scale and 1 or 0)) or nil }
   elseif t.pinsOf.rule == "component" then
     -- Get Component's component is of its type's class, which comes from onlr.Component (DESIGN 6.8)
     if wires.isTypeName(text) then

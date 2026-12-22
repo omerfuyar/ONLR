@@ -14,4 +14,8 @@ return {
     license = "MIT",
   },
   -- Its component types are the files of components/: components/world.lua is bump.world.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "contact", arguments = "other: node, nx: number, ny: number", doc = "The body touched another; nx and ny point away from the other" },
+  },
 }

@@ -15,4 +15,10 @@ return {
     license = "MIT",
   },
   -- Its component types are the files of components/: components/button.lua is suit.button.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "clicked", arguments = "", doc = "A button was clicked" },
+    { name = "changed", arguments = "value", doc = "A widget's value changed: a checkbox's toggle, a slider's number or a field's text" },
+    { name = "submitted", arguments = "text: string", doc = "Enter was pressed in a field" },
+  },
 }

@@ -310,7 +310,7 @@ local function newBlock(data, typeName, t, x, y, call)
   local block = { id = format.newId(idsOf(data)), type = typeName, x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
   -- a call's block keeps its call, its function and its pins, so the engine builds it without annotations (DESIGN 6.8)
   block.call = call and kept(call) or nil
-  -- its inputs' defaults, and its options', the values that no pin carries, as Get Place's name (DESIGN 6.8)
+  -- its inputs' defaults, and its options', the values that no pin carries, as Get Node Field's name (DESIGN 6.8)
   for _, list in ipairs({ t and t.inputs or {}, t and t.options or {} }) do
     for _, input in ipairs(list) do
       if input.default ~= nil then
@@ -1246,6 +1246,15 @@ function Graph:offers(kind, types)
       list[#list + 1] = { name = name, t = t, label = t.label or name }
     end
   end
+  -- the messages that the project's packages send, each a Message of its name and arguments, under its package (DESIGN 6.8)
+  local messageType = types["event.message"]
+  if messageType and kind == "script" then
+    local ok, messages = pcall(calls.messages)
+    for _, m in ipairs(ok and messages or {}) do
+      list[#list + 1] = { name = "event.message", t = messageType, label = m.label, group = m.place, tooltip = m.doc,
+        values = { name = m.name, arguments = m.arguments } }
+    end
+  end
   local callType = types["call.function"]
   if callType then
     local ok, entries = pcall(calls.entries, kind)
@@ -1259,7 +1268,7 @@ end
 -- Adds a block of an offer at a place of the board, joined to the pin that a dropped wire came from, through the new block's pin
 -- given, as ":in:value"; refuses, with why, a second block of an event (DESIGN 6.8).
 function Graph:addOffer(data, kind, types, offer, bx, by, fromPin, pin)
-  local can, why = canAdd(data, kind, types, offer.name)
+  local can, why = canAdd(data, kind, types, offer.name, offer.values)
   if not can then
     console.add(("%s cannot be added: %s"):format(offer.label, tostring(why)), "warn", nil, "onlr")
     return
@@ -1271,6 +1280,10 @@ function Graph:addOffer(data, kind, types, offer, bx, by, fromPin, pin)
       d.properties[#d.properties + 1] = format.copy(offer.newProperty)
     end
     made = newBlock(d, offer.name, offer.t, bx, by, offer.call)
+    for k, v in pairs(offer.values or {}) do
+      made.values = made.values or {}
+      made.values[k] = v
+    end
     if offer.property then
       made.values = made.values or {}
       made.values.name = offer.property
@@ -1320,6 +1333,10 @@ local function pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
     copy.properties[#copy.properties + 1] = offer.newProperty
   end
   local made = newBlock(copy, offer.name, offer.t, bx, by)
+  for k, v in pairs(offer.values or {}) do
+    made.values = made.values or {}
+    made.values[k] = v
+  end
   if offer.property then
     made.values = made.values or {}
     made.values.name = offer.property
@@ -1488,12 +1505,13 @@ function Graph:openList(px, py, bx, by, fromPin)
         end
         -- a type of a group, as an event's Keyboard, is in its family's submenu of that group, in the engine's order
         local menu = families[family]
-        if offer.t.group then
-          if not menu.groups[offer.t.group] then
-            menu.groups[offer.t.group] = { label = offer.t.group, entries = {} }
-            menu.entries[#menu.entries + 1] = menu.groups[offer.t.group]
+        local group = offer.group or offer.t.group
+        if group then
+          if not menu.groups[group] then
+            menu.groups[group] = { label = group, entries = {} }
+            menu.entries[#menu.entries + 1] = menu.groups[group]
           end
-          local list = menu.groups[offer.t.group].entries
+          local list = menu.groups[group].entries
           list[#list + 1] = entryOf(offer)
         else
           menu.loose[#menu.loose + 1] = entryOf(offer)

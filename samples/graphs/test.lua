@@ -99,6 +99,18 @@ check.run(function()
   check.ok(not wires.meet("vector", "number", "script"), "but a vector does not go into a number there, as it would lose one")
   check.ok(wires.meet("bool", "number", "script"), "and a toggle goes into a number, as 1 or 0")
   check.ok(not wires.canJoin(sum, types, "script", "add001", "result", "mul002", nil), "a value pin is no flow")
+  -- a Message's arguments may name their kinds, as a package's manifest lists its messages (DESIGN 6.8, 11.3)
+  local contact = wires.typeOf(types, { id = "c0ntac", type = "event.message",
+    values = { name = "contact", arguments = "other: node, nx: number, ny" } })
+  check.equal({ contact.outputs[1].kind, contact.outputs[2].kind, contact.outputs[3].kind }, { "node", "number", "value" },
+    "a Message's arguments have the kinds that they name, else none")
+  local _, badKind = wires.arguments("other: thing")
+  check.ok(tostring(badKind):find("thing is no kind", 1, true), "a kind that is none is the block's problem: " .. tostring(badKind))
+  -- Get Node Field and Set Node Field: pos and scl are vectors, the others numbers
+  check.equal(wires.typeOf(types, { id = "f1eld0", type = "node.get", values = { name = "pos" } }).outputs[1].kind, "vector",
+    "Get Node Field's pos is a vector")
+  check.equal(wires.typeOf(types, { id = "f1eld1", type = "node.set", values = { name = "sclY" } }).inputs[2],
+    { name = "value", kind = "number", default = 1 }, "Set Node Field's sclY is a number, 1 at first")
   check.equal(wires.check(sum, types, "script"), {}, "the sample's graph has no problem")
 
   -- the built code: a line for each block, after the blocks that feed it, each local named after what it holds: a Get's

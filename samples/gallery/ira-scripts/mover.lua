@@ -64,7 +64,7 @@ return {
         input = "gc0000.component",
       },
       flow = {
-        out = "sx0000",
+        out = "sp0000",
       },
       values = {
         name = "move",
@@ -110,77 +110,34 @@ return {
       },
     },
     {
+      id = "gp0000",
+      type = "node.get",
+      x = 720,
+      y = 0,
+      values = {
+        name = "pos",
+      },
+    },
+    {
+      id = "ad0000",
+      type = "math.add",
+      x = 960,
+      y = 160,
+      inputs = {
+        a = "gp0000.value",
+        b = "mv0000.result",
+      },
+    },
+    {
       id = "sp0000",
-      type = "math.split",
-      x = 960,
-      y = 160,
-      inputs = {
-        value = "mv0000.result",
-      },
-    },
-    {
-      id = "px0000",
-      type = "node.get",
-      x = 960,
-      y = 360,
-      values = {
-        name = "posX",
-      },
-    },
-    {
-      id = "py0000",
-      type = "node.get",
-      x = 960,
-      y = 480,
-      values = {
-        name = "posY",
-      },
-    },
-    {
-      id = "ax0000",
-      type = "math.add",
-      x = 1200,
-      y = 160,
-      inputs = {
-        a = "px0000.value",
-        b = "sp0000.x",
-      },
-    },
-    {
-      id = "ay0000",
-      type = "math.add",
-      x = 1200,
-      y = 320,
-      inputs = {
-        a = "py0000.value",
-        b = "sp0000.y",
-      },
-    },
-    {
-      id = "sx0000",
       type = "node.set",
-      x = 1440,
+      x = 1200,
       y = 0,
       inputs = {
-        value = "ax0000.result",
-      },
-      flow = {
-        out = "sy0000",
+        value = "ad0000.result",
       },
       values = {
-        name = "posX",
-      },
-    },
-    {
-      id = "sy0000",
-      type = "node.set",
-      x = 1680,
-      y = 0,
-      inputs = {
-        value = "ay0000.result",
-      },
-      values = {
-        name = "posY",
+        name = "pos",
       },
     },
   },

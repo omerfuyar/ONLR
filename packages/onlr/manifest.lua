@@ -8,4 +8,11 @@ return {
   version = "0.3.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/sprite.lua is onlr.sprite.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "typed", arguments = "letter: string", doc = "Typing showed a letter" },
+    { name = "waiting", arguments = "", doc = "Typing reached a [wait]" },
+    { name = "finished", arguments = "", doc = "Typing showed the whole text" },
+    { name = "tileChanged", arguments = "column: integer, row: integer", doc = "A tile of the grid changed" },
+  },
 }

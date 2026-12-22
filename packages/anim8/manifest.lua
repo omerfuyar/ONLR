@@ -14,4 +14,8 @@ return {
     license = "MIT",
   },
   -- Its component type is the file of components/: components/animation.lua is anim8.animation.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "animationEnd", arguments = "name: string", doc = "An animation that does not loop reached its last frame" },
+  },
 }

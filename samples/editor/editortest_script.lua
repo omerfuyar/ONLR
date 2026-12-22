@@ -274,6 +274,23 @@ local function scriptTest(test)
       test.wait(0.1)
     end
   end
+  -- a message that a package sends, as its manifest lists it, is an event of its package: Event › Engine › Tile Changed, a
+  -- Message of its name whose arguments have their kinds (DESIGN 6.8)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.choose("Event")
+  test.choose("Engine")
+  test.choose("Tile Changed")
+  test.wait(0.2)
+  save()
+  check(count('name = "tileChanged"') == 1 and count('arguments = "column: integer, row: integer"') == 1,
+    "Event › Engine › Tile Changed adds a Message of its name and arguments:\n" .. read("ira-scripts/door.lua"))
+  local column
+  for id in pairs(rects()) do
+    column = column or id:match("^([^:]+):out:column$")
+  end
+  check(column, "its arguments are its outputs")
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
   os.execute("mkdir shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))

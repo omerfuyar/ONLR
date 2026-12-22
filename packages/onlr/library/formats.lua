@@ -80,6 +80,13 @@
 ---@field version string the package's own version, which grows when ONLR changes the package, as its components, even with the same library
 ---@field license string the licence of ONLR's files in the package, such as its components
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
+---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
+
+---A message that a package's components send to their node (DESIGN 6.8, 11.3).
+---@class (exact) onlr.PackageMessage
+---@field name string such as "contact", the function that node:send names
+---@field arguments string its arguments, as a Message block's are: "other: node, nx: number, ny: number"
+---@field doc string? when it is sent, which the block's tooltip shows
 
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary

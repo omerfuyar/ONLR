@@ -8,4 +8,9 @@ return {
   version = "0.3.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/body.lua is physics.body.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "contact", arguments = "other: node, nx: number, ny: number", doc = "The body started touching another; nx and ny point away from the other" },
+    { name = "contactEnd", arguments = "other: node", doc = "The body stopped touching another" },
+  },
 }

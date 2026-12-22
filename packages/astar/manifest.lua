@@ -15,4 +15,8 @@ return {
     license = "MIT",
   },
   -- Its component types are the files of components/: components/finder.lua is astar.finder.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "arrived", arguments = "", doc = "The mover reached the end of its path" },
+  },
 }

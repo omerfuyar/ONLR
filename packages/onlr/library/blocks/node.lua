@@ -4,8 +4,10 @@
 -- what it reaches in its values, its options, which the block shows as fields: a part of the place, a component type, or a
 -- message and its arguments.
 
--- The parts of a node's place, its plain fields (DESIGN 7.2).
-local PLACE = { "posX", "posY", "rot", "sclX", "sclY" }
+-- The node's fields that Get Node Field and Set Node Field reach, its place (DESIGN 7.2): each a number, and pos and scl, the
+-- vectors of posX and posY and of sclX and sclY.
+local PLACE = { "posX", "posY", "pos", "rot", "sclX", "sclY", "scl" }
+local VECTORS = { pos = { "posX", "posY" }, scl = { "sclX", "sclY" } }
 
 local NODE = { name = "node", kind = "node" }
 
@@ -25,28 +27,42 @@ end
 local types = {
   {
     name = "get",
-    label = "Get Place",
+    label = "Get Node Field",
     graphs = { "script" },
     options = { { name = "name", choices = PLACE, default = "posX" } },
+    pinsOf = { option = "name", rule = "field", side = "outputs" },
     inputs = { NODE },
-    outputs = { { name = "value", kind = "number" } },
+    outputs = {},
     ---@param ctx onlr.BlockBuild
     build = function(ctx)
-      return ctx.inputs.node .. "." .. part(ctx)
+      local name, node = part(ctx), ctx.inputs.node
+      local fields = VECTORS[name]
+      if fields then
+        return ("{ x = %s.%s, y = %s.%s }"):format(node, fields[1], node, fields[2])
+      end
+      return node .. "." .. name
     end,
   },
   {
     name = "set",
-    label = "Set Place",
+    label = "Set Node Field",
     graphs = { "script" },
     options = { { name = "name", choices = PLACE, default = "posX" } },
-    inputs = { NODE, { name = "value", kind = "number", default = 0 } },
+    pinsOf = { option = "name", rule = "field", side = "inputs" },
+    inputs = { NODE },
     outputs = {},
     flowIn = true,
     flowOuts = { "out" },
     ---@param ctx onlr.BlockBuild
     build = function(ctx)
-      return { ctx.inputs.node .. "." .. part(ctx) .. " = " .. ctx.inputs.value, { flow = "out" } }
+      local name, node, value = part(ctx), ctx.inputs.node, ctx.inputs.value
+      local fields = VECTORS[name]
+      if fields then
+        -- a literal, which no wire gives, is read in brackets: ({ x = 0, y = 0 }).x
+        value = ctx.fed.value and value or "(" .. value .. ")"
+        return { ("%s.%s, %s.%s = %s.x, %s.y"):format(node, fields[1], node, fields[2], value, value), { flow = "out" } }
+      end
+      return { node .. "." .. name .. " = " .. value, { flow = "out" } }
     end,
   },
   -- the node's name, a plain field of it, as a script's self.node.name (DESIGN 7.2)

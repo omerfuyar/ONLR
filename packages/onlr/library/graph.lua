@@ -316,7 +316,7 @@ local function camel(label)
   return name:match("^[%a_][%w_]*$") and name or "value"
 end
 
--- What a block's output holds, which its local is named after (DESIGN 6.8): a Get Property's property, a Get Place's part, a
+-- What a block's output holds, which its local is named after (DESIGN 6.8): a Get Property's property, a Get Node Field's field, a
 -- Get Component's type, which own tells; else the output's own name, or, when that is generic, a call's function or the
 -- block's label.
 local function baseName(block, t, output)
