@@ -2347,7 +2347,7 @@ return {
     test.text("marker:load")
     test.wait(0.2)
     found = test.call("onlr.paletteShown").shown
-    check(found[1] == "Function Marker:load components/marker.lua:6", "the search finds the function: " .. tostring(found[1]))
+    check(found[1] == "Function Marker:load components/marker.lua:8", "the search finds the function: " .. tostring(found[1]))
     test.key("Escape")
     test.wait(0.2)
     test.click(view.x + 5, view.y + view.height - 5)
@@ -2471,6 +2471,18 @@ return {
       end
     end
     check(printed, "the game's print is in the console, from the source game")
+    -- onlr.warn's text is a warning of the game's, not one of its lines, with a link to the node whose component said it (DESIGN 12.2)
+    local warned = false
+    for _ = 1, 30 do
+      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+        warned = warned or line == "The marker warns."
+      end
+      if warned then
+        break
+      end
+      test.wait(0.1)
+    end
+    check(warned, "the game's warning is in the console")
     -- At Play the node view, the node hierarchy and the inspector show the running game (DESIGN 12.6): the view draws the running
     -- tree, a click there chooses a running node, and a drag moves it in the game alone, which Stop takes back
     -- the node view that shows, as another may be a tab behind it
