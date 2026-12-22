@@ -255,6 +255,25 @@ local function scriptTest(test)
   test.wait(0.2)
   save()
   check(count('type = "event.keyreleased"') == 1, "Event › Keyboard › Key Released adds its block")
+  -- a type in a folder of the engine's is in a submenu of its folder: Calls › Engine › camera › view (DESIGN 13.9)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.choose("Calls")
+  test.choose("Engine")
+  test.choose("camera")
+  test.choose("view")
+  local viewCalls = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    viewCalls[#viewCalls + 1] = tostring(entry.label)
+  end
+  check(table.concat(viewCalls, ","):find("view:toWorld", 1, true), "Calls › Engine › camera › view: " .. table.concat(viewCalls, ", "))
+  for _ = 1, 6 do
+    if test.menu() then
+      test.key("Escape")
+      test.wait(0.1)
+    end
+  end
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
   os.execute("mkdir shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))

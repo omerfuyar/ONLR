@@ -196,7 +196,10 @@ function calls.entries(kind)
       for i, part in ipairs(place) do
         sub[i] = part
       end
-      sub[#sub + 1] = file.name
+      -- a type in a folder is in a submenu of its folder, Engine › camera › view, as Add component lists it (DESIGN 13.9)
+      for part in file.name:gmatch("[^%.]+") do
+        sub[#sub + 1] = part
+      end
       files[#files + 1] = { path = file.path, class = prefix .. file.name, place = sub, documented = documented,
         skip = EVENTS }
     end
