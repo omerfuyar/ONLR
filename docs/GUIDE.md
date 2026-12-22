@@ -438,6 +438,8 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - To use one value in many places, add a block from **Value** (Number, Text, Toggle, Vector or Color), type the value in its field, and wire its output to every block that needs it.
 - A red block stops the graph from building; hover it to see why. An amber block is probably a mistake, such as an event with nothing after it or a block that no event runs; the game still runs.
 - To group blocks, select them, right-click one and choose **Add Frame**, or right-click empty space for **New frame**. Drag a frame's title to move it with the blocks inside it, and its bottom-right corner to resize it. Right-click its title, type a name and choose **Rename to**; **Color** and **Delete** are there too. Frames don't change what the graph does.
+- To reuse blocks, select them, right-click one, type a name and choose **Make Function**: they become one block, wired as before, which you can use as often as you like from the list's **Function** submenu. Double-click it to edit its blocks; the path above them, or **Escape**, takes you back. Inside, the left list sets the function's name, its inputs and outputs, and whether it runs in a flow. **Add function** in the left list makes an empty one. Each use runs its own copy, so a **Delay** inside counts for each use apart.
+- A property's **Default** is what a new component starts with; each node's own value is set in the Inspector.
 - Hover a block's title to see what it does. Right-click a call for **Go to Function**, or a block that names a component type, such as **Get Component**, for **Go to Type**, which opens that type's file.
 - Under **Event**, each package lists the messages it sends, such as **physics › Contact** with `other`, `nx` and `ny`; the engine's are under **Engine**, such as **Tile Changed**. For any other message, use **Message** and type its name and arguments; an argument may name its kind, such as `other: node`.
 - **Calls** exposes LÖVE functions, engine APIs, package methods (wire a **Get Component** as target), and your own `shared/` / `components/` functions documented with `---` (`---@pure` functions omit flow pins). Right-click a call › **Go to Function** jumps to its source or LÖVE wiki. To find what gives you a LÖVE object, type its class, such as `ImageData` or `Body`, into the list.
@@ -622,6 +624,7 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 | `F`                                       | Node view, Hierarchy        | Frame selected nodes                               |
 | `F`                                       | Graph                       | Frame selected blocks                              |
 | `Ctrl+F`                                  | Graph                       | Find a block of the graph                          |
+| `Escape`                                  | Graph                       | Leave the function shown                           |
 | `H`, `L`                                  | Node view, Hierarchy        | Hide / Lock selected nodes in Node view            |
 | `Ctrl+D`                                  | Node view, Hierarchy, Graph | Duplicate                                          |
 | `Delete`, `Backspace`                     | Node view, Hierarchy, Graph | Delete                                             |

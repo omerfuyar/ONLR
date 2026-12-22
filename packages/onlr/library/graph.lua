@@ -520,6 +520,207 @@ local function valueLines(g, byId, types, kinds, graphKind, blocks, out, names, 
   end
 end
 
+-- A deep copy of a graph's value, as a block's values are, so an expanded graph shares nothing with its file.
+local function deepCopy(value)
+  if type(value) ~= "table" then
+    return value
+  end
+  local copy = {}
+  for k, v in pairs(value) do
+    copy[k] = deepCopy(v)
+  end
+  return copy
+end
+
+-- How deep functions may use each other, past which a function uses itself, through others or not (DESIGN 6.8).
+local DEPTH = 16
+
+---A graph with each block that uses a function in place of the function's blocks, and the types that its blocks have (DESIGN
+---6.8): each use gets its own copy, whose ids are the use's id, "_" and the block's own, c4k8wd_b3x9mz, so a problem in it
+---names the use first. What fed the use's inputs feeds the blocks that read its Inputs, else the value typed in the use, else
+---the input's default; the flow into the use runs the blocks after its Inputs, and the blocks that lead into its Outputs run
+---what the use led on to; what read the use's outputs reads what feeds its Outputs. A graph without functions is itself; one
+---that cannot be expanded gives its problem, and no types.
+---@param g onlr.Graph
+---@param graphKind "script"|"shader"
+---@return onlr.Graph|onlr.GraphError expanded the graph, or the problem
+---@return table<string, onlr.BlockType>? types the types of its blocks, nil with a problem
+---@return table<string, {wires: table<string, string>, first: string?}>? uses by each use's id, the wire that each of its
+---outputs became, and its first output's name
+function graph.expand(g, graphKind)
+  local base = wires.typesFor(load(), graphKind)
+  if type(g) ~= "table" or type(g.blocks) ~= "table" then
+    return { message = "a graph has a list of blocks" }, nil
+  end
+  if type(g.functions) ~= "table" or not g.functions[1] then
+    return g, base, {}
+  end
+  local outer = wires.withFunctions(base, g, nil, graphKind)
+  -- the graph's own blocks first, so a wire into a use that is not one of its function's pins is named on the use
+  local problems = wires.check(g, outer, graphKind)
+  if problems[1] then
+    return problems[1], nil
+  end
+  local functions = {}
+  for _, f in ipairs(g.functions) do
+    functions[f.id] = f
+  end
+  local blocks = deepCopy(g.blocks)
+  local uses = {}
+  local function ofUse(block)
+    local t = outer[block.type]
+    return t and t.func and functions[t.func]
+  end
+  while true do
+    local at
+    for i, block in ipairs(blocks) do
+      if ofUse(block) then
+        at = i
+        break
+      end
+    end
+    if not at then
+      break
+    end
+    local use = table.remove(blocks, at)
+    local f = ofUse(use)
+    local _, depth = use.id:gsub("_", "")
+    if depth >= DEPTH then
+      return { block = use.id:match("^[^_]+"), message = ("%s uses itself, through its blocks"):format(tostring(f.name)) }, nil
+    end
+    local prefix = use.id .. "_"
+    local inner = deepCopy(type(f.blocks) == "table" and f.blocks or {})
+    local own = {}
+    for _, block in ipairs(inner) do
+      own[block.id] = true
+    end
+    local entry, exit
+    for _, block in ipairs(inner) do
+      local t = base[block.type]
+      if block.type == "function.in" then
+        if entry then
+          return { block = use.id:match("^[^_]+"), message = ("%s has two Inputs blocks"):format(tostring(f.name)) }, nil
+        end
+        entry = block
+      elseif block.type == "function.out" then
+        if exit then
+          return { block = use.id:match("^[^_]+"), message = ("%s has two Outputs blocks"):format(tostring(f.name)) }, nil
+        end
+        exit = block
+      elseif t and t.event then
+        return { block = use.id:match("^[^_]+"), message = ("%s holds a %s block, and a function holds no events"):format(
+          tostring(f.name), t.label) }, nil
+      end
+      block.id = prefix .. block.id
+      for name, ref in pairs(block.inputs or {}) do
+        local from, output = wires.parse(ref)
+        if from and own[from] then
+          block.inputs[name] = prefix .. from .. "." .. output
+        end
+      end
+      for name, to in pairs(block.flow or {}) do
+        block.flow[name] = own[to] and prefix .. to or nil
+      end
+    end
+    local pins = outer[use.type]
+    -- what a pin of the function is given: the wire into the use, else the use's value, else the input's default
+    local function given(name)
+      if use.inputs and use.inputs[name] ~= nil then
+        return use.inputs[name], nil
+      end
+      if use.values and use.values[name] ~= nil then
+        return nil, deepCopy(use.values[name])
+      end
+      for _, pin in ipairs(pins.inputs) do
+        if pin.name == name then
+          return nil, deepCopy(pin.default)
+        end
+      end
+    end
+    local entryId, exitId = entry and entry.id, exit and exit.id
+    for _, block in ipairs(inner) do
+      for name, ref in pairs(block.inputs or {}) do
+        local from, output = wires.parse(ref)
+        if from and from == entryId then
+          local wire, value = given(output)
+          block.inputs[name] = wire
+          if wire == nil then
+            block.values = block.values or {}
+            block.values[name] = value
+          end
+        end
+      end
+    end
+    local after = use.flow and use.flow.out
+    local start = entry and entry.flow and entry.flow.out
+    if start == nil or start == exitId then
+      start = after
+    end
+    for _, block in ipairs(inner) do
+      for name, to in pairs(block.flow or {}) do
+        if to == exitId then
+          block.flow[name] = after
+        end
+      end
+    end
+    -- the blocks around the use: the flow into it runs its first block, and what read its outputs reads what feeds its Outputs
+    local function fed(name)
+      if exit and exit.inputs and exit.inputs[name] ~= nil then
+        return exit.inputs[name], nil
+      end
+      if exit and exit.values and exit.values[name] ~= nil then
+        return nil, deepCopy(exit.values[name])
+      end
+      for _, pin in ipairs(pins.outputs) do
+        if pin.name == name then
+          return nil, wires.zero(pin.kind)
+        end
+      end
+    end
+    uses[use.id] = { wires = {}, first = pins.outputs[1] and pins.outputs[1].name }
+    for _, pin in ipairs(pins.outputs) do
+      uses[use.id].wires[pin.name] = (fed(pin.name))
+    end
+    for _, list in ipairs({ blocks, inner }) do
+      for _, block in ipairs(list) do
+        for name, to in pairs(block.flow or {}) do
+          if to == use.id then
+            block.flow[name] = start
+          end
+        end
+        for name, ref in pairs(block.inputs or {}) do
+          local from, output = wires.parse(ref)
+          if from == use.id then
+            local wire, value = fed(output)
+            block.inputs[name] = wire
+            if wire == nil then
+              block.values = block.values or {}
+              block.values[name] = value
+            end
+          end
+        end
+      end
+    end
+    for _, block in ipairs(inner) do
+      if block ~= entry and block ~= exit then
+        if block.inputs and next(block.inputs) == nil then
+          block.inputs = nil
+        end
+        blocks[#blocks + 1] = block
+      end
+    end
+  end
+  table.sort(blocks, function(a, b)
+    return a.id < b.id
+  end)
+  local flat = {}
+  for k, v in pairs(g) do
+    flat[k] = v
+  end
+  flat.blocks, flat.functions = blocks, nil
+  return flat, base, uses
+end
+
 ---Builds a graph's code (DESIGN 6.8): for an ira-script, Lua whose lines read the component as self; for an ira-shader, the
 ---lines of GLSL's effect function. Only the blocks that give values are built, every one of them: an ira-script's whole
 ---component type is graph.lua's. A block that gives values is a line of its own, `local add = speed + 2`, after
@@ -530,10 +731,12 @@ end
 ---@return string? code the code's text, its lines parted by "\n"
 ---@return string[]|onlr.GraphError lines for each line, the id of the block that it came from; or the problem
 function graph.build(g, graphKind)
-  local types = wires.typesFor(load(), graphKind)
-  if type(g) ~= "table" or type(g.blocks) ~= "table" then
-    return nil, { message = "a graph has a list of blocks" }
+  local flat, types = graph.expand(g, graphKind)
+  if not types then
+    return nil, flat
   end
+  ---@cast flat onlr.Graph
+  g = flat
   local problems = wires.check(g, types, graphKind)
   if problems[1] then
     return nil, problems[1]
@@ -870,10 +1073,12 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the type's own lines; or the problem
 function graph.lua(g, name)
-  local types = wires.typesFor(load(), "script")
-  if type(g) ~= "table" or type(g.blocks) ~= "table" then
-    return nil, { message = "a graph has a list of blocks" }
+  local flat, types = graph.expand(g, "script")
+  if not types then
+    return nil, flat
   end
+  ---@cast flat onlr.Graph
+  g = flat
   local problems = wires.check(g, types, "script")
   if problems[1] then
     return nil, problems[1]
@@ -1188,10 +1393,12 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines for each line of the source, its block's id, nil for the wrapper's lines; or the problem
 function graph.glsl(g)
-  local types = wires.typesFor(load(), "shader")
-  if type(g) ~= "table" or type(g.blocks) ~= "table" then
-    return nil, { message = "a graph has a list of blocks" }
+  local flat, types = graph.expand(g, "shader")
+  if not types then
+    return nil, flat
   end
+  ---@cast flat onlr.Graph
+  g = flat
   local problems = wires.check(g, types, "shader")
   if problems[1] then
     return nil, problems[1]
@@ -1213,11 +1420,24 @@ end
 ---@return string? source
 ---@return table<integer, string>|onlr.GraphError lines each line's block, as graph.glsl's; or the problem
 function graph.blockGlsl(g, id, output)
-  local types = wires.typesFor(load(), "shader")
-  if type(g) ~= "table" or type(g.blocks) ~= "table" then
-    return nil, { message = "a graph has a list of blocks" }
+  local flat, types, uses = graph.expand(g, "shader")
+  if not types then
+    return nil, flat
   end
+  ---@cast flat onlr.Graph
+  g = flat
+  ---@cast uses table<string, {wires: table<string, string>, first: string?}>
   local byId = indexOf(g)
+  -- a block that uses a function shows what feeds the output of its Outputs block, through the functions that it uses
+  local asked = id
+  while uses[id] and not byId[id] do
+    local wire = uses[id].wires[output or uses[id].first or ""]
+    local from, out = wires.parse(wire)
+    if not from then
+      return nil, { block = asked, message = "the function gives a value typed in its Outputs block" }
+    end
+    id, output = from, out
+  end
   local block = byId[id]
   if not block then
     return nil, { message = "no block " .. tostring(id) }

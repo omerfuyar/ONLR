@@ -35,6 +35,8 @@ local wires = {}
 ---@field flowOuts string[]? its flow outputs' names, in order; an ira-script's only
 ---@field event string? an event's: the function of the component type that it is, such as "update", or "message" for one whose values' name names it
 ---@field arguments string[]? an event's: the function's arguments, in order; those that are outputs have their names
+---@field entry boolean? a function's Inputs: where its flow starts, as an event's does (wires.withFunctions)
+---@field func string? a block that uses a function: the function's id, which graph.expand puts its blocks in place of
 ---@field group string? the submenu of its family in the list of blocks that holds it, as an event's Keyboard
 ---@field scope string? the flow output whose blocks its value outputs reach: an event's out, a For Each Child's do (DESIGN 6.8)
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
@@ -228,6 +230,83 @@ function wires.typesFor(types, graphKind)
   end
   filtered[out] = true
   cache[graphKind] = out
+  return out
+end
+
+-- What a pin of a kind starts at when no wire feeds it and no value is typed: a function's input and output (DESIGN 6.8).
+local ZERO = { bool = false, integer = 0, number = 0, string = "", vector = { 0, 0 }, vector3 = { 0, 0, 0 }, color = { 1, 1, 1, 1 } }
+
+---The value that a pin of a kind starts at, a copy: 0, false, "", a vector of 0s or white; nil for a kind of none, as a node.
+---@param kind string
+---@return any
+function wires.zero(kind)
+  local v = ZERO[kind]
+  if type(v) == "table" then
+    local copy = {}
+    for i, n in ipairs(v) do
+      copy[i] = n
+    end
+    return copy
+  end
+  return v
+end
+
+-- A function's pins, its inputs' or its outputs', as a type's: each of its kind, an input with its default (DESIGN 6.8).
+local function functionPins(list, defaults)
+  local pins = {}
+  for _, pin in ipairs(type(list) == "table" and list or {}) do
+    if type(pin) == "table" and type(pin.name) == "string" then
+      local kind = type(pin.kind) == "string" and pin.kind or "value"
+      local default = nil
+      if defaults then
+        default = pin.default
+        if default == nil then
+          default = wires.zero(kind)
+        end
+      end
+      pins[#pins + 1] = { name = pin.name, kind = kind, default = default }
+    end
+  end
+  return pins
+end
+
+---The types of a graph's blocks with those of its functions (DESIGN 6.8): a block that uses a function is of the type
+---function.<its id>, whose pins are the function's, and in the function that is edited, inside, its Inputs block gives the
+---function's inputs and its Outputs block takes its outputs. A function with flow runs in a flow, in and out.
+---@param types table<string, onlr.BlockType>
+---@param graph onlr.Graph?
+---@param inside onlr.GraphFunction? the function whose blocks are shown, which has its Inputs and Outputs
+---@param graphKind "script"|"shader"
+---@return table<string, onlr.BlockType>
+function wires.withFunctions(types, graph, inside, graphKind)
+  types = wires.typesFor(types, graphKind)
+  local functions = graph and type(graph.functions) == "table" and graph.functions or {}
+  if not functions[1] and not inside then
+    return types
+  end
+  local out = {}
+  for name, t in pairs(types) do
+    out[name] = t
+  end
+  for _, f in ipairs(functions) do
+    if type(f) == "table" and type(f.id) == "string" then
+      local flow = graphKind == "script" and f.flow == true
+      out["function." .. f.id] = { name = "function." .. f.id, label = type(f.name) == "string" and f.name or "Function",
+        family = "function", graphs = { graphKind }, inputs = functionPins(f.inputs, true), outputs = functionPins(f.outputs),
+        flowIn = flow or nil, flowOuts = flow and { "out" } or nil, func = f.id, order = 1e6,
+        doc = "A function of this graph: double-click it to edit its blocks" }
+    end
+  end
+  if inside then
+    local flow = graphKind == "script" and inside.flow == true
+    out["function.in"] = { name = "function.in", label = "Inputs", family = "function", graphs = { graphKind },
+      inputs = {}, outputs = functionPins(inside.inputs), flowOuts = flow and { "out" } or nil, entry = true, listed = false,
+      doc = "What the function is given: each of its inputs, and its flow in" }
+    out["function.out"] = { name = "function.out", label = "Outputs", family = "function", graphs = { graphKind },
+      inputs = functionPins(inside.outputs, true), outputs = {}, flowIn = flow or nil, listed = false,
+      doc = "What the function gives: each of its outputs, and its flow out" }
+  end
+  filtered[out] = true
   return out
 end
 
@@ -1315,7 +1394,7 @@ function wires.warnings(graph, types, graphKind)
   local run = {}
   for _, block in ipairs(graph.blocks or {}) do
     local t = types[block.type]
-    if t and t.event and t.flowOuts then
+    if t and (t.event or t.entry) and t.flowOuts then
       reach(byId, block.id, run, true)
       if next(block.flow or {}) == nil then
         warnings[#warnings + 1] = { block = block.id, message = "Nothing runs after it: wire its out to a block" }
@@ -1324,7 +1403,8 @@ function wires.warnings(graph, types, graphKind)
   end
   for _, block in ipairs(graph.blocks or {}) do
     local t = types[block.type]
-    if t and t.flowIn and not run[block.id] then
+    -- a function's Outputs need not be run: its flow may end before it, as a function may return early
+    if t and t.flowIn and not run[block.id] and block.type ~= "function.out" then
       warnings[#warnings + 1] = { block = block.id, message = "No event runs it: wire a flow into it from an event" }
     end
   end

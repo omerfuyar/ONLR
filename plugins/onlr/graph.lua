@@ -29,6 +29,11 @@ local PIN = "onlr.pin"
 -- The type of a property's drag from the properties' list: its name.
 local PROPERTY = "onlr.property"
 
+-- the functions of a graph and the view of its file inside one, below, which Graph:graph uses before them
+local functionOf, scoped, pinKinds
+-- the blocks of a function that it has one of each, whatever is chosen (DESIGN 13.9)
+local FIXED = { ["function.in"] = true, ["function.out"] = true }
+
 -- A block's title has its family's colour (DESIGN 13.9): a dark shade under a dark theme's light text, and a light one under a light
 -- theme's dark text, so the title reads in every theme.
 local FAMILIES = {
@@ -44,6 +49,7 @@ local FAMILIES = {
   debug = { "#8A7A2B", "#EDE2A6" },
   text = { "#8A3B6E", "#EDB4D9" },
   call = { "#3B4A8A", "#B9C3EE" },
+  ["function"] = { "#2B6B7A", "#A6DCE8" },
 }
 local UNKNOWN = { "#7A2E2E", "#F2B8B8" }
 
@@ -69,6 +75,8 @@ local PROPERTY_KINDS = {
 
 -- The width of the properties' list, in layout units.
 local LIST_WIDTH = 220
+-- the width of a label in the properties' list, Kind and Default, so their fields start at one place
+local LABEL_WIDTH = 52
 -- the kinds of property whose default does not fit beside its kind in the list, so it goes under it
 local UNDER = { color = true, gradient = true, curve = true, image = true }
 
@@ -198,8 +206,55 @@ function Graph:graph()
     return nil, nil, nil, "Waiting for the node preview, which tells the types of blocks."
   end
   local kind = project.graphKind(self.file)
-  -- the pins of its kind only, so an ira-shader's Get shows no component (DESIGN 6.8)
-  return file.data, kind, wires.typesFor(types, kind), nil
+  -- inside a function, its blocks, with its Inputs and Outputs (DESIGN 13.9); a function that is gone shows the graph itself
+  local inside = self:insideOf(file.data)
+  -- the pins of its kind only, so an ira-shader's Get shows no component, with the graph's functions (DESIGN 6.8)
+  return inside and scoped(file.data, inside) or file.data, kind, wires.withFunctions(types, file.data, inside, kind), nil
+end
+
+---The function that the panel shows the blocks of, the last that it went into, else nil for the graph itself (DESIGN 13.9).
+---@param data onlr.Graph the file's
+---@return onlr.GraphFunction?
+function Graph:insideOf(data)
+  local id = self.inside and self.inside[#self.inside]
+  return id and (functionOf(data, id)) or nil
+end
+
+---The function of an id, and its place in the graph's list.
+---@return onlr.GraphFunction?, integer?
+function functionOf(data, id)
+  for i, f in ipairs(data.functions or {}) do
+    if f.id == id then
+      return f, i
+    end
+  end
+end
+
+-- A graph's file seen from inside one of its functions (DESIGN 13.9): its blocks and frames are the function's, the rest, as its
+-- properties and its functions, the file's, both to read and to write, so a change made inside goes into the function. root is
+-- the file's own data, and inside the function.
+local SCOPED = { blocks = true, frames = true }
+function scoped(data, f)
+  return setmetatable({}, {
+    __index = function(_, k)
+      if k == "root" then
+        return data
+      elseif k == "inside" then
+        return f
+      end
+      if SCOPED[k] then
+        return f[k]
+      end
+      return data[k]
+    end,
+    __newindex = function(_, k, v)
+      if SCOPED[k] then
+        f[k] = v
+      else
+        data[k] = v
+      end
+    end,
+  })
 end
 
 ---The block of an id, and its place in the list.
@@ -213,12 +268,20 @@ end
 
 -- The ids that a graph has, which a new block's must not be.
 local function idsOf(data)
+  -- every id of the file, its functions' and their blocks' too, so a block copied into a function or out of it keeps apart
+  local root = data.root or data
   local taken = {}
-  for _, block in ipairs(data.blocks or {}) do
-    taken[block.id] = true
+  local function add(list)
+    for _, item in ipairs(list or {}) do
+      taken[item.id] = true
+    end
   end
-  for _, frame in ipairs(data.frames or {}) do
-    taken[frame.id] = true
+  add(root.blocks)
+  add(root.frames)
+  add(root.functions)
+  for _, f in ipairs(root.functions or {}) do
+    add(f.blocks)
+    add(f.frames)
   end
   return taken
 end
@@ -275,11 +338,19 @@ function Graph:change(label, fn, merge)
   if not path then
     return false
   end
+  local inside = self.inside and self.inside[#self.inside]
   return project.edit(label, function(touch)
     local data = touch(path)
     if data then
       data.blocks = data.blocks or {}
-      fn(data)
+      -- inside a function, the change is the function's (DESIGN 13.9)
+      local f = inside and functionOf(data, inside)
+      if f then
+        f.blocks = f.blocks or {}
+        fn(scoped(data, f))
+      else
+        fn(data)
+      end
     end
   end, merge and (path .. "\0" .. merge) or nil)
 end
@@ -527,7 +598,8 @@ end
 function Graph:chosenBlocks(data)
   local out = {}
   for _, block in ipairs(data.blocks or {}) do
-    if self.chosen[block.id] then
+    -- a function's Inputs and Outputs stay, one of each, so they are never copied, duplicated or deleted (DESIGN 13.9)
+    if self.chosen[block.id] and not FIXED[block.type] then
       out[#out + 1] = block
     end
   end
@@ -560,7 +632,20 @@ function Graph:blockMenu(id)
     { label = "Add Frame", tooltip = "Put a frame around the selected blocks", onClick = function()
       self:addFrame()
     end },
+    -- typing names it, as a named entry takes the menu's search (OpenECS DESIGN 4.7)
+    { label = "Make Function", named = true, tooltip = "Turn the selected blocks into a function, used by one block in their place",
+      onClick = function()
+        self:makeFunction(ecs.menu.search())
+      end },
   }
+  -- a block that uses a function goes into it (DESIGN 13.9)
+  local used = types and types[block.type]
+  if used and used.func then
+    entries[#entries + 1] = { line = true }
+    entries[#entries + 1] = { label = "Open Function", tooltip = "Edit the function's blocks", onClick = function()
+      self:enter(used.func)
+    end }
+  end
   -- a block that names a component type, as Get Component, opens the type's file, as the inspector's Open does (DESIGN 13.4)
   local t = types and types[block.type]
   for _, option in ipairs(t and t.options or {}) do
@@ -625,6 +710,559 @@ function Graph:findBlock()
     entries[1] = { label = "The graph has no blocks", enabled = false }
   end
   self.panel:openMenu(entries)
+end
+
+-- Functions (DESIGN 6.8, 13.9): blocks that one block of the graph stands for, kept in the graph's file, which the panel shows the
+-- blocks of in place of the graph's, with a path above them, as Blender shows a node group's.
+
+---Goes into a function: the panel shows its blocks, until Escape or the path above them goes back out.
+---@param id string the function's
+function Graph:enter(id)
+  local data = self.file and project.file(self.file)
+  if not (data and data.data and functionOf(data.data, id)) then
+    return
+  end
+  self.inside = self.inside or {}
+  self.inside[#self.inside + 1] = id
+  self.chosen = {}
+  self:dropPictures()
+  self.panel:redraw()
+  ui.fit(self.panel, "board", nil)
+end
+
+---Goes back out of functions: to the graph itself with 0, else to the function of that depth.
+---@param depth integer
+function Graph:leave(depth)
+  if depth < 0 or not (self.inside and #self.inside > depth) then
+    return false
+  end
+  local left = self.inside[depth + 1]
+  for i = #self.inside, depth + 1, -1 do
+    self.inside[i] = nil
+  end
+  self.chosen = {}
+  self.panel:redraw()
+  -- the block that uses the function that was left is chosen, so the view shows where it was
+  local data = self:graph()
+  local around = {}
+  for _, block in ipairs(data and data.blocks or {}) do
+    if block.type == "function." .. left then
+      around[#around + 1] = block.id
+    end
+  end
+  self:choose(around)
+  ui.fit(self.panel, "board", around[1] and around or nil)
+  return true
+end
+
+-- A name of a function's pin that its others do not have: the name given, else it with a number after it.
+local function freeName(list, name, except)
+  local taken = {}
+  for _, pin in ipairs(list or {}) do
+    if pin ~= except then
+      taken[pin.name] = true
+    end
+  end
+  if not taken[name] then
+    return name
+  end
+  local n = 2
+  while taken[name .. n] do
+    n = n + 1
+  end
+  return name .. n
+end
+
+-- Each block that uses a function of a graph, in the graph and in its functions, with the list that holds it.
+local function usesOf(root, id)
+  local found = {}
+  local lists = { root.blocks or {} }
+  for _, f in ipairs(root.functions or {}) do
+    lists[#lists + 1] = f.blocks or {}
+  end
+  for _, list in ipairs(lists) do
+    for _, block in ipairs(list) do
+      if block.type == "function." .. id then
+        found[#found + 1] = { block = block, list = list }
+      end
+    end
+  end
+  return found
+end
+
+-- A pin of a function renamed, or taken away when to is nil: the wires and values of its Inputs or Outputs inside it and of
+-- the blocks that use it follow, so nothing names a pin that is gone.
+local function renamePin(root, f, side, from, to)
+  -- a table's field moved to another name, or taken away
+  local function move(t)
+    if t and t[from] ~= nil then
+      local v = t[from]
+      t[from] = nil
+      if to then
+        t[to] = v
+      end
+    end
+  end
+  for _, block in ipairs(f.blocks or {}) do
+    if block.type == "function.out" and side == "outputs" then
+      move(block.inputs)
+      move(block.values)
+    end
+  end
+  local entry
+  for _, block in ipairs(f.blocks or {}) do
+    entry = block.type == "function.in" and block or entry
+  end
+  for _, use in ipairs(usesOf(root, f.id)) do
+    if side == "inputs" then
+      move(use.block.inputs)
+      move(use.block.values)
+    end
+  end
+  -- what reads the pin: inside, the blocks fed by its Inputs; outside, the blocks fed by its uses
+  local readers = {}
+  if side == "inputs" and entry then
+    readers[entry.id] = f.blocks
+  elseif side == "outputs" then
+    for _, use in ipairs(usesOf(root, f.id)) do
+      readers[use.block.id] = use.list
+    end
+  end
+  local lists = { root.blocks or {} }
+  for _, g in ipairs(root.functions or {}) do
+    lists[#lists + 1] = g.blocks or {}
+  end
+  for _, list in ipairs(lists) do
+    for _, block in ipairs(list) do
+      for name, ref in pairs(block.inputs or {}) do
+        local source, output = ref:match("^([^.]*)%.(.*)$")
+        if source and readers[source] and output == from then
+          block.inputs[name] = to and (source .. "." .. to) or nil
+        end
+      end
+      if block.inputs and next(block.inputs) == nil then
+        block.inputs = nil
+      end
+    end
+  end
+end
+
+-- A function's flow turned on or off: off, the flow wires into its uses and out of them, and those of its Inputs and into its
+-- Outputs, go.
+local function setFlow(root, f, on)
+  f.flow = on or nil
+  if on then
+    return
+  end
+  local lists = { root.blocks or {} }
+  for _, g in ipairs(root.functions or {}) do
+    lists[#lists + 1] = g.blocks or {}
+  end
+  local gone = {}
+  for _, use in ipairs(usesOf(root, f.id)) do
+    use.block.flow = nil
+    gone[use.block.id] = true
+  end
+  for _, block in ipairs(f.blocks or {}) do
+    if block.type == "function.in" then
+      block.flow = nil
+    elseif block.type == "function.out" then
+      gone[block.id] = true
+    end
+  end
+  for _, list in ipairs(lists) do
+    for _, block in ipairs(list) do
+      for out, to in pairs(block.flow or {}) do
+        if gone[to] then
+          block.flow[out] = nil
+        end
+      end
+      if block.flow and next(block.flow) == nil then
+        block.flow = nil
+      end
+    end
+  end
+end
+
+---Adds a function to the graph, of no pins, with its Inputs and Outputs, and goes into it (DESIGN 13.9).
+---@param name string?
+function Graph:addFunction(name)
+  local data, kind = self:graph()
+  if not data then
+    return
+  end
+  local made
+  self:change("Add Function", function(d)
+    local root = d.root or d
+    local taken = idsOf(d)
+    local id = format.newId(taken)
+    taken[id] = true
+    local entry = format.newId(taken)
+    taken[entry] = true
+    local exit = format.newId(taken)
+    root.functions = root.functions or {}
+    made = { id = id, name = name and name ~= "" and name or "Function", flow = kind == "script" or nil, blocks = {
+      { id = entry, type = "function.in", x = 0, y = 0 },
+      { id = exit, type = "function.out", x = 480, y = 0 },
+    } }
+    if made.flow then
+      made.blocks[1].flow = { out = exit }
+    end
+    table.sort(made.blocks, function(a, b)
+      return a.id < b.id
+    end)
+    root.functions[#root.functions + 1] = made
+  end)
+  if made then
+    self:enter(made.id)
+  end
+end
+
+---Takes a function away, with the blocks that use it, as one change that Undo brings back (DESIGN 13.9).
+---@param id string
+function Graph:removeFunction(id)
+  self:change("Delete Function", function(d)
+    local root = d.root or d
+    local _, i = functionOf(root, id)
+    if not i then
+      return
+    end
+    local ids = {}
+    for _, use in ipairs(usesOf(root, id)) do
+      ids[use.block.id] = true
+    end
+    table.remove(root.functions, i)
+    if not root.functions[1] then
+      root.functions = nil
+    end
+    removeBlocks(root, ids)
+    for _, f in ipairs(root.functions or {}) do
+      removeBlocks(f, ids)
+    end
+  end)
+end
+
+---Makes the chosen blocks a function, as one change (DESIGN 13.9): they go into it, with an Inputs block that gives what fed
+---them from the rest of the graph and an Outputs block that takes what the rest read of them, and one block that uses it takes
+---their place, wired as they were. A flow may enter them at one block and leave them to one, as a function has one flow in and
+---one out. The menu's search names it, as a named entry's does.
+---@param name string?
+function Graph:makeFunction(name)
+  local data, kind, types = self:graph()
+  if not data then
+    return
+  end
+  ---@cast kind string
+  ---@cast types table
+  local chosen = self:chosenBlocks(data)
+  if not chosen[1] then
+    return
+  end
+  local inSet = {}
+  for _, block in ipairs(chosen) do
+    local t = types[block.type]
+    if t and t.event then
+      console.add(("%s cannot go in a function: a function holds no events"):format(t.label), "warn", nil, "onlr")
+      return
+    end
+    inSet[block.id] = true
+  end
+  local kinds = pinKinds(data, kind, types)
+  local function kindOf(ref)
+    local source, output = ref:match("^([^.]*)%.(.*)$")
+    local b = source and blockOf(data, source)
+    local t = b and wires.typeOf(types, b)
+    for _, pin in ipairs(t and t.outputs or {}) do
+      if pin.name == output then
+        local k = pin.kind
+        if k == "any" or k == "property" then
+          k = kinds[source] and kinds[source].any or (k == "property" and kinds[source] and kinds[source].property) or "value"
+        end
+        return type(k) == "string" and k or "value"
+      end
+    end
+    return "value"
+  end
+  -- the flow into the chosen blocks and out of them: each at one block at most
+  local starts, ends, flowIn, flowOut = {}, {}, nil, nil
+  for _, block in ipairs(data.blocks) do
+    for _, to in pairs(block.flow or {}) do
+      if inSet[to] and not inSet[block.id] then
+        starts[to] = true
+        flowIn = to
+      elseif inSet[block.id] and not inSet[to] then
+        ends[to] = true
+        flowOut = to
+      end
+    end
+  end
+  if next(starts, next(starts)) then
+    console.add("Make Function: the flow enters the chosen blocks at more than one block, and a function has one flow in", "warn",
+      nil, "onlr")
+    return
+  elseif next(ends, next(ends)) then
+    console.add("Make Function: the flow leaves the chosen blocks to more than one block, and a function has one flow out", "warn",
+      nil, "onlr")
+    return
+  end
+  local flow = false
+  for _, block in ipairs(chosen) do
+    local t = types[block.type]
+    flow = flow or (t ~= nil and (t.flowIn == true or t.flowOuts ~= nil))
+  end
+  flow = flow and kind == "script"
+  if not flowIn and flow then
+    -- no flow enters them: their first flow block that no other of them leads into runs first
+    local led = {}
+    for _, block in ipairs(chosen) do
+      for _, to in pairs(block.flow or {}) do
+        led[to] = true
+      end
+    end
+    for _, block in ipairs(chosen) do
+      local t = types[block.type]
+      if t and t.flowIn and not led[block.id] and not flowIn then
+        flowIn = block.id
+      end
+    end
+  end
+  local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+  for _, block in ipairs(chosen) do
+    left, top = math.min(left, block.x or 0), math.min(top, block.y or 0)
+    right, bottom = math.max(right, block.x or 0), math.max(bottom, block.y or 0)
+  end
+  local made, use
+  self:change("Make Function", function(d)
+    local root = d.root or d
+    local taken = idsOf(d)
+    local function newId()
+      local id = format.newId(taken)
+      taken[id] = true
+      return id
+    end
+    local f = { id = newId(), name = name and name ~= "" and name or "Function", inputs = {}, outputs = {}, flow = flow or nil,
+      blocks = {} }
+    local entry = { id = newId(), type = "function.in", x = left - 280, y = math.floor((top + bottom) / 2) }
+    local exit = { id = newId(), type = "function.out", x = right + 280, y = math.floor((top + bottom) / 2) }
+    use = { id = newId(), type = "function." .. f.id, x = left, y = top }
+    -- what fed the chosen blocks from the rest is an input of the function, one for each output that fed them
+    local inputOf = {}
+    for _, block in ipairs(d.blocks) do
+      if inSet[block.id] then
+        for input, ref in pairs(block.inputs or {}) do
+          local source = ref:match("^([^.]*)%.")
+          if source and not inSet[source] then
+            if not inputOf[ref] then
+              local pinName = freeName(f.inputs, ref:match("%.(.*)$") or "value")
+              f.inputs[#f.inputs + 1] = { name = pinName, kind = kindOf(ref) }
+              inputOf[ref] = pinName
+              use.inputs = use.inputs or {}
+              use.inputs[pinName] = ref
+            end
+            block.inputs[input] = entry.id .. "." .. inputOf[ref]
+          end
+        end
+      end
+    end
+    -- what the rest read of them is an output, one for each of their outputs that is read
+    local outputOf = {}
+    for _, block in ipairs(d.blocks) do
+      if not inSet[block.id] then
+        for input, ref in pairs(block.inputs or {}) do
+          local source = ref:match("^([^.]*)%.")
+          if source and inSet[source] then
+            if not outputOf[ref] then
+              local pinName = freeName(f.outputs, ref:match("%.(.*)$") or "value")
+              f.outputs[#f.outputs + 1] = { name = pinName, kind = kindOf(ref) }
+              outputOf[ref] = pinName
+              exit.inputs = exit.inputs or {}
+              exit.inputs[pinName] = ref
+            end
+            block.inputs[input] = use.id .. "." .. outputOf[ref]
+          end
+        end
+      end
+    end
+    -- the flow: into the use, and on from it, as it entered and left them
+    if flow then
+      entry.flow = { out = flowIn or exit.id }
+      for _, block in ipairs(d.blocks) do
+        for out, to in pairs(block.flow or {}) do
+          if inSet[to] and not inSet[block.id] then
+            block.flow[out] = use.id
+          elseif inSet[block.id] and not inSet[to] then
+            block.flow[out] = exit.id
+          end
+        end
+      end
+      use.flow = flowOut and { out = flowOut } or nil
+    end
+    for i = #d.blocks, 1, -1 do
+      if inSet[d.blocks[i].id] then
+        table.insert(f.blocks, 1, table.remove(d.blocks, i))
+      end
+    end
+    f.blocks[#f.blocks + 1] = entry
+    f.blocks[#f.blocks + 1] = exit
+    table.sort(f.blocks, function(a, b)
+      return a.id < b.id
+    end)
+    if not f.inputs[1] then
+      f.inputs = nil
+    end
+    if not f.outputs[1] then
+      f.outputs = nil
+    end
+    root.functions = root.functions or {}
+    root.functions[#root.functions + 1] = f
+    d.blocks[#d.blocks + 1] = use
+    sortBlocks(d)
+    made = f
+  end)
+  if use then
+    self:choose({ use.id })
+  end
+  return made
+end
+
+-- The panel's left list inside a function (DESIGN 13.9): its name, whether it runs in a flow, and its inputs and outputs, each a
+-- name and a kind, which its Inputs and Outputs blocks and the blocks that use it follow.
+function Graph:functionList(data, kind)
+  local f = data.inside
+  local kinds = wires.KINDS[kind] or wires.KINDS.script
+  local rows = {}
+  local head = {
+    ui.field(f.name or "", { id = "function:name", stretch = true, tooltip = "The function's name, which its blocks' titles show",
+      onSubmit = function(name)
+        if name ~= "" then
+          self:change("Rename Function", function(d)
+            local g = functionOf(d.root or d, f.id)
+            if g then
+              g.name = name
+            end
+          end)
+        end
+      end }),
+  }
+  if kind == "script" then
+    head[#head + 1] = ui.toggle(f.flow == true, { id = "function:flow", label = "Runs in a flow",
+      tooltip = "Has a flow in and out, so it runs between other blocks; else it only gives values", onChange = function(on)
+        self:change("Change Function", function(d)
+          local r = d.root or d
+          local g = functionOf(r, f.id)
+          if g then
+            setFlow(r, g, on)
+            if on then
+              for _, block in ipairs(g.blocks or {}) do
+                if block.type == "function.in" then
+                  local exit
+                  for _, b in ipairs(g.blocks) do
+                    exit = b.type == "function.out" and b or exit
+                  end
+                  block.flow = exit and { out = exit.id } or nil
+                end
+              end
+            end
+          end
+        end)
+      end })
+  end
+  rows[1] = ui.section("Function", { id = "function" }, head)
+  for _, side in ipairs({ "inputs", "outputs" }) do
+    local list = {}
+    for i, pin in ipairs(f[side] or {}) do
+      local pid = side .. ":" .. i
+      local selected = 0
+      for k, name in ipairs(kinds) do
+        if name == pin.kind then
+          selected = k
+        end
+      end
+      list[#list + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover" }, {
+        ui.row({ gap = 4, align = "center" }, {
+          ui.field(pin.name, { id = pid .. ":name", grow = 1, tooltip = side == "inputs" and "Input name" or "Output name",
+            onSubmit = function(name)
+              if not wires.isName(name) or name == pin.name then
+                return
+              end
+              self:change("Rename Pin", function(d)
+                local r = d.root or d
+                local g = functionOf(r, f.id)
+                local list = g and g[side]
+                local p = list and list[i]
+                if g and list and p then
+                  local new = freeName(list, name, p)
+                  renamePin(r, g, side, p.name, new)
+                  p.name = new
+                end
+              end)
+            end }),
+          ui.button("×", { id = pid .. ":remove", tooltip = side == "inputs" and "Remove input" or "Remove output",
+            onClick = function()
+              self:change("Remove Pin", function(d)
+                local r = d.root or d
+                local g = functionOf(r, f.id)
+                local list = g and g[side]
+                local p = list and list[i]
+                if g and list and p then
+                  renamePin(r, g, side, p.name, nil)
+                  table.remove(list, i)
+                  if not list[1] then
+                    g[side] = nil
+                  end
+                end
+              end)
+            end }),
+        }),
+        ui.row({ gap = 4, align = "center" }, {
+          ui.text("Kind", { style = STYLES.note, width = LABEL_WIDTH }),
+          ui.dropdown(selected, kinds, { id = pid .. ":kind", grow = 1, onChange = function(k)
+            self:change("Change Pin", function(d)
+              local g = functionOf(d.root or d, f.id)
+              local p = g and g[side] and g[side][i]
+              if p then
+                p.kind = kinds[k]
+                p.default = nil
+              end
+            end)
+          end }),
+        }),
+      })
+    end
+    list[#list + 1] = ui.button(side == "inputs" and "Add input" or "Add output", { id = side .. ":add", stretch = true,
+      tooltip = side == "inputs" and "Add a value that the function is given" or "Add a value that the function gives",
+      onClick = function()
+        self:change(side == "inputs" and "Add Input" or "Add Output", function(d)
+          local g = functionOf(d.root or d, f.id)
+          if g then
+            g[side] = g[side] or {}
+            g[side][#g[side] + 1] = { name = freeName(g[side], side == "inputs" and "input" or "output"), kind = "number" }
+          end
+        end)
+      end })
+    rows[#rows + 1] = ui.section(side == "inputs" and "Inputs" or "Outputs", { id = side }, list)
+  end
+  return rows
+end
+
+-- The path above a function's blocks (DESIGN 13.9): the graph's file, then each function that the panel went into, each a button
+-- that goes back to it, as the files panel's path does.
+function Graph:pathBar(data)
+  local parts = {}
+  local root = data.root or data
+  parts[1] = ui.button(tostring(self.file):match("([^/]+)$") or "", { id = "path:0", tooltip = "Back to the graph (Escape)",
+    onClick = function()
+      self:leave(0)
+    end })
+  for i, id in ipairs(self.inside or {}) do
+    local f = functionOf(root, id)
+    parts[#parts + 1] = ui.text("›", { style = STYLES.note })
+    parts[#parts + 1] = ui.button(f and f.name or id, { id = "path:" .. i, disabled = i >= #self.inside,
+      tooltip = i < #self.inside and "Back to this function" or nil, onClick = function()
+        self:leave(i)
+      end })
+  end
+  return ui.row({ id = "path", gap = 4, padding = 4, align = "center" }, parts)
 end
 
 ---Adds a frame (DESIGN 13.9): around the chosen blocks, with a grid's step of room, else of a size of its own at a place of the
@@ -727,7 +1365,13 @@ function Graph:deleteChosen()
   if not data or next(self.chosen) == nil then
     return
   end
-  local ids = self.chosen
+  local ids = {}
+  for id in pairs(self.chosen) do
+    local b = blockOf(data, id)
+    if not (b and FIXED[b.type]) then
+      ids[id] = true
+    end
+  end
   local blocks = #self:chosenBlocks(data)
   self:change(blocks == 0 and "Delete Frame" or blocks == 1 and "Delete Block" or "Delete Blocks", function(d)
     removeBlocks(d, ids)
@@ -1019,7 +1663,7 @@ end
 -- The view
 
 -- The kinds that the engine's wires.lua gives each pin of the graph, or none when it cannot tell.
-local function pinKinds(data, kind, types)
+function pinKinds(data, kind, types)
   local ok, kinds = pcall(wires.kinds, data, types, kind)
   return ok and type(kinds) == "table" and kinds or {}
 end
@@ -1382,7 +2026,9 @@ function Graph:blockElement(data, kind, types, kinds, block)
       end })
   end
   -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
-  local problem = self.problem and self.problem.block == block.id and self.problem.message
+  -- a problem inside a function's use names the use, then the block, c4k8wd_b3x9mz: shown on each of them (DESIGN 6.8)
+  local problem = self.problem and self.problem.block
+    and ("_" .. self.problem.block .. "_"):find("_" .. block.id .. "_", 1, true) and self.problem.message
     or self.gone and self.gone[block.id]
   local warning = not problem and self.warnings and self.warnings[block.id]
   -- a Message of a package's message says when it is sent, as its entry in the list does (DESIGN 6.8, 13.9)
@@ -1826,14 +2472,20 @@ function Graph:propertiesList(data, kind)
         end }),
       }),
       ui.row({ gap = 4, align = "center" }, {
-        ui.dropdown(selected, kinds, { id = pid .. ":kind", width = 80, onChange = function(k)
+        ui.text("Kind", { style = STYLES.note, width = LABEL_WIDTH }),
+        ui.dropdown(selected, kinds, { id = pid .. ":kind", grow = 1, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
+      }),
+      -- its default, what a new component of the type starts with, which the inspector changes for each node, as a Lua script's
+      -- type gives its defaults, as the owner chose on 2026-12-22 (DESIGN 13.9)
+      ui.row({ gap = 4, align = "center", tooltip = "What a new component starts with; the Inspector sets each node's own" }, {
+        ui.text("Default", { style = STYLES.note, width = LABEL_WIDTH }),
         not UNDER[p.kind] and valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
-        end, 80) or false,
+        end, LIST_WIDTH - 48 - LABEL_WIDTH) or false,
       }),
-      -- a colour's, a gradient's, a curve's and an image's default is under its kind, as wide as the list, as it does not fit beside it
+      -- a colour's, a gradient's, a curve's and an image's default is under its label, as wide as the list, as it does not fit beside it
       UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
     })
   end
@@ -1841,7 +2493,32 @@ function Graph:propertiesList(data, kind)
     onClick = function()
       self:addProperty()
     end })
+  -- inside a function, its own list first, then the graph's properties, which its blocks get and set too (DESIGN 13.9)
+  if data.inside then
+    rows = self:functionList(data, kind)
+    rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
+    return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
+  end
   rows[1] = ui.section("Properties", { id = "properties" }, properties)
+  -- the graph's functions, each a button that goes into it, and one that adds one (DESIGN 13.9)
+  local functions = {}
+  for i, f in ipairs(data.functions or {}) do
+    functions[#functions + 1] = ui.row({ id = "function:" .. i, gap = 4, align = "center" }, {
+      ui.button(f.name or "Function", { id = "function:" .. i .. ":open", grow = 1, tooltip = "Edit its blocks",
+        onClick = function()
+          self:enter(f.id)
+        end }),
+      ui.button("×", { id = "function:" .. i .. ":remove", tooltip = "Delete the function and the blocks that use it",
+        onClick = function()
+          self:removeFunction(f.id)
+        end }),
+    })
+  end
+  functions[#functions + 1] = ui.button("Add function", { id = "function:add", stretch = true,
+    tooltip = "Add a function: blocks that one block stands for, used as often as you like", onClick = function()
+      self:addFunction()
+    end })
+  rows[#rows + 1] = ui.section("Functions", { id = "functions" }, functions)
   -- an ira-script's needs, the types that its component needs on its node, as a script's (DESIGN 6.6, 13.9): the inspector adds
   -- them with it, and keeps them while it is there
   if kind == "script" then
@@ -2099,7 +2776,8 @@ end
 -- Asks the preview for the pictures of an ira-shader's blocks that the view shows and that are not folded, at the surface's
 -- pixels, when they differ from what it asked last (DESIGN 13.9). A block that the board does not show yet is asked too.
 function Graph:askPictures(data, kind, types)
-  if kind ~= "shader" then
+  -- a function's blocks have no pictures: what they are given is each use's (DESIGN 13.9)
+  if kind ~= "shader" or data.inside then
     self:dropPictures()
     return
   end
@@ -2167,10 +2845,7 @@ function Graph:view(surface)
       selected[#selected + 1] = block.id
     end
   end
-  self.shown = ui.row({ id = "root", grow = 1 }, {
-    self:propertiesList(data, kind),
-    ui.separator({ vertical = true }),
-    ui.board({
+  local board = ui.board({
       id = "board",
       grow = 1,
       selected = selected,
@@ -2210,10 +2885,14 @@ function Graph:view(surface)
           end
         end)
       end,
-      -- a double click on a frame's title renames it
+      -- a double click on a frame's title renames it; on a block that uses a function, goes into the function (DESIGN 13.9)
       onOpen = function(id)
+        local b = blockOf(data, id)
+        local t = b and types[b.type]
         if frameOf(data, id) then
           self:frameMenu(id)
+        elseif t and t.func then
+          self:enter(t.func)
         end
       end,
       -- a right click on a block opens its menu; on empty space, the list of blocks, which adds one there
@@ -2256,7 +2935,12 @@ function Graph:view(surface)
           end
         end
       end,
-    }, blocks),
+    }, blocks)
+  self.shown = ui.row({ id = "root", grow = 1 }, {
+    self:propertiesList(data, kind),
+    ui.separator({ vertical = true }),
+    -- inside a function, the path back above its blocks (DESIGN 13.9)
+    data.inside and ui.column({ grow = 1 }, { self:pathBar(data), ui.separator(), board }) or board,
   })
   ---@cast kind string
   self:askPictures(data, kind, types)
@@ -2341,6 +3025,7 @@ function Graph:show(path)
   if path ~= self.file then
     self:dropPictures()
     self.problem = nil
+    self.inside = nil
   end
   self.file = path
   self.kind = path and project.graphKind(path) or self.kind
@@ -2405,7 +3090,8 @@ function Graph:testState()
     pictures = pictures + 1
   end
   return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, unfolded = unfolded, pictures = pictures,
-    problem = self.problem and (self.problem.block or "") or nil, warnings = self.warnings, rects = self:rects() }
+    problem = self.problem and (self.problem.block or "") or nil, warnings = self.warnings, rects = self:rects(),
+    inside = self.inside and { unpack(self.inside) } or {} }
 end
 
 function Graph:save()
@@ -2474,6 +3160,8 @@ ecs.key.bind("onlr.graph", "Delete", "onlr.deleteChosen")
 ecs.key.bind("onlr.graph", "Backspace", "onlr.deleteChosen")
 -- Ctrl+F finds a block of the graph: the panel type's binding wins over ui's Ctrl+F, which types in a panel's search field
 ecs.key.bind("onlr.graph", "Ctrl+F", "onlr.findBlock")
+-- Escape goes back out of a function, one at a time, else ends a pick, as the plugin's own Escape does (DESIGN 13.9)
+ecs.key.bind("onlr.graph", "Escape", "onlr.leaveFunction")
 
 local part = {}
 
@@ -2503,6 +3191,11 @@ part.functions = {
   findBlock = { sig = "void()", doc = "Find a block of the graph", fn = function()
     if focused then
       focused:findBlock()
+    end
+  end },
+  leaveFunction = { sig = "void()", doc = "Go back out of the function that the graph shows", fn = function()
+    if not (focused and focused:leave(#(focused.inside or {}) - 1)) then
+      ecs.service.get("onlr.cancelPick")()
     end
   end },
   -- Search everything's block (DESIGN 13.8): opens its graph, chooses it and centres the view on it

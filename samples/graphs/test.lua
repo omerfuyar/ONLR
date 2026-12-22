@@ -212,6 +212,83 @@ check.run(function()
   check.ok(graph.lua(idle, "idle"), "and the graph still builds")
   check.equal(wires.warnings(valued, types, "script"), {}, "a graph whose flow is whole has no warnings")
 
+  -- a function of the graph (DESIGN 6.8): each block that uses it gets its blocks, fed as the use is, its typed value or else
+  -- the input's default; one with flow runs in the flow, in and out
+  local functions = { format = 1, functions = {
+    { id = "fn0000", name = "Double", inputs = { { name = "n", kind = "number", default = 4 } },
+      outputs = { { name = "result", kind = "number" } }, blocks = {
+        { id = "fin000", type = "function.in", x = 0, y = 0 },
+        { id = "fmu000", type = "math.multiply", x = 200, y = 0, inputs = { a = "fin000.n" }, values = { b = 2 } },
+        { id = "fou000", type = "function.out", x = 400, y = 0, inputs = { result = "fmu000.result" } },
+      } },
+    { id = "fn0001", name = "Say", flow = true, inputs = { { name = "v", kind = "number" } }, blocks = {
+        { id = "fin001", type = "function.in", x = 0, y = 0, flow = { out = "fpr001" } },
+        { id = "fpr001", type = "debug.print", x = 200, y = 0, inputs = { value = "fin001.v" }, flow = { out = "fou001" } },
+        { id = "fou001", type = "function.out", x = 400, y = 0 },
+      } },
+  }, blocks = {
+    { id = "upd003", type = "event.update", x = 0, y = 0, flow = { out = "say000" } },
+    { id = "dbl000", type = "function.fn0000", x = 0, y = 100, values = { n = 21 } },
+    { id = "dbl001", type = "function.fn0000", x = 0, y = 200 },
+    { id = "add003", type = "math.add", x = 200, y = 100, inputs = { a = "dbl000.result", b = "dbl001.result" } },
+    { id = "say000", type = "function.fn0001", x = 400, y = 0, inputs = { v = "add003.result" }, flow = { out = "say001" } },
+    { id = "say001", type = "function.fn0001", x = 600, y = 0, values = { v = 1 } },
+  } }
+  local functionTypes = wires.withFunctions(types, functions, nil, "script")
+  check.equal({ functionTypes["function.fn0000"].label, functionTypes["function.fn0000"].inputs[1].default,
+    functionTypes["function.fn0001"].flowIn }, { "Double", 4, true }, "a function is a type of block, of its pins")
+  check.equal(wires.check(functions, functionTypes, "script"), {}, "a graph that uses its functions is whole")
+  local functionsLua, functionsWhy = graph.lua(functions, "functions")
+  check.ok(functionsLua, "and builds: " .. tostring(type(functionsWhy) == "table" and functionsWhy.message))
+  local printed = {}
+  local oldPrint = print
+  print = function(...)
+    printed[#printed + 1] = table.concat({ tostring(...) }, " ")
+  end
+  local ran, runWhy = pcall(function()
+    local T = assert(loadstring(assert(functionsLua), "=functions"))()
+    T.update({ node = {} }, 0)
+  end)
+  print = oldPrint
+  check.ok(ran, "its code runs: " .. tostring(runWhy))
+  check.equal(printed, { "50", "1" }, "each use runs its own blocks: 21 doubled, and 4, the default, doubled; then the typed 1")
+  local inside = functions.functions[2]
+  local insideTypes = wires.withFunctions(types, functions, inside, "script")
+  check.equal(wires.warnings({ format = 1, blocks = inside.blocks }, insideTypes, "script"), {},
+    "inside a function, its Inputs runs its flow, as an event does")
+  local looped = copy(functions)
+  looped.functions[1].blocks[#looped.functions[1].blocks + 1] = { id = "fdb000", type = "function.fn0000", x = 0, y = 300 }
+  local _, loopWhy = graph.lua(looped, "looped")
+  check.ok(loopWhy and loopWhy.message:find("Double uses itself", 1, true), "a function that uses itself does not build: "
+    .. tostring(loopWhy and loopWhy.message))
+  local wrong = copy(functions)
+  blockOf(wrong, "dbl000").inputs = { nothing = "add003.result" }
+  local _, wrongWhy = graph.lua(wrong, "wrong")
+  check.equal(wrongWhy and wrongWhy.block, "dbl000", "a wire into a pin that the function lacks names the use")
+  local deep = copy(functions)
+  deep.functions[1].blocks[2].inputs.b = "gone00.result"
+  local _, deepWhy = graph.lua(deep, "deep")
+  check.ok(deepWhy and deepWhy.block and deepWhy.block:match("^dbl00[01]_fmu000$"), "a problem inside names the use, then the block: "
+    .. tostring(deepWhy and deepWhy.block))
+
+  -- an ira-shader's function gives values only, and a block that uses it shows in its picture what its Outputs block takes
+  local halved = { format = 1, functions = {
+    { id = "fn0002", name = "Half", inputs = { { name = "c", kind = "color" } }, outputs = { { name = "half", kind = "color" } },
+      blocks = {
+        { id = "fin002", type = "function.in", x = 0, y = 0 },
+        { id = "fmu002", type = "math.multiply", x = 200, y = 0, inputs = { a = "fin002.c" }, values = { b = 0.5 } },
+        { id = "fou002", type = "function.out", x = 400, y = 0, inputs = { half = "fmu002.result" } },
+      } },
+  }, blocks = {
+    { id = "tim002", type = "input.time", x = 0, y = 0 },
+    { id = "hlf002", type = "function.fn0002", x = 200, y = 0, values = { c = { 1, 0.5, 0, 1 } } },
+    { id = "out002", type = "output.color", x = 400, y = 0, inputs = { color = "hlf002.half" } },
+  } }
+  local halvedGlsl, halvedWhy = graph.glsl(halved)
+  check.ok(halvedGlsl and halvedGlsl:find("0.5", 1, true), "an ira-shader's function builds: "
+    .. tostring(halvedGlsl or type(halvedWhy) == "table" and halvedWhy.message))
+  check.ok(graph.blockGlsl(halved, "hlf002"), "and a block that uses it has its picture")
+
   -- a graph that cannot be built names its block
   local broken = copy(texted)
   blockOf(broken, "add001").inputs.b = "txt009.text"
