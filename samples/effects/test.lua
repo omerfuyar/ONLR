@@ -1,8 +1,10 @@
--- Checks the moonshine package (DESIGN 11.11): a group drawn through its effects, at its node's place and not twice
--- moved, an effect turned off, a property changed, the order of the effects, an effect removed, and a chain with no
--- effect.
+-- Checks the moonshine package (DESIGN 11.11): its effects are shader files that onlr.shader's passes name, which each make
+-- a shader on the computer and in GLSL ES, as a phone runs them (check.lua); desaturate greys the square where its node is;
+-- a blur spreads it; a glow adds the bright nodes back over their blur; a vignette darkens the corners; and each effect of
+-- the manifest, which the inspector's Add effect adds, names files that load.
 local check = require("check")
 local onlr = require("onlr")
+local shaders = require("onlr.library.shader")
 
 -- The window's pixels, as LÖVE shows them at the end of the frame.
 local function capture()
@@ -23,90 +25,81 @@ local function color(x, y)
   return ("%d %d %d"):format(rgb(x, y))
 end
 
--- LÖVE's own, before any chain draws.
-local getWidth = love.graphics.getWidth
+-- A pass of a file of the package, with its values.
+local function pass(name, values, blend)
+  return { shader = shaders.load("packages/moonshine/effects/" .. name .. ".glsl"), values = values or {}, blend = blend }
+end
 
 check.run(function()
   local effects = assert(onlr.tree.find("Effects"))
-  local moon = effects.components.moonshine
-  check.ok(moon.chain:get() == nil, "the chain is made when it first draws")
+  local shader = effects.components.onlr.shader
+
+  -- every file of the package makes a shader, in GLSL ES too
+  for _, item in ipairs(love.filesystem.getDirectoryItems("packages/moonshine/effects")) do
+    local name = item:match("^(.+)%.glsl$")
+    if name then
+      check.ok(pcall(shaders.load, "packages/moonshine/effects/" .. item), "loads: " .. item)
+    end
+  end
 
   -- Desaturated fully: the red square is grey, where its node is.
   local r, g, b = rgb(45, 35)
   check.ok(r == g and g == b and r > 40 and r < 120, ("the square is grey: %d %d %d"):format(r, g, b))
   check.equal(color(85, 65), "0 0 0", "and is not moved twice")
-  check.ok(moon.chain:get() ~= nil, "the chain is made")
+  shader.passes[1].values.strength = 0
+  check.equal(color(44, 35), "255 0 0", "with a strength of 0, the square is red")
 
-  -- An effect turned off is skipped.
-  moon.effect.desaturate:setEnabled(false)
-  check.equal(color(45, 35), "255 0 0", "with desaturate off, the square is red")
-  moon.effect.desaturate:setEnabled(true)
-
-  -- A property that a script changes reaches the effect.
-  moon.effect.desaturate.strength = 0
-  check.equal(color(45, 35), "255 0 0", "with a strength of 0, the square is red")
-  moon.effect.colorgradesimple.factors.r = 0.5
+  -- colorgrade's factors multiply each colour
+  shader.passes = { pass("colorgrade", { factors = { 0.5, 1, 1 } }) }
   r = rgb(45, 35)
-  check.ok(math.abs(r - 128) <= 1, "colorgradesimple halves the red: " .. r)
+  check.ok(math.abs(r - 128) <= 1, "colorgrade halves the red: " .. r)
 
-  -- order: the effects apply in the order that it names. Desaturated after the red is halved, the square is a dark
-  -- grey; halved after it is desaturated, its green and blue stay whole and its red is halved.
-  moon.effect.desaturate.strength = 1
-  moon.chain.order = { "colorgradesimple", "desaturate" }
-  local r1, g1, b1 = rgb(45, 35)
-  check.ok(r1 == g1 and g1 == b1, ("graded, then desaturated: grey, %d %d %d"):format(r1, g1, b1))
-  moon.chain.order = { "desaturate" }
-  local r2, g2 = rgb(45, 35)
-  check.ok(r2 < g2, ("desaturated, then graded by name after it: the red is less, %d %d"):format(r2, g2))
-  moon.effect.desaturate.strength = 0
-  moon.chain.order = {}
-
-  -- The effects measure with the size of what the chain draws into, such as push's canvas, and not with the window's,
-  -- through moonshine's own functions in ONLR's copy; LÖVE's are never replaced, and the group's nodes see the window's.
-  -- A new size makes the chain anew.
-  local moonshine = require("moonshine")
-  local real = moonshine.effects.desaturate
-  local made
-  moonshine.effects.desaturate = function(m)
-    made = { moonshine.getWidth(), moonshine.getHeight(), moonshine.newCanvas():getWidth(), love.graphics.getWidth == getWidth }
-    return real(m)
+  -- a blur, two passes across and down, spreads the square beyond its edge
+  shader.passes = { pass("blur", { direction = { 1, 0 }, sigma = 2 }), pass("blur", { direction = { 0, 1 }, sigma = 2 }) }
+  -- what a sharp square never has: shades between its red and the black beside it, along a row across its edge
+  local function soft(y)
+    local shot, shades = capture(), 0
+    for x = 30, 70 do
+      local v = math.floor(shot:getPixel(x, y) * 255 + 0.5)
+      if v > 10 and v < 245 then
+        shades = shades + 1
+      end
+    end
+    return shades
   end
-  local seen
-  local target = love.graphics.newCanvas(64, 32)
-  love.graphics.push("all")
-  love.graphics.setCanvas(target)
-  moon.chain:drawTree(function()
-    seen = love.graphics.getWidth()
-  end)
-  love.graphics.pop()
-  moonshine.effects.desaturate = real
-  local windowWidth = love.graphics.getWidth()
-  check.equal(made, { 64, 32, 64, true }, "an effect is made at the size of the canvas that the chain draws into")
-  check.equal(seen, windowWidth, "the group's nodes measure the window")
-  check.ok(windowWidth ~= 64 and love.graphics.getWidth == getWidth, "and LÖVE's functions are its own")
-  check.equal(moonshine.getWidth(), windowWidth, "outside a chain, moonshine measures the window")
+  check.ok(soft(35) >= 4, "a blur spreads the red beyond the edge: " .. soft(35))
+  r = rgb(45, 35)
+  check.ok(r > 128, "and keeps the middle red: " .. r)
 
-  -- The chain changes its own nodes only (DESIGN 11.3): a green mark drawn before it, outside its square, stays green, and
-  -- is neither covered by the chain's picture nor greyed by its effects.
-  local mark = onlr.tree.newNode("Mark")
-  mark:setParent(onlr.tree.root, 1)
-  mark.posX, mark.posY = 100, 60
-  mark:addComponent("onlr.shape", { width = 20, height = 20 })
-  mark:addComponent("onlr.paint", { color = { 0, 1, 0, 1 } })
-  check.frames(1)
-  check.equal(color(110, 70), "0 255 0", "what drew before the chain is not covered")
-  mark:destroy()
-  check.frames(1)
+  -- glow: the bright square stays whole, and its blur shines beyond it, added back over it by nodes.glsl's add
+  local square = assert(onlr.tree.find("Square"))
+  square.components.onlr.paint.color = { 1, 1, 1, 1 }
+  shader.passes = {
+    pass("glow-bright", { threshold = 0.7 }),
+    pass("blur", { direction = { 1, 0 }, sigma = 3 }),
+    pass("blur", { direction = { 0, 1 }, sigma = 3 }),
+    pass("nodes", {}, "add"),
+  }
+  check.equal(color(44, 35), "255 255 255", "a glow keeps its nodes whole")
+  check.ok(soft(35) >= 4, "and shines beyond them: " .. soft(35))
 
-  -- An effect removed: the chain is made again without it.
-  local built = moon.chain:get()
-  effects:removeComponent("moonshine.effect.colorgradesimple")
-  check.frames(1) -- a component is taken off when the frame ends
-  check.equal(color(45, 35), "255 0 0", "without colorgradesimple, the red is whole")
-  check.ok(moon.chain:get() ~= built, "the chain was made again")
+  -- a vignette darkens the corners of the picture, not its middle
+  shader.passes = { pass("vignette", { opacity = 1, radius = 0.2, softness = 0.1 }) }
+  local big = onlr.tree.newNode("Big", effects)
+  big.posX, big.posY = -40, -30
+  big:addComponent("onlr.shape", { width = 160, height = 120 })
+  big:addComponent("onlr.paint", { color = { 1, 1, 1, 1 } })
+  check.frames(2)
+  check.equal(color(1, 1), "0 0 0", "a vignette darkens the corner")
+  check.equal(color(80, 60), "255 255 255", "and leaves the middle")
+  big:destroy()
 
-  -- A chain with no effect draws its nodes as they are.
-  effects:removeComponent("moonshine.effect.desaturate")
-  check.frames(1)
-  check.equal(color(45, 35), "255 0 0", "a chain with no effect draws as it is")
+  -- each effect of the manifest names files that load, and a glow's last pass adds
+  local manifest = onlr.readData("packages/moonshine/manifest.lua")
+  for _, effect in ipairs(manifest.effects) do
+    for _, item in ipairs(effect.items) do
+      check.ok(love.filesystem.getInfo(item.shader) ~= nil, ("%s names %s"):format(effect.name, item.shader))
+    end
+  end
+  check.ok(#manifest.effects >= 15, "the manifest offers every effect: " .. #manifest.effects)
 end)

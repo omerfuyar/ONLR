@@ -912,7 +912,39 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
             set(whole)
           end, itemBlocked), itemLock, itemLockKey)
       end
-      inner[#inner + 1] = ui.row({}, { ui.space(), listButton(id .. ":add", "+", "Add", function()
+      -- a list that takes presets has a button that adds those of the packages' manifests, each its items at once (DESIGN 6.2, 11.11)
+      local presets = decl.options and decl.options.presets
+      ---@type ui.Element|false
+      local presetButton = false
+      if type(presets) == "table" and type(presets.field) == "string" then
+        presetButton = ui.button(tostring(presets.label), { id = id .. ":presets", tooltip = "Add what the project's packages offer", onClick = function()
+          local groups = {}
+          for _, entry in ipairs(project.manifests()) do
+            local entries = {}
+            for _, preset in ipairs(type(entry.manifest[presets.field]) == "table" and entry.manifest[presets.field] or {}) do
+              if type(preset) == "table" and type(preset.name) == "string" and type(preset.items) == "table" then
+                entries[#entries + 1] = { label = preset.name, tooltip = type(preset.description) == "string" and preset.description or nil,
+                  onClick = function()
+                    local whole = copy(list)
+                    for _, item in ipairs(preset.items) do
+                      whole[#whole + 1] = copy(item)
+                    end
+                    set(whole)
+                  end }
+              end
+            end
+            if #entries > 0 then
+              groups[#groups + 1] = { label = entry.name, entries = entries }
+            end
+          end
+          if #groups == 0 then
+            self.panel:openMenu({ { label = "No package of the project offers any", enabled = false } })
+          else
+            self.panel:openMenu(#groups == 1 and groups[1].entries or groups)
+          end
+        end })
+      end
+      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), presetButton, listButton(id .. ":add", "+", "Add", function()
         local whole = copy(list)
         local item = decl.item and decl.item.default
         if item == nil then

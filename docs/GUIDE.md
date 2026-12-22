@@ -43,7 +43,7 @@ How the pieces fit together:
 
 - **LÖVE** provides the window, graphics, audio, input, physics, filesystem, and main loop—ONLR adds no renderer or physics of its own.
 - **Engine (`packages/onlr/`)** loads node files and components, drives component lifecycles, includes core components (sprites, text, shapes, cameras), and compiles graphs.
-- **Packages** wrap LÖVE libraries (such as `bump`, `baton`, or `moonshine`) as components (section 7). You can also require them directly in scripts.
+- **Packages** wrap LÖVE libraries (such as `bump` or `baton`) as components, or ship a library's shaders as files (`moonshine`) (section 7). You can also require them directly in scripts.
 - **Editor** lets you build node files, edit properties, run and inspect the live game, and export builds (sections 2, 8, 9).
 - **Your code** lives in Lua scripts edited in your external code editor; ONLR does not embed a text editor.
 
@@ -498,6 +498,7 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 - **From scripts:** Update uniforms via `self.node.components.onlr.shader.passes[1].values.amount = 1`.
 - **`extern number time`** animates automatically (`Motion` overlay toggles preview animation).
 - **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. It needs **Covers** set to `picture`.
+- **Add effect**, beside the passes list's **+**, adds an effect of your project's packages, such as moonshine's **Blur** or **Glow**, with all the passes it needs. Screen effects want **Covers** set to `picture`.
 - **Blend:** each pass mixes its result with what is under it. `normal` shows the result as it is; `add`, `subtract`, `multiply`, `screen`, `lighten` and `darken` mix it with the picture before it, as LÖVE's blend modes do.
 - Invalid shaders or shaders incompatible with mobile GLSL ES log warnings in **Console** and **Inspector**. See the **Shaders** and **Ira-shaders** rooms in `samples/gallery`.
 
@@ -566,7 +567,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`     |
 | `bump`         | AABB collision & sliding                  | `world`, `body`                      |
 | `flux`         | Property tweening                         | `tweens`                             |
-| `moonshine`    | Post-processing effect chains             | `chain`, `effect`                    |
+| `moonshine`    | Screen effects as shader files            | none: **Add effect** on `onlr.shader` |
 | `particles`    | LÖVE particle systems                     | `emitter`                            |
 | `physics`      | Box2D rigid-body physics                  | `world`, `body`, `collider`, `joint` |
 | `shadows`      | 2D dynamic lighting & shadows             | `world`, `light`, `caster`           |

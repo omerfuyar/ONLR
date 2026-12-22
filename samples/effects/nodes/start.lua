@@ -1,5 +1,5 @@
--- The moonshine package's sample: a red square under a node that draws through two effects, desaturate and
--- colorgradesimple, at a place that is not the window's corner.
+-- The moonshine package's sample: a red square under a node that shades its nodes as one picture through moonshine's
+-- desaturate, at a place that is not the window's corner.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -12,12 +12,11 @@ return {
       posX = 40,
       posY = 30,
       components = {
-        moonshine = {
-          chain = {},
-          effect = {
-            colorgradesimple = {},
-            desaturate = {
-              strength = 1,
+        onlr = {
+          shader = {
+            covers = "picture",
+            passes = {
+              { shader = "packages/moonshine/effects/desaturate.glsl", values = { strength = 1 } },
             },
           },
         },

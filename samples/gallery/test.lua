@@ -200,7 +200,7 @@ check.run(function()
       walls:send("mousepressed", rx, ry, 2)
       check.equal(finder:isOpen(2, 1), true, "and takes it")
     elseif root.name == "Together" then
-      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
+      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and onlr.shader
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
       local getPosition, isDown = love.mouse.getPosition, love.mouse.isDown
       local mouse = { x = 0, y = 0, down = false }
@@ -306,8 +306,12 @@ check.run(function()
       local spot = lamp.components.lamp.spot
       check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
+      local passes = root.components.onlr.shader.passes
+      local crt = passes[2].shader
       tree.find("CRT"):send("changed", false)
-      check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")
+      check.equal(passes[2].shader, nil, "a checkbox turns a pass off")
+      tree.find("CRT"):send("changed", true)
+      check.equal(passes[2].shader, crt, "and on again")
     end
   end
 

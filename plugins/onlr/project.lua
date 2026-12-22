@@ -610,6 +610,7 @@ local functions = {
     doc = "Add packages of ONLR's to the project and move others to the trash, in one step; a package that anything uses stays", fn = changePackages },
   unusedPackages = { sig = "value()", doc = "The project's packages that nothing uses", fn = unusedPackages },
   usesOfPackages = { sig = "value()", doc = "What of the project uses each of its packages, by name: a list of file and how", fn = usesOfPackages },
+  manifests = { sig = "value()", doc = "The manifests of the project's packages, each with its folder's name, by name", fn = packaging.manifests },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)
     getFile(path)
     emitChanged({ path }, true)

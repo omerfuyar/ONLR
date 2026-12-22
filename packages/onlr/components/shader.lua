@@ -30,7 +30,11 @@ Shader.passes = onlr.property.list(onlr.property.group({
     description = "How the pass's result mixes with what is under it; normal shows the result as it is",
   }),
   values = onlr.property.values({ description = "Shader uniform overrides" }),
-}), { description = "Shader passes applied in order" })
+}), {
+  description = "Shader passes applied in order",
+  -- the packages' effects, such as moonshine's glow, each the passes that it needs (DESIGN 11.11)
+  presets = { field = "effects", label = "Add effect" },
+})
 
 -- The pictures that the passes draw into, kept while the size of what they draw into stays.
 ---@type love.Canvas[]
@@ -82,7 +86,7 @@ local function into(canvas, draw)
   love.graphics.pop()
 end
 
--- Draws a picture through a shader, with no place, as moonshine.chain does (DESIGN 11.11), by a pass's blend.
+-- Draws a picture through a shader, with no place, so it is not moved twice, by a pass's blend.
 local function shade(canvas, s, blend)
   love.graphics.push("all")
   love.graphics.origin()

@@ -282,16 +282,10 @@ end
 ---the list opens, as the project's packages change.
 ---@return {name: string, arguments: string, doc: string?, label: string, place: string}[]
 function calls.messages()
-  local folder = project.folder()
   local out = {}
-  local entries = folder ~= "" and format.list(folder .. "packages") or {}
-  table.sort(entries, function(a, b)
-    return a.name < b.name
-  end)
-  for _, entry in ipairs(entries) do
-    local path = folder .. "packages/" .. entry.name .. "/manifest.lua"
-    local ok, manifest = pcall(format.read, entry.type == "folder" and text(path) or "", path)
-    for _, m in ipairs(ok and type(manifest) == "table" and type(manifest.messages) == "table" and manifest.messages or {}) do
+  for _, entry in ipairs(project.manifests()) do
+    local manifest = entry.manifest
+    for _, m in ipairs(type(manifest.messages) == "table" and manifest.messages or {}) do
       if type(m) == "table" and type(m.name) == "string" and format.isName(m.name) then
         out[#out + 1] = { name = m.name, arguments = type(m.arguments) == "string" and m.arguments or "",
           doc = type(m.doc) == "string" and m.doc or nil, label = labelOf(m.name),

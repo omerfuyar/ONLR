@@ -37,6 +37,11 @@ local gradient = require("onlr.library.gradient")
 ---@class onlr.PointOptions : onlr.PropertyOptions
 ---@field handles? boolean the node view's Shape tool drags the point, or each point of a list, in the node's space
 
+---@class onlr.ListOptions : onlr.PointOptions
+---@field presets? {field: string, label: string} a list only: the field of the packages' manifests whose entries the inspector's
+---button of that label adds, each a name and the items that it adds at once, as onlr.shader's Add effect adds a glow's four passes
+---(DESIGN 6.2, 11.11)
+
 ---@class onlr.ChoiceOptions : onlr.PropertyOptions
 ---@field choices string[] the texts to choose from
 
@@ -92,6 +97,7 @@ local TAKEN = {
   size = { font = true },
   extensions = { file = true },
   handles = { vector = true, list = true },
+  presets = { list = true },
   blend = { gradient = true },
   columns = { curve = true },
   preload = { nodeFile = true },
@@ -560,11 +566,15 @@ end
 ---Rows of one kind, which the user adds and removes. The component gets a list: self.frames[1].
 ---@generic T
 ---@param item T a property
----@param options? onlr.PointOptions handles only for a list of vectors
+---@param options? onlr.ListOptions handles only for a list of vectors
 ---@return T[]
 function property.list(item, options)
   if not property.isDeclaration(item) then
     fail("a list holds one property")
+  end
+  local presets = options and options.presets
+  if presets ~= nil and (type(presets) ~= "table" or type(presets.field) ~= "string" or type(presets.label) ~= "string") then
+    fail("a list's presets is a table of a field of the packages' manifests and a button's label")
   end
   return declare("list", {}, options, { item = item })
 end

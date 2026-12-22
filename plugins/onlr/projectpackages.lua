@@ -583,4 +583,30 @@ local packaging = {
   unusedPackages = unusedPackages,
   usesOfPackages = usesOfPackages,
 }
+---The manifests of the project's packages, each with its folder's name, by name: what each declares for the editor, such as the
+---messages that its components send and its effects (DESIGN 6.8, 11.2). A manifest that does not read is passed over.
+---@return {name: string, manifest: table}[]
+function packaging.manifests()
+  local out = {}
+  if not cache.P then
+    return out
+  end
+  local entries = format.list(absolute("packages")) or {}
+  table.sort(entries, function(a, b)
+    return a.name < b.name
+  end)
+  for _, entry in ipairs(entries) do
+    local path = absolute("packages/" .. entry.name .. "/manifest.lua")
+    if entry.type == "folder" and fs.info(path) then
+      local ok, manifest = pcall(function()
+        return format.read(fs.read(path) or "", path)
+      end)
+      if ok and type(manifest) == "table" then
+        out[#out + 1] = { name = entry.name, manifest = manifest }
+      end
+    end
+  end
+  return out
+end
+
 return packaging
