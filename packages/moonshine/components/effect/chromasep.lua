@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.chromasep : onlr.Component
 local Effect = {}
 
+Effect.description = "Chromatic aberration colour split effect."
+
 Effect.angle = onlr.property.number(0, { angle = true, description = "Split direction in radians" })
 Effect.radius = onlr.property.number(0, { min = 0, description = "Colour separation distance in pixels" })
 

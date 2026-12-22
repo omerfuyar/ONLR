@@ -4,9 +4,11 @@ local onlr = require("onlr")
 ---@class thing : onlr.Component
 local Thing = {}
 
+Thing.description = "A test component with every property kind."
+
 Thing.speed = onlr.property.number(10, { min = 0, max = 100 })
 Thing.count = onlr.property.integer(1)
-Thing.label = onlr.property.string("thing", { label = "Shown name" })
+Thing.label = onlr.property.string("thing")
 Thing.solid = onlr.property.bool(true)
 Thing.mode = onlr.property.choice("walk", { choices = { "walk", "fly" } })
 Thing.tint = onlr.property.color({ 1, 1, 1, 1 })

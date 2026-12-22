@@ -12,6 +12,8 @@ local onlr = require("onlr")
 ---@field private contacts table[] what Box2D told during the last step, which the nodes are told after it
 local World = {}
 
+World.description = "2D rigid-body physics world for physics.body components."
+
 World.conflicts = { "bump.world" }
 
 World.gravity = onlr.property.vector(0, 640, { description = "Gravity acceleration in pixels/s²" })

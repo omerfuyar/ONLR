@@ -5,6 +5,8 @@ local widget = require("suit.widget")
 ---@class suit.label : suit.widget
 local Label = {}
 
+Label.description = "Text label drawn inside the game UI."
+
 Label.text = onlr.property.string("Label", { translate = true })
 Label.font = onlr.property.font({ size = 12 })
 Label.align = onlr.property.choice("left", { choices = { "left", "center", "right" } })

@@ -8,13 +8,15 @@ local i18n = require("smiti18n")
 ---@class smiti18n.language : onlr.Component
 local Language = {}
 
+Language.description = "Active game language; place it on the top node so it stays loaded while the root node changes."
+
 -- The folder of the languages' files. Each returns a table of one language, { de = { menu = { start = "Starten" } } }.
 local FOLDER = "languages"
 
 ---Active language name, matching a file in languages/ (such as de for languages/de.lua).
-Language.language = onlr.property.string("en", { pick = "name", folder = FOLDER })
+Language.language = onlr.property.string("en", { pick = "name", folder = FOLDER, description = "Active language name, matching a file in languages/ (such as de for languages/de.lua)." })
 ---Fallback language used when a key is missing in the active language.
-Language.fallback = onlr.property.string("en", { pick = "name", folder = FOLDER })
+Language.fallback = onlr.property.string("en", { pick = "name", folder = FOLDER, description = "Fallback language used when a key is missing in the active language." })
 
 -- The translator that the engine is given: smiti18n's text of an id, with the values of its %{name}s.
 local function translator(id, values)

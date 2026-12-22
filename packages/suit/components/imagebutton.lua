@@ -6,6 +6,8 @@ local widget = require("suit.widget")
 ---@class suit.imagebutton : suit.widget
 local ImageButton = {}
 
+ImageButton.description = "Clickable button using images for normal, hovered, and pressed states."
+
 ImageButton.image = onlr.property.image({ description = "Button image (sets the button size)" })
 ImageButton.hovered = onlr.property.image({ description = "Image shown while hovered; falls back to image" })
 ImageButton.active = onlr.property.image({ description = "Image shown while pressed; falls back to hovered" })

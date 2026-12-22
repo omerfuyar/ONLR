@@ -36,10 +36,10 @@ local function typeHeading(typeName)
 end
 local function typeTooltip(typeName)
   local source = shared.typeSource(typeName)
-  local docs = shared.typeDocs(typeName)
+  local info = project.typeInfo(typeName)
   local from = source and ("From " .. source.file) or nil
-  if docs and docs.type then
-    return from and (docs.type .. " " .. from) or docs.type
+  if info and info.description then
+    return from and (info.description .. " " .. from) or info.description
   end
   return from
 end
@@ -295,6 +295,85 @@ local function isLocked(file, paths, key)
   return false
 end
 
+-- Whether lock key k belongs to a field or item strictly inside prefix (using "." for group fields and "#" for list items).
+local function isDescendantKey(k, prefix)
+  local n = #prefix
+  if #k <= n + 1 or k:sub(1, n) ~= prefix then
+    return false
+  end
+  local sep = k:sub(n + 1, n + 1)
+  return sep == "." or sep == "#"
+end
+
+-- Counts distinct locked keys strictly inside prefix across the given node paths.
+local function countLockedInside(file, paths, prefix)
+  local byNode = lockedValues()[file]
+  local seen, count = {}, 0
+  for _, path in ipairs(type(byNode) == "table" and paths or {}) do
+    local keys = type(byNode[path]) == "table" and byNode[path] or nil
+    for k, on in pairs(keys or {}) do
+      if on and isDescendantKey(k, prefix) and not seen[k] then
+        seen[k] = true
+        count = count + 1
+      end
+    end
+  end
+  return count
+end
+
+-- Whether prefix itself or any field/item inside it is locked on any of paths.
+local function hasLockedAtOrInside(file, paths, prefix)
+  return isLocked(file, paths, prefix) or countLockedInside(file, paths, prefix) > 0
+end
+
+-- Shifts list-item lock keys down when item removedIndex is deleted from listKey (DESIGN 13.4).
+local function shiftListLocks(file, paths, listKey, removedIndex)
+  local all = format.copy(lockedValues())
+  local byNode = type(all[file]) == "table" and all[file] or nil
+  if not byNode then
+    return
+  end
+  local prefix = listKey .. "#"
+  local n = #prefix
+  local changed = false
+  for _, path in ipairs(paths) do
+    local keys = type(byNode[path]) == "table" and byNode[path] or nil
+    if keys then
+      local updated, nodeChanged = {}, false
+      for k, on in pairs(keys) do
+        if on then
+          if #k > n and k:sub(1, n) == prefix then
+            local numStr, rest = k:sub(n + 1):match("^(%d+)(.*)$")
+            local idx = numStr and tonumber(numStr)
+            if idx and (rest == "" or rest:sub(1, 1) == "." or rest:sub(1, 1) == "#") then
+              if idx == removedIndex then
+                nodeChanged = true
+              elseif idx > removedIndex then
+                updated[prefix .. (idx - 1) .. rest] = true
+                nodeChanged = true
+              else
+                updated[k] = true
+              end
+            else
+              updated[k] = true
+            end
+          else
+            updated[k] = true
+          end
+        end
+      end
+      if nodeChanged then
+        changed = true
+        byNode[path] = next(updated) and updated or nil
+      end
+    end
+  end
+  if changed then
+    all[file] = next(byNode) and byNode or nil
+    project.setSetting("lockedValues", all)
+  end
+end
+
 -- Locks the value, or each of a row's, on every node, or unlocks them on every node while one has one locked.
 local function toggleLock(file, paths, key)
   local all = format.copy(lockedValues())
@@ -316,12 +395,17 @@ end
 ---@field on boolean
 ---@field element ui.Element
 
+---@param containerPrefix? string
 ---@return onlr.editor.Lock
-local function lockOf(id, file, paths, key)
+local function lockOf(id, file, paths, key, containerPrefix)
   local on = isLocked(file, paths, key)
+  local inside = (not on and containerPrefix) and countLockedInside(file, paths, containerPrefix) or 0
+  local tip = on and "Locked in Inspector (click to unlock)"
+    or inside > 0 and ("Lock value in Inspector (%d locked inside)"):format(inside)
+    or "Lock value in Inspector"
   return { on = on, element = ui.row({ id = id .. ":lock", slot = "start", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
     toggleLock(file, paths, key)
-  end, tooltip = on and "Locked in Inspector (click to unlock)" or "Lock value in Inspector" },
+  end, tooltip = tip },
     { ui.icon(on and "lock" or "lockOpen", { color = on and "accent" or "textDim" }) }) }
 end
 
@@ -566,8 +650,8 @@ function Inspector:control(subject, id, decl, value, set)
 end
 
 -- A list's small square button, × at an item's end and + below its items, alike in size and look.
-local function listButton(id, glyph, tooltip, onClick)
-  return ui.button(glyph, { id = id, width = 28, tooltip = tooltip, onClick = onClick })
+local function listButton(id, glyph, tooltip, onClick, disabled)
+  return ui.button(glyph, { id = id, width = 28, disabled = disabled, tooltip = tooltip, onClick = onClick })
 end
 
 -- Short inline label for compact numeric tuples (quad, ranges, attenuation, pairs).
@@ -651,8 +735,9 @@ end
 -- lock: the value's lock, at the row's start, for a component's property and a node's own field; a locked value's controls are dimmed
 -- and take nothing, nor a drop (DESIGN 13.4).
 ---@param lock onlr.editor.Lock?
-function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove, lock)
-  local name = title or (decl.options and decl.options.label) or shared.words(decl.name or "")
+---@param lockKey? string
+function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove, lock, lockKey)
+  local name = title or shared.words(decl.name or "")
   local description = decl.options and decl.options.description
   if decl.kind == "group" or decl.kind == "list" then
     -- a group and a list fold, as a component does, under a heading whose click unfolds them, folded until the user opens them; the
@@ -732,6 +817,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
           if v1 == nil then v1 = field.default end
           local v2 = value == MIXED and MIXED or group[nextField.name]
           if v2 == nil then v2 = nextField.default end
+          local pairLock = lockKey and lockOf(id .. "." .. field.name, subject.file, subject.paths, { lockKey .. "." .. field.name, lockKey .. "." .. nextField.name })
           local linkKey = subject.file .. ":" .. id .. ":" .. spec.label
           local linked = spec.link and self.links[linkKey] == true
           local function setPairField(changed, other)
@@ -760,8 +846,12 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
               self.panel:redraw()
             end)
           end
+          local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+          if (pairLock and pairLock.on) or self.locked then
+            disable(control)
+          end
           local pairTip = (field.options and field.options.description) or (nextField.options and nextField.options.description)
-          inner[#inner + 1] = property(spec.label, pairTip, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
+          inner[#inner + 1] = property(spec.label, pairTip, { pairLock and pairLock.element or false, control })
           fi = fi + 2
         else
           local fieldValue = value == MIXED and MIXED or group[field.name]
@@ -783,7 +873,10 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
             end
             self:shaderValues(subject, inner, id .. "." .. field.name, shaderPath, fieldValue, setField)
           else
-            self:rows(subject, inner, id .. "." .. field.name, field, fieldValue, setField)
+            local fieldLockKey = lockKey and (lockKey .. "." .. field.name)
+            local isContainer = field.kind == "group" or field.kind == "list"
+            local fieldLock = fieldLockKey and lockOf(id .. "." .. field.name, subject.file, subject.paths, fieldLockKey, isContainer and fieldLockKey or nil)
+            self:rows(subject, inner, id .. "." .. field.name, field, fieldValue, setField, nil, nil, nil, fieldLock, fieldLockKey)
           end
           fi = fi + 1
         end
@@ -794,19 +887,30 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. i
         local itemTitle = listItemTitle(decl, item, i)
+        local itemLockKey = lockKey and (lockKey .. "#" .. i)
+        local isItemContainer = decl.item and (decl.item.kind == "group" or decl.item.kind == "list")
+        local itemLock = itemLockKey and lockOf(itemId, subject.file, subject.paths, itemLockKey, isItemContainer and itemLockKey or nil)
+        local itemBlocked = itemLockKey and hasLockedAtOrInside(subject.file, subject.paths, itemLockKey) or false
         self:rows(subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
           if new == nil then
+            if lockKey then
+              shiftListLocks(subject.file, subject.paths, lockKey, i)
+            end
             table.remove(whole, i)
           else
             whole[i] = new
           end
           set(whole, live)
-        end, itemTitle, nil, listButton(itemId .. ":remove", "\u{00D7}", "Remove", function()
-          local whole = copy(list)
-          table.remove(whole, i)
-          set(whole)
-        end))
+        end, itemTitle, nil, listButton(itemId .. ":remove", "\u{00D7}",
+          itemBlocked and "Unlock this item before removing" or "Remove", function()
+            if lockKey then
+              shiftListLocks(subject.file, subject.paths, lockKey, i)
+            end
+            local whole = copy(list)
+            table.remove(whole, i)
+            set(whole)
+          end, itemBlocked), itemLock, itemLockKey)
       end
       inner[#inner + 1] = ui.row({}, { ui.space(), listButton(id .. ":add", "+", "Add", function()
         local whole = copy(list)
@@ -1425,7 +1529,6 @@ function Inspector:fileSubject(out)
         return valueOf(other, defaults[other])
       end)
     end
-    local docs = shared.typeDocs(typeName)
     local props = info and info.properties or {}
     local i = 1
     while i <= #props do
@@ -1474,9 +1577,9 @@ function Inspector:fileSubject(out)
           end
         end
         local parts = {
-          ui.text(shortLabel(aName), { color = "textDim", tooltip = opts.description or (docs and docs.properties[aName]) or shared.words(aName) }),
+          ui.text(shortLabel(aName), { color = "textDim", tooltip = opts.description or shared.words(aName) }),
           number(cid .. ":" .. aName, aVal, setPair(aName), decl),
-          ui.text(shortLabel(bName), { color = "textDim", tooltip = nextOpts.description or (docs and docs.properties[bName]) or shared.words(bName) }),
+          ui.text(shortLabel(bName), { color = "textDim", tooltip = nextOpts.description or shared.words(bName) }),
           number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl),
         }
         if spec.link then
@@ -1532,7 +1635,7 @@ function Inspector:fileSubject(out)
             end
           end)
         end
-        local description = opts.description or (docs and docs.properties[aName]) or nextOpts.description or (docs and docs.properties[bName])
+        local description = opts.description or nextOpts.description
         body[#body + 1] = property(reset and { { text = spec.label, color = "accent" } } or spec.label, description, {
           pairLock.element, control, atEnd(mark), reset or false,
         })
@@ -1541,18 +1644,11 @@ function Inspector:fileSubject(out)
         declared[decl.name] = true
         if holds(opts.when or {}) then
           local settled = settleAngles(decl, holds) --[[@as table]]
-          -- a property's description is its option, or the `---` comment above its line in its type's file (DESIGN 13.4)
-          local doc = docs and docs.properties[decl.name]
-          if doc and not (settled.options and settled.options.description) then
-            local options = {}
-            for k, v in pairs(settled.options or {}) do
-              options[k] = v
-            end
-            options.description = doc
-            settled.options = options
-          end
+          local propLockKey = typeName .. "." .. decl.name
+          local isContainer = settled.kind == "group" or settled.kind == "list"
           self:rows(subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
-            setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
+            setProperty(decl.name), nil, propertyMark(decl.name), nil,
+            lockOf(cid .. ":" .. decl.name, file, paths, propLockKey, isContainer and propLockKey or nil), propLockKey)
         end
         i = i + 1
       end
@@ -1795,7 +1891,7 @@ function Inspector:runningSubject(out)
         body[#body + 1] = property(spec.label, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
         i = i + 1
       elseif VALUES[decl.kind] then
-        body[#body + 1] = property(decl.options and decl.options.label or shared.words(decl.name), nil, {
+        body[#body + 1] = property(shared.words(decl.name), nil, {
           self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
             if not live then
               nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })

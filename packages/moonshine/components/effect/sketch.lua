@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.sketch : onlr.Component
 local Effect = {}
 
+Effect.description = "Hand-drawn wobble distortion effect."
+
 Effect.amp = onlr.property.number(0.0007, { min = 0, description = "Wobble distortion strength" })
 Effect.center = onlr.property.vector(0, 0, { description = "Wobble animation offset" })
 

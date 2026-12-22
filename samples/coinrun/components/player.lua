@@ -5,6 +5,8 @@ local onlr = require("onlr")
 ---@class player : onlr.Component
 local Player = {}
 
+Player.description = "The playable character."
+
 -- The types that this one needs on its node. The editor adds the body with the script,
 -- and the body loads, updates and draws before the player.
 Player.needs = { "bump.body" }

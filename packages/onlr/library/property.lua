@@ -14,7 +14,6 @@ local gradient = require("onlr.library.gradient")
 ---The options that every kind takes. An option that a kind does not take is an error when the type loads.
 ---@class onlr.PropertyOptions
 ---@field description? string shown in the inspector with the property
----@field label? string shown in place of the name. Without it, cellSize shows as "Cell size".
 ---@field when? table<string, any> the inspector shows the property only while other properties of the type (or of its group) satisfy
 ---each entry: a value, { kind = "circle" }; a list, { kind = { "line", "polygon" } }; or operators { ["not"] = v, set = bool, min = n, max = n }.
 ---the component has the property all the same
@@ -84,7 +83,6 @@ local count = 0
 -- The kinds that take each option.
 local TAKEN = {
   description = true,
-  label = true,
   when = true,
   min = { integer = true, number = true, curve = true },
   max = { integer = true, number = true, curve = true },

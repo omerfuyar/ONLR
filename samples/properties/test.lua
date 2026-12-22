@@ -20,7 +20,10 @@ check.run(function()
     names[i] = p.name
   end
   check.equal({ names[1], names[2], names[3], names[#names] }, { "flag", "count", "speed", "plainColor" }, "the order of declaration")
-  check.equal(component.type("every").properties[3].decl.options.label, "Top speed", "an option")
+  check.equal(component.type("every").description, "A test component with every property kind.", "component description")
+  check.equal(component.type("every").properties[3].decl.options.description, "Pixels a second", "an option")
+  check.ok(not pcall(onlr.property.number, 1, { label = "Top speed" }), "label option is removed")
+  check.fails(function() component.type("baddesc") end, "description must be a string", "non-string description is refused")
 
   -- A component holds the values that its node file gives, and finds the others in its type.
   check.equal({ first.flag, first.count, first.speed, first.title, first.side }, { false, 7, 1.5, "hello", "right" }, "values")

@@ -12,6 +12,8 @@ local onlr = require("onlr")
 ---@field private colors table? the colours as SUIT takes them, kept so a frame makes no table
 local Theme = {}
 
+Theme.description = "Widget colors applied to SUIT widgets under this node."
+
 -- A state's colours, with SUIT's own theme's as defaults.
 local function state(bg, fg, options)
   return onlr.property.group({ bg = onlr.property.color(bg), fg = onlr.property.color(fg) }, options)

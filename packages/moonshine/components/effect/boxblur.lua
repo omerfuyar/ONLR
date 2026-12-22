@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.boxblur : onlr.Component
 local Effect = {}
 
+Effect.description = "Fast square box blur effect."
+
 Effect.radius = onlr.property.vector(3, 3, { description = "Horizontal and vertical blur radius in pixels" })
 
 effect.declare(Effect, "boxblur", function(self)

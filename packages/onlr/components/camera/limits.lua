@@ -6,6 +6,8 @@ local onlr = require("onlr")
 ---@class onlr.camera.limits : onlr.Component
 local Limits = {}
 
+Limits.description = "Clamps the camera view inside a rectangular boundary."
+
 Limits.needs = { "onlr.camera.view" }
 
 Limits.x = onlr.property.number(0, { description = "Left boundary edge" })

@@ -20,6 +20,8 @@ local onlr = require("onlr")
 ---@field private _drawn number[]? the values that the mesh was made of, to tell when the shape changed
 local Shape = {}
 
+Shape.description = "Resolved shape outline in local space."
+
 Shape.kind = onlr.property.choice("rectangle", { choices = { "rectangle", "circle", "polygon", "line" } })
 Shape.width = onlr.property.number(32, { min = 0, when = { kind = "rectangle" } })
 Shape.height = onlr.property.number(32, { min = 0, when = { kind = "rectangle" } })

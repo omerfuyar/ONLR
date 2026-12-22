@@ -4,9 +4,11 @@ local onlr = require("onlr")
 ---@class every : onlr.Component
 local Every = {}
 
+Every.description = "A test component with every property kind."
+
 Every.flag = onlr.property.bool(true)
 Every.count = onlr.property.integer(3, { min = 0, max = 10 })
-Every.speed = onlr.property.number(1.5, { description = "Pixels a second", label = "Top speed" })
+Every.speed = onlr.property.number(1.5, { description = "Pixels a second" })
 Every.title = onlr.property.string("hello")
 Every.side = onlr.property.choice("left", { choices = { "left", "right" } })
 Every.tint = onlr.property.color({ 1, 0.5, 0, 1 })

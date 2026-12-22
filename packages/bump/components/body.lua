@@ -16,6 +16,8 @@ local onlr = require("onlr")
 ---@field private reads table? the boxes' metatable, which gives them the body's solid
 local Body = {}
 
+Body.description = "Axis-aligned collision box using the node's onlr.shape rectangle or onlr.grid."
+
 -- its node's outline, or its grid of tiles
 Body.needs = { { "onlr.shape", "onlr.grid" }, { "bump.world", where = "tree" } }
 Body.conflicts = { "physics.body", "physics.collider" }
