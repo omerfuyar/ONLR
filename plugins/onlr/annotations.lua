@@ -41,8 +41,8 @@ local annotations = {}
 ---@field call onlr.Call
 ---@field place string[] such as { "LÖVE", "audio", "Source" }
 
--- The kinds of LuaCATS's types that a graph's pins have; a type that is no kind of a graph's, as a table or a union, is a
--- "value", which joins any pin (wires.meet).
+-- The kinds of LuaCATS's types that a graph's pins have, and TABLES's patterns, of a list and a table; a type that is no kind
+-- of a graph's, as a union, is a "value", which joins any pin (wires.meet).
 local KINDS = {
   number = "number",
   integer = "integer",
@@ -50,7 +50,9 @@ local KINDS = {
   boolean = "bool",
   ["onlr.Node"] = "node",
   ["love.Image"] = "image",
+  table = "table",
 }
+local TABLES = { "^[%w_%.]+%[%]$", "^%b()%[%]$", "^table%b<>$", "^%b{}$", "^%b{}%[%]$" }
 
 -- LÖVE's functions that only compute, so are value blocks: love.math's that make no generator (DESIGN 6.8). LÖVE's functions
 -- that read, by their names, get, is and has, are value blocks too.
@@ -103,6 +105,11 @@ function annotations.kindOf(type, classes, aliases)
     return "string", optional, aliases[type]
   elseif classes[type] then
     return type, optional
+  end
+  for _, pattern in ipairs(TABLES) do
+    if type:match(pattern) then
+      return "table", optional
+    end
   end
   return "value", optional
 end

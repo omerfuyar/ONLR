@@ -27,6 +27,7 @@ local wires = {}
 ---@field inputs onlr.BlockPin[] its value inputs, in order
 ---@field outputs onlr.BlockPin[] its value outputs, in order
 ---@field accepts (string[]|table<string, string[]>)? the kinds that its any pins take, or such a list for each kind of graph, as Normalize's; every kind of the graph when left out
+---@field objects boolean? its any pins join an object of any class and a call's value too, while no wire decides their kind, as a list holds any (blocks/table.lua)
 ---@field property boolean? the block names one of the graph's properties, in its values' name, whose kind its "property" pins have
 ---@field result boolean? the block is the graph's result, as an ira-shader's output: a graph has one, and wires.check names a second
 ---@field declares (string|string[]|fun(block: table): string[])? an ira-shader's: the declarations outside effect that its code needs, each once in the shader, as time's extern and a pattern's functions; a function gives them for a block, as a Gradient's that a wire gives a ramp
@@ -44,7 +45,7 @@ local wires = {}
 ---@field heads? fun(block: table): string[] a type of an ira-script's: the lines that a block of it holds once at the script's top, before
 ---its functions, as a Curve block's own curve and Smoothstep's function; a line that several blocks give is held once
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
----@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component"|"field", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
+---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component"|"field"|"items", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
 ---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers
 ---@field call onlr.Call? a call's block's type's call, which wires.typeOf gives (blocks/call.lua)
 ---@field form {inputs: onlr.BlockPin[], outputs: onlr.BlockPin[]}? a call of several forms: the pins of the chosen one
@@ -68,6 +69,7 @@ local wires = {}
 ---@class onlr.BlockBuild
 ---@field inputs table<string, string> each input's code, by its name: a local's name, a property, or a literal, which an operator takes as it is
 ---@field any string the kind of the block's any pins, "number" while no wire decides it
+---@field decided string? the kind of the block's any pins that a wire decided, nil while none does
 ---@field graph "script"|"shader" the kind of graph, so the code is Lua or GLSL
 ---@field id string the block's id, which names what a block keeps on its component, as a Delay's self._delay_<id>
 ---@field values table the block's values, such as the name of the property that it names
@@ -97,7 +99,7 @@ local wires = {}
 ---The kinds that the value pins of each kind of graph may have, in the order that the editor offers them (DESIGN 6.8). A
 ---property of another kind, such as a sound, gives a block's pin its own kind, which joins only a pin of the same.
 wires.KINDS = {
-  script = { "bool", "integer", "number", "string", "vector", "color", "image", "node" },
+  script = { "bool", "integer", "number", "string", "vector", "color", "image", "node", "table" },
   shader = { "number", "vector", "vector3", "color" },
 }
 
@@ -165,10 +167,13 @@ wires.CLASSES = {
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
 -- The kind of a pin that gets a property's value, by the property's kind (DESIGN 6.2): a choice is its chosen text, and a
--- file and a node file their paths. In an ira-shader an integer is a float, as GLSL's numbers are.
+-- file and a node file their paths, and a list and a group are tables. In an ira-shader an integer is a float, as GLSL's
+-- numbers are.
 local function propertyKind(kind, graphKind)
   if kind == "choice" or kind == "file" or kind == "nodeFile" then
     return "string"
+  elseif kind == "list" or kind == "group" then
+    return "table"
   elseif kind == "integer" and graphKind == "shader" then
     return "number"
   end
@@ -364,6 +369,15 @@ local function propertyKindOf(graph, block, t, graphKind)
   return property and propertyKind(property.kind, graphKind) or "none"
 end
 
+-- The kinds whose values are no tables in Lua, beside LÖVE's classes: a pin of any other, as a vector, a node or a component,
+-- joins a table's, and a table's joins it (wires.meet).
+local NO_TABLES = { bool = true, integer = true, number = true, string = true, image = true, sound = true, font = true, shader = true,
+  file = true, nodeFile = true, choice = true }
+
+local function isTable(kind)
+  return not NO_TABLES[kind] and not kind:match("^love%.")
+end
+
 ---Whether an output of one kind joins an input of another: the same kind, an integer into a number, a toggle into a number,
 ---a number into a vector or a colour, and in an ira-shader a number and the vectors of any size (DESIGN 6.8). Neither kind is "any": wires.canJoin weighs those.
 ---@param from string the output's kind
@@ -383,8 +397,12 @@ function wires.meet(from, to, graphKind, parents)
   if from == "bool" and (to == "number" or to == "integer") then
     return true
   end
-  -- a call's value of no kind of a graph's, such as a table, joins any pin, as Lua takes it (DESIGN 6.8)
+  -- a call's value of no kind of a graph's, such as a union, joins any pin, as Lua takes it (DESIGN 6.8)
   if from == "value" or to == "value" then
+    return true
+  end
+  -- a table joins whatever is a table in Lua: a color is a list of four numbers, and a vector has the fields x and y
+  if (from == "table" and isTable(to)) or (to == "table" and isTable(from)) then
     return true
   end
   -- an object joins a pin of a class that its own class comes from: an image a love.Drawable
@@ -608,7 +626,11 @@ function wires.allowed(graph, types, graphKind, id, kinds)
   if k and k.any ~= "any" then
     return { k.any }
   end
-  return accepted(t, graphKind)
+  local out = accepted(t, graphKind)
+  if t.objects then
+    out[#out + 1] = "value" -- which joins any pin, so an object of a class goes into a list, and out of it
+  end
+  return out
 end
 
 -- Whether an output and an input can meet, each "any" weighed by what its block may still take.
@@ -1073,6 +1095,13 @@ function wires.typeOf(types, block)
     local scale = text == "scl" or text == "sclX" or text == "sclY"
     side[#side + 1] = { name = "value", kind = vector and "vector" or "number",
       default = t.pinsOf.side == "inputs" and (vector and (scale and { 1, 1 } or { 0, 0 }) or (scale and 1 or 0)) or nil }
+  elseif t.pinsOf.rule == "items" then
+    -- Make List's items, as many as its count says (DESIGN 6.8)
+    local count = tonumber(text)
+    for i = 1, count or 0 do
+      inputs[#inputs + 1] = { name = "item" .. i, kind = "any", default = 0 }
+    end
+    d.problem = not count and ("%s is no count of items"):format(tostring(text)) or nil
   elseif t.pinsOf.rule == "component" then
     -- Get Component's component is of its type's class, which comes from onlr.Component (DESIGN 6.8)
     if wires.isTypeName(text) then

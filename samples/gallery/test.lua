@@ -304,6 +304,10 @@ check.run(function()
       love.keyboard.isDown = isDown
       check.ok(mover.posX > startX + 10 and mover.posY == startY, ("D walks the mover right: %.1f from %.1f"):format(mover.posX, startX))
       local spot = lamp.components.lamp.spot
+      local hopper = assert(tree.find("Hopper"))
+      local places = hopper.components.hopper.places
+      local at = places[hopper.components.hopper.at]
+      check.ok(#places == 5 and hopper.posX == at.x and hopper.posY == at.y, "Get Item gives the hopper the place of its list where it is")
       check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
       local passes = root.components.onlr.shader.passes

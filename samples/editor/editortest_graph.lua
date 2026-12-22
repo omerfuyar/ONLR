@@ -56,7 +56,7 @@ local function graphTest(test)
     return test.panel(graphPanel).test.rects or {}
   end
   -- a right click on the board opens the list of blocks; the search finds Add, and Return adds it at the click
-  local function addBlock(name, x, y)
+  local function addBlock(name, x, y, pin)
     local before = {}
     for id in pairs(rects()) do
       before[id] = true
@@ -73,7 +73,7 @@ local function graphTest(test)
     local made
     check(waitUntil(function()
       for id in pairs(rects()) do
-        if not before[id] and id:match("^[^:]+:out:result$") then
+        if not before[id] and id:match("^[^:]+:out:" .. (pin or "result") .. "$") then
           made = id:match("^[^:]+")
         end
       end
@@ -128,6 +128,26 @@ local function graphTest(test)
   save()
   check(not read("ira-scripts/sum.lua"):find(".result", 1, true), "and again, the wire")
   test.screenshot("graph.png")
+
+  -- a list (DESIGN 6.8, 13.9): New property's list adds one with a Get, whose rows are numbers until Of says another; a wire from it
+  -- goes into Get Item's table, whose item then takes the kind of what it feeds
+  local get = addBlock("Create list property", 260, 240, "value")
+  local item = addBlock("Gives an item of a list", 480, 240, "item")
+  fromX, fromY = centre(get .. ":out:value")
+  toX, toY = centre(item .. ":in:table")
+  test.drag(fromX, fromY, toX, toY)
+  test.wait(0.2)
+  local of = rects()["property:1:item"]
+  check(of ~= nil and rects()["property:1:default"] == nil, "a list property shows Of, and no default")
+  test.click(board.x + of.x + of.width / 2, board.y + of.y + of.height / 2)
+  test.wait(0.2)
+  test.choose("vector")
+  test.wait(0.2)
+  save()
+  text = read("ira-scripts/sum.lua")
+  check(text:find('item = "vector"', 1, true) and text:find('kind = "list"', 1, true), "Of sets the kind of the list's rows:\n" .. text)
+  check(text:find('table = "' .. get .. '.value"', 1, true), "the list goes into Get Item's table:\n" .. text)
+  test.screenshot("graph-list.png")
   os.remove("ira-scripts/sum.lua")
   test.call("ecs.workspace.switch1")
   test.wait(0.2)
