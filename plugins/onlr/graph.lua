@@ -1649,9 +1649,29 @@ function Graph:openList(px, py, bx, by, fromPin)
     end
     return a.label:lower() < b.label:lower()
   end)
+  local basic = {}
+  for _, k in ipairs(wires.KINDS.script) do
+    basic[k] = true
+  end
+  -- a call that gives an object of a class, as body:get gives a love.Body, says so last in its tooltip, so the list's search,
+  -- which reads tooltips, finds it by the class, Body (DESIGN 13.9)
+  local function givesOf(call)
+    local classes = {}
+    for _, out in ipairs(call and call.outputs or {}) do
+      if not basic[out.kind] and out.kind ~= "value" and out.kind ~= "any" then
+        classes[#classes + 1] = out.kind
+      end
+    end
+    return classes[1] and ("Gives " .. table.concat(classes, ", ")) or nil
+  end
   local function entryOf(offer)
     -- its tooltip says what the block does, as the block's own does (DESIGN 13.9)
-    return { label = offer.label, tooltip = offer.tooltip or offer.t.doc or (offer.call and offer.call.doc) or nil, onClick = function()
+    local tooltip = offer.tooltip or offer.t.doc or (offer.call and offer.call.doc) or nil
+    local gives = offer.call and givesOf(offer.call)
+    if gives then
+      tooltip = tooltip and (tooltip .. "\n" .. gives) or gives
+    end
+    return { label = offer.label, tooltip = tooltip, onClick = function()
       self:addOffer(assert(data), kind, types, offer, bx, by, fromPin, offer.pin)
     end }
   end

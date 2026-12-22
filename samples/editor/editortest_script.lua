@@ -274,6 +274,24 @@ local function scriptTest(test)
       test.wait(0.1)
     end
   end
+  -- a call that gives an object of a LÖVE class names it in its tooltip, so the list's search finds it by the class: ImageData
+  -- finds love.window.getIcon (DESIGN 13.9)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.text("ImageData")
+  test.wait(0.2)
+  local byClass = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    byClass[#byClass + 1] = tostring(entry.label)
+  end
+  check(table.concat(byClass, ","):find("getIcon", 1, true), "a search of a class finds the calls that give it: " .. table.concat(byClass, ", "))
+  for _ = 1, 6 do
+    if test.menu() then
+      test.key("Escape")
+      test.wait(0.1)
+    end
+  end
   -- a message that a package sends, as its manifest lists it, is an event of its package: Event › Engine › Tile Changed, a
   -- Message of its name whose arguments have their kinds (DESIGN 6.8)
   test.move(board.x + board.width - 40, board.y + 40)
