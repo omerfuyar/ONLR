@@ -497,6 +497,8 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 - **From scripts:** Update uniforms via `self.node.components.onlr.shader.passes[1].values.amount = 1`.
 - **`extern number time`** animates automatically (`Motion` overlay toggles preview animation).
+- **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. It needs **Covers** set to `picture`.
+- **Blend:** each pass mixes its result with what is under it. `normal` shows the result as it is; `add`, `subtract`, `multiply`, `screen`, `lighten` and `darken` mix it with the picture before it, as LÖVE's blend modes do.
 - Invalid shaders or shaders incompatible with mobile GLSL ES log warnings in **Console** and **Inspector**. See the **Shaders** and **Ira-shaders** rooms in `samples/gallery`.
 
 ### 6.4 Text and dialogue

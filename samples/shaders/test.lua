@@ -1,6 +1,6 @@
 -- Checks shaders (DESIGN 6.7, 10): onlr.shader draws each draw of its nodes through its shader, or its nodes as one picture,
 -- with the values that the node file and a script give; components that name one file share its shader; the engine's time;
--- a draw that leaves its shader set is set back; an image among the values; the error of a shader that does not compile; and an
+-- a draw that leaves its shader set is set back; a pass's blend and the picture of the nodes; an image among the values; the error of a shader that does not compile; and an
 -- ira-shader, which gives the pixels of the GLSL file that does the same, and whose error names its block.
 -- The test draws the tree into a canvas and reads its pixels.
 local check = require("check")
@@ -54,6 +54,48 @@ check.run(function()
   -- picture: the nodes draw into one picture, which the shader moves to the right as a whole; draws could not move a shape
   check.equal(at(113, 14), "255 255 255", "picture moves what its nodes drew")
   check.equal(at(102, 14), "0 0 0", "and leaves where they were")
+
+  -- a pass's blend mixes its result with the picture before it, and a shader's extern Image nodes gets the picture of the nodes
+  -- as they drew: the square, moved by the first pass, and as it was, added back by the second (DESIGN 10)
+  local glowing = tree.newNode("Glowing")
+  glowing:addComponent("onlr.shader", {
+    covers = "picture",
+    passes = {
+      { shader = shaders.load("effects/shift.glsl"), values = { shift = 10 } },
+      { shader = shaders.load("effects/nodes.glsl"), blend = "add" },
+    },
+  })
+  local lit = tree.newNode("Lit square", glowing)
+  lit.posX, lit.posY = 200, 100
+  lit:addComponent("onlr.shape", { width = 8, height = 8 })
+  lit:addComponent("onlr.paint")
+  check.frames(2)
+  at = draw()
+  check.equal({ at(203, 103), at(213, 103), at(222, 103) }, { "255 255 255", "255 255 255", "0 0 0" },
+    "the moved square, and the nodes added back where they were")
+  check.equal(#glowing.components.onlr.shader._canvases, 3, "the picture of the nodes stays while two others take the passes")
+  -- multiply: the moved picture times the nodes as they were leaves only where both are
+  glowing.components.onlr.shader.passes[2].blend = "multiply"
+  at = draw()
+  check.equal({ at(203, 103), at(209, 103), at(213, 103) }, { "0 0 0", "0 0 0", "0 0 0" }, "multiply keeps only where both drew")
+  glowing:destroy()
+
+  -- a first pass that shades each draw gets no picture of the nodes, which a warning says once
+  local said = {}
+  local print0 = print
+  print = function(text)
+    said[#said + 1] = text
+  end
+  local early = tree.newNode("Early")
+  early:addComponent("onlr.shader", { passes = { { shader = shaders.load("effects/nodes.glsl") } } })
+  check.frames(2)
+  draw()
+  draw()
+  print = print0
+  check.equal(said, { "Warning: onlr.shader on Early: The first pass shades each draw, so it gets no picture of the nodes: set Covers to picture" },
+    "a first pass of draws that reads nodes is warned of, once")
+  early:destroy()
+  check.frames(1)
 
   -- the pictures go with their component: a destroyed node's are released, not left to the garbage collector (DESIGN 10)
   local moved = assert(onlr.tree.find("Moved")).components.onlr.shader

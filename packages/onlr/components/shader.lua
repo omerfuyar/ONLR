@@ -1,12 +1,15 @@
 -- The component type onlr.shader: draws its node and all under it through shaders, in passes (DESIGN 6.7, 10). It is a
 -- group (5). The first pass follows covers: with draws, each draw of its nodes goes through its shader; with picture, its
 -- nodes draw into one picture, which its shader shades. Each later pass shades the picture that the pass before it gave.
+-- A pass's blend combines its result with what is under it: the picture before it, or, for a first pass that shades each draw,
+-- what the draw lands on. A pass's shader that declares extern Image nodes gets the picture of the nodes as they drew.
 local onlr = require("onlr")
 local shaders = require("onlr.library.shader")
 
 ---Shader pass entry.
 ---@class onlr.ShaderPass
 ---@field shader love.Shader?
+---@field blend string normal, or one of LÖVE's blend modes
 ---@field values table<string, any>
 
 ---Applies custom GLSL shaders or ira-shaders to this node and its children.
@@ -14,15 +17,18 @@ local shaders = require("onlr.library.shader")
 ---@field passes onlr.ShaderPass[]
 local Shader = {}
 
-Shader.description = "Shader pass entry."
+Shader.description = "Draws this node and all under it through shaders, one pass after another."
 
 Shader.covers = onlr.property.choice("draws", {
   choices = { "draws", "picture" },
-  description = "Apply first pass to individual draws (draws) or render the subtree to a buffer first (picture)",
+  description = "What the first pass shades: each draw on its own, or one picture of all the nodes",
 })
----Ordered list of shader passes
 Shader.passes = onlr.property.list(onlr.property.group({
   shader = onlr.property.shader({ description = "GLSL file or ira-shader asset" }),
+  blend = onlr.property.choice("normal", {
+    choices = { "normal", "add", "subtract", "multiply", "screen", "lighten", "darken" },
+    description = "How the pass's result mixes with what is under it; normal shows the result as it is",
+  }),
   values = onlr.property.values({ description = "Shader uniform overrides" }),
 }), { description = "Shader passes applied in order" })
 
@@ -30,12 +36,20 @@ Shader.passes = onlr.property.list(onlr.property.group({
 ---@type love.Canvas[]
 Shader._canvases = nil
 
--- Draws with a shader, and sets back the shader that was set before.
-local function through(s, draw)
+-- LÖVE's blend for a pass's blend: LÖVE takes multiply, lighten and darken only with premultiplied colours, which a picture holds.
+local ALPHA = { multiply = "premultiplied", lighten = "premultiplied", darken = "premultiplied" }
+
+-- Draws with a shader and a blend, and sets back the shader and the blend that were set before.
+local function through(s, blend, draw)
   local before = love.graphics.getShader()
+  local mode, alpha = love.graphics.getBlendMode()
   love.graphics.setShader(s)
+  if blend ~= "normal" then
+    love.graphics.setBlendMode(blend, ALPHA[blend] or "alphamultiply")
+  end
   draw()
   love.graphics.setShader(before)
+  love.graphics.setBlendMode(mode, alpha)
 end
 
 -- The picture of that number, of the size of what the drawing goes into, the window or push's canvas, at its pixel density.
@@ -68,15 +82,30 @@ local function into(canvas, draw)
   love.graphics.pop()
 end
 
--- Draws a picture through a shader, with no place, as moonshine.chain does (DESIGN 11.11).
-local function shade(canvas, s)
+-- Draws a picture through a shader, with no place, as moonshine.chain does (DESIGN 11.11), by a pass's blend.
+local function shade(canvas, s, blend)
   love.graphics.push("all")
   love.graphics.origin()
   love.graphics.setShader(s)
   love.graphics.setColor(1, 1, 1, 1)
   -- LÖVE's own blending, as moonshine's: a shader that gives a colour to a transparent pixel, as a tint does, leaves it
   -- transparent. The picture holds colours multiplied by their alpha, so a half-transparent edge darkens a little (DESIGN 10)
-  love.graphics.setBlendMode("alpha", "alphamultiply")
+  if blend == "normal" then
+    love.graphics.setBlendMode("alpha", "alphamultiply")
+  else
+    love.graphics.setBlendMode(blend, ALPHA[blend] or "alphamultiply")
+  end
+  love.graphics.draw(canvas, 0, 0)
+  love.graphics.pop()
+end
+
+-- Draws a picture as it is, which holds colours multiplied by their alpha: replacing what is under it, or over it.
+local function copy(canvas, mode)
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.setShader()
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.setBlendMode(mode, "premultiplied")
   love.graphics.draw(canvas, 0, 0)
   love.graphics.pop()
 end
@@ -88,11 +117,12 @@ function Shader:drawTree(draw)
   -- the list of passes that draw is kept, so a frame makes no table
   local passes = self._passes or {}
   self._passes = passes
-  local count = 0
+  local count, reads = 0, false
   for _, pass in ipairs(self.passes or {}) do
     if pass.shader then
       count = count + 1
       passes[count] = pass
+      reads = reads or shaders.has(pass.shader, "nodes")
     end
   end
   for i = #passes, count + 1, -1 do
@@ -103,37 +133,57 @@ function Shader:drawTree(draw)
     return
   end
   local first = passes[1]
+  local blend = first.blend or "normal"
   -- components that name one file share its shader, so each pass sends its values before it draws
   shaders.send(first.shader, first.values)
+  if self.covers ~= "picture" and shaders.has(first.shader, "nodes") then
+    onlr.warn("The first pass shades each draw, so it gets no picture of the nodes: set Covers to picture")
+  end
   if #passes == 1 and self.covers ~= "picture" then
-    through(first.shader, draw)
+    through(first.shader, blend, draw)
     return
   end
-  -- the nodes go into the first picture: with draws through the first shader, which then is done
-  local canvas = self:_canvas(1)
-  local rest = 1
+  -- the nodes go into the first picture: with draws through the first shader, which then is done. A pass that reads nodes gets
+  -- that picture, which then stays as it is, while the passes draw into the two others
+  local nodes = self:_canvas(1)
+  local canvas, rest = nodes, 1
   if self.covers == "picture" then
-    into(canvas, draw)
+    into(nodes, draw)
   else
-    into(canvas, function()
-      through(first.shader, draw)
+    into(nodes, function()
+      through(first.shader, blend, draw)
     end)
     rest = 2
   end
-  -- each pass but the last shades the picture into the other one; the last shades it into what the drawing goes into
+  local a, b = 1, 2
+  if reads then
+    a, b = 2, 3
+  end
+  -- each pass but the last shades the picture into another one; the last shades it into what the drawing goes into, unless it
+  -- mixes with the picture before it, which it then does in another picture, drawn after
   for i = rest, #passes do
     local pass = passes[i]
+    local mix = pass.blend or "normal"
     if i > 1 then
       shaders.send(pass.shader, pass.values)
     end
-    if i == #passes then
-      shade(canvas, pass.shader)
+    if shaders.has(pass.shader, "nodes") then
+      pass.shader:send("nodes", nodes)
+    end
+    if i == #passes and mix == "normal" then
+      shade(canvas, pass.shader, mix)
     else
-      local other = self:_canvas(canvas == self._canvases[1] and 2 or 1)
+      local other = self:_canvas(canvas == self._canvases[a] and b or a)
       into(other, function()
-        shade(canvas, pass.shader)
+        if mix ~= "normal" then
+          copy(canvas, "replace")
+        end
+        shade(canvas, pass.shader, mix)
       end)
       canvas = other
+      if i == #passes then
+        copy(canvas, "alpha")
+      end
     end
   end
 end

@@ -40,6 +40,9 @@ local defaults = setmetatable({}, { __mode = "k" })
 local NONE = {}
 
 -- The types whose values the inspector shows (DESIGN 6.7); another type, such as a matrix, a script sends itself.
+-- The values that the engine fills, which the inspector does not show: time, and an onlr.shader pass's nodes (DESIGN 6.7, 10).
+local ENGINE = { time = true, nodes = true }
+
 local SHOWN = {
   float = true, number = true, int = true, bool = true, vec2 = true, vec3 = true, vec4 = true, Image = true, sampler2D = true,
 }
@@ -144,7 +147,7 @@ end
 ---The values that a shader's text declares, in their order: each extern or uniform outside its functions, of a type that the
 ---inspector shows, with its note, each array of gradient.SIZE vec4s whose note says gradient, as a gradient, and each of curve.SIZE
 ---vec4s whose note says curve, as a curve (DESIGN 6.7).
----time is the engine's, and not among them.
+---time and nodes are the engine's, and not among them.
 ---@param text string
 ---@return onlr.ShaderValue[]
 function shader.values(text)
@@ -212,7 +215,7 @@ function shader.declared(text)
       for item in (declared or ""):gmatch("[^,]+") do
         local name, after = item:match("^%s*([%a_][%w_]*)%s*(.*)$")
         local size = after and tonumber(after:match("^%[%s*(%d+)%s*%]"))
-        if name and SHOWN[glslType] and after:sub(1, 1) ~= "[" and name ~= "time" and not seen[name] then
+        if name and SHOWN[glslType] and after:sub(1, 1) ~= "[" and not ENGINE[name] and not seen[name] then
           seen[name] = true
           list[#list + 1] = { name = name, type = glslType }
         elseif name and glslType == "vec4" and size == gradient.SIZE and not seen[name] then
@@ -386,7 +389,7 @@ function shader.send(s, values)
     end
   end
   for name, value in pairs(values) do
-    if name ~= "time" and shader.has(s, name) and not shader.isDeclared(s, name) then
+    if not ENGINE[name] and shader.has(s, name) and not shader.isDeclared(s, name) then
       s:send(name, value)
     end
   end
