@@ -371,16 +371,15 @@ Notes on property options:
 
 - **Assets (`image`, `sound`, `font`, `file`, `nodeFile`):** Drag from **Files**, pick from `◎`, or browse with `…` (files outside the project are copied in).
 - **References (`node`, `component`):** Drag from **Node hierarchy**/**Node view**, or click **Pick** then click a node (`Escape` cancels).
-- **Docs, labels, sections, visibility:** Add `---` doc comments above `---@class` and each property for Inspector tooltips, or pass `description`, `label`, and `when` (e.g. `{ kind = "circle" }`). To put properties in a folding section, declare them inside an `onlr.property.group`, as `particles.emitter` does with `emission` and `motion`. Pass `required = true` on a text that must not stay empty: Inspector marks the field red until it is filled.
+- **Descriptions, sections, validation, visibility:** Set `Component.description = "..."` for the component heading tooltip, and pass `description = "..."` on properties (including fields inside groups and lists) for row tooltips. To put properties in a folding section, declare them inside an `onlr.property.group`, as `particles.emitter` does with `emission` and `motion`. Pass `required = true` on a text that must not stay empty: Inspector marks the field red until it is filled. Property rows, group fields, and list items each have a lock at the left (`×` is disabled on a list item while it or any field inside it is locked; removing an earlier item shifts later locks down).
 - **Needs:** `Jumper.needs = { "onlr.sprite" }` asks for a component on the same node, which Inspector's **Add component** adds with yours. `{ "shadows.world", where = "above" }` asks for one on the node or a node above it, and `{ "bump.world", where = "tree" }` for one anywhere in the level. Add `when = { kind = "circle" }` to need it only for some values.
 
   ``` lua
-  ---Jumps when the jump key is pressed.
   ---@class jumper : onlr.Component
   local Jumper = {}
 
-  ---Jump height in pixels.
-  Jumper.height = onlr.property.number(96)
+  Jumper.description = "Jumps when the jump key is pressed."
+  Jumper.height = onlr.property.number(96, { description = "Jump height in pixels." })
   ```
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.

@@ -4,6 +4,8 @@ local onlr = require("onlr")
 ---@class showcase : onlr.Component
 local Showcase = {}
 
+Showcase.description = "Demonstrates inspector property controls."
+
 Showcase.count = onlr.property.integer(5, { min = 1, max = 12, description = "How many: a slider, since it has a least and a most" })
 Showcase.radius = onlr.property.number(10, { min = 2, max = 30 })
 Showcase.gap = onlr.property.vector(30, 0, { description = "From one circle to the next" })
@@ -14,7 +16,7 @@ Showcase.colors = onlr.property.list(onlr.property.color(), { description = "Eac
 Showcase.outline = onlr.property.group({
   show = onlr.property.bool(true),
   width = onlr.property.number(2, { min = 1, max = 8 }),
-}, { label = "Outline", description = "A group: properties under one heading" })
+}, { description = "A group: properties under one heading" })
 Showcase.follow = onlr.property.node({ description = "A node of the same file, which the row points at" })
 
 function Showcase:draw()

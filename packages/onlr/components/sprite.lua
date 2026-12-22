@@ -5,6 +5,8 @@ local onlr = require("onlr")
 ---@class onlr.sprite : onlr.Component
 local Sprite = {}
 
+Sprite.description = "Draws an image or sprite sheet region."
+
 Sprite.image = onlr.property.image()
 ---Sub-rectangle of the image to draw (width/height 0 draws the full image)
 Sprite.quad = onlr.property.group({
@@ -12,7 +14,7 @@ Sprite.quad = onlr.property.group({
   y = onlr.property.number(0),
   width = onlr.property.number(0, { min = 0 }),
   height = onlr.property.number(0, { min = 0 }),
-})
+}, { description = "Sub-rectangle of the image to draw (width/height 0 draws the full image)" })
 Sprite.origin = onlr.property.vector(0, 0, { description = "Pivot point of the sprite in image pixels" })
 Sprite.color = onlr.property.color({ 1, 1, 1, 1 })
 

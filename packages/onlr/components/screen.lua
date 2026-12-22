@@ -9,6 +9,8 @@ local push = require("onlr.library.push.push")
 ---@field private applied string the settings that push was set up with
 local Screen = {}
 
+Screen.description = "Scales the game canvas or virtual resolution to fit the window."
+
 Screen.size = onlr.property.choice("fixed", {
   choices = { "fixed", "window", "expand", "keepWidth", "keepHeight" },
   description = "Virtual resolution mode (fixed, window, expand, keepWidth, keepHeight)",

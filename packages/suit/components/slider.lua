@@ -7,6 +7,8 @@ local widget = require("suit.widget")
 ---@field private info {value: number, min: number, max: number, step: number}?
 local Slider = {}
 
+Slider.description = "Draggable horizontal or vertical value slider."
+
 Slider.value = onlr.property.number(0.5, { description = "Current slider value" })
 Slider.min = onlr.property.number(0)
 Slider.max = onlr.property.number(1)

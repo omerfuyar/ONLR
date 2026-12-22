@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.pixelate : onlr.Component
 local Effect = {}
 
+Effect.description = "Pixelation mosaic effect."
+
 Effect.size = onlr.property.vector(5, 5, { description = "Pixel block width and height" })
 Effect.feedback = onlr.property.number(0, { min = 0, max = 1, description = "Blend factor with original sharp image" })
 

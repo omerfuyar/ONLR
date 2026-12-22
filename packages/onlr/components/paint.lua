@@ -6,6 +6,8 @@ local onlr = require("onlr")
 ---@class onlr.paint : onlr.Component
 local Paint = {}
 
+Paint.description = "Draws the node's onlr.shape filled or outlined."
+
 Paint.needs = { "onlr.shape" }
 
 Paint.mode = onlr.property.choice("fill", { choices = { "fill", "line" }, description = "Fill or outline mode (line shapes always draw as lines)" })

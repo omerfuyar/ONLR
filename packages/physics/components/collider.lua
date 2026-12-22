@@ -18,6 +18,8 @@ local find = require("physics.find")
 ---@field private cellFixtures table<integer, love.Fixture>? a grid's fixtures, by row * 65536 + column
 local Collider = {}
 
+Collider.description = "Collision fixture using the node's onlr.shape or onlr.grid."
+
 -- its node's outline, or its grid of tiles
 Collider.needs = { { "onlr.shape", "onlr.grid" }, { "physics.body", where = "above" } }
 Collider.conflicts = { "bump.body" }

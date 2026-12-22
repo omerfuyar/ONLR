@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.colorgradesimple : onlr.Component
 local Effect = {}
 
+Effect.description = "RGB colour multiplier effect."
+
 Effect.factors = onlr.property.group({ r = onlr.property.number(1, { min = 0 }), g = onlr.property.number(1, { min = 0 }), b = onlr.property.number(1, { min = 0 }) }, { description = "RGB channel multipliers (1 = unchanged)" })
 
 effect.declare(Effect, "colorgradesimple", function(self)

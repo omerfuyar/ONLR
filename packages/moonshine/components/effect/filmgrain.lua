@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.filmgrain : onlr.Component
 local Effect = {}
 
+Effect.description = "Animated film grain noise effect."
+
 Effect.opacity = onlr.property.number(0.3, { min = 0, max = 1 })
 Effect.size = onlr.property.number(1, { min = 0, description = "Grain particle size" })
 

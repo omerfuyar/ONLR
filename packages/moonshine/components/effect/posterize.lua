@@ -8,7 +8,9 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.posterize : onlr.Component
 local Effect = {}
 
-Effect.num_bands = onlr.property.integer(3, { min = 1, label = "Num bands", description = "Number of colour levels per channel" })
+Effect.description = "Reduces image colours into discrete bands."
+
+Effect.num_bands = onlr.property.integer(3, { min = 1, description = "Number of colour levels per channel" })
 
 effect.declare(Effect, "posterize", function(self)
   return { num_bands = self.num_bands }

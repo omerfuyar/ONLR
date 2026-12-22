@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.dmg : onlr.Component
 local Effect = {}
 
+Effect.description = "Four-colour Game Boy style palette effect."
+
 Effect.palette = onlr.property.choice("default", { choices = { "default", "dark_yellow", "light_yellow", "green", "greyscale", "stark_bw", "pocket" } })
 
 effect.declare(Effect, "dmg", function(self)

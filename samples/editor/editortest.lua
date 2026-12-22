@@ -958,7 +958,7 @@ return {
     test.move(hx, hy)
     check(waitUntil(function()
       local tip = test.tooltip()
-      return tip ~= nil and tip.text == "From components/thing.lua"
+      return tip ~= nil and tip.text == "A test component with every property kind. From components/thing.lua"
     end, 4), "the heading's tooltip names its file: " .. tostring(test.tooltip() and test.tooltip().text))
     -- and its Open button, at the heading's right, opens the script where it is edited
     test.move(inspected("aaaaaa:thing:open"))
@@ -1116,6 +1116,16 @@ return {
     fold("aaaaaa:onlr.paint")
     fold("aaaaaa:onlr.shape")
 
+    -- component heading tooltip reads explicit Component.description, not --- comments (DESIGN 6.2, 13.4)
+    test.move(inspected("aaaaaa:thing:heading", 0.2))
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip and tip.text == "A test component with every property kind. From components/thing.lua"
+    end, 4), "thing heading tooltip uses explicit description: " .. tostring(test.tooltip() and test.tooltip().text))
+    -- compact numeric group Thing.box has one row lock, no per-field locks (DESIGN 13.4)
+    check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:box:lock"] ~= nil
+      and test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:box.width:lock"] == nil,
+      "compact numeric group keeps one lock at row start")
     -- a list starts folded, and a click on its heading opens it (DESIGN 13.4); its Add adds a tag, also when no instance marks its
     -- value, as one change
     fold("aaaaaa:thing:tags")
@@ -1138,6 +1148,36 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the added tag and its removal are each one change, undone")
+    -- per-item list locks: locking #2 disables its remove, parent lock shows count in tooltip, removing #1 shifts lock to #1 (DESIGN 13.4)
+    test.click(inspected("aaaaaa:thing:tags:add"))
+    test.wait(0.15)
+    test.click(inspected("aaaaaa:thing:tags:add"))
+    test.wait(0.15)
+    test.click(inspected("aaaaaa:thing:tags#2:lock"))
+    test.wait(0.2)
+    test.move(inspected("aaaaaa:thing:tags:lock"))
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip and tip.text == "Lock value in Inspector (1 locked inside)"
+    end, 4), "tags lock tooltip counts locked items inside: " .. tostring(test.tooltip() and test.tooltip().text))
+    test.click(inspected("aaaaaa:thing:tags#2:remove"))
+    test.wait(0.2)
+    check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#2"] ~= nil, "locked tag #2 cannot be removed")
+    test.click(inspected("aaaaaa:thing:tags#1:remove"))
+    test.wait(0.2)
+    check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#2"] == nil
+      and test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#1"] ~= nil, "removing #1 keeps one tag")
+    test.move(inspected("aaaaaa:thing:tags#1:lock"))
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip and tip.text == "Locked in Inspector (click to unlock)"
+    end, 4), "removing #1 shifts lock from #2 down to #1")
+    test.click(inspected("aaaaaa:thing:tags#1:lock"))
+    test.wait(0.15)
+    test.click(inspected("aaaaaa:thing:tags#1:remove"))
+    test.wait(0.2)
+    save()
+    check(read("nodes/start.lua") == start, "list lock test restored start.lua")
     -- a list folds as a component does: a click on Tags' heading hides its items and Add, and another shows them (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:tags:heading", 0.2))
     test.wait(0.2)

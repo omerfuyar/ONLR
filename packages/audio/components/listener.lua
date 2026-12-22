@@ -7,6 +7,8 @@ local onlr = require("onlr")
 ---@class audio.listener : onlr.Component
 local Listener = {}
 
+Listener.description = "Audio listener position for positional sounds."
+
 Listener.distanceModel = onlr.property.choice("inverseclamped", {
   choices = { "none", "inverse", "inverseclamped", "linear", "linearclamped", "exponent", "exponentclamped" },
   description = "Distance attenuation model for positional sounds",

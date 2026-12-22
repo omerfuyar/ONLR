@@ -16,6 +16,8 @@ local AStar = require("astar")
 ---@field private first onlr.grid the first grid that it reads, whose cells place the paths
 local Finder = {}
 
+Finder.description = "Finds the shortest path through tile grids."
+
 Finder.diagonal = onlr.property.bool(true, {
   description = "Allow diagonal movement between adjacent cells without cutting blocked corners",
 })

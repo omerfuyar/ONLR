@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.crt : onlr.Component
 local Effect = {}
 
+Effect.description = "CRT monitor barrel distortion effect."
+
 Effect.distortionFactor = onlr.property.vector(1.06, 1.065, { description = "Screen curvature across X and Y (1 = flat)" })
 Effect.scaleFactor = onlr.property.vector(1, 1, { description = "Zoom factor inside the curved frame" })
 Effect.feather = onlr.property.number(0.02, { min = 0, description = "Edge softness around curved borders" })

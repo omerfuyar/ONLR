@@ -14,6 +14,8 @@ local shaders = require("onlr.library.shader")
 ---@field passes onlr.ShaderPass[]
 local Shader = {}
 
+Shader.description = "Shader pass entry."
+
 Shader.covers = onlr.property.choice("draws", {
   choices = { "draws", "picture" },
   description = "Apply first pass to individual draws (draws) or render the subtree to a buffer first (picture)",

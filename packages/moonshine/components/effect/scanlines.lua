@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.scanlines : onlr.Component
 local Effect = {}
 
+Effect.description = "Horizontal CRT scanline effect."
+
 Effect.width = onlr.property.number(2, { min = 0, description = "Spacing between scanlines in pixels" })
 Effect.phase = onlr.property.number(0, { description = "Vertical scanline scroll offset" })
 Effect.thickness = onlr.property.number(1, { min = 0 })

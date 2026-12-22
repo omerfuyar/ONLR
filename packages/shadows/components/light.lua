@@ -12,6 +12,8 @@ local find = require("shadows.find")
 ---@field private light table? Shädows' Light
 ---@field private given table? the cookie, its place and the ignored groups that Shädows was given last
 local Lamp = {}
+
+Lamp.description = "Point or cone light at its node."
 Lamp.needs = { { "shadows.world", where = "above" } }
 
 Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels" })
@@ -30,7 +32,7 @@ Lamp.cookie = onlr.property.group({
   offset = onlr.property.vector(0, 0, { when = { image = { set = true } } }),
   angle = onlr.property.number(0, { angle = true, when = { image = { set = true } } }),
   scale = onlr.property.vector(1, 1, { when = { image = { set = true } } }),
-})
+}, { description = "Optional image projected by the light (white passes through, dark blocks, color tints)." })
 Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
   description = "Caster groups ignored by this light",
 })

@@ -8,6 +8,8 @@ local tick = require("tick")
 ---@field private group tick.Group
 local Timers = {}
 
+Timers.description = "Node timers paused and stopped automatically with the node."
+
 function Timers:load()
   self.group = tick.group()
 end

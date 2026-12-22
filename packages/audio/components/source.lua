@@ -20,6 +20,8 @@ local mix = require("audio.mix")
 ---@field private applied table? the values last given to LÖVE
 local Source = {}
 
+Source.description = "Audio player attached to a node."
+
 Source.sound = onlr.property.sound({
   description = "Sound file to play; enable Stream for long tracks like music",
 })
@@ -47,7 +49,7 @@ Source.place = onlr.property.group({
     description = "Volume curve over distance from reference (left) to max (right)",
     when = { positional = true, falloff = "curve" },
   }),
-})
+}, { description = "2D spatial audio settings relative to audio.listener (requires a mono audio file)." })
 
 -- What the component is, for its errors.
 local function where(self)

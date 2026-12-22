@@ -9,6 +9,8 @@ local bump = require("bump")
 ---@class bump.world : onlr.Component
 local World = {}
 
+World.description = "Spatial hash collision world for bump.body components."
+
 World.conflicts = { "physics.world" }
 
 World.cellSize = onlr.property.number(64, { min = 1, description = "Spatial hash cell size in pixels" })
