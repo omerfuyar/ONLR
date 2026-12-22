@@ -1712,8 +1712,16 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
     onDrag = function()
       return PIN, id
     end,
+    -- a pin that cannot take the wire says why by the pointer (OpenECS-std's onDragOver), as the console says after a drop
     onDragOver = function(dataType, value)
-      return dataType == PIN and (canJoin(data, kind, types, value, id))
+      if dataType ~= PIN then
+        return false
+      end
+      local can, why = canJoin(data, kind, types, value, id)
+      if not can then
+        return false, why and (why:sub(1, 1):upper() .. why:sub(2)) or nil
+      end
+      return true
     end,
     onDrop = function(_, value)
       self:change("Wire", function(d)
@@ -3091,7 +3099,7 @@ function Graph:testState()
   end
   return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, unfolded = unfolded, pictures = pictures,
     problem = self.problem and (self.problem.block or "") or nil, warnings = self.warnings, rects = self:rects(),
-    inside = self.inside and { unpack(self.inside) } or {} }
+    inside = self.inside and { unpack(self.inside) } or {}, note = ui.dropNote(self.panel) }
 end
 
 function Graph:save()

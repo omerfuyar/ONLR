@@ -1932,24 +1932,31 @@ end
 -- on another file. dropHover names the row that a drag is over, for a test.
 ---@param row table what control gave as the row's drop: its type, set, and what it takes
 function Inspector:dropProps(row)
+  -- whether the row takes the data, and why not, which ui says by the pointer (OpenECS-std's onDragOver)
   local function takes(dataType, value)
     if dataType ~= row.type then
       return false
     elseif row.type == "file-list" then
       local path, why = droppedFile(row, value, false)
-      return path ~= nil or why == ""
+      return path ~= nil or why == "", why ~= "" and why or nil
     end
-    local node = type(value) == "table" and value.file == row.file and row.tree.index[value.path]
-    return node and (not row.needs or node.components[row.needs] ~= nil) or false
+    if type(value) ~= "table" or value.file ~= row.file then
+      return false, "The node is in another node file"
+    end
+    local node = row.tree.index[value.path]
+    if node and row.needs and node.components[row.needs] == nil then
+      return false, ("The node has no %s"):format(row.needs)
+    end
+    return node ~= nil
   end
   return {
     onDragOver = function(dataType, value)
-      local ok = takes(dataType, value)
+      local ok, why = takes(dataType, value)
       local hover = ok and row.id or nil
       if hover ~= self.dropHover then
         self.dropHover = hover
       end
-      return ok
+      return ok, not ok and why or nil
     end,
     onDrop = function(dataType, value)
       self.dropHover = nil

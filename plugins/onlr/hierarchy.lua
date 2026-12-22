@@ -177,18 +177,19 @@ end
 
 -- Whether dragged nodes may land on a node, which the tree asks at each move, so it marks only a landing that a drop takes: a node never
 -- lands on itself or inside itself, nor in another node file (DESIGN 13.4).
+-- Whether dragged data lands on a node of the tree, and why not, which ui says by the pointer (OpenECS-std's onDragOver).
 local function lands(file, id, dataType, value)
   if dataType ~= "onlr.node" then
     return true
   end
   if type(value) ~= "table" or value.file ~= file then
-    return false
+    return false, "A node moves only within its own node file"
   end
   local _, moving = movingOf(file, value)
   local node = id and project.tree(file).index[id]
   while node do
     if moving[node.path] then
-      return false
+      return false, "A node cannot go inside itself"
     end
     node = node.parent
   end

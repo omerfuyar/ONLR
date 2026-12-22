@@ -3,7 +3,7 @@ local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
 
 -- An ira-script (DESIGN 6.8, 13.9): the list adds an event and a flow block, a drag joins their flow, a second block of the event
--- and a wire of kinds that cannot meet are refused with why, a property dragged with Alt makes a block that sets it, Copy as Lua
+-- and a wire of kinds that cannot meet are refused with why, by the pointer and in the console, a property dragged with Alt makes a block that sets it, Copy as Lua
 -- Script writes the built script, and the Script workspace's node view plays the node file that its dropdown chose, alone.
 local function scriptTest(test)
   local function save()
@@ -141,7 +141,13 @@ local function scriptTest(test)
   if set then
     fromX, fromY = centre(key .. ":out:key")
     toX, toY = centre(set .. ":in:value")
-    test.drag(fromX, fromY, toX, toY)
+    -- while the wire is over the pin that refuses it, the pin says why by the pointer (OpenECS-std's onDragOver)
+    test.press(fromX, fromY)
+    test.move(fromX + 20, fromY)
+    test.move(toX, toY)
+    check(state().note == "Input value: a string cannot join Set Property, which takes number",
+      "the refused pin says why by the pointer: " .. tostring(state().note))
+    test.release(toX, toY)
     test.wait(0.2)
     check(waitUntil(function()
       return consoleSays("The wire is refused")
