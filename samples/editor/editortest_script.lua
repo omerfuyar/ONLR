@@ -291,6 +291,32 @@ local function scriptTest(test)
     column = column or id:match("^([^:]+):out:column$")
   end
   check(column, "its arguments are its outputs")
+  -- a placed Message of a package's message says when it is sent, as its entry in the list does (DESIGN 13.9)
+  local messageBox = rects()[column]
+  test.move(board.x + messageBox.x + messageBox.width / 2, board.y + messageBox.y + 8)
+  check(waitUntil(function()
+    local tip = test.tooltip()
+    return tip ~= nil and tip.text == "A tile of the grid changed"
+  end, 4), "a placed message's tooltip: " .. tostring(test.tooltip() and test.tooltip().text))
+  -- a block that names a component type has Go to Type in its menu, which opens the type's file (DESIGN 13.9)
+  local getter = addBlock("Get Component", math.min(820, board.width - 220), board.height - 200, "in:node")
+  check(getter, "the list adds Get Component")
+  test.click(centre(getter .. ":option:type"))
+  test.wait(0.2)
+  test.text("thing")
+  test.wait(0.1)
+  test.key("Return")
+  test.wait(0.2)
+  local getterBox = rects()[getter]
+  test.click(board.x + getterBox.x + getterBox.width / 2, board.y + getterBox.y + 8, 3)
+  test.wait(0.2)
+  local labels = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    labels[#labels + 1] = tostring(entry.label)
+  end
+  check(table.concat(labels, ","):find("Go to Type", 1, true), "Get Component's menu has Go to Type: " .. table.concat(labels, ", "))
+  test.key("Escape")
+  test.wait(0.1)
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
   os.execute("mkdir shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))

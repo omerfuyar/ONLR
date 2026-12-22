@@ -533,6 +533,18 @@ function Graph:blockMenu(id)
       end)
     end },
   }
+  -- a block that names a component type, as Get Component, opens the type's file, as the inspector's Open does (DESIGN 13.4)
+  local t = types and types[block.type]
+  for _, option in ipairs(t and t.options or {}) do
+    local name = option.types and block.values and block.values[option.name]
+    local path = type(name) == "string" and name ~= "" and project.typeFile(name) or ""
+    if path ~= "" then
+      entries[#entries + 1] = { line = true }
+      entries[#entries + 1] = { label = "Go to Type", tooltip = "Open " .. path, onClick = function()
+        shared.openFile(path)
+      end }
+    end
+  end
   if call and (call.source or call.wiki) then
     entries[#entries + 1] = { line = true }
     entries[#entries + 1] = { label = "Go to Function", tooltip = call.source and ("Open " .. call.source .. " at the function")
@@ -545,6 +557,21 @@ function Graph:blockMenu(id)
     end }
   end
   self.panel:openMenu(entries)
+end
+
+---The docs of the messages that the project's packages send, by their names (DESIGN 6.8), read again each time the list of
+---blocks opens, as the project's packages change; the first package's, when two send one name.
+---@param fresh boolean?
+---@return table<string, string>
+function Graph:messageDocs(fresh)
+  if fresh or not self.messages then
+    self.messages = {}
+    local ok, messages = pcall(calls.messages)
+    for _, m in ipairs(ok and messages or {}) do
+      self.messages[m.name] = self.messages[m.name] or m.doc
+    end
+  end
+  return self.messages
 end
 
 ---Deletes the chosen blocks, as one change.
@@ -1197,8 +1224,13 @@ function Graph:blockElement(data, kind, types, kinds, block)
   -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
   local problem = self.problem and self.problem.block == block.id and self.problem.message
     or self.gone and self.gone[block.id]
+  -- a Message of a package's message says when it is sent, as its entry in the list does (DESIGN 6.8, 13.9)
+  local doc = (self.liveCalls and self.liveCalls[block.id] or {}).doc
+  if block.type == "event.message" and block.values and block.values.name then
+    doc = self:messageDocs()[block.values.name]
+  end
   return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type,
-    color = problem and "error" or familyColor(t.family), tooltip = problem or t.doc or (self.liveCalls and self.liveCalls[block.id] or {}).doc or nil }, rows)
+    color = problem and "error" or familyColor(t.family), tooltip = problem or doc or t.doc or nil }, rows)
 end
 
 -- The wires of the board, each at its end that takes one, in its output's colour.
@@ -1250,6 +1282,7 @@ function Graph:offers(kind, types)
   local messageType = types["event.message"]
   if messageType and kind == "script" then
     local ok, messages = pcall(calls.messages)
+    self.messages = nil
     for _, m in ipairs(ok and messages or {}) do
       list[#list + 1] = { name = "event.message", t = messageType, label = m.label, group = m.place, tooltip = m.doc,
         values = { name = m.name, arguments = m.arguments } }
