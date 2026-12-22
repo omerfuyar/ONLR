@@ -83,7 +83,7 @@ The plan is done, and the implementation has started. Build it in small mileston
 - Before each push, run `.github/scripts/test.sh` for the samples that the change touches, such as `.github/scripts/test.sh coinrun`, and with no names before a pull request. It needs LÖVE 11.5 as `love`, or where `LOVE` names it, and EGL. The editor's tests need OpenECS too, built in Debug and laid out as a release in `OpenECS/`, with its `include/`, as the checks lay it out; without it they are skipped, and the Lua check does not know the `ecs` module.
 - The scripts print only problems. Read the logs in `build/tests/` only when a test fails.
 - Look at what you changed, in the editor or in a game, offscreen, before you report it as done: a test that passes does not show that a change can be seen or used. The verify skill says how.
-- A change to a package that draws is looked at in the gallery's rooms that use it, and in the room Together, beside the same rooms on `dev`: a sample alone does not have the gallery's `push.screen`.
+- A change to a package that draws is looked at in the gallery's rooms that use it, and in the room Together, beside the same rooms on `dev`: a sample alone does not have the gallery's `onlr.screen`.
 - ONLR runs on OpenECS's `dev`: lay out `OpenECS/` from `../OpenECS/build/Debug/bin` after building it, and use what `dev` holds. Nothing waits for an OpenECS release.
 - Check documents by reading them: links, section numbers and cross-references.
 

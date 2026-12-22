@@ -82,11 +82,11 @@ function onlr.conf(t)
   end
 end
 
--- The size of the game's screen, which a component that scales the game sets, such as push.screen, or nil for the window's (DESIGN 10).
+-- The size of the game's screen, which a component that scales the game sets, such as onlr.screen, or nil for the window's (DESIGN 10).
 local screenWidth, screenHeight
 
 ---Sets the size of the game's screen, in the game's own pixels: a component that draws the game at its own size and scales it to the
----window calls it, as push.screen does, and nil, nil when it stops, so the window's size holds again (DESIGN 10).
+---window calls it, as onlr.screen does, and nil, nil when it stops, so the window's size holds again (DESIGN 10).
 ---@param width number?
 ---@param height number?
 function onlr.setScreenSize(width, height)

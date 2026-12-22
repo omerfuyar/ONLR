@@ -29,7 +29,8 @@ local nodeFilesWith, holderOf, usersOf = edits.nodeFilesWith, edits.holderOf, ed
 local packageSource, restoreMissingPackages = packaging.packageSource, packaging.restoreMissingPackages
 local addPackage, scaleToWindow = packaging.addPackage, packaging.scaleToWindow
 local packages, packageUses, updatePackage = packaging.packages, packaging.packageUses, packaging.updatePackage
-local removePackage, unusedPackages = packaging.removePackage, packaging.unusedPackages
+local removePackage, changePackages, unusedPackages = packaging.removePackage, packaging.changePackages, packaging.unusedPackages
+local usesOfPackages = packaging.usesOfPackages
 local missingPackageTypes, addPackageComponent = packaging.missingPackageTypes, packaging.addPackageComponent
 
 -- The folders of the projects opened last, newest first: the tool's own, in its data folder, which every version shares, so a restart in a
@@ -187,7 +188,7 @@ local function defaultExclude()
   end
   visit("")
   table.sort(found)
-  table.insert(found, 1, "packages/*/library/ONLR.md")
+  table.insert(found, 1, "packages/**/ONLR.md")
   return found
 end
 
@@ -579,7 +580,7 @@ local functions = {
   moveNodes = { sig = "bool(string file, value paths, string parent, int index)", doc = "Move nodes under another node", fn = moveNodes },
   saveAsNodeFile = { sig = "bool(string file, value paths, value newFiles)",
     doc = "Write nodes to new node files, paths[i] to newFiles[i], and put an instance of each in its place, as one change", fn = saveAsNodeFile },
-  scaleToWindow = { sig = "void()", doc = "Scale the game to the window: a push.screen of the window's size on the top node", fn = function()
+  scaleToWindow = { sig = "void()", doc = "Scale the game to the window: an onlr.screen of the window's size on the top node", fn = function()
     local _, message = scaleToWindow()
     if message then
       say(message)
@@ -591,7 +592,7 @@ local functions = {
   newComponent = { sig = "value(string kind, string name, string file, value paths)",
     doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
     fn = edits.newComponent },
-  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as push, into the project when it lacks it", fn = function(name)
+  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as bump, into the project when it lacks it", fn = function(name)
     local ok, why = addPackage(name)
     if ok then
       ecs.event.emit("onlr.packages")
@@ -605,7 +606,10 @@ local functions = {
   packageUses = { sig = "value(string name)", doc = "What of the project uses a package: a list of file and how", fn = packageUses },
   updatePackage = { sig = "bool(string name)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },
   removePackage = { sig = "bool(string name)", doc = "Remove a package from the project, refused while anything uses it", fn = removePackage },
+  changePackages = { sig = "bool(value adds, value removes)",
+    doc = "Add packages of ONLR's to the project and move others to the trash, in one step; a package that anything uses stays", fn = changePackages },
   unusedPackages = { sig = "value()", doc = "The project's packages that nothing uses", fn = unusedPackages },
+  usesOfPackages = { sig = "value()", doc = "What of the project uses each of its packages, by name: a list of file and how", fn = usesOfPackages },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)
     getFile(path)
     emitChanged({ path }, true)

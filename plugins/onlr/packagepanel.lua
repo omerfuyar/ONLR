@@ -1,6 +1,7 @@
--- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, each a row with its version and Add or Update, and
--- the chosen one's description, library, component types and what of the project uses it, with Remove, which is refused while
--- anything does; Remove unused takes away every package that nothing uses.
+-- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, each a row with a tick that says whether the
+-- project holds it, its version and Update, marked unused when nothing uses it. Ticks change nothing until Apply, which adds and
+-- removes them all at once; a package that anything uses keeps its tick. The chosen one's details say how many files use it,
+-- and Show uses lists them in a menu.
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -13,20 +14,21 @@ local STYLES = ui.styles()
 ---@class onlr.editor.Packages
 ---@field panel ecs.Panel
 ---@field chosen string? the chosen package's name
+---@field want table<string, boolean> the ticks that differ from the project, by package: true adds it, false removes it
 ---@field message string? why the last action was refused
 
 local Packages = {}
 Packages.__index = Packages
 
--- What uses each package, found when it is shown, and forgotten at a change of the project's files.
----@type table<string, { file: string, how: string }[]>
-local usesCache = {}
+-- What uses each of the project's packages, found when the panel first shows, and forgotten at a change of the project's files.
+---@type table<string, { file: string, how: string }[]>?
+local usesCache
 
 -- the open Packages panels, which a package's manifest, opened, chooses its package in
 local shown = setmetatable({}, { __mode = "k" })
 
 function Packages.create(panel, saved)
-  local state = setmetatable({ panel = panel, chosen = type(saved) == "table" and saved.chosen or nil }, Packages)
+  local state = setmetatable({ panel = panel, chosen = type(saved) == "table" and saved.chosen or nil, want = {} }, Packages)
   shown[state] = true
   return state
 end
@@ -38,34 +40,33 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Packages:testState()
-  local ids = { "removeUnused", "remove", "section:builtin", "section:firstParty", "section:user",
+  local ids = { "all", "none", "apply", "cancel", "showUses", "section:builtin", "section:firstParty", "section:user",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
-    ids[#ids + 1] = "Add" .. entry.name
+    ids[#ids + 1] = "tick:" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
   end
-  return { chosen = self.chosen, message = self.message, rects = fields.rects(self.panel, ids) }
+  return { chosen = self.chosen, want = self.want, message = self.message, rects = fields.rects(self.panel, ids) }
 end
 
-local function usesOf(name)
-  if not usesCache[name] then
-    usesCache[name] = project.packageUses(name)
+local function uses()
+  if not usesCache then
+    usesCache = project.usesOfPackages()
   end
-  return usesCache[name]
+  return usesCache
 end
 
--- What a row says of a package: its version, and whether the project holds it, an older one or one of its own.
-local function status(entry)
+-- What a row says of a package: its version, or the project's and ONLR's newer one with Update, or that it is the project's own.
+local function version(entry)
   local upstream = entry.ours or entry.user
-  if upstream and not entry.theirs then
-    return upstream.version or "", "Add", "Copy it into the project's packages/"
+  if not entry.theirs then
+    return upstream and upstream.version or ""
   elseif entry.older then
-    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), "Update",
-      "Replace the project's copy with the newer one"
-  elseif not entry.ours and not entry.user then
-    return (entry.theirs.version or "") .. "  the project's own", nil, nil
+    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), true
+  elseif not upstream then
+    return (entry.theirs.version or "") .. "  the project's own"
   end
-  return (entry.theirs.version or "") .. "  in the project", nil, nil
+  return entry.theirs.version or ""
 end
 
 -- The question before an update, which replaces the package's folder, so an edit made in it is lost.
@@ -78,24 +79,74 @@ local function update(self, name)
   end
 end
 
-local function removeUnused(self)
-  local names = project.unusedPackages()
-  if #names == 0 then
-    self.message = "Every package of the project is used."
-    return
-  end
-  local answer = ecs.dialog.showMessage("Remove unused packages",
-    ("Nothing in the project uses %s. Removing them makes the exported game smaller."):format(table.concat(names, ", ")),
-    { "Remove", "Cancel" })
-  if answer == 1 then
-    for _, name in ipairs(names) do
-      project.removePackage(name)
+-- The ticks that differ from the project, as the names to add and to remove, each sorted.
+local function pending(self)
+  local adds, removes = {}, {}
+  for name, on in pairs(self.want) do
+    if on then
+      adds[#adds + 1] = name
+    else
+      removes[#removes + 1] = name
     end
-    self.message = nil
   end
+  table.sort(adds)
+  table.sort(removes)
+  return adds, removes
 end
 
--- The chosen package: its description, version and licence, its library, its component types, and what uses it.
+-- Apply: every changed tick at once, after asking when packages go, as their folders move to the trash.
+local function apply(self)
+  local adds, removes = pending(self)
+  if #removes > 0 then
+    local answer = ecs.dialog.showMessage("Remove packages",
+      ("%s will be moved from packages/ to the trash."):format(table.concat(removes, ", ")), { "Apply", "Cancel" })
+    if answer ~= 1 then
+      return
+    end
+  end
+  local ok, why = project.changePackages(adds, removes)
+  self.want = {}
+  self.message = not ok and why or nil
+end
+
+-- All ticks every package that the project can hold; None unticks every one that nothing uses, which keeps its tick.
+local function tickAll(self, on)
+  local used = uses()
+  for _, entry in ipairs(project.packages()) do
+    local holds = entry.theirs ~= nil
+    if on and not holds and (entry.ours or entry.user) then
+      self.want[entry.name] = true
+    elseif not on and holds and #(used[entry.name] or {}) == 0 then
+      self.want[entry.name] = false
+    elseif holds == on then
+      self.want[entry.name] = nil
+    end
+  end
+  self.message = nil
+end
+
+-- The menu of Show uses: the files that use the package, under headings by kind; a click opens one.
+local function showUses(self, list)
+  local kinds = { { "Node files", {} }, { "Graphs", {} }, { "Scripts and other files", {} } }
+  for _, use in ipairs(list) do
+    local kind = project.isNodeFile(use.file) and 1 or (project.graphKind(use.file) and 2 or 3)
+    table.insert(kinds[kind][2], use)
+  end
+  local entries = {}
+  for _, kind in ipairs(kinds) do
+    if #kind[2] > 0 then
+      entries[#entries + 1] = { label = kind[1], heading = true }
+      for _, use in ipairs(kind[2]) do
+        entries[#entries + 1] = { label = use.file, tooltip = use.how, onClick = function()
+          shared.openFile(use.file)
+        end }
+      end
+    end
+  end
+  self.panel:openMenu(entries)
+end
+
+-- The chosen package: its description, version and licence, its library, its component types, and how many files use it.
 function Packages:details(entry)
   local manifest = entry.theirs or entry.ours or entry.user or {}
   local out = {}
@@ -114,26 +165,12 @@ function Packages:details(entry)
     out[#out + 1] = ui.property("Components", nil, { ui.text(table.concat(entry.types, ", "), { wrap = true }) })
   end
   if entry.theirs then
-    local uses = usesOf(entry.name)
-    local rows = {}
-    for i, use in ipairs(uses) do
-      rows[#rows + 1] = ui.button({ use.file, { text = "  " .. use.how, color = "textDim" } }, { id = "use" .. i, stretch = true,
-        align = "start", tooltip = "Open it", onClick = function()
-          shared.openFile(use.file)
-        end })
-    end
-    if #rows == 0 then
-      rows[1] = ui.text("Nothing in the project uses it.", { style = STYLES.note })
-    end
-    out[#out + 1] = ui.section("Used by", { id = "uses", fold = false }, rows)
-    out[#out + 1] = ui.row({ gap = 8 }, {
-      ui.space({}),
-      ui.button("Remove", { id = "remove", disabled = #uses > 0,
-        tooltip = #uses > 0 and "Remove uses listed above before removing this package" or "Delete packages/" .. entry.name .. "/",
-        onClick = function()
-          local ok, why = project.removePackage(entry.name)
-          self.message = not ok and why or nil
-        end }),
+    local list = uses()[entry.name] or {}
+    out[#out + 1] = ui.property("Used by", nil, {
+      ui.text(#list == 0 and "Nothing" or ("%d file%s"):format(#list, #list == 1 and "" or "s"), {}),
+      #list > 0 and ui.button("Show uses", { id = "showUses", tooltip = "List the files that use it", onClick = function()
+        showUses(self, list)
+      end }) or false,
     })
   end
   return ui.section(entry.name, { id = "chosen", fold = false, icon = "folderPackage" }, out)
@@ -144,31 +181,46 @@ function Packages:view()
     return ui.column({ padding = 8 }, { fields.noProject() })
   end
   local list = project.packages()
+  local used = uses()
   local groups = { builtin = {}, firstParty = {}, user = {} }
   local groupEntries = { builtin = {}, firstParty = {}, user = {} }
   local chosenEntry, held = nil, 0
   for _, entry in ipairs(list) do
-    held = held + (entry.theirs and 1 or 0)
-    local version, action, tooltip = status(entry)
+    local holds = entry.theirs ~= nil
+    held = held + (holds and 1 or 0)
+    -- a tick that no longer differs from the project, as after an Add component of its package, is no change
+    if self.want[entry.name] == holds then
+      self.want[entry.name] = nil
+    end
+    local want = self.want[entry.name]
+    local on = want == nil and holds or want
+    local count = #(used[entry.name] or {})
     if entry.name == self.chosen then
       chosenEntry = entry
     end
+    local text, newer = version(entry)
+    local mark = want == true and "to add" or want == false and "to remove" or (holds and count == 0 and "unused") or nil
+    local locked = holds and count > 0
     local bucket = groups[entry.group] or groups.firstParty
     local entries = groupEntries[entry.group] or groupEntries.firstParty
     entries[#entries + 1] = entry
     bucket[#bucket + 1] = ui.row({ gap = 8 }, {
+      ui.toggle(on, { id = "tick:" .. entry.name, disabled = locked,
+        tooltip = locked and ("Used by %d file%s; remove those uses first"):format(count, count == 1 and "" or "s")
+          or (on and "In the project" or "Not in the project"),
+        onChange = function(value)
+          self.want[entry.name] = value ~= holds and value or nil
+          self.message = nil
+        end }),
       ui.icon("folderPackage"),
-      ui.text(entry.name, { grow = 1, width = 0, style = entry.theirs and nil or STYLES.note }),
-      ui.text(version, { style = STYLES.note }),
-      action and ui.button(action, { id = action .. entry.name, tooltip = tooltip, onClick = function()
-        self.chosen = entry.name
-        if action == "Add" then
-          local ok, why = project.addPackage(entry.name)
-          self.message = not ok and why or nil
-        else
+      ui.text(entry.name, { grow = 1, width = 0, style = on and nil or STYLES.note }),
+      mark and ui.text(mark, { style = STYLES.note }) or false,
+      ui.text(text, { style = STYLES.note }),
+      newer and ui.button("Update", { id = "Update" .. entry.name, tooltip = "Replace the project's copy with the newer one",
+        onClick = function()
+          self.chosen = entry.name
           update(self, entry.name)
-        end
-      end }) or false,
+        end }) or false,
     })
   end
   local sections = {}
@@ -194,17 +246,43 @@ function Packages:view()
       })
     end
   end
+  local adds, removes = pending(self)
+  local changes = #adds + #removes > 0
+  local label = "Apply"
+  if changes then
+    local parts = {}
+    if #adds > 0 then
+      parts[#parts + 1] = "add " .. #adds
+    end
+    if #removes > 0 then
+      parts[#parts + 1] = "remove " .. #removes
+    end
+    label = "Apply: " .. table.concat(parts, ", ")
+  end
   local out = {
     ui.row({ gap = 8 }, {
       ui.text(("%d in the project"):format(held), { style = STYLES.note, grow = 1, width = 0 }),
-      ui.button("Remove unused", { id = "removeUnused", tooltip = "Remove all unused packages",
-        onClick = function()
-          removeUnused(self)
-        end }),
+      ui.button("All", { id = "all", tooltip = "Tick every package", onClick = function()
+        tickAll(self, true)
+      end }),
+      ui.button("None", { id = "none", tooltip = "Untick every package that nothing uses", onClick = function()
+        tickAll(self, false)
+      end }),
     }),
     ui.notice("info", "Each package increases export size; remove unused ones."),
     self.message and ui.notice("warning", self.message) or false,
     ui.scroll({ id = "packages", grow = 1, height = 0 }, sections),
+    ui.row({ gap = 8 }, {
+      ui.button(label, { id = "apply", grow = 1, disabled = not changes,
+        tooltip = changes and "Add and remove the ticked packages" or "Tick or untick packages to change them",
+        onClick = function()
+          apply(self)
+        end }),
+      ui.button("Cancel", { id = "cancel", disabled = not changes, tooltip = "Put the ticks back as the project is", onClick = function()
+        self.want = {}
+        self.message = nil
+      end }),
+    }),
     chosenEntry and self:details(chosenEntry) or false,
   }
   return ui.column({ padding = 8, gap = 8 }, out)
@@ -224,7 +302,7 @@ ecs.panel.registerType(ui.panelType({
 -- what uses a package is found again after any change of the project's files, as a save or a change on disk may add or take one
 for _, name in ipairs({ "onlr.packages", "onlr.saved", "onlr.disk", "onlr.opened", "onlr.closed" }) do
   ecs.event.subscribe(name, function()
-    usesCache = {}
+    usesCache = nil
   end)
 end
 

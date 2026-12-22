@@ -85,8 +85,9 @@ end
 
 -- File's New project closes the project and shows the Start panel (DESIGN 13.2): its form names the game and the folder that holds
 -- it, whose folder takes the game's name in small letters; the window is 1280 by 720 at first, and every package of
--- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): Add copies a package in, an older
--- copy offers Update, Remove is refused while a node uses the package, and Remove unused takes the rest. The sample opens again.
+-- ONLR's is ticked, so None and one click give one. Then the Packages panel (DESIGN 11.2, 13.11): ticks wait for Apply, which adds two
+-- packages at once, a used package keeps its tick, an older copy offers Update, Show uses lists the files, and None and Apply move
+-- the unused ones to the trash. The sample opens again.
 -- A function of its own, as the test's run holds as many locals as Lua allows.
 local function newProjectTest(test, save, waitUntil)
   save()
@@ -153,7 +154,7 @@ local function newProjectTest(test, save, waitUntil)
   test.text(beside)
   test.click(at("none"))
   test.wait(0.1)
-  test.click(at("package:push"))
+  test.click(at("package:flux"))
   test.wait(0.1)
   test.wheel(panel.x + panel.width / 2, panel.y + panel.height / 2, -15)
   test.wait(0.2)
@@ -163,7 +164,7 @@ local function newProjectTest(test, save, waitUntil)
   end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
   local manifest = read(made .. "manifest.lua")
   for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
-    "height = 720", 'packages = {', '"push"' }) do
+    "height = 720", 'packages = {', '"flux"' }) do
     check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
   end
   check(not manifest:find('"onlr"', 1, true), "manifest packages excludes onlr engine")
@@ -173,7 +174,7 @@ local function newProjectTest(test, save, waitUntil)
   end
   check(read(made .. "nodes/start.lua"):find('name = "Start"', 1, true), "the start node is an empty node named Start")
   check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
-  check(read(made .. "packages/push/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
+  check(read(made .. "packages/flux/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
   for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
     local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
     check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
@@ -195,17 +196,21 @@ local function newProjectTest(test, save, waitUntil)
     return not shown("onlr.start")
   end), "the Start panel closes")
 
-  -- the Packages panel: Add bump with its button
+  -- the Packages panel: a tick for each package, which says whether the project holds it (DESIGN 13.11)
   test.call("onlr.showPackages")
   check(waitUntil(function()
     local p = shown("onlr.packages")
-    return p and test.panel(p).test.rects.Addbump ~= nil
-  end), "the Packages panel offers to add bump")
+    return p and test.panel(p).test.rects["tick:bump"] ~= nil
+  end), "the Packages panel shows a tick for bump")
   local packagesId = shown("onlr.packages")
+  local function panelState()
+    return test.panel(packagesId).test
+  end
   do
-    local pr = test.panel(packagesId).test.rects
+    local pr = panelState().rects
     check(pr["section:builtin"] and pr["section:firstParty"] and pr["packages:builtin"] and pr["packages:firstParty"],
       "Packages panel groups packages into Built-in (LÖVE) and First-party sections")
+    check(pr["tick:push"] == nil, "push is the engine's, not a package")
   end
   -- binser holds no components/: choosing it and hovering the rows, which draws the panel again on each frame, lists no folder that
   -- is not there, which fs would warn of in the console (DESIGN 13.11)
@@ -213,12 +218,12 @@ local function newProjectTest(test, save, waitUntil)
     check(test.call("onlr.addPackage", "binser"), "addPackage copies binser into the project")
     test.call("fs.openFile", "packages/binser/manifest.lua")
     test.wait(0.2)
-    test.match(test.panel(packagesId).test.chosen, "binser", "a package's manifest opens in the Packages panel")
+    test.match(panelState().chosen, "binser", "a package's manifest opens in the Packages panel")
     local function fsWarnings()
       return (test.panel(panelOf(test, "console.log")).test.sources or {}).fs or 0
     end
     local before = fsWarnings()
-    local p, list = test.rect(packagesId), test.panel(packagesId).test.rects["packages:firstParty"]
+    local p, list = test.rect(packagesId), panelState().rects["packages:firstParty"]
     for y = list.y + 4, list.y + list.height - 4, 6 do
       test.move(p.x + list.x + list.width / 2, p.y + y)
       test.wait(0.02)
@@ -227,15 +232,30 @@ local function newProjectTest(test, save, waitUntil)
     check(test.call("onlr.removePackage", "binser"), "binser is removed again")
   end
   local function click(name)
-    local r = assert(test.panel(packagesId).test.rects[name], "the Packages panel shows " .. name)
+    local r = assert(panelState().rects[name], "the Packages panel shows " .. name)
     local p = test.rect(packagesId)
     test.click(p.x + r.x + r.width / 2, p.y + r.y + r.height / 2)
   end
-  click("Addbump")
+  -- ticks change nothing until Apply, which adds both at once; Cancel puts the ticks back
+  click("tick:bump")
+  test.wait(0.1)
+  test.match(panelState().want, { bump = true }, "ticking bump waits for Apply")
+  click("cancel")
+  test.wait(0.1)
+  test.match(panelState().want, {}, "Cancel puts the ticks back")
+  click("tick:bump")
+  click("tick:binser")
+  test.wait(0.1)
+  test.match(panelState().want, { binser = true, bump = true }, "two ticks wait for Apply")
+  check(read(made .. "packages/bump/manifest.lua") == "", "a tick copies nothing")
+  click("apply")
   check(waitUntil(function()
-    return read(made .. "packages/bump/manifest.lua") ~= ""
-  end), "Add copies bump into the project")
-  -- a node with bump.body uses bump, so Remove is refused, and Remove unused keeps it
+    local m = read(made .. "manifest.lua")
+    return read(made .. "packages/bump/manifest.lua") ~= "" and read(made .. "packages/binser/manifest.lua") ~= ""
+      and m:find('"bump"', 1, true) ~= nil and m:find('"binser"', 1, true) ~= nil
+  end), "Apply copies bump and binser into the project, and manifest.packages lists them")
+  test.match(panelState().want, {}, "Apply leaves no tick waiting")
+  -- a node with bump.body uses bump, so its tick cannot be unticked, and Remove is refused
   local start = read(made .. "nodes/start.lua")
   local file = assert(io.open(made .. "nodes/start.lua", "w"))
   file:write((start:gsub('name = "Start",', 'name = "Start",\n  components = {\n    bump = {\n      body = {},\n    },\n  },', 1)))
@@ -245,10 +265,12 @@ local function newProjectTest(test, save, waitUntil)
     return #uses == 1 and uses[1].file == "nodes/start.lua"
   end), "the start node uses bump: " .. #test.call("onlr.packageUses", "bump") .. "\n" .. read(made .. "nodes/start.lua"))
   check(not test.call("onlr.removePackage", "bump"), "Remove is refused while a node uses the package")
-  -- an older copy of push offers Update, which puts ONLR's back
-  local pushManifest = read(made .. "packages/push/manifest.lua")
-  file = assert(io.open(made .. "packages/push/manifest.lua", "w"))
-  file:write((pushManifest:gsub('version = "[%d.]+"', 'version = "0.0.1"', 1)))
+  local uses = test.call("onlr.usesOfPackages")
+  check(#uses.bump == 1 and #uses.binser == 0 and #uses.flux == 0, "one pass finds what uses each package")
+  -- an older copy of flux offers Update, which puts ONLR's back
+  local fluxManifest = read(made .. "packages/flux/manifest.lua")
+  file = assert(io.open(made .. "packages/flux/manifest.lua", "w"))
+  file:write((fluxManifest:gsub('version = "[%d.]+"', 'version = "0.0.1"', 1)))
   file:close()
   local function entry(name)
     for _, e in ipairs(test.call("onlr.packages")) do
@@ -259,21 +281,42 @@ local function newProjectTest(test, save, waitUntil)
   end
   -- what the panels show of the packages is found again once the disk's watch tells of the change (DESIGN 13.11)
   check(waitUntil(function()
-    return entry("push").older
-  end), "an older copy is told")
-  check(test.call("onlr.updatePackage", "push") and read(made .. "packages/push/manifest.lua") == pushManifest, "Update puts ONLR's copy back")
-  -- push is used by nothing: Remove unused asks, and takes it
-  click("removeUnused")
+    return entry("flux").older and panelState().rects.Updateflux ~= nil
+  end), "an older copy is told, with Update on its row")
+  check(test.call("onlr.updatePackage", "flux") and read(made .. "packages/flux/manifest.lua") == fluxManifest, "Update puts ONLR's copy back")
+  -- the chosen package's Show uses lists the files that use it in a menu, under a heading by kind
+  do
+    local r, p = panelState().rects["tick:bump"], test.rect(packagesId)
+    test.click(p.x + r.x + r.width + 60, p.y + r.y + r.height / 2)
+  end
+  check(waitUntil(function()
+    return panelState().chosen == "bump" and panelState().rects.showUses ~= nil
+  end), "choosing bump shows Show uses")
+  click("showUses")
+  check(waitUntil(function()
+    return test.menu() ~= nil
+  end, 4), "Show uses opens a menu")
+  local labels = {}
+  for _, e in ipairs(test.menu()) do
+    labels[#labels + 1] = e.label
+  end
+  test.match(labels, { "Node files", "nodes/start.lua" }, "the menu lists the node file that uses bump, under its kind")
+  test.key("Escape")
+  -- None unticks every package that nothing uses, but bump, which the start node uses; Apply asks, then moves them to the trash
+  click("none")
+  test.wait(0.1)
+  test.match(panelState().want, { binser = false, flux = false }, "None unticks the unused packages only")
+  click("apply")
   check(waitUntil(function()
     return test.dialog() ~= nil
-  end, 4), "Remove unused asks first")
-  check(test.dialog().message:find("push", 1, true) and not test.dialog().message:find("bump", 1, true), "naming the unused: " .. test.dialog().message)
+  end, 4), "Apply asks before packages go")
+  check(test.dialog().message:find("binser, flux", 1, true) and not test.dialog().message:find("bump", 1, true), "naming them: " .. test.dialog().message)
   test.key("Return")
   check(waitUntil(function()
     local m = read(made .. "manifest.lua")
-    return read(made .. "packages/push/manifest.lua") == "" and read(made .. "packages/bump/manifest.lua") ~= ""
-      and m:find('"bump"', 1, true) ~= nil and not m:find('"push"', 1, true)
-  end), "Remove unused takes push, keeps bump, and syncs manifest.packages")
+    return read(made .. "packages/flux/manifest.lua") == "" and read(made .. "packages/binser/manifest.lua") == ""
+      and read(made .. "packages/bump/manifest.lua") ~= "" and m:find('"bump"', 1, true) ~= nil and not m:find('"flux"', 1, true)
+  end), "Apply takes binser and flux, keeps bump, and syncs manifest.packages")
 
   -- Physics + collider ergonomics and component conflicts in Inspector (DESIGN 11.4, 13.4)
   check(test.call("onlr.addPackage", "physics"), "addPackage copies physics into the project")

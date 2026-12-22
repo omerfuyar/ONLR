@@ -15,7 +15,7 @@ return {
 
     -- ONLR's packages, which the editor reads to offer a newer one (DESIGN 11.2): each has its own version, and one that wraps a library,
     -- which its library/ holds, names the library's version, source and licence in library; the engine wraps none
-    for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "push", "shadows", "smiti18n", "statemachine", "suit", "tick" }) do
+    for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "shadows", "smiti18n", "statemachine", "suit", "tick" }) do
       local text = read("../../../../packages/" .. name .. "/manifest.lua")
       local chunk = load(text, name, "t", {})
       local ok, manifest = pcall(assert(chunk, name .. "'s manifest loads"))
@@ -2600,16 +2600,15 @@ return {
       showTab(test, "files.tree", "console.log", 30)
     end
 
-    -- Scale to the window, in the project settings, copies the push package into the project, makes a top node and gives it a
-    -- push.screen of the window's size, 320 by 240; the node file and the manifest's change are one, which Ctrl+Z takes back
-    -- (DESIGN 11.10)
+    -- Scale to the window, in the project settings, makes a top node and gives it the engine's onlr.screen of the window's size,
+    -- 320 by 240, and copies no package; the node file and the manifest's change are one, which Ctrl+Z takes back (DESIGN 11.10)
     test.call("onlr.scaleToWindow")
     test.wait(0.3)
     save()
-    check(read("packages/push/components/screen.lua") ~= "", "the push package is copied into the project")
+    check(read("packages/push/manifest.lua") == "", "no package is copied into the project")
     check(read("manifest.lua"):find('topNode = "nodes/top.lua"', 1, true), "the manifest names the top node:\n" .. read("manifest.lua"))
     local top = read("nodes/top.lua")
-    check(top:find("push = {%s*screen = {%s*height = 240,%s*width = 320,"), "the top node has a screen of the window's size:\n" .. top)
+    check(top:find("onlr = {%s*screen = {%s*height = 240,%s*width = 320,"), "the top node has a screen of the window's size:\n" .. top)
     test.key("Ctrl+Z")
     save()
     check(not read("manifest.lua"):find("topNode"), "Ctrl+Z takes the top node out of the manifest:\n" .. read("manifest.lua"))

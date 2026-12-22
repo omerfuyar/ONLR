@@ -507,10 +507,10 @@ end
 local function newProjectTest(test)
   local made = assert(os.getenv("PWD"), "the test runs in a folder") .. "/../editor-fresh/"
   os.execute('rm -rf "' .. made .. '"')
-  check(test.call("onlr.create", made, { name = "Fresh", packages = { "push", "bump" } }), "a new project is made")
+  check(test.call("onlr.create", made, { name = "Fresh", packages = { "flux", "bump" } }), "a new project is made")
   local manifest = read(made .. "manifest.lua")
-  for _, line in ipairs({ '"packages/*/library/ONLR.md"', '"packages/onlr/library/formats.lua"', '"packages/bump/bump.lua"',
-    '"packages/push/push.lua"' }) do
+  for _, line in ipairs({ '"packages/**/ONLR.md"', '"packages/onlr/library/formats.lua"', '"packages/bump/bump.lua"',
+    '"packages/onlr/library/push/definitions.lua"' }) do
     check(manifest:find(line, 1, true), "the new project's exclude holds " .. line .. ":\n" .. manifest)
   end
   check(not manifest:find('"packages/onlr/library/component.lua"', 1, true), "the engine's code is not left out")
@@ -518,9 +518,11 @@ local function newProjectTest(test)
   test.call("onlr.exportLove")
   test.wait(0.3)
   local list = assert(io.popen('unzip -l "' .. made .. 'out/Fresh.love"')):read("a")
-  check(list:find(" packages/push/components/screen.lua\n", 1, true) and list:find(" packages/bump/init.lua\n", 1, true)
+  -- the engine's screen, and push's code and licence, which it wraps, are in every export (DESIGN 11.10)
+  check(list:find(" packages/onlr/components/screen.lua\n", 1, true) and list:find(" packages/onlr/library/push/push.lua\n", 1, true)
+    and list:find(" packages/onlr/library/push/LICENSE.txt\n", 1, true) and list:find(" packages/bump/init.lua\n", 1, true)
     and list:find(" packages/onlr/library/component.lua\n", 1, true), "the export holds the packages' code:\n" .. list)
-  check(not list:find("ONLR.md", 1, true) and not list:find("formats.lua", 1, true) and not list:find(" packages/push/push.lua\n", 1, true)
+  check(not list:find("ONLR.md", 1, true) and not list:find("formats.lua", 1, true) and not list:find("definitions.lua", 1, true)
     and not list:find(" packages/bump/bump.lua\n", 1, true), "and none of ONLR's files that a game never reads:\n" .. list)
 end
 

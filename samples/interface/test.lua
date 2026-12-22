@@ -1,6 +1,6 @@
 -- Checks the suit package (DESIGN 11.13): a button tells its node when it is clicked; a checkbox, a slider and a text
 -- field change their properties and tell their nodes; a widget draws at its node; a script's change of a property shows; a widget under a camera
--- takes the pointer in its own space, as one under a push.screen does; a suit.theme colours the widgets under it; of two
+-- takes the pointer in its own space, as one under an onlr.screen does; a suit.theme colours the widgets under it; of two
 -- widgets under the pointer, the one drawn on top takes it; and the node view draws a widget still.
 local check = require("check")
 local onlr = require("onlr")
@@ -119,16 +119,16 @@ check.run(function()
   click(105, 80)
   check.equal(coin.components.probe.told, { "clicked" }, "and not at its place of the window")
 
-  -- Under a push.screen of half the window's size, a widget at 60, 50 of the game is at 120, 100 of the window.
+  -- Under an onlr.screen of half the window's size, a widget at 60, 50 of the game is at 120, 100 of the window.
   local game = tree.newNode("Game")
-  game:addComponent("push.screen", { width = 100, height = 75 })
+  game:addComponent("onlr.screen", { width = 100, height = 75 })
   local small = tree.newNode("Small", game)
   small.posX, small.posY = 60, 50
   small:addComponent("probe")
   small:addComponent("suit.button", { text = "Go", width = 20, height = 10 })
   check.frames(2)
   click(140, 110)
-  check.equal(small.components.probe.told, { "clicked" }, "a widget under a push.screen takes the game's pointer")
+  check.equal(small.components.probe.told, { "clicked" }, "a widget under an onlr.screen takes the game's pointer")
   game:destroy()
   check.frames(1)
 

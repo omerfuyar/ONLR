@@ -1,11 +1,11 @@
--- The component type push.screen: the game drawn at a fixed size, such as 320 by 180, and scaled to the window,
+-- The component type onlr.screen: the game drawn at a fixed size, such as 320 by 180, and scaled to the window (DESIGN 11.10),
 -- with bars where the window's shape differs. It is a group (DESIGN 5): its node and all under it draw scaled to the
 -- window, or with canvas into push's canvas, at the game's size, which push then draws into the window. On the top node, it holds the whole game.
 local onlr = require("onlr")
-local push = require("push")
+local push = require("onlr.library.push.push")
 
 ---Scales the game canvas or virtual resolution to fit the window.
----@class push.screen : onlr.Component
+---@class onlr.screen : onlr.Component
 ---@field private applied string the settings that push was set up with
 local Screen = {}
 
@@ -25,12 +25,12 @@ Screen.scaling = onlr.property.choice("draw", {
 })
 
 -- push is one table for the whole game, so one screen runs at a time.
----@type push.screen?
+---@type onlr.screen?
 local running
 
 function Screen:enable()
   if running and running ~= self and not running.node:isDestroyed() and running:isEnabled() then
-    error("push.screen: a game has one screen, and " .. running.node.name .. " has it", 0)
+    error("onlr.screen: a game has one screen, and " .. running.node.name .. " has it", 0)
   end
   running = self
   self:_setup()
@@ -73,7 +73,7 @@ end
 
 function Screen:_setup()
   self.applied = self:_settings()
-  -- keepwindow, ONLR's setting of push (library/ONLR.md), leaves the window's mode as the manifest made it.
+  -- keepwindow, ONLR's setting of push (library/push/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
   local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
   onlr.setScreenSize(gameWidth, gameHeight)

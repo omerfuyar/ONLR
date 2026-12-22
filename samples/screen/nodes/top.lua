@@ -5,7 +5,7 @@ return {
   id = "t0p000",
   name = "Top",
   components = {
-    push = {
+    onlr = {
       screen = {},
     },
   },

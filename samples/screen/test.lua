@@ -1,4 +1,4 @@
--- Checks the push package (DESIGN 11.10): the game draws at its own size and is scaled to the window, places turn
+-- Checks onlr.screen (DESIGN 11.10): the game draws at its own size and is scaled to the window, places turn
 -- between the window and the game, the bars of a window of another shape, drawn in their colour and not as the game's
 -- background, and one screen for a game.
 local check = require("check")
@@ -21,7 +21,7 @@ end
 
 check.run(function()
   local top = assert(onlr.tree.top)
-  local screen = top.components.push.screen
+  local screen = top.components.onlr.screen
   check.equal(love.graphics.getWidth(), 640, "the manifest's window stays as it is")
 
   -- The game's 10 pixels are the window's 20: the red square fills the window's top left 20 by 20.
@@ -101,6 +101,6 @@ check.run(function()
   -- A second screen is an error that names the first one's node.
   local other = onlr.tree.root
   check.fails(function()
-    other:addComponent("push.screen")
+    other:addComponent("onlr.screen")
   end, "Top has it", "a game has one screen")
 end)
