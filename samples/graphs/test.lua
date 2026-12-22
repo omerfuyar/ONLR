@@ -379,6 +379,12 @@ check.run(function()
   named.properties[#named.properties + 1] = { name = "color", kind = "number" }
   nothing, problem = graph.glsl(named)
   check.ok(nothing == nil and problem.message:find("color", 1, true), "a property named as effect's argument does not build")
+  -- why a property cannot have a name, which the graph panel says when one is typed
+  check.ok(wires.propertyProblem("color", "shader") and wires.propertyProblem("2nd", "script") and wires.propertyProblem("end", "script")
+    and wires.propertyProblem("node", "script")
+    and wires.propertyProblem("nodes", "shader", "number"), "names that a property cannot have")
+  check.ok(not wires.propertyProblem("color", "script") and not wires.propertyProblem("speed", "shader")
+    and not wires.propertyProblem("nodes", "shader", "image"), "and names that it can")
   named.properties[#named.properties] = { name = "steps", kind = "integer", default = 4, options = { min = 1, max = 8 } }
   source = graph.glsl(named)
   check.ok(source and source:find("extern int steps; // 1 to 8, default 4\n", 1, true), "an integer is an int, with its range")

@@ -715,6 +715,36 @@ function wires.isName(text)
   return type(text) == "string" and text:match("^[%a_][%w_]*$") ~= nil and not KEYWORDS[text]
 end
 
+-- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
+local RESERVED = {}
+for word in ([[color tex uv screen time effect extern number Image Texel attribute const uniform varying break continue do
+  for while if else in out inout float int void bool true false lowp mediump highp precision invariant discard return mat2
+  mat3 mat4 vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 sampler2D samplerCube struct]]):gmatch("%S+") do
+  RESERVED[word] = true
+end
+
+-- What a component or its type has, which a property would stand in the place of, as component.lua refuses at load (DESIGN 6.2).
+local COMPONENT = { enabled = true, node = true, description = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+
+---Why a graph's property cannot have a name, or nil when it can (DESIGN 6.7, 6.8): in an ira-script a name in Lua, and in an
+---ira-shader one that its extern may have. nodes is the engine's picture of the nodes, so only an image may be named so.
+---@param name any
+---@param graphKind "script"|"shader"
+---@param kind string? the property's kind
+---@return string?
+function wires.propertyProblem(name, graphKind, kind)
+  if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
+    return ("%s is no name: letters, digits and _, and no digit first"):format(tostring(name))
+  elseif graphKind == "script" then
+    return KEYWORDS[name] and ("%s is a word of Lua"):format(name)
+      or COMPONENT[name] and ("every component has a %s of its own"):format(name) or nil
+  elseif RESERVED[name] or name:match("^gl_") or name:match("^love_") or name:find("__", 1, true) then
+    return ("%s is a name that GLSL or the engine takes"):format(name)
+  elseif name == "nodes" and kind ~= "image" then
+    return "nodes is the picture of the nodes, so only an image has that name"
+  end
+end
+
 -- The functions that an expression may call (DESIGN 6.8): Lua's math in an ira-script, without math., and GLSL's built-in
 -- functions of numbers and vectors in an ira-shader. A name followed by ( is a call; any other name is an input.
 local CALLS = {

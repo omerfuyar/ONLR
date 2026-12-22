@@ -1174,14 +1174,6 @@ local EXTERNS = { bool = "bool", integer = "int", number = "number", vector = "v
   gradient = "vec4", curve = "vec4" }
 local ARRAYS = { gradient = gradient.SIZE, curve = curve.SIZE }
 
--- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
-local RESERVED = {}
-for word in ([[color tex uv screen time effect extern number Image Texel attribute const uniform varying break continue do
-  for while if else in out inout float int void bool true false lowp mediump highp precision invariant discard return mat2
-  mat3 mat4 vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 sampler2D samplerCube struct]]):gmatch("%S+") do
-  RESERVED[word] = true
-end
-
 -- A number of a note, without an exponent, as shader.lua reads notes.
 local function noteNumber(n)
   local text = ("%.6f"):format(tonumber(n) or 0):gsub("0+$", ""):gsub("%.$", "")
@@ -1235,9 +1227,9 @@ local function externs(g)
   local out, problem = {}, nil
   for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
     local name, glslType = p.name, EXTERNS[p.kind]
-    if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") or RESERVED[name] or name:match("^gl_")
-      or name:match("^love_") or name:find("__", 1, true) then
-      problem = problem or { message = ("the property %s cannot be a name of GLSL: rename it"):format(tostring(name)) }
+    local why = wires.propertyProblem(name, "shader", p.kind)
+    if why then
+      problem = problem or { message = ("%s: rename the property"):format(why) }
     elseif not glslType then
       problem = problem or { message = ("the property %s is a %s, which an ira-shader cannot have"):format(name, tostring(p.kind)) }
     else

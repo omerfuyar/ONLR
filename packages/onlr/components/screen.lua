@@ -6,7 +6,7 @@ local push = require("onlr.library.push.push")
 
 ---Scales the game canvas or virtual resolution to fit the window.
 ---@class onlr.screen : onlr.Component
----@field private applied string the settings that push was set up with
+---@field private applied table the settings that push was set up with, by their names
 local Screen = {}
 
 Screen.description = "Scales the game canvas or virtual resolution to fit the window."
@@ -58,23 +58,36 @@ function Screen.sizeFor(size, width, height, divide, windowWidth, windowHeight)
   return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
 end
 
--- What push was set up with, so a property that a script changes, or a window that changes its size, sets it up again before the next
--- draw.
-function Screen:_settings()
-  local w, h = love.graphics.getDimensions()
-  return ("%s %s %s %s %s %s %s %s %s"):format(self.size, self.width, self.height, self.divide, self.pixelPerfect, self.stretched, self.scaling,
-    self.size ~= "fixed" and w or "", self.size ~= "fixed" and h or "")
-end
+-- The settings that push is set up with, so a property that a script changes, or a window that changes its size, sets it up again
+-- before the next draw. Each is compared by itself, so a frame makes no garbage.
+local SETTINGS = { "size", "width", "height", "divide", "pixelPerfect", "stretched", "scaling" }
 
 -- Sets push up again when a script changed the settings since.
 function Screen:_fresh()
-  if running == self and self.applied ~= self:_settings() then
-    self:_setup()
+  if running ~= self then
+    return
+  end
+  local applied = self.applied
+  for _, name in ipairs(SETTINGS) do
+    if applied[name] ~= self[name] then
+      return self:_setup()
+    end
+  end
+  if self.size ~= "fixed" then
+    local w, h = love.graphics.getDimensions()
+    if applied.windowWidth ~= w or applied.windowHeight ~= h then
+      self:_setup()
+    end
   end
 end
 
 function Screen:_setup()
-  self.applied = self:_settings()
+  local applied = self.applied or {}
+  self.applied = applied
+  for _, name in ipairs(SETTINGS) do
+    applied[name] = self[name]
+  end
+  applied.windowWidth, applied.windowHeight = love.graphics.getDimensions()
   -- keepwindow, ONLR's setting of push (library/push/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
   local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
