@@ -9,7 +9,7 @@ local cache = require("projectfiles")
 local edits = require("projectedits")
 local absolute, writeFile, walk, getFile, tree = cache.absolute, cache.writeFile, cache.walk, cache.getFile, cache.tree
 local forgetTypes, scanTypes, edit, copyFolder = cache.forgetTypes, cache.scanTypes, cache.edit, cache.copyFolder
-local removeFolder, replaceFolder, home = cache.removeFolder, cache.replaceFolder, cache.home
+local replaceFolder, home = cache.replaceFolder, cache.home
 local target, newNodeFile, nodeFiles = edits.target, edits.newNodeFile, edits.nodeFiles
 
 -- Where user-added packages live outside projects, when OpenECS has a tool folder.
@@ -71,21 +71,30 @@ local function restoreMissingPackages(folder)
   end
 end
 
+-- The manifest's packages, with the names of adds put in and those of removes taken out (DESIGN 3.2).
+---@param adds string[]
+---@param removes string[]
 ---@return boolean changed
-local function syncManifestPackages(addName, removeName)
+local function syncManifestPackages(adds, removes)
   local file = getFile("manifest.lua")
   if not (file and file.data) then
     return false
   end
-  local list, has = {}, {}
+  local list, has, gone = {}, {}, {}
+  for _, name in ipairs(removes) do
+    gone[name] = true
+  end
   for _, name in ipairs(type(file.data.packages) == "table" and file.data.packages or {}) do
-    if name ~= "onlr" and name ~= removeName and not has[name] then
+    if name ~= "onlr" and not gone[name] and not has[name] then
       has[name] = true
       list[#list + 1] = name
     end
   end
-  if addName and addName ~= "onlr" and not has[addName] then
-    list[#list + 1] = addName
+  for _, name in ipairs(adds) do
+    if name ~= "onlr" and not has[name] then
+      has[name] = true
+      list[#list + 1] = name
+    end
   end
   table.sort(list)
   local nextList = #list > 0 and list or nil
@@ -102,25 +111,40 @@ local function syncManifestPackages(addName, removeName)
   return true
 end
 
--- Copies a package of ONLR's into the project when the project lacks it, as Scale to window does push (DESIGN 11.2,
--- 11.10, 13.10), and makes its types known.
----@param name string such as "push"
+-- Copies a package of ONLR's, or of the user's packages folder, into the project, without telling anyone.
+---@return boolean done
+---@return string? message why it is not
+local function copyIn(name)
+  local src = packageSource(name)
+  if not src then
+    return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
+  end
+  local done, why = copyFolder(src, absolute("packages/" .. name))
+  if not done then
+    return false, ("%s could not be copied: %s"):format(name, tostring(why))
+  end
+  return true
+end
+
+-- Copies a package of ONLR's into the project when the project lacks it, as Add component does for a type of a package that the
+-- project lacks (DESIGN 11.2, 13.4), and makes its types known.
+---@param name string such as "bump"
+---@param forType string? the type that it is added for, which the console names
 ---@return boolean done
 ---@return string? message why it is not
 local function addPackage(name, forType)
   -- what the editor adds on its own, it says in the console (DESIGN 13.6)
   if fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
-    if syncManifestPackages(name, nil) then
+    if syncManifestPackages({ name }, {}) then
       cache.say(("manifest.lua now lists the %s package."):format(name))
     end
     return true
   end
-  local src = packageSource(name)
-  if not src then
-    return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
+  local done, why = copyIn(name)
+  if not done then
+    return false, why
   end
-  copyFolder(src, absolute("packages/" .. name))
-  syncManifestPackages(name, nil)
+  syncManifestPackages({ name }, {})
   cache.say(("Added ONLR's %s package to the project, in packages/%s%s."):format(name, name, forType and (", for " .. forType) or ""))
   scanTypes()
   forgetTypes(assert(cache.P))
@@ -130,8 +154,8 @@ local function addPackage(name, forType)
   return true
 end
 
--- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): the push package, copied from ONLR's
--- own when the project lacks it, and a push.screen of the window's size on the top node, which is made when there is none.
+-- Scales the game to the window, as one click of the project settings does (DESIGN 11.10): an onlr.screen of the window's size on
+-- the top node, which is made when there is none.
 ---@return boolean done
 ---@return string? message why it is not
 local function scaleToWindow()
@@ -139,10 +163,6 @@ local function scaleToWindow()
   local data = manifest and manifest.data
   if not data then
     return false, "The manifest does not load."
-  end
-  local added, why = addPackage("push")
-  if not added then
-    return false, why
   end
   -- the top node that the manifest names, else nodes/top.lua, the one there or a new one, as a reset of Top node leaves the file
   local named = type(data.topNode) == "string" and data.topNode or nil
@@ -163,11 +183,11 @@ local function scaleToWindow()
     touch("manifest.lua").topNode = top
     touch(top)
     local first = tree(top).first
-    local screen = resolve.component(target(first, true), "push.screen", true)
+    local screen = resolve.component(target(first, true), "onlr.screen", true)
     screen.width, screen.height = window.width or 800, window.height or 600
   end)
   if changed then
-    cache.say(("Scale to window gave the top node of %s%s a push.screen of %dx%d."):format(top, made and ", a new node file," or "",
+    cache.say(("Scale to window gave the top node of %s%s an onlr.screen of %dx%d."):format(top, made and ", a new node file," or "",
       window.width or 800, window.height or 600))
   end
   return changed
@@ -280,37 +300,46 @@ for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.dis
   end)
 end
 
--- What of the project uses a package, each a file and how: a node of a node file with one of its component types, or a file of the
--- project's own, outside packages/, that requires it, a graph that names one of its types, or one that names one of its files.
----@param name string
----@return { file: string, how: string }[]
-local function packageUses(name)
-  local uses = {}
-  if not cache.P then
-    return uses
+-- What of the project uses each package, each a file and how: a node of a node file with one of its component types, or a file of
+-- the project's own, outside packages/, that requires it, a graph that names one of its types, or one that names one of its files.
+-- One pass over the project's files finds the uses of every package, so the Packages panel marks each one used or not at once.
+---@param names string[]
+---@return table<string, { file: string, how: string }[]>
+local function usesOf(names)
+  local found = {}
+  for _, name in ipairs(names) do
+    found[name] = {}
   end
-  local prefix, own = name .. ".", "packages/" .. name .. "/"
+  if not cache.P then
+    return found
+  end
   local seen = {}
-  local function use(file, how)
-    if not seen[file] then
-      seen[file] = true
-      uses[#uses + 1] = { file = file, how = how }
+  local function use(name, file, how)
+    seen[name] = seen[name] or {}
+    if not seen[name][file] then
+      seen[name][file] = true
+      table.insert(found[name], { file = file, how = how })
     end
   end
+  local byPrefix = {}
+  for _, name in ipairs(names) do
+    byPrefix[name] = { prefix = name .. ".", own = "packages/" .. name .. "/", quoted = (name:gsub("%p", "%%%0")) }
+  end
   for _, file in ipairs(nodeFiles()) do
-    -- a package's own node files use its types, as its components do, and are not the project's uses
-    for _, node in ipairs(file:sub(1, #own) ~= own and tree(file).order or {}) do
+    for _, node in ipairs(tree(file).order or {}) do
       for typeName in pairs(node.components) do
-        if typeName:sub(1, #prefix) == prefix then
-          use(file, typeName .. " on " .. (node.name or node.path))
+        local name = typeName:match("^([^.]+)%.")
+        local spec = name and byPrefix[name]
+        -- a package's own node files use its types, as its components do, and are not the project's uses
+        if spec and file:sub(1, #spec.own) ~= spec.own then
+          use(name, file, typeName .. " on " .. (node.name or node.path))
         end
       end
     end
   end
-  local quoted = name:gsub("%p", "%%%0")
   walk("", function(path)
     -- the packages' own files, the engine's too, are not the project's uses: they name one another in their comments and definitions
-    if seen[path] or not path:match("%.lua$") or path:match("^packages/") or path:match("^build/") then
+    if not path:match("%.lua$") or path:match("^packages/") or path:match("^build/") then
       return
     end
     local text = format.readFile(absolute(path)) or ""
@@ -321,18 +350,33 @@ local function packageUses(name)
       fields.exclude = nil
       text = format.write(fields, "data")
     end
-    if text:match("require%s*%(?%s*[\"']" .. quoted .. "[\"'.]") then
-      use(path, "requires " .. name)
-    elseif text:match("[\"']" .. quoted .. "%.[%w_]+[\"']") and (path:match("ira%-scripts/") or path:match("ira%-shaders/")) then
-      use(path, "names a type of " .. name)
-    elseif text:find(own, 1, true) then
-      use(path, "names a file of " .. name)
+    local graph = path:match("ira%-scripts/") or path:match("ira%-shaders/")
+    for _, name in ipairs(names) do
+      local spec = byPrefix[name]
+      if not (seen[name] and seen[name][path]) then
+        if text:match("require%s*%(?%s*[\"']" .. spec.quoted .. "[\"'.]") then
+          use(name, path, "requires " .. name)
+        elseif graph and text:match("[\"']" .. spec.quoted .. "%.[%w_]+[\"']") then
+          use(name, path, "names a type of " .. name)
+        elseif text:find(spec.own, 1, true) then
+          use(name, path, "names a file of " .. name)
+        end
+      end
     end
   end)
-  table.sort(uses, function(a, b)
-    return a.file < b.file
-  end)
-  return uses
+  for _, uses in pairs(found) do
+    table.sort(uses, function(a, b)
+      return a.file < b.file
+    end)
+  end
+  return found
+end
+
+-- What of the project uses a package (usesOf).
+---@param name string
+---@return { file: string, how: string }[]
+local function packageUses(name)
+  return usesOf({ name })[name]
 end
 
 -- After a package came, went or changed: its types known again, and the preview started again, as it loads them when it starts.
@@ -363,36 +407,98 @@ local function updatePackage(name)
   return true
 end
 
+-- Adds and removes the project's packages in one step, as the Packages panel's Apply does (DESIGN 11.2, 13.11): each of adds is
+-- copied in from ONLR's or the user's packages folder, and each of removes goes to the system's trash, refused while anything uses
+-- it. The manifest's packages follow, the types are read once and the preview starts once again, and the console says what was done.
+---@param adds string[]
+---@param removes string[]
+---@return boolean done whether every one was done
+---@return string? message why one was not
+local function changePackages(adds, removes)
+  if not cache.P then
+    return false, "No project is open."
+  end
+  local added, removed, failed = {}, {}, {}
+  for _, name in ipairs(adds) do
+    if type(name) ~= "string" or not name:match("^[%w_]+$") or name == "onlr" then
+      failed[#failed + 1] = ("%s is no package."):format(tostring(name))
+    elseif not fs.info(absolute("packages/" .. name .. "/manifest.lua")) then
+      local done, why = copyIn(name)
+      if done then
+        added[#added + 1] = name
+      else
+        failed[#failed + 1] = why
+      end
+    end
+  end
+  for _, name in ipairs(removes) do
+    if type(name) ~= "string" or not name:match("^[%w_]+$") or name == "onlr" then
+      failed[#failed + 1] = ("%s is no package."):format(tostring(name))
+    elseif fs.info(absolute("packages/" .. name)) then
+      local uses = packageUses(name)
+      if #uses > 0 then
+        failed[#failed + 1] = ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
+      else
+        local done, why = fs.trash(absolute("packages/" .. name))
+        if done then
+          removed[#removed + 1] = name
+        else
+          failed[#failed + 1] = ("%s could not be moved to the trash: %s"):format(name, tostring(why))
+        end
+      end
+    end
+  end
+  syncManifestPackages(added, removed)
+  if #added > 0 then
+    cache.say(("Added %s to the project's packages/."):format(table.concat(added, ", ")))
+  end
+  if #removed > 0 then
+    cache.say(("Moved %s from the project's packages/ to the trash."):format(table.concat(removed, ", ")))
+  end
+  if #added + #removed > 0 then
+    packagesChanged()
+  end
+  if #failed > 0 then
+    return false, table.concat(failed, " ")
+  end
+  return true
+end
+
 -- Removes a package from the project, refused while anything uses it (DESIGN 11.2).
 ---@return boolean done
 ---@return string? message
 local function removePackage(name)
-  if not cache.P or not name:match("^[%w_]+$") or name == "onlr" then
-    return false, "No such package."
-  end
-  if not fs.info(absolute("packages/" .. name)) then
-    return true
-  end
-  local uses = packageUses(name)
-  if #uses > 0 then
-    return false, ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
-  end
-  removeFolder(absolute("packages/" .. name))
-  syncManifestPackages(nil, name)
-  packagesChanged()
-  return true
+  return changePackages({}, { name })
 end
 
--- The project's packages that nothing uses, which Remove unused takes away.
+-- The project's packages that nothing uses, which None unticks in the Packages panel.
 ---@return string[]
 local function unusedPackages()
-  local list = {}
+  local held = {}
   for _, entry in ipairs(packages()) do
-    if entry.theirs and #packageUses(entry.name) == 0 then
-      list[#list + 1] = entry.name
+    if entry.theirs then
+      held[#held + 1] = entry.name
+    end
+  end
+  local uses, list = usesOf(held), {}
+  for _, name in ipairs(held) do
+    if #uses[name] == 0 then
+      list[#list + 1] = name
     end
   end
   return list
+end
+
+-- What of the project uses each of the project's packages, by name (usesOf).
+---@return table<string, { file: string, how: string }[]>
+local function usesOfPackages()
+  local held = {}
+  for _, entry in ipairs(packages()) do
+    if entry.theirs then
+      held[#held + 1] = entry.name
+    end
+  end
+  return usesOf(held)
 end
 
 -- The component types of a folder of components, named from the package, with a folder's name for each folder under it (DESIGN 6.1).
@@ -473,6 +579,8 @@ local packaging = {
   packageUses = packageUses,
   updatePackage = updatePackage,
   removePackage = removePackage,
+  changePackages = changePackages,
   unusedPackages = unusedPackages,
+  usesOfPackages = usesOfPackages,
 }
 return packaging

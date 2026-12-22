@@ -179,7 +179,7 @@ check.run(function()
       local level, walker = assert(tree.find("Level")), assert(tree.find("Walker"))
       local finder = level.components.astar.finder
       local ground = assert(assert(tree.find("Ground")).components.onlr.grid)
-      local screen = assert(tree.findComponent("push.screen"))
+      local screen = assert(tree.findComponent("onlr.screen"))
       local tx, ty = finder:toWorld(18, 4)
       local cx, cy = screen:toReal(tx, ty)
       walker:send("mousepressed", cx, cy, 1)

@@ -18,7 +18,7 @@ return {
       about = "b4r0ab",
       title = "b4r0t1",
     },
-    push = {
+    onlr = {
       screen = {
         height = 360,
         width = 640,

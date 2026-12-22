@@ -1,11 +1,10 @@
----@meta push
+---@meta
 
--- The library's definitions, named as the package. A code editor reads them, and the game never does.
--- They are written with the package, since push ships none. push is one table for the whole game, which push.screen
--- sets up; a script reaches it through the component, or with require("push").
+-- push's definitions, which a code editor reads, and the game never does. They are written with the engine, since push
+-- ships none. push is one table for the whole game, which onlr.screen sets up; a script reaches it with screen:get().
 
 ---@class push
----@field package _canvas boolean? whether setupScreen was given canvas, which push.screen reads
+---@field package _canvas boolean? whether setupScreen was given canvas, which onlr.screen reads
 local push = {}
 
 ---Sets the game's size and the window's, and the window's mode.

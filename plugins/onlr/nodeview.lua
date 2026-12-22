@@ -836,8 +836,8 @@ end
 -- Drawing
 
 -- A rectangle's edges, inside it, as draw.outline draws them; gpu fills only.
--- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with a push.screen on the top node, the game's screen at the
--- size that it gives the game for that window. The size is push.screen's Screen.sizeFor, which runs in the game, found again here from
+-- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
+-- size that it gives the game for that window. The size is onlr.screen's Screen.sizeFor, which runs in the game, found again here from
 -- the top node's values and the type's defaults, as the editor runs no game code (DESIGN 11.10).
 local function screenSize(size, width, height, divide, windowWidth, windowHeight)
   local w, h = width, height
@@ -857,12 +857,12 @@ local function gameFrame()
   local window = manifest and type(manifest.window) == "table" and manifest.window or {}
   local ww, wh = tonumber(window.width) or 800, tonumber(window.height) or 600
   local top = manifest and type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
-  local screen = top and top.components["push.screen"]
+  local screen = top and top.components["onlr.screen"]
   if not screen then
     return "Window", ww, wh
   end
   local defaults = {}
-  local info = project.typeInfo("push.screen")
+  local info = project.typeInfo("onlr.screen")
   for _, decl in ipairs(info and info.properties or {}) do
     defaults[decl.name] = decl.default
   end
@@ -946,7 +946,7 @@ function View:draw(surface)
     gpu.image(surface, self.image, x, y, f.width * ratio, f.height * ratio)
   end
 
-  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with a push.screen on the
+  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
   -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10).
   local x0, y0 = self:toScreen(0, 0)
   if self:shows("frame") then

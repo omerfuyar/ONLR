@@ -1,6 +1,6 @@
 -- What suit's widgets share. SUIT is immediate: a game asks for each widget every frame, and SUIT answers whether it
 -- was clicked. Each widget component asks SUIT for itself in its update, with the pointer in its node's own space, and
--- draws what SUIT would have drawn in its draw, at its node, so a node's place, a camera and a push.screen hold for it.
+-- draws what SUIT would have drawn in its draw, at its node, so a node's place, a camera and an onlr.screen hold for it.
 local onlr = require("onlr")
 local suit = require("suit")
 
@@ -19,7 +19,7 @@ widget.core = core
 
 -- SUIT's frame ends once a frame, after every widget asked: it reads the mouse's button and forgets the keys.
 local ended = true
--- The game's push.screen, which turns the window's pointer into the game's, found when the frame ends.
+-- The game's onlr.screen, which turns the window's pointer into the game's, found when the frame ends.
 local screen
 -- The widget drawn last under the pointer, in the frame before, which alone takes the pointer, as it shows on top; and the
 -- one that this frame's drawing found so far (DESIGN 11.13).
@@ -72,7 +72,7 @@ local function ask(self, on, x, y, down)
   return result
 end
 
--- The pointer in the drawing's space that the node draws into: the window's, or the game's under a push.screen.
+-- The pointer in the drawing's space that the node draws into: the window's, or the game's under an onlr.screen.
 local function pointer(self)
   local x, y = love.mouse.getPosition()
   if screen and screen.node and not screen.node:isDestroyed() and screen:isEnabled() then
@@ -113,7 +113,7 @@ function Widget:lateUpdate()
   if not ended then
     ended = true
     core:enterFrame()
-    screen = onlr.tree.findComponent("push.screen")
+    screen = onlr.tree.findComponent("onlr.screen")
   end
 end
 

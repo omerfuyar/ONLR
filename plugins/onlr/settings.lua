@@ -147,15 +147,15 @@ function Settings:view()
     switch("window.resizable", "Resizable", window.resizable == true, "Allow the player to resize the window"),
     switch("window.fullscreen", "Fullscreen", window.fullscreen == true, "Start in fullscreen mode"),
   }
-  -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: a push.screen on the
+  -- LÖVE draws a game at its own pixels from the window's top left, so a window that grows shows empty space: an onlr.screen on the
   -- top node scales the game to it (DESIGN 11.10), which one click sets up; placed right beside Resizable/Fullscreen, before Icon.
   local top = type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
-  if top and top.components["push.screen"] then
+  if top and top.components["onlr.screen"] then
     windowRows[#windowRows + 1] = ui.notice("done", "Top node screen scales the game to the window.")
   else
-    windowRows[#windowRows + 1] = ui.notice("info", "Add a push.screen on the top node to scale the game when the window is resized or fullscreen.", nil, {
+    windowRows[#windowRows + 1] = ui.notice("info", "Add a Screen to the top node to scale the game when the window is resized or fullscreen.", nil, {
         ui.button("Scale to the window", { id = "scaleToWindow",
-          tooltip = "Add a push.screen matching window size to the top node",
+          tooltip = "Add a Screen of the window's size to the top node",
           onClick = project.scaleToWindow }),
       })
   end

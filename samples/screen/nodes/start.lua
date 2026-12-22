@@ -1,4 +1,4 @@
--- The push package's sample: a red square at the game's top left corner and a blue one at its bottom right, in the
+-- The screen's sample: a red square at the game's top left corner and a blue one at its bottom right, in the
 -- game's own pixels, 320 by 180, which the screen on the top node scales to the window of 640 by 360.
 ---@type onlr.NodeFile
 return {

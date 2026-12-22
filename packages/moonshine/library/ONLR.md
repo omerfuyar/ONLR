@@ -18,7 +18,7 @@ same changes:
    size, which `resize` now changes too, and measures it while it makes an effect (`chain.next`), while a setter of the
    effect runs, and while it draws, but not while the scene draws inside it. The effects that measured the window call
    these in place of `love.graphics`': `boxblur`, `chromasep`, `fastgaussianblur`, `filmgrain`, `gaussianblur`, `glow`
-   and `scanlines`. So a chain that draws into a canvas of another size, as `push.screen`'s, measures that canvas, and
+   and `scanlines`. So a chain that draws into a canvas of another size, as `onlr.screen`'s, measures that canvas, and
    `moonshine.chain` no longer replaces LÖVE's functions to make them do so.
 
 Then run the `effects` sample's test, which checks that what drew before a chain is not covered, and that the effects

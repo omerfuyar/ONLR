@@ -74,7 +74,7 @@ function World:drawTree(draw)
   local half = side / 2 / scale
 
   love.graphics.push("all")
-  -- Shädows draws into canvases of its own, where a scissor of what the world draws into, such as push.screen's, means
+  -- Shädows draws into canvases of its own, where a scissor of what the world draws into, such as onlr.screen's, means
   -- nothing and would cut them
   love.graphics.setScissor()
   if side ~= self.side then

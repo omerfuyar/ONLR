@@ -10,7 +10,7 @@ same changes:
 1. In `theme.lua`, `theme.Input` cuts its text to the field with a scissor, which LÖVE takes in the pixels of what it draws
    into, not in the drawing's space. The field's box is turned into those pixels with `love.graphics.transformPoint`, from
    its corners `x-1, y` and `x+w+1, y+h`, and the scissor is `love.graphics.intersectScissor` of that box, so it also keeps a
-   scissor set around the field, such as `push.screen`'s. It replaces the line `love.graphics.setScissor(x-1,y,w+2,h)`.
+   scissor set around the field, such as `onlr.screen`'s. It replaces the line `love.graphics.setScissor(x-1,y,w+2,h)`.
    SUIT draws in the window's space when it is used alone, where the box does not change.
 
 2. In `core.lua`, `suit:textinput` adds each text to those of the frame, `self.textchar = (self.textchar or "") .. char`,

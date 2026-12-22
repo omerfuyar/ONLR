@@ -11,7 +11,7 @@ local WALL = 2
 
 -- The pointer in the game: the top node's screen turns the window's place into the game's.
 local function pointer(x, y)
-  local screen = onlr.tree.findComponent("push.screen")
+  local screen = onlr.tree.findComponent("onlr.screen")
   if screen then
     return screen:toGame(x, y)
   end

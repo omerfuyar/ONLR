@@ -9,7 +9,8 @@
     ".claude",
     "OpenECS",
     "packages/*/library",
-    "!packages/onlr/library"
+    "!packages/onlr/library",
+    "packages/onlr/library/push/push.lua"
   ],
   "diagnostics.disable": [
     "duplicate-set-field",

@@ -94,7 +94,7 @@ Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`4`: **Nod
 Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` (DESIGN 3.2):
 
 - **Game:** **Name** (window title and export name), **Id** (save directory name, such as `com.example.mygame`—set before releasing so player save paths don't change), and **Game version** (such as `0.1.0`, embedded in Windows/Android exports).
-- **Nodes:** **Start node** (initial level loaded on launch) and **Top node** (persistent root kept above every level, e.g. for background music, HUD, or `push.screen`).
+- **Nodes:** **Start node** (initial level loaded on launch) and **Top node** (persistent root kept above every level, e.g. for background music, HUD, or `onlr.screen`).
 - **Window:** **Size** (`width × height` with aspect lock toggle), **Resizable**, **Fullscreen**, **Scale to the window** helper (section 6.2), and **Icon** (used for window, taskbar, and Windows/Android exports).
 - **Phone:** **Faces** (`Landscape`, `Portrait`, or `Follow the phone`) and **Microphone** (`t.audio.mic`, requests audio recording permission on mobile).
 - **Graphics:** **Default filter** (`nearest` or `linear`).
@@ -163,7 +163,7 @@ The grey **Window** outline marks your game's viewport. The **Overlays** toolbar
 | Overlay     | Shows                                                                              |
 | ----------- | ---------------------------------------------------------------------------------- |
 | **Grid**    | Snap grid lines (snapping stays active when hidden).                               |
-| **Window**  | Window frame (or `push.screen` frame when configured on Top node).                 |
+| **Window**  | Window frame (or `onlr.screen` frame when configured on Top node).                 |
 | **Axes**    | Transform gizmos and selected node outlines.                                       |
 | **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                 |
 | **Sparkle** | Node shaders (when off, nodes draw unshaded).                                      |
@@ -463,9 +463,9 @@ Keep HUD nodes outside `World` so they stay screen-fixed. Move cameras via `worl
 
 ### 6.2 Scaling to the window
 
-By default, a `640 × 360` game draws at native `1:1` pixels in the top-left corner of larger windows. Click **Scale to the window** in **Project settings › Window** to add `push`, create `nodes/top.lua` if missing, and attach a `push.screen` configured to your window size.
+By default, a `640 × 360` game draws at native `1:1` pixels in the top-left corner of larger windows. Click **Scale to the window** in **Project settings › Window** to create `nodes/top.lua` if missing and give it a **Screen** (`onlr.screen`, part of the engine) of your window's size.
 
-Enable **Resizable** or **Fullscreen** in **Project settings**, and configure `push.screen` options (**Pixel perfect**, **Canvas**, and **Size** modes `fixed`, `window`, `expand`, `keepWidth`, `keepHeight` — DESIGN 11.10). A camera under the screen automatically inherits the screen size (`0 × 0`). Any HUD in `top.lua` with a positive **Z** (such as `100`) draws above levels.
+Enable **Resizable** or **Fullscreen** in **Project settings**, and configure `onlr.screen` options (**Pixel perfect**, **Canvas**, and **Size** modes `fixed`, `window`, `expand`, `keepWidth`, `keepHeight` — DESIGN 11.10). A camera under the screen automatically inherits the screen size (`0 × 0`). Any HUD in `top.lua` with a positive **Z** (such as `100`) draws above levels.
 
 Use the **Game** toolbar's window size dropdown (**Manifest**, phone/tablet presets), **Turn** (swap width/height), and **Touch** (simulate single-finger touch from mouse) to test mobile layouts directly on desktop.
 
@@ -557,14 +557,15 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `moonshine`    | Post-processing effect chains             | `chain`, `effect`                    |
 | `particles`    | LÖVE particle systems                     | `emitter`                            |
 | `physics`      | Box2D rigid-body physics                  | `world`, `body`, `collider`, `joint` |
-| `push`         | Fixed-resolution screen scaling           | `screen`                             |
 | `shadows`      | 2D dynamic lighting & shadows             | `world`, `light`, `caster`           |
 | `smiti18n`     | Localization from `languages/*.lua`       | `language`                           |
 | `statemachine` | Finite state machines                     | `machine`                            |
 | `suit`         | In-game UI widgets                        | `button`, `label`, `slider`, etc.    |
 | `tick`         | Node-scoped timers                        | `timers`                             |
 
-- Manage packages in **Panel › onlr › Project › Packages** (**Add**, **Update**, **Remove**, **Remove unused**, and **Restore packages** when cloned from git).
+- Manage packages in **Panel › onlr › Project › Packages**. Each package has a tick that says whether your project has it. Tick or untick several, then click **Apply** to add and remove them all at once, or **Cancel** to put the ticks back. **All** ticks every package; **None** unticks every package that nothing uses. A package that something uses keeps its tick.
+- A package that nothing in your project uses is marked `unused`: removing it makes your exported game smaller. Removed packages go to your system's trash. Choose a package to see how many files use it, and click **Show uses** to list them; choose one to open it.
+- When ONLR has a newer version of a package, its row shows both versions and **Update**. A project cloned from git offers **Restore packages** for the ones it lists but lacks.
 - **Add component** also lists the types of packages your project does not have yet, under **Packages**, marked `not in project`. Choosing one adds the package for you, and the Console says so.
 - Adding `physics.body` attaches `physics.collider` automatically if missing. A collider or a joint without a body on its node or one above it warns in Inspector, with **Add here**, which puts the body on that node, and **Add on root** (a mouse joint needs none); incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
 - A body or a light needs its world on some node: `bump.world`, `physics.world` or `shadows.world` (for a light or caster, on its node or one above it). Put it on the root node of each level, or on your **Top node** if a top-node body or light needs it. The game does not add one: a tree without it stops with an error that names the body. A body's card warns when no node has its world, with **Add on root**, which puts one on the file's first node so you can change its settings. A light's or caster's card warns when neither its node nor one above it has one (a world on a node beside it does not count), with **Add here** and **Add on root**.
