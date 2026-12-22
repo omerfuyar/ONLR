@@ -8,4 +8,8 @@ return {
   version = "0.2.0",
   license = "0BSD",
   -- Its component types are the files of components/: components/source.lua is audio.source.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "soundEnd", arguments = "", doc = "The sound played to its end" },
+  },
 }

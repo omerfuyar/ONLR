@@ -104,7 +104,7 @@ check.run(function()
   check.equal({ spawned.name, spawned.components.coin.worth }, { "Big coin", 5 }, "a spawned variant")
 
   -- The node's scale sizes the box. A turned node collides as the straight rectangle around its turned shape, and the
-  -- game is told so once (DESIGN 11.3).
+  -- game is told so once, by onlr.warn, which an exported game prints (DESIGN 7.2, 11.3).
   local world = tree.root.components.bump.world:get()
   local big = tree.newNode("Big")
   big.posX, big.posY, big.sclX, big.sclY = 100, 100, 2, 3
@@ -127,7 +127,7 @@ check.run(function()
   local _, _, w, h = world:getRect(turnedBody)
   check.ok(math.abs(w - 10 * math.sqrt(2)) < 0.01 and math.abs(h - w) < 0.01, ("a turned node's box is the rectangle around it: %.2f"):format(w))
   check.equal(#said, 1, "the game is told once")
-  check.ok(said[1] and said[1]:find("bump.body on Turned: the node is turned", 1, true), "naming the node")
+  check.ok(said[1] and said[1]:find("Warning: bump.body on Turned: The node is turned", 1, true), "naming the node: " .. tostring(said[1]))
   local tx, ty = turned:toWorld(0, 0)
   turnedBody:move(tx + 20, ty)
   local x = select(1, world:getRect(turnedBody))

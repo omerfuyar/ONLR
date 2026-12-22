@@ -14,14 +14,15 @@ return {
     test.match((test.panel(panelOf(test, "console.log")).test.sources or {}).fs, nil, "the editor lists no folder that is not there")
 
     -- ONLR's packages, which the editor reads to offer a newer one (DESIGN 11.2): each has its own version, and one that wraps a library,
-    -- which its library/ holds, names the library's version, source and licence in library; the engine wraps none
+    -- which its library/ holds, or ports a library's shaders, as moonshine's effects, names the library's version, source and licence
+    -- in library; the engine wraps none
     for _, name in ipairs({ "anim8", "astar", "audio", "baton", "binser", "bump", "flux", "moonshine", "onlr", "particles", "physics", "shadows", "smiti18n", "statemachine", "suit", "tick" }) do
       local text = read("../../../../packages/" .. name .. "/manifest.lua")
       local chunk = load(text, name, "t", {})
       local ok, manifest = pcall(assert(chunk, name .. "'s manifest loads"))
       check(ok and type(manifest) == "table" and manifest.name == name and manifest.source == nil, name .. "'s manifest")
       check(type(manifest.version) == "string" and manifest.version:match("^%d+%.%d+%.%d+$"), name .. "'s version is the package's own")
-      local wraps = name ~= "onlr" and read("../../../../packages/" .. name .. "/init.lua") ~= ""
+      local wraps = name ~= "onlr" and (read("../../../../packages/" .. name .. "/init.lua") ~= "" or manifest.effects ~= nil)
       check((manifest.library ~= nil) == wraps, name .. (wraps and " names its library" or " names no library"))
       check(not wraps or (manifest.library.version and manifest.library.source and manifest.library.license), name .. "'s library")
     end
@@ -2387,7 +2388,7 @@ return {
     test.text("marker:load")
     test.wait(0.2)
     found = test.call("onlr.paletteShown").shown
-    check(found[1] == "Function Marker:load components/marker.lua:6", "the search finds the function: " .. tostring(found[1]))
+    check(found[1] == "Function Marker:load components/marker.lua:8", "the search finds the function: " .. tostring(found[1]))
     test.key("Escape")
     test.wait(0.2)
     test.click(view.x + 5, view.y + view.height - 5)
@@ -2424,6 +2425,23 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/shaded.lua") == shaded, "and its undo takes it out")
+    -- Add effect, beside the list's +, offers the effects of the project's packages, moonshine's here, and adds each one's passes
+    -- at once, as one change: a blur is two (DESIGN 6.2, 11.11)
+    test.click(inspected("sh4d00:onlr.shader:passes:presets"))
+    test.wait(0.3)
+    local offered = {}
+    for _, entry in ipairs(test.menu() or {}) do
+      offered[#offered + 1] = entry.label
+    end
+    check(table.concat(offered, ","):find("Blur,Box blur,Glow", 1, true) ~= nil, "Add effect offers moonshine's effects: " .. table.concat(offered, ","))
+    test.choose("Blur")
+    test.wait(0.3)
+    save()
+    local _, blurs = read("nodes/shaded.lua"):gsub('packages/moonshine/effects/blur%.glsl', "")
+    check(blurs == 2, "a blur adds its two passes:\n" .. read("nodes/shaded.lua"))
+    test.key("Ctrl+Z")
+    save()
+    check(read("nodes/shaded.lua") == shaded, "and one undo takes both out")
     -- Panel's Search opens the Search panel, which stays open, and shows what was opened last too, the newest first
     test.call("onlr.search")
     test.wait(0.2)
@@ -2511,6 +2529,18 @@ return {
       end
     end
     check(printed, "the game's print is in the console, from the source game")
+    -- onlr.warn's text is a warning of the game's, not one of its lines, with a link to the node whose component said it (DESIGN 12.2)
+    local warned = false
+    for _ = 1, 30 do
+      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+        warned = warned or line == "The marker warns."
+      end
+      if warned then
+        break
+      end
+      test.wait(0.1)
+    end
+    check(warned, "the game's warning is in the console")
     -- At Play the node view, the node hierarchy and the inspector show the running game (DESIGN 12.6): the view draws the running
     -- tree, a click there chooses a running node, and a drag moves it in the game alone, which Stop takes back
     -- the node view that shows, as another may be a tab behind it

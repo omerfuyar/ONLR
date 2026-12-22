@@ -76,7 +76,7 @@ local function volumeOf(self)
   if self.kind == "" or not mixer then
     return volume
   end
-  return volume * mixer:volumeOf(self.kind, where(self))
+  return volume * mixer:_volumeOf(self.kind, where(self))
 end
 
 -- Gives a source the properties that a script may change while it plays.
@@ -267,8 +267,8 @@ function Source:play()
   source:play()
 end
 
--- Plays a new copy of the sound, with its values, over the copies that play already, as shots and steps do.
--- It plays to its end, follows the node with a place, and stop stops it. Returns LÖVE's source of the copy.
+---Plays a new copy of the sound over those already playing, as for shots and steps. It plays to its end, follows the
+---node, and Stop stops it. Gives LÖVE's Source of the copy.
 ---@return love.Source
 function Source:playNew()
   local copy = assert(self.sound, where(self) .. ": no sound"):clone()
@@ -299,30 +299,31 @@ function Source:pause()
   end
 end
 
+---Whether the sound is playing.
 ---@return boolean
 function Source:isPlaying()
   return self.sound ~= nil and self.sound:isPlaying()
 end
 
--- Goes to a time of the sound, in seconds.
+---Moves the sound to a time, in seconds from its start.
 ---@param seconds number
 function Source:seek(seconds)
   assert(self.sound, where(self) .. ": no sound"):seek(seconds)
 end
 
--- The time of the sound where it plays, in seconds.
+---Where the sound is playing, in seconds from its start.
 ---@return number
 function Source:tell()
   return self.sound and self.sound:tell() or 0
 end
 
--- The sound's length, in seconds.
+---The sound's length, in seconds.
 ---@return number
 function Source:getDuration()
   return self.sound and self.sound:getDuration() or 0
 end
 
--- LÖVE's source, for what the component does not do, such as setFilter or setEffect.
+---LÖVE's Source, for what the component does not do, such as filters and effects.
 ---@return love.Source?
 function Source:get()
   return self.sound

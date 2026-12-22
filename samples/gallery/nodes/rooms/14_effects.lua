@@ -1,23 +1,23 @@
--- moonshine: the room is drawn through screen effects, which checkboxes turn on and off.
+-- moonshine: the room is drawn through screen effects, passes of onlr.shader, which checkboxes turn on and off.
 ---@type onlr.NodeFile
 return {
   format = 1,
   id = "r00m14",
   name = "Effects",
   components = {
-    moonshine = {
-      chain = {
-        order = { "pixelate", "crt", "scanlines", "vignette" },
-      },
-      effect = {
-        crt = {},
-        pixelate = { size = { x = 3, y = 3 } },
-        scanlines = { opacity = 0.3 },
-        vignette = {},
+    onlr = {
+      shader = {
+        covers = "picture",
+        passes = {
+          { shader = "packages/moonshine/effects/pixelate.glsl", values = { size = { 3, 3 } } },
+          { shader = "packages/moonshine/effects/crt.glsl" },
+          { shader = "packages/moonshine/effects/scanlines.glsl", values = { opacity = 0.3 } },
+          { shader = "packages/moonshine/effects/vignette.glsl" },
+        },
       },
     },
     room = {
-      about = "moonshine.chain draws the room through its effects, in the chain's order. Each checkbox turns one on or off.",
+      about = "onlr.shader draws the room through moonshine's effects, a pass each, which Add effect adds. Each checkbox turns one on or off.",
       title = "Screen effects (moonshine)",
     },
   },
@@ -53,7 +53,7 @@ return {
       posX = 60,
       posY = 80,
       components = {
-        effect = { name = "pixelate" },
+        effect = { pass = 1 },
         suit = { checkbox = { checked = true, height = 24, text = "pixelate", width = 160 } },
       },
     },
@@ -63,7 +63,7 @@ return {
       posX = 60,
       posY = 116,
       components = {
-        effect = { name = "crt" },
+        effect = { pass = 2 },
         suit = { checkbox = { checked = true, height = 24, text = "crt", width = 160 } },
       },
     },
@@ -73,7 +73,7 @@ return {
       posX = 60,
       posY = 152,
       components = {
-        effect = { name = "scanlines" },
+        effect = { pass = 3 },
         suit = { checkbox = { checked = true, height = 24, text = "scanlines", width = 160 } },
       },
     },
@@ -83,7 +83,7 @@ return {
       posX = 60,
       posY = 188,
       components = {
-        effect = { name = "vignette" },
+        effect = { pass = 4 },
         suit = { checkbox = { checked = true, height = 24, text = "vignette", width = 160 } },
       },
     },

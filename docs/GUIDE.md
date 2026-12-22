@@ -43,7 +43,7 @@ How the pieces fit together:
 
 - **LÖVE** provides the window, graphics, audio, input, physics, filesystem, and main loop—ONLR adds no renderer or physics of its own.
 - **Engine (`packages/onlr/`)** loads node files and components, drives component lifecycles, includes core components (sprites, text, shapes, cameras), and compiles graphs.
-- **Packages** wrap LÖVE libraries (such as `bump`, `baton`, or `moonshine`) as components (section 7). You can also require them directly in scripts.
+- **Packages** wrap LÖVE libraries (such as `bump` or `baton`) as components, or ship a library's shaders as files (`moonshine`) (section 7). You can also require them directly in scripts.
 - **Editor** lets you build node files, edit properties, run and inspect the live game, and export builds (sections 2, 8, 9).
 - **Your code** lives in Lua scripts edited in your external code editor; ONLR does not embed a text editor.
 
@@ -119,7 +119,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, graph blocks, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -414,9 +414,9 @@ Nodes do not have separate tags—use empty marker components and `onlr.tree.fin
 Graphs let you author components (`ira-scripts`) and shaders (`ira-shaders`) visually using blocks and wires.
 
 1. Right-click `ira-scripts/` or `ira-shaders/` in **Files** › **New › Ira-Script** or **Ira-Shader** (opens in **Script** / **Shader** workspace; `Alt+W`, `1` returns to **Node**).
-2. Right-click the canvas (or press `Shift+A`) to add blocks; type to filter across submenus and press `Enter` to insert.
-3. Drag between pins to wire values (typed pins match colors; wildcard blocks like **Add** adapt to connected types).
-4. Drop a wire on empty canvas space to insert a matching block or create/get a property automatically.
+2. Right-click the canvas (or press `Shift+A`) to add blocks; type to filter across submenus and press `Enter` to insert. **Math** is split into **Basic**, **Compare**, **Logic**, **Blend**, **Trig** and **Vector**.
+3. Drag between pins to wire values (typed pins match colors; wildcard blocks like **Add** adapt to connected types). A toggle wired into a number counts as 1 or 0, and a number wired into a vector goes into both of its parts. Hover a pin to see its kind; on a call, it also says what the value is for.
+4. Drop a wire on empty canvas space to insert a matching block or create/get a property automatically. Blocks that take the wire's own kind come first; those that take any value, such as **Print**, are below, under **Takes any value**.
 5. Unwired inputs render inline fields.
 6. Right-click any pin to disconnect its wires.
 7. Manage exported **Properties** and **Needs** in the left sidebar (`Drag` a property to create a **Get**, `Alt+Drag` to create a **Set**).
@@ -431,7 +431,18 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - **Delay** waits game seconds along a flow without restarting if re-triggered while active; **Every** fires repeatedly on an interval. Both pause when the node or component is paused/disabled.
 - **Expression** turns variables in math expressions (e.g. `speed * dt * 2`) into pins (with `sin`, `floor`, `pi`, etc.).
 - **Text** blocks expose pattern matching (`Match`, `Find`, `For Each Match`, `Replace`).
-- **Calls** exposes LÖVE functions, engine APIs, package methods (wire a **Get Component** as target), and your own `shared/` / `components/` functions documented with `---` (`---@pure` functions omit flow pins). Right-click a call › **Go to Function** jumps to its source or LÖVE wiki.
+- **Math** blocks are the same in ira-scripts and ira-shaders: **Split** and **Combine**, **Length**, **Distance**, **Dot**, **Normalize**, **Angle**, **Rotate**, **Mix**, **Step**, **Smoothstep**, **Sin**, **Cos**, **And**, **Or** and **Not**. Only **Random** is an ira-script's alone.
+- To move with the arrows, WASD or a stick, add **baton.input** to the node (section 7) with a `move` pair of four controls, then wire **Get Component** (`baton.input`) › **input:get** (name `move`) › **Combine** › **Multiply** by your speed and `dt`, and add it to **Get Node Field** `pos` with **Add** › **Set Node Field** `pos`. The gallery's room Ira-scripts has it as `ira-scripts/mover.lua`.
+- **Get Node Field** and **Set Node Field** read and write a node's `posX`, `posY`, `rot`, `sclX` and `sclY`, and `pos` and `scl` as vectors.
+- To use one value in many places, add a block from **Value** (Number, Text, Toggle, Vector or Color), type the value in its field, and wire its output to every block that needs it.
+- When a pin can't take the wire you drag, the reason shows by the pointer. The same goes for a node dragged in the Node hierarchy and anything dragged onto an Inspector row.
+- A red block stops the graph from building; hover it to see why. An amber block is probably a mistake, such as an event with nothing after it or a block that no event runs; the game still runs.
+- To group blocks, select them, right-click one and choose **Add Frame**, or right-click empty space for **New frame**. Drag a frame's title to move it with the blocks inside it, and its bottom-right corner to resize it. Right-click its title, type a name and choose **Rename to**; **Color** and **Delete** are there too. Frames don't change what the graph does.
+- To reuse blocks, select them, right-click one, type a name and choose **Make Function**: they become one block, wired as before, which you can use as often as you like from the list's **Function** submenu. Double-click it to edit its blocks; the path above them, or **Escape**, takes you back. Inside, the left list sets the function's name, its inputs and outputs, and whether it runs in a flow. **Add function** in the left list makes an empty one. Each use runs its own copy, so a **Delay** inside counts for each use apart.
+- A property's **Default** is what a new component starts with; each node's own value is set in the Inspector.
+- Hover a block's title to see what it does. Right-click a call for **Go to Function**, or a block that names a component type, such as **Get Component**, for **Go to Type**, which opens that type's file.
+- Under **Event**, each package lists the messages it sends, such as **physics › Contact** with `other`, `nx` and `ny`; the engine's are under **Engine**, such as **Tile Changed**. For any other message, use **Message** and type its name and arguments; an argument may name its kind, such as `other: node`.
+- **Calls** exposes LÖVE functions, engine APIs, package methods (wire a **Get Component** as target), and your own `shared/` / `components/` functions documented with `---` (`---@pure` functions omit flow pins). Right-click a call › **Go to Function** jumps to its source or LÖVE wiki. To find what gives you a LÖVE object, type its class, such as `ImageData` or `Body`, into the list.
 - **Copy as Lua script** exports generated code to `components/<name>_generated.lua` without replacing the graph; **Convert to script** replaces the graph with a Lua script (and moves the graph to trash). Avoid naming a Lua script and an ira-script identically.
 
 **Ira-shaders:**
@@ -486,6 +497,9 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 - **From scripts:** Update uniforms via `self.node.components.onlr.shader.passes[1].values.amount = 1`.
 - **`extern number time`** animates automatically (`Motion` overlay toggles preview animation).
+- **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. It needs **Covers** set to `picture`.
+- **Add effect**, beside the passes list's **+**, adds an effect of your project's packages, such as moonshine's **Blur** or **Glow**, with all the passes it needs. Screen effects want **Covers** set to `picture`.
+- **Blend:** each pass mixes its result with what is under it. `normal` shows the result as it is; `add`, `subtract`, `multiply`, `screen`, `lighten` and `darken` mix it with the picture before it, as LÖVE's blend modes do.
 - Invalid shaders or shaders incompatible with mobile GLSL ES log warnings in **Console** and **Inspector**. See the **Shaders** and **Ira-shaders** rooms in `samples/gallery`.
 
 ### 6.4 Text and dialogue
@@ -553,7 +567,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`     |
 | `bump`         | AABB collision & sliding                  | `world`, `body`                      |
 | `flux`         | Property tweening                         | `tweens`                             |
-| `moonshine`    | Post-processing effect chains             | `chain`, `effect`                    |
+| `moonshine`    | Screen effects as shader files            | none: **Add effect** on `onlr.shader` |
 | `particles`    | LÖVE particle systems                     | `emitter`                            |
 | `physics`      | Box2D rigid-body physics                  | `world`, `body`, `collider`, `joint` |
 | `shadows`      | 2D dynamic lighting & shadows             | `world`, `light`, `caster`           |
@@ -568,6 +582,8 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - **Add component** also lists the types of packages your project does not have yet, under **Packages**, marked `not in project`. Choosing one adds the package for you, and the Console says so.
 - Adding `physics.body` attaches `physics.collider` automatically if missing. A collider or a joint without a body on its node or one above it warns in Inspector, with **Add here**, which puts the body on that node, and **Add on root** (a mouse joint needs none); incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
 - A body or a light needs its world on some node: `bump.world`, `physics.world` or `shadows.world` (for a light or caster, on its node or one above it). Put it on the root node of each level, or on your **Top node** if a top-node body or light needs it. The game does not add one: a tree without it stops with an error that names the body. A body's card warns when no node has its world, with **Add on root**, which puts one on the file's first node so you can change its settings. A light's or caster's card warns when neither its node nor one above it has one (a world on a node beside it does not count), with **Add here** and **Add on root**.
+- A node's scale sizes what its package components cover: a `bump.body`'s box, and a `shadows.light`'s reach and cookie. A light on a node stretched one way reaches as far as its longer side.
+- **Node view** shows a `shadows.world`'s lights and shadows as the game does when it starts.
 - You can require any package's underlying Lua library directly by its upstream name (e.g. `require("bump")`), or drop custom Lua libraries into `packages/`.
 - Every shipped package has a dedicated sample in `samples/` and a room in `samples/gallery`.
 
@@ -576,7 +592,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
 - While playing, the editor tints brown to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
 - The **Game** toolbar displays live FPS plus `update` and `draw` timings.
-- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
+- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
 
 ## 9. Export
@@ -612,6 +628,8 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 | `W`, `E`, `R`, `T`                        | Node view, Transform        | Move, Rotate, Scale, Shape tools                   |
 | `F`                                       | Node view, Hierarchy        | Frame selected nodes                               |
 | `F`                                       | Graph                       | Frame selected blocks                              |
+| `Ctrl+F`                                  | Graph                       | Find a block of the graph                          |
+| `Escape`                                  | Graph                       | Leave the function shown                           |
 | `H`, `L`                                  | Node view, Hierarchy        | Hide / Lock selected nodes in Node view            |
 | `Ctrl+D`                                  | Node view, Hierarchy, Graph | Duplicate                                          |
 | `Delete`, `Backspace`                     | Node view, Hierarchy, Graph | Delete                                             |

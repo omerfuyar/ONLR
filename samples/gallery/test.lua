@@ -200,7 +200,7 @@ check.run(function()
       walls:send("mousepressed", rx, ry, 2)
       check.equal(finder:isOpen(2, 1), true, "and takes it")
     elseif root.name == "Together" then
-      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and moonshine.chain
+      -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and onlr.shader
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game
       local getPosition, isDown = love.mouse.getPosition, love.mouse.isDown
       local mouse = { x = 0, y = 0, down = false }
@@ -289,11 +289,29 @@ check.run(function()
       check.equal(lamp.components.lamp.echoes, 1, "then goes on")
       check.ok(tree.find("Count").components.onlr.text.text:find("Lamp of room 18 echoed 1, in room 18, and rolled ", 1, true),
         "which the plain script shows, under the title that Replace made and the room that Match found")
+      -- Mover: baton's move pair, through Get Component, a call of input:get, Combine and a vector times a number; D held
+      local mover = assert(tree.find("Mover"))
+      local isDown, startX, startY = love.keyboard.isDown, mover.posX, mover.posY
+      love.keyboard.isDown = function(...)
+        for _, key in ipairs({ ... }) do
+          if key == "d" then
+            return true
+          end
+        end
+        return false
+      end
+      check.frames(10)
+      love.keyboard.isDown = isDown
+      check.ok(mover.posX > startX + 10 and mover.posY == startY, ("D walks the mover right: %.1f from %.1f"):format(mover.posX, startX))
       local spot = lamp.components.lamp.spot
       check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
+      local passes = root.components.onlr.shader.passes
+      local crt = passes[2].shader
       tree.find("CRT"):send("changed", false)
-      check.equal(root.components.moonshine.effect.crt:isEnabled(), false, "a checkbox turns an effect off")
+      check.equal(passes[2].shader, nil, "a checkbox turns a pass off")
+      tree.find("CRT"):send("changed", true)
+      check.equal(passes[2].shader, crt, "and on again")
     end
   end
 

@@ -19,7 +19,8 @@ World.conflicts = { "bump.world" }
 World.gravity = onlr.property.vector(0, 640, { description = "Gravity acceleration in pixels/s²" })
 World.meter = onlr.property.number(64, { min = 1, description = "Pixels per meter scale factor (read at startup)" })
 
--- Not called by the engine: bodies call it. It makes the world at the first call, so it does not matter whose load runs first.
+-- Bodies call it too. It makes the world at the first call, so it does not matter whose load runs first.
+---LÖVE's World, for what the components do not do, such as rays and queries.
 ---@return love.World
 function World:get()
   if not self.world then

@@ -120,6 +120,15 @@ end
 
 local runner = { options = options, report = report }
 
+-- A warning of the game's, onlr.warn's, which goes to the editor with what said it, as an error does (DESIGN 12.2): true when it went.
+function runner.warn(text)
+  if link.closed then
+    return false
+  end
+  link.send({ type = "warning", message = text, source = source() })
+  return true
+end
+
 ---Called from onlr.conf, after the manifest's settings.
 ---@param t table what love.conf gets
 function runner.conf(t)

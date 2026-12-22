@@ -80,6 +80,20 @@
 ---@field version string the package's own version, which grows when ONLR changes the package, as its components, even with the same library
 ---@field license string the licence of ONLR's files in the package, such as its components
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
+---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
+---@field effects onlr.PackagePreset[]? the effects that onlr.shader's Add effect offers, each the passes that it adds (DESIGN 11.11)
+
+---What a list's button of presets adds, as the field of a package's manifest that the list names gives it (DESIGN 6.2).
+---@class (exact) onlr.PackagePreset
+---@field name string as the menu shows it, such as "Glow"
+---@field description string? the menu's tooltip
+---@field items table[] the items that it adds at once, as a node file holds them
+
+---A message that a package's components send to their node (DESIGN 6.8, 11.3).
+---@class (exact) onlr.PackageMessage
+---@field name string such as "contact", the function that node:send names
+---@field arguments string its arguments, as a Message block's are: "other: node, nx: number, ny: number"
+---@field doc string? when it is sent, which the block's tooltip shows
 
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary
@@ -94,6 +108,8 @@
 ---@field properties? onlr.GraphProperty[] in the order that the inspector shows them
 ---@field needs? string[] an ira-script's: the types that its components need on their node
 ---@field blocks onlr.GraphBlock[] in the order of their ids
+---@field functions? onlr.GraphFunction[] blocks that a block of the graph stands for (DESIGN 6.8)
+---@field frames? onlr.GraphFrame[] titled boxes behind the blocks, which the editor draws and the engine never reads (DESIGN 13.9)
 
 ---A property of a graph: one of an ira-script's type, or a value of an ira-shader (DESIGN 6.2, 6.7).
 ---@class onlr.GraphProperty
@@ -101,6 +117,34 @@
 ---@field kind string a kind of DESIGN 6.2, such as "number"; an ira-shader's are bool, integer, number, vector, color and image
 ---@field default? any
 ---@field options? table the property's options, such as min and max
+
+---A function of a graph (DESIGN 6.8): blocks that a block of the graph stands for, which the build puts in each block that uses
+---it, so each use runs its own blocks, its own Delays among them. Its blocks hold one Inputs block, function.in, which gives its
+---inputs and its flow in, and one Outputs block, function.out, which takes its outputs and its flow out.
+---@class onlr.GraphFunction
+---@field id string unique in its file, among its blocks' ids too; a block that uses it is of the type function.<id>
+---@field name string what its block's title shows, such as "Move"
+---@field inputs onlr.GraphFunctionPin[]?
+---@field outputs onlr.GraphFunctionPin[]?
+---@field flow boolean? an ira-script's function that runs in a flow, with a flow in and out; else it only gives values
+---@field blocks onlr.GraphBlock[] in the order of their ids
+---@field frames onlr.GraphFrame[]?
+
+---A function's input or output (DESIGN 6.8).
+---@class onlr.GraphFunctionPin
+---@field name string a name in Lua
+---@field kind string one of a graph's kinds of pin, such as "number"
+---@field default any? an input's value when its block's pin has no wire and no value; the kind's zero when nil
+
+---A frame of a graph: a titled box behind its blocks, which moves the blocks inside it with it in the editor, and changes no code (DESIGN 13.9).
+---@class onlr.GraphFrame
+---@field id string unique in its file, among its blocks' ids too
+---@field x number its place in the graph panel
+---@field y number
+---@field width number
+---@field height number
+---@field title string
+---@field color string? its colour, #RRGGBB; the theme's when it has none
 
 ---A block of a graph (DESIGN 6.8).
 ---@class onlr.GraphBlock

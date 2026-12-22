@@ -20,7 +20,7 @@ end
 
 -- Not called by the engine: scripts call these.
 
--- Calls fn once, after this many seconds. :after(fn, seconds) chains another.
+---Calls fn once, after this many seconds. Chain :after(fn, seconds) on what it gives for another.
 ---@param fn function
 ---@param seconds number
 ---@return tick.Event
@@ -28,7 +28,7 @@ function Timers:delay(fn, seconds)
   return self.group:delay(fn, seconds)
 end
 
--- Calls fn every this many seconds, until :stop() on what it returns.
+---Calls fn every this many seconds, until :stop() on what it gives.
 ---@param fn function
 ---@param seconds number
 ---@return tick.Event

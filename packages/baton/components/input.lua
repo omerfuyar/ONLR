@@ -146,55 +146,55 @@ end
 
 -- Not called by the engine: scripts call these. They are baton's own, on the player.
 
--- A control's value from 0 to 1, or a pair's x and y from -1 to 1.
+---A control's value from 0 to 1, or a pair's x and y from -1 to 1.
 ---@param name string
 ---@return number x, number? y
 function Input:get(name)
   return self.player:get(name)
 end
 
--- As get, without the deadzone.
+---A control's or a pair's value, as Get gives it, without the deadzone.
 ---@param name string
 ---@return number x, number? y
 function Input:getRaw(name)
   return self.player:getRaw(name)
 end
 
--- Whether a control or a pair is held.
+---Whether a control or a pair is held.
 ---@param name string
 ---@return boolean
 function Input:down(name)
   return self.player:down(name)
 end
 
--- Whether it went down this frame.
+---Whether a control or a pair went down this frame.
 ---@param name string
 ---@return boolean
 function Input:pressed(name)
   return self.player:pressed(name)
 end
 
--- Whether it went up this frame.
+---Whether a control or a pair went up this frame.
 ---@param name string
 ---@return boolean
 function Input:released(name)
   return self.player:released(name)
 end
 
--- "kbm" when the keyboard or the mouse was used last, "joy" for the joystick, or "none": a game shows
--- "press Enter" or "press A" by it.
+---What the player used last: "kbm" for the keyboard or the mouse, "joy" for a gamepad, or "none". A game shows
+---"press Enter" or "press A" by it.
 ---@return "kbm"|"joy"|"none"
 function Input:getActiveDevice()
   return self.player:getActiveDevice()
 end
 
--- The joystick that is this player's, or nil.
+---The player's gamepad, or nil.
 ---@return love.Joystick?
 function Input:getJoystick()
   return self.player.config.joystick
 end
 
--- baton's player, for what the component does not do.
+---baton's player, for what the component does not do.
 ---@return baton.Player
 function Input:getPlayer()
   return self.player

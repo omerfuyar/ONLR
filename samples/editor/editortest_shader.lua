@@ -84,7 +84,7 @@ local function shaderTest(test)
   for _, entry in ipairs(test.menu() or {}) do
     labels[#labels + 1] = entry.label
   end
-  check(table.concat(labels, ", ") == "Duplicate, Copy, Delete, Disconnect", "the block's menu: " .. table.concat(labels, ", "))
+  check(table.concat(labels, ", ") == "Duplicate, Copy, Delete, Disconnect, Add Frame, Make Function", "the block's menu: " .. table.concat(labels, ", "))
   test.choose("Disconnect")
   test.wait(0.2)
   save()

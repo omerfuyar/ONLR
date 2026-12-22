@@ -3,7 +3,7 @@ local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
 
 -- An ira-script (DESIGN 6.8, 13.9): the list adds an event and a flow block, a drag joins their flow, a second block of the event
--- and a wire of kinds that cannot meet are refused with why, a property dragged with Alt makes a block that sets it, Copy as Lua
+-- and a wire of kinds that cannot meet are refused with why, by the pointer and in the console, a property dragged with Alt makes a block that sets it, Copy as Lua
 -- Script writes the built script, and the Script workspace's node view plays the node file that its dropdown chose, alone.
 local function scriptTest(test)
   local function save()
@@ -93,13 +93,17 @@ local function scriptTest(test)
   check(waitUntil(function()
     return test.menu() ~= nil
   end, 4), "a wire dropped on empty space opens the list")
-  local families = {}
-  for _, entry in ipairs(test.menu() or {}) do
-    families[entry.label] = true
+  local families, order = {}, {}
+  for i, entry in ipairs(test.menu() or {}) do
+    families[entry.label] = i
+    order[#order + 1] = tostring(entry.label)
   end
   check(families.Debug and not families.Event, "the list offers only what can join the wire")
-  test.text("print")
-  test.key("Return")
+  -- the blocks of the wire's kind first, a text's Text; then, under a heading, those that take any value, as Print
+  check(families.Text and families["Takes any value"] and families.Text < families["Takes any value"]
+    and families["Takes any value"] < families.Debug, "a text's blocks, then those that take any value: " .. table.concat(order, ", "))
+  test.choose("Debug")
+  test.choose("Print")
   test.wait(0.2)
   save()
   text = read("ira-scripts/door.lua")
@@ -137,7 +141,13 @@ local function scriptTest(test)
   if set then
     fromX, fromY = centre(key .. ":out:key")
     toX, toY = centre(set .. ":in:value")
-    test.drag(fromX, fromY, toX, toY)
+    -- while the wire is over the pin that refuses it, the pin says why by the pointer (OpenECS-std's onDragOver)
+    test.press(fromX, fromY)
+    test.move(fromX + 20, fromY)
+    test.move(toX, toY)
+    check(state().note == "Input value: a string cannot join Set Property, which takes number",
+      "the refused pin says why by the pointer: " .. tostring(state().note))
+    test.release(toX, toY)
     test.wait(0.2)
     check(waitUntil(function()
       return consoleSays("The wire is refused")
@@ -251,16 +261,226 @@ local function scriptTest(test)
   test.wait(0.2)
   save()
   check(count('type = "event.keyreleased"') == 1, "Event › Keyboard › Key Released adds its block")
+  -- a type in a folder of the engine's is in a submenu of its folder: Calls › Engine › camera › view (DESIGN 13.9)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.choose("Calls")
+  test.choose("Engine")
+  test.choose("camera")
+  test.choose("view")
+  local viewCalls = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    viewCalls[#viewCalls + 1] = tostring(entry.label)
+  end
+  check(table.concat(viewCalls, ","):find("view:toWorld", 1, true), "Calls › Engine › camera › view: " .. table.concat(viewCalls, ", "))
+  for _ = 1, 6 do
+    if test.menu() then
+      test.key("Escape")
+      test.wait(0.1)
+    end
+  end
+  -- a call that gives an object of a LÖVE class names it in its tooltip, so the list's search finds it by the class: ImageData
+  -- finds love.window.getIcon (DESIGN 13.9)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.text("ImageData")
+  test.wait(0.2)
+  local byClass = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    byClass[#byClass + 1] = tostring(entry.label)
+  end
+  check(table.concat(byClass, ","):find("getIcon", 1, true), "a search of a class finds the calls that give it: " .. table.concat(byClass, ", "))
+  for _ = 1, 6 do
+    if test.menu() then
+      test.key("Escape")
+      test.wait(0.1)
+    end
+  end
+  -- a message that a package sends, as its manifest lists it, is an event of its package: Event › Engine › Tile Changed, a
+  -- Message of its name whose arguments have their kinds (DESIGN 6.8)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Shift+A")
+  test.wait(0.2)
+  test.choose("Event")
+  test.choose("Engine")
+  test.choose("Tile Changed")
+  test.wait(0.2)
+  save()
+  check(count('name = "tileChanged"') == 1 and count('arguments = "column: integer, row: integer"') == 1,
+    "Event › Engine › Tile Changed adds a Message of its name and arguments:\n" .. read("ira-scripts/door.lua"))
+  local column
+  for id in pairs(rects()) do
+    column = column or id:match("^([^:]+):out:column$")
+  end
+  check(column, "its arguments are its outputs")
+  -- a placed Message of a package's message says when it is sent, as its entry in the list does, below why it is amber, as
+  -- nothing runs after it (DESIGN 13.9)
+  local messageBox = rects()[column]
+  test.move(board.x + messageBox.x + messageBox.width / 2, board.y + messageBox.y + 8)
+  check(waitUntil(function()
+    local tip = test.tooltip()
+    return tip ~= nil and tip.text == "Nothing runs after it: wire its out to a block\nA tile of the grid changed"
+  end, 4), "a placed message's tooltip: " .. tostring(test.tooltip() and test.tooltip().text))
+  -- a block that the graph can do without, as a Message with nothing after it, is amber, with why (DESIGN 13.9)
+  check(waitUntil(function()
+    return (state().warnings or {})[column] == "Nothing runs after it: wire its out to a block"
+  end, 2), "an event with nothing after it warns")
+  check(waitUntil(function()
+    return consoleSays("Message: Nothing runs after it: wire its out to a block")
+  end, 2), "and the console says so")
+  -- Ctrl+F finds a block of the graph, chooses it and shows it (DESIGN 13.9)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Ctrl+F")
+  test.wait(0.2)
+  check(test.menu() ~= nil, "Ctrl+F opens the graph's blocks")
+  test.text("tileChanged")
+  test.wait(0.1)
+  test.key("Return")
+  check(waitUntil(function()
+    return table.concat(state().chosen or {}, ",") == column
+  end, 2), "Ctrl+F's block is chosen: " .. table.concat(state().chosen or {}, ","))
+  -- Search everything finds a graph's block too
+  save()
+  test.key("Ctrl+K")
+  test.wait(0.3)
+  test.text("tileChanged")
+  test.wait(0.3)
+  local foundBlock = (test.call("onlr.paletteShown") or {}).shown or {}
+  check(foundBlock[1] == "Block Message  tileChanged ira-scripts/door.lua", "Search everything finds the block: " .. tostring(foundBlock[1]))
+  test.key("Escape")
+  test.wait(0.1)
+  test.move(board.x + board.width - 40, board.y + 40)
+  test.key("Ctrl+F")
+  test.wait(0.2)
+  test.text("Key Pressed")
+  test.wait(0.1)
+  test.key("Return")
+  check(waitUntil(function()
+    return table.concat(state().chosen or {}, ",") == key
+  end, 2), "Ctrl+F chooses Key Pressed: " .. table.concat(state().chosen or {}, ","))
+  test.key("Ctrl+K")
+  test.wait(0.2)
+  test.text("tileChanged")
+  test.wait(0.3)
+  local shownBefore = table.concat(((test.call("onlr.paletteShown") or {}).shown or {}), " | ")
+  test.key("Return")
+  check(waitUntil(function()
+    return table.concat(state().chosen or {}, ",") == column
+  end, 2), "and Return chooses it in its graph: " .. table.concat(state().chosen or {}, ",") .. ", the palette showed " .. shownBefore)
+  -- frames (DESIGN 13.9): a block's Add Frame puts one around the chosen blocks; typing names it by Rename to; a drag of its title moves it
+  -- with the blocks inside it; Delete takes it away and leaves the blocks
+  test.call("onlr.showBlock", "ira-scripts/door.lua", key)
+  test.wait(0.2)
+  local keyTitle = rects()[key]
+  test.click(board.x + keyTitle.x + keyTitle.width / 2, board.y + keyTitle.y + 8, 3)
+  test.wait(0.2)
+  test.choose("Add Frame")
+  test.wait(0.2)
+  save()
+  local frameId = read("ira-scripts/door.lua"):match('frames = {%s*{.-id = "([^"]+)"')
+  check(frameId, "Add Frame adds a frame to the graph's file:\n" .. read("ira-scripts/door.lua"))
+  check(table.concat(state().chosen or {}, ",") == frameId, "and chooses it")
+  local frameBox, keyBefore = rects()[frameId .. ":title"], rects()[key]
+  check(frameBox and keyBefore and frameBox.x <= keyBefore.x and frameBox.y <= keyBefore.y, "around the chosen block")
+  test.click(board.x + frameBox.x + frameBox.width - 12, board.y + frameBox.y + frameBox.height / 2, 3)
+  test.wait(0.2)
+  test.text("Movement")
+  test.wait(0.1)
+  test.choose("Rename to")
+  test.wait(0.2)
+  save()
+  check(read("ira-scripts/door.lua"):find('title = "Movement"', 1, true), "Rename to names the frame by what was typed")
+  frameBox = rects()[frameId .. ":title"]
+  local fx, fy = board.x + frameBox.x + frameBox.width - 12, board.y + frameBox.y + frameBox.height / 2
+  test.drag(fx, fy, fx + 64, fy + 32)
+  test.wait(0.2)
+  local keyAfter = rects()[key]
+  check(keyAfter and keyAfter.x > keyBefore.x and keyAfter.y > keyBefore.y, "a drag of its title moves the blocks inside it")
+  test.key("Delete")
+  test.wait(0.2)
+  save()
+  check(not read("ira-scripts/door.lua"):find("frames = ", 1, true) and rects()[key], "Delete takes the frame away and leaves its blocks")
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(read("ira-scripts/door.lua"):find('title = "Movement"', 1, true), "Undo brings it back")
+  -- functions (DESIGN 13.9): Make Function puts the chosen blocks in a function, named by what was typed, with one block that
+  -- uses it in their place, wired as they were; a double click goes into it, whose list shows its inputs; Escape comes back out
+  test.call("onlr.showBlock", "ira-scripts/door.lua", printer)
+  test.wait(0.2)
+  local printTitle = rects()[printer]
+  test.click(board.x + printTitle.x + printTitle.width / 2, board.y + printTitle.y + 8, 3)
+  test.wait(0.2)
+  test.text("Say")
+  test.wait(0.1)
+  test.choose("Make Function")
+  test.wait(0.2)
+  save()
+  local made = read("ira-scripts/door.lua")
+  local fid = made:match('type = "function%.([^"]+)"')
+  check(fid and made:find('name = "Say"', 1, true), "Make Function makes a function named by what was typed:\n" .. made)
+  local use = state().chosen[1]
+  check(use and made:find('type = "function.' .. fid .. '"', 1, true), "and a block that uses it, which is chosen")
+  check(made:find('key = "' .. key .. '.key"', 1, true) and made:find('kind = "string"', 1, true),
+    "what fed Print is the function's input, of its kind:\n" .. made)
+  check(made:find('out = "' .. use .. '"', 1, true), "and Key Pressed's flow runs the block that uses it")
+  waitUntil(function()
+    return rects()[use] ~= nil
+  end, 2)
+  local useRect = rects()[use]
+  check(useRect, "the block that uses it shows: " .. tostring(use))
+  test.click(board.x + useRect.x + useRect.width / 2, board.y + useRect.y + 8)
+  test.click(board.x + useRect.x + useRect.width / 2, board.y + useRect.y + 8)
+  test.wait(0.3)
+  check((state().inside or {})[1] == fid, "a double click goes into the function: " .. tostring((state().inside or {})[1]))
+  check(rects()["path:0"] and rects()["inputs:1"] and rects()[printer], "whose list shows its inputs, above its blocks the path back")
+  test.screenshot("graph-function.png")
+  test.key("Escape")
+  test.wait(0.2)
+  check((state().inside or {})[1] == nil and (state().chosen or {})[1] == use, "Escape comes back out, with the block that uses it chosen")
+  test.key("Ctrl+Z")
+  test.wait(0.2)
+  save()
+  check(not read("ira-scripts/door.lua"):find("functions = ", 1, true) and count('type = "debug.print"') == 1,
+    "Undo puts the blocks back")
+  -- a block that names a component type has Go to Type in its menu, which opens the type's file (DESIGN 13.9)
+  local getter = addBlock("Get Component", math.min(820, board.width - 220), board.height - 200, "in:node")
+  check(getter, "the list adds Get Component")
+  test.click(centre(getter .. ":option:type"))
+  test.wait(0.2)
+  test.text("thing")
+  test.wait(0.1)
+  test.key("Return")
+  test.wait(0.2)
+  local getterBox = rects()[getter]
+  test.click(board.x + getterBox.x + getterBox.width / 2, board.y + getterBox.y + 8, 3)
+  test.wait(0.2)
+  local labels = {}
+  for _, entry in ipairs(test.menu() or {}) do
+    labels[#labels + 1] = tostring(entry.label)
+  end
+  check(table.concat(labels, ","):find("Go to Type", 1, true), "Get Component's menu has Go to Type: " .. table.concat(labels, ", "))
+  test.key("Escape")
+  test.wait(0.1)
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
   os.execute("mkdir shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))
-  calc:write("local calc = {}\n---Twice a number.\n---@param x number\n---@return number value\n---@pure\n"
+  calc:write("local calc = {}\n---Twice a number.\n---@param x number # The number to double\n---@return number value\n---@pure\n"
     .. "function calc.twice(x)\n  return x * 2\nend\nreturn calc\n")
   calc:close()
   test.wait(1)
   local twice = addBlock("twice", 240, board.height - 120, "out:value")
   check(twice, "the search adds a call of shared/'s twice")
   save()
+  -- a call's pin says what its annotations say of it, which the graph's file does not keep (DESIGN 13.9)
+  check(not read("ira-scripts/door.lua"):find("%sdoc = "), "the graph keeps no call's docs")
+  test.move(centre(twice .. ":in:x"))
+  check(waitUntil(function()
+    local tip = test.tooltip()
+    return tip ~= nil and tip.text == "x: number\nThe number to double"
+  end, 4), "a call's pin's tooltip: " .. tostring(test.tooltip() and test.tooltip().text))
   calc = assert(io.open("shared/calc.lua", "wb"))
   calc:write("local calc = {}\n---A number times another.\n---@param x number\n---@param by number\n---@return number value\n"
     .. "---@pure\nfunction calc.twice(x, by)\n  return x * by\nend\nreturn calc\n")

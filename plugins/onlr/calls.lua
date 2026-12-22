@@ -196,7 +196,10 @@ function calls.entries(kind)
       for i, part in ipairs(place) do
         sub[i] = part
       end
-      sub[#sub + 1] = file.name
+      -- a type in a folder is in a submenu of its folder, Engine › camera › view, as Add component lists it (DESIGN 13.9)
+      for part in file.name:gmatch("[^%.]+") do
+        sub[#sub + 1] = part
+      end
       files[#files + 1] = { path = file.path, class = prefix .. file.name, place = sub, documented = documented,
         skip = EVENTS }
     end
@@ -263,6 +266,31 @@ function calls.entries(kind)
   for _, graph in ipairs(graphs) do
     for _, entry in ipairs(messages(folder, graph.file, graph.place)) do
       out[#out + 1] = entry
+    end
+  end
+  return out
+end
+
+-- A message's label, from its name: contactEnd gives Contact End.
+local function labelOf(name)
+  local words = name:gsub("(%l)(%u)", "%1 %2")
+  return (words:gsub("^%l", string.upper))
+end
+
+---The messages that the project's packages send to their nodes, as their manifests list them (DESIGN 6.8, 11.3), each a Message
+---block that a graph's Event list offers under its package, Event › physics › Contact; the engine's under Engine. Read each time
+---the list opens, as the project's packages change.
+---@return {name: string, arguments: string, doc: string?, label: string, place: string}[]
+function calls.messages()
+  local out = {}
+  for _, entry in ipairs(project.manifests()) do
+    local manifest = entry.manifest
+    for _, m in ipairs(type(manifest.messages) == "table" and manifest.messages or {}) do
+      if type(m) == "table" and type(m.name) == "string" and format.isName(m.name) then
+        out[#out + 1] = { name = m.name, arguments = type(m.arguments) == "string" and m.arguments or "",
+          doc = type(m.doc) == "string" and m.doc or nil, label = labelOf(m.name),
+          place = entry.name == "onlr" and "Engine" or entry.name }
+      end
     end
   end
   return out

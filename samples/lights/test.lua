@@ -1,5 +1,5 @@
 -- Checks the shadows package (DESIGN 11.14): the library sets no global; a lamp lights the ground near it and not far
--- from it; a wall casts a shadow behind it; a lamp follows its node and takes its colour; a wall turned off casts
+-- from it; a wall casts a shadow behind it; a lamp follows its node, takes its colour and grows with its scale; a wall turned off casts
 -- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and group, the
 -- world's quality, and a light's cookie reach Shädows.
 local check = require("check")
@@ -85,6 +85,15 @@ check.run(function()
   local r, g, b = rgb(130, 92)
   check.ok(r > 128 and g < 30 and b < 30, ("a red lamp lights red: %d %d %d"):format(r, g, b))
   light.color = { 1, 1, 1, 1 }
+  -- its node's scale sizes it, as its mark in the node view shows: a stretched node lights as far as its longer side
+  local radius, size = light.radius, light.sizeRadius
+  lamp.sclX, lamp.sclY = 2, 2
+  check.frames(1)
+  check.equal({ light:get():GetRadius(), light:get().SizeRadius }, { radius * 2, size * 2 }, "a node scaled by 2 lights twice as far")
+  lamp.sclX, lamp.sclY = 1, 3
+  check.frames(1)
+  check.equal(light:get():GetRadius(), radius * 3, "a stretched node lights as far as its longer side")
+  lamp.sclX, lamp.sclY = 1, 1
   lamp.posX, lamp.posY = 30, 30
 
   -- Its arc is in radians, as every angle is: a quarter turn lights ahead of its node's way, 37 degrees to the side of it,
@@ -205,6 +214,30 @@ check.run(function()
   light.cookie.angle, light.cookie.offset.y = 0, 0
   check.frames(1)
   bright(20, 58, "without its cookie the lamp lights all around")
+
+  -- In the node view, which runs nothing, the world lights its nodes as the game does at its start: it finds its lamp and its wall
+  -- there, which enable in no frame (DESIGN 6.5), and the runner's treeview.lua draws it (12.3)
+  local life = require("onlr.library.life")
+  local build = require("onlr.library.build")
+  local treeview = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/treeview.lua"))()
+  life.mode = "preview"
+  local unrun = build.file("nodes/start.lua", true)
+  local view = { x = 0, y = 0, zoom = 1, width = 160, height = 120, overlays = { marks = false } }
+  local function viewed(x, y)
+    local pixels = assert(treeview.draw(view, unrun, nil, function()
+      return false
+    end))
+    local r, g, b = pixels:getPixel(x, y)
+    pixels:release()
+    return math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)
+  end
+  local r1, g1, b1 = viewed(34, 30)
+  check.ok(r1 > 128 and g1 > 128 and b1 > 128, ("the node view lights the ground next to the lamp: %d %d %d"):format(r1, g1, b1))
+  local r2, g2, b2 = viewed(150, 115)
+  check.ok(r2 < 30 and g2 < 30 and b2 < 30, ("and darkens it beyond its reach: %d %d %d"):format(r2, g2, b2))
+  local r3, g3, b3 = viewed(58, 30)
+  check.ok(r3 < 30 and g3 < 30 and b3 < 30, ("and the wall casts its shadow there: %d %d %d"):format(r3, g3, b3))
+  life.mode = "game"
 
   -- A caster of the top node, which outlives the roots, finds no root's world either: it needs one on the top node (DESIGN 11.14).
   local early = tree.newNode("Early", tree.top)

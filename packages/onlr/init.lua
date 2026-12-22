@@ -112,6 +112,35 @@ function onlr.readData(path)
   return data.read(path, true)
 end
 
+-- The warnings said, by the component that said each, or by the game, so each is said once (DESIGN 7.2).
+local warned = setmetatable({}, { __mode = "k" })
+local GAME = {}
+
+---Says a warning: something is wrong but the game goes on, such as a misuse that the package or the script works around. In the
+---editor the console shows it as a warning, naming the component that said it and its node, which it chooses; an exported game prints
+---it. Each component says each text once, so a warning of every frame is said one time (DESIGN 7.2, 12.2).
+---@param text string
+function onlr.warn(text)
+  text = tostring(text)
+  local life = package.loaded["onlr.library.life"]
+  local current = life and life.current
+  local said = warned[current or GAME]
+  if not said then
+    said = {}
+    warned[current or GAME] = said
+  end
+  if said[text] then
+    return
+  end
+  said[text] = true
+  local p = loadRunner()
+  if p and p.warn and p.warn(text) then
+    return
+  end
+  local node = current and current.node
+  print(("Warning: %s%s"):format(node and ("%s on %s: "):format(current.type.name, node.name) or "", text))
+end
+
 local translate = require("onlr.library.translate")
 
 ---Sets the function that turns an id of a translated property into a text in the game's language, or nil for none, and sets every

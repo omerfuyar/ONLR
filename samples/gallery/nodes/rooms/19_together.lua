@@ -1,5 +1,5 @@
--- The packages together (DESIGN 11.3): a sky drawn first, then a camera that holds a world of light, which holds a chain of
--- moonshine with a red box and a button of suit, and a node of onlr.shader with a green box. Each group changes only its
+-- The packages together (DESIGN 11.3): a sky drawn first, then a camera that holds a world of light, which holds a node of
+-- onlr.shader with moonshine's desaturate, with a red box and a button of suit, and a node of onlr.shader with a green box. Each group changes only its
 -- own nodes, and the button takes the pointer where it shows, through every group above it and the top node's screen.
 ---@type onlr.NodeFile
 return {
@@ -8,7 +8,7 @@ return {
   name = "Together",
   components = {
     room = {
-      about = "Groups nested: a camera, shadows.world, moonshine.chain, onlr.shader, and suit's button under them all. Each changes only its own nodes.",
+      about = "Groups nested: a camera, shadows.world, two onlr.shader, one with moonshine's desaturate, and suit's button under them all. Each changes only its own nodes.",
       title = "The packages together",
     },
   },
@@ -57,9 +57,11 @@ return {
               id = "gl4s17",
               name = "Glass",
               components = {
-                moonshine = {
-                  chain = {},
-                  effect = { desaturate = { strength = 1 } },
+                onlr = {
+                  shader = {
+                    covers = "picture",
+                    passes = { { shader = "packages/moonshine/effects/desaturate.glsl", values = { strength = 1 } } },
+                  },
                 },
               },
               children = {

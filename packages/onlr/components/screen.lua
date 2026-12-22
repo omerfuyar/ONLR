@@ -142,8 +142,9 @@ end
 
 -- Not called by the engine: scripts call these.
 
--- Whether the game draws into push's canvas, as canvas says. Without one, the drawing's
--- transform holds push's scale, so a component that reads its place from the drawing needs no toGame.
+-- Without one, the drawing's transform holds push's scale, so a component that reads its place from the drawing needs no
+-- toGame.
+---Whether the game is drawn into a canvas first, as Canvas says.
 ---@return boolean
 function Screen:hasCanvas()
   self:_fresh()
@@ -151,8 +152,8 @@ function Screen:hasCanvas()
   return self.scaling == "canvas"
 end
 
--- The place in the game of a place in the window, such as the mouse's, or nil on the bars:
--- camera:toWorld(screen:toGame(love.mouse.getPosition())).
+---The place in the game of a place in the window, such as the mouse's, or nil on the bars:
+---camera:toWorld(screen:toGame(love.mouse.getPosition())).
 ---@param x number
 ---@param y number
 ---@return number? x, number? y
@@ -161,7 +162,7 @@ function Screen:toGame(x, y)
   return push:toGame(x, y)
 end
 
--- The place in the window of a place in the game.
+---The place in the window of a place in the game.
 ---@param x number
 ---@param y number
 ---@return number x, number y
@@ -170,7 +171,7 @@ function Screen:toReal(x, y)
   return push:toReal(x, y)
 end
 
--- push itself, for what the component does not do, such as setShader.
+---push itself, for what the component does not do, such as setShader.
 ---@return push
 function Screen:get()
   return push

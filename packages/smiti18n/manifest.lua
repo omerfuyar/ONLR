@@ -14,4 +14,8 @@ return {
     license = "MIT",
   },
   -- Its component types are the files of components/: components/language.lua is smiti18n.language.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "languageChanged", arguments = "language: string", doc = "The game's language changed" },
+  },
 }

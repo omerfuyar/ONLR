@@ -156,6 +156,13 @@ local function returnsOf(rest, named)
   return out
 end
 
+-- What a ---@param or a ---@return line says of its value after its type, which the pin's tooltip shows (DESIGN 13.9): the
+-- text after #, or the words after the type, as LuaCATS takes both; nil for none.
+local function note(after)
+  local text = (after or ""):gsub("^%s*#?%s*", ""):gsub("%s+$", "")
+  return text ~= "" and text or nil
+end
+
 -- A fun's parameters and values: "fun(self: love.Source, name?: string):boolean", without self; nil for a text that is none.
 local function funOf(text)
   local inner, rest = text:match("^fun(%b())(.*)$")
@@ -202,14 +209,14 @@ local function pinsOf(object, params, returns, options)
   for _, p in ipairs(params) do
     if p.name ~= "..." and p.name ~= "self" then
       local kind, optional, choices = annotations.kindOf(p.type or "any", options.classes, options.aliases)
-      inputs[#inputs + 1] = { name = p.name, kind = kind, optional = optional or nil, choices = choices }
+      inputs[#inputs + 1] = { name = p.name, kind = kind, optional = optional or nil, choices = choices, doc = p.doc }
     end
   end
   for i, r in ipairs(returns) do
     local kind = annotations.kindOf(r.type, options.classes, options.aliases)
     local name = r.name or (#returns == 1 and "result" or "result" .. i)
     local parents = options.classes[kind] and ancestors(kind, options.classes) or nil
-    outputs[#outputs + 1] = { name = name, kind = kind, parents = parents and parents[1] and parents or nil }
+    outputs[#outputs + 1] = { name = name, kind = kind, parents = parents and parents[1] and parents or nil, doc = r.doc }
   end
   return inputs, outputs
 end
@@ -292,7 +299,7 @@ end
 ---and values it holds in place of the function's own line.
 ---@return onlr.CallEntry?
 function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, options, fun)
-  local params, returns, pure, overloads = {}, {}, false, {}
+  local params, returns, pure, overloads, notes = {}, {}, false, {}, {}
   for _, tag in ipairs(doc) do
     if tag:match("^@deprecated") then
       return nil
@@ -301,16 +308,22 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
     end
     local name, rest = tag:match("^@param%s+([%a_][%w_]*%??)%s+(.*)$")
     if name then
-      local type = typeAt(rest)
+      local type, after = typeAt(rest)
       if name:sub(-1) == "?" then
         name, type = name:sub(1, -2), type .. "?"
       end
       params[name] = type
+      notes[name] = note(after)
     end
     local values = tag:match("^@return%s+(.*)$")
     if values then
-      for _, r in ipairs(returnsOf(values)) do
+      local list = returnsOf(values)
+      for _, r in ipairs(list) do
         returns[#returns + 1] = r
+      end
+      -- a line of one value says what it is, after its name: ---@return number x # The x position.
+      if #list == 1 then
+        list[1].doc = note(values:match("#(.*)$") or "")
       end
     end
     local overload = funOf(tag:match("^@overload%s+(.*)$") or "")
@@ -353,14 +366,15 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
     ordered, returns = fun.params, fun.returns
   else
     for arg in args:gmatch("[^,%s]+") do
-      ordered[#ordered + 1] = { name = arg, type = params[arg] }
+      ordered[#ordered + 1] = { name = arg, type = params[arg], doc = notes[arg] }
     end
   end
   local inputs, outputs = pinsOf(object, ordered, returns, options)
   -- what the doc's text says, its lines before the tags, which the block's tooltip shows (DESIGN 13.9)
   local words = {}
   for _, tag in ipairs(doc) do
-    if tag:sub(1, 1) ~= "@" and tag:match("%S") then
+    -- LÖVE's link to its wiki is Go to Function's, not the tooltip's (DESIGN 13.9)
+    if tag:sub(1, 1) ~= "@" and tag:match("%S") and not tag:match("^%[Open in Browser%]") then
       words[#words + 1] = tag
     end
   end
@@ -389,6 +403,11 @@ function annotations.entry(doc, owner, isMethod, fn, args, returned, locals, opt
       -- when the form changes
       for i, r in ipairs(overload.returns) do
         r.name = r.name or (returns[i] and returns[i].name)
+        r.doc = r.name and returns[i] and returns[i].name == r.name and returns[i].doc or nil
+      end
+      -- and a parameter of the function's own name says what it does
+      for _, p in ipairs(overload.params) do
+        p.doc = notes[p.name]
       end
       add(pinsOf(object, overload.params, overload.returns, options))
     end

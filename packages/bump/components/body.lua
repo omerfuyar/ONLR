@@ -3,14 +3,13 @@
 -- it adds its box to bump's world, moves it, and removes it.
 -- Its box is its node's onlr.shape, a rectangle, which it reads each time it uses it: the node's outline is the one that paints
 -- and collides, so the user sizes it once. The node's scale sizes the box. bump's boxes do not turn, so a turned node's box
--- is the straight rectangle around its turned shape, and the game is told so once (DESIGN 11.3).
+-- is the straight rectangle around its turned shape, and onlr.warn says so once (DESIGN 11.3).
 -- On a node with onlr.grid in place of a shape, it is the grid's collidable cells: a box for each cell whose tile's property
 -- collidable is true in its tileset, which other bodies stop at; such a body does not move by move (DESIGN 11.3, 11.7).
 local onlr = require("onlr")
 
 ---Axis-aligned collision box using the node's onlr.shape rectangle or onlr.grid.
 ---@class bump.body : onlr.Component
----@field private warned boolean? the game was told that its node is turned
 ---@field private boxes table<integer, table>? a grid's boxes in bump's world, by row * 65536 + column
 ---@field private cells number[]? where the grid's cells were when the boxes were put: a corner and the two sides of a cell
 ---@field private reads table? the boxes' metatable, which gives them the body's solid
@@ -54,9 +53,8 @@ function Body:_box()
   local x1, y1 = math.min(ax, bx, cx, dx), math.min(ay, by, cy, dy)
   local x2, y2 = math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
   -- turned when a side of the shape is not straight in the world
-  if not self.warned and (math.abs(ay - by) > 1e-6 or math.abs(ax - cx) > 1e-6) then
-    self.warned = true
-    print(("bump.body on %s: the node is turned, and bump's boxes do not turn, so it collides as the straight rectangle around its shape"):format(node.name))
+  if math.abs(ay - by) > 1e-6 or math.abs(ax - cx) > 1e-6 then
+    onlr.warn("The node is turned, but bump's boxes do not turn, so it collides as the straight box around its shape")
   end
   local nx, ny = node:toWorld(0, 0)
   return x1, y1, x2 - x1, y2 - y1, x1 - nx, y1 - ny

@@ -61,13 +61,16 @@ local function kindOf(self, name, who)
   error(("%s: the audio.mixer on %s has no kind %s"):format(who, self.node.name, tostring(name)), 0)
 end
 
--- Not called by the engine: scripts call these. A kind's volume, from 0 to 1, which its sounds take in the next frame.
+-- Not called by the engine: scripts call these.
+
+---The volume of a kind of sound, from 0 to 1.
 ---@param name string
 ---@return number
 function Mixer:getVolume(name)
   return kindOf(self, name, "getVolume").volume
 end
 
+---Sets the volume of a kind of sound, from 0 to 1. Its sounds take it in the next frame.
 ---@param name string
 ---@param volume number
 function Mixer:setVolume(name, volume)
@@ -78,7 +81,7 @@ end
 ---@param name string
 ---@param who string
 ---@return number
-function Mixer:volumeOf(name, who)
+function Mixer:_volumeOf(name, who)
   return kindOf(self, name, who).volume
 end
 

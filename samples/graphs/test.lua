@@ -41,7 +41,7 @@ check.run(function()
   check.ok(types["output.color"].order > types["math.combine"].order, "and the output family last")
   check.ok(types["output.color"].result, "an ira-shader's output is its result")
   check.equal(types["input.time"].declares, "extern number time;", "time declares the engine's extern")
-  check.equal(types["math.mix"].graphs, { "shader" }, "GLSL's functions are an ira-shader's only")
+  check.equal(types["math.mix"].graphs, { "script", "shader" }, "GLSL's functions are in both kinds of graph, as is all of math but random")
 
   local sum, kind = graph.read("ira-scripts/sum.lua")
   check.equal(kind, "script", "a graph in ira-scripts/ is an ira-script")
@@ -64,21 +64,26 @@ check.run(function()
 
   -- the joins
   check.ok(wires.canJoin(sum, types, "script", "offs05", "value", "free07", "a"), "a vector joins an any add")
-  check.ok(wires.canJoin(sum, types, "script", "sp33d0", "value", "addv06", "b") == false,
-    "a number does not join an add of vectors in an ira-script")
+  check.ok(wires.canJoin(sum, types, "script", "sp33d0", "value", "addv06", "b"),
+    "a number joins an add of vectors in an ira-script, as in an ira-shader")
   local ok, why = wires.canJoin(sum, types, "script", "eq0004", "result", "free07", "a")
-  check.ok(not ok and tostring(why):find("bool", 1, true), "a toggle does not join an add, which takes no bool: " .. tostring(why))
+  check.ok(ok, "a toggle joins an add, as 1 or 0: " .. tostring(why))
   -- a toggle that no block of the sum feeds, so its wire makes no loop
   local toggled = copy(sum)
   toggled.blocks[#toggled.blocks + 1] = { id = "n0t009", type = "math.not", x = 0, y = 0 }
   ok, why = wires.canJoin(toggled, types, "script", "n0t009", "result", "add001", "b")
-  check.ok(not ok and tostring(why):find("bool", 1, true), "nor an add of numbers: " .. tostring(why))
+  check.ok(ok, "and an add of numbers: " .. tostring(why))
+  -- a text that no block of the sum feeds
+  local texted = copy(sum)
+  texted.blocks[#texted.blocks + 1] = { id = "txt009", type = "text.replace", x = 0, y = 0 }
+  ok, why = wires.canJoin(texted, types, "script", "txt009", "text", "add001", "b")
+  check.ok(not ok and tostring(why):find("string", 1, true), "a text does not join an add, which takes no string: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "mul002", "result", "add001", "b")
   check.ok(not ok and tostring(why):find("loop", 1, true), "a wire that makes a loop is refused: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "add001", "result", "add001", "b")
   check.ok(not ok, "a block does not feed itself: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "offs05", "value", "add001", "b")
-  check.ok(not ok, "a vector does not join an add that a number decided: " .. tostring(why))
+  check.ok(ok, "a vector joins an add that a number decided, which adds vectors then, as in an ira-shader: " .. tostring(why))
   -- free07 decided by a vector would no longer take what it feeds: a number's input of less
   local feeding = copy(sum)
   feeding.blocks[#feeding.blocks + 1] = { id = "less08", type = "math.less", x = 0, y = 0, inputs = { a = "free07.result" } }
@@ -90,8 +95,22 @@ check.run(function()
   check.ok(not wires.meet("number", "integer", "script"), "not a number an integer")
   check.ok(wires.meet("number", "color", "shader"), "in an ira-shader a number meets a colour")
   check.ok(wires.meet("vector3", "vector", "shader"), "and a vector of three a vector of two")
-  check.ok(not wires.meet("number", "vector", "script"), "but not in an ira-script")
+  check.ok(wires.meet("number", "vector", "script"), "and in an ira-script a number goes into a vector")
+  check.ok(not wires.meet("vector", "number", "script"), "but a vector does not go into a number there, as it would lose one")
+  check.ok(wires.meet("bool", "number", "script"), "and a toggle goes into a number, as 1 or 0")
   check.ok(not wires.canJoin(sum, types, "script", "add001", "result", "mul002", nil), "a value pin is no flow")
+  -- a Message's arguments may name their kinds, as a package's manifest lists its messages (DESIGN 6.8, 11.3)
+  local contact = wires.typeOf(types, { id = "c0ntac", type = "event.message",
+    values = { name = "contact", arguments = "other: node, nx: number, ny" } })
+  check.equal({ contact.outputs[1].kind, contact.outputs[2].kind, contact.outputs[3].kind }, { "node", "number", "value" },
+    "a Message's arguments have the kinds that they name, else none")
+  local _, badKind = wires.arguments("other: thing")
+  check.ok(tostring(badKind):find("thing is no kind", 1, true), "a kind that is none is the block's problem: " .. tostring(badKind))
+  -- Get Node Field and Set Node Field: pos and scl are vectors, the others numbers
+  check.equal(wires.typeOf(types, { id = "f1eld0", type = "node.get", values = { name = "pos" } }).outputs[1].kind, "vector",
+    "Get Node Field's pos is a vector")
+  check.equal(wires.typeOf(types, { id = "f1eld1", type = "node.set", values = { name = "sclY" } }).inputs[2],
+    { name = "value", kind = "number", default = 1 }, "Set Node Field's sclY is a number, 1 at first")
   check.equal(wires.check(sum, types, "script"), {}, "the sample's graph has no problem")
 
   -- the built code: a line for each block, after the blocks that feed it, each local named after what it holds: a Get's
@@ -144,9 +163,135 @@ check.run(function()
   check.ok(built and built:find("local add3 = { x = 1.5 + offset.x, y = 1.5 + offset.y }", 1, true),
     "a number in a vector's field is each of its numbers: " .. tostring(built))
 
+  -- a Value block's value is typed once and feeds as many wires as take it; its field takes no wire (DESIGN 6.8)
+  local valued = { format = 1, blocks = {
+    { id = "upd000", type = "event.update", x = 0, y = 0, flow = { out = "prt000" } },
+    { id = "num000", type = "value.number", x = 0, y = 100, values = { value = 900 } },
+    { id = "add000", type = "math.add", x = 200, y = 100, inputs = { a = "num000.number", b = "num000.number" } },
+    { id = "prt000", type = "debug.print", x = 400, y = 0, inputs = { value = "add000.result" } },
+  } }
+  local valueCode, valueWhy = graph.build(valued, "script")
+  check.ok(valueCode and select(2, valueCode:gsub("900", "")) == 1,
+    "a Value's number is in the code once: " .. tostring(valueCode or (valueWhy and valueWhy.message)))
+  check.ok(not wires.canJoin(valued, types, "script", "add000", "result", "num000", "value"), "a Value's field takes no wire")
+  for _, name in ipairs({ "value.number", "value.toggle", "value.vector", "value.color" }) do
+    check.ok(types[name] and table.concat(types[name].graphs, ","):find("shader", 1, true), name .. " is an ira-shader's too")
+  end
+  check.equal(types["value.text"].graphs, { "script" }, "a Value of text is an ira-script's only")
+  local shaded = { format = 1, blocks = {
+    { id = "col000", type = "value.color", x = 0, y = 0, values = { value = { 1, 0.5, 0, 1 } } },
+    { id = "out000", type = "output.color", x = 200, y = 0, inputs = { color = "col000.color" } },
+  } }
+  local glsl, glslWhy = graph.build(shaded, "shader")
+  check.ok(glsl and glsl:find("vec4(1.0, 0.5, 0.0, 1.0)", 1, true),
+    "a Value's color is a vec4 in an ira-shader: " .. tostring(glsl or (glslWhy and glslWhy.message)))
+
+  -- a method's call with no object wired is an error with its block, not Lua's nil:get (DESIGN 6.8)
+  local unwired = { format = 1, blocks = {
+    { id = "upd001", type = "event.update", x = 0, y = 0, flow = { out = "cal000" } },
+    { id = "cal000", type = "call.function", x = 200, y = 0, values = { name = "move" }, call = { code = "get",
+      label = "input:get", method = true, inputs = { { name = "input", kind = "baton.input" }, { name = "name", kind = "string" } },
+      outputs = { { name = "x", kind = "number" } } } },
+  } }
+  local _, unwiredWhy = graph.lua(unwired, "unwired")
+  check.equal(unwiredWhy and unwiredWhy.block, "cal000", "a method with no object names its block")
+  check.ok(unwiredWhy and unwiredWhy.message:find("input:get needs its input: wire a Get Component of baton.input", 1, true),
+    "and says what to wire: " .. tostring(unwiredWhy and unwiredWhy.message))
+
+  -- what is likely wrong, though the graph builds, is a warning with its block (DESIGN 6.8)
+  local idle = { format = 1, blocks = {
+    { id = "upd002", type = "event.update", x = 0, y = 0 },
+    { id = "prt002", type = "debug.print", x = 200, y = 0 },
+  } }
+  local said = {}
+  for _, w in ipairs(wires.warnings(idle, types, "script")) do
+    said[#said + 1] = w.block .. ": " .. w.message
+  end
+  check.equal(said, { "upd002: Nothing runs after it: wire its out to a block",
+    "prt002: No event runs it: wire a flow into it from an event" }, "an idle event and a flow block that no event runs warn")
+  check.ok(graph.lua(idle, "idle"), "and the graph still builds")
+  check.equal(wires.warnings(valued, types, "script"), {}, "a graph whose flow is whole has no warnings")
+
+  -- a function of the graph (DESIGN 6.8): each block that uses it gets its blocks, fed as the use is, its typed value or else
+  -- the input's default; one with flow runs in the flow, in and out
+  local functions = { format = 1, functions = {
+    { id = "fn0000", name = "Double", inputs = { { name = "n", kind = "number", default = 4 } },
+      outputs = { { name = "result", kind = "number" } }, blocks = {
+        { id = "fin000", type = "function.in", x = 0, y = 0 },
+        { id = "fmu000", type = "math.multiply", x = 200, y = 0, inputs = { a = "fin000.n" }, values = { b = 2 } },
+        { id = "fou000", type = "function.out", x = 400, y = 0, inputs = { result = "fmu000.result" } },
+      } },
+    { id = "fn0001", name = "Say", flow = true, inputs = { { name = "v", kind = "number" } }, blocks = {
+        { id = "fin001", type = "function.in", x = 0, y = 0, flow = { out = "fpr001" } },
+        { id = "fpr001", type = "debug.print", x = 200, y = 0, inputs = { value = "fin001.v" }, flow = { out = "fou001" } },
+        { id = "fou001", type = "function.out", x = 400, y = 0 },
+      } },
+  }, blocks = {
+    { id = "upd003", type = "event.update", x = 0, y = 0, flow = { out = "say000" } },
+    { id = "dbl000", type = "function.fn0000", x = 0, y = 100, values = { n = 21 } },
+    { id = "dbl001", type = "function.fn0000", x = 0, y = 200 },
+    { id = "add003", type = "math.add", x = 200, y = 100, inputs = { a = "dbl000.result", b = "dbl001.result" } },
+    { id = "say000", type = "function.fn0001", x = 400, y = 0, inputs = { v = "add003.result" }, flow = { out = "say001" } },
+    { id = "say001", type = "function.fn0001", x = 600, y = 0, values = { v = 1 } },
+  } }
+  local functionTypes = wires.withFunctions(types, functions, nil, "script")
+  check.equal({ functionTypes["function.fn0000"].label, functionTypes["function.fn0000"].inputs[1].default,
+    functionTypes["function.fn0001"].flowIn }, { "Double", 4, true }, "a function is a type of block, of its pins")
+  check.equal(wires.check(functions, functionTypes, "script"), {}, "a graph that uses its functions is whole")
+  local functionsLua, functionsWhy = graph.lua(functions, "functions")
+  check.ok(functionsLua, "and builds: " .. tostring(type(functionsWhy) == "table" and functionsWhy.message))
+  local printed = {}
+  local oldPrint = print
+  print = function(...)
+    printed[#printed + 1] = table.concat({ tostring(...) }, " ")
+  end
+  local ran, runWhy = pcall(function()
+    local T = assert(loadstring(assert(functionsLua), "=functions"))()
+    T.update({ node = {} }, 0)
+  end)
+  print = oldPrint
+  check.ok(ran, "its code runs: " .. tostring(runWhy))
+  check.equal(printed, { "50", "1" }, "each use runs its own blocks: 21 doubled, and 4, the default, doubled; then the typed 1")
+  local inside = functions.functions[2]
+  local insideTypes = wires.withFunctions(types, functions, inside, "script")
+  check.equal(wires.warnings({ format = 1, blocks = inside.blocks }, insideTypes, "script"), {},
+    "inside a function, its Inputs runs its flow, as an event does")
+  local looped = copy(functions)
+  looped.functions[1].blocks[#looped.functions[1].blocks + 1] = { id = "fdb000", type = "function.fn0000", x = 0, y = 300 }
+  local _, loopWhy = graph.lua(looped, "looped")
+  check.ok(loopWhy and loopWhy.message:find("Double uses itself", 1, true), "a function that uses itself does not build: "
+    .. tostring(loopWhy and loopWhy.message))
+  local wrong = copy(functions)
+  blockOf(wrong, "dbl000").inputs = { nothing = "add003.result" }
+  local _, wrongWhy = graph.lua(wrong, "wrong")
+  check.equal(wrongWhy and wrongWhy.block, "dbl000", "a wire into a pin that the function lacks names the use")
+  local deep = copy(functions)
+  deep.functions[1].blocks[2].inputs.b = "gone00.result"
+  local _, deepWhy = graph.lua(deep, "deep")
+  check.ok(deepWhy and deepWhy.block and deepWhy.block:match("^dbl00[01]_fmu000$"), "a problem inside names the use, then the block: "
+    .. tostring(deepWhy and deepWhy.block))
+
+  -- an ira-shader's function gives values only, and a block that uses it shows in its picture what its Outputs block takes
+  local halved = { format = 1, functions = {
+    { id = "fn0002", name = "Half", inputs = { { name = "c", kind = "color" } }, outputs = { { name = "half", kind = "color" } },
+      blocks = {
+        { id = "fin002", type = "function.in", x = 0, y = 0 },
+        { id = "fmu002", type = "math.multiply", x = 200, y = 0, inputs = { a = "fin002.c" }, values = { b = 0.5 } },
+        { id = "fou002", type = "function.out", x = 400, y = 0, inputs = { half = "fmu002.result" } },
+      } },
+  }, blocks = {
+    { id = "tim002", type = "input.time", x = 0, y = 0 },
+    { id = "hlf002", type = "function.fn0002", x = 200, y = 0, values = { c = { 1, 0.5, 0, 1 } } },
+    { id = "out002", type = "output.color", x = 400, y = 0, inputs = { color = "hlf002.half" } },
+  } }
+  local halvedGlsl, halvedWhy = graph.glsl(halved)
+  check.ok(halvedGlsl and halvedGlsl:find("0.5", 1, true), "an ira-shader's function builds: "
+    .. tostring(halvedGlsl or type(halvedWhy) == "table" and halvedWhy.message))
+  check.ok(graph.blockGlsl(halved, "hlf002"), "and a block that uses it has its picture")
+
   -- a graph that cannot be built names its block
-  local broken = copy(toggled)
-  blockOf(broken, "add001").inputs.b = "n0t009.result"
+  local broken = copy(texted)
+  blockOf(broken, "add001").inputs.b = "txt009.text"
   local nothing, problem = graph.build(broken, "script")
   check.equal(nothing, nil, "a graph whose wire cannot join does not build")
   check.equal(problem and problem.block, "add001", "its error names the block of the wire: " .. tostring(problem and problem.message))
@@ -163,9 +308,9 @@ check.run(function()
   nothing, problem = graph.build(broken, "script")
   check.equal(problem and problem.block, "sp33d0", "a property that the graph lacks names its block")
   broken = copy(sum)
-  broken.blocks[#broken.blocks + 1] = { id = "n0t000", type = "math.not", x = 0, y = 0 }
+  broken.blocks[#broken.blocks + 1] = { id = "rnd000", type = "math.random", x = 0, y = 0 }
   nothing, problem = graph.build(broken, "shader")
-  check.equal(problem and problem.block, "n0t000", "a block that an ira-shader does not offer names its block")
+  check.equal(problem and problem.block, "rnd000", "a block that an ira-shader does not offer names its block")
 
   -- an ira-shader: a colour times a number, which a shader's sizes meet, clamped; its code compiles, also as GLSL ES
   local glow, shaderKind = graph.read("ira-shaders/glow.lua")

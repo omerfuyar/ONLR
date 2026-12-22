@@ -912,7 +912,39 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
             set(whole)
           end, itemBlocked), itemLock, itemLockKey)
       end
-      inner[#inner + 1] = ui.row({}, { ui.space(), listButton(id .. ":add", "+", "Add", function()
+      -- a list that takes presets has a button that adds those of the packages' manifests, each its items at once (DESIGN 6.2, 11.11)
+      local presets = decl.options and decl.options.presets
+      ---@type ui.Element|false
+      local presetButton = false
+      if type(presets) == "table" and type(presets.field) == "string" then
+        presetButton = ui.button(tostring(presets.label), { id = id .. ":presets", tooltip = "Add what the project's packages offer", onClick = function()
+          local groups = {}
+          for _, entry in ipairs(project.manifests()) do
+            local entries = {}
+            for _, preset in ipairs(type(entry.manifest[presets.field]) == "table" and entry.manifest[presets.field] or {}) do
+              if type(preset) == "table" and type(preset.name) == "string" and type(preset.items) == "table" then
+                entries[#entries + 1] = { label = preset.name, tooltip = type(preset.description) == "string" and preset.description or nil,
+                  onClick = function()
+                    local whole = copy(list)
+                    for _, item in ipairs(preset.items) do
+                      whole[#whole + 1] = copy(item)
+                    end
+                    set(whole)
+                  end }
+              end
+            end
+            if #entries > 0 then
+              groups[#groups + 1] = { label = entry.name, entries = entries }
+            end
+          end
+          if #groups == 0 then
+            self.panel:openMenu({ { label = "No package of the project offers any", enabled = false } })
+          else
+            self.panel:openMenu(#groups == 1 and groups[1].entries or groups)
+          end
+        end })
+      end
+      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), presetButton, listButton(id .. ":add", "+", "Add", function()
         local whole = copy(list)
         local item = decl.item and decl.item.default
         if item == nil then
@@ -2028,24 +2060,31 @@ end
 -- on another file. dropHover names the row that a drag is over, for a test.
 ---@param row table what control gave as the row's drop: its type, set, and what it takes
 function Inspector:dropProps(row)
+  -- whether the row takes the data, and why not, which ui says by the pointer (OpenECS-std's onDragOver)
   local function takes(dataType, value)
     if dataType ~= row.type then
       return false
     elseif row.type == "file-list" then
       local path, why = droppedFile(row, value, false)
-      return path ~= nil or why == ""
+      return path ~= nil or why == "", why ~= "" and why or nil
     end
-    local node = type(value) == "table" and value.file == row.file and row.tree.index[value.path]
-    return node and (not row.needs or node.components[row.needs] ~= nil) or false
+    if type(value) ~= "table" or value.file ~= row.file then
+      return false, "The node is in another node file"
+    end
+    local node = row.tree.index[value.path]
+    if node and row.needs and node.components[row.needs] == nil then
+      return false, ("The node has no %s"):format(row.needs)
+    end
+    return node ~= nil
   end
   return {
     onDragOver = function(dataType, value)
-      local ok = takes(dataType, value)
+      local ok, why = takes(dataType, value)
       local hover = ok and row.id or nil
       if hover ~= self.dropHover then
         self.dropHover = hover
       end
-      return ok
+      return ok, not ok and why or nil
     end,
     onDrop = function(dataType, value)
       self.dropHover = nil

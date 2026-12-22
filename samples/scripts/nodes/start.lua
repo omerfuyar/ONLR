@@ -43,6 +43,13 @@ return {
       },
     },
     {
+      id = "v3ct0r",
+      name = "Vectors",
+      components = {
+        vectors = {},
+      },
+    },
+    {
       id = "l0n3ly",
       name = "Lonely",
       components = {

@@ -44,7 +44,7 @@ function Input:grabFocus()
   self.field.forcefocus = true
 end
 
--- Whether the keyboard types into it.
+---Whether the keyboard types into it.
 ---@return boolean
 function Input:hasFocus()
   return widget.core:hasKeyboardFocus(self)

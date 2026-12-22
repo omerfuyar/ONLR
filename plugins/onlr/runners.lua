@@ -321,6 +321,23 @@ end
 -- opens the file and chooses the node.
 -- An error that names a block of a graph, as an ira-script's does, marks the block red, and its link opens the graph with the block
 -- chosen (DESIGN 6.8, 13.9).
+local function sourceLinks(text, source, links, what)
+  if type(source) == "table" then
+    local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
+    if source.file and source.id then
+      links = links or {}
+      links[#links + 1] = { text = name, tooltip = ("Select the node that %s"):format(what), onClick = function()
+        -- the node file's opener, which ONLR's panels give fs, opens it in a node view (DESIGN 13.7)
+        fs.openFile(source.file)
+        project.choose(source.file, { source.id })
+      end }
+    else
+      text = text .. "\nIn " .. name .. ", which code made."
+    end
+  end
+  return text, links
+end
+
 local function sayError(from, text, stack, source, graphFile, block)
   local links
   if type(graphFile) == "string" and project.graphKind(graphFile) then
@@ -331,19 +348,7 @@ local function sayError(from, text, stack, source, graphFile, block)
         ecs.event.emit("onlr.graphError", { file = named.file, block = named.block, text = text, open = true })
       end } }
   end
-  if type(source) == "table" then
-    local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
-    if source.file and source.id then
-      links = links or {}
-      links[#links + 1] = { text = name, tooltip = "Select the node that raised the error", onClick = function()
-        -- the node file's opener, which ONLR's panels give fs, opens it in a node view (DESIGN 13.7)
-        fs.openFile(source.file)
-        project.choose(source.file, { source.id })
-      end }
-    else
-      text = text .. "\nIn " .. name .. ", which code made."
-    end
-  end
+  text, links = sourceLinks(text, source, links, "raised the error")
   console.add(stack and (text .. "\n" .. stack) or text, "error", links, from)
   local hint = hints.of(text)
   if hint then
@@ -840,6 +845,16 @@ function fromPreview.blocksAnswer(message)
   project.setBlockTypes(types)
 end
 
+-- A warning of the game's, onlr.warn's: the console shows it as a warning, with a link to the node whose component said it (DESIGN 12.2).
+local function sayWarning(from, message)
+  local text, links = sourceLinks(tostring(message.message), message.source, nil, "gave the warning")
+  console.add(text, "warn", links, from)
+end
+
+function fromPreview.warning(message)
+  sayWarning("preview", message)
+end
+
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
   sayError("preview", where .. tostring(message.message), nil, message.source, message.graph or message.file, message.block)
@@ -905,6 +920,10 @@ end
 function fromGame.halted()
   runners.running.halted = true
   ecs.event.emit("onlr.state")
+end
+
+function fromGame.warning(message)
+  sayWarning("game", message)
 end
 
 function fromGame.error(message)

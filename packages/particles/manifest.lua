@@ -8,4 +8,8 @@ return {
   version = "0.3.0",
   license = "0BSD",
   -- Its component type is the file of components/: components/emitter.lua is particles.emitter.
+  -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
+  messages = {
+    { name = "particlesEnd", arguments = "", doc = "The emitter stopped and its last particle died" },
+  },
 }
