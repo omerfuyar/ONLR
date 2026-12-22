@@ -64,7 +64,7 @@ return {
         input = "gc0000.component",
       },
       flow = {
-        out = "sp0000",
+        out = "mb0000",
       },
       values = {
         name = "move",
@@ -110,35 +110,77 @@ return {
       },
     },
     {
-      id = "gp0000",
-      type = "node.get",
-      x = 720,
-      y = 0,
-      values = {
-        name = "pos",
-      },
-    },
-    {
-      id = "ad0000",
-      type = "math.add",
+      id = "mb0000",
+      type = "function.fn0000",
       x = 960,
-      y = 160,
-      inputs = {
-        a = "gp0000.value",
-        b = "mv0000.result",
-      },
-    },
-    {
-      id = "sp0000",
-      type = "node.set",
-      x = 1200,
       y = 0,
       inputs = {
-        value = "ad0000.result",
+        by = "mv0000.result",
       },
-      values = {
-        name = "pos",
+    },
+  },
+  functions = {
+    {
+      blocks = {
+        {
+          flow = {
+            out = "sp0000",
+          },
+          id = "fi0000",
+          type = "function.in",
+          x = 0,
+          y = 0,
+        },
+        {
+          id = "fo0000",
+          type = "function.out",
+          x = 960,
+          y = 0,
+        },
+        {
+          id = "ad0000",
+          type = "math.add",
+          x = 480,
+          y = 160,
+          inputs = {
+            a = "gp0000.value",
+            b = "fi0000.by",
+          },
+        },
+        {
+          id = "gp0000",
+          type = "node.get",
+          x = 240,
+          y = 160,
+          values = {
+            name = "pos",
+          },
+        },
+        {
+          id = "sp0000",
+          type = "node.set",
+          x = 720,
+          y = 0,
+          flow = {
+            out = "fo0000",
+          },
+          inputs = {
+            value = "ad0000.result",
+          },
+          values = {
+            name = "pos",
+          },
+        },
       },
+      flow = true,
+      id = "fn0000",
+      inputs = {
+        {
+          kind = "vector",
+          name = "by",
+        },
+      },
+      name = "Move By",
     },
   },
 }
