@@ -148,7 +148,7 @@ end
 
 -- Not called by the engine: scripts call these.
 
--- Shädows' Light, for what the component does not do, such as SetImage.
+---Shädows' Light, for what the component does not do, such as SetImage.
 ---@return table?
 function Lamp:get()
   return self.light

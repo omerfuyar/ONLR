@@ -289,6 +289,20 @@ check.run(function()
       check.equal(lamp.components.lamp.echoes, 1, "then goes on")
       check.ok(tree.find("Count").components.onlr.text.text:find("Lamp of room 18 echoed 1, in room 18, and rolled ", 1, true),
         "which the plain script shows, under the title that Replace made and the room that Match found")
+      -- Mover: baton's move pair, through Get Component, a call of input:get, Combine and a vector times a number; D held
+      local mover = assert(tree.find("Mover"))
+      local isDown, startX, startY = love.keyboard.isDown, mover.posX, mover.posY
+      love.keyboard.isDown = function(...)
+        for _, key in ipairs({ ... }) do
+          if key == "d" then
+            return true
+          end
+        end
+        return false
+      end
+      check.frames(10)
+      love.keyboard.isDown = isDown
+      check.ok(mover.posX > startX + 10 and mover.posY == startY, ("D walks the mover right: %.1f from %.1f"):format(mover.posX, startX))
       local spot = lamp.components.lamp.spot
       check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then

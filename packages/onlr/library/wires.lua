@@ -25,7 +25,7 @@ local wires = {}
 ---@field graphs string[] the kinds of graph that offer it: "script", "shader", or both
 ---@field inputs onlr.BlockPin[] its value inputs, in order
 ---@field outputs onlr.BlockPin[] its value outputs, in order
----@field accepts string[]? the kinds that its any pins take; every kind of the graph when left out
+---@field accepts (string[]|table<string, string[]>)? the kinds that its any pins take, or such a list for each kind of graph, as Normalize's; every kind of the graph when left out
 ---@field property boolean? the block names one of the graph's properties, in its values' name, whose kind its "property" pins have
 ---@field result boolean? the block is the graph's result, as an ira-shader's output: a graph has one, and wires.check names a second
 ---@field declares (string|string[]|fun(block: table): string[])? an ira-shader's: the declarations outside effect that its code needs, each once in the shader, as time's extern and a pattern's functions; a function gives them for a block, as a Gradient's that a wire gives a ramp
@@ -39,7 +39,7 @@ local wires = {}
 ---@field options onlr.BlockOption[]? the values that the block names and that are no pins, which it shows as fields
 ---@field order integer? its place in the list of blocks, after every type of the families before its own: graph.types gives it
 ---@field heads? fun(block: table): string[] a type of an ira-script's: the lines that a block of it holds once at the script's top, before
----its functions, as a Curve block's own curve
+---its functions, as a Curve block's own curve and Smoothstep's function; a line that several blocks give is held once
 ---@field build? fun(ctx: onlr.BlockBuild): string|table<string, string> a family's file's only: the code of its output, or of each output by its name; a flow block's lines, whose declares, when given, are locals that it declares before the values that it takes, as a call's outputs
 ---@field pinsOf {option: string?, rule: "expression"|"captures"|"pattern"|"call"|"arguments"|"component", side: "inputs"|"outputs"?, whole: boolean?}? a type whose pins one of its options gives (wires.typeOf): an expression's inputs, or a pattern's captures as outputs; "pattern" only checks the option
 ---@field listed boolean? false for a type that the list does not offer as itself, as the call, whose calls it offers
@@ -284,8 +284,8 @@ local function propertyKindOf(graph, block, t, graphKind)
   return property and propertyKind(property.kind, graphKind) or "none"
 end
 
----Whether an output of one kind joins an input of another: the same kind, an integer into a number, and in an ira-shader a
----number and the vectors of any size (DESIGN 6.8). Neither kind is "any": wires.canJoin weighs those.
+---Whether an output of one kind joins an input of another: the same kind, an integer into a number, a toggle into a number,
+---a number into a vector or a colour, and in an ira-shader a number and the vectors of any size (DESIGN 6.8). Neither kind is "any": wires.canJoin weighs those.
 ---@param from string the output's kind
 ---@param to string the input's kind
 ---@param graphKind "script"|"shader"
@@ -297,6 +297,10 @@ function wires.meet(from, to, graphKind, parents)
     return false
   end
   if from == to or (from == "integer" and to == "number") then
+    return true
+  end
+  -- a toggle into a number is 1 or 0, as an ira-shader's toggles are (DESIGN 6.8)
+  if from == "bool" and (to == "number" or to == "integer") then
     return true
   end
   -- a call's value of no kind of a graph's, such as a table, joins any pin, as Lua takes it (DESIGN 6.8)
@@ -311,14 +315,19 @@ function wires.meet(from, to, graphKind, parents)
       end
     end
   end
-  return graphKind == "shader" and SIZES[from] ~= nil and SIZES[to] ~= nil
+  if graphKind == "shader" then
+    return SIZES[from] ~= nil and SIZES[to] ~= nil
+  end
+  -- in an ira-script a number goes into each number of a vector or a colour, as GLSL repeats it (DESIGN 6.8)
+  return (from == "number" or from == "integer") and (to == "vector" or to == "color")
 end
 
 -- The kinds that a type's any pins may take in a kind of graph: its accepts, in the order of the graph's kinds.
 local function accepted(t, graphKind)
   local out = {}
+  local accepts = t.accepts and (t.accepts[graphKind] or t.accepts)
   for _, kind in ipairs(wires.KINDS[graphKind] or {}) do
-    if not t.accepts or contains(t.accepts, kind) then
+    if not accepts or contains(accepts, kind) then
       out[#out + 1] = kind
     end
   end
@@ -336,8 +345,9 @@ local function hasAny(t)
   return false
 end
 
--- The kind that two kinds which an any block's inputs give make together: an integer and a number make a number, and in an
--- ira-shader the larger of two sizes of vector. Nil when they do not go together, so the first stays and its wire is refused.
+-- The kind that two kinds which an any block's inputs give make together: an integer and a number make a number, a number
+-- and a vector or a colour the vector or the colour, and in an ira-shader the larger of two sizes of vector. Nil when they
+-- do not go together, so the first stays and its wire is refused.
 local function together(a, b, graphKind)
   if a == b then
     return a
@@ -345,15 +355,20 @@ local function together(a, b, graphKind)
     return "number"
   elseif graphKind == "shader" and SIZES[a] and SIZES[b] then
     return SIZES[a] >= SIZES[b] and a or b
+  elseif (a == "number" or a == "integer") and (b == "vector" or b == "color") then
+    return b -- in an ira-script a number goes into each number of a vector or a colour
+  elseif (b == "number" or b == "integer") and (a == "vector" or a == "color") then
+    return a
   end
 end
 
--- The kind among those that a block takes that a wire's kind gives it: the kind itself, or a number for an integer. Nil when
--- the block does not take it, so the wire is weighed as one that meets the block's kind, as an ira-shader's sizes meet.
+-- The kind among those that a block takes that a wire's kind gives it: the kind itself, or a number for an integer or a
+-- toggle. Nil when the block does not take it, so the wire is weighed as one that meets the block's kind, as an ira-shader's
+-- sizes meet.
 local function fit(kind, allowed)
   if contains(allowed, kind) then
     return kind
-  elseif kind == "integer" and contains(allowed, "number") then
+  elseif (kind == "integer" or kind == "bool") and contains(allowed, "number") then
     return "number"
   end
 end

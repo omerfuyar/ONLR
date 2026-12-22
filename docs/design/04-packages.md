@@ -436,6 +436,7 @@ end
 - A script that changes the controls, the pairs, the deadzone or the joystick, as a game's menu of keys does with `input.controls[1].sources = "key:j"`, binds them again: the input compares them with what it bound, each frame before it reads the controls, without making garbage. The controls start again, as none were down. A source or a pair that is wrong is an error then, as when the input loads.
 - A source of no kind, and a pair that names no control or leaves one empty, are errors that name them when the input loads, as baton itself does not check them. A control that is not there is baton's error when a script asks for it.
 - `getJoystick()` gives the joystick that is the player's, or nil, and `getPlayer()` baton's player.
+- An ira-script reads the input as a script does, by its calls (6.8): Get Component of `baton.input`, then its `get` of a pair, whose `x` and `y` Combine makes a vector, of length 1 at most, as baton keeps a pair, so movement by four keys is Get Component, Get, Combine and Multiply by the speed, and a gamepad's stick works too, slower when tilted a little. Decided with the owner on 2026-12-22: baton is how a graph reads input, as it is a script's, and the engine has no blocks of keys of its own.
 - The limits, as they are now:
   - `pressed` and `released` are true for one frame. A script that reads them in `fixedUpdate` misses them in a frame with no fixed step, and sees them twice in a frame of two (3.2).
   - A script on a node that updates before the input's node reads the controls of the frame before.

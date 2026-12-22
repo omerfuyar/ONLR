@@ -93,13 +93,17 @@ local function scriptTest(test)
   check(waitUntil(function()
     return test.menu() ~= nil
   end, 4), "a wire dropped on empty space opens the list")
-  local families = {}
-  for _, entry in ipairs(test.menu() or {}) do
-    families[entry.label] = true
+  local families, order = {}, {}
+  for i, entry in ipairs(test.menu() or {}) do
+    families[entry.label] = i
+    order[#order + 1] = tostring(entry.label)
   end
   check(families.Debug and not families.Event, "the list offers only what can join the wire")
-  test.text("print")
-  test.key("Return")
+  -- the blocks of the wire's kind first, a text's Text; then, under a heading, those that take any value, as Print
+  check(families.Text and families["Takes any value"] and families.Text < families["Takes any value"]
+    and families["Takes any value"] < families.Debug, "a text's blocks, then those that take any value: " .. table.concat(order, ", "))
+  test.choose("Debug")
+  test.choose("Print")
   test.wait(0.2)
   save()
   text = read("ira-scripts/door.lua")
@@ -254,13 +258,20 @@ local function scriptTest(test)
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
   os.execute("mkdir shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))
-  calc:write("local calc = {}\n---Twice a number.\n---@param x number\n---@return number value\n---@pure\n"
+  calc:write("local calc = {}\n---Twice a number.\n---@param x number # The number to double\n---@return number value\n---@pure\n"
     .. "function calc.twice(x)\n  return x * 2\nend\nreturn calc\n")
   calc:close()
   test.wait(1)
   local twice = addBlock("twice", 240, board.height - 120, "out:value")
   check(twice, "the search adds a call of shared/'s twice")
   save()
+  -- a call's pin says what its annotations say of it, which the graph's file does not keep (DESIGN 13.9)
+  check(not read("ira-scripts/door.lua"):find("%sdoc = "), "the graph keeps no call's docs")
+  test.move(centre(twice .. ":in:x"))
+  check(waitUntil(function()
+    local tip = test.tooltip()
+    return tip ~= nil and tip.text == "x: number\nThe number to double"
+  end, 4), "a call's pin's tooltip: " .. tostring(test.tooltip() and test.tooltip().text))
   calc = assert(io.open("shared/calc.lua", "wb"))
   calc:write("local calc = {}\n---A number times another.\n---@param x number\n---@param by number\n---@return number value\n"
     .. "---@pure\nfunction calc.twice(x, by)\n  return x * by\nend\nreturn calc\n")

@@ -287,7 +287,7 @@ function Emitter:stop()
   assert(self.system):stop()
 end
 
--- Emits a number of particles at once, as an explosion does, also when it is stopped.
+---Emits a number of particles at once, as an explosion does, also while it is stopped.
 ---@param count integer Number of particles to emit immediately
 function Emitter:emit(count)
   self.ended = false
@@ -311,13 +311,13 @@ function Emitter:reset()
   assert(self.system):reset()
 end
 
--- The particles that live.
+---How many particles are alive.
 ---@return integer
 function Emitter:getCount()
   return self.system and self.system:getCount() or 0
 end
 
--- LÖVE's particle system, for all of LÖVE's own functions on it, such as setQuads.
+---LÖVE's ParticleSystem, for LÖVE's own functions on it, such as setQuads.
 ---@return love.ParticleSystem?
 function Emitter:get()
   return self.system

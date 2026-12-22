@@ -259,17 +259,50 @@ function Graph:change(label, fn, merge)
   end, merge and (path .. "\0" .. merge) or nil)
 end
 
--- A call as a block keeps it: its function and its pins, without what only the editor shows of it, its doc, file, line and wiki
--- page, which change with the file and would change the graph (DESIGN 13.9); the editor looks those up in the calls it knows.
+-- A call as a block keeps it: its function and its pins, without what only the editor shows of it, its doc and its pins', file,
+-- line and wiki page, which change with the file and would change the graph (DESIGN 13.9); the editor looks those up in the
+-- calls it knows.
 local LIVE = { doc = true, line = true, source = true, wiki = true }
+local function withoutDocs(value)
+  if type(value) ~= "table" then
+    return value
+  end
+  local copy = {}
+  for k, v in pairs(value) do
+    if k ~= "doc" then
+      copy[k] = withoutDocs(v)
+    end
+  end
+  return copy
+end
 local function kept(call)
   local copy = {}
   for k, v in pairs(call) do
     if not LIVE[k] then
-      copy[k] = format.copy(v)
+      copy[k] = withoutDocs(v)
     end
   end
   return copy
+end
+
+-- What a call's pin is, as its function's annotations say (DESIGN 13.9): from the calls that the editor knows now, in the
+-- block's form or any other.
+local function pinDoc(call, side, name)
+  if type(call) ~= "table" then
+    return nil
+  end
+  local list = side == "in" and "inputs" or "outputs"
+  local lists = { call[list] }
+  for _, form in ipairs(call.forms or {}) do
+    lists[#lists + 1] = form[list]
+  end
+  for _, pins in ipairs(lists) do
+    for _, pin in ipairs(pins or {}) do
+      if pin.name == name and pin.doc then
+        return pin.doc
+      end
+    end
+  end
 end
 
 -- A new block of a type at a place of the board, with its inputs' defaults as its values; gives its id.
@@ -841,11 +874,13 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
   local known = kinds[block.id] and kinds[block.id][side == "in" and "inputs" or "outputs"]
   local pinKind = not isFlow and known and known[pin.name] or (pin and pin.kind) or "any"
   local wired = side == "in" and block.inputs and block.inputs[pin.name] ~= nil
+  -- a call's pin says what it is, as its function's annotations do
+  local doc = not isFlow and pinDoc(self.liveCalls and self.liveCalls[block.id], side, pin.name) or nil
   local element = ui.pin(id, {
     side = (side == "in" or side == "flowIn") and "in" or "out",
     shape = isFlow and "triangle" or "dot",
     color = isFlow and FLOW or kindColor(pinKind),
-    tooltip = isFlow and "Execution flow; drag to connect to another block" or (pin.name .. ": " .. pinKind),
+    tooltip = isFlow and "Execution flow; drag to connect to another block" or (pin.name .. ": " .. pinKind .. (doc and "\n" .. doc or "")),
     onDrag = function()
       return PIN, id
     end,
@@ -1323,6 +1358,34 @@ local function newProperty(data, kind)
   return { name = base .. n, kind = kind, default = defaultOf(kind) }
 end
 
+-- Whether an offer joins a dropped wire through a pin that takes any value, as Print's value or a call's of a table, not one of
+-- the wire's own kind (DESIGN 13.9).
+local function takesAny(offer)
+  local side, name = (offer.pin or ""):match("^:(%a+):(.+)$")
+  if side ~= "in" and side ~= "out" then
+    return false
+  end
+  local source = offer.call or offer.t
+  for _, pin in ipairs(source[side == "in" and "inputs" or "outputs"] or {}) do
+    if pin.name == name then
+      return pin.kind == "value" or (pin.kind == "any" and not offer.t.accepts)
+    end
+  end
+  return false
+end
+
+-- Whether a pin's kind is known, so that the offers that take any value are apart from those of its kind: not a flow pin, nor
+-- one that takes any value itself.
+local function knownKind(kinds, pin)
+  local id, side, name = parsePin(pin)
+  local k = kinds[id]
+  local kind = k and (side == "out" and k.outputs[name] or side == "in" and k.inputs[name])
+  if kind == "any" then
+    kind = k.any
+  end
+  return kind ~= nil and kind ~= "any" and kind ~= "value"
+end
+
 -- The list of blocks, as a right click opens it on empty space (DESIGN 13.9): one of the core's menus, as a panel's tab has, with
 -- Search first, a submenu for each family of blocks, and in an ira-script Calls, whose submenus are where each comes from,
 -- Calls › LÖVE › audio › Source.
@@ -1400,75 +1463,97 @@ function Graph:openList(px, py, bx, by, fromPin)
   if properties[1] and offers[1] then
     entries[#entries + 1] = { line = true }
   end
-  local families, callsMenu = {}, nil
-  for _, offer in ipairs(offers) do
-    if offer.call then
-      -- the calls' submenus, by their places, in the order that they first come; each submenu's calls after its own submenus
-      callsMenu = callsMenu or { label = "Calls", entries = {}, menus = {} }
-      local at = callsMenu
-      for _, part in ipairs(offer.place) do
-        if not at.menus[part] then
-          at.menus[part] = { label = part, entries = {}, menus = {}, calls = {} }
-          at.entries[#at.entries + 1] = at.menus[part]
+  -- the families' submenus and Calls, of a list of offers, added to entries
+  local function addMenus(list)
+    local start = #entries
+    local families, callsMenu = {}, nil
+    for _, offer in ipairs(list) do
+      if offer.call then
+        -- the calls' submenus, by their places, in the order that they first come; each submenu's calls after its own submenus
+        callsMenu = callsMenu or { label = "Calls", entries = {}, menus = {} }
+        local at = callsMenu
+        for _, part in ipairs(offer.place) do
+          if not at.menus[part] then
+            at.menus[part] = { label = part, entries = {}, menus = {}, calls = {} }
+            at.entries[#at.entries + 1] = at.menus[part]
+          end
+          at = at.menus[part]
         end
-        at = at.menus[part]
-      end
-      at.calls[#at.calls + 1] = entryOf(offer)
-    else
-      local family = offer.t.family or "other"
-      if not families[family] then
-        families[family] = { label = family:sub(1, 1):upper() .. family:sub(2), entries = {}, groups = {}, loose = {} }
-        entries[#entries + 1] = families[family]
-      end
-      -- a type of a group, as an event's Keyboard, is in its family's submenu of that group, in the engine's order
-      local menu = families[family]
-      if offer.t.group then
-        if not menu.groups[offer.t.group] then
-          menu.groups[offer.t.group] = { label = offer.t.group, entries = {} }
-          menu.entries[#menu.entries + 1] = menu.groups[offer.t.group]
-        end
-        local list = menu.groups[offer.t.group].entries
-        list[#list + 1] = entryOf(offer)
+        at.calls[#at.calls + 1] = entryOf(offer)
       else
-        menu.loose[#menu.loose + 1] = entryOf(offer)
+        local family = offer.t.family or "other"
+        if not families[family] then
+          families[family] = { label = family:sub(1, 1):upper() .. family:sub(2), entries = {}, groups = {}, loose = {} }
+          entries[#entries + 1] = families[family]
+        end
+        -- a type of a group, as an event's Keyboard, is in its family's submenu of that group, in the engine's order
+        local menu = families[family]
+        if offer.t.group then
+          if not menu.groups[offer.t.group] then
+            menu.groups[offer.t.group] = { label = offer.t.group, entries = {} }
+            menu.entries[#menu.entries + 1] = menu.groups[offer.t.group]
+          end
+          local list = menu.groups[offer.t.group].entries
+          list[#list + 1] = entryOf(offer)
+        else
+          menu.loose[#menu.loose + 1] = entryOf(offer)
+        end
       end
     end
+    -- a submenu holds its submenus, then its calls; the core's menu reads only label and entries
+    local function finish(menu)
+      for _, sub in ipairs(menu.entries) do
+        finish(sub)
+      end
+      table.sort(menu.entries, function(a, b)
+        return a.label:lower() < b.label:lower()
+      end)
+      table.sort(menu.calls or {}, function(a, b)
+        return a.label:lower() < b.label:lower()
+      end)
+      if menu.calls and menu.calls[1] and menu.entries[1] then
+        menu.entries[#menu.entries + 1] = { line = true }
+      end
+      for _, call in ipairs(menu.calls or {}) do
+        menu.entries[#menu.entries + 1] = call
+      end
+      menu.menus, menu.calls = nil, nil
+    end
+    -- a family's groups, then its types of none, after a line
+    for _, menu in pairs(families) do
+      if menu.entries[1] and menu.loose[1] then
+        menu.entries[#menu.entries + 1] = { line = true }
+      end
+      for _, entry in ipairs(menu.loose) do
+        menu.entries[#menu.entries + 1] = entry
+      end
+      menu.groups, menu.loose = nil, nil
+    end
+    if callsMenu then
+      finish(callsMenu)
+      if #entries > start then
+        entries[#entries + 1] = { line = true }
+      end
+      entries[#entries + 1] = callsMenu
+    end
   end
-  -- a submenu holds its submenus, then its calls; the core's menu reads only label and entries
-  local function finish(menu)
-    for _, sub in ipairs(menu.entries) do
-      finish(sub)
+  -- a dropped wire's offers that join it only through a pin that takes any value, as Print's, after the others under a heading of
+  -- their own, so a value's own blocks come first (DESIGN 13.9)
+  local exact, loose = {}, {}
+  for _, offer in ipairs(offers) do
+    if fromPin and takesAny(offer) and knownKind(kinds, fromPin) then
+      loose[#loose + 1] = offer
+    else
+      exact[#exact + 1] = offer
     end
-    table.sort(menu.entries, function(a, b)
-      return a.label:lower() < b.label:lower()
-    end)
-    table.sort(menu.calls or {}, function(a, b)
-      return a.label:lower() < b.label:lower()
-    end)
-    if menu.calls and menu.calls[1] and menu.entries[1] then
-      menu.entries[#menu.entries + 1] = { line = true }
-    end
-    for _, call in ipairs(menu.calls or {}) do
-      menu.entries[#menu.entries + 1] = call
-    end
-    menu.menus, menu.calls = nil, nil
   end
-  -- a family's groups, then its types of none, after a line
-  for _, menu in pairs(families) do
-    if menu.entries[1] and menu.loose[1] then
-      menu.entries[#menu.entries + 1] = { line = true }
-    end
-    for _, entry in ipairs(menu.loose) do
-      menu.entries[#menu.entries + 1] = entry
-    end
-    menu.groups, menu.loose = nil, nil
-  end
-  if callsMenu then
-    finish(callsMenu)
+  addMenus(exact)
+  if loose[1] then
     if entries[1] then
       entries[#entries + 1] = { line = true }
     end
-    entries[#entries + 1] = callsMenu
+    entries[#entries + 1] = { label = "Takes any value", heading = true }
+    addMenus(loose)
   end
   if not entries[1] then
     entries[1] = { label = "No block can join this wire", enabled = false }

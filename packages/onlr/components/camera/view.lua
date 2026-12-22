@@ -34,14 +34,14 @@ local function screen(self)
   return w, h
 end
 
--- The size of its screen, in pixels: its width and height, or the game's screen's. Divided by zoom, it is the size of what it shows.
+---The size of the camera's screen in pixels. Divided by zoom, it is the size of what it shows.
 ---@return number width, number height
 function Camera:getSize()
   return screen(self)
 end
 
--- Turns a point of the camera's screen into the point of the world that the camera shows there,
--- in the space of node:toWorld. So a click finds its place: camera:toWorld(love.mouse.getPosition()).
+---Turns a point of the camera's screen into the point of the world that it shows there, so a click finds its place:
+---camera:toWorld(love.mouse.getPosition()).
 ---@param x number
 ---@param y number
 ---@return number x, number y
@@ -53,7 +53,7 @@ function Camera:toWorld(x, y)
   return self.node:toWorld(self.posX + cos * dx - sin * dy, self.posY + sin * dx + cos * dy)
 end
 
--- Turns a point of the world into the point of its screen where the camera shows it.
+---Turns a point of the world into the point of the camera's screen where it shows.
 ---@param x number
 ---@param y number
 ---@return number x, number y

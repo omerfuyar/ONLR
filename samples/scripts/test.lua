@@ -36,6 +36,28 @@ check.run(function()
   check.equal(door.open, false, "a property without a default has the kind's (DESIGN 6.2)")
   check.equal(component.type("door").properties[3].decl.options.max, 10, "a property keeps its options, as a script's")
 
+  -- the maths of vectors and toggles, as an ira-shader's (DESIGN 6.8): a vector of 3 and 4, and a toggle that is on
+  local v = assert(tree.find("Vectors")).components.vectors
+  local function near(a, b, what)
+    check.ok(math.abs(a - b) < 1e-6, ("%s: %s, not %s"):format(what, tostring(a), tostring(b)))
+  end
+  check.equal(v.length, 5, "Length of a vector")
+  near(v.unit.x, 0.6, "Normalize keeps the direction at length 1")
+  near(v.unit.y, 0.8, "and its y")
+  near(v.angle, math.atan2(4, 3), "Angle of a vector, as atan2")
+  near(v.turned.x, -4, "Rotate by a quarter turn")
+  near(v.turned.y, 3, "and its y")
+  near(v.dotted, 5, "Dot of a vector and its own direction is its length")
+  near(v.far, math.sqrt(50), "Distance between two vectors")
+  near(v.smooth, 0.5, "Smoothstep, which Lua's math lacks")
+  near(v.mixed, 2.5, "Mix")
+  check.equal(v.stepped, 1, "a toggle that is on into a number is 1")
+  near(v.fracted, 0.75, "Fract")
+  check.equal({ v.combined.x, v.combined.y }, { 4, 3 }, "Split and Combine")
+  check.equal(v.counted, 3, "a toggle into Add is 1")
+  check.equal({ v.idle.x, v.idle.y }, { 0, 0 }, "Normalize of a vector of length 0 stays 0")
+  check.equal({ v.dotNumbers, v.lengthNumber, v.apart }, { 6, 3, 3 }, "Dot, Length and Distance of numbers")
+
   -- events: load, then update, each frame
   check.ok(door.loaded, "Load ran")
   check.ok(door.total > 0, "Update adds each frame's dt: " .. door.total)

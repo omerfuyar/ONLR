@@ -207,10 +207,21 @@ local function literal(value, kind, graphKind)
   return "nil" -- an image, which only a wire gives
 end
 
--- The GLSL that gives a value of one kind as another: a number repeated into each, the first numbers of a longer vector, or
--- a shorter one with 0 and an alpha of 1 (DESIGN 6.8). In Lua an integer is a number already, and no other kinds meet.
+-- The code that gives a value of one kind as another (DESIGN 6.8): in Lua a toggle as 1 or 0, as an ira-shader's toggles are,
+-- a number in each number of a vector or a colour, as GLSL repeats it, and an integer is a number already; in GLSL a number repeated into each, the first numbers of a longer vector, or a shorter
+-- one with 0 and an alpha of 1.
 local function convert(code, from, to, graphKind)
-  if graphKind ~= "shader" or from == to then
+  if graphKind ~= "shader" then
+    if from == "bool" and to ~= "bool" and to ~= "value" then
+      code, from = ("(%s and 1 or 0)"):format(code), "number"
+    end
+    if (from == "number" or from == "integer") and to == "vector" then
+      return ("{ x = %s, y = %s }"):format(code, code)
+    elseif (from == "number" or from == "integer") and to == "color" then
+      return ("{ %s, %s, %s, %s }"):format(code, code, code, code)
+    end
+    return code
+  elseif from == to then
     return code
   end
   local a, b = SIZES[from], SIZES[to]
@@ -394,7 +405,7 @@ function context(g, byId, types, kinds, graphKind, block, names)
   local t = wires.typeOf(types, block)
   local k = kinds[block.id]
   local values = block.values or {}
-  local inputs, fed = {}, {}
+  local inputs, fed, fedKinds = {}, {}, {}
   for _, pin in ipairs(t.inputs or {}) do
     local want = pinKind(kinds, block.id, k.inputs[pin.name])
     local id, output = wires.parse(block.inputs and block.inputs[pin.name])
@@ -409,6 +420,7 @@ function context(g, byId, types, kinds, graphKind, block, names)
         fed[pin.name] = names(from, ft, output)
       end
       inputs[pin.name] = convert(fed[pin.name], fromKind, want, graphKind)
+      fedKinds[pin.name] = fromKind
     elseif pin.given and graphKind == "shader" then
       -- an input that its type gives when no wire feeds it, as a pattern's UV the drawn place (DESIGN 6.8)
       inputs[pin.name] = convert(pin.given, pin.givenKind or want, want, graphKind)
@@ -440,7 +452,10 @@ function context(g, byId, types, kinds, graphKind, block, names)
   end
   -- the code of one number of an ira-script's vector or colour: a field of the local that feeds it, or the number itself
   local function part(name, i)
-    if fed[name] then
+    local from = fedKinds[name]
+    if fed[name] and (from == "number" or from == "integer" or from == "bool") then
+      return convert(fed[name], from, "number", graphKind) -- a number, which goes into each
+    elseif fed[name] then
       return fed[name] .. (any == "vector" and (i == 1 and ".x" or ".y") or ("[%d]"):format(i))
     end
     local value = values[name]
@@ -674,11 +689,17 @@ local function scriptOf(g, types, name, add)
       add(("%s.needs = { %s }"):format(T, table.concat(needs, ", ")))
     end
     -- the lines that a block's type holds once at the script's top, before its functions, as a Curve block's own curve (DESIGN 6.8)
-    local heads = {}
+    -- and the functions that a type's builds call, as Smoothstep's onlr_smoothstep, each once
+    local heads, held = {}, {}
     for _, block in ipairs(type(g.blocks) == "table" and g.blocks or {}) do
       local t = wires.typeOf(types, block)
       for _, line in ipairs(t and t.heads and t.heads(block) or {}) do
-        heads[#heads + 1] = { line, block.id }
+        if not held[line] then
+          held[line] = true
+          for part in (line .. "\n"):gmatch("([^\n]*)\n") do
+            heads[#heads + 1] = { part, block.id }
+          end
+        end
       end
     end
     if heads[1] then

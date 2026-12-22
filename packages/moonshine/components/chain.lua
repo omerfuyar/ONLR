@@ -185,8 +185,8 @@ function Chain:drawTree(draw)
   end
 end
 
--- moonshine's chain, for what the components do not do. It is made at the first frame that draws, and made again
--- when an effect joins or leaves.
+---moonshine's chain, for what the effects do not do. It is made at the first frame that draws, and made again when an
+---effect joins or leaves.
 ---@return table?
 function Chain:get()
   return self.built

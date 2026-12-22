@@ -41,7 +41,7 @@ check.run(function()
   check.ok(types["output.color"].order > types["math.combine"].order, "and the output family last")
   check.ok(types["output.color"].result, "an ira-shader's output is its result")
   check.equal(types["input.time"].declares, "extern number time;", "time declares the engine's extern")
-  check.equal(types["math.mix"].graphs, { "shader" }, "GLSL's functions are an ira-shader's only")
+  check.equal(types["math.mix"].graphs, { "script", "shader" }, "GLSL's functions are in both kinds of graph, as is all of math but random")
 
   local sum, kind = graph.read("ira-scripts/sum.lua")
   check.equal(kind, "script", "a graph in ira-scripts/ is an ira-script")
@@ -64,21 +64,26 @@ check.run(function()
 
   -- the joins
   check.ok(wires.canJoin(sum, types, "script", "offs05", "value", "free07", "a"), "a vector joins an any add")
-  check.ok(wires.canJoin(sum, types, "script", "sp33d0", "value", "addv06", "b") == false,
-    "a number does not join an add of vectors in an ira-script")
+  check.ok(wires.canJoin(sum, types, "script", "sp33d0", "value", "addv06", "b"),
+    "a number joins an add of vectors in an ira-script, as in an ira-shader")
   local ok, why = wires.canJoin(sum, types, "script", "eq0004", "result", "free07", "a")
-  check.ok(not ok and tostring(why):find("bool", 1, true), "a toggle does not join an add, which takes no bool: " .. tostring(why))
+  check.ok(ok, "a toggle joins an add, as 1 or 0: " .. tostring(why))
   -- a toggle that no block of the sum feeds, so its wire makes no loop
   local toggled = copy(sum)
   toggled.blocks[#toggled.blocks + 1] = { id = "n0t009", type = "math.not", x = 0, y = 0 }
   ok, why = wires.canJoin(toggled, types, "script", "n0t009", "result", "add001", "b")
-  check.ok(not ok and tostring(why):find("bool", 1, true), "nor an add of numbers: " .. tostring(why))
+  check.ok(ok, "and an add of numbers: " .. tostring(why))
+  -- a text that no block of the sum feeds
+  local texted = copy(sum)
+  texted.blocks[#texted.blocks + 1] = { id = "txt009", type = "text.replace", x = 0, y = 0 }
+  ok, why = wires.canJoin(texted, types, "script", "txt009", "text", "add001", "b")
+  check.ok(not ok and tostring(why):find("string", 1, true), "a text does not join an add, which takes no string: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "mul002", "result", "add001", "b")
   check.ok(not ok and tostring(why):find("loop", 1, true), "a wire that makes a loop is refused: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "add001", "result", "add001", "b")
   check.ok(not ok, "a block does not feed itself: " .. tostring(why))
   ok, why = wires.canJoin(sum, types, "script", "offs05", "value", "add001", "b")
-  check.ok(not ok, "a vector does not join an add that a number decided: " .. tostring(why))
+  check.ok(ok, "a vector joins an add that a number decided, which adds vectors then, as in an ira-shader: " .. tostring(why))
   -- free07 decided by a vector would no longer take what it feeds: a number's input of less
   local feeding = copy(sum)
   feeding.blocks[#feeding.blocks + 1] = { id = "less08", type = "math.less", x = 0, y = 0, inputs = { a = "free07.result" } }
@@ -90,7 +95,9 @@ check.run(function()
   check.ok(not wires.meet("number", "integer", "script"), "not a number an integer")
   check.ok(wires.meet("number", "color", "shader"), "in an ira-shader a number meets a colour")
   check.ok(wires.meet("vector3", "vector", "shader"), "and a vector of three a vector of two")
-  check.ok(not wires.meet("number", "vector", "script"), "but not in an ira-script")
+  check.ok(wires.meet("number", "vector", "script"), "and in an ira-script a number goes into a vector")
+  check.ok(not wires.meet("vector", "number", "script"), "but a vector does not go into a number there, as it would lose one")
+  check.ok(wires.meet("bool", "number", "script"), "and a toggle goes into a number, as 1 or 0")
   check.ok(not wires.canJoin(sum, types, "script", "add001", "result", "mul002", nil), "a value pin is no flow")
   check.equal(wires.check(sum, types, "script"), {}, "the sample's graph has no problem")
 
@@ -145,8 +152,8 @@ check.run(function()
     "a number in a vector's field is each of its numbers: " .. tostring(built))
 
   -- a graph that cannot be built names its block
-  local broken = copy(toggled)
-  blockOf(broken, "add001").inputs.b = "n0t009.result"
+  local broken = copy(texted)
+  blockOf(broken, "add001").inputs.b = "txt009.text"
   local nothing, problem = graph.build(broken, "script")
   check.equal(nothing, nil, "a graph whose wire cannot join does not build")
   check.equal(problem and problem.block, "add001", "its error names the block of the wire: " .. tostring(problem and problem.message))
@@ -163,9 +170,9 @@ check.run(function()
   nothing, problem = graph.build(broken, "script")
   check.equal(problem and problem.block, "sp33d0", "a property that the graph lacks names its block")
   broken = copy(sum)
-  broken.blocks[#broken.blocks + 1] = { id = "n0t000", type = "math.not", x = 0, y = 0 }
+  broken.blocks[#broken.blocks + 1] = { id = "rnd000", type = "math.random", x = 0, y = 0 }
   nothing, problem = graph.build(broken, "shader")
-  check.equal(problem and problem.block, "n0t000", "a block that an ira-shader does not offer names its block")
+  check.equal(problem and problem.block, "rnd000", "a block that an ira-shader does not offer names its block")
 
   -- an ira-shader: a colour times a number, which a shader's sizes meet, clamped; its code compiles, also as GLSL ES
   local glow, shaderKind = graph.read("ira-shaders/glow.lua")

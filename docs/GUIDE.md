@@ -415,9 +415,9 @@ Nodes do not have separate tags—use empty marker components and `onlr.tree.fin
 Graphs let you author components (`ira-scripts`) and shaders (`ira-shaders`) visually using blocks and wires.
 
 1. Right-click `ira-scripts/` or `ira-shaders/` in **Files** › **New › Ira-Script** or **Ira-Shader** (opens in **Script** / **Shader** workspace; `Alt+W`, `1` returns to **Node**).
-2. Right-click the canvas (or press `Shift+A`) to add blocks; type to filter across submenus and press `Enter` to insert.
-3. Drag between pins to wire values (typed pins match colors; wildcard blocks like **Add** adapt to connected types).
-4. Drop a wire on empty canvas space to insert a matching block or create/get a property automatically.
+2. Right-click the canvas (or press `Shift+A`) to add blocks; type to filter across submenus and press `Enter` to insert. **Math** is split into **Basic**, **Compare**, **Logic**, **Blend**, **Trig** and **Vector**.
+3. Drag between pins to wire values (typed pins match colors; wildcard blocks like **Add** adapt to connected types). A toggle wired into a number counts as 1 or 0, and a number wired into a vector goes into both of its parts. Hover a pin to see its kind; on a call, it also says what the value is for.
+4. Drop a wire on empty canvas space to insert a matching block or create/get a property automatically. Blocks that take the wire's own kind come first; those that take any value, such as **Print**, are below, under **Takes any value**.
 5. Unwired inputs render inline fields.
 6. Right-click any pin to disconnect its wires.
 7. Manage exported **Properties** and **Needs** in the left sidebar (`Drag` a property to create a **Get**, `Alt+Drag` to create a **Set**).
@@ -432,6 +432,8 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - **Delay** waits game seconds along a flow without restarting if re-triggered while active; **Every** fires repeatedly on an interval. Both pause when the node or component is paused/disabled.
 - **Expression** turns variables in math expressions (e.g. `speed * dt * 2`) into pins (with `sin`, `floor`, `pi`, etc.).
 - **Text** blocks expose pattern matching (`Match`, `Find`, `For Each Match`, `Replace`).
+- **Math** blocks are the same in ira-scripts and ira-shaders: **Split** and **Combine**, **Length**, **Distance**, **Dot**, **Normalize**, **Angle**, **Rotate**, **Mix**, **Step**, **Smoothstep**, **Sin**, **Cos**, **And**, **Or** and **Not**. Only **Random** is an ira-script's alone.
+- To move with the arrows, WASD or a stick, add **baton.input** to the node (section 7) with a `move` pair of four controls, then wire **Get Component** (`baton.input`) › **input:get** (name `move`) › **Combine** › **Multiply** by your speed and `dt` › **Split**, and add its `x` and `y` to the node's **Get Place** `posX` and `posY` with **Set Place**. The gallery's room Ira-scripts has it as `ira-scripts/mover.lua`.
 - **Calls** exposes LÖVE functions, engine APIs, package methods (wire a **Get Component** as target), and your own `shared/` / `components/` functions documented with `---` (`---@pure` functions omit flow pins). Right-click a call › **Go to Function** jumps to its source or LÖVE wiki.
 - **Copy as Lua script** exports generated code to `components/<name>_generated.lua` without replacing the graph; **Convert to script** replaces the graph with a Lua script (and moves the graph to trash). Avoid naming a Lua script and an ira-script identically.
 

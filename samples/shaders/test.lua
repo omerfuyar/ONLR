@@ -6,6 +6,7 @@
 local check = require("check")
 local onlr = require("onlr")
 local shaders = require("onlr.library.shader")
+local graph = require("onlr.library.graph")
 
 check.fixedTime(1 / 60)
 
@@ -206,6 +207,18 @@ check.run(function()
   check.equal(#declared, 1, "an array that its note does not name a curve is a script's to send")
   check.ok(declared[1].name == "fade" and declared[1].default[1].blend == "steps" and declared[1].default[2].slope == nil
     and #declared[1].default == 3 and declared[1].description == "how it fades", "a GLSL file's curve, read from its note")
+
+  -- the vector blocks and the toggles, the same blocks as an ira-script's (DESIGN 6.8): a vector's length at length 1, the angle
+  -- of a quarter turn, and Not of And of 1 and 0
+  local vectorCode = assert(graph.glsl(graph.read("ira-shaders/vectors.lua")))
+  local vectorCanvas = love.graphics.newCanvas(1, 1)
+  love.graphics.push("all")
+  love.graphics.setCanvas(vectorCanvas)
+  love.graphics.setShader(love.graphics.newShader(vectorCode))
+  love.graphics.rectangle("fill", 0, 0, 1, 1)
+  love.graphics.pop()
+  local vr, vg, vb = vectorCanvas:newImageData():getPixel(0, 0)
+  near({ vr * 255, vg * 255, vb * 255 }, { 255, 127.5, 255 }, "Normalize, Length, Rotate, Angle, And and Not in an ira-shader")
 
   -- time: the graph of clock.glsl is as red as the part of a second that the game has run
   local timedRed = rgb(draw(), 108, 98)[1]

@@ -18,9 +18,9 @@ end
 
 -- Not called by the engine: scripts call these.
 
--- Moves the numbers of a table to the values in vars, in time seconds, as flux.to does: the node itself, such as
--- { posX = 100 }, another component, or any table. Its functions chain: :ease("linear"):oncomplete(fn). ease takes a curve
--- property too, :ease(self.swing), whose y at the time's part is the part of the way (DESIGN 11.8).
+-- ease takes a curve property too, :ease(self.swing), whose y at the time's part is the part of the way (DESIGN 11.8).
+---Moves the numbers of a table to the values in vars, in time seconds: the node itself, such as { posX = 100 }, another
+---component, or any table. Chain :ease("linear") and :oncomplete(fn) on what it gives; ease takes a curve property too.
 ---@param obj table
 ---@param time number
 ---@param vars table<any, number> Target field values to animate
@@ -29,14 +29,14 @@ function Tweens:to(obj, time, vars)
   return self.group:to(obj, time, vars)
 end
 
--- Stops the tweens of a table, or every tween of the node without one. They stay where they are, and call no
--- oncomplete. It is safe in a tween's own function, as ONLR's flux takes out what stops while it updates after its walk.
+-- It is safe in a tween's own function, as ONLR's flux takes out what stops while it updates after its walk.
+---Stops the tweens of a table, or every tween of the node without one. They stay where they are, and call no oncomplete.
 ---@param obj? table
 function Tweens:stop(obj)
   self.group:stop(obj)
 end
 
--- The tweens that move, or wait for their delay.
+---How many tweens move or wait for their delay.
 ---@return integer
 function Tweens:count()
   return self.group:count()

@@ -16,13 +16,14 @@ Shake.angle = onlr.property.number(0.05, { min = 0, angle = true, description = 
 Shake.frequency = onlr.property.number(15, { min = 0, description = "Shake oscillation speed" })
 Shake.decay = onlr.property.number(1.5, { min = 0, description = "Decay rate per second" })
 
--- Not called by the engine: scripts call it. Adds to the shake, up to 1: 0.3 is a bump, and 1 an explosion.
+-- Not called by the engine: scripts call it.
+---Adds to the shake, up to 1: 0.3 is a bump, and 1 an explosion.
 ---@param amount? number Shake intensity from 0 to 1 (default 0.5)
 function Shake:shake(amount)
   self.trauma = math.min(1, (self.trauma or 0) + (amount or 0.5))
 end
 
--- How hard it shakes now, from 0 to 1.
+---How hard it shakes now, from 0 to 1.
 ---@return number
 function Shake:getTrauma()
   return self.trauma or 0

@@ -127,7 +127,7 @@ end
 
 -- Not called by the engine: scripts call these.
 
--- Shädows' LightWorld, for what the components do not do, such as its rooms and stars.
+---Shädows' LightWorld, for what the components do not do, such as its rooms and stars.
 ---@return table
 function World:get()
   return self:_world()
