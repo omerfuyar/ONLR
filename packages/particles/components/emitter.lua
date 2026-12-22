@@ -26,50 +26,57 @@ Emitter.autoPlay = onlr.property.bool(true, { description = "Start emitting auto
 Emitter.bufferSize = onlr.property.integer(256, { min = 1, description = "Maximum active particles" })
 Emitter.insertMode = onlr.property.choice("top", { choices = { "top", "bottom", "random" }, description = "Draw order when spawning new particles" })
 
-Emitter.emissionRate = onlr.property.number(20, { min = 0, description = "Emission rate in particles per second", heading = "Emission" })
-Emitter.emitterLifetime = onlr.property.number(-1, { description = "Emission duration in seconds (-1 for continuous)" })
-Emitter.particleLifetime = range(1, 1, { description = "Particle lifetime range in seconds" })
-Emitter.emissionArea = onlr.property.group({
-  distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
-  dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
-  dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
-  angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
-  directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
-}, { description = "Spawn shape around the node (dx/dy are half-extents)" })
+---Emission timing, rate, and spawn shape.
+Emitter.emission = onlr.property.group({
+  rate = onlr.property.number(20, { min = 0, description = "Emission rate in particles per second" }),
+  lifetime = onlr.property.number(-1, { description = "Emission duration in seconds (-1 for continuous)" }),
+  particleLifetime = range(1, 1, { description = "Particle lifetime range in seconds" }),
+  area = onlr.property.group({
+    distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
+    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
+    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
+    directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
+  }, { description = "Spawn shape around the node (dx/dy are half-extents)" }),
+})
 
-Emitter.direction = onlr.property.number(0, { angle = true, description = "Emission direction in degrees (0 = right, clockwise)", heading = "Motion" })
-Emitter.spread = onlr.property.number(0, { min = 0, angle = true, description = "Emission spread cone angle in degrees" })
-Emitter.speed = range(0, 0, { description = "Initial speed range in pixels per second" })
-Emitter.linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Constant linear acceleration (e.g. gravity)" })
-Emitter.radialAcceleration = range(0, 0, { description = "Radial acceleration outward from the emitter" })
-Emitter.tangentialAcceleration = range(0, 0, { description = "Tangential acceleration around the emitter" })
-Emitter.linearDamping = range(0, 0)
+---Direction, speed, acceleration, and damping.
+Emitter.motion = onlr.property.group({
+  direction = onlr.property.number(0, { angle = true, description = "Emission direction in degrees (0 = right, clockwise)" }),
+  spread = onlr.property.number(0, { min = 0, angle = true, description = "Emission spread cone angle in degrees" }),
+  speed = range(0, 0, { description = "Initial speed range in pixels per second" }),
+  linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Constant linear acceleration (e.g. gravity)" }),
+  radialAcceleration = range(0, 0, { description = "Radial acceleration outward from the emitter" }),
+  tangentialAcceleration = range(0, 0, { description = "Tangential acceleration around the emitter" }),
+  linearDamping = range(0, 0),
+})
 
-Emitter.size = onlr.property.number(1, {
-  min = 0, heading = "Look", label = "Size multiplier", description = "Base scale multiplier applied to the Sizes curve",
+---Size, colour, rotation, and spin over particle lifetime.
+Emitter.look = onlr.property.group({
+  size = onlr.property.number(1, { min = 0, label = "Size multiplier", description = "Base scale multiplier applied to the Sizes curve" }),
+  -- the curve's grid has a line at each of the 8 places where LÖVE reads it
+  sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
+    label = "Size over time", columns = 7,
+    description = "Particle size multiplier over lifetime (sampled at 8 points)",
+  }),
+  sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random size variation across particles (0..1)" }),
+  colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
+    label = "Color over time",
+    description = "Particle colour and alpha over lifetime (sampled at 8 stops)",
+  }),
+  rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true),
+  spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true),
+  spinVariation = onlr.property.number(0, { min = 0, max = 1 }),
+  relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" }),
 })
--- the curve's grid has a line at each of the 8 places where LÖVE reads it
-Emitter.sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
-  label = "Size over time", columns = 7,
-  description = "Particle size multiplier over lifetime (sampled at 8 points)",
-})
-Emitter.sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random size variation across particles (0..1)" })
-Emitter.colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
-  label = "Color over time",
-  description = "Particle colour and alpha over lifetime (sampled at 8 stops)",
-})
-Emitter.rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true)
-Emitter.spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true)
-Emitter.spinVariation = onlr.property.number(0, { min = 0, max = 1 })
-Emitter.relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" })
 
----Sprite-sheet frame settings (optional)
-Emitter.frameWidth = onlr.property.integer(0, {
-  min = 0, heading = "Frames", description = "Frame width in pixels (0 uses the full image)",
+---Sprite-sheet frame settings (optional).
+Emitter.frames = onlr.property.group({
+  width = onlr.property.integer(0, { min = 0, description = "Frame width in pixels (0 uses the full image)" }),
+  height = onlr.property.integer(0, { min = 0, when = { width = { min = 1 } }, description = "Frame height in pixels (0 uses the full image)" }),
+  columns = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid column or range (eg. 3, 1-4, 4-1); leave empty for all columns" }),
+  rows = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid row or range (eg. 1, 1-3, 3-1); leave empty for all rows" }),
 })
-Emitter.frameHeight = onlr.property.integer(0, { min = 0, when = { frameWidth = { min = 1 } }, description = "Frame height in pixels (0 uses the full image)" })
-Emitter.columns = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "Grid column or range (eg. 3, 1-4, 4-1); leave empty for all columns" })
-Emitter.rows = onlr.property.string("", { when = { frameWidth = { min = 1 } }, description = "Grid row or range (eg. 1, 1-3, 3-1); leave empty for all rows" })
 
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot
@@ -103,17 +110,18 @@ end
 ---@param self particles.emitter
 local function framesOf(self)
   local frames = {}
-  if self.frameWidth == 0 or self.frameHeight == 0 then
+  local f = self.frames
+  if f.width == 0 or f.height == 0 then
     return frames
   end
   local image = self.image or dotImage()
   local iw, ih = image:getDimensions()
-  local c1, c2, cs = span(self.columns, math.floor(iw / self.frameWidth), "columns")
-  local r1, r2, rs = span(self.rows, math.floor(ih / self.frameHeight), "rows")
+  local c1, c2, cs = span(f.columns, math.floor(iw / f.width), "columns")
+  local r1, r2, rs = span(f.rows, math.floor(ih / f.height), "rows")
   for row = r1, r2, rs do
     for column = c1, c2, cs do
-      frames[#frames + 1] = love.graphics.newQuad((column - 1) * self.frameWidth, (row - 1) * self.frameHeight,
-        self.frameWidth, self.frameHeight, iw, ih)
+      frames[#frames + 1] = love.graphics.newQuad((column - 1) * f.width, (row - 1) * f.height,
+        f.width, f.height, iw, ih)
     end
   end
   return frames
@@ -128,44 +136,41 @@ local sizes, colors = {}, {}
 ---@param self particles.emitter
 ---@param system love.ParticleSystem
 local function settle(self, system)
+  local em, mo, lk = self.emission, self.motion, self.look
   system:setBufferSize(self.bufferSize)
   system:setInsertMode(self.insertMode)
-  system:setEmissionRate(self.emissionRate)
-  system:setEmitterLifetime(self.emitterLifetime)
-  system:setParticleLifetime(self.particleLifetime.min, self.particleLifetime.max)
-  local area = self.emissionArea
+  system:setEmissionRate(em.rate)
+  system:setEmitterLifetime(em.lifetime)
+  system:setParticleLifetime(em.particleLifetime.min, em.particleLifetime.max)
+  local area = em.area
   system:setEmissionArea(area.distribution, area.dx, area.dy, area.angle, area.directionRelativeToCenter)
-  system:setDirection(self.direction)
-  system:setSpread(self.spread)
-  system:setSpeed(self.speed.min, self.speed.max)
-  local a = self.linearAcceleration
+  system:setDirection(mo.direction)
+  system:setSpread(mo.spread)
+  system:setSpeed(mo.speed.min, mo.speed.max)
+  local a = mo.linearAcceleration
   system:setLinearAcceleration(a.min.x, a.min.y, a.max.x, a.max.y)
-  system:setRadialAcceleration(self.radialAcceleration.min, self.radialAcceleration.max)
-  system:setTangentialAcceleration(self.tangentialAcceleration.min, self.tangentialAcceleration.max)
-  system:setLinearDamping(self.linearDamping.min, self.linearDamping.max)
+  system:setRadialAcceleration(mo.radialAcceleration.min, mo.radialAcceleration.max)
+  system:setTangentialAcceleration(mo.tangentialAcceleration.min, mo.tangentialAcceleration.max)
+  system:setLinearDamping(mo.linearDamping.min, mo.linearDamping.max)
   -- the curve and the ramp read at LÖVE's 8 even places of a particle's life, between which LÖVE blends straight (DESIGN 11.6)
   for i = 0, SAMPLES - 1 do
     local t = i / (SAMPLES - 1)
-    sizes[i + 1] = self.size * self.sizes:at(t)
-    local r, g, b, a = self.colors:at(t)
-    colors[i * 4 + 1], colors[i * 4 + 2], colors[i * 4 + 3], colors[i * 4 + 4] = r, g, b, a
+    sizes[i + 1] = lk.size * lk.sizes:at(t)
+    local r, g, b, alpha = lk.colors:at(t)
+    colors[i * 4 + 1], colors[i * 4 + 2], colors[i * 4 + 3], colors[i * 4 + 4] = r, g, b, alpha
   end
   system:setSizes(unpack(sizes))
-  system:setSizeVariation(self.sizeVariation)
+  system:setSizeVariation(lk.sizeVariation)
   system:setColors(unpack(colors))
-  system:setRotation(self.rotation.min, self.rotation.max)
-  system:setSpin(self.spin.min, self.spin.max)
-  system:setSpinVariation(self.spinVariation)
-  system:setRelativeRotation(self.relativeRotation)
+  system:setRotation(lk.rotation.min, lk.rotation.max)
+  system:setSpin(lk.spin.min, lk.spin.max)
+  system:setSpinVariation(lk.spinVariation)
+  system:setRelativeRotation(lk.relativeRotation)
   system:setQuads(framesOf(self))
 end
 
 -- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).
-local SET_FROM = {
-  "image", "space", "bufferSize", "insertMode", "emissionRate", "emitterLifetime", "particleLifetime", "emissionArea", "direction",
-  "spread", "speed", "linearAcceleration", "radialAcceleration", "tangentialAcceleration", "linearDamping", "size", "sizes", "sizeVariation",
-  "colors", "rotation", "spin", "spinVariation", "relativeRotation", "frameWidth", "frameHeight", "columns", "rows",
-}
+local SET_FROM = { "image", "space", "bufferSize", "insertMode", "emission", "motion", "look", "frames" }
 
 -- A copy of a property's value, to tell later whether a script changed it.
 local function copy(value)
@@ -228,7 +233,7 @@ function Emitter:_follow(jump)
   else
     self.system:moveTo(x, y)
   end
-  self.system:setDirection(self.direction + angle)
+  self.system:setDirection(self.motion.direction + angle)
 end
 
 function Emitter:load()
@@ -245,7 +250,7 @@ function Emitter:load()
   end
 end
 
--- Sets the system's settings again when a script changed a property since: emitter.emissionRate = 50. The particles that
+-- Sets the system's settings again when a script changed a property since: emitter.emission.rate = 50. The particles that
 -- live keep what they had.
 function Emitter:_fresh()
   local made = self.made
@@ -372,9 +377,10 @@ function Emitter:drawEditor()
   if not self.shown then
     local system = newSystem(self)
     system:start()
-    local seconds = math.min(math.max(self.particleLifetime.min, self.particleLifetime.max), 5)
-    if self.emitterLifetime >= 0 then
-      seconds = math.min(seconds, self.emitterLifetime)
+    local em = self.emission
+    local seconds = math.min(math.max(em.particleLifetime.min, em.particleLifetime.max), 5)
+    if em.lifetime >= 0 then
+      seconds = math.min(seconds, em.lifetime)
     end
     local step = 1 / 30
     for _ = 1, math.ceil(seconds / step) do
@@ -390,7 +396,7 @@ function Emitter:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.9, 1, chosen and 1 or 0.5)
   love.graphics.line(-6, 0, 6, 0)
   love.graphics.line(0, -6, 0, 6)
-  local area = self.emissionArea
+  local area = self.emission.area
   if area.distribution ~= "none" then
     love.graphics.rotate(area.angle)
     if area.distribution == "ellipse" or area.distribution == "borderellipse" or area.distribution == "normal" then
@@ -415,7 +421,7 @@ function Emitter:updateEditor(dt)
 end
 
 function Emitter:bounds()
-  local area = self.emissionArea
+  local area = self.emission.area
   local w, h = math.max(area.dx, 8), math.max(area.dy, 8)
   return -w, -h, w * 2, h * 2
 end

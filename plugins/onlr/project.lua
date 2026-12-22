@@ -518,35 +518,52 @@ local functions = {
   moveComponent = { sig = "bool(string file, value paths, string type, int steps)",
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   removeComponent = { sig = "bool(string file, value paths, string type)", doc = "Remove a component from nodes", fn = removeComponent },
-  neededBy = { sig = "value(value node, string type)", doc = "The node's components whose types need a type (DESIGN 6.6)", fn = neededBy },
+  neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it (DESIGN 6.6)", fn = neededBy },
   conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
-  inTree = { sig = "bool(string file, string type)", doc = "Whether a node file, or the top node file, has a component of a type on any node (DESIGN 6.6)", fn = function(file, typeName)
+  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node (DESIGN 6.6)", fn = function(file, types)
+    local list = type(types) == "table" and types or { types }
     -- the tree that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
     local manifest = getFile("manifest.lua")
     local top = manifest and manifest.data and manifest.data.topNode
     for _, path in ipairs({ file, type(top) == "string" and getFile(top) and top or nil }) do
       for _, node in pairs(tree(path).index or {}) do
-        if node.components and node.components[typeName] ~= nil then
-          return true
+        if node.components then
+          for _, typeName in ipairs(list) do
+            if node.components[typeName] ~= nil then
+              return true
+            end
+          end
         end
       end
     end
     return false
   end },
-  above = { sig = "bool(string file, string path, string type)",
-    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (DESIGN 6.6)", fn = function(file, path, typeName)
+  above = { sig = "bool(string file, string path, value types)",
+    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list) (DESIGN 6.6)", fn = function(file, path, types)
+    local list = type(types) == "table" and types or { types }
     -- the root runs as the top node's last child (DESIGN 5), so above a node of the node file are its parents there, then the top node
     local node = tree(file).index[path]
     while node do
-      if node.components and node.components[typeName] ~= nil then
-        return true
+      if node.components then
+        for _, typeName in ipairs(list) do
+          if node.components[typeName] ~= nil then
+            return true
+          end
+        end
       end
       node = node.parent
     end
     local manifest = getFile("manifest.lua")
     local top = manifest and manifest.data and manifest.data.topNode
     local first = type(top) == "string" and top ~= file and getFile(top) and tree(top).first
-    return first and first.components and first.components[typeName] ~= nil or false
+    if first and first.components then
+      for _, typeName in ipairs(list) do
+        if first.components[typeName] ~= nil then
+          return true
+        end
+      end
+    end
+    return false
   end },
   hasPhysicsCollider = { sig = "bool(value node)", doc = "Whether a node or its children hold physics.collider", fn = hasPhysicsCollider },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",

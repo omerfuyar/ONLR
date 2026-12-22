@@ -70,10 +70,12 @@ return {
       components = {
         audio = {
           source = {
-            attenuation = { max = 400, reference = 50 },
             autoPlay = true,
             looping = true,
-            positional = true,
+            place = {
+              attenuation = { max = 400, reference = 50 },
+              positional = true,
+            },
             sound = "sounds/hum.wav",
           },
         },

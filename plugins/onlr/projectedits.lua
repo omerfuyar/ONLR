@@ -400,23 +400,122 @@ local function pasteValues(file, paths, typeName, values)
   end)
 end
 
--- The node's components whose types need a type, in the order of their names, as the preview answered their needs (DESIGN 6.6).
-local function neededBy(node, typeName)
-  local list = {}
+-- Evaluates a need's when table against a component's values and type defaults (DESIGN 6.2, 6.6).
+local function needApplies(node, typeName, info, need)
+  if not need.when then
+    return true
+  end
+  local comp = node and node.components and node.components[typeName]
+  local own = comp and comp.values or {}
+  local function valueOf(propName)
+    if own[propName] ~= nil then
+      return own[propName]
+    end
+    for _, decl in ipairs(info and info.properties or {}) do
+      if decl.name == propName then
+        return decl.default
+      end
+    end
+  end
+  for propName, want in pairs(need.when) do
+    local have = valueOf(propName)
+    local wt = type(want)
+    if wt == "boolean" or wt == "number" or wt == "string" then
+      if have ~= want then
+        return false
+      end
+    elseif wt == "table" then
+      if want[1] ~= nil then
+        local found = false
+        for _, v in ipairs(want) do
+          if have == v then
+            found = true
+            break
+          end
+        end
+        if not found then
+          return false
+        end
+      else
+        if want["not"] ~= nil then
+          local banned = want["not"]
+          if type(banned) == "table" then
+            for _, v in ipairs(banned) do
+              if have == v then
+                return false
+              end
+            end
+          elseif have == banned then
+            return false
+          end
+        end
+        if want.set ~= nil and ((have ~= nil and have ~= "") ~= want.set) then
+          return false
+        end
+        if want.min ~= nil and (type(have) ~= "number" or have < want.min) then
+          return false
+        end
+        if want.max ~= nil and (type(have) ~= "number" or have > want.max) then
+          return false
+        end
+      end
+    end
+  end
+  return true
+end
+
+-- Whether any ancestor strictly above node (in the file or top node) holds any of types.
+local function hasStrictAncestor(node, types, file)
+  local parent = node and node.parent
+  while parent do
+    for _, one in ipairs(types) do
+      if parent.components and parent.components[one] ~= nil then
+        return true
+      end
+    end
+    parent = parent.parent
+  end
+  if file then
+    local manifest = getFile("manifest.lua")
+    local top = manifest and manifest.data and manifest.data.topNode
+    if type(top) == "string" and top ~= file and getFile(top) then
+      local first = tree(top).first
+      if first and first.components then
+        for _, one in ipairs(types) do
+          if first.components[one] ~= nil then
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
+-- The node's components whose types need a type on this node (or above it when no ancestor provides it), in the order of their names (DESIGN 6.6).
+local function neededBy(node, typeName, file)
+  local list, seen = {}, {}
   for name in pairs(node and node.components or {}) do
     local info = cache.P and cache.P.types[name]
     for _, need in ipairs(info and info.needs or {}) do
-      -- a need of one of many names it only while the node has no other of them (DESIGN 6.6)
-      local named, others = false, false
-      for _, one in ipairs(type(need) == "table" and need or { need }) do
-        if one == typeName then
-          named = true
-        elseif node.components[one] then
-          others = true
+      local where = need.where or "node"
+      if (where == "node" or where == "above") and name ~= typeName and not seen[name] and needApplies(node, name, info, need) then
+        local types = need.types or (type(need) == "table" and need or { need })
+        -- a need of one of many names it only while the node has no other of them (DESIGN 6.6)
+        local named, others = false, false
+        for _, one in ipairs(types) do
+          if one == typeName then
+            named = true
+          elseif node.components[one] then
+            others = true
+          end
         end
-      end
-      if named and not others and name ~= typeName then
-        list[#list + 1] = name
+        if named and not others then
+          if where == "node" or not hasStrictAncestor(node, types, file) then
+            seen[name] = true
+            list[#list + 1] = name
+          end
+        end
       end
     end
   end
@@ -487,13 +586,15 @@ local function addComponent(file, paths, typeName)
         seen[name] = true
         local info = cache.P and cache.P.types[name]
         for _, need in ipairs(info and info.needs or {}) do
-          -- of a need of one of many, the first, when the node has none of them (DESIGN 6.6)
-          local names, has = type(need) == "table" and need or { need }, false
-          for _, one in ipairs(names) do
-            has = has or node.components[one] ~= nil
-          end
-          if not has or #names == 1 then
-            add(names[1], seen)
+          -- only node-level needs are added automatically; above and tree needs show an Inspector notice (DESIGN 6.6)
+          if (need.where or "node") == "node" and needApplies(node, name, info, need) then
+            local names, has = need.types or (type(need) == "table" and need or { need }), false
+            for _, one in ipairs(names) do
+              has = has or node.components[one] ~= nil
+            end
+            if not has or #names == 1 then
+              add(names[1], seen)
+            end
           end
         end
         if not node.components[name] then
@@ -527,7 +628,7 @@ local function removeComponent(file, paths, typeName)
     local list, whole = nodesOf(file, paths)
     for _, node in ipairs(list) do
       local c = node.components[typeName]
-      local needing = neededBy(node, typeName)
+      local needing = neededBy(node, typeName, file)
       if c and #needing > 0 then
         -- a component that another of the node's needs stays (DESIGN 6.6)
         message = ("%s stays: %s %s it."):format(typeName, table.concat(needing, ", "), #needing > 1 and "need" or "needs")

@@ -22,26 +22,32 @@ return {
       components = {
         particles = {
           emitter = {
-            colors = {
-              blend = "smooth",
-              stops = {
-                { color = { 0.85, 0.95, 1, 1 }, position = 0 },
-                { color = { 0.4, 0.7, 1, 1 }, position = 0.4 },
-                { color = { 0.2, 0.3, 0.9, 0 }, position = 1 },
+            emission = {
+              particleLifetime = { max = 1.4, min = 1 },
+              rate = 120,
+            },
+            look = {
+              colors = {
+                blend = "smooth",
+                stops = {
+                  { color = { 0.85, 0.95, 1, 1 }, position = 0 },
+                  { color = { 0.4, 0.7, 1, 1 }, position = 0.4 },
+                  { color = { 0.2, 0.3, 0.9, 0 }, position = 1 },
+                },
+              },
+              size = 1.4,
+              sizes = {
+                { x = 0, y = 0.4 },
+                { x = 0.3, y = 1 },
+                { x = 1, y = 0.25 },
               },
             },
-            direction = -1.5708,
-            emissionRate = 120,
-            linearAcceleration = { max = { x = 0, y = 300 }, min = { x = 0, y = 300 } },
-            particleLifetime = { max = 1.4, min = 1 },
-            size = 1.4,
-            sizes = {
-              { x = 0, y = 0.4 },
-              { x = 0.3, y = 1 },
-              { x = 1, y = 0.25 },
+            motion = {
+              direction = -1.5708,
+              linearAcceleration = { max = { x = 0, y = 300 }, min = { x = 0, y = 300 } },
+              speed = { max = 260, min = 200 },
+              spread = 0.4,
             },
-            speed = { max = 260, min = 200 },
-            spread = 0.4,
           },
         },
       },
@@ -54,17 +60,25 @@ return {
       components = {
         particles = {
           emitter = {
-            columns = "1-4",
-            direction = 1.5708,
-            emissionRate = 6,
-            frameHeight = 16,
-            frameWidth = 16,
+            emission = {
+              particleLifetime = { max = 1.6, min = 1.6 },
+              rate = 6,
+            },
+            frames = {
+              columns = "1-4",
+              height = 16,
+              rows = "1",
+              width = 16,
+            },
             image = "images/sheet.png",
-            particleLifetime = { max = 1.6, min = 1.6 },
-            rows = "1",
-            size = 2,
-            speed = { max = 60, min = 60 },
-            spread = 0.6,
+            look = {
+              size = 2,
+            },
+            motion = {
+              direction = 1.5708,
+              speed = { max = 60, min = 60 },
+              spread = 0.6,
+            },
           },
         },
       },
@@ -77,16 +91,20 @@ return {
       components = {
         particles = {
           emitter = {
-            colors = {
-              blend = "smooth",
-              stops = {
-                { color = { 1, 0.9, 0.4, 1 }, position = 0 },
-                { color = { 1, 0.5, 0.2, 0 }, position = 1 },
+            emission = {
+              area = { distribution = "borderellipse", dx = 60, dy = 60 },
+              particleLifetime = { max = 0.6, min = 0.4 },
+              rate = 80,
+            },
+            look = {
+              colors = {
+                blend = "smooth",
+                stops = {
+                  { color = { 1, 0.9, 0.4, 1 }, position = 0 },
+                  { color = { 1, 0.5, 0.2, 0 }, position = 1 },
+                },
               },
             },
-            emissionArea = { distribution = "borderellipse", dx = 60, dy = 60 },
-            emissionRate = 80,
-            particleLifetime = { max = 0.6, min = 0.4 },
             space = "local",
           },
         },

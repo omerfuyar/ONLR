@@ -12,11 +12,7 @@ local mix = require("audio.mix")
 ---@field volume number
 ---@field kind string
 ---@field pitch number
----@field positional boolean
----@field attenuation {reference: number, max: number}
----@field rolloff number
----@field falloff "model"|"curve"
----@field fade onlr.Curve
+---@field place {positional: boolean, attenuation: {reference: number, max: number}, falloff: "model"|"curve", rolloff: number, fade: onlr.Curve}
 ---@field private copies love.Source[]? what playNew plays, until each ends
 ---@field private held love.Source[]? what disable or nodePaused paused, which enable or nodeResumed plays on
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
@@ -34,23 +30,23 @@ Source.kind = onlr.property.string("", {
   description = "Mixer category in audio.mixer (eg. music); leave empty to use only this volume",
 })
 Source.pitch = onlr.property.number(1, { min = 0.01, description = "Playback speed and pitch multiplier (1 = normal, 2 = double)" })
-Source.positional = onlr.property.bool(false, {
-  heading = "Place",
-  description = "Play in 2D space relative to audio.listener (requires a mono audio file)",
-})
-Source.attenuation = onlr.property.group({
-  reference = onlr.property.number(100, { min = 0 }),
-  max = onlr.property.number(1000, { min = 0 }),
-}, { when = { positional = true }, description = "Distance range in pixels where attenuation starts (reference) and stops (max)" })
-Source.falloff = onlr.property.choice("model", {
-  choices = { "model", "curve" },
-  when = { positional = true },
-  description = "Attenuation mode between reference and max: listener distance model or custom curve",
-})
-Source.rolloff = onlr.property.number(1, { min = 0, description = "Roll-off rate with distance (0 = no fade)", when = { positional = true, falloff = "model" } })
-Source.fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } }, {
-  description = "Volume curve over distance from reference (left) to max (right)",
-  when = { positional = true, falloff = "curve" },
+---2D spatial audio settings relative to audio.listener (requires a mono audio file).
+Source.place = onlr.property.group({
+  positional = onlr.property.bool(false, { description = "Play in 2D space relative to audio.listener" }),
+  attenuation = onlr.property.group({
+    reference = onlr.property.number(100, { min = 0 }),
+    max = onlr.property.number(1000, { min = 0 }),
+  }, { when = { positional = true }, description = "Distance range in pixels where attenuation starts (reference) and stops (max)" }),
+  falloff = onlr.property.choice("model", {
+    choices = { "model", "curve" },
+    when = { positional = true },
+    description = "Attenuation mode between reference and max: listener distance model or custom curve",
+  }),
+  rolloff = onlr.property.number(1, { min = 0, description = "Roll-off rate with distance (0 = no fade)", when = { positional = true, falloff = "model" } }),
+  fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } }, {
+    description = "Volume curve over distance from reference (left) to max (right)",
+    when = { positional = true, falloff = "curve" },
+  }),
 })
 
 -- What the component is, for its errors.
@@ -60,7 +56,7 @@ end
 
 -- Whether its volume falls off by its fade curve, which it computes itself, in place of OpenAL's distance model (DESIGN 11.12).
 local function curved(self)
-  return self.positional and self.falloff == "curve"
+  return self.place.positional and self.place.falloff == "curve"
 end
 
 -- Its volume, times its kind's in the mixer that runs, and with a fade curve, times the curve's y at the distance to the listener.
@@ -70,9 +66,9 @@ local function volumeOf(self)
   if curved(self) then
     local x, y = self.node:toWorld(0, 0)
     local lx, ly = love.audio.getPosition()
-    local reference, max = self.attenuation.reference, self.attenuation.max
+    local reference, max = self.place.attenuation.reference, self.place.attenuation.max
     local distance = math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
-    volume = volume * math.max(self.fade:at(max > reference and (distance - reference) / (max - reference) or (distance > reference and 1 or 0)), 0)
+    volume = volume * math.max(self.place.fade:at(max > reference and (distance - reference) / (max - reference) or (distance > reference and 1 or 0)), 0)
   end
   local mixer = mix.mixer
   if self.kind == "" or not mixer then
@@ -86,10 +82,11 @@ end
 local function settle(self, source)
   source:setVolume(volumeOf(self))
   source:setPitch(self.pitch)
-  if self.positional then
-    source:setAttenuationDistances(self.attenuation.reference, self.attenuation.max)
+  local p = self.place
+  if p.positional then
+    source:setAttenuationDistances(p.attenuation.reference, p.attenuation.max)
     -- a fade curve is its own volume, so OpenAL fades it no more: a rolloff of 0
-    source:setRolloff(curved(self) and 0 or self.rolloff)
+    source:setRolloff(curved(self) and 0 or p.rolloff)
   end
 end
 
@@ -103,13 +100,13 @@ end
 ---@param self audio.source
 local function situate(self, source)
   if source:getChannelCount() > 1 then
-    if self.positional then
+    if self.place.positional then
       error(("%s: a sound with a place has one channel, and this one has %d. Save it as mono"):format(where(self), source:getChannelCount()), 0)
     end
   else
     -- A mono sound without a place plays at the listener, as a stereo one does, wherever the listener is.
-    source:setRelative(not self.positional)
-    if self.positional then
+    source:setRelative(not self.place.positional)
+    if self.place.positional then
       place(self, source)
     else
       source:setPosition(0, 0, 0)
@@ -127,14 +124,14 @@ function Source:load()
   source:setLooping(self.looping)
   settle(self, source)
   self.applied = {
-    positional = self.positional,
+    positional = self.place.positional,
     volume = volumeOf(self),
     pitch = self.pitch,
     looping = self.looping,
-    reference = self.attenuation.reference,
-    max = self.attenuation.max,
-    rolloff = self.rolloff,
-    falloff = self.falloff,
+    reference = self.place.attenuation.reference,
+    max = self.place.attenuation.max,
+    rolloff = self.place.rolloff,
+    falloff = self.place.falloff,
   }
 end
 
@@ -207,29 +204,30 @@ function Source:update()
       table.remove(self.copies, i)
     end
   end
-  if a.positional ~= self.positional then
+  local p = self.place
+  if a.positional ~= p.positional then
     situate(self, source)
     for _, copy in ipairs(self.copies) do
       situate(self, copy)
     end
-    a.positional = self.positional
+    a.positional = p.positional
     a.volume = nil
   end
   local volume = volumeOf(self)
-  if a.volume ~= volume or a.pitch ~= self.pitch or a.reference ~= self.attenuation.reference
-    or a.max ~= self.attenuation.max or a.rolloff ~= self.rolloff or a.falloff ~= self.falloff then
+  if a.volume ~= volume or a.pitch ~= self.pitch or a.reference ~= p.attenuation.reference
+    or a.max ~= p.attenuation.max or a.rolloff ~= p.rolloff or a.falloff ~= p.falloff then
     settle(self, source)
     for _, copy in ipairs(self.copies) do
       settle(self, copy)
     end
-    a.volume, a.pitch, a.rolloff, a.falloff = volume, self.pitch, self.rolloff, self.falloff
-    a.reference, a.max = self.attenuation.reference, self.attenuation.max
+    a.volume, a.pitch, a.rolloff, a.falloff = volume, self.pitch, p.rolloff, p.falloff
+    a.reference, a.max = p.attenuation.reference, p.attenuation.max
   end
   if a.looping ~= self.looping then
     source:setLooping(self.looping)
     a.looping = self.looping
   end
-  if self.positional then
+  if p.positional then
     place(self, source)
     for _, copy in ipairs(self.copies) do
       place(self, copy)
@@ -246,11 +244,11 @@ end
 function Source:drawMarks(chosen)
   love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
   love.graphics.polygon("fill", -6, -3, -2, -3, 3, -7, 3, 7, -2, 3, -6, 3)
-  if chosen and self.positional then
+  if chosen and self.place.positional then
     love.graphics.setLineWidth(1)
-    love.graphics.circle("line", 0, 0, self.attenuation.reference)
+    love.graphics.circle("line", 0, 0, self.place.attenuation.reference)
     love.graphics.setColor(1, 0.85, 0.4, 0.4)
-    love.graphics.circle("line", 0, 0, self.attenuation.max)
+    love.graphics.circle("line", 0, 0, self.place.attenuation.max)
   end
 end
 

@@ -19,6 +19,9 @@ local ICONS = {
   -- a closed and an open chain link, for keeping two values in proportion
   link = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 10.5L4.5 12.5a2.8 2.8 0 0 1-4-4l3-3a2.8 2.8 0 0 1 4 0"/><path d="M9.5 5.5l2-2a2.8 2.8 0 0 1 4 4l-3 3a2.8 2.8 0 0 1-4 0"/><path d="M5.5 10.5l5-5"/></svg>]],
   unlink = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 10.5L4.5 12.5a2.8 2.8 0 0 1-4-4l3-3"/><path d="M12.5 9.5l3-3a2.8 2.8 0 0 0-4-4l-2 2"/><path d="M2 2l12 12"/></svg>]],
+  -- compact dependency indicators on component headers: needs (arrow into plug) and neededBy (outgoing arrow from plug)
+  needs = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h7"/><path d="M6 5l3 3-3 3"/><circle cx="12" cy="8" r="2.2"/></svg>]],
+  neededBy = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="8" r="2.2"/><path d="M7 8h7"/><path d="M11 5l3 3-3 3"/></svg>]],
 }
 
 for name, rows in pairs(ICONS) do

@@ -232,8 +232,8 @@ local function settleAngles(decl, holds)
   return settled
 end
 
-local function text(id, value, set, valid)
-  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, tooltip = "Press Enter to apply", onSubmit = function(new)
+local function text(id, value, set, valid, tooltip)
+  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, tooltip = tooltip or "Press Enter to apply", onSubmit = function(new)
     set(new)
   end })
 end
@@ -409,13 +409,16 @@ function Inspector:control(subject, id, decl, value, set)
     return propertyPick(subject, id, value, set)
   elseif kind == "string" and options.translate == true then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
+    local missing = options.required == true and (value == "" or value == nil)
     return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
-      tooltip = "Translation key in languages/ files (e.g. menu.start)",
+      valid = not missing,
+      tooltip = missing and "Required: translation key in languages/ files (e.g. menu.start)" or "Translation key in languages/ files (e.g. menu.start)",
       onSubmit = function(new)
         set(new)
       end })
   elseif kind == "string" then
-    return text(id, value, set)
+    local missing = options.required == true and (value == "" or value == nil)
+    return text(id, value, set, not missing, missing and "Required: enter a value" or nil)
   elseif kind == "choice" then
     local choices = options.choices or {}
     local selected = 0
@@ -567,6 +570,83 @@ local function listButton(id, glyph, tooltip, onClick)
   return ui.button(glyph, { id = id, width = 28, tooltip = tooltip, onClick = onClick })
 end
 
+-- Short inline label for compact numeric tuples (quad, ranges, attenuation, pairs).
+local SHORT_LABELS = {
+  x = "X", y = "Y", z = "Z", w = "W",
+  r = "R", g = "G", b = "B", a = "A",
+  width = "W", height = "H",
+  frameWidth = "W", frameHeight = "H",
+  left = "L", top = "T",
+  dx = "dX", dy = "dY",
+  min = "Min", max = "Max",
+  reference = "Ref",
+  columns = "Col", rows = "Row",
+  lower = "Lo", upper = "Hi",
+}
+
+local function shortLabel(name)
+  return SHORT_LABELS[name] or shared.words(name)
+end
+
+-- Distinguishing label for a list-of-group item header (falls back to 1-based index).
+local function listItemTitle(decl, item, index)
+  if decl.item and decl.item.kind == "group" and type(item) == "table" then
+    if type(item.name) == "string" and item.name ~= "" then
+      return item.name
+    elseif type(item.shader) == "string" and item.shader ~= "" then
+      return item.shader:match("[^/]*$")
+    end
+  end
+  return tostring(index)
+end
+
+-- Inline numeric pairs: linked sizes get a proportional link button; others sit cleanly side by side.
+local PAIR_SPECS = {
+  { "width", "height", label = "Size", link = true },
+  { "frameWidth", "frameHeight", label = "Frame size", link = true },
+  { "left", "top", label = "Offset", link = false },
+  { "dx", "dy", label = "Half size", link = false },
+  { "columns", "rows", label = "Grid size", link = false },
+  { "min", "max", label = "Range", link = false },
+  { "lower", "upper", label = "Limits", link = false },
+}
+
+local function matchPair(decl, nextDecl, holds)
+  if not nextDecl then
+    return nil
+  end
+  local o1, o2 = decl.options or {}, nextDecl.options or {}
+  if (decl.kind ~= "number" and decl.kind ~= "integer") or (nextDecl.kind ~= "number" and nextDecl.kind ~= "integer") then
+    return nil
+  end
+  if (type(o1.min) == "number" and type(o1.max) == "number") or (type(o2.min) == "number" and type(o2.max) == "number") then
+    return nil
+  end
+  if not holds(o1.when or {}) or not holds(o2.when or {}) then
+    return nil
+  end
+  for _, spec in ipairs(PAIR_SPECS) do
+    if decl.name == spec[1] and nextDecl.name == spec[2] then
+      return spec
+    end
+  end
+  return nil
+end
+
+-- Whether a group can render on one compact inline numeric row (2-4 visible plain numbers/integers, no sliders).
+local function isCompactNumericGroup(visible)
+  if #visible < 2 or #visible > 4 then
+    return false
+  end
+  for _, f in ipairs(visible) do
+    local opts = f.options or {}
+    if (f.kind ~= "number" and f.kind ~= "integer") or (type(opts.min) == "number" and type(opts.max) == "number") or opts.angle == true then
+      return false
+    end
+  end
+  return true
+end
+
 -- The rows of a property: one row, or for a group and a list a heading with rows under it. remove, a list's item's ×, ends its row.
 -- lock: the value's lock, at the row's start, for a component's property and a node's own field; a locked value's controls are dimmed
 -- and take nothing, nor a drop (DESIGN 13.4).
@@ -602,8 +682,88 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
         end
         return v
       end
+      local visible = {}
       for _, field in ipairs(decl.fields or {}) do
         if matchesWhen(field.options and field.options.when, groupValue) then
+          visible[#visible + 1] = field
+        end
+      end
+      -- a group of 2-4 plain numeric fields renders on one compact inline row (like a vector)
+      if isCompactNumericGroup(visible) and not remove then
+        local parts, differs = {}, false
+        for _, field in ipairs(visible) do
+          local fieldValue = value == MIXED and MIXED or group[field.name]
+          if fieldValue == nil then
+            fieldValue = field.default
+          end
+          if fieldValue ~= MIXED and field.default ~= nil and not format.same(fieldValue, field.default) then
+            differs = true
+          end
+          parts[#parts + 1] = ui.text(shortLabel(field.name), { color = "textDim", tooltip = (field.options and field.options.description) or shared.words(field.name) })
+          parts[#parts + 1] = number(id .. "." .. field.name, fieldValue, function(new, live)
+            local whole = copy(group)
+            whole[field.name] = new
+            set(whole, live)
+          end, field)
+        end
+        local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+        if lock and lock.on then
+          disable(control)
+        end
+        local reset = false ---@type ui.Element|false
+        if not mark and not (lock and lock.on) and differs and decl.default ~= nil then
+          local default = decl.default
+          reset = fields.reset(id, "Reset: back to the type's default", function()
+            set(format.copy(default))
+          end)
+        end
+        self.locked = wasLocked
+        local label = reset and { { text = name, color = "accent" } } or name
+        out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset })
+        return
+      end
+      local fi = 1
+      while fi <= #visible do
+        local field = visible[fi]
+        local nextField = visible[fi + 1]
+        local spec = matchPair(field, nextField, function() return true end)
+        if spec then
+          local v1 = value == MIXED and MIXED or group[field.name]
+          if v1 == nil then v1 = field.default end
+          local v2 = value == MIXED and MIXED or group[nextField.name]
+          if v2 == nil then v2 = nextField.default end
+          local linkKey = subject.file .. ":" .. id .. ":" .. spec.label
+          local linked = spec.link and self.links[linkKey] == true
+          local function setPairField(changed, other)
+            local otherMin = type(other.options and other.options.min) == "number" and other.options.min or nil
+            local otherInt = other.kind == "integer"
+            return function(newA, live)
+              local whole = copy(group)
+              whole[changed.name] = newA
+              if linked and type(v1) == "number" and type(v2) == "number" then
+                local oldA = changed == field and v1 or v2
+                local oldB = changed == field and v2 or v1
+                whole[other.name] = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
+              end
+              set(whole, live)
+            end
+          end
+          local parts = {
+            ui.text(shortLabel(field.name), { color = "textDim", tooltip = (field.options and field.options.description) or shared.words(field.name) }),
+            number(id .. "." .. field.name, v1, setPairField(field, nextField), field),
+            ui.text(shortLabel(nextField.name), { color = "textDim", tooltip = (nextField.options and nextField.options.description) or shared.words(nextField.name) }),
+            number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField),
+          }
+          if spec.link then
+            parts[#parts + 1] = fields.linkButton(id .. ":" .. spec.label .. "Link", linked, function()
+              self.links[linkKey] = not linked
+              self.panel:redraw()
+            end)
+          end
+          local pairTip = (field.options and field.options.description) or (nextField.options and nextField.options.description)
+          inner[#inner + 1] = property(spec.label, pairTip, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
+          fi = fi + 2
+        else
           local fieldValue = value == MIXED and MIXED or group[field.name]
           if fieldValue == nil then
             fieldValue = field.default
@@ -625,6 +785,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
           else
             self:rows(subject, inner, id .. "." .. field.name, field, fieldValue, setField)
           end
+          fi = fi + 1
         end
       end
     else
@@ -632,6 +793,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
       for i, item in ipairs(list) do
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. i
+        local itemTitle = listItemTitle(decl, item, i)
         self:rows(subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
           if new == nil then
@@ -640,7 +802,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
             whole[i] = new
           end
           set(whole, live)
-        end, tostring(i), nil, listButton(itemId .. ":remove", "\u{00D7}", "Remove", function()
+        end, itemTitle, nil, listButton(itemId .. ":remove", "\u{00D7}", "Remove", function()
           local whole = copy(list)
           table.remove(whole, i)
           set(whole)
@@ -799,8 +961,8 @@ function Inspector:shaderValues(subject, out, id, path, values, set)
 end
 
 -- The mark of a value that an instance's change sets: a click puts back the base's value (DESIGN 13.5).
-local function resetMark(id, reset)
-  return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", tooltip = "Reset override to base value", onClick = reset })
+local function resetMark(id, reset, slot)
+  return ui.button({ { icon = "reset", color = "accent" } }, { id = id .. ":reset", slot = slot, tooltip = "Reset override to base value", onClick = reset })
 end
 
 -- the node's own numbers as rows of one to three fields, a vector's parts side by side, each field with its default, which a reset
@@ -1070,122 +1232,141 @@ function Inspector:fileSubject(out)
         return value
       end)
     end
-    local function propertyMark(name)
+    local function propertyMark(name, slot)
       for _, node in ipairs(nodes) do
         local c = node.components[typeName]
         if not node.own and c.base and c.changed[name] then
           return resetMark(cid .. ":" .. name, function()
             project.setProperty(file, paths, typeName, name, nil)
-          end)
+          end, slot)
         end
       end
     end
 
-    -- A component is a section on a card, which the user folds, and whose menu removes it; its heading is the card's top, and its
-    -- first row turns it on and off.
-    -- a component that another needs stays on, as it stays on the node (DESIGN 6.6, 13.4)
-    local neededBy = project.neededBy(first, typeName)
+    -- A component is a section on a card, which the user folds, and whose menu removes it; Enabled, Needs, Needed by, and Open sit in
+    -- the heading row at its right, matching running-game mode (DESIGN 6.6, 13.4).
+    local neededBy = project.neededBy(first, typeName, file)
     local on = valueOf("enabled", true) == true
-    local body = {
-      ui.row({ gap = 6, align = "center" }, {
-        ui.toggle(on, { id = cid .. ":enabled", label = "Enabled", disabled = on and #neededBy > 0,
-          tooltip = on and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") }),
-        propertyMark("enabled"),
-      }),
-    }
-    -- what it needs on its node, and which of the node's components need it, each a link to its card (DESIGN 6.6, 13.4); a needed type
-    -- that a chosen node lacks, as when the type's needs grew after the component was added, shows in the warning colour, with Add
-    -- a need of one of many, such as bump.body's onlr.shape or onlr.grid, is met by any of them, and lacking all, the first is added
-    local missing, lacks = {}, {}
-    for _, need in ipairs(info and info.needs or {}) do
-      local names = type(need) == "table" and need or { need }
-      for _, node in ipairs(nodes) do
-        local has = false
-        for _, one in ipairs(names) do
-          has = has or node.components[one] ~= nil
-        end
-        if not has and not lacks[names[1]] then
-          missing[#missing + 1] = names[1]
-          for _, one in ipairs(names) do
-            lacks[one] = true
-          end
-        end
-      end
+    local body = {}
+    local allNeeds = info and info.needs or {}
+    local needLines, needTargets, needSeverity = {}, {}, nil
+    local function jumpTo(name)
+      self.folded[name] = nil
+      self.panel:redraw()
+      ui.reveal(self.panel, "inspector", key .. ":" .. name)
     end
-    for _, line in ipairs({ { "Needs ", info and info.needs or {} }, { "Needed by ", neededBy } }) do
-      if #line[2] > 0 then
-        local spans = { line[1] } ---@type (string|table)[]
-        for i, need in ipairs(line[2]) do
-          spans[#spans + 1] = i > 1 and ", " or nil
-          for j, name in ipairs(type(need) == "table" and need or { need }) do
-            spans[#spans + 1] = j > 1 and " or " or nil
-            spans[#spans + 1] = line[1] == "Needs " and lacks[name] and { text = name .. " (missing)", color = "warning" } or { text = name, link = name }
-          end
-        end
-        body[#body + 1] = ui.text(spans, { id = cid .. ":" .. (line[1] == "Needs " and "needs" or "neededBy"), color = "textDim", wrap = true,
-          onLink = function(name)
-            self.folded[name] = nil
-            self.panel:redraw()
-            ui.reveal(self.panel, "inspector", key .. ":" .. name)
-          end })
-      end
-    end
-    if #missing > 0 then
-      local names = table.concat(missing, ", ")
-      -- the game adds no need, and stops with an error where a node file lacks one (DESIGN 6.6)
-      body[#body + 1] = ui.notice("error", ("The node has no %s, which %s needs. The game stops until it is added."):format(names, typeName), nil, {
-        ui.button("Add", { id = cid .. ":addNeeds", tooltip = "Add " .. names .. " to selected nodes", onClick = function()
-          for _, need in ipairs(missing) do
-            project.addComponent(file, paths, need)
-          end
-        end }),
-      })
-    end
-    -- what it needs on some node of the tree, not on its own, such as its world: when neither the node file nor the top node file has
-    -- one, a warning says so, as the game would fail, with Add, which puts one on the file's first node, where its settings can be set
-    -- (DESIGN 6.6, 13.4)
-    for _, other in ipairs(info and info.needsInTree or {}) do
-      if tree.first and not project.inTree(file, other) then
-        body[#body + 1] = ui.notice("warning", ("No node has a %s, which %s needs."):format(other, typeName), { id = cid .. ":inTree:" .. other }, {
-          ui.button("Add", { id = cid .. ":addInTree:" .. other, tooltip = ("Add %s to %s"):format(other, tree.first.name or "the first node"),
-            onClick = function()
-              project.addComponent(file, { tree.first.path }, other)
-            end }),
-        })
-      end
-    end
-    -- what it needs on its node or a node above it, such as the world that a light belongs to or a collider's body: when a chosen node
-    -- has none there, while the entry's when holds for it, a warning says so, as the game would fail, with Add, which puts one on the
-    -- file's first node, above every node of the file, or with on = "node" on the chosen nodes that lack it (DESIGN 6.6, 13.4); one on
-    -- another node beside it does not count, as the game does not find it
-    for _, need in ipairs(info and info.needsAbove or {}) do
-      local other, lacking = need.name, {}
+    -- one unified loop for all dependency scopes: "node", "above", and "tree" (DESIGN 6.6, 13.4)
+    for _, rawNeed in ipairs(allNeeds) do
+      local need = type(rawNeed) == "table" and rawNeed.types and rawNeed or { types = type(rawNeed) == "table" and rawNeed or { rawNeed }, where = "node" }
+      local names, where = need.types, need.where or "node"
+      local label = table.concat(names, " or ")
+      local firstType = names[1]
+      local lacking = {}
       for i, path in ipairs(paths) do
         local own = (nodes[i].components[typeName] or {}).values or {}
-        local needed = matchesWhen(need.when, function(name)
-          local value = own[name]
-          if value == nil then
-            for _, decl in ipairs(info.properties or {}) do
-              value = decl.name == name and decl.default or value
+        local needed = matchesWhen(need.when, function(propName)
+          local v = own[propName]
+          if v == nil then
+            for _, decl in ipairs(info and info.properties or {}) do
+              if decl.name == propName then
+                v = decl.default
+                break
+              end
             end
           end
-          return value
+          return v
         end)
-        if needed and not project.above(file, path, other) then
-          lacking[#lacking + 1] = path
+        if needed then
+          local met = false
+          if where == "node" then
+            for _, one in ipairs(names) do
+              met = met or nodes[i].components[one] ~= nil
+            end
+          elseif where == "above" then
+            met = project.above(file, path, names)
+          else
+            met = project.inTree(file, names)
+          end
+          if not met then
+            lacking[#lacking + 1] = path
+          end
         end
       end
-      if tree.first and #lacking > 0 then
-        local onNode = need.on == "node"
-        body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(other, typeName),
-          { id = cid .. ":above:" .. other }, {
-          ui.button("Add", { id = cid .. ":addAbove:" .. other,
-            tooltip = onNode and ("Add %s to selected nodes"):format(other) or ("Add %s to %s"):format(other, tree.first.name or "the first node"),
-            onClick = function()
-              project.addComponent(file, onNode and lacking or { tree.first.path }, other)
-            end }),
-        })
+      local scope = where ~= "node" and (" (" .. where .. ")") or ""
+      needLines[#needLines + 1] = label .. scope .. (#lacking > 0 and " (missing)" or "")
+      for _, one in ipairs(names) do
+        if first.components[one] then
+          needTargets[#needTargets + 1] = one
+        end
       end
+      if #lacking > 0 then
+        if where == "node" then
+          needSeverity = "error"
+          body[#body + 1] = ui.notice("error", ("The node has no %s, which %s needs. The game stops until it is added."):format(label, typeName),
+            { id = cid .. ":need:" .. firstType }, {
+            ui.button("Add", { id = cid .. ":addNeeds:" .. firstType, tooltip = "Add " .. firstType .. " to selected nodes", onClick = function()
+              project.addComponent(file, lacking, firstType)
+            end }),
+          })
+        elseif where == "tree" and tree.first then
+          needSeverity = needSeverity or "warning"
+          local rootOnly = #lacking == 1 and lacking[1] == tree.first.path
+          body[#body + 1] = ui.notice("warning", ("No node has a %s, which %s needs."):format(label, typeName),
+            { id = cid .. ":tree:" .. firstType }, {
+            ui.button(rootOnly and "Add" or "Add on root", { id = cid .. ":addTree:" .. firstType,
+              tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
+              onClick = function()
+                project.addComponent(file, { tree.first.path }, firstType)
+              end }),
+          })
+        elseif where == "above" and tree.first then
+          needSeverity = needSeverity or "warning"
+          local nonRoot = false
+          for _, pth in ipairs(lacking) do
+            if pth ~= tree.first.path then
+              nonRoot = true
+              break
+            end
+          end
+          local buttons = {}
+          if nonRoot then
+            buttons[#buttons + 1] = ui.button("Add here", { id = cid .. ":addHere:" .. firstType,
+              tooltip = ("Add %s to selected nodes"):format(firstType),
+              onClick = function()
+                project.addComponent(file, lacking, firstType)
+              end })
+            buttons[#buttons + 1] = ui.button("Add on root", { id = cid .. ":addRoot:" .. firstType,
+              tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
+              onClick = function()
+                project.addComponent(file, { tree.first.path }, firstType)
+              end })
+          else
+            buttons[#buttons + 1] = ui.button("Add", { id = cid .. ":addHere:" .. firstType,
+              tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
+              onClick = function()
+                project.addComponent(file, { tree.first.path }, firstType)
+              end })
+          end
+          body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(label, typeName),
+            { id = cid .. ":above:" .. firstType }, buttons)
+        end
+      end
+    end
+    local function headerIcon(id, icon, color, tip, targets)
+      return ui.button({ ui.icon(icon, { color = color }) }, {
+        id = id, slot = "heading", tooltip = tip,
+        onClick = function()
+          if #targets == 1 then
+            jumpTo(targets[1])
+          elseif #targets > 1 then
+            local entries = {}
+            for _, target in ipairs(targets) do
+              entries[#entries + 1] = { label = target, onClick = function() jumpTo(target) end }
+            end
+            self.panel:openMenu(entries)
+          end
+        end,
+      })
     end
     local clashes, seenClash = {}, {}
     for _, node in ipairs(nodes) do
@@ -1245,64 +1426,39 @@ function Inspector:fileSubject(out)
       end)
     end
     local docs = shared.typeDocs(typeName)
-    -- A heading that a declaration names starts a section, which folds, as a component does, and holds the properties up to the next
-    -- heading, to part a type's properties, as the emitter's Emission and Motion; it is open until the user folds it, and stays so for
-    -- every node of the type (DESIGN 13.4).
-    local into, heading, headingRows = body, nil, nil
-    local function endSection()
-      if heading and headingRows and headingRows[1] then
-        local foldKey = typeName .. "#" .. heading
-        body[#body + 1] = ui.section(heading, { id = cid .. "#" .. heading, gap = 6, open = not self.folded[foldKey], onChange = function(open)
-          self.folded[foldKey] = not open or nil
-          self.panel:redraw()
-        end }, headingRows)
-      end
-    end
     local props = info and info.properties or {}
     local i = 1
     while i <= #props do
       local decl = props[i]
-      local named = decl.options and decl.options.heading
-      if type(named) == "string" and named ~= "" then
-        endSection()
-        heading, headingRows = named, {}
-        into = headingRows
-      end
       local nextDecl = props[i + 1]
-      local nextNamed = nextDecl and nextDecl.options and nextDecl.options.heading
-      local nextStartsHeading = type(nextNamed) == "string" and nextNamed ~= ""
       local opts = decl.options or {}
       local nextOpts = nextDecl and nextDecl.options or {}
-      local isSizePair = decl.name == "width" and nextDecl and nextDecl.name == "height"
-        and (decl.kind == "number" or decl.kind == "integer")
-        and (nextDecl.kind == "number" or nextDecl.kind == "integer")
-        and not nextStartsHeading
-        and not (type(opts.min) == "number" and type(opts.max) == "number")
-        and not (type(nextOpts.min) == "number" and type(nextOpts.max) == "number")
-        and holds(opts.when or {}) and holds(nextOpts.when or {})
-      if isSizePair then
-        declared[decl.name] = true
-        declared[nextDecl.name] = true
-        local wVal = valueOf("width", decl.default)
-        local hVal = valueOf("height", nextDecl.default)
-        local pairLock = lockOf(cid .. ":width", file, paths, { typeName .. ".width", typeName .. ".height" })
-        local sizeLinkKey = file .. ":" .. cid .. ":size"
-        local sizeLinked = self.links[sizeLinkKey] == true
-        local function setSize(changedName)
-          local otherName = changedName == "width" and "height" or "width"
-          local otherDecl = changedName == "width" and nextDecl or decl
+      local spec = matchPair(decl, nextDecl, holds)
+      if spec then
+        local aName, bName = decl.name, nextDecl.name
+        declared[aName] = true
+        declared[bName] = true
+        local aVal = valueOf(aName, decl.default)
+        local bVal = valueOf(bName, nextDecl.default)
+        local pairLock = lockOf(cid .. ":" .. aName, file, paths, { typeName .. "." .. aName, typeName .. "." .. bName })
+        local linkKey = file .. ":" .. cid .. ":" .. spec.label
+        local linked = spec.link and self.links[linkKey] == true
+        local function setPair(changedName)
+          local otherName = changedName == aName and bName or aName
+          local changedDecl = changedName == aName and decl or nextDecl
+          local otherDecl = changedName == aName and nextDecl or decl
           local otherOpts = otherDecl.options or {}
           local otherMin = type(otherOpts.min) == "number" and otherOpts.min or nil
           local otherInt = otherDecl.kind == "integer"
           return function(newA, live)
-            if not sizeLinked or wVal == MIXED or hVal == MIXED then
+            if not linked or aVal == MIXED or bVal == MIXED then
               setProperty(changedName)(newA, live)
               return
             end
             if live then
               for _, node in ipairs(nodes) do
                 local vals = node.components[typeName].values
-                local oldA = vals[changedName] ~= nil and vals[changedName] or (changedName == "width" and decl.default or nextDecl.default)
+                local oldA = vals[changedName] ~= nil and vals[changedName] or changedDecl.default
                 local oldB = vals[otherName] ~= nil and vals[otherName] or otherDecl.default
                 local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
                 runners.change(file, node.path, nil, { [typeName] = { [changedName] = newA, [otherName] = partner } })
@@ -1310,69 +1466,74 @@ function Inspector:fileSubject(out)
               nodeview.showValues(file, typeName, changedName, newA)
             else
               nodeview.showValues(nil)
-              local oldA = changedName == "width" and wVal or hVal
-              local oldB = changedName == "width" and hVal or wVal
+              local oldA = changedName == aName and aVal or bVal
+              local oldB = changedName == aName and bVal or aVal
               local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
-              project.setValues(file, paths, typeName, { [changedName] = newA, [otherName] = partner }, "Set Size")
+              project.setValues(file, paths, typeName, { [changedName] = newA, [otherName] = partner }, "Set " .. spec.label)
             end
           end
         end
-        local control = ui.row({ gap = 4, grow = 1, align = "center" }, {
-          number(cid .. ":width", wVal, setSize("width"), decl),
-          number(cid .. ":height", hVal, setSize("height"), nextDecl),
-          fields.linkButton(cid .. ":sizeLink", sizeLinked, function()
-            self.links[sizeLinkKey] = not sizeLinked
+        local parts = {
+          ui.text(shortLabel(aName), { color = "textDim", tooltip = opts.description or (docs and docs.properties[aName]) or shared.words(aName) }),
+          number(cid .. ":" .. aName, aVal, setPair(aName), decl),
+          ui.text(shortLabel(bName), { color = "textDim", tooltip = nextOpts.description or (docs and docs.properties[bName]) or shared.words(bName) }),
+          number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl),
+        }
+        if spec.link then
+          parts[#parts + 1] = fields.linkButton(cid .. ":" .. spec.label:lower() .. "Link", linked, function()
+            self.links[linkKey] = not linked
             self.panel:redraw()
-          end),
-        })
+          end)
+        end
+        local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
         if pairLock.on then
           disable(control)
         end
-        local wChanged, hChanged = false, false
+        local aChanged, bChanged = false, false
         for _, node in ipairs(nodes) do
           local c = node.components[typeName]
           if not node.own and c.base then
-            wChanged = wChanged or c.changed.width == true
-            hChanged = hChanged or c.changed.height == true
+            aChanged = aChanged or c.changed[aName] == true
+            bChanged = bChanged or c.changed[bName] == true
           end
         end
         local mark
-        if wChanged or hChanged then
-          mark = resetMark(cid .. ":width", function()
+        if aChanged or bChanged then
+          mark = resetMark(cid .. ":" .. aName, function()
             if #nodes == 1 then
               local base = nodes[1].components[typeName].base
-              if base.width ~= nil and base.height ~= nil then
-                project.setValues(file, paths, typeName, { width = base.width, height = base.height }, "Put back Size")
+              if base[aName] ~= nil and base[bName] ~= nil then
+                project.setValues(file, paths, typeName, { [aName] = base[aName], [bName] = base[bName] }, "Put back " .. spec.label)
                 return
               end
             end
-            if wChanged then
-              project.setProperty(file, paths, typeName, "width", nil)
+            if aChanged then
+              project.setProperty(file, paths, typeName, aName, nil)
             end
-            if hChanged then
-              project.setProperty(file, paths, typeName, "height", nil)
+            if bChanged then
+              project.setProperty(file, paths, typeName, bName, nil)
             end
           end)
         end
         local reset = false ---@type ui.Element|false
-        local wDiffers = wVal ~= MIXED and decl.default ~= nil and not format.same(wVal, decl.default)
-        local hDiffers = hVal ~= MIXED and nextDecl.default ~= nil and not format.same(hVal, nextDecl.default)
-        if not mark and not pairLock.on and (wDiffers or hDiffers) then
-          reset = fields.reset(cid .. ":width", "Reset: back to the type's default", function()
+        local aDiffers = aVal ~= MIXED and decl.default ~= nil and not format.same(aVal, decl.default)
+        local bDiffers = bVal ~= MIXED and nextDecl.default ~= nil and not format.same(bVal, nextDecl.default)
+        if not mark and not pairLock.on and (aDiffers or bDiffers) then
+          reset = fields.reset(cid .. ":" .. aName, "Reset: back to the type's default", function()
             if decl.default ~= nil and nextDecl.default ~= nil then
-              project.setValues(file, paths, typeName, { width = decl.default, height = nextDecl.default }, "Reset Size")
+              project.setValues(file, paths, typeName, { [aName] = decl.default, [bName] = nextDecl.default }, "Reset " .. spec.label)
             else
-              if wDiffers then
-                setProperty("width")(format.copy(decl.default))
+              if aDiffers then
+                setProperty(aName)(format.copy(decl.default))
               end
-              if hDiffers then
-                setProperty("height")(format.copy(nextDecl.default))
+              if bDiffers then
+                setProperty(bName)(format.copy(nextDecl.default))
               end
             end
           end)
         end
-        local description = opts.description or (docs and docs.properties.width) or nextOpts.description or (docs and docs.properties.height)
-        into[#into + 1] = property(reset and { { text = "Size", color = "accent" } } or "Size", description, {
+        local description = opts.description or (docs and docs.properties[aName]) or nextOpts.description or (docs and docs.properties[bName])
+        body[#body + 1] = property(reset and { { text = spec.label, color = "accent" } } or spec.label, description, {
           pairLock.element, control, atEnd(mark), reset or false,
         })
         i = i + 2
@@ -1390,13 +1551,12 @@ function Inspector:fileSubject(out)
             options.description = doc
             settled.options = options
           end
-          self:rows(subject, into, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
+          self:rows(subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
             setProperty(decl.name), nil, propertyMark(decl.name), nil, lockOf(cid .. ":" .. decl.name, file, paths, typeName .. "." .. decl.name))
         end
         i = i + 1
       end
     end
-    endSection()
     -- Values of properties that the type does not declare, as the node file writes them.
     local extra = {}
     for _, node in ipairs(nodes) do
@@ -1425,7 +1585,26 @@ function Inspector:fileSubject(out)
         end })) --[[@as ui.Element]],
       })
     end
-    table.insert(body, 1, openType(cid, typeName))
+    local enabledMark = propertyMark("enabled", "heading")
+    local headingControls = {}
+    if #neededBy > 0 then
+      headingControls[#headingControls + 1] = headerIcon(cid .. ":neededBy", "onlr.neededBy", "textDim", "Needed by: " .. table.concat(neededBy, ", "), neededBy)
+    end
+    if #needLines > 0 then
+      headingControls[#headingControls + 1] = headerIcon(cid .. ":needs", "onlr.needs", needSeverity or "textDim", "Needs: " .. table.concat(needLines, ", "), needTargets)
+    end
+    local openBtn = openType(cid, typeName)
+    if openBtn then
+      headingControls[#headingControls + 1] = openBtn
+    end
+    if enabledMark then
+      headingControls[#headingControls + 1] = enabledMark
+    end
+    headingControls[#headingControls + 1] = ui.toggle(on, { id = cid .. ":enabled", slot = "heading", disabled = on and #neededBy > 0,
+      tooltip = on and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") })
+    for hi = #headingControls, 1, -1 do
+      table.insert(body, 1, headingControls[hi])
+    end
     out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, open = not folded,
       tooltip = typeTooltip(typeName),
       onChange = function(open)
@@ -1596,9 +1775,26 @@ function Inspector:runningSubject(out)
         nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
       end }),
     }
-    for _, decl in ipairs(info and info.properties or {}) do
+    local props = info and info.properties or {}
+    local i = 1
+    while i <= #props do
+      local decl = props[i]
       local value = values[decl.name]
-      if VALUES[decl.kind] then
+      -- a pair, such as width and height, shares one row, as in a node file's card (DESIGN 13.4); no link, as each value goes alone
+      local spec = matchPair(decl, props[i + 1], function() return true end)
+      if spec then
+        local parts = {}
+        for _, one in ipairs({ decl, props[i + 1] }) do
+          parts[#parts + 1] = ui.text(shortLabel(one.name), { color = "textDim" })
+          parts[#parts + 1] = number(cid .. ":" .. one.name, values[one.name], function(new, live)
+            if not live then
+              nodeview.set({ node = node.n, component = typeName, property = one.name, value = new })
+            end
+          end, one)
+        end
+        body[#body + 1] = property(spec.label, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
+        i = i + 1
+      elseif VALUES[decl.kind] then
         body[#body + 1] = property(decl.options and decl.options.label or shared.words(decl.name), nil, {
           self:control({ tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
             if not live then
@@ -1610,6 +1806,7 @@ function Inspector:runningSubject(out)
         local shown = type(value) == "table" and (value.path or "(a table)") or value == nil and "(none)" or tostring(value)
         body[#body + 1] = property(shared.words(decl.name), nil, { ui.text(shown, { grow = 1 }) })
       end
+      i = i + 1
     end
     table.insert(body, 1, openType(cid, typeName))
     out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, tooltip = typeTooltip(typeName) }, body)

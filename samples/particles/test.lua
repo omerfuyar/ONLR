@@ -34,11 +34,11 @@ check.run(function()
   near(system:getDirection(), -1.5708 + 0.5, "its direction turns with the node")
 
   -- A property that a script changes reaches the system in the next frame, a group's field and a list too.
-  emitter.emissionRate = 0
+  emitter.emission.rate = 0
   check.frames(70)
   check.equal(emitter:getCount(), 0, "a rate of 0 emits nothing")
-  emitter.speed.max = 150
-  emitter.colors.stops[2].color = { 1, 0, 0, 1 }
+  emitter.motion.speed.max = 150
+  emitter.look.colors.stops[2].color = { 1, 0, 0, 1 }
   check.frames(1)
   check.equal(select(2, system:getSpeed()), 150, "a group's field that a script changes")
   local colors = { system:getColors() }
@@ -47,10 +47,10 @@ check.run(function()
   check.equal(colors[8], { 1, 0, 0, 1 }, "and the stop's colour that a script changes at the end")
   near(colors[4][1], 0.4 + 0.6 * 3 / 7, "blended straight between the stops")
   -- the curve, times size, read at the same 8 places: a step holds its point's y until the next
-  emitter.size = 2
-  emitter.sizes[1].y, emitter.sizes[1].blend = 1, "steps"
-  emitter.sizes[2].x, emitter.sizes[2].y = 0.5, 0.25
-  emitter.sizes[3] = { x = 1, y = 0.25 }
+  emitter.look.size = 2
+  emitter.look.sizes[1].y, emitter.look.sizes[1].blend = 1, "steps"
+  emitter.look.sizes[2].x, emitter.look.sizes[2].y = 0.5, 0.25
+  emitter.look.sizes[3] = { x = 1, y = 0.25 }
   check.frames(1)
   local sizes = { system:getSizes() }
   check.equal(#sizes, 8, "the curve is read at 8 places")
@@ -107,22 +107,22 @@ check.run(function()
   -- LÖVE turns it around the middle of its frame.
   local sheet = assert(tree.find("Fountain")).components.particles.emitter
   sheet.image = love.graphics.newImage(love.image.newImageData(48, 16))
-  sheet.frameWidth, sheet.frameHeight = 16, 16
+  sheet.frames.width, sheet.frames.height = 16, 16
   check.frames(1)
   local system = assert(sheet:get())
   local quads = system:getQuads()
   check.equal(#quads, 3, "a sheet of three frames in a row gives three")
   check.equal({ system:getOffset() }, { 8, 8 }, "and turns each particle around its frame's middle")
-  sheet.columns = "3-2"
+  sheet.frames.columns = "3-2"
   check.frames(1)
   quads = system:getQuads()
   check.equal({ #quads, (quads[1]:getViewport()) }, { 2, 32 }, "a range read backwards starts at its last column")
-  sheet.frameWidth, sheet.columns = 0, ""
+  sheet.frames.width, sheet.frames.columns = 0, ""
   check.frames(1)
   check.equal(#system:getQuads(), 0, "a frame's width of 0 is the whole image")
-  sheet.frameWidth, sheet.rows = 16, "2"
+  sheet.frames.width, sheet.frames.rows = 16, "2"
   check.fails(function()
     sheet:update(0)
   end, "its rows 2 are not between 1 and 1", "a row that the image lacks")
-  sheet.frameWidth, sheet.rows = 0, ""
+  sheet.frames.width, sheet.frames.rows = 0, ""
 end)

@@ -85,9 +85,9 @@ check.run(function()
 
   -- A fade curve: the sound's volume over the distance to the listener, from reference to max, in place of OpenAL's model.
   local humSource = humNode.components.audio.source
-  humSource.falloff = "curve"
-  humSource.fade[1].blend = "steps"
-  humSource.fade[1].y, humSource.fade[2].y = 0.5, 0
+  humSource.place.falloff = "curve"
+  humSource.place.fade[1].blend = "steps"
+  humSource.place.fade[1].y, humSource.place.fade[2].y = 0.5, 0
   check.frames(1)
   local ex, ey = love.audio.getPosition()
   humNode.posX, humNode.posY = ex + 20, ey
@@ -97,12 +97,12 @@ check.run(function()
   humNode.posX = ex + 300
   check.frames(1)
   near(hum:getVolume(), humSource.volume * 0.5, "a step holds until the next point")
-  humSource.fade[1].blend = nil
+  humSource.place.fade[1].blend = nil
   check.frames(1)
   near(hum:getVolume(), humSource.volume * 0.5 * (1 - 250 / 350), "smooth from reference to max, as onlr.Curve's at gives it " .. table.concat({ love.audio.getPosition() }, " ") .. " " .. table.concat({ humNode:toWorld(0, 0) }, " "))
-  humSource.falloff = "model"
+  humSource.place.falloff = "model"
   check.frames(1)
-  check.equal(hum:getRolloff(), humSource.rolloff, "the model fades it again")
+  check.equal(hum:getRolloff(), humSource.place.rolloff, "the model fades it again")
 
   -- The listener: LÖVE's, at its node, with its distance model.
   local ears = assert(tree.find("Ears"))
@@ -123,7 +123,7 @@ check.run(function()
 
   -- A stereo sound has no place in the world.
   check.fails(function()
-    tree.newNode("Wide"):addComponent("audio.source", { sound = "sounds/wide.wav", positional = true })
+    tree.newNode("Wide"):addComponent("audio.source", { sound = "sounds/wide.wav", place = { positional = true } })
   end, "has one channel", "a stereo sound with a place is an error")
   local wide = tree.newNode("Wide too"):addComponent("audio.source", { sound = "sounds/wide.wav" })
   wide:play()
@@ -174,7 +174,7 @@ check.run(function()
   mixer:setEnabled(true)
 
   -- positional applies when a script changes it, as the other properties do.
-  beep.positional = true
+  beep.place.positional = true
   check.frames(1)
   check.equal(beep:get():isRelative(), false, "a sound that a script gives a place is in the world")
 end)

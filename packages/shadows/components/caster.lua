@@ -18,9 +18,7 @@ local find = require("shadows.find")
 ---@field private placed number[]? the points in the world that it was last given
 ---@field private given number[]? the transmission's red, green and blue and the group that its shadow shape was given last
 local Caster = {}
-Caster.needsAbove = { "shadows.world" }
-
-Caster.needs = { "onlr.shape" }
+Caster.needs = { "onlr.shape", { "shadows.world", where = "above" } }
 
 Caster.transmission = onlr.property.color({ 0, 0, 0, 1 }, {
   description = "Light colour transmitted through the caster (black blocks all light)",

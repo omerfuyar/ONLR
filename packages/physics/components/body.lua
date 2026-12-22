@@ -18,8 +18,8 @@ local find = require("physics.find")
 ---@field private applied table<string, any> the properties as they were last set on the body
 local Body = {}
 
+Body.needs = { { "physics.world", where = "tree" } }
 Body.conflicts = { "bump.body" }
-Body.needsInTree = { "physics.world" }
 
 Body.type = onlr.property.choice("dynamic", {
   choices = { "dynamic", "static", "kinematic" },

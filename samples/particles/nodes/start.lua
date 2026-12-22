@@ -14,25 +14,31 @@ return {
       components = {
         particles = {
           emitter = {
-            colors = {
-              blend = "smooth",
-              stops = {
-                { color = { 0.4, 0.7, 1, 1 }, position = 0 },
-                { color = { 0.4, 0.7, 1, 0 }, position = 1 },
+            emission = {
+              rate = 60,
+            },
+            look = {
+              colors = {
+                blend = "smooth",
+                stops = {
+                  { color = { 0.4, 0.7, 1, 1 }, position = 0 },
+                  { color = { 0.4, 0.7, 1, 0 }, position = 1 },
+                },
+              },
+              sizes = {
+                { x = 0, y = 1 },
+                { x = 1, y = 0.5 },
               },
             },
-            direction = -1.5708,
-            emissionRate = 60,
-            linearAcceleration = {
-              max = { x = 0, y = 200 },
-              min = { x = 0, y = 200 },
+            motion = {
+              direction = -1.5708,
+              linearAcceleration = {
+                max = { x = 0, y = 200 },
+                min = { x = 0, y = 200 },
+              },
+              speed = { max = 120, min = 80 },
+              spread = 0.4,
             },
-            sizes = {
-              { x = 0, y = 1 },
-              { x = 1, y = 0.5 },
-            },
-            speed = { max = 120, min = 80 },
-            spread = 0.4,
           },
         },
         probe = {},
@@ -47,16 +53,22 @@ return {
         particles = {
           emitter = {
             autoPlay = false,
-            colors = {
-              blend = "smooth",
-              stops = {
-                { color = { 1, 0.8, 0.2, 1 }, position = 0 },
-                { color = { 1, 0.2, 0.1, 0 }, position = 1 },
+            emission = {
+              particleLifetime = { max = 0.5, min = 0.5 },
+            },
+            look = {
+              colors = {
+                blend = "smooth",
+                stops = {
+                  { color = { 1, 0.8, 0.2, 1 }, position = 0 },
+                  { color = { 1, 0.2, 0.1, 0 }, position = 1 },
+                },
               },
             },
-            particleLifetime = { max = 0.5, min = 0.5 },
-            speed = { max = 100, min = 40 },
-            spread = 6.2832,
+            motion = {
+              speed = { max = 100, min = 40 },
+              spread = 6.2832,
+            },
           },
         },
         probe = {},
@@ -70,13 +82,15 @@ return {
       components = {
         particles = {
           emitter = {
-            emissionArea = {
-              distribution = "ellipse",
-              dx = 10,
-              dy = 6,
+            emission = {
+              area = {
+                distribution = "ellipse",
+                dx = 10,
+                dy = 6,
+              },
+              lifetime = 0.5,
+              particleLifetime = { max = 0.25, min = 0.25 },
             },
-            emitterLifetime = 0.5,
-            particleLifetime = { max = 0.25, min = 0.25 },
           },
         },
         probe = {},
@@ -90,14 +104,18 @@ return {
       components = {
         particles = {
           emitter = {
-            emissionArea = {
-              distribution = "borderellipse",
-              directionRelativeToCenter = true,
-              dx = 12,
-              dy = 12,
+            emission = {
+              area = {
+                distribution = "borderellipse",
+                directionRelativeToCenter = true,
+                dx = 12,
+                dy = 12,
+              },
+            },
+            motion = {
+              speed = { max = 10, min = 10 },
             },
             space = "local",
-            speed = { max = 10, min = 10 },
           },
         },
       },

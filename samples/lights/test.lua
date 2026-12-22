@@ -188,21 +188,21 @@ check.run(function()
   data:setPixel(1, 0, 1, 1, 1, 1)
   local cookie = love.graphics.newImage(data)
   cookie:setFilter("nearest", "nearest")
-  light.cookie = cookie
+  light.cookie.image = cookie
   check.frames(1)
   dark(20, 58, "a cookie's black blocks the light")
   bright(40, 58, "and its white lets it through")
-  light.cookiePlace.offset.x = -40
+  light.cookie.offset.x = -40
   check.frames(1)
   bright(20, 58, "a cookie moved left along the node's x lights there")
-  light.cookiePlace.offset.x = 0
-  light.cookiePlace.angle = math.pi / 2
-  light.cookiePlace.offset.y = 20
+  light.cookie.offset.x = 0
+  light.cookie.angle = math.pi / 2
+  light.cookie.offset.y = 20
   check.frames(1)
   dark(30, 45, "a cookie turned a quarter clockwise is black above, to its moved middle")
   bright(30, 58, "and white below it")
-  light.cookie = nil
-  light.cookiePlace.angle, light.cookiePlace.offset.y = 0, 0
+  light.cookie.image = nil
+  light.cookie.angle, light.cookie.offset.y = 0, 0
   check.frames(1)
   bright(20, 58, "without its cookie the lamp lights all around")
 
