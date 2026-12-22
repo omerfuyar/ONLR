@@ -1,5 +1,6 @@
 -- The component type shadows.light: a light at its node, which casters in its way cast shadows from. It belongs to the
--- nearest shadows.world on its node or above it, and follows its node's place and angle.
+-- nearest shadows.world on its node or above it, and follows its node's place, angle and scale: a node scaled by 2 lights twice as
+-- far, as its mark in the node view shows, and a stretched node as far as its longer side (DESIGN 11.14).
 local onlr = require("onlr")
 require("shadows")
 local Light = require("shadows.Light")
@@ -14,7 +15,7 @@ local find = require("shadows.find")
 local Lamp = {}
 Lamp.needs = { { "shadows.world", where = "above" } }
 
-Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels" })
+Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels, scaled with the node" })
 Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
 Lamp.arc = onlr.property.number(2 * math.pi, {
   min = 0,
@@ -60,26 +61,32 @@ function Lamp:_sync()
   end
   local x, y = self.node:toWorld(0, 0)
   local ax, ay = self.node:toWorld(1, 0)
+  local bx, by = self.node:toWorld(0, 1)
   light:SetPosition(x, y)
   -- Shädows' beam points up at its angle 0, and the node's way is along its x axis, so a quarter turn more
   light:SetAngle(math.deg(math.atan2(ay - y, ax - x)) + 90)
-  if light:GetRadius() ~= self.radius then
-    light:SetRadius(self.radius)
+  -- Shädows' light is round, so a stretched node's reaches as far as its longer side
+  local scale = math.max(math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2), math.sqrt((bx - x) ^ 2 + (by - y) ^ 2))
+  local radius = math.max(1, self.radius * scale)
+  if light:GetRadius() ~= radius then
+    light:SetRadius(radius)
   end
   light:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
   -- Shädows takes the arc in degrees, and lights all around from 360
-  light.Arc, light.Blur, light.SizeRadius = math.min(360, math.deg(self.arc)), self.blur, self.sizeRadius
+  light.Arc, light.Blur, light.SizeRadius = math.min(360, math.deg(self.arc)), self.blur, self.sizeRadius * scale
   local given = self.given or {}
   self.given = given
-  self:_cookie(light, given)
+  self:_cookie(light, given, scale)
   self:_ignore(light, given)
 end
 
 -- Gives Shädows the cookie and its place when they changed. Shädows turns a cookie with the light's angle, a quarter turn
--- more than the node's way, and moves it along the light's axes: so the node's x is the light's y, and its y the light's -x.
+-- more than the node's way, and moves it along the light's axes: so the node's x is the light's y, and its y the light's -x. Its
+-- place and its size grow with the node's scale, as the radius does.
 ---@param light table Light instance
 ---@param given table Cached projection shape
-function Lamp:_cookie(light, given)
+---@param scale number the node's scale in the world
+function Lamp:_cookie(light, given, scale)
   local cookie = self.cookie
   if given.cookie ~= cookie.image then
     light:SetCookie(cookie.image)
@@ -87,12 +94,12 @@ function Lamp:_cookie(light, given)
   end
   local x, y, angle = cookie.offset.x, cookie.offset.y, cookie.angle
   local sx, sy = cookie.scale.x, cookie.scale.y
-  if given.x ~= x or given.y ~= y or given.angle ~= angle or given.sx ~= sx or given.sy ~= sy then
+  if given.x ~= x or given.y ~= y or given.angle ~= angle or given.sx ~= sx or given.sy ~= sy or given.scale ~= scale then
     if sx <= 0 or sy <= 0 then
       error(("shadows.light on %s: its cookie scale must be above 0, not %g, %g"):format(self.node.name, sx, sy), 0)
     end
-    light:SetCookieTransform(y, -x, math.deg(angle) - 90, sx, sy)
-    given.x, given.y, given.angle, given.sx, given.sy = x, y, angle, sx, sy
+    light:SetCookieTransform(y * scale, -x * scale, math.deg(angle) - 90, sx * scale, sy * scale)
+    given.x, given.y, given.angle, given.sx, given.sy, given.scale = x, y, angle, sx, sy, scale
   end
 end
 

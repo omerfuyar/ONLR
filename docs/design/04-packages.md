@@ -566,12 +566,11 @@ The engine's `onlr.screen` wraps Ulydev's push, which draws a game at a fixed si
 - A node that is turned off takes its light or its caster out of the world, and turning it on puts it back (6.4).
 - `get()` gives Shädows' own object, for what the components do not do: the world's `LightWorld`, with its rooms, stars and cameras, a light's `Light`, with `SetImage`, and a caster's shadow shape, which is made again when the shape's kind changes.
 - Shädows sets a global, `shadows`, through Lua's `module`. So the package ships ONLR's copy of it, changed so that it sets none, and the `lights` sample checks so (11.2). The copy also renames a uniform of its drop shadows, `textureSize`, which GLSL 1.30 and later have as a function, so Windows drivers' stricter compilers refused the shader. `library/ONLR.md` lists the changes.
+- A light follows its node's place, angle and scale: a node scaled by 2 lights twice as far, with its `sizeRadius` and its cookie's place and size, as its mark in the node view shows; Shädows' light is round, so a stretched node's reaches as far as its longer side. Built on 2026-12-22.
 - The node view shows a light's reach, or its beam, and the shape's outline (10). The light itself shows only in the game, as the world has no `drawTreeEditor` (6.5).
 - The limits, as they are now:
-  - A light's `radius` does not grow with its node's scale.
   - Soft edges, `blur`, which is on by default, cost each frame in proportion to the light's area. On a weak GPU they are what costs: drawn in software, as the checks draw, the gallery's room of two lights of radius 260 and 420 took 90 ms a frame with them and 9 without, where every other room takes about 1.5. A game for phones sets its world's `quality` to `low`, or turns `blur` off on its large lights.
   - Each caster is a body of Shädows' own. Shädows' bodies of many shapes, its heights, its images, normal maps and height maps, its rooms and its stars have no component: a script makes them on `get()`. Nor do its cameras, more than the world's one, as for a split screen, its layers of what a camera lights, its particle lights, and its overlay of what it draws, for finding faults. A particle light draws a LÖVE particle system as its light, around the light's place; `particles.emitter`'s particles of the space `world` are at their places in the world instead (11.6), so the two do not yet meet.
-  - The cookie's place does not grow with its node's scale, as the radius does not.
   - A polygon is meant to be convex, as a physics collider's is (11.4); a concave one is not tested.
   - Each caster that moves makes the shadows of the lights that reach it again, which is slow for many moving casters.
 

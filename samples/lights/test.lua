@@ -1,5 +1,5 @@
 -- Checks the shadows package (DESIGN 11.14): the library sets no global; a lamp lights the ground near it and not far
--- from it; a wall casts a shadow behind it; a lamp follows its node and takes its colour; a wall turned off casts
+-- from it; a wall casts a shadow behind it; a lamp follows its node, takes its colour and grows with its scale; a wall turned off casts
 -- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and group, the
 -- world's quality, and a light's cookie reach Shädows.
 local check = require("check")
@@ -85,6 +85,15 @@ check.run(function()
   local r, g, b = rgb(130, 92)
   check.ok(r > 128 and g < 30 and b < 30, ("a red lamp lights red: %d %d %d"):format(r, g, b))
   light.color = { 1, 1, 1, 1 }
+  -- its node's scale sizes it, as its mark in the node view shows: a stretched node lights as far as its longer side
+  local radius, size = light.radius, light.sizeRadius
+  lamp.sclX, lamp.sclY = 2, 2
+  check.frames(1)
+  check.equal({ light:get():GetRadius(), light:get().SizeRadius }, { radius * 2, size * 2 }, "a node scaled by 2 lights twice as far")
+  lamp.sclX, lamp.sclY = 1, 3
+  check.frames(1)
+  check.equal(light:get():GetRadius(), radius * 3, "a stretched node lights as far as its longer side")
+  lamp.sclX, lamp.sclY = 1, 1
   lamp.posX, lamp.posY = 30, 30
 
   -- Its arc is in radians, as every angle is: a quarter turn lights ahead of its node's way, 37 degrees to the side of it,
