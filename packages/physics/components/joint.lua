@@ -31,6 +31,8 @@ local find = require("physics.find")
 ---@field private applied table<string, any> the values that tune it, as they were last set
 local Joint = {}
 
+Joint.description = "Connects two physics.body components with a constraint."
+
 Joint.kind = onlr.property.choice("hinge", { choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" } })
 Joint.other = onlr.property.component("physics.body", { description = "Target physics.body to connect to" })
 Joint.collide = onlr.property.bool(false, { description = "Allow connected bodies to collide with each other" })

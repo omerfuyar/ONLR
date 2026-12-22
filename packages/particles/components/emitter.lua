@@ -12,6 +12,8 @@ local onlr = require("onlr")
 ---@field private made table? the properties that the system was set from, to tell whether a script changed one
 local Emitter = {}
 
+Emitter.description = "2D particle emitter."
+
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
 local function range(min, max, options, angle)
   return onlr.property.group({ min = onlr.property.number(min, { angle = angle }), max = onlr.property.number(max, { angle = angle }) }, options)
@@ -38,7 +40,7 @@ Emitter.emission = onlr.property.group({
     angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
     directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
   }, { description = "Spawn shape around the node (dx/dy are half-extents)" }),
-})
+}, { description = "Emission timing, rate, and spawn shape." })
 
 ---Direction, speed, acceleration, and damping.
 Emitter.motion = onlr.property.group({
@@ -49,26 +51,25 @@ Emitter.motion = onlr.property.group({
   radialAcceleration = range(0, 0, { description = "Radial acceleration outward from the emitter" }),
   tangentialAcceleration = range(0, 0, { description = "Tangential acceleration around the emitter" }),
   linearDamping = range(0, 0),
-})
+}, { description = "Direction, speed, acceleration, and damping." })
 
 ---Size, colour, rotation, and spin over particle lifetime.
 Emitter.look = onlr.property.group({
-  size = onlr.property.number(1, { min = 0, label = "Size multiplier", description = "Base scale multiplier applied to the Sizes curve" }),
+  size = onlr.property.number(1, { min = 0, description = "Base scale multiplier applied to the sizes curve" }),
   -- the curve's grid has a line at each of the 8 places where LÖVE reads it
   sizes = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 1 } }, {
-    label = "Size over time", columns = 7,
+    columns = 7,
     description = "Particle size multiplier over lifetime (sampled at 8 points)",
   }),
   sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random size variation across particles (0..1)" }),
   colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
-    label = "Color over time",
     description = "Particle colour and alpha over lifetime (sampled at 8 stops)",
   }),
   rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true),
   spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true),
   spinVariation = onlr.property.number(0, { min = 0, max = 1 }),
   relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" }),
-})
+}, { description = "Size, colour, rotation, and spin over particle lifetime." })
 
 ---Sprite-sheet frame settings (optional).
 Emitter.frames = onlr.property.group({
@@ -76,7 +77,7 @@ Emitter.frames = onlr.property.group({
   height = onlr.property.integer(0, { min = 0, when = { width = { min = 1 } }, description = "Frame height in pixels (0 uses the full image)" }),
   columns = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid column or range (eg. 3, 1-4, 4-1); leave empty for all columns" }),
   rows = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid row or range (eg. 1, 1-3, 3-1); leave empty for all rows" }),
-})
+}, { description = "Sprite-sheet frame settings (optional)." })
 
 -- The picture of a particle without an image: a white circle, made once and shared.
 local dot

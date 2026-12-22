@@ -14,6 +14,8 @@ local LightWorld = require("shadows.LightWorld")
 ---@field private side number? the side of the square whose light Shädows draws, in what the world draws into
 local World = {}
 
+World.description = "Lighting world that darkens unlit areas under this node."
+
 World.color = onlr.property.color({ 0, 0, 0, 1 }, {
   description = "Ambient color multiplied over unlit areas",
 })

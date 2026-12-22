@@ -9,6 +9,8 @@ local onlr = require("onlr")
 ---@field private time number?
 local Shake = {}
 
+Shake.description = "Camera shake effect."
+
 Shake.needs = { "onlr.camera.view" }
 
 Shake.amplitude = onlr.property.vector(8, 8, { description = "Maximum positional shake offset across X and Y" })

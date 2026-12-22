@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.gaussianblur : onlr.Component
 local Effect = {}
 
+Effect.description = "Smooth Gaussian blur effect."
+
 Effect.sigma = onlr.property.number(1, { min = 0, description = "Blur strength" })
 
 effect.declare(Effect, "gaussianblur", function(self)

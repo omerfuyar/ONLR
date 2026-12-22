@@ -10,14 +10,16 @@ local onlr = require("onlr")
 ---@field shakeRot number? added to its angle when it draws
 local Camera = {}
 
+Camera.description = "2D camera that transforms its node and children into view."
+
 ---Camera focus position
 Camera.posX = onlr.property.number(0, { description = "World-space centre point shown at the middle of the screen" })
 Camera.posY = onlr.property.number(0)
 Camera.rot = onlr.property.number(0, { angle = true, description = "Camera rotation angle" })
 Camera.zoom = onlr.property.number(1, { min = 0.01, description = "Zoom level (2 = twice as large)" })
 ---Viewport width and height (0 uses the game screen size)
-Camera.width = onlr.property.number(0, { min = 0 })
-Camera.height = onlr.property.number(0, { min = 0 })
+Camera.width = onlr.property.number(0, { min = 0, description = "Viewport width in pixels (0 uses the game screen size)" })
+Camera.height = onlr.property.number(0, { min = 0, description = "Viewport height in pixels (0 uses the game screen size)" })
 
 -- Its zoom, no smaller than the property's least, which a script may set past: a zoom of 0 or less shows nothing that a screen can draw.
 local function zoomOf(self)

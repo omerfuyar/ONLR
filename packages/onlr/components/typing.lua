@@ -5,18 +5,20 @@ local onlr = require("onlr")
 ---@class onlr.typing : onlr.Component
 local Typing = {}
 
+Typing.description = "Typewriter reveal effect for onlr.text."
+
 Typing.needs = { "onlr.text" }
 
 ---Delay settings (speed 0 shows all text immediately)
 Typing.speed = onlr.property.number(30, { min = 0, description = "Characters revealed per second (0 = instant)" })
 ---Sound played as characters appear
-Typing.sound = onlr.property.sound()
+Typing.sound = onlr.property.sound({ description = "Sound played as characters appear" })
 ---Characters revealed between sound plays
 Typing.soundEvery = onlr.property.integer(2, { min = 1, description = "Number of characters per sound trigger" })
 ---Random pitch range for typing sounds
-Typing.pitch = onlr.property.group({ min = onlr.property.number(0.9, { min = 0.01 }), max = onlr.property.number(1.1, { min = 0.01 }) })
+Typing.pitch = onlr.property.group({ min = onlr.property.number(0.9, { min = 0.01 }), max = onlr.property.number(1.1, { min = 0.01 }) }, { description = "Random pitch range for typing sounds" })
 ---Start typing automatically when the node loads
-Typing.playOnStart = onlr.property.bool(true)
+Typing.playOnStart = onlr.property.bool(true, { description = "Start typing automatically when the node loads" })
 
 function Typing:start()
   if self.playOnStart then

@@ -8,6 +8,8 @@ local flux = require("flux")
 ---@field private group flux.Group
 local Tweens = {}
 
+Tweens.description = "Smoothly animates numeric properties over time."
+
 function Tweens:load()
   self.group = flux.group()
 end

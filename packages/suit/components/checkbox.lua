@@ -7,6 +7,8 @@ local widget = require("suit.widget")
 ---@field private box {checked: boolean, text: string}?
 local Checkbox = {}
 
+Checkbox.description = "Toggleable checkbox with a text label."
+
 Checkbox.text = onlr.property.string("Checkbox", { translate = true })
 Checkbox.checked = onlr.property.bool(false, { description = "Checked state" })
 Checkbox.font = onlr.property.font({ size = 12 })

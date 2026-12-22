@@ -18,6 +18,8 @@ local find = require("physics.find")
 ---@field private applied table<string, any> the properties as they were last set on the body
 local Body = {}
 
+Body.description = "2D rigid physics body."
+
 Body.needs = { { "physics.world", where = "tree" } }
 Body.conflicts = { "bump.body" }
 

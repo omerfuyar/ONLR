@@ -7,6 +7,8 @@ local onlr = require("onlr")
 ---@field private points number[]? the path's points left, x, y, x, y, in the world
 ---@field private at integer the index of the x of the point that it walks to
 local Mover = {}
+
+Mover.description = "Moves a node along an astar.finder path."
 Mover.needs = { { "astar.finder", where = "tree" } }
 
 Mover.finder = onlr.property.component("astar.finder", { description = "Pathfinder to use; leave empty to use the first astar.finder in the node tree" })

@@ -223,6 +223,7 @@ local function answer(name)
     type = "answer",
     name = name,
     file = info.file,
+    description = info.description,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,

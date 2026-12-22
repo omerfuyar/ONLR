@@ -8,6 +8,8 @@ local effect = require("moonshine.effect")
 ---@class moonshine.effect.vignette : onlr.Component
 local Effect = {}
 
+Effect.description = "Vignette edge darkening effect."
+
 Effect.radius = onlr.property.number(0.8, { min = 0, description = "Start radius from the screen centre (1 = edge)" })
 Effect.softness = onlr.property.number(0.5, { min = 0, description = "Softness of the vignette falloff" })
 Effect.opacity = onlr.property.number(0.5, { min = 0, max = 1 })

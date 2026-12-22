@@ -7,14 +7,16 @@ local save = require("onlr.library.save")
 ---@class onlr.saved : onlr.Component
 local Saved = {}
 
+Saved.description = "Marks a node and selected component properties to persist in save files."
+
 ---Save node transform (position, rotation, scale, z)
-Saved.place = onlr.property.bool(true)
+Saved.place = onlr.property.bool(true, { description = "Save node transform (position, rotation, scale, z)" })
 ---Save whether the node is active
-Saved.active = onlr.property.bool(false, { label = "On or off" })
+Saved.active = onlr.property.bool(false, { description = "Save whether the node is active" })
 ---Remember whether this node was destroyed or dynamically spawned
-Saved.exists = onlr.property.bool(true)
+Saved.exists = onlr.property.bool(true, { description = "Remember whether this node was destroyed or dynamically spawned" })
 ---Component properties to include in save files (eg. player.coins)
-Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }))
+Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }), { description = "Component properties to include in save files (eg. player.coins)" })
 
 function Saved:load()
   save._loaded(self.node)

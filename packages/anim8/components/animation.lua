@@ -13,6 +13,8 @@ local anim8 = require("anim8")
 ---@field private _editor boolean? is in the node view or not
 local Animation = {}
 
+Animation.description = "Plays the frames of a sprite sheet on the node's onlr.sprite."
+
 Animation.needs = { "onlr.sprite" }
 
 ---Grid used to cut the sprite's image into frames.
@@ -22,7 +24,7 @@ Animation.grid = onlr.property.group({
   left = onlr.property.integer(0, { min = 0, description = "Space between the image's left edge and the first frame" }),
   top = onlr.property.integer(0, { min = 0, description = "Space between the image's top edge and the first frame" }),
   border = onlr.property.integer(0, { min = 0, description = "Space between frames, horizontally and vertically" }),
-})
+}, { description = "Grid used to cut the sprite's image into frames." })
 
 ---Animations playing through the grid's frames one after another.
 Animation.animations = onlr.property.list(onlr.property.group({
@@ -40,7 +42,7 @@ Animation.animations = onlr.property.list(onlr.property.group({
     {
       description = "Sequence of the grid's frames"
     }),
-}))
+}), { description = "Animations playing through the grid's frames one after another." })
 Animation.first = onlr.property.string("",
   { description = "The animation that plays first, leave it empty to go sequentially" })
 

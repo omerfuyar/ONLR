@@ -6,6 +6,8 @@ local onlr = require("onlr")
 ---@class onlr.camera.follow : onlr.Component
 local Follow = {}
 
+Follow.description = "Moves the camera to follow a target node."
+
 Follow.needs = { "onlr.camera.view" }
 
 Follow.target = onlr.property.node({ description = "Target node for the camera to follow" })

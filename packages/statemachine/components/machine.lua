@@ -10,14 +10,16 @@ local machine = require("statemachine")
 ---@field private built table[] the events that the machine was made of, to tell when a script changed them
 local Machine = {}
 
+Machine.description = "Finite state machine for the node."
+
 ---Starting state name; leave empty for none.
-Machine.initial = onlr.property.string("idle")
+Machine.initial = onlr.property.string("idle", { description = "Starting state name; leave empty for none." })
 ---Transition events defined by name, source states, and target state.
 Machine.events = onlr.property.list(onlr.property.group({
   name = onlr.property.string("go"),
   from = onlr.property.string("idle", { description = "Source states separated by commas, or * for any" }),
   to = onlr.property.string("idle"),
-}))
+}), { description = "Transition events defined by name, source states, and target state." })
 
 -- The names that lua-state-machine's machine has of its own, which an event's name would hide.
 local TAKEN = {

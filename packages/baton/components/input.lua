@@ -11,6 +11,8 @@ local baton = require("baton")
 ---@field private made table? the properties that the player was made from, to tell whether a script changed one
 local Input = {}
 
+Input.description = "Player input mapping for keyboard, mouse, and gamepads."
+
 Input.controls = onlr.property.list(onlr.property.group({
   name = onlr.property.string("jump"),
   sources = onlr.property.string("key:space", {

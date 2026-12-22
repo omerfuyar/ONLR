@@ -7,6 +7,8 @@ local widget = require("suit.widget")
 ---@field private field table? SUIT's own: the text, the cursor and how far the text is moved
 local Input = {}
 
+Input.description = "Single-line text input field."
+
 Input.text = onlr.property.string("", { description = "Input text" })
 Input.font = onlr.property.font({ size = 12 })
 Input.width = onlr.property.number(100, { min = 1 })

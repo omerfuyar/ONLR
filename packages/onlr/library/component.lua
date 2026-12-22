@@ -31,6 +31,7 @@ end
 ---that its components have these fields.
 ---@class onlr.Component
 ---@field node onlr.Node
+---@field description? string short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
@@ -55,6 +56,7 @@ end
 ---@field name string such as "bump.body"
 ---@field table table the table that the type's file returns
 ---@field file string the type's file
+---@field description string? short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
@@ -63,7 +65,7 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, description = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -338,7 +340,11 @@ function component.type(name)
     error(file .. ": isEnabled and setEnabled are the engine's", 0)
   end
 
-  info = { name = name, table = t, file = file, properties = {}, needs = {}, conflicts = {}, meta = { __index = t } }
+  local desc = rawget(t, "description")
+  if desc ~= nil and type(desc) ~= "string" then
+    error(("%s: description must be a string"):format(file), 0)
+  end
+  info = { name = name, table = t, file = file, description = (desc ~= "" and desc or nil), properties = {}, needs = {}, conflicts = {}, meta = { __index = t } }
   for key, value in pairs(t) do
     if property.isDeclaration(value) then
       local why = refused(key)

@@ -6,14 +6,16 @@ local onlr = require("onlr")
 ---@field shown integer? how many letters show, from the first: all when nil. onlr.typing sets it; it is not a property.
 local Text = {}
 
+Text.description = "Renders text with optional rich-text tags (eg. [color=#ff4040], [wave], [shake])."
+
 ---Text content with optional rich-text markup
-Text.text = onlr.property.string("", { translate = true })
+Text.text = onlr.property.string("", { translate = true, description = "Text content with optional rich-text markup" })
 ---Font file and size (uses default font if no file is set)
-Text.font = onlr.property.font()
+Text.font = onlr.property.font({ description = "Font file and size (uses default font if no file is set)" })
 Text.color = onlr.property.color({ 1, 1, 1, 1 })
 ---Text alignment within the wrap width
 Text.width = onlr.property.number(0, { min = 0, description = "Maximum line width in pixels before wrapping (0 disables wrapping)" })
-Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" }, when = { width = { min = 0.001 } } })
+Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" }, when = { width = { min = 0.001 } }, description = "Text alignment within the wrap width" })
 
 ---The text parsed, with its marks (onlr.richtext): made again when the text changes.
 ---@return onlr.RichText

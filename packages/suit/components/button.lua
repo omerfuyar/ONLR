@@ -6,6 +6,8 @@ local widget = require("suit.widget")
 ---@class suit.button : suit.widget
 local Button = {}
 
+Button.description = "Clickable text button."
+
 Button.text = onlr.property.string("Button", { translate = true })
 Button.font = onlr.property.font({ size = 12 })
 Button.align = onlr.property.choice("center", { choices = { "left", "center", "right" } })
