@@ -37,6 +37,8 @@ local FAMILIES = {
   property = { "#355C8A", "#B4CCEC" },
   node = { "#2F6E6A", "#A9DCD7" },
   math = { "#4E6B3A", "#C2DDAD" },
+  value = { "#3E6B5A", "#B0DCC9" },
+  pattern = { "#6B5A2B", "#E6D3A3" },
   input = { "#8A5A2B", "#F0CDA8" },
   output = { "#6B4A8A", "#D6C2EC" },
   debug = { "#8A7A2B", "#EDE2A6" },
@@ -215,7 +217,30 @@ local function idsOf(data)
   for _, block in ipairs(data.blocks or {}) do
     taken[block.id] = true
   end
+  for _, frame in ipairs(data.frames or {}) do
+    taken[frame.id] = true
+  end
   return taken
+end
+
+-- Frames (DESIGN 13.9): titled boxes behind the blocks, which ui's board moves with the blocks inside them and sizes by their corner.
+
+-- The colours that a frame's menu offers, by their names, each the title bar's, which the box shows a fifth of; Grey, a frame's
+-- without one, is the flow family's, which shows on the board as the theme's own bar colour would not.
+local FRAME_GREY = "#55595F"
+local FRAME_COLORS = {
+  { "Grey", nil }, { "Red", "#8E3B3B" }, { "Orange", "#8A5A2B" }, { "Yellow", "#8A7A2B" }, { "Green", "#4E6B3A" }, { "Blue", "#355C8A" },
+  { "Purple", "#6B4A8A" },
+}
+
+---The frame of an id, and its place in the list.
+---@return onlr.GraphFrame?, integer?
+local function frameOf(data, id)
+  for i, frame in ipairs(data.frames or {}) do
+    if frame.id == id then
+      return frame, i
+    end
+  end
 end
 
 -- Blocks are kept in the order of their ids (DESIGN 6.8), so a new one goes in its place and a change writes few lines.
@@ -532,6 +557,9 @@ function Graph:blockMenu(id)
         disconnect(d, ids)
       end)
     end },
+    { label = "Add Frame", tooltip = "Put a frame around the selected blocks", onClick = function()
+      self:addFrame()
+    end },
   }
   -- a block that names a component type, as Get Component, opens the type's file, as the inspector's Open does (DESIGN 13.4)
   local t = types and types[block.type]
@@ -574,6 +602,125 @@ function Graph:messageDocs(fresh)
   return self.messages
 end
 
+---Ctrl+F (DESIGN 13.9): a core menu of the graph's blocks, which typing searches, by shared.blockLabel; the chosen one is chosen and the
+---view centres on it, as a console's link to a block does.
+function Graph:findBlock()
+  local data, _, types = self:graph()
+  if not data then
+    return
+  end
+  local entries = {}
+  for _, block in ipairs(data.blocks or {}) do
+    local id = block.id
+    entries[#entries + 1] = { label = shared.blockLabel(block, types), onClick = function()
+      self:choose({ id })
+      ui.fit(self.panel, "board", { id })
+      self.panel:redraw()
+    end }
+  end
+  table.sort(entries, function(a, b)
+    return a.label:lower() < b.label:lower()
+  end)
+  if not entries[1] then
+    entries[1] = { label = "The graph has no blocks", enabled = false }
+  end
+  self.panel:openMenu(entries)
+end
+
+---Adds a frame (DESIGN 13.9): around the chosen blocks, with a grid's step of room, else of a size of its own at a place of the
+---board; it is chosen, as a new block is.
+---@param bx number?
+---@param by number?
+function Graph:addFrame(bx, by)
+  local data = self:graph()
+  if not data then
+    return
+  end
+  local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+  local rects = self:rects()
+  local board = rects.board
+  -- the board's zoom, from two points of the panel that ui.boardPoint gives as the board's
+  local x1 = ui.boardPoint(self.panel, "board", 0, 0)
+  local x2 = ui.boardPoint(self.panel, "board", 100, 0)
+  local zoom = x1 and x2 and x2 ~= x1 and 100 / (x2 - x1) or 1
+  for _, block in ipairs(self:chosenBlocks(data)) do
+    local r = rects[block.id]
+    if r and board then
+      -- a block's size in the board's units, from its rectangle in the panel's
+      left, top = math.min(left, block.x), math.min(top, block.y)
+      right, bottom = math.max(right, block.x + r.width / zoom), math.max(bottom, block.y + r.height / zoom)
+    end
+  end
+  local x, y, width, height
+  if left <= right then
+    x, y = math.floor((left - 32) / 16) * 16, math.floor((top - 48) / 16) * 16
+    width, height = math.ceil((right + 32) / 16) * 16 - x, math.ceil((bottom + 32) / 16) * 16 - y
+  else
+    x, y, width, height = math.floor((bx or 0) / 16 + 0.5) * 16, math.floor((by or 0) / 16 + 0.5) * 16, 320, 192
+  end
+  local made
+  self:change("Add Frame", function(d)
+    d.frames = d.frames or {}
+    made = { id = format.newId(idsOf(d)), x = x, y = y, width = width, height = height, title = "Frame" }
+    d.frames[#d.frames + 1] = made
+  end)
+  if made then
+    self:choose({ made.id })
+  end
+end
+
+---A frame's menu (DESIGN 13.9): Rename, by what is typed into the menu's search, its colour, and Delete, which leaves its blocks.
+---@param id string
+function Graph:frameMenu(id)
+  local data = self:graph()
+  local frame = data and frameOf(data, id)
+  if not frame then
+    return
+  end
+  if not self.chosen[id] then
+    self:choose({ id })
+  end
+  local colors = {}
+  for _, pair in ipairs(FRAME_COLORS) do
+    colors[#colors + 1] = { label = pair[1], checked = frame.color == pair[2], onClick = function()
+      self:change("Color Frame", function(d)
+        local f = frameOf(d, id)
+        if f then
+          f.color = pair[2]
+        end
+      end)
+    end }
+  end
+  self.panel:openMenu({
+    -- typing names it, as a named entry takes the menu's search (OpenECS DESIGN 6.8)
+    { label = "Rename to", named = true, tooltip = "Type the frame's new title, then choose this", onClick = function()
+      local title = ecs.menu.search()
+      if title ~= "" then
+        self:change("Rename Frame", function(d)
+          local f = frameOf(d, id)
+          if f then
+            f.title = title
+          end
+        end)
+      end
+    end },
+    { label = "Color", entries = colors },
+    { line = true },
+    { label = "Delete", keys = "Delete", tooltip = "Delete the frame; its blocks stay", onClick = function()
+      self:change("Delete Frame", function(d)
+        local _, i = frameOf(d, id)
+        if i then
+          table.remove(d.frames, i)
+          if not d.frames[1] then
+            d.frames = nil
+          end
+        end
+      end)
+      self.chosen = {}
+    end },
+  })
+end
+
 ---Deletes the chosen blocks, as one change.
 function Graph:deleteChosen()
   local data = self:graph()
@@ -581,8 +728,18 @@ function Graph:deleteChosen()
     return
   end
   local ids = self.chosen
-  self:change(#self:chosenBlocks(data) == 1 and "Delete Block" or "Delete Blocks", function(d)
+  local blocks = #self:chosenBlocks(data)
+  self:change(blocks == 0 and "Delete Frame" or blocks == 1 and "Delete Block" or "Delete Blocks", function(d)
     removeBlocks(d, ids)
+    -- the chosen frames go too, and the blocks inside them stay
+    for i = #(d.frames or {}), 1, -1 do
+      if ids[d.frames[i].id] then
+        table.remove(d.frames, i)
+      end
+    end
+    if d.frames and not d.frames[1] then
+      d.frames = nil
+    end
   end)
   self.chosen = {}
   self.panel:redraw()
@@ -951,7 +1108,10 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
       end) or nil
     -- a node, or a component, that no wire gives is the component's own (DESIGN 6.8); an input that its type gives when no wire
     -- feeds it, as a pattern's UV, names what it is
-    if not wired and pin.givenLabel then
+    -- a fixed input, as a Value block's, is only its field: no wire feeds it (blocks/value.lua)
+    if pin.fixed then
+      return ui.row({ gap = 6, align = "center" }, { field or false })
+    elseif not wired and pin.givenLabel then
       field = ui.text(pin.givenLabel, { style = STYLES.note })
     elseif not wired and not field and (pinKind == "node" or pinKind == "onlr.Component") then
       field = ui.text("its own", { style = STYLES.note })
@@ -1224,13 +1384,15 @@ function Graph:blockElement(data, kind, types, kinds, block)
   -- a block that the graph's error names is red, with the error as its tooltip (DESIGN 13.9)
   local problem = self.problem and self.problem.block == block.id and self.problem.message
     or self.gone and self.gone[block.id]
+  local warning = not problem and self.warnings and self.warnings[block.id]
   -- a Message of a package's message says when it is sent, as its entry in the list does (DESIGN 6.8, 13.9)
   local doc = (self.liveCalls and self.liveCalls[block.id] or {}).doc
   if block.type == "event.message" and block.values and block.values.name then
     doc = self:messageDocs()[block.values.name]
   end
   return ui.block({ id = block.id, x = block.x or 0, y = block.y or 0, title = t.label or block.type,
-    color = problem and "error" or familyColor(t.family), tooltip = problem or doc or t.doc or nil }, rows)
+    color = problem and "error" or warning and "warning" or familyColor(t.family),
+    tooltip = problem or warning and ("%s\n%s"):format(warning, doc or t.doc or "") or doc or t.doc or nil }, rows)
 end
 
 -- The wires of the board, each at its end that takes one, in its output's colour.
@@ -1504,6 +1666,9 @@ function Graph:openList(px, py, bx, by, fromPin)
         newProperty = new, pin = "", tooltip = ("Create %s property %s and add a Get block"):format(propertyKind, new.name) })
     end
     entries[#entries + 1] = { label = "New property", entries = newEntries }
+    entries[#entries + 1] = { label = "New frame", tooltip = "Add a frame here, a titled box that groups blocks", onClick = function()
+      self:addFrame(bx, by)
+    end }
     entries[#entries + 1] = { line = true }
   end
   -- the properties first, each a block of its own
@@ -1951,10 +2116,33 @@ function Graph:view(surface)
   ---@cast kind string
   ---@cast types table
   local kinds = pinKinds(data, kind, types)
+  -- what is likely wrong, though the graph builds: amber blocks, each with why as its tooltip (DESIGN 13.9)
+  local ok, warnings = pcall(wires.warnings, data, types, kind)
+  self.warnings = {}
+  self.warned = self.warned or {}
+  for _, w in ipairs(ok and warnings or {}) do
+    self.warnings[w.block] = self.warnings[w.block] or w.message
+    -- the console says each once, by its graph, block and message, as the owner chose on 2026-12-22
+    local key = tostring(self.file) .. "\0" .. tostring(w.block) .. "\0" .. w.message
+    if not self.warned[key] then
+      self.warned[key] = true
+      local b = blockOf(data, w.block)
+      local t = b and types[b.type]
+      console.add(("%s: %s: %s"):format(tostring(self.file), t and t.label or tostring(w.block), w.message), "warning", nil, "onlr")
+    end
+  end
   local blocks, selected = {}, {}
+  -- the frames, which the board draws behind the blocks (DESIGN 13.9)
+  for _, frame in ipairs(data.frames or {}) do
+    blocks[#blocks + 1] = ui.frame({ id = frame.id, x = frame.x, y = frame.y, width = frame.width, height = frame.height,
+      title = frame.title, color = frame.color or FRAME_GREY })
+    if self.chosen[frame.id] then
+      selected[#selected + 1] = frame.id
+    end
+  end
   ---@type ui.Element
-  for i, block in ipairs(data.blocks or {}) do
-    blocks[i] = self:blockElement(data, kind, types, kinds, block)
+  for _, block in ipairs(data.blocks or {}) do
+    blocks[#blocks + 1] = self:blockElement(data, kind, types, kinds, block)
     if self.chosen[block.id] then
       selected[#selected + 1] = block.id
     end
@@ -1981,24 +2169,39 @@ function Graph:view(surface)
         end
         self.panel:redraw()
       end,
-      -- a drag of blocks moves them as one change, at its end
+      -- a drag of blocks moves them as one change, at its end; a frame's moves the blocks inside it too, and its corner sizes it
       onMove = function(places)
-        local count = 0
-        for _ in pairs(places) do
+        local count, frames, sized = 0, 0, false
+        for id, place in pairs(places) do
           count = count + 1
+          frames = frames + (frameOf(data, id) and 1 or 0)
+          sized = sized or place.width ~= nil
         end
-        self:change(count == 1 and "Move Block" or "Move Blocks", function(d)
+        local label = sized and "Resize Frame" or frames > 0 and "Move Frame" or count == 1 and "Move Block" or "Move Blocks"
+        self:change(label, function(d)
           for id, place in pairs(places) do
-            local b = blockOf(d, id)
+            local b = blockOf(d, id) or frameOf(d, id)
             if b then
               b.x, b.y = math.floor(place.x + 0.5), math.floor(place.y + 0.5)
+              if place.width then
+                b.width, b.height = math.floor(place.width + 0.5), math.floor(place.height + 0.5)
+              end
             end
           end
         end)
       end,
+      -- a double click on a frame's title renames it
+      onOpen = function(id)
+        if frameOf(data, id) then
+          self:frameMenu(id)
+        end
+      end,
       -- a right click on a block opens its menu; on empty space, the list of blocks, which adds one there
       onMenu = function(x, y, block)
-        if block then
+        if block and frameOf(data, block) then
+          self:frameMenu(block)
+          return
+        elseif block then
           self:blockMenu(block)
           return
         end
@@ -2182,7 +2385,7 @@ function Graph:testState()
     pictures = pictures + 1
   end
   return { file = self.file, kind = self.kind, chosen = chosen, folded = folded, unfolded = unfolded, pictures = pictures,
-    problem = self.problem and (self.problem.block or "") or nil, rects = self:rects() }
+    problem = self.problem and (self.problem.block or "") or nil, warnings = self.warnings, rects = self:rects() }
 end
 
 function Graph:save()
@@ -2249,6 +2452,8 @@ ecs.panel.registerType({
 -- text, as the node hierarchy's Ctrl+A.
 ecs.key.bind("onlr.graph", "Delete", "onlr.deleteChosen")
 ecs.key.bind("onlr.graph", "Backspace", "onlr.deleteChosen")
+-- Ctrl+F finds a block of the graph: the panel type's binding wins over ui's Ctrl+F, which types in a panel's search field
+ecs.key.bind("onlr.graph", "Ctrl+F", "onlr.findBlock")
 
 local part = {}
 
@@ -2274,6 +2479,22 @@ end
 part.functions = {
   openGraph = { sig = "void(string path)", doc = "Open a graph in a graph panel", fn = function(path)
     part.openFile(path)
+  end },
+  findBlock = { sig = "void()", doc = "Find a block of the graph", fn = function()
+    if focused then
+      focused:findBlock()
+    end
+  end },
+  -- Search everything's block (DESIGN 13.8): opens its graph, chooses it and centres the view on it
+  showBlock = { sig = "void(string path, string block)", doc = "Open a graph and show one of its blocks", fn = function(path, block)
+    part.openFile(path)
+    for _, g in pairs(graphs) do
+      if g.file == path then
+        g:choose({ block })
+        ui.fit(g.panel, "board", { block })
+        g.panel:redraw()
+      end
+    end
   end },
 }
 

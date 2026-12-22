@@ -101,6 +101,7 @@
 ---@field properties? onlr.GraphProperty[] in the order that the inspector shows them
 ---@field needs? string[] an ira-script's: the types that its components need on their node
 ---@field blocks onlr.GraphBlock[] in the order of their ids
+---@field frames? onlr.GraphFrame[] titled boxes behind the blocks, which the editor draws and the engine never reads (DESIGN 13.9)
 
 ---A property of a graph: one of an ira-script's type, or a value of an ira-shader (DESIGN 6.2, 6.7).
 ---@class onlr.GraphProperty
@@ -108,6 +109,16 @@
 ---@field kind string a kind of DESIGN 6.2, such as "number"; an ira-shader's are bool, integer, number, vector, color and image
 ---@field default? any
 ---@field options? table the property's options, such as min and max
+
+---A frame of a graph: a titled box behind its blocks, which moves the blocks inside it with it in the editor, and changes no code (DESIGN 13.9).
+---@class onlr.GraphFrame
+---@field id string unique in its file, among its blocks' ids too
+---@field x number its place in the graph panel
+---@field y number
+---@field width number
+---@field height number
+---@field title string
+---@field color string? its colour, #RRGGBB; the theme's when it has none
 
 ---A block of a graph (DESIGN 6.8).
 ---@class onlr.GraphBlock

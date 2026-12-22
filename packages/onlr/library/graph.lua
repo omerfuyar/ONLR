@@ -17,7 +17,7 @@ graph.RAMP = gradient.rampFunction()
 graph.CURVE = { curve.SEGMENT, curve.curveFunction() }
 
 -- The families of blocks, each a file of blocks/, in the order that the list of blocks shows them (DESIGN 13.9).
-local FAMILIES = { "event", "flow", "input", "property", "node", "math", "pattern", "text", "call", "debug", "output" }
+local FAMILIES = { "event", "flow", "value", "input", "property", "node", "math", "pattern", "text", "call", "debug", "output" }
 
 -- The types by their full names, such as math.add, with their builds.
 ---@type table<string, onlr.BlockType>?

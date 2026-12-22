@@ -163,6 +163,55 @@ check.run(function()
   check.ok(built and built:find("local add3 = { x = 1.5 + offset.x, y = 1.5 + offset.y }", 1, true),
     "a number in a vector's field is each of its numbers: " .. tostring(built))
 
+  -- a Value block's value is typed once and feeds as many wires as take it; its field takes no wire (DESIGN 6.8)
+  local valued = { format = 1, blocks = {
+    { id = "upd000", type = "event.update", x = 0, y = 0, flow = { out = "prt000" } },
+    { id = "num000", type = "value.number", x = 0, y = 100, values = { value = 900 } },
+    { id = "add000", type = "math.add", x = 200, y = 100, inputs = { a = "num000.number", b = "num000.number" } },
+    { id = "prt000", type = "debug.print", x = 400, y = 0, inputs = { value = "add000.result" } },
+  } }
+  local valueCode, valueWhy = graph.build(valued, "script")
+  check.ok(valueCode and select(2, valueCode:gsub("900", "")) == 1,
+    "a Value's number is in the code once: " .. tostring(valueCode or (valueWhy and valueWhy.message)))
+  check.ok(not wires.canJoin(valued, types, "script", "add000", "result", "num000", "value"), "a Value's field takes no wire")
+  for _, name in ipairs({ "value.number", "value.toggle", "value.vector", "value.color" }) do
+    check.ok(types[name] and table.concat(types[name].graphs, ","):find("shader", 1, true), name .. " is an ira-shader's too")
+  end
+  check.equal(types["value.text"].graphs, { "script" }, "a Value of text is an ira-script's only")
+  local shaded = { format = 1, blocks = {
+    { id = "col000", type = "value.color", x = 0, y = 0, values = { value = { 1, 0.5, 0, 1 } } },
+    { id = "out000", type = "output.color", x = 200, y = 0, inputs = { color = "col000.color" } },
+  } }
+  local glsl, glslWhy = graph.build(shaded, "shader")
+  check.ok(glsl and glsl:find("vec4(1.0, 0.5, 0.0, 1.0)", 1, true),
+    "a Value's color is a vec4 in an ira-shader: " .. tostring(glsl or (glslWhy and glslWhy.message)))
+
+  -- a method's call with no object wired is an error with its block, not Lua's nil:get (DESIGN 6.8)
+  local unwired = { format = 1, blocks = {
+    { id = "upd001", type = "event.update", x = 0, y = 0, flow = { out = "cal000" } },
+    { id = "cal000", type = "call.function", x = 200, y = 0, values = { name = "move" }, call = { code = "get",
+      label = "input:get", method = true, inputs = { { name = "input", kind = "baton.input" }, { name = "name", kind = "string" } },
+      outputs = { { name = "x", kind = "number" } } } },
+  } }
+  local _, unwiredWhy = graph.lua(unwired, "unwired")
+  check.equal(unwiredWhy and unwiredWhy.block, "cal000", "a method with no object names its block")
+  check.ok(unwiredWhy and unwiredWhy.message:find("input:get needs its input: wire a Get Component of baton.input", 1, true),
+    "and says what to wire: " .. tostring(unwiredWhy and unwiredWhy.message))
+
+  -- what is likely wrong, though the graph builds, is a warning with its block (DESIGN 6.8)
+  local idle = { format = 1, blocks = {
+    { id = "upd002", type = "event.update", x = 0, y = 0 },
+    { id = "prt002", type = "debug.print", x = 200, y = 0 },
+  } }
+  local said = {}
+  for _, w in ipairs(wires.warnings(idle, types, "script")) do
+    said[#said + 1] = w.block .. ": " .. w.message
+  end
+  check.equal(said, { "upd002: Nothing runs after it: wire its out to a block",
+    "prt002: No event runs it: wire a flow into it from an event" }, "an idle event and a flow block that no event runs warn")
+  check.ok(graph.lua(idle, "idle"), "and the graph still builds")
+  check.equal(wires.warnings(valued, types, "script"), {}, "a graph whose flow is whole has no warnings")
+
   -- a graph that cannot be built names its block
   local broken = copy(texted)
   blockOf(broken, "add001").inputs.b = "txt009.text"

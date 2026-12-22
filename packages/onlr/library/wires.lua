@@ -15,6 +15,7 @@ local wires = {}
 ---@field given string? an ira-shader's input's: the GLSL that it is when no wire feeds it, as a pattern's UV is uv, the drawn place, and Sample Image's image tex (DESIGN 6.8)
 ---@field givenKind string? the kind of given's code, when not the pin's own
 ---@field givenLabel string? what the editor shows in place of a field while no wire feeds the input, such as "the drawn place"
+---@field fixed boolean? an input that no wire feeds, only its field, as a Value block's value (blocks/value.lua)
 
 ---A type of block, as data (DESIGN 6.8): what graph.types gives, and what a family's file gives besides its build.
 ---@class onlr.BlockType
@@ -1255,6 +1256,8 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
     return false, ("%s has no output %s"):format(ft.label, tostring(output))
   elseif not pinOf(tt.inputs, input) then
     return false, ("%s has no input %s"):format(tt.label, tostring(input))
+  elseif pinOf(tt.inputs, input).fixed then
+    return false, ("%s's %s is typed in its field, and takes no wire"):format(tt.label, tostring(input))
   elseif fromId == toId then
     return false, "a block cannot feed itself"
   elseif feeds(byId, toId, fromId) then
@@ -1293,6 +1296,39 @@ function wires.canJoin(graph, types, graphKind, fromId, output, toId, input)
     end
   end
   return true
+end
+
+---What is likely wrong in a graph that builds (DESIGN 6.8), each naming its block, which the editor marks amber and the game
+---still runs: in an ira-script, an event, or an Every, that nothing runs after, and a block of flow that no event runs, as
+---the owner chose on 2026-12-22. The problems of wires.check are not warnings: they keep the graph from being built.
+---@param graph onlr.Graph
+---@param types table<string, onlr.BlockType>
+---@param graphKind "script"|"shader"
+---@return onlr.GraphError[] in the graph's order of blocks
+function wires.warnings(graph, types, graphKind)
+  local warnings = {}
+  if graphKind ~= "script" then
+    return warnings
+  end
+  types = wires.typesFor(types, graphKind)
+  local byId = index(graph)
+  local run = {}
+  for _, block in ipairs(graph.blocks or {}) do
+    local t = types[block.type]
+    if t and t.event and t.flowOuts then
+      reach(byId, block.id, run, true)
+      if next(block.flow or {}) == nil then
+        warnings[#warnings + 1] = { block = block.id, message = "Nothing runs after it: wire its out to a block" }
+      end
+    end
+  end
+  for _, block in ipairs(graph.blocks or {}) do
+    local t = types[block.type]
+    if t and t.flowIn and not run[block.id] then
+      warnings[#warnings + 1] = { block = block.id, message = "No event runs it: wire a flow into it from an event" }
+    end
+  end
+  return warnings
 end
 
 ---Every problem of a graph that keeps it from being built (DESIGN 6.8), each naming its block: a type that is not known, or

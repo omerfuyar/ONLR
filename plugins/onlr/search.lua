@@ -1,5 +1,5 @@
--- The search over everything (DESIGN 13.8): one key opens it, and it finds the project's nodes, files, component types and the
--- functions that its scripts define, and the editor's functions (similar to Unity's search). Return opens what is chosen. It shows in two
+-- The search over everything (DESIGN 13.8): one key opens it, and it finds the project's nodes, files, component types, the
+-- blocks of its graphs and the functions that its scripts define, and the editor's functions (similar to Unity's search). Return opens what is chosen. It shows in two
 -- places: the palette, a popup below the title bar's box, and the Search panel, which stays open; both show the same results, and
 -- what was opened last before anything is typed.
 
@@ -20,7 +20,7 @@ local PALETTE_WIDTH, PALETTE_HEIGHT = 640, 420 -- the palette's size, in layout 
 
 ---What the search finds.
 ---@class onlr.editor.Found
----@field kind string Node, File, Type, Function or Command
+---@field kind string Node, File, Type, Function, Block or Command
 ---@field label string what it is called
 ---@field detail string where it is, which the search matches too
 ---@field open fun() what Return does
@@ -73,9 +73,9 @@ local function build()
   local items = {}
   local folder = project.folder()
   if folder ~= "" then
-    local files = eachFile(folder, "", {})
-    table.sort(files)
-    for _, path in ipairs(files) do
+    local paths = eachFile(folder, "", {})
+    table.sort(paths)
+    for _, path in ipairs(paths) do
       -- the nodes of every node file, its own ones: an instance's are found in its base's file
       if project.isNodeFile(path) and project.file(path) then
         local tree = project.tree(path)
@@ -93,6 +93,20 @@ local function build()
       if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua"
         and not project.graphKind(path) then
         functionsOf(path, items)
+      end
+      -- the blocks of every graph, as the graph panel's Ctrl+F finds them, which open it there (DESIGN 13.9)
+      local graphKind = project.graphKind(path)
+      local graphFile = graphKind and project.file(path)
+      local types = graphFile and graphFile.data and project.blockTypes()
+      for _, block in ipairs(types and graphFile.data.blocks or {}) do
+        local id = block.id
+        items[#items + 1] = { kind = "Block", label = shared.blockLabel(block, types), detail = path, open = function()
+          files.reveal(path)
+          local show = ecs.service.get("onlr.showBlock")
+          if show then
+            show(path, id)
+          end
+        end }
       end
       items[#items + 1] = { kind = "File", label = path:match("[^/]*$"), detail = path, open = function()
         openFile(path)
@@ -232,7 +246,7 @@ function Search:view()
   local list
   if #self.items == 0 then
     list = ui.list({ id = "results", grow = 1 }, {
-      ui.text(self.query == "" and "Type to find nodes, files, types, functions and commands." or "Nothing matches the search.",
+      ui.text(self.query == "" and "Type to find nodes, files, types, blocks, functions and commands." or "Nothing matches the search.",
         { style = STYLES.note, wrap = true, selectable = false }),
     })
   else

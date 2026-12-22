@@ -21,6 +21,12 @@ local function callCode(ctx, call)
   end
   if call.method then
     local object = table.remove(args, 1) or "nil"
+    -- a method needs its object, which no default gives: an error with the block, not Lua's nil:get (DESIGN 6.8)
+    if object == "nil" then
+      local pin = (ctx.form or call).inputs[1]
+      error(("%s needs its %s: wire a Get Component of %s into it"):format(call.label, pin and pin.name or "object",
+        pin and pin.kind or "its type"), 0)
+    end
     return ("%s:%s(%s)"):format(object, call.code, table.concat(args, ", "))
   end
   return ("%s(%s)"):format(call.code, table.concat(args, ", "))

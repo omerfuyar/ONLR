@@ -170,6 +170,22 @@ for name, panel in pairs(PANELS) do
   end }
 end
 
+---What a search finds a block by (DESIGN 13.9): its title, a call's own name, and what it names, a property, a message, a
+---node's field or a component type: "Get Property  speed", "Message  contact", "input:get".
+---@param block table a block of a graph's file
+---@param types table<string, onlr.BlockType>?
+---@return string
+function shared.blockLabel(block, types)
+  local t = types and types[block.type]
+  local label = type(block.call) == "table" and block.call.label or t and t.label or tostring(block.type)
+  local values = type(block.values) == "table" and block.values or {}
+  local named = values.name or values.type
+  if type(named) == "string" and named ~= "" then
+    label = label .. "  " .. named
+  end
+  return label
+end
+
 ---Where a component type comes from (DESIGN 13.4): its file, the picture that the inspector shows before its name, which is that of
 ---its file in the files panel (13.7), and the word that the type menus show at an entry's end. A script of the project's
 ---components/ is a page of code in green and an ira-script one in cyan, as the files panel draws them; a package's type is a folder

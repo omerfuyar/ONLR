@@ -119,7 +119,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, graph blocks, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -435,6 +435,9 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - **Math** blocks are the same in ira-scripts and ira-shaders: **Split** and **Combine**, **Length**, **Distance**, **Dot**, **Normalize**, **Angle**, **Rotate**, **Mix**, **Step**, **Smoothstep**, **Sin**, **Cos**, **And**, **Or** and **Not**. Only **Random** is an ira-script's alone.
 - To move with the arrows, WASD or a stick, add **baton.input** to the node (section 7) with a `move` pair of four controls, then wire **Get Component** (`baton.input`) › **input:get** (name `move`) › **Combine** › **Multiply** by your speed and `dt`, and add it to **Get Node Field** `pos` with **Add** › **Set Node Field** `pos`. The gallery's room Ira-scripts has it as `ira-scripts/mover.lua`.
 - **Get Node Field** and **Set Node Field** read and write a node's `posX`, `posY`, `rot`, `sclX` and `sclY`, and `pos` and `scl` as vectors.
+- To use one value in many places, add a block from **Value** (Number, Text, Toggle, Vector or Color), type the value in its field, and wire its output to every block that needs it.
+- A red block stops the graph from building; hover it to see why. An amber block is probably a mistake, such as an event with nothing after it or a block that no event runs; the game still runs.
+- To group blocks, select them, right-click one and choose **Add Frame**, or right-click empty space for **New frame**. Drag a frame's title to move it with the blocks inside it, and its bottom-right corner to resize it. Right-click its title, type a name and choose **Rename to**; **Color** and **Delete** are there too. Frames don't change what the graph does.
 - Hover a block's title to see what it does. Right-click a call for **Go to Function**, or a block that names a component type, such as **Get Component**, for **Go to Type**, which opens that type's file.
 - Under **Event**, each package lists the messages it sends, such as **physics › Contact** with `other`, `nx` and `ny`; the engine's are under **Engine**, such as **Tile Changed**. For any other message, use **Message** and type its name and arguments; an argument may name its kind, such as `other: node`.
 - **Calls** exposes LÖVE functions, engine APIs, package methods (wire a **Get Component** as target), and your own `shared/` / `components/` functions documented with `---` (`---@pure` functions omit flow pins). Right-click a call › **Go to Function** jumps to its source or LÖVE wiki.
@@ -618,6 +621,7 @@ Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclu
 | `W`, `E`, `R`, `T`                        | Node view, Transform        | Move, Rotate, Scale, Shape tools                   |
 | `F`                                       | Node view, Hierarchy        | Frame selected nodes                               |
 | `F`                                       | Graph                       | Frame selected blocks                              |
+| `Ctrl+F`                                  | Graph                       | Find a block of the graph                          |
 | `H`, `L`                                  | Node view, Hierarchy        | Hide / Lock selected nodes in Node view            |
 | `Ctrl+D`                                  | Node view, Hierarchy, Graph | Duplicate                                          |
 | `Delete`, `Backspace`                     | Node view, Hierarchy, Graph | Delete                                             |
