@@ -215,6 +215,30 @@ check.run(function()
   check.frames(1)
   bright(20, 58, "without its cookie the lamp lights all around")
 
+  -- In the node view, which runs nothing, the world lights its nodes as the game does at its start: it finds its lamp and its wall
+  -- there, which enable in no frame (DESIGN 6.5), and the runner's treeview.lua draws it (12.3)
+  local life = require("onlr.library.life")
+  local build = require("onlr.library.build")
+  local treeview = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/treeview.lua"))()
+  life.mode = "preview"
+  local unrun = build.file("nodes/start.lua", true)
+  local view = { x = 0, y = 0, zoom = 1, width = 160, height = 120, overlays = { marks = false } }
+  local function viewed(x, y)
+    local pixels = assert(treeview.draw(view, unrun, nil, function()
+      return false
+    end))
+    local r, g, b = pixels:getPixel(x, y)
+    pixels:release()
+    return math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)
+  end
+  local r1, g1, b1 = viewed(34, 30)
+  check.ok(r1 > 128 and g1 > 128 and b1 > 128, ("the node view lights the ground next to the lamp: %d %d %d"):format(r1, g1, b1))
+  local r2, g2, b2 = viewed(150, 115)
+  check.ok(r2 < 30 and g2 < 30 and b2 < 30, ("and darkens it beyond its reach: %d %d %d"):format(r2, g2, b2))
+  local r3, g3, b3 = viewed(58, 30)
+  check.ok(r3 < 30 and g3 < 30 and b3 < 30, ("and the wall casts its shadow there: %d %d %d"):format(r3, g3, b3))
+  life.mode = "game"
+
   -- A caster of the top node, which outlives the roots, finds no root's world either: it needs one on the top node (DESIGN 11.14).
   local early = tree.newNode("Early", tree.top)
   check.fails(function() early:addComponent("shadows.caster") end, "shadows.caster on Early finds no shadows.world", "a caster on the top node without a world")

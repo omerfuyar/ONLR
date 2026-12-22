@@ -12,6 +12,7 @@ local LightWorld = require("shadows.LightWorld")
 ---@field private lit table? Shädows' LightWorld
 ---@field private members table[] its lights and casters, which it moves to their nodes before it draws
 ---@field private side number? the side of the square whose light Shädows draws, in what the world draws into
+---@field private shown table[]? in the node view, the lights and casters that it enabled at its last draw
 local World = {}
 
 World.description = "Lighting world that darkens unlit areas under this node."
@@ -121,6 +122,50 @@ function World:drawTree(draw)
   love.graphics.setBlendMode("alpha", "premultiplied")
   love.graphics.draw(picture, 0, 0)
   love.graphics.pop()
+end
+
+-- Its lights and casters in its nodes, which are on and whose nodes are active, up to the nodes of another world. In the node view
+-- they enable in no frame, so the world finds them at each draw.
+---@param node onlr.Node
+---@param found table[]
+local function gather(node, found, top)
+  local own = node.components.shadows
+  if not top and own.world then
+    return
+  end
+  if not node:isActive() then
+    return
+  end
+  if own.light and own.light:isEnabled() then
+    found[#found + 1] = own.light
+  end
+  if own.caster and own.caster:isEnabled() and node.components.onlr.shape then
+    found[#found + 1] = own.caster
+  end
+  for _, child in ipairs(node:getChildren()) do
+    gather(child, found)
+  end
+end
+
+-- In the node view the world darkens its nodes as the game does at its start (DESIGN 6.5, 11.14): it enables in Shädows the lights
+-- and casters that it finds there, and takes out those that went, such as one that the preview made anew after a change.
+---@param draw fun()
+function World:drawTreeEditor(draw)
+  local found, kept = {}, {}
+  gather(self.node, found, true)
+  for _, member in ipairs(found) do
+    kept[member] = true
+    if member.world ~= self then
+      member:enable()
+    end
+  end
+  for _, member in ipairs(self.shown or {}) do
+    if not kept[member] then
+      member:disable()
+    end
+  end
+  self.shown, self.members = found, { unpack(found) }
+  self:drawTree(draw)
 end
 
 function World:destroy()
