@@ -62,6 +62,8 @@ mygame/
     water.lua
   shared/                   the user's code that components share: Lua, and GLSL
     score.lua
+  text-effects/             the effects of a text that the user writes (10.1)
+    ghost.lua                 the mark [ghost]
   packages/                 the engine, packages and libraries
     onlr/                     the engine
     bump/                     a package
@@ -104,10 +106,11 @@ mygame/
 - `nodes/` holds the node files (5). Every Lua file in it, in any folder of it, is one: `nodes/level.lua`.
 - `ira-scripts/` holds the ira-scripts, each a component type named by its path, as a script is in `components/`: `ira-scripts/door.lua` is `door` (6.8). `ira-shaders/` holds the ira-shaders, each a Lua file. A GLSL file is in any folder, as an image is (6.7).
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its `.glsl` files hold GLSL functions, which an ira-shader calls (6.8). Its name is not taken; a new project has it.
+- `text-effects/` holds the game's own effects of a text, each a Lua file directly in it, whose name is the mark: `text-effects/ghost.lua` is `[ghost]` (10.1). The user makes the folder with the first one.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
 - `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes a project, it writes a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/` (while non-engine packages remain declared in `manifest.packages` so opening a fresh clone offers to restore them, 13.2).
-- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
+- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/`, `text-effects/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
 

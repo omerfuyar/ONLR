@@ -35,12 +35,12 @@ end
 Text.updateEditor = Text.update
 
 -- Draws the text from the node's place, at the size that the drawing shows it (onlr.font), and sets the colour and the
--- font back. Notes the time at which each letter is first shown, for [fade].
-function Text:draw()
+-- font back. Notes the time at which each letter is first shown, for [fade] and the game's own effects.
+local function draw(self, ages)
   local rich = self:rich()
   local time = self.time or 0
   local shown = self.shown or rich.count
-  if rich.fade > 0 and shown > self.counted then
+  if ages and rich.ages and shown > self.counted then
     self.appeared = self.appeared or {}
     for k = self.counted + 1, shown do
       self.appeared[k] = time
@@ -58,7 +58,14 @@ function Text:draw()
   love.graphics.setColor(r, g, b, a)
 end
 
-Text.drawEditor = Text.draw
+function Text:draw()
+  draw(self, true)
+end
+
+-- In the node view, a text that was not chosen yet stands still with every letter whole, as one shown long ago (DESIGN 10.1).
+function Text:drawEditor()
+  draw(self, self.time ~= nil)
+end
 
 -- The rectangle of the text's lines, without its marks.
 function Text:bounds()

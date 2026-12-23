@@ -423,7 +423,7 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
 ```
 
 - A tag opens with `[name]` and closes with `[/name]`, which ends the last open tag of that name; a tag that is never closed goes to the text's end. A tag takes a main value after `=`, and named values after a space, each optional: `[wave]`, `[wave=4]`, `[wave amplitude=4 frequency=2]`. A value left out is the default below; one that is not a number where a number is wanted is the default too.
-- `[[` is a plain `[`. A tag of a name that is none of these, such as `[1]`, or that is written wrong, such as `[wave spread]`, is plain text (similar to Godot), so a text that holds brackets shows them.
+- `[[` is a plain `[`. A tag of a name that is none of these and no effect of the game's own (below), such as `[1]`, or that is written wrong, such as `[wave spread]`, is plain text (similar to Godot), so a text that holds brackets shows them.
 - Spans of letters nest, and add up: a `[wave]` inside a `[shake]` moves its letters by both. Of two colours, speeds or voices, the inner one wins.
 
 | Tag       | Main value  | Named values, and their defaults                           | Does                                                                                             |
@@ -438,11 +438,47 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
 | `speed`   | `speed`     | 1                                                          | Its letters type that many times as fast.                                                        |
 | `voice`   | `sound`     |                                                            | Its letters play that sound file, such as `sounds/king.wav`, in place of the typing's `sound`.   |
 
+- A game writes effects of its own, planned with the owner on 2026-12-23, who chose a file for each over a function that registers one: a file has nothing to register, so its mark works in every text and in the node view. `text-effects/ghost.lua` is the mark `[ghost]`, and returns a table, an `onlr.TextEffect`:
+
+  ``` lua
+  -- text-effects/ghost.lua
+  ---@class ghost : onlr.TextEffect
+  local Ghost = {}
+
+  Ghost.values = { height = 5, speed = 1.5 }
+  Ghost.main = "height"
+
+  function Ghost.apply(letter, values, time)
+    local t = time * values.speed - letter.index * 0.4
+    letter.y = letter.y + math.sin(t) * values.height
+    letter.a = letter.a * 0.6
+  end
+
+  return Ghost
+  ```
+
+  | Field                         | Holds                                                                                                                                        |
+  | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `apply(letter, values, time)` | Called for each letter of the mark at each draw: it changes the letter, by the mark's values and the seconds that the text has run.          |
+  | `values`                      | What a mark can set, `[ghost height=8]`, each a number or a text with its default. A value of another kind is passed over, as the engine's.  |
+  | `main`                        | The value that `[ghost=8]` sets. Without one, such a tag is plain text.                                                                      |
+
+  | Field of `letter`       | Is                                                                                                                          |
+  | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+  | `text`, `index`, `age`  | The letter, its number in the text from 1, and the seconds since it was shown: read, not changed.                           |
+  | `x`, `y`                | Its place, in the node's pixels.                                                                                            |
+  | `r`, `g`, `b`, `a`      | Its colour, which the text's `color` multiplies.                                                                            |
+  | `rot`, `sclX`, `sclY`   | Its turn, in radians, and its size, both around its middle, named as a node's (5). The letters beside it keep their places. |
+
+  - Marks add up in the order they opened, so an effect changes what it finds, `letter.y = letter.y + 2`, and does not set it, or it undoes the marks around it.
+  - The file's name is a name in Lua, read in any letters, large or small, as the engine's marks are. A name of the engine's marks, such as `wave.lua`, is an error that says so, and so is a file without `apply`, when a text names it. A file in a folder of `text-effects/` is no effect, and a package has none of its own.
+  - `onlr.richtext` reads the folder once, when it first meets a mark that is not the engine's, and each file when a text first names it, with `require`. The editor starts the preview again when one changes, as for every script (12.5).
+  - An error in `apply` is the text's: it names the effect's file and line, then `onlr.text` and the node (8.1).
 - The names of the values are the camera's shake's, `amplitude` and `frequency` (0.1, principle 13), and offsets are in the node's pixels, so a text's shake and a camera's are set alike.
 - `onlr.richtext` is the shared part, so whatever draws a text reads its marks in one way: `onlr.text`, a script's own dialogue box, and a translated text, whose translations keep their marks. `onlr.richtext.parse(text)` gives an `onlr.RichText`: the text's letters as UTF-8 characters, its `plain` text, each letter's colour and effects, and what typing does before each letter, its `stops`, `speeds` and `voices`. A text is parsed once, and the same text gives the same table while something holds it, so a text that is drawn at each frame makes no garbage. `rich:draw(font, limit, align, scale, time, shown, appeared)` sets the font and draws it as `love.graphics.printf` would, in the colour that is set. `onlr.richtext.plain(text)` gives the text without its marks, which `onlr.text`'s `bounds` measures.
 - A text whose letters neither move nor fade, and that shows whole, draws with one `love.graphics.printf` of LÖVE's coloured text, as fast as a text without marks. Otherwise each letter draws on its own, where `printf` would have put it: the lines that LÖVE's `getWrap` gives, each letter at the width of what comes before it on its line, aligned as `printf` aligns, a line by its width without the spaces at its end, and a justified line with each space's share of the room floored, as LÖVE 11 does. `samples/text` checks that both ways give the same pixels in every align. A text's letters are laid out once for each font, and again when its `width` or `align` changes.
 - The font is the sharp one (10, `onlr.font`), so marks and typing keep a text sharp under a scale, a camera's zoom and the node view's.
-- `onlr.text` keeps its own clock, `time`, which its `update` moves, and notes when each letter is first shown, for `fade`. Its field `shown`, which is no property, is how many letters show, from the first, and all of them when it is `nil`: `onlr.typing` sets it, as `onlr.camera.shake` sets the camera's `shakeX`.
+- `onlr.text` keeps its own clock, `time`, which its `update` moves, and notes when each letter is first shown, for `fade` and the `age` of the game's own effects. Its field `shown`, which is no property, is how many letters show, from the first, and all of them when it is `nil`: `onlr.typing` sets it, as `onlr.camera.shake` sets the camera's `shakeX`.
 - `onlr.typing` needs `onlr.text` (6.6). It types at `speed` letters a second, each letter after the one before by `1 / (speed × the [speed] of the letter)`, waits at each `[pause]`, and stops at each `[wait]`. It plays `sound` for each letter that is not a space or a sign, `%s` or `%p`, every `soundEvery` of them, from the first: it stops the sound and plays it again, so a blip is cut by the next one, at a pitch chosen between `pitch.min` and `pitch.max`. A `[voice]`'s sound is loaded once for each typing, with `love.audio.newSource`, as a script loads one.
 - It tells its node with `node:send` (7.2): `typed(letter)` for each letter shown, `waiting()` at a `[wait]`, and `finished()` when the whole text shows. So a script beside it shows a hint while it waits, or opens the next line when it finishes.
 - It reads no keys: the game's script moves it on, from a key, a baton action (11.9), a touch or a SUIT button, as the owner chose on 2026-12-08, as a game's keys are its own (0.2).
@@ -455,10 +491,12 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
   | `isWaiting()`, `isFinished()` | Whether it stopped at a `[wait]`, and whether the whole text shows.                                                                                |
 
 - A script that sets `onlr.text`'s `text` itself, without `play`, shows it at once, and the typing is finished, without `finished()`. With `playOnStart` off, the text shows whole until a script calls `play`. Turned off, a typing shows its text whole. A `speed` of 0 shows the text at once at `play`.
-- In the node view a text shows every letter, still, and its effects move while its node is chosen, by its `updateEditor` (6.5), as a chosen animation plays. Typing is not shown there: it is seen in the game.
+- In the node view a text shows every letter whole, still, as one shown long ago, until its node is chosen; its effects then play, by its `updateEditor` (6.5), as a chosen animation does. Typing is not shown there: it is seen in the game.
 - `samples/text` tests the marks, their drawing by pixels, and typing; the gallery's room Text shows them, with a dialogue box whose script moves its lines on with Space.
 - The limits, as they are now:
-  - Only these effects. Effects of the game's own, written as these are, that a tag names; a tag that changes the size or the font; and an image inside a text are not built (TODO, Engine).
+  - A mark that changes the font or its size, or makes it bold or italic, and an image inside a text are not built (TODO, Engine).
+  - A text with an effect of the game's own draws letter by letter at every frame, also when the effect has ended, as the engine does not know that it has.
+  - A letter that turns or grows shows rough edges under the filter `nearest`, as a turned sprite does (3.2).
   - A named value that a tag does not take, such as a misspelt one, is passed over (similar to Godot), and the default stands.
   - An offset of an effect is not put on a whole pixel, so a waving letter of a pixel font is drawn between pixels.
   - Each moving letter is a draw of LÖVE's own, which LÖVE batches when they share a font; a text of thousands of moving letters costs as many.

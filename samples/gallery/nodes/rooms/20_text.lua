@@ -1,5 +1,5 @@
 -- Text with marks, and dialogue that types itself: onlr.text's marks, onlr.typing's speed, pauses, waits and sounds, and a
--- script that moves the lines on with Space.
+-- script that moves the lines on with Space. [ghost] and [pop] are the gallery's own, the files of text-effects/.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +7,7 @@ return {
   name = "Text",
   components = {
     room = {
-      about = "Marks in onlr.text colour and move parts of a text. onlr.typing types the box's lines with a blip, pauses at [pause] and waits at [wait]; Space moves it on, through the dialogue script.",
+      about = "Marks colour and move parts of a text; ghost and pop are this project's own, in text-effects/. onlr.typing types the box's lines, with [pause] and [wait]; Space moves on.",
       title = "Text with marks, and typing",
     },
   },
@@ -22,6 +22,21 @@ return {
           text = {
             font = { size = 24 },
             text = "[shake]shake[/shake]   [wave]wave[/wave]   [rainbow]rainbow[/rainbow]   [color=#ff7050]colour[/color]   [shake amplitude=1][wave amplitude=2 frequency=2][color=#80c0ff]all at once[/color][/wave][/shake]",
+          },
+        },
+      },
+    },
+    {
+      id = "0wn020",
+      name = "Own marks",
+      posX = 40,
+      posY = 125,
+      components = {
+        onlr = {
+          text = {
+            color = { 0.75, 0.9, 1, 1 },
+            font = { size = 24 },
+            text = "[ghost]a ghost of your own[/ghost]   [ghost=12][rainbow]and a wilder one[/rainbow][/ghost]",
           },
         },
       },
@@ -61,6 +76,7 @@ return {
                 "Marks move parts of a line: [shake]shaking[/shake], [wave]waving[/wave], [rainbow]a rainbow[/rainbow], and [fade time=0.6]letters that fade in[/fade].",
                 "[speed=0.3]Slowly...[/speed][pause=0.5] [speed=3]or very fast, as the speed mark says![/speed]",
                 "[voice=sounds/beep.wav]Another voice for another speaker,[/voice] and back to the blip.",
+                "And an effect of your own: [pop]each letter pops in as it is typed.[/pop]",
               },
             },
             onlr = {
