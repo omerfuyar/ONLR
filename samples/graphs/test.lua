@@ -804,6 +804,10 @@ check.run(function()
   check.equal({ hasTag.pure, hasTag.inputs[2].kind, hasTag.outputs[1].kind }, { true, "string", "bool" }, "Has Tag gives a toggle")
   check.equal({ ofNode["Node:addTag"].pure, #ofNode["Node:addTag"].outputs }, { nil, 0 }, "Add Tag runs in a flow")
   check.equal({ all.pure, all.inputs[1].kind, all.outputs[1].kind }, { true, "string", "table" }, "Find All By Tag gives a table of nodes")
+  -- and those of loading ahead: the call gives the load, whose functions take it (DESIGN 7.5)
+  local ahead, ready = ofTree.loadAhead, ofTree["LoadAhead:isReady"]
+  check.equal({ ahead.pure, ahead.outputs[1].kind, ready.pure, ready.inputs[1].kind, ready.outputs[1].kind },
+    { nil, "onlr.LoadAhead", true, "onlr.LoadAhead", "bool" }, "Load Ahead gives a load, which Is Ready takes")
   check.ok(wires.meet("image", "love.Drawable", "script") and not wires.meet("love.Source", "love.Drawable", "script"),
     "an image joins a love.Drawable, and a Source does not")
   check.ok(wires.meet("value", "number", "script") and wires.meet("node", "value", "script"), "a value of no kind joins any pin")

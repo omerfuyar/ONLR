@@ -1,5 +1,6 @@
 -- Checks loading (DESIGN 6.2): a file loads once, a preloaded node file loads with its holder,
 -- and when the root changes the engine keeps the files that the new root names and lets go of the others.
+-- Then onlr.tree.loadAhead (DESIGN 7.5): files that load while the game runs, before their node file is the root.
 local check = require("check")
 local onlr = require("onlr")
 local data = require("onlr.library.data")
@@ -30,4 +31,92 @@ check.run(function()
   check.equal(data.isLoaded("image:images/two.png"), false, "a file that only the old root named is let go")
   check.equal(data.isLoaded("image:images/three.png"), false, "and one that it spawned")
   check.equal(data.isLoaded("node:nodes/bullet.lua"), false, "and the preloaded node file")
+
+  -- Loading ahead: the game goes on while the files load, a thread decoding the images and the sounds.
+  local KEYS = { "node:nodes/far.lua", "node:nodes/spark.lua", "image:images/two.png", "image:images/three.png", "sound:sounds/blip.wav",
+    "sound:sounds/song.wav:stream", "font:" .. ":30", "shader:plain.glsl" }
+  local function countLoaded()
+    local count = 0
+    for _, key in ipairs(KEYS) do
+      count = count + (data.isLoaded(key) and 1 or 0)
+    end
+    return count
+  end
+  local function waitFor(load)
+    local last, frames = load:getProgress(), 0
+    while not load:isReady() and frames < 600 do
+      check.frames(1)
+      frames = frames + 1
+      check.ok(load:getProgress() >= last, "the progress only grows")
+      last = load:getProgress()
+    end
+    return frames
+  end
+  local far = onlr.tree.loadAhead("nodes/far.lua")
+  check.equal({ far:isReady(), far:getProgress() }, { false, 0 }, "a load starts")
+  check.equal(data.isLoaded("image:images/two.png"), false, "and stops nothing to read a picture")
+  local again = onlr.tree.loadAhead("nodes/far.lua")
+  check.ok(waitFor(far) > 0, "it takes frames")
+  check.equal({ far:isReady(), far:getProgress(), again:isReady() }, { true, 1, true }, "ready, as is a second load of the same file")
+  check.equal(countLoaded(), #KEYS, "every file of the root, of its instance's base and of each kind")
+  check.equal(onlr.tree.root.name, "Next", "the root is still the old one")
+  -- another root in between keeps them
+  onlr.tree.loadRoot("nodes/start.lua")
+  check.frames(1)
+  check.equal({ onlr.tree.root.name, countLoaded() }, { "Start", #KEYS }, "they stay when another root loads")
+  -- the switch reads nothing from disk
+  local two = data.load("image", "images/two.png")
+  -- plain tables for the Lua check, which would take LÖVE's functions to give nothing in every file
+  local graphics, audio = love.graphics --[[@as table]], love.audio --[[@as table]]
+  local newImage, newSource, newShader = graphics.newImage, audio.newSource, graphics.newShader
+  local made = 0
+  local function counted()
+    made = made + 1
+  end
+  graphics.newImage, audio.newSource, graphics.newShader = counted, counted, counted
+  onlr.tree.loadRoot("nodes/far.lua")
+  check.frames(1)
+  graphics.newImage, audio.newSource, graphics.newShader = newImage, newSource, newShader
+  local files = onlr.tree.root.components.files
+  check.equal({ onlr.tree.root.name, made }, { "Far", 0 }, "the root changes with no file left to load")
+  check.equal({ files.pictures[2], files.pictures[2]:getWidth() }, { two, (love.graphics.newImage("images/two.png")):getWidth() }, "with the pictures that were loaded")
+  check.ok(files.sound:typeOf("Source") and files.sound:getType() == "static" and files.song:getType() == "stream", "its sounds")
+  check.equal(files.sound:getDuration("samples"), love.audio.newSource("sounds/blip.wav", "static"):getDuration("samples"), "a decoded sound lasts as long")
+  -- once it was the root, the load holds nothing
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal(countLoaded(), 0, "and they are let go with the root")
+
+  -- A spawn uses a load too, cancel lets go of one, and a root that is asked for before its load is done just loads.
+  local spark = onlr.tree.loadAhead("nodes/spark.lua")
+  waitFor(spark)
+  onlr.tree.spawn("nodes/spark.lua"):destroy()
+  check.frames(1)
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal(data.isLoaded("image:images/three.png"), false, "a spawn ends the load")
+  far = onlr.tree.loadAhead("nodes/far.lua")
+  waitFor(far)
+  far:cancel()
+  far:cancel()
+  check.equal(far:isReady(), false, "a cancelled load is not ready")
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal(countLoaded(), 0, "its files go when the root changes")
+  far = onlr.tree.loadAhead("nodes/far.lua")
+  onlr.tree.loadRoot("nodes/far.lua")
+  check.frames(1)
+  check.equal({ onlr.tree.root.name, far:isReady() }, { "Far", true }, "a root that does not wait for its load")
+
+  -- What is wrong is an error where the files are used, as without loading ahead, but a node file that is not there.
+  check.fails(function()
+    onlr.tree.loadAhead("nodes/nowhere.lua")
+  end, "nodes/nowhere.lua", "no such node file")
+  local torn = onlr.tree.loadAhead("nodes/torn.lua")
+  waitFor(torn)
+  check.ok(torn:isReady(), "a file that does not load does not stop the others")
+  check.fails(function()
+    onlr.tree.spawn("nodes/torn.lua")
+  end, "torn.png", "its error comes when it is used")
+  torn:cancel()
 end)
