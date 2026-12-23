@@ -148,6 +148,18 @@ local function need(path)
   end
 end
 
+---The key under which a file is held.
+---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
+---@param path string?
+---@param option any
+---@return string
+function data.key(kind, path, option)
+  if kind == "font" then
+    return fontKey(path, option)
+  end
+  return kind .. ":" .. tostring(path) .. (kind == "sound" and option and ":stream" or "")
+end
+
 ---A loaded file, by its kind, and the key under which it is held.
 ---kind is "image", "font", "sound", "shader", "tileset" or "node". A sound is the source that each component clones,
 ---a font is a path and a size, a shader is a GLSL file or an ira-shader, compiled (DESIGN 6.7), a tileset its file read with its
@@ -155,15 +167,16 @@ end
 ---@param kind "image"|"font"|"sound"|"shader"|"tileset"|"node"
 ---@param path string? nil only for a font
 ---@param option any the font's size, or whether a sound streams
+---@param decoded love.Data? the image's or the sound's contents, which onlr.tree.loadAhead decoded in a thread; read from the file when nil
 ---@return any value
 ---@return string key
-function data.load(kind, path, option)
+function data.load(kind, path, option, decoded)
   local key
   local entry
   if kind == "image" then
-    key = "image:" .. tostring(path)
+    key = data.key(kind, path)
     entry = loaded[key] or (need(path) or get(key, function()
-      return love.graphics.newImage(path --[[@as string]])
+      return love.graphics.newImage(decoded or path --[[@as string]])
     end))
   elseif kind == "font" then
     key = fontKey(path, option)
@@ -178,18 +191,21 @@ function data.load(kind, path, option)
       return love.graphics.newFont(option)
     end)
   elseif kind == "sound" then
-    key = "sound:" .. tostring(path) .. (option and ":stream" or "")
+    key = data.key(kind, path, option)
     entry = loaded[key] or (need(path) or get(key, function()
+      if decoded then
+        return love.audio.newSource(decoded --[[@as love.SoundData]])
+      end
       return love.audio.newSource(path --[[@as string]], option and "stream" or "static")
     end))
   elseif kind == "shader" then
-    key = "shader:" .. tostring(path)
+    key = data.key(kind, path)
     entry = loaded[key] or (need(path) or get(key, function()
       return require("onlr.library.shader").load(path --[[@as string]])
     end))
   elseif kind == "tileset" then
     -- a tileset's file, with its image, which the tileset holds as long as it is loaded (DESIGN 11.7)
-    key = "tileset:" .. tostring(path)
+    key = data.key(kind, path)
     entry = loaded[key] or (need(path) or get(key, function()
       local t = data.read(path --[[@as string]])
       if type(t.image) ~= "string" or not data.exists(t.image) then
@@ -198,7 +214,7 @@ function data.load(kind, path, option)
       return require("onlr.library.tileset").new(t, path --[[@as string]], (data.load("image", t.image)))
     end))
   else
-    key = "node:" .. tostring(path)
+    key = data.key(kind, path)
     entry = loaded[key] or get(key, function()
       return data.read(path --[[@as string]])
     end)

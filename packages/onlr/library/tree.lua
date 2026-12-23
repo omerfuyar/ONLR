@@ -7,6 +7,7 @@ local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local nodes = require("onlr.library.node")
 local build = require("onlr.library.build")
+local ahead = require("onlr.library.ahead")
 
 ---@class onlr.tree
 ---@field top onlr.Node the top node: the node of the manifest's topNode, or an empty node
@@ -35,6 +36,7 @@ end
 
 local function makeRoot(path, index)
   local root = build.file(path)
+  ahead.used(path)
   nodes.attach(root, tree.top, index)
   tree.root = root
   life.enter(life.collect(root, {}))
@@ -89,6 +91,7 @@ function tree._endFrame()
     data.collect()
   end
   life.startWaiting()
+  ahead.update()
 end
 
 ---Ends the root and loads another node file as the root, when the current frame ends.
@@ -100,6 +103,43 @@ function tree.loadRoot(path)
     error("onlr.tree.loadRoot takes a node file's path", 2)
   end
   nextRoot = path
+end
+
+---A node file that loads while the game runs, as onlr.tree.loadAhead gives it (DESIGN 7.5).
+---@class onlr.LoadAhead
+---@field package _job onlr.AheadJob
+local LoadAhead = {}
+LoadAhead.__index = LoadAhead
+
+---Loads a node file's images, sounds and other files while the game runs, so onlr.tree.loadRoot or onlr.tree.spawn of it later
+---does not stop the game to read them (DESIGN 7.5). They stay loaded until then, or until cancel.
+---@param path string a node file, such as "nodes/forest.lua"
+---@return onlr.LoadAhead
+function tree.loadAhead(path)
+  life.guard("onlr.tree.loadAhead")
+  if type(path) ~= "string" then
+    error("onlr.tree.loadAhead takes a node file's path", 2)
+  end
+  return setmetatable({ _job = ahead.start(path) }, LoadAhead)
+end
+
+---Whether every file is loaded.
+---@return boolean
+---@pure
+function LoadAhead:isReady()
+  return ahead.ready(self._job)
+end
+
+---How much is loaded, from 0 to 1.
+---@return number
+---@pure
+function LoadAhead:getProgress()
+  return ahead.progress(self._job)
+end
+
+---Stops the load and lets go of its files, when the game does not need them after all.
+function LoadAhead:cancel()
+  ahead.cancel(self._job)
 end
 
 ---Gives the tree's first node of that name, in the tree's order.
@@ -221,6 +261,7 @@ function tree.spawn(path, x, y, parent)
   life.guard("onlr.tree.spawn")
   parent = parentOf(parent, "onlr.tree.spawn")
   local node = build.file(path)
+  ahead.used(path)
   -- a spawned node is a scope of its own, whose nodes a save finds by their ids in its file (DESIGN 7.3)
   node._spawned = path
   node.posX, node.posY = x or node.posX, y or node.posY

@@ -30,6 +30,7 @@ check.run(function()
     check.ok(root.components.room ~= nil, gallery.rooms[i] .. " has a room component")
     check.ok(title.text:find(root.components.room.title, 1, true), "the bar names " .. gallery.rooms[i])
     check.frames(60)
+    check.ok(gallery.ahead:isReady(), "the room after " .. gallery.rooms[i] .. " is loaded ahead")
 
     if root.name == "Instances" then
       local before = #root:getChildren()
