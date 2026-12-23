@@ -94,11 +94,8 @@ check.run(function()
   -- and once the root has one, it is spawned (DESIGN 6.6, 11.3).
   check.fails(function() tree.spawn("nodes/bigcoin.lua", 10, 10) end,
     "bump.body on Big coin finds no bump.world: add one to a node, such as the root node", "a body without a world")
-  for _, child in ipairs(tree.root:getChildren()) do
-    if child.name == "Big coin" then
-      child:destroy()
-    end
-  end
+  check.frames(1)
+  check.equal(tree.find("Big coin"), nil, "and the coin that failed is gone when the frame ends (DESIGN 6.4)")
   tree.root:addComponent("bump.world")
   local spawned = tree.spawn("nodes/bigcoin.lua", 10, 10)
   check.equal({ spawned.name, spawned.components.coin.worth }, { "Big coin", 5 }, "a spawned variant")

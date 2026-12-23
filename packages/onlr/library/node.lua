@@ -361,7 +361,7 @@ function Node:setParent(parent, index)
   nodes.attach(self, parent, index)
   local nowIn = inTree(self)
   if nowIn and not wasIn then
-    life.enter(life.collect(self, {}))
+    life.enter(life.collect(self, {}), self)
   elseif wasIn then
     life.changed(self, true)
   end
