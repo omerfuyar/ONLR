@@ -98,6 +98,34 @@ function help.ready(test)
   test.wait(0.5)
 end
 
+-- The inspector's rows are found by their ids, whose rectangles the inspector saves (DESIGN 16), as A's "aaaaaa:thing:speed".
+-- A row outside the inspector's view is brought into it with the wheel, as a user scrolls. It gives the place across and down the row,
+-- its middle when left out.
+function help.inspected(test, id, across, down)
+  local panel = help.panelOf(test, "onlr.inspector")
+  local box = test.rect(panel)
+  for _ = 1, 40 do
+    local r = test.panel(panel).test.rects[id]
+    help.check(r ~= nil, "the inspector shows " .. id)
+    local y = box.y + r.y + r.height * (down or 0.5)
+    if y >= box.y + box.height - 4 then
+      test.wheel(box.x + box.width / 2, box.y + box.height / 2, -1)
+    elseif y <= box.y + 4 then
+      test.wheel(box.x + box.width / 2, box.y + box.height / 2, 1)
+    else
+      return box.x + r.x + r.width * (across or 0.5), y
+    end
+    test.wait(0.05)
+  end
+  error(id .. " is not brought into the inspector's view")
+end
+
+-- A click on a component's heading folds it, and another opens it, for every node with one.
+function help.fold(test, id)
+  test.click(help.inspected(test, id .. ":heading", 0.2))
+  test.wait(0.2)
+end
+
 -- No panel failed
 function help.noFault(test)
   for _, panel in ipairs(test.panels()) do
