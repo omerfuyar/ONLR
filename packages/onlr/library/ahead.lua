@@ -33,6 +33,35 @@ local EACH = 2000
 
 ---@type onlr.AheadJob[]
 local jobs = {}
+-- Stopped jobs that still have an item in flight on the decoder thread, drained so decoded assets are released promptly.
+---@type onlr.AheadJob[]
+local draining = {}
+
+local function drain(job)
+  while job.decoding > 0 and job.results do
+    local result = job.results:pop()
+    if not result then
+      break
+    end
+    job.decoding = job.decoding - 1
+    if result.decoded then
+      result.decoded:release()
+    end
+  end
+  if job.decoding == 0 then
+    job.work, job.results = nil, nil
+  end
+end
+
+local function drainStopped()
+  for i = #draining, 1, -1 do
+    local job = draining[i]
+    drain(job)
+    if job.decoding == 0 then
+      table.remove(draining, i)
+    end
+  end
+end
 
 local function hold(job, kind, path, option, decoded)
   local ok, value, key = pcall(data.load, kind, path, option, decoded)
@@ -57,6 +86,7 @@ end
 ---@param path string
 ---@return onlr.AheadJob
 function ahead.start(path)
+  drainStopped()
   for _, job in ipairs(jobs) do
     if job.path == path then
       return job
@@ -119,7 +149,10 @@ end
 ---@param job onlr.AheadJob
 ---@return number
 function ahead.progress(job)
-  return ahead.ready(job) and 1 or job.done / job.total
+  if ahead.ready(job) then
+    return 1
+  end
+  return job.total > 0 and job.done / job.total or 0
 end
 
 -- Makes the next file of a job that can be made now; gives whether there was one.
@@ -150,6 +183,7 @@ end
 
 ---Makes what is ready, a short time in each frame. The tree calls it when a frame ends.
 function ahead.update()
+  drainStopped()
   if #jobs == 0 then
     return
   end
@@ -171,7 +205,16 @@ function ahead.stop(job)
   end
   job.ended = true
   if job.work then
-    job.work:clear()
+    local skipped = 0
+    job.work:performAtomic(function(ch)
+      skipped = ch:getCount()
+      ch:clear()
+    end)
+    job.decoding = math.max(0, job.decoding - skipped)
+  end
+  drain(job)
+  if job.decoding > 0 then
+    draining[#draining + 1] = job
   end
   for _, key in ipairs(job.keys) do
     data.release(key)
@@ -182,6 +225,7 @@ function ahead.stop(job)
       break
     end
   end
+  drainStopped()
 end
 
 ---Ends a load that the game does not need after all.
