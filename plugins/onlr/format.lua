@@ -18,7 +18,7 @@ local MANIFEST_FIRST = { "format", "name", "id", "gameVersion", "loveVersion", "
 local MANIFEST_LAST = { "defaultFilter", "fixedRate", "packages", "exclude" }
 local INSTANCE = { "base", "changes" }
 -- The order of a graph's fields, of its properties' and of its blocks' (DESIGN 6.8).
-local GRAPH = { "format", "properties", "needs", "blocks" }
+local GRAPH = { "format", "description", "properties", "needs", "blocks" }
 local GRAPH_PROPERTY = { "name", "kind", "default", "options" }
 local BLOCK = { "id", "type", "x", "y", "inputs", "flow", "values" }
 
