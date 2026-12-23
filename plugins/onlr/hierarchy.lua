@@ -11,6 +11,7 @@ local nodeview = require("nodeview")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
+local applybase = require("applybase")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -350,8 +351,40 @@ function Hierarchy:menu(file, id, x, y)
     { label = "Save as node file", enabled = one, onClick = function()
       say(project.saveAsNodeFile(file, { id }, { shared.freeNodeFile(node.name) }))
     end },
-    { label = "Open base", enabled = one and node.instanceOf ~= nil, onClick = function()
-      nodeview.openFile(node.instanceOf)
+    { label = "Apply to base", enabled = (function()
+      if not one then return false end
+      local info = applybase.info(file, id)
+      if not info or info.isAddedChild then return false end
+      local sum = info.isRoot and applybase.summaryInstance(file, id) or applybase.summaryNode(file, id)
+      return sum.hasChanges or #sum.addedChildren > 0
+    end)(), tooltip = (function()
+      if not one then return nil end
+      local info = applybase.info(file, id)
+      if not info then return nil end
+      if info.isAddedChild then return info.error end
+      local sum = info.isRoot and applybase.summaryInstance(file, id) or applybase.summaryNode(file, id)
+      if #sum.addedChildren > 0 then
+        return ("Cannot apply to %s: has added children (%s)"):format(info.base, table.concat(sum.addedChildren, ", "))
+      end
+      if not sum.hasChanges then
+        return info.isRoot and (sum.skippedRoot or 0) > 0
+          and "Only Name, Position, or Rotation changed; apply them from their rows" or "No overrides to apply"
+      end
+      local imp = applybase.impact(file, info.base, info.holder.id)
+      return ("Apply %d %s to %s (%s)"):format(sum.count, sum.count == 1 and "change" or "changes", info.base, applybase.impactText(imp))
+    end)(), onClick = function()
+      local info = applybase.info(file, id)
+      if not info or info.isAddedChild then return end
+      local sum = info.isRoot and applybase.summaryInstance(file, id) or applybase.summaryNode(file, id)
+      local imp = applybase.impact(file, info.base, info.holder.id)
+      if #sum.addedChildren == 0 and not applybase.confirm(info.base, imp, ("%d %s"):format(sum.count, sum.count == 1 and "change" or "changes")) then
+        return
+      end
+      local res = info.isRoot and applybase.applyInstance(file, id) or applybase.applyNode(file, id)
+      applybase.report(res)
+    end },
+    { label = "Open base", enabled = one and (node.instanceOf ~= nil or (not node.own and node.holder ~= nil)), onClick = function()
+      nodeview.openFile(node.instanceOf or node.holder.instance.base)
     end },
   })
 end

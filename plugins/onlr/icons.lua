@@ -22,6 +22,8 @@ local ICONS = {
   -- compact dependency indicators on component headers: needs (arrow into plug) and neededBy (outgoing arrow from plug)
   needs = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h7"/><path d="M6 5l3 3-3 3"/><circle cx="12" cy="8" r="2.2"/></svg>]],
   neededBy = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="8" r="2.2"/><path d="M7 8h7"/><path d="M11 5l3 3-3 3"/></svg>]],
+  -- upward arrow into a bar, for applying an instance's changes to its base (DESIGN 13.5)
+  apply = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M8 14V6"/><path d="M4.5 9.5L8 6l3.5 3.5"/></svg>]],
 }
 
 for name, rows in pairs(ICONS) do

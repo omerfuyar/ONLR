@@ -352,4 +352,6 @@ function resolve.values(tree, source, visit)
   end
 end
 
+resolve.FIELDS = FIELDS
+
 return resolve
