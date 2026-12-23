@@ -269,6 +269,41 @@ check.run(function()
   check.frames(1)
   log.take()
 
+  -- What fails to load or to enable, when a script catches the error, is gone when the frame ends, and runs nothing until then: a
+  -- spawned node whole, and a component from its node, which can get it again.
+  check.fails(function() tree.spawn("nodes/refusing.lua") end, "refusing fails in load", "a spawn whose load fails")
+  local refused = find("Refusing")
+  refused:setActive(false)
+  refused:setActive(true)
+  check.frames(1)
+  check.equal(tree.find("Refusing"), nil, "a spawned node that failed to load is gone")
+  check.equal(refused:isDestroyed(), true, "and says so")
+  lines = log.take()
+  text = table.concat(lines, " ")
+  check.ok(text:find("Refusing.load refusing.load", 1, true) and text:find("Refusing.destroy", 1, true), "what loaded beside it is destroyed: " .. text)
+  check.ok(not text:find("refusing.enable", 1, true) and not text:find("refusing.update", 1, true) and not text:find("refusing.destroy", 1, true),
+    "and what failed gets no other call: " .. text)
+  local function refusals()
+    local own = {}
+    for _, line in ipairs(log.take()) do
+      own[#own + 1] = line:match("^refusing%.(.*)$")
+    end
+    return own
+  end
+  local holder = tree.newNode("Holder")
+  check.fails(function() holder:addComponent("refusing", { at = "enable" }) end, "refusing fails in enable", "a component whose enable fails")
+  check.frames(1)
+  check.equal(holder.components.refusing, nil, "it is off the node when the frame ends")
+  check.equal(refusals(), { "load", "enable", "destroy" }, "with a destroy, as it loaded, and no disable")
+  local again = holder:addComponent("refusing", { at = "enable", enabled = false })
+  check.fails(function() again:setEnabled(true) end, "refusing fails in enable", "a component whose enable fails later")
+  check.frames(2)
+  check.equal(again:isEnabled(), false, "it is off again when the frame ends")
+  check.equal(refusals(), { "load", "enable" }, "and gets no start and no update")
+  holder:destroy()
+  check.frames(1)
+  log.take()
+
   -- setParent: a node moved under the top node outlives the root.
   b:setParent(tree.top, 1)
   check.equal(tree.top:getChildren()[1], b, "moved to the first place")

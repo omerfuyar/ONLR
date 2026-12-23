@@ -18,6 +18,7 @@ local life = {}
 ---@field alive boolean it has not been destroyed
 ---@field loaded boolean its load was called
 ---@field started boolean its start was called
+---@field enabling boolean? its enable is being called, or failed
 ---@field live boolean it gets start, events and the updates: it runs, is not paused, and a frame has ended since it started to run
 ---@field drawn boolean it draws: it runs, and a frame has ended since it started to run
 ---@field pending boolean it waits for the end of the frame, to become live or drawn
@@ -148,7 +149,10 @@ local function refresh(r)
   if run and not r.running then
     r.running = true
     wait(r)
+    -- still set when the frame ends, it says that enable failed, and a script caught its error
+    r.enabling = true
     call(r, "enable")
+    r.enabling = nil
     -- one that starts under a paused node is told at once, so it holds what enable started
     hold(r)
   elseif not run and r.running then
@@ -171,16 +175,25 @@ local function refresh(r)
   end
 end
 
----Calls load of every component of the nodes that just entered the tree, then enable of every one that runs (DESIGN 6.4).
+-- What enters the tree, each { records, node, done }. An error of a load or an enable leaves its entry not done, which the frame's end
+-- finds when a script caught the error (life.takeOut). The engine catches none itself, so an error's stack keeps the line that failed.
+local entering = {}
+
+---Calls load of every component of the nodes that just entered the tree, then enable of every one that runs. When one fails and a
+---script caught its error, what entered is taken out as the frame ends (DESIGN 6.4).
 ---@param records onlr.Record[] in the tree's order
-function life.enter(records)
+---@param node onlr.Node? the node that enters with all under it, or nil for components that a node in the tree gets
+function life.enter(records, node)
+  local entry = { records = records, node = node, done = false }
+  entering[#entering + 1] = entry
   for _, r in ipairs(records) do
-    r.loaded = true
     call(r, "load")
+    r.loaded = true
   end
   for _, r in ipairs(records) do
     refresh(r)
   end
+  entry.done = true
   -- they join the lists when they start to run, at the frame's end
   touched()
 end
@@ -337,10 +350,33 @@ function life.finish(node, data)
   touched()
 end
 
----Takes out what was destroyed and removed. Called when the frame ends (DESIGN 8.1).
+-- Destroys what failed to enter: the node that was entering, or the components that its node was getting. One whose load failed gets
+-- no destroy, and one whose enable failed no disable, as neither holds all that these take back.
+local function dropFailed()
+  local entries = entering
+  entering = {}
+  for _, entry in ipairs(entries) do
+    if not entry.done then
+      for _, r in ipairs(entry.records) do
+        if r.enabling then
+          r.running, r.enabling = false, nil
+        end
+        if not entry.node then
+          life.remove(r)
+        end
+      end
+      if entry.node then
+        life.destroy(entry.node)
+      end
+    end
+  end
+end
+
+---Takes out what was destroyed and removed, and what failed to enter the tree. Called when the frame ends (DESIGN 8.1).
 ---@param data table the data module
 function life.takeOut(data)
-  while #doomed > 0 or #removals > 0 do
+  while #doomed > 0 or #removals > 0 or #entering > 0 do
+    dropFailed()
     local nodes, records = doomed, removals
     doomed, removals = {}, {}
     for _, node in ipairs(nodes) do
@@ -467,6 +503,10 @@ end
 function life.startWaiting()
   while #pending > 0 do
     for _, r in ipairs(waiting()) do
+      if r.enabling then
+        -- its enable failed when a script turned it on, and the script caught the error: it is off again
+        r.running, r.enabled, r.enabling = false, false, nil
+      end
       if r.running then
         if not r.drawn then
           r.drawn = true

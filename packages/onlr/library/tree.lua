@@ -190,7 +190,7 @@ function tree.spawn(path, x, y, parent)
   node.posX, node.posY = x or node.posX, y or node.posY
   nodes.attach(node, parent)
   if nodes.inTree(node) then
-    life.enter(life.collect(node, {}))
+    life.enter(life.collect(node, {}), node)
   end
   return node
 end
