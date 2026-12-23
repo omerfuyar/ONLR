@@ -398,4 +398,4 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Samples and build**
 
-- **P2 · `samples/editor/editortest.lua` is still the longest test, about 100 seconds.** Its parts that need nothing of the rest run beside it since 2026-12-15 (DESIGN 16); what it holds is a chain of sections, each working on what the one before left, the node view, the inspector, the hierarchy, the files and the history. Splitting it more needs each section to set up its own project state. Size: L.
+- **P2 · `samples/editor/editortest.lua` is still the longest test, about 80 seconds.** Its parts that need nothing of the rest run beside it since 2026-12-15, and `components` and `play` since 2026-12-23 (DESIGN 16); what it holds is a chain of sections, each working on what the one before left, the node view, the inspector, the hierarchy, the files and the history. Splitting it more needs each section to set up its own project state. Size: L.
