@@ -18,6 +18,8 @@ local data = require("onlr.library.data")
 
 onlr.loop = require("onlr.library.loop")
 onlr.tree = require("onlr.library.tree")
+-- errors.explain(message) gives what the engine's error screen says, for a game's own love.errorhandler (DESIGN 8.1)
+onlr.errors = require("onlr.library.errors")
 onlr.property = require("onlr.library.property")
 onlr.font = require("onlr.library.font")
 -- richtext.parse(text) reads a text's marks, which onlr.text draws and onlr.typing types, for any text that a script draws too (DESIGN 10.1)
@@ -168,6 +170,10 @@ function onlr.start()
     love.graphics.setDefaultFilter(manifest.defaultFilter, manifest.defaultFilter)
   end
   love.run = onlr.loop.run
+  -- the error screen names the node and an ira-script's block; the runner's handler, or one that the game set before, stays (DESIGN 8.1)
+  if not love.errorhandler then
+    love.errorhandler = onlr.errors.handler
+  end
   local p = loadRunner()
   if p and p.start then
     p.start(onlr)

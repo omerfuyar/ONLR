@@ -4,6 +4,8 @@ local ecs = require("ecs")
 local project = require("project")
 local fs = require("fs")
 local runners = require("runners")
+-- the engine's own file, as graph.lua loads it
+local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
 
 local shared = {}
 
@@ -176,14 +178,8 @@ end
 ---@param types table<string, onlr.BlockType>?
 ---@return string
 function shared.blockLabel(block, types)
-  local t = types and types[block.type]
-  local label = type(block.call) == "table" and block.call.label or t and t.label or tostring(block.type)
-  local values = type(block.values) == "table" and block.values or {}
-  local named = values.name or values.type
-  if type(named) == "string" and named ~= "" then
-    label = label .. "  " .. named
-  end
-  return label
+  local label, named = wires.blockLabel(block, types)
+  return named and label .. "  " .. named or label
 end
 
 ---Where a component type comes from (DESIGN 13.4): its file, the picture that the inspector shows before its name, which is that of

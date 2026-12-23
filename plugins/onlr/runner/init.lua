@@ -39,10 +39,8 @@ if options.port then
   link.connect(tonumber(options.port), os.getenv("ONLR_LINK_TOKEN") or "")
 end
 
--- The component whose function the engine called when the error came, and its node, which the editor names and chooses.
-local function source()
-  local life = package.loaded["onlr.library.life"]
-  local r = life and life.current
+-- A component and its node, which the editor names and chooses.
+local function named(r)
   if not r then
     return nil
   end
@@ -57,6 +55,7 @@ local function report(message, traceback)
   message = tostring(message)
   local file, line, rest = message:match("^([^:\n]+):(%d+): (.*)$")
   local graph = package.loaded["onlr.library.graph"]
+  local errors = package.loaded["onlr.library.errors"]
   local graphFile, block
   if graph then
     graphFile, block = graph.errorBlock(message .. "\n" .. tostring(traceback or ""))
@@ -67,7 +66,7 @@ local function report(message, traceback)
     file = file,
     line = tonumber(line),
     stack = traceback,
-    source = source(),
+    source = named(errors and errors.source(message)),
     graph = graphFile,
     block = block,
   })
@@ -90,7 +89,9 @@ function love.errorhandler(message)
     link.send({ type = "halted" })
     local engine = package.loaded["onlr"]
     local runnerState = engine and engine.loop and engine.loop._runner
-    local ok, result = pcall(shown, message)
+    -- LÖVE's screen says what an exported game's does: the node, and an ira-script's block (DESIGN 8.1)
+    local errors = package.loaded["onlr.library.errors"]
+    local ok, result = pcall(shown, errors and errors.explain(message) or message)
     local screen = ok and type(result) == "function" and result or nil ---@type function?
     if not ok then
       print("Error: LÖVE's error handler failed: " .. tostring(result))
@@ -125,7 +126,8 @@ function runner.warn(text)
   if link.closed then
     return false
   end
-  link.send({ type = "warning", message = text, source = source() })
+  local life = package.loaded["onlr.library.life"]
+  link.send({ type = "warning", message = text, source = named(life and life.current) })
   return true
 end
 

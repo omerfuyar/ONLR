@@ -1175,6 +1175,20 @@ local function eventOf(t, values)
   return t.event
 end
 
+---What a person finds a block by (DESIGN 8.1, 13.9): its title, or a call's own name, and what it names, a property, a message, a
+---node's field or a component type.
+---@param block table a block of a graph's file
+---@param types table<string, onlr.BlockType>?
+---@return string label such as "Get Property"
+---@return string? named such as "speed"
+function wires.blockLabel(block, types)
+  local t = types and types[block.type]
+  local label = type(block.call) == "table" and block.call.label or t and t.label or tostring(block.type)
+  local values = type(block.values) == "table" and block.values or {}
+  local named = values.name or values.type
+  return label, type(named) == "string" and named ~= "" and named or nil
+end
+
 -- What a block is called in a message: its type's label, and a message's name.
 local function labelOf(t, block)
   if t.event == "message" and eventOf(t, block.values) then
