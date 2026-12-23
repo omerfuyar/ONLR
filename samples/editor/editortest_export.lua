@@ -44,9 +44,25 @@ local function exportTest(test)
   test.key("Return")
   test.wait(0.2)
 
+  local function exportState()
+    return test.panel(panelOf(test, "onlr.export")).test
+  end
+  local function waitExport(what)
+    for _ = 1, 300 do
+      local st = exportState()
+      if not st.busy then
+        return st
+      end
+      test.wait(0.1)
+    end
+    error((what or "export") .. " did not finish in 30 seconds")
+  end
+
   -- the .love file is a zip archive of the project, without what starts with a dot and without the export's folder
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  local loveState = waitExport("exportLove")
+  check(loveState.status:find("Wrote ", 1, true) == 1, "exportLove reports status: " .. tostring(loveState.status))
+  check(read("out/Editor.love.part") == "", "no leftover .part file after .love export")
   local function list(command)
     local pipe = assert(io.popen(command))
     local text = pipe:read("a")
@@ -64,7 +80,7 @@ local function exportTest(test)
   test.call("onlr.newGraph", "ira-scripts/kept.lua")
   test.wait(0.3)
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  waitExport("exportLove with graph")
   love = list("unzip -l out/Editor.love")
   check(love:find(" ira-scripts/kept.lua\n", 1, true) and love:find(" packages/onlr/library/graph.lua\n", 1, true)
     and love:find(" packages/onlr/library/wires.lua\n", 1, true) and love:find(" packages/onlr/library/blocks/math.lua\n", 1, true),
@@ -75,7 +91,7 @@ local function exportTest(test)
 
   -- ./out names the same folder, which the next export leaves out too, so no export holds the ones before it (DESIGN 14.1)
   local function exportTo(folder)
-    test.click(export.x + 100, export.y + 50)
+    test.click(export.x + folderField.x + 20, export.y + folderField.y + folderField.height / 2)
     test.key("Ctrl+A")
     test.text(folder)
     test.key("Return")
@@ -83,15 +99,40 @@ local function exportTest(test)
   end
   exportTo("./out")
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  waitExport("exportLove to ./out")
   love = list("unzip -l out/Editor.love")
   check(love:find(" main.lua\n") and not love:find("%d   out/"), "./out is left out as out is:\n" .. love)
-  -- the project's own folder is refused, since each export would hold the ones before it
+  -- the project's own folder is refused, since each export would hold the ones before it (typing "." normalizes to empty)
   exportTo(".")
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  local emptyRefused = waitExport("exportLove to .")
   check(read("Editor.love") == "", "no export into the project's own folder")
+  check(emptyRefused.status:find("Choose the folder", 1, true) ~= nil, "empty folder status shown: " .. tostring(emptyRefused.status))
+  exportTo(assert(os.getenv("PWD"), "PWD is set"))
+  test.call("onlr.exportLove")
+  local refused = waitExport("exportLove to project folder")
+  check(read("Editor.love") == "", "no export into the project's own full path")
+  check(refused.status:find("cannot be the project's own folder", 1, true) ~= nil, "refused status shown: " .. tostring(refused.status))
   exportTo("out")
+  -- streaming a multi-megabyte file succeeds with no leftover temp files and valid zip contents
+  do
+    local big = assert(io.open("big.bin", "wb"))
+    local block = ("0123456789ABCDEF"):rep(4096) -- 64 KiB
+    for _ = 1, 64 do -- 4 MiB
+      big:write(block)
+    end
+    big:close()
+    test.wait(0.3)
+    test.call("onlr.exportLove")
+    local bigState = waitExport("exportLove large file")
+    check(bigState.status:find("Wrote ", 1, true) == 1, "large export succeeded: " .. tostring(bigState.status))
+    check(read("out/Editor.love.part") == "", "no .part file left after large export")
+    local bigList = list("unzip -l out/Editor.love")
+    check(bigList:find("4194304", 1, true) and bigList:find(" big.bin\n", 1, true), "large streamed file is whole in zip:\n" .. bigList)
+    check(list("unzip -tq out/Editor.love"):find("No errors detected", 1, true) ~= nil, "large zip passes CRC check")
+    os.remove("big.bin")
+    test.wait(0.3)
+  end
   -- exclude's patterns name paths part by part: ** is any folders or none, and a folder's pattern takes all that it holds
   local manifest = read("manifest.lua")
   local file = assert(io.open("manifest.lua", "wb"))
@@ -99,7 +140,7 @@ local function exportTest(test)
   file:close()
   test.wait(0.5)
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  waitExport("exportLove with exclude")
   love = list("unzip -l out/Editor.love")
   check(not love:find(" images/") and not love:find(" nodes/outer.lua\n") and love:find(" nodes/start.lua\n")
     and love:find(" components/thing.lua\n"), "exclude's patterns:\n" .. love)
@@ -226,12 +267,9 @@ end
   end
   os.remove("out/Editor.love")
   test.call("onlr.exportLinux")
-  for _ = 1, 100 do
-    test.wait(0.1)
-    if read("out/Editor-linux-x86_64.tar.gz") ~= "" then
-      break
-    end
-  end
+  local linuxState = waitExport("exportLinux")
+  check(linuxState.status:find("Wrote ", 1, true) == 1, "exportLinux reports status: " .. tostring(linuxState.status))
+  check(read("out/Editor.love.tmp") == "" and read("out/Editor-linux-x86_64.tar.gz.part") == "", "no temp files left after Linux export")
   if unpacked then
     os.execute("mkdir -p out/linux && tar -xzf out/Editor-linux-x86_64.tar.gz -C out/linux && cd out/linux && "
       .. "SDL_VIDEODRIVER=offscreen ALSOFT_DRIVERS=null timeout 3 ./Editor/Editor > /dev/null 2>&1")
@@ -267,12 +305,9 @@ end
   end
   test.wait(0.3)
   test.call("onlr.exportWindows")
-  for _ = 1, 100 do
-    test.wait(0.1)
-    if read("out/Editor-windows-x86_64.zip") ~= "" then
-      break
-    end
-  end
+  local winState = waitExport("exportWindows")
+  check(winState.status:find("Wrote ", 1, true) == 1, "exportWindows reports status: " .. tostring(winState.status))
+  check(read("out/Editor.love.tmp") == "" and read("out/Editor-windows-x86_64.zip.part") == "", "no temp files left after Windows export")
   local served = select(2, read(server .. "log.txt"):gsub("GET /win.zip", ""))
   check(served == 1, "two clicks of Download download the Windows runtime once, not " .. served .. " times")
   check(list('ls "' .. runtimes .. '/11.5/windows-x86_64/"') == "love\n",
@@ -461,12 +496,7 @@ end
   os.remove("out/Editor-windows-x86_64.zip")
   test.setSetting("onlr.windowsRuntime", '  "' .. runtimes .. '/11.5/windows-x86_64/love/" ')
   test.call("onlr.exportWindows")
-  for _ = 1, 100 do
-    test.wait(0.1)
-    if read("out/Editor-windows-x86_64.zip") ~= "" then
-      break
-    end
-  end
+  waitExport("exportWindows quoted runtime")
   test.setSetting("onlr.windowsRuntime", nil)
   check(list("unzip -l out/Editor-windows-x86_64.zip"):find(" Editor/love.dll\n"), "the export uses the runtime that the setting names in quotes")
 
@@ -516,7 +546,12 @@ local function newProjectTest(test)
   check(not manifest:find('"packages/onlr/library/component.lua"', 1, true), "the engine's code is not left out")
   test.call("onlr.setSetting", "exportFolder", "out")
   test.call("onlr.exportLove")
-  test.wait(0.3)
+  for _ = 1, 300 do
+    test.wait(0.1)
+    if not test.panel(panelOf(test, "onlr.export")).test.busy then
+      break
+    end
+  end
   local list = assert(io.popen('unzip -l "' .. made .. 'out/Fresh.love"')):read("a")
   -- the engine's screen, and push's code and licence, which it wraps, are in every export (DESIGN 11.10)
   check(list:find(" packages/onlr/components/screen.lua\n", 1, true) and list:find(" packages/onlr/library/push/push.lua\n", 1, true)

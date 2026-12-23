@@ -6,13 +6,11 @@ local ui = require("ui")
 local fs = require("fs")
 local format = require("format")
 local paths = require("paths")
-local compress = require("compress")
 local project = require("project")
 local console = require("console")
 local runtimes = require("runtimes")
 local draw = require("draw")
 local image = require("image")
-local exe = require("exe")
 local android = require("android")
 local runners = require("runners")
 local fields = require("fields")
@@ -20,11 +18,13 @@ local fields = require("fields")
 local STYLES = ui.styles()
 
 local status = "" -- what the last export did
--- the long export that runs, which the panel shows with its step and time, and whose other controls wait until it ends (DESIGN 14.4):
--- its steps, the step it is at, when it started, and the last line of its program
+-- the export that runs, which the panel shows with its step and time, and whose other controls wait until it ends (DESIGN 14.4):
+-- its steps, the step it is at, when it started, and the last line of its program or worker
 ---@type { steps: string[], step: integer, started: number, line: string? }?
 local task = nil
 local ticker = nil ---@type ecs.Timer?
+local activeWorker = nil ---@type ecs.Worker?
+local activeTemps = nil ---@type string[]?
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
@@ -52,15 +52,90 @@ local function step(steps)
   ecs.event.emit("onlr.exported", status)
 end
 
+local function removeTemps(temps)
+  for _, path in ipairs(temps or {}) do
+    fs.remove(path)
+  end
+end
+
 -- Ends the long export: it says how it ended, and the panel's controls work again.
 local function ended(text, isError)
   task = nil
+  activeWorker = nil
+  activeTemps = nil
   if ticker then
     ticker:stop()
     ticker = nil
   end
   say(text, isError)
 end
+
+-- Stops a running export worker and removes any partial output files.
+local function cancelExport()
+  if not activeWorker then
+    return
+  end
+  local worker = activeWorker
+  local temps = activeTemps
+  activeWorker = nil
+  activeTemps = nil
+  worker:stop()
+  removeTemps(temps)
+  ended("Export cancelled.")
+end
+
+-- Starts export_worker.lua on a background thread, forwarding progress to the Export panel.
+-- When keepTask is true, keeps the caller's existing task steps (e.g. Android's multi-step build).
+---@param steps string[]?
+---@param job table
+---@param temps string[]
+---@param onDone fun(ok: boolean, result: any)
+---@param keepTask boolean?
+local function startWorker(steps, job, temps, onDone, keepTask)
+  if not keepTask then
+    step(steps)
+  end
+  activeTemps = temps
+  local worker, err = ecs.worker.start({
+    file = "export_worker.lua",
+    input = job,
+    message = function(msg)
+      if not task or type(msg) ~= "table" then
+        return
+      end
+      if not keepTask and type(msg.step) == "number" then
+        task.step = math.max(1, math.min(#task.steps, msg.step))
+      end
+      if msg.line ~= nil then
+        task.line = tostring(msg.line)
+      end
+      ecs.event.emit("onlr.exported", status)
+    end,
+    done = function(ok, result)
+      activeWorker = nil
+      activeTemps = nil
+      if not ok then
+        removeTemps(temps)
+        return onDone(false, tostring(result))
+      end
+      if type(result) == "table" and result.ok then
+        return onDone(true, result.path)
+      end
+      removeTemps(temps)
+      return onDone(false, type(result) == "table" and tostring(result.error) or "Export failed.")
+    end,
+  })
+  if not worker then
+    removeTemps(temps)
+    if keepTask then
+      return onDone(false, tostring(err))
+    end
+    return ended("The export could not start: " .. tostring(err), true)
+  end
+  activeWorker = worker
+end
+
+ecs.event.subscribe("onlr.closed", cancelExport)
 
 local function read(path)
   return (fs.read(path))
@@ -169,9 +244,9 @@ end
 
 ---The files that an export holds: every file of the project, apart from those whose name starts with a dot, what exclude
 ---in the manifest names, the export's folder when it is inside the project, and the graph compiler when the project holds no
----graph (DESIGN 14.1).
----@return {name: string, data: string}[] files in the order of their names
-local function collect()
+---graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off the editor's thread.
+---@return {name: string, path: string}[] files in the order of their names
+local function collectPaths()
   local root = project.folder()
   local manifest = project.manifest() or {}
   local patterns = {}
@@ -199,7 +274,7 @@ local function collect()
             walk(path .. "/")
           end
         elseif not excluded(path) then
-          files[#files + 1] = { name = path, data = read(root .. path) or "" }
+          files[#files + 1] = { name = path, path = root .. path }
         end
       end
     end
@@ -248,32 +323,29 @@ local function prepare()
   return folder
 end
 
----Writes the .love file: a zip archive of the project's folder, with main.lua at its root (DESIGN 14.1).
----@param build? boolean for a build, which takes the file's data and removes the file, so the build is the only file it leaves
----@return string? path the .love file, removed for a build
----@return string? data the .love file's data, for a build
-local function exportLove(build)
+---Whether an export is already running (a worker or Android Gradle).
+local function exportBusy()
+  return task ~= nil or activeWorker ~= nil or android.building()
+end
+
+---Writes the .love file on a background worker: a zip archive of the project's folder, with main.lua at its root (DESIGN 14.1).
+local function exportLove()
+  if exportBusy() then
+    return say("An export runs already.", true)
+  end
   local folder = prepare()
   if not folder then
-    return nil
+    return
   end
   local path = folder .. fileName() .. ".love"
-  local ok, err = compress.zip.write(path, collect(), 0)
-  if not ok then
-    say("The .love file was not written: " .. tostring(err), true)
-    return nil
-  end
-  if not build then
-    say("Wrote " .. path)
-    return path
-  end
-  local data = read(path)
-  fs.remove(path)
-  if not data then
-    say("The .love file could not be read back: " .. path, true)
-    return nil
-  end
-  return path, data
+  local files = collectPaths()
+  startWorker({ "Packing the .love file" }, { kind = "love", outPath = path, projectFiles = files }, { path .. ".part" },
+    function(ok, result)
+      if not ok then
+        return ended("The .love file was not written: " .. tostring(result), true)
+      end
+      ended("Wrote " .. path)
+    end)
 end
 
 -- Why a build cannot be made: its runtime is missing, and where to get it (DESIGN 14.4). A runtime that ONLR downloads is
@@ -283,77 +355,61 @@ local function missing(target, message, download)
     download and "Download it in the Export panel, under Needs." or message or "")
 end
 
--- The files of a runtime's folder, by their paths in it.
+-- The files of a runtime's folder, by their relative and full paths.
+---@return {name: string, path: string}[]
 local function runtimeFiles(folder)
   local files = {}
   local function walk(dir)
     for _, entry in ipairs(format.list(folder .. dir)) do
       if entry.name:sub(1, 1) ~= "." then
+        local rel = dir .. entry.name
         if entry.type == "folder" then
-          walk(dir .. entry.name .. "/")
+          walk(rel .. "/")
         elseif entry.type == "file" then
-          files[#files + 1] = dir .. entry.name
+          files[#files + 1] = { name = rel, path = folder .. rel }
         end
       end
     end
   end
   walk("")
-  table.sort(files)
+  table.sort(files, function(a, b)
+    return a.name < b.name
+  end)
   return files
 end
 
----Makes the Linux build: LÖVE's files, with the .love file joined to the end of LÖVE's executable, in a .tar.gz archive,
----and a launcher named after the game (DESIGN 14.2).
+---Makes the Linux build on a background worker: LÖVE's files, with the .love file joined to the end of LÖVE's executable,
+---in a .tar.gz archive, and a launcher named after the game (DESIGN 14.2).
 local function exportLinux()
+  if exportBusy() then
+    return say("An export runs already.", true)
+  end
   -- the runtime first, so a build that cannot be made writes nothing
   local runtime, message, download = runtimes.find("linux-x86_64")
   if not runtime then
     return say(missing("Linux", message, download), true)
   end
-  local love, loveData = exportLove(true)
-  if not love or not loveData then
+  local folder = prepare()
+  if not folder then
     return
   end
-  local out = love:match("^(.*/)")
-  do
-    local name = fileName()
-    local files = { { name = name .. "/" } }
-    local folders = {}
-    for _, path in ipairs(runtimeFiles(runtime)) do
-      local data = read(runtime .. path) or ""
-      local target = path
-      local executable = path:match("^bin/") ~= nil or path:match("%.so") ~= nil
-      if path == "bin/love" then
-        -- LÖVE runs a .love file that is joined to the end of its executable.
-        data = data .. loveData
-      elseif path == "AppRun" then
-        -- LÖVE's own launcher sets where its libraries are, and starts bin/love: the build names it after the game.
-        target, executable = name, true
-      end
-      local dir = target:match("^(.*/)")
-      if dir and not folders[dir] then
-        -- each folder above the file, the outer ones first
-        local at = ""
-        for part in dir:gmatch("[^/]+/") do
-          at = at .. part
-          if not folders[at] then
-            folders[at] = true
-            files[#files + 1] = { name = name .. "/" .. at }
-          end
-        end
-      end
-      files[#files + 1] = { name = name .. "/" .. target, data = data, executable = executable }
+  local name = fileName()
+  local tempLove = folder .. name .. ".love.tmp"
+  local path = folder .. name .. "-linux-x86_64.tar.gz"
+  local job = {
+    kind = "linux",
+    name = name,
+    tempLove = tempLove,
+    outPath = path,
+    projectFiles = collectPaths(),
+    runtimeFiles = runtimeFiles(runtime),
+  }
+  startWorker({ "Packing the .love file", "Packing the Linux build" }, job, { tempLove, path .. ".part" }, function(ok, result)
+    if not ok then
+      return ended("The Linux build was not written: " .. tostring(result), true)
     end
-    local packed, err = compress.tar.pack(files)
-    if packed then
-      packed, err = compress.gzip.pack(packed, 0)
-    end
-    local path = out .. name .. "-linux-x86_64.tar.gz"
-    if not packed or not write(path, packed) then
-      return say("The Linux build was not written: " .. tostring(err), true)
-    end
-    say("Wrote " .. path)
-  end
+    ended("Wrote " .. path)
+  end)
 end
 
 local ICON_SIZES = { 16, 24, 32, 48, 64, 256 } -- the sizes that Windows shows an executable's icon at
@@ -402,52 +458,49 @@ local function squareIcons(sizes)
   return icons
 end
 
----Makes the Windows build: love.exe with the game's icon and details, and the .love file joined to its end, named after
----the game, beside LÖVE's libraries, in a zip archive (DESIGN 14.2).
+---Makes the Windows build on a background worker: love.exe with the game's icon and details, and the .love file joined to
+---its end, named after the game, beside LÖVE's libraries, in a zip archive (DESIGN 14.2).
 local function exportWindows()
+  if exportBusy() then
+    return say("An export runs already.", true)
+  end
   -- the runtime first, so a build that cannot be made writes nothing
   local runtime, message, download = runtimes.find("windows-x86_64")
   if not runtime then
     return say(missing("Windows", message, download), true)
   end
-  local love, loveData = exportLove(true)
-  if not love or not loveData then
+  local icons, iconError = squareIcons(ICON_SIZES)
+  if not icons then
+    return say(iconError, true)
+  end
+  local folder = prepare()
+  if not folder then
     return
   end
-  local out = love:match("^(.*/)")
-  do
-    local name = fileName()
-    local icons, iconError = squareIcons(ICON_SIZES)
-    if not icons then
-      return say(iconError, true)
-    end
-    local manifest = project.manifest() or {}
-    local files = {}
-    for _, path in ipairs(runtimeFiles(runtime)) do
-      local lower = path:lower()
-      if lower == "love.exe" then
-        -- the game's icon and details in place of LÖVE's (DESIGN 14.2)
-        local data, err = exe.rewrite(read(runtime .. path) or "", icons, {
-          name = tostring(manifest.name or name),
-          version = tostring(manifest.gameVersion or ""),
-          fileName = name .. ".exe",
-        })
-        if not data then
-          return say("LÖVE's love.exe cannot take the game's icon and details: " .. tostring(err), true)
-        end
-        files[#files + 1] = { name = name .. "/" .. name .. ".exe", data = data .. loveData }
-      elseif lower:match("%.dll$") or lower == "license.txt" then
-        -- LÖVE's libraries, and its license.txt, which lists the licences of LÖVE and of the libraries inside it.
-        files[#files + 1] = { name = name .. "/" .. path, data = read(runtime .. path) or "" }
-      end
-    end
-    local path = out .. name .. "-windows-x86_64.zip"
-    local ok, err = compress.zip.write(path, files, 0)
+  local name = fileName()
+  local manifest = project.manifest() or {}
+  local tempLove = folder .. name .. ".love.tmp"
+  local path = folder .. name .. "-windows-x86_64.zip"
+  local job = {
+    kind = "windows",
+    name = name,
+    tempLove = tempLove,
+    outPath = path,
+    projectFiles = collectPaths(),
+    runtimeFiles = runtimeFiles(runtime),
+    icons = icons,
+    exeInfo = {
+      name = tostring(manifest.name or name),
+      version = tostring(manifest.gameVersion or ""),
+      fileName = name .. ".exe",
+    },
+  }
+  startWorker({ "Packing the .love file", "Packing the Windows build" }, job, { tempLove, path .. ".part" }, function(ok, result)
     if not ok then
-      return say("The Windows build was not written: " .. tostring(err), true)
+      return ended("The Windows build was not written: " .. tostring(result), true)
     end
-    say("Wrote " .. path)
-  end
+    ended("Wrote " .. path)
+  end)
 end
 
 -- The shaders that a phone runs, which must compile as GLSL ES (DESIGN 6.7): the .glsl files of the project and its ira-shaders,
@@ -580,8 +633,8 @@ end
 ---test gives it. The password is kept nowhere.
 ---@param password string?
 local function exportAndroid(password)
-  if android.building() then
-    return say("An Android build runs already.", true)
+  if exportBusy() then
+    return say("An export runs already.", true)
   end
   local found = androidNeeds()
   local missingNeed = not found.source and "love-android's source, which the Export panel downloads under Needs"
@@ -632,7 +685,7 @@ local function exportAndroid(password)
     else
       step()
     end
-    checkShaders(phoneShaders(collect()), function(failing, why)
+    checkShaders(phoneShaders(collectPaths()), function(failing, why)
       if not failing then
         return ended(why, true)
       end
@@ -641,44 +694,51 @@ local function exportAndroid(password)
           .. ". The inspector and the console show why; a number such as 1 must often be 1.0.", true)
       end
       step()
-      local love, loveData = exportLove(true)
-      if not love or not loveData then
+      local folder = prepare()
+      if not folder then
         return ended(status, true)
       end
       local ok, err = android.fill(found.source, {
-        love = loveData, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
+        love = false, name = tostring(manifest.name or fileName()), id = id, version = tostring(manifest.gameVersion or "0.1.0"),
         code = code, orientation = manifest.orientation, icons = icons,
       })
       if not ok then
         return ended("love-android could not be filled with the game: " .. tostring(err), true)
       end
-      local path = love:match("^(.*/)") .. fileName() .. build.ending
-      step()
-      say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
-      -- the variant that records the microphone only when the game does, LÖVE's t.audio.mic, as Android then asks the player (DESIGN 14.3)
-      local record = type(manifest.audio) == "table" and manifest.audio.mic == true
-      android.build(found.source, found.sdk, found.jdk, build, record, function(text, isError)
-        console.add(text, isError and "error" or "info", nil, "export")
-        if task then
-          task.line = text
-          ecs.event.emit("onlr.exported", status)
+      local gameLove = found.source .. "app/src/embed/assets/game.love"
+      local job = { kind = "androidLove", outPath = gameLove, projectFiles = collectPaths() }
+      startWorker(nil, job, { gameLove .. ".part" }, function(packed, packErr)
+        if not packed then
+          return ended("The .love file was not written: " .. tostring(packErr), true)
         end
-      end, function(made, message)
-        if not made then
-          return ended(message or "Gradle's build failed.", true)
-        end
-        if not build.signed then
-          if not write(path, read(made) or "") then
-            return ended("The .apk could not be written to " .. path, true)
-          end
-          return ended("Wrote " .. path)
-        end
+        local path = folder .. fileName() .. build.ending
         step()
-        say("Signing with the key " .. tostring(key))
-        android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
-          ended(signed and ("Wrote " .. path) or signError, not signed)
+        say("Building for Android with Gradle. The first build takes many minutes, and downloads Gradle's own parts.")
+        -- the variant that records the microphone only when the game does, LÖVE's t.audio.mic, as Android then asks the player (DESIGN 14.3)
+        local record = type(manifest.audio) == "table" and manifest.audio.mic == true
+        android.build(found.source, found.sdk, found.jdk, build, record, function(text, isError)
+          console.add(text, isError and "error" or "info", nil, "export")
+          if task then
+            task.line = text
+            ecs.event.emit("onlr.exported", status)
+          end
+        end, function(made, message)
+          if not made then
+            return ended(message or "Gradle's build failed.", true)
+          end
+          if not build.signed then
+            if not write(path, read(made) or "") then
+              return ended("The .apk could not be written to " .. path, true)
+            end
+            return ended("Wrote " .. path)
+          end
+          step()
+          say("Signing with the key " .. tostring(key))
+          android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
+            ended(signed and ("Wrote " .. path) or signError, not signed)
+          end)
         end)
-      end)
+      end, true)
     end)
   end
   if not build.signed then
@@ -1009,7 +1069,9 @@ function Export:view(surface)
     if task.line then
       lines[#lines + 1] = ui.text(task.line, { style = STYLES.note, wrap = true })
     end
-    if android.building() and task.steps[task.step] == "Building with Gradle" then
+    if activeWorker then
+      lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Cancel export", onClick = cancelExport })
+    elseif android.building() and task.steps[task.step] == "Building with Gradle" then
       lines[#lines + 1] = ui.button("Cancel", { id = "cancel", tooltip = "Cancel Gradle build", onClick = android.cancel })
     end
     out[#out + 1] = ui.section("Exporting", { id = "progress", fold = false }, lines)
@@ -1024,8 +1086,16 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Export:testState()
-  -- not read back; a test finds the folder's field here
-  return { folder = ui.rect(self.panel, "folder") }
+  -- not read back; a test finds the folder's field and export progress here
+  return {
+    folder = ui.rect(self.panel, "folder"),
+    busy = task ~= nil or activeWorker ~= nil or android.building(),
+    status = status,
+    step = task and task.step or nil,
+    line = task and task.line or nil,
+    progress = ui.rect(self.panel, "progress"),
+    cancel = ui.rect(self.panel, "cancel"),
+  }
 end
 
 ecs.panel.registerType(ui.panelType({

@@ -399,8 +399,6 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Export**
 
-- **P3 · Export holds the whole project in memory, on the editor's thread.** `export.lua:107`, `:189-216` The editor stops while it writes. OpenECS's workers now take buffers (OpenECS DESIGN 3.3), so an export can run beside the editor. Size: M.
-
 **Packages**
 
 - **P3 · Not every package records `library.commit`.** `packages/{anim8,astar,baton,bump,smiti18n,suit}/manifest.lua` binser, flux, moonshine, shadows, statemachine and tick record the full SHA, and the engine's push its `ONLR.md`, of their copy's commit since 2026-12-16 (DESIGN 11.2); give the rest theirs, checked against the library's history as those were, so every package is alike. Size: S.
