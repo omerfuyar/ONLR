@@ -96,7 +96,7 @@ return {
       id = "gl0001",
       type = "property.get",
       x = 440,
-      y = 160,
+      y = 200,
       values = {
         name = "lit",
       },
@@ -144,7 +144,7 @@ return {
       id = "rn0000",
       type = "call.function",
       x = 660,
-      y = 900,
+      y = 980,
       call = {
         code = "love.math.random",
         forms = {

@@ -1,0 +1,113 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+local TWICE = "It stopped twice in a row"
+local HUNG = "The preview did not answer in 2 seconds"
+
+local function write(path, text)
+  local file = assert(io.open(path, "wb"))
+  file:write(text)
+  file:close()
+end
+
+-- The preview stops, and the editor goes on (DESIGN 12.1): after one stop it starts again at the next change, and after two in a row
+-- only when the user asks, with Restart LÖVE link.
+local function recoveryTest(test)
+  local function waitUntil(condition, seconds)
+    return help.waitUntil(test, condition, seconds)
+  end
+  local function lines()
+    return test.panel(panelOf(test, "console.log")).test.order or {}
+  end
+  -- how many of the console's newest entries say a text; the console joins an entry that repeats the one before it
+  local function said(text)
+    local count = 0
+    for _, line in ipairs(lines()) do
+      count = count + (line:find(text, 1, true) and 1 or 0)
+    end
+    return count
+  end
+  local function ready()
+    return test.call("onlr.previewReady")
+  end
+
+  -- one stop: the game's code fails before the engine loads, and the change that mends it starts the preview again
+  local main = read("main.lua")
+  write("main.lua", 'error("the preview ends here")\n')
+  check(waitUntil(function()
+    return said("The preview ended.") > 0 and not ready()
+  end, 20), "the console says that the preview ended:\n" .. table.concat(lines(), "\n"))
+  write("main.lua", main)
+  help.ready(test)
+  check(said(TWICE) == 0, "one stop does not hold the preview back:\n" .. table.concat(lines(), "\n"))
+
+  -- two stops in a row: a drawEditor that never returns while stuck.txt is there, so the editor ends the preview, and the one that
+  -- the next change starts
+  local marker, start = read("components/marker.lua"), read("nodes/start.lua")
+  local stuck, count = marker:gsub("\nreturn (%w+)%s*$",
+    '\nfunction %1:drawEditor()\n  while love.filesystem.getInfo("stuck.txt") do\n  end\nend\n\nreturn %1\n')
+  check(count == 1, "the marker component has a drawEditor that may never return")
+  local function stopTwice()
+    check(waitUntil(function()
+      return said(HUNG) > 0 and not ready()
+    end, 30), "the editor ends a preview that does not answer:\n" .. table.concat(lines(), "\n"))
+    check(said(TWICE) == 0, "the first stop does not hold the preview back:\n" .. table.concat(lines(), "\n"))
+    write("nodes/start.lua", start .. "\n")
+    check(waitUntil(function()
+      return said(TWICE) > 0
+    end, 30), "the console says that the preview stopped twice:\n" .. table.concat(lines(), "\n"))
+    check(said("It starts again at the next change") == 1, "only the first stop promises the next change:\n" .. table.concat(lines(), "\n"))
+  end
+  test.call("console.clear")
+  write("stuck.txt", "")
+  write("components/marker.lua", stuck)
+  stopTwice()
+  test.screenshot("stopped-twice.png")
+
+  -- held back: a node file's change starts none, though nothing is stuck any more
+  os.remove("stuck.txt")
+  write("nodes/start.lua", start)
+  test.wait(2)
+  check(not ready(), "after two stops, a node file's change does not start the preview")
+
+  -- Restart LÖVE link, in the Game menu, starts it, and the node view shows its nodes again
+  for _, part in ipairs(test.titleBar()) do
+    if part.kind == "menu" and part.label == "Game" then
+      test.click(part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2)
+    end
+  end
+  test.choose("Restart LÖVE link")
+  help.ready(test)
+
+  -- a new time for the preview tries it again too, as a computer that draws slowly needs (DESIGN 12.1)
+  test.call("console.clear")
+  write("stuck.txt", "")
+  write("components/marker.lua", stuck .. "\n\n")
+  stopTwice()
+  os.remove("stuck.txt")
+  test.setSetting("onlr.previewTimeout", 3)
+  help.ready(test)
+  test.setSetting("onlr.previewTimeout", 2)
+  write("nodes/start.lua", start)
+
+  -- the two stops are forgotten, so the preview stops twice again before it is held back; then the script that is mended starts it
+  test.call("console.clear")
+  write("stuck.txt", "")
+  write("components/marker.lua", stuck .. "\n")
+  stopTwice()
+  write("components/marker.lua", marker)
+  help.ready(test)
+  os.remove("stuck.txt")
+  write("nodes/start.lua", start)
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    recoveryTest(test)
+    help.noFault(test)
+  end,
+}

@@ -1461,8 +1461,9 @@ function wires.warnings(graph, types, graphKind)
     end
   end
   for _, block in ipairs(graph.blocks or {}) do
-    local t = types[block.type]
-    -- a function's Outputs need not be run: its flow may end before it, as a function may return early
+    local t = wires.typeOf(types, block)
+    -- a pure call has no flow, which its call says, so typeOf reads the type; a function's Outputs need not be run: its flow may end
+    -- before it, as a function may return early
     if t and t.flowIn and not run[block.id] and block.type ~= "function.out" then
       warnings[#warnings + 1] = { block = block.id, message = "No event runs it: wire a flow into it from an event" }
     end

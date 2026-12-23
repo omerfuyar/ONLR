@@ -907,6 +907,30 @@ local function outline(surface, view, node, color, thickness)
   gpu.line(surface, dx, dy, ax, ay, thickness, color)
 end
 
+-- A message's lines at a width, in layout units: each of its own lines, split between words where the next word does not fit, so a
+-- long message is read whole in a narrow view (DESIGN 13.3). A word wider than the view keeps a line of its own.
+---@param font draw.font
+---@param text string
+---@param size number
+---@param width number
+---@param scale number the surface's
+---@return string[]
+local function wrapped(font, text, size, width, scale)
+  local lines = {}
+  for own in (text .. "\n"):gmatch("(.-)\n") do
+    local line = ""
+    for gap, word in own:gmatch("(%s*)(%S+)") do
+      if line ~= "" and font:measure(line .. gap .. word, size, scale) > width then
+        lines[#lines + 1], line = line, word
+      else
+        line = line .. gap .. word
+      end
+    end
+    lines[#lines + 1] = line
+  end
+  return lines
+end
+
 function View:draw(surface)
   local w, h = surface.width / surface.scale, surface.height / surface.scale
   if w ~= self.width or h ~= self.height or surface.scale ~= self.scale then
@@ -1083,7 +1107,12 @@ function View:draw(surface)
   if message then
     local font = draw.font("ui")
     local y = self.picker and HEADER + 12 or 12
-    for line in (message .. "\n"):gmatch("(.-)\n") do
+    local lines = wrapped(font, message, (fields.textSizes()), w - 24, surface.scale)
+    -- a view of a file may show its screen's frame and marks here, which would run through the text
+    if self.file then
+      gpu.fill(surface, 0, y - 6, w, #lines * 18 + 10, "panel")
+    end
+    for _, line in ipairs(lines) do
       gpu.text(surface, font, line, 12, y, (fields.textSizes()), self.file and "error" or "textDim")
       y = y + 18
     end
@@ -2155,11 +2184,11 @@ function View:saveState()
   return state
 end
 
--- what a test reads of the view, which no session keeps: why it cannot show its file, and a drop from another application that hovers
+-- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, and a drop from another application that hovers
 -- (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
-  state.error, state.externalDrop = self.error, self.externalDrop or nil
+  state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
   return state
 end
 
