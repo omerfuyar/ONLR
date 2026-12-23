@@ -45,9 +45,6 @@ Shader._canvases = nil
 -- premultiplied colours.
 local ALPHA = { multiply = "premultiplied", lighten = "premultiplied", darken = "premultiplied" }
 
--- The blends that need a pass's result with its colours multiplied by their alpha, so it is drawn into a picture first.
-local MULTIPLIED = { multiply = true, screen = true, lighten = true, darken = true }
-
 -- Draws with a shader and a blend, and sets back the shader and the blend that were set before.
 local function through(s, blend, draw)
   local before = love.graphics.getShader()
@@ -126,14 +123,14 @@ local function readable(canvas, out)
   return out
 end
 
--- Draws a picture through a shader, with no place, so it is not moved twice, by the blend normal, add or subtract.
-local function shade(canvas, s, blend)
+-- Draws a picture through a shader, with no place, so it is not moved twice.
+local function shade(canvas, s)
   love.graphics.push("all")
   love.graphics.origin()
   love.graphics.setShader(s)
   love.graphics.setColor(1, 1, 1, 1)
   -- LÖVE's own blending: a shader that gives a colour to a transparent pixel, as a tint does, leaves it transparent
-  love.graphics.setBlendMode(blend == "normal" and "alpha" or blend, "alphamultiply")
+  love.graphics.setBlendMode("alpha", "alphamultiply")
   love.graphics.draw(canvas, 0, 0)
   love.graphics.pop()
 end
@@ -147,6 +144,18 @@ local function copy(canvas, mode)
   love.graphics.setBlendMode(mode, "premultiplied")
   love.graphics.draw(canvas, 0, 0)
   love.graphics.pop()
+end
+
+-- Mixes a pass's result with the picture under it. LÖVE's add keeps the alpha under it, so what it adds where nothing is would
+-- only brighten the ground later, and vanish on a light one: the result's alpha then goes over it on its own (DESIGN 10).
+local function blendInto(canvas, mode)
+  copy(canvas, mode)
+  if mode == "add" then
+    love.graphics.push("all")
+    love.graphics.setColorMask(false, false, false, true)
+    copy(canvas, "alpha")
+    love.graphics.pop()
+  end
 end
 
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group. The passes without a shader
@@ -208,24 +217,23 @@ function Shader:drawTree(draw)
     end
     local read = i == rest and nodes or readable(canvas, self:_canvas("read"))
     if i == #passes and mix == "normal" then
-      shade(read, pass.shader, mix)
+      shade(read, pass.shader)
     else
+      -- LÖVE's blends want a result with its colours multiplied by their alpha, so one that mixes is drawn into a picture first
       local mixed
-      if MULTIPLIED[mix] then
+      if mix ~= "normal" then
         mixed = self:_canvas("mixed")
         into(mixed, function()
-          shade(read, pass.shader, "normal")
+          shade(read, pass.shader)
         end)
       end
       local other = self:_canvas(canvas == one and "two" or "one")
       into(other, function()
-        if mix ~= "normal" then
-          copy(canvas, "replace")
-        end
         if mixed then
-          copy(mixed, mix)
+          copy(canvas, "replace")
+          blendInto(mixed, mix)
         else
-          shade(read, pass.shader, mix)
+          shade(read, pass.shader)
         end
       end)
       canvas = other

@@ -83,6 +83,14 @@ check.run(function()
   check.equal(color(44, 35), "255 255 255", "a glow keeps its nodes whole")
   check.ok(soft(35) >= 4, "and shines beyond them: " .. soft(35))
 
+  -- over a light ground, a glow keeps its nodes too, those that are not bright enough to glow as well (DESIGN 10)
+  love.graphics.setBackgroundColor(1, 1, 1)
+  square.components.onlr.paint.color = { 0, 0, 1, 1 }
+  check.equal(color(44, 35), "0 0 255", "a blue square under a glow stays blue on white")
+  check.equal(color(120, 100), "255 255 255", "and the ground beside it white")
+  love.graphics.setBackgroundColor(0, 0, 0)
+  square.components.onlr.paint.color = { 1, 1, 1, 1 }
+
   -- a vignette darkens the corners of the picture, not its middle
   shader.passes = { pass("vignette", { opacity = 1, radius = 0.2, softness = 0.1 }) }
   local big = onlr.tree.newNode("Big", effects)
