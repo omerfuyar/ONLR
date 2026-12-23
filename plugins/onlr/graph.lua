@@ -1500,18 +1500,31 @@ function Graph:addProperty()
   end)
 end
 
--- Renames a property, and every block that names it (DESIGN 6.8).
+-- Renames a property, and every block that names it (DESIGN 6.8). A name that the graph's kind or another property takes is refused,
+-- and the console says why (DESIGN 13.9).
 function Graph:renameProperty(index, name)
-  local data = self:graph()
+  local data, kind, types = self:graph()
   local properties = data and data.properties or {}
   local p = properties[index]
-  if not p or name == p.name or not format.isName(name) then
+  if not p or not kind or name == p.name then
     return
   end
+  local why = wires.propertyProblem(name, kind, p.kind)
   for _, other in ipairs(properties) do
     if other.name == name then
-      return
+      why = why or ("another property has the name %s"):format(name)
     end
+  end
+  -- the engine calls an event's function by its name, where a property's default would stand (DESIGN 6.2)
+  for _, t in pairs(kind == "script" and types or {}) do
+    if t.event == name then
+      why = why or ("%s is the function of the event %s"):format(name, t.label)
+    end
+  end
+  if why then
+    console.add(("The property %s is not renamed: %s"):format(p.name, why), "warn", nil, "onlr")
+    self.panel:redraw()
+    return
   end
   local old = p.name
   self:change("Rename Property", function(d)

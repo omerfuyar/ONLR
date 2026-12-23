@@ -148,6 +148,24 @@ local function graphTest(test)
   check(text:find('item = "vector"', 1, true) and text:find('kind = "list"', 1, true), "Of sets the kind of the list's rows:\n" .. text)
   check(text:find('table = "' .. get .. '.value"', 1, true), "the list goes into Get Item's table:\n" .. text)
   test.screenshot("graph-list.png")
+  -- a name that the graph cannot take is refused as it is typed, and the console says why (DESIGN 13.9)
+  for name, why in pairs({ ["end"] = "end is a word of Lua", update = "update is the function of the event Update" }) do
+    local nameField = rects()["property:1:name"]
+    test.click(board.x + nameField.x + nameField.width / 2, board.y + nameField.y + nameField.height / 2)
+    test.wait(0.1)
+    test.key("Ctrl+A")
+    test.text(name)
+    test.key("Return")
+    test.wait(0.2)
+    save()
+    check(read("ira-scripts/sum.lua"):find('name = "list1"', 1, true), "the property keeps its name:\n" .. read("ira-scripts/sum.lua"))
+    local said = false
+    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
+      said = said or line:find("The property list1 is not renamed: " .. why, 1, true) ~= nil
+    end
+    check(said, "the console says why " .. name .. " is refused")
+  end
+  test.screenshot("graph-name.png")
   os.remove("ira-scripts/sum.lua")
   test.call("ecs.workspace.switch1")
   test.wait(0.2)
