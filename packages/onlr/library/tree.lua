@@ -131,6 +131,43 @@ function tree.findAll(name)
   return found
 end
 
+local function tagName(tag, what)
+  if type(tag) ~= "string" or tag == "" then
+    error(what .. " takes a tag, a text such as \"enemy\"", 3)
+  end
+end
+
+---Gives the tree's first node that has a tag, in the tree's order.
+---@param tag string such as "enemy"
+---@return onlr.Node?
+---@pure
+function tree.findByTag(tag)
+  tagName(tag, "onlr.tree.findByTag")
+  local found
+  walk(tree.top, function(node)
+    if node._tags and node:hasTag(tag) then
+      found = node
+      return true
+    end
+  end)
+  return found
+end
+
+---Gives a list of the tree's nodes that have a tag, in the tree's order.
+---@param tag string such as "enemy"
+---@return onlr.Node[]
+---@pure
+function tree.findAllByTag(tag)
+  tagName(tag, "onlr.tree.findAllByTag")
+  local found = {}
+  walk(tree.top, function(node)
+    if node._tags and node:hasTag(tag) then
+      found[#found + 1] = node
+    end
+  end)
+  return found
+end
+
 ---Gives the tree's first component of a type, in the tree's order.
 ---@generic T
 ---@param type `T` a type's name, dots and all: "bump.world"
@@ -146,7 +183,6 @@ function tree.findComponent(type)
 end
 
 ---Gives a list of the tree's components of a type, in the tree's order.
----A component type is a tag: an empty script enemy on every enemy, and findAllComponents("enemy").
 ---@generic T
 ---@param type `T`
 ---@return T[]

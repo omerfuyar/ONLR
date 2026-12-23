@@ -26,6 +26,7 @@ local translate = require("onlr.library.translate")
 ---@field package _active boolean its own active
 ---@field package _paused boolean its own paused
 ---@field package _z number
+---@field package _tags string[]? its tags, a list of its own; nil for none (DESIGN 5)
 ---@field package _activeIn boolean it and every node above it are active
 ---@field package _pausedIn boolean it or a node above it is paused
 ---@field package _destroyed boolean
@@ -305,6 +306,60 @@ function Node:setZ(z)
   end
   self._z = z
   life.zChanged()
+end
+
+local function tagName(tag, what)
+  if _G.type(tag) ~= "string" or tag == "" then
+    error(what .. " takes a tag, a text such as \"enemy\"", 3)
+  end
+end
+
+---Whether the node has a tag.
+---@param tag string such as "enemy"
+---@return boolean
+---@pure
+function Node:hasTag(tag)
+  tagName(tag, "node:hasTag")
+  for _, one in ipairs(self._tags or {}) do
+    if one == tag then
+      return true
+    end
+  end
+  return false
+end
+
+---Gives the node a tag. One that it has already stays as it is.
+---@param tag string such as "enemy"
+function Node:addTag(tag)
+  check(self, "node:addTag")
+  if not self:hasTag(tag) then
+    self._tags = self._tags or {}
+    self._tags[#self._tags + 1] = tag
+  end
+end
+
+---Takes a tag off the node, if it has it.
+---@param tag string such as "enemy"
+function Node:removeTag(tag)
+  check(self, "node:removeTag")
+  tagName(tag, "node:removeTag")
+  for i, one in ipairs(self._tags or {}) do
+    if one == tag then
+      table.remove(self._tags, i)
+      return
+    end
+  end
+end
+
+---The node's tags, as a list of its own to change as you like.
+---@return string[]
+---@pure
+function Node:getTags()
+  local tags = {}
+  for i, tag in ipairs(self._tags or {}) do
+    tags[i] = tag
+  end
+  return tags
 end
 
 ---The node's parent: nil for the top node.

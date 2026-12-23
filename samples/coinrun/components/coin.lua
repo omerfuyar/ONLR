@@ -18,7 +18,7 @@ function Coin:contact(other)
   -- Marks the node. It and its children are destroyed when the frame ends,
   -- and stay in the tree until then.
   self.node:destroy()
-  -- A component type is a tag: every coin of the tree has this script.
+  -- Every coin of the tree has this script, so its type finds them all.
   for _, coin in ipairs(onlr.tree.findAllComponents("coin")) do
     if not coin.node:isDestroyed() then
       return

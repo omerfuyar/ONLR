@@ -111,7 +111,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Transform**                    | Top toolbar (left)         | Active transform tool, pivot mode, and snap toggle/step (2.1).                                                                                                                                                 |
 | **Game**                         | Top toolbar (right)        | Play, Play this node, Pause, Step, Stop, preview window size, Turn/Touch toggles, and live FPS/frame times.                                                                                                    |
 | **Node view**                    | Center                     | Visual canvas showing the active node file; select, move, rotate, scale, and paint tiles.                                                                                                                      |
-| **Inspector**                    | Right                      | Node properties (`Active`, `Name`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`).                     |
+| **Inspector**                    | Right                      | Node properties (`Active`, `Name`, `Tags`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`).                     |
 | **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9).                                                                                                                                                          |
 | **Viewer**                       | Bottom right               | Previews the image, audio, or text selected in **Files**.                                                                                                                                                      |
 | **Action**                       | Top right                  | Undo, Redo, Save, and unsaved change count.                                                                                                                                                                    |
@@ -399,16 +399,28 @@ Notes on property options:
 | Rotate node               | `self.node.rot = self.node.rot + math.rad(90)` (radians in code, degrees in Inspector) |
 | Access sibling component  | `self.node.components.onlr.sprite`, `self.node.components.player`                      |
 | Find node by name         | `onlr.tree.find("Player")`                                                             |
+| Find node(s) by tag       | `onlr.tree.findByTag("player")`, `onlr.tree.findAllByTag("enemy")`                     |
 | Find component(s) by type | `onlr.tree.findComponent("player")`, `onlr.tree.findAllComponents("enemy")`            |
 | Spawn node file instance  | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                              |
 | Destroy node              | `node:destroy()` (check `node:isDestroyed()` on cached references)                     |
 | Switch the root node file | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
 | Enable / disable          | `node:setActive(false)`, `component:setEnabled(false)`                                 |
+| Tag a node                | `node:hasTag("enemy")`, `node:addTag("angry")`, `node:removeTag("angry")`              |
 | Pause subtree             | `node:setPaused(true)`                                                                 |
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
-Nodes do not have separate tags—use empty marker components and `onlr.tree.findAllComponents("enemy")`. As in LÖVE, `update(dt)` passes raw `dt` unclamped (`dt = math.min(dt, 0.1)` if needed). Full engine API is documented in `DESIGN 7.2`.
+**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. An instance that changes its tags keeps its own list. Use them to tell nodes apart in a script:
+
+``` lua
+function Coin:contact(other)
+  if other:hasTag("player") then
+    self.node:destroy()
+  end
+end
+```
+
+As in LÖVE, `update(dt)` passes raw `dt` unclamped (`dt = math.min(dt, 0.1)` if needed). Full engine API is documented in `DESIGN 7.2`.
 
 ### 4.5 Graphs
 

@@ -66,6 +66,7 @@ return {
 | `sclX`, `sclY`   | Its scale in its parent.                                                                                                                                                      | 1       |
 | `z`              | Its order in drawing, added to its parent's.                                                                                                                                  | 0       |
 | `active`         | Whether it and its children update, draw and get events.                                                                                                                      | true    |
+| `tags`           | Its tags, a list of words that mark it, such as `enemy`, by which a script finds nodes (7.2).                                                                                 | None    |
 | `componentOrder` | The order of its components: the names of their types. Types that it does not name come after those it names, in the order of their names. Left out, the order is the names'. |         |
 | `components`     | Its components, by their types' names (6.1). Each is a table of its properties' values, and of `enabled`, which is true when left out.                                        |         |
 | `children`       | Its children, nodes too.                                                                                                                                                      |         |

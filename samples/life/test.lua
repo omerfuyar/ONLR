@@ -324,6 +324,45 @@ check.run(function()
   check.equal({ children[#children - 1], children[#children] }, { kept, tree.root }, "a node kept without a place goes before the root")
   kept:destroy()
 
+  -- tags: a node's own words, which a script asks for, changes and finds nodes by (DESIGN 5, 7.2)
+  local function names(list)
+    local out = {}
+    for i, node in ipairs(list) do
+      out[i] = node.name
+    end
+    return out
+  end
+  local cave = tree.spawn("nodes/cave.lua")
+  local bat, boss, tame = cave:getChildren()[1], cave:getChildren()[2], cave:getChildren()[3]
+  check.equal(bat:getTags(), { "enemy", "flying" }, "an instance has its base's tags")
+  check.equal(boss:getTags(), { "boss", "enemy" }, "an instance's own list takes the place of its base's")
+  check.equal(tame:getTags(), {}, "an instance's empty list takes them all off")
+  check.equal(cave:getTags(), {}, "a node without tags")
+  check.equal({ bat:hasTag("flying"), boss:hasTag("flying") }, { true, false }, "hasTag")
+  check.equal(names(tree.findAllByTag("enemy")), { "Bat", "Boss" }, "findAllByTag, in the tree's order")
+  check.equal(tree.findByTag("enemy"), bat, "findByTag gives the first")
+  check.equal(tree.findByTag("enmy"), nil, "no node has the tag")
+  check.equal(tree.findAllByTag("enmy"), {}, "an empty list when no node has the tag")
+  bat:addTag("angry")
+  bat:addTag("angry")
+  bat:removeTag("flying")
+  bat:removeTag("flying")
+  check.equal(bat:getTags(), { "enemy", "angry" }, "a tag is there once, and taking off one that is not there does nothing")
+  local list = bat:getTags()
+  list[1] = "changed"
+  check.ok(bat:hasTag("enemy"), "the list that getTags gives is the script's own")
+  check.equal(tree.spawn("nodes/bat.lua", 0, 0, cave):getTags(), { "enemy", "flying" }, "a node's change of its tags reaches no other of its file")
+  check.fails(function()
+    bat:hasTag("")
+  end, 'node:hasTag takes a tag, a text such as "enemy"', "an empty tag")
+  check.fails(function()
+    tree.findAllByTag("")
+  end, 'onlr.tree.findAllByTag takes a tag', "an empty tag to find")
+  bat:destroy()
+  check.frames(1)
+  check.equal(names(tree.findAllByTag("angry")), {}, "a destroyed node is not found once the frame ends")
+  cave:destroy()
+
   -- loadRoot: the old root ends when the frame ends, and the top node's own nodes stay.
   tree.loadRoot("nodes/second.lua")
   check.equal(tree.root, root, "the root stays until the frame ends")

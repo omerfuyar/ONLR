@@ -1,0 +1,125 @@
+-- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
+local help = dofile("editorhelp.lua")
+local read, check, panelOf = help.read, help.check, help.panelOf
+
+-- The inspector's Tags row (DESIGN 13.4): its chips, its menu of the project's tags with New tag, several chosen nodes, and an
+-- instance, whose own list takes the place of its base's (DESIGN 9).
+local function tagsTest(test)
+  local inspector = panelOf(test, "onlr.inspector")
+  local tree = test.rect(panelOf(test, "onlr.hierarchy"))
+  local function rects()
+    return test.panel(inspector).test.rects or {}
+  end
+  -- the rows of the node hierarchy are Start, A, B and Part
+  local function choose(i, id, mods)
+    test.click(tree.x + 60, tree.y + 71 + 21 * (i - 1), nil, mods)
+    check(help.waitUntil(test, function()
+      return rects()[id .. ":tags:add"] ~= nil
+    end), "the inspector shows the Tags row of " .. id)
+  end
+  local function labels()
+    local out = {}
+    for _, entry in ipairs(test.menu() or {}) do
+      out[#out + 1] = entry.label
+    end
+    return table.concat(out, ", ")
+  end
+  local function add(id)
+    test.click(help.inspected(test, id .. ":tags:add"))
+  end
+  local function saved(path)
+    help.save(test)
+    return (read(path):gsub("%s+", " "))
+  end
+
+  -- New tag, named by the menu's search, on a node without tags
+  choose(2, "aaaaaa")
+  add("aaaaaa")
+  test.match(labels(), "New tag", "no node has a tag, so the menu makes one")
+  test.text("flying")
+  test.key("Return")
+  check(rects()["aaaaaa:tags:flying"], "a new tag shows as a chip")
+  add("aaaaaa")
+  test.text("enemy")
+  test.key("Return")
+  check(saved("nodes/start.lua"):find('tags = { "enemy", "flying", }', 1, true), "the file holds the tags by their names: " .. read("nodes/start.lua"))
+
+  -- another node's menu offers the project's tags, and not those that it has
+  choose(3, "bbbbbb")
+  add("bbbbbb")
+  check(labels():find("enemy") and labels():find("flying"), "the menu lists the tags in use: " .. labels())
+  test.choose("enemy")
+  add("bbbbbb")
+  check(not labels():find("enemy") and labels():find("flying"), "and not one that the node has: " .. labels())
+  test.key("Escape")
+
+  -- an instance's own list, whose mark puts back its base's, which has none
+  choose(4, "p4rt01")
+  add("p4rt01")
+  test.choose("flying")
+  check(saved("nodes/start.lua"):find('["p4rt00"] = { posX = 200, posY = 40, tags = { "flying", }, }', 1, true),
+    "an instance's tags are its change: " .. read("nodes/start.lua"))
+  check(not read("nodes/part.lua"):find("tags", 1, true), "its base's file stays as it was")
+  test.click(help.inspected(test, "p4rt01:tags:reset"))
+  check(not saved("nodes/start.lua"):find('"flying", }, }, }, }', 1, true) and not rects()["p4rt01:tags:flying"],
+    "its reset puts back the base's: " .. read("nodes/start.lua"))
+
+  -- a chip's click takes the tag off, and an undo gives it back
+  choose(2, "aaaaaa")
+  test.click(help.inspected(test, "aaaaaa:tags:enemy"))
+  check(not rects()["aaaaaa:tags:enemy"] and rects()["aaaaaa:tags:flying"], "a click on a chip takes its tag off")
+  test.key("Ctrl+Z")
+  check(rects()["aaaaaa:tags:enemy"], "an undo gives it back")
+
+  -- of two chosen nodes, A with enemy and flying and B with enemy, the menu gives both the tag that one lacks, as one change
+  test.click(tree.x + 60, tree.y + 71 + 21 * 2, nil, "Ctrl")
+  check(help.waitUntil(test, function()
+    return rects()["bbbbbb,aaaaaa:tags:flying"] ~= nil
+  end), "two nodes show the tags of both")
+  add("bbbbbb,aaaaaa")
+  check(labels():find("flying") and not labels():find("enemy"), "the menu offers the tag that one of them lacks: " .. labels())
+  test.choose("flying")
+  local _, count = saved("nodes/start.lua"):gsub('tags = { "enemy", "flying", }', "")
+  check(count == 2, "both have both tags: " .. read("nodes/start.lua"))
+  test.key("Ctrl+Z")
+  _, count = saved("nodes/start.lua"):gsub('tags = { "enemy", "flying", }', "")
+  check(count == 1, "one undo takes it off again: " .. read("nodes/start.lua"))
+
+  -- the running game's node shows its tags, and a change goes to the game (DESIGN 12.6)
+  test.key("F5")
+  local function running(tag)
+    for id in pairs(rects()) do
+      local node = id:match("^(run%d+):tags:" .. tag .. "$")
+      if node then
+        return node
+      end
+    end
+  end
+  local node
+  check(help.waitUntil(test, function()
+    test.click(tree.x + 60, tree.y + 71 + 21 * 3)
+    test.wait(0.3)
+    node = running("enemy")
+    return node ~= nil
+  end, 20), "a running node shows its tags")
+  test.click(help.inspected(test, node .. ":tags:flying"))
+  check(help.waitUntil(test, function()
+    return running("enemy") and not running("flying")
+  end), "a chip's click takes the tag off in the game")
+  add(node)
+  test.choose("flying")
+  check(help.waitUntil(test, function()
+    return running("flying") ~= nil
+  end), "and the menu adds one")
+  test.call("onlr.stop")
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    help.ready(test)
+    tagsTest(test)
+    help.noFault(test)
+  end,
+}

@@ -37,6 +37,11 @@ check.run(function()
       check.equal(#root:getChildren(), before + 1, "a click spawns a coin")
     elseif root.name == "Collision" then
       check.ok(tree.find("Player").posX > 60, "the player stands where it was put")
+      local coin, player = assert(tree.find("Coin")), assert(tree.findByTag("player"))
+      coin:send("contact", assert(tree.find("Wall")), 0, 0)
+      check.ok(not coin:isDestroyed(), "a coin stays when a node without the tag player touches it")
+      coin:send("contact", player, 0, 0)
+      check.ok(coin:isDestroyed(), "and goes when the player does")
     elseif root.name == "Physics" then
       local crate = assert(tree.find("Crate"))
       check.ok(crate.posY > 80, "a crate falls")

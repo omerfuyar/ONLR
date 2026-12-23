@@ -22,6 +22,7 @@ return {
       name = "Player",
       posX = 80,
       posY = 220,
+      tags = { "player" },
       components = {
         arrows = {},
         bump = {
