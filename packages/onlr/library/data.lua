@@ -269,9 +269,11 @@ end
 ---Forgets every loaded file, held or not, such as when the runner reads a changed image again (DESIGN 12.2).
 ---@param path string? only the files of this path
 function data.forget(path)
-  for key in pairs(loaded) do
-    -- a tileset holds its image, so it is read again with any file that changed, as its image may be the one
-    if not path or key:find(":" .. path, 1, true) or key:match("^tileset:") then
+  local shaders = package.loaded["onlr.library.shader"]
+  for key, entry in pairs(loaded) do
+    -- a tileset holds its image, and a shader may hold default images, so reload them when a referenced file changes
+    local shaderHit = path and key:match("^shader:") and shaders and shaders.usesDefaultImage(entry.value, path)
+    if not path or key:find(":" .. path, 1, true) or key:match("^tileset:") or shaderHit then
       loaded[key] = nil
     end
   end

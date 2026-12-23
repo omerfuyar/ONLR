@@ -119,4 +119,62 @@ check.run(function()
     onlr.tree.spawn("nodes/torn.lua")
   end, "torn.png", "its error comes when it is used")
   torn:cancel()
+
+  -- Cancelling a zero-asset node file gives 0 (never NaN), and cancelling mid-decode drains cleanly.
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  local empty = onlr.tree.loadAhead("nodes/empty.lua")
+  empty:cancel()
+  local emptyProg = empty:getProgress()
+  check.equal({ empty:isReady(), emptyProg, emptyProg == emptyProg }, { false, 0, true }, "cancelled empty load reports 0, not NaN")
+  for _ = 1, 5 do
+    local cancelled = onlr.tree.loadAhead("nodes/far.lua")
+    cancelled:cancel()
+    cancelled:cancel()
+  end
+  check.frames(5)
+  check.equal(data.isLoaded("image:images/two.png"), false, "cancelled decoding loads hold nothing")
+  check.equal(data.isLoaded("image:images/three.png"), false, "and drain cleanly")
+
+  -- A shader's default image loads ahead, stays held with its shader across roots, and releases when unused.
+  local shadedA = onlr.tree.loadAhead("nodes/shaded_a.lua")
+  waitFor(shadedA)
+  check.equal({ data.isLoaded("shader:default_img.glsl"), data.isLoaded("image:images/two.png") }, { true, true },
+    "loadAhead loads a shader and its default image")
+  local imgCalls = 0
+  local savedNewImage = graphics.newImage --[[@as fun(...): any]]
+  graphics.newImage = function(...)
+    imgCalls = imgCalls + 1
+    return savedNewImage(...)
+  end
+  onlr.tree.loadRoot("nodes/shaded_a.lua")
+  check.frames(1)
+  onlr.loop.draw()
+  check.equal(imgCalls, 0, "switching to and drawing a shader with a default image loads no image")
+  onlr.tree.loadRoot("nodes/shaded_b.lua")
+  check.frames(1)
+  onlr.loop.draw()
+  graphics.newImage = savedNewImage
+  check.equal({ imgCalls, data.isLoaded("image:images/two.png") }, { 0, true },
+    "another root sharing the shader keeps its default image loaded")
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal({ data.isLoaded("shader:default_img.glsl"), data.isLoaded("image:images/two.png") }, { false, false },
+    "leaving the shader releases both shader and default image")
+
+  -- An instance that overrides only text does not load the default 12px font.
+  local visitedFonts = {}
+  require("onlr.library.build").files("nodes/text_inst.lua", function(kind, file, option)
+    if kind == "node" then
+      return (data.load("node", file))
+    elseif kind == "font" then
+      visitedFonts[#visitedFonts + 1] = tostring(file) .. ":" .. tostring(option)
+    end
+  end)
+  check.equal(visitedFonts, { "nil:30" }, "build.files visits only the base font for a text-only override")
+  local textInst = onlr.tree.loadAhead("nodes/text_inst.lua")
+  waitFor(textInst)
+  check.equal({ data.isLoaded("font::30"), data.isLoaded("font::12") }, { true, false },
+    "loadAhead loads the base font without loading the default 12px font")
+  textInst:cancel()
 end)

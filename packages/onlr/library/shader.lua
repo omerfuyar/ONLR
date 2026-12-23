@@ -37,6 +37,11 @@ local declaredByName = setmetatable({}, { __mode = "k" })
 -- What send gives a declared value that the component does not set: its start, and a gradient's or curve's array, worked out once,
 -- since send runs at every frame (DESIGN 10). NONE stands for a start of nil, such as an image's.
 local defaults = setmetatable({}, { __mode = "k" })
+-- Default images declared by a shader's notes, loaded and kept with the shader (DESIGN 6.7).
+---@type table<love.Shader, table<string, love.Image>>
+local defaultImages = setmetatable({}, { __mode = "k" })
+---@type table<love.Shader, string[]>
+local defaultImagePaths = setmetatable({}, { __mode = "k" })
 local NONE = {}
 
 -- The types whose values the inspector shows (DESIGN 6.7); another type, such as a matrix, a script sends itself.
@@ -309,6 +314,25 @@ function shader.load(path)
     byName[value.name] = true
   end
   declaredByName[made] = byName
+  local imgs, imgPaths, seenPaths = {}, {}, {}
+  local dataMod
+  for _, value in ipairs(read.values or {}) do
+    if (value.type == "Image" or value.type == "sampler2D") and type(value.default) == "string" then
+      dataMod = dataMod or require("onlr.library.data")
+      local imgOk, img = pcall(dataMod.load, "image", value.default)
+      if imgOk and img then
+        imgs[value.name] = img
+        if not seenPaths[value.default] then
+          seenPaths[value.default] = true
+          imgPaths[#imgPaths + 1] = value.default
+        end
+      end
+    end
+  end
+  if #imgPaths > 0 then
+    defaultImages[made] = imgs
+    defaultImagePaths[made] = imgPaths
+  end
   if made:hasUniform("time") then
     timed[made] = true
     made:send("time", shader.time)
@@ -384,7 +408,12 @@ function shader.send(s, values)
       if start.uniform then
         s:send(value.name, unpack(start.uniform))
       elseif start ~= NONE then
-        shader.sendValue(s, value, start.value)
+        local img = defaultImages[s] and defaultImages[s][value.name]
+        if img then
+          s:send(value.name, img)
+        else
+          shader.sendValue(s, value, start.value)
+        end
       end
     end
   end
@@ -414,6 +443,44 @@ function shader.sendValue(s, value, v)
   else
     s:send(value.name, v)
   end
+end
+
+---The deduplicated paths of default images declared by a loaded shader's notes (DESIGN 6.7).
+---@param s love.Shader
+---@return string[]
+function shader.defaultImages(s)
+  return defaultImagePaths[s] or {}
+end
+
+---Whether a loaded shader uses the given image path as a declared default image (DESIGN 6.7).
+---@param s love.Shader
+---@param path string
+---@return boolean
+function shader.usesDefaultImage(s, path)
+  for _, imgPath in ipairs(defaultImagePaths[s] or {}) do
+    if imgPath == path then
+      return true
+    end
+  end
+  return false
+end
+
+---Reads a shader file and returns the deduplicated paths of any default images declared by its notes (DESIGN 6.7).
+---@param path string
+---@return string[]
+function shader.defaultImagePathsOf(path)
+  local ok, read = pcall(shader.read, path)
+  local out, seen = {}, {}
+  if not ok or type(read) ~= "table" then
+    return out
+  end
+  for _, value in ipairs(read.values or {}) do
+    if (value.type == "Image" or value.type == "sampler2D") and type(value.default) == "string" and not seen[value.default] then
+      seen[value.default] = true
+      out[#out + 1] = value.default
+    end
+  end
+  return out
 end
 
 ---Whether a loaded shader's file declares a value of that name among those that the inspector shows.

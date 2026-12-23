@@ -151,8 +151,8 @@ end
 | Function             | Does                                                                                                     |
 | -------------------- | -------------------------------------------------------------------------------------------------------- |
 | `load:isReady()`     | Whether every file is loaded.                                                                            |
-| `load:getProgress()` | How much is loaded, from 0 to 1, by the files' sizes.                                                    |
-| `load:cancel()`      | Stops the load and lets go of its files, when the game does not need them after all; it is never ready.  |
+| `load:getProgress()` | How much is loaded, from 0 to 1, by the files' sizes (0 when cancelled with no files).                      |
+| `load:cancel()`      | Stops the load, releases its decoded assets and files, when the game does not need them after all; it is never ready. |
 
 - It loads what the node file names, as `preload` does (6.2): its values' files, its instances' node files with theirs, and those of its properties with `preload`.
 - A thread decodes the images and the sounds, one at a time. The main thread makes LÖVE's objects of them when a frame ends, and loads the other files, for about 3 ms in each frame, one file at least.
