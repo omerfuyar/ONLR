@@ -32,6 +32,18 @@ local function tagsTest(test)
     return (read(path):gsub("%s+", " "))
   end
 
+  -- clicking New tag without typing warns in the console instead of crashing on nil search text
+  choose(2, "aaaaaa")
+  add("aaaaaa")
+  test.choose("New tag")
+  check(help.waitUntil(test, function()
+    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+      if type(line) == "string" and line:find("Type the new tag's name", 1, true) then
+        return true
+      end
+    end
+  end, 4), "clicking New tag without typing warns in the console")
+
   -- New tag, named by the menu's search, on a node without tags
   choose(2, "aaaaaa")
   add("aaaaaa")

@@ -1278,6 +1278,12 @@ local function shaderOf(g, types, root, output)
   if problem then
     return nil, problem
   end
+  if not output and type(g.description) == "string" and g.description ~= "" then
+    local oneLine = g.description:gsub("%s+", " "):match("^%s*(.-)%s*$")
+    if oneLine ~= "" then
+      table.insert(head, 1, "// " .. oneLine)
+    end
+  end
   local byId = indexOf(g)
   local kinds = wires.kinds(g, types, "shader")
   local blocks, needed = ordered(g, byId, types, { root })

@@ -99,7 +99,7 @@ function tags.control(panel, id, nodes, set)
   row[#row + 1] = ui.button("+", { id = id .. ":add", tooltip = "Add a tag", onClick = function()
     local entries = {
       { label = "New tag", named = true, tooltip = "Make a tag, named as you type, and add it", onClick = function()
-        local name = ecs.menu.search():match("^%s*(.-)%s*$")
+        local name = (ecs.menu.search() or ""):match("^%s*(.-)%s*$")
         if name == "" then
           ecs.log.warn("Type the new tag's name into the menu's search.")
           return

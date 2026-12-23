@@ -844,13 +844,13 @@ end
 -- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
 -- size that it gives the game for that window. The size is onlr.screen's Screen.sizeFor, which runs in the game, found again here from
 -- the top node's values and the type's defaults, as the editor runs no game code (DESIGN 11.10).
-local function screenSize(size, width, height, divide, windowWidth, windowHeight)
+local function screenSize(mode, width, height, divide, windowWidth, windowHeight)
   local w, h = width, height
-  if size == "window" then
+  if mode == "window" then
     w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
-  elseif size == "keepWidth" or (size == "expand" and windowWidth * height < windowHeight * width) then
+  elseif mode == "keepWidth" or (mode == "expand" and windowWidth * height < windowHeight * width) then
     h = width * windowHeight / windowWidth
-  elseif size == "keepHeight" or size == "expand" then
+  elseif mode == "keepHeight" or mode == "expand" then
     w = height * windowWidth / windowHeight
   end
   return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
@@ -878,7 +878,7 @@ local function gameFrame()
     end
     return v == nil and fallback or v
   end
-  local w, h = screenSize(value("size", "fixed"), tonumber(value("width", 320)) or 320, tonumber(value("height", 180)) or 180,
+  local w, h = screenSize(value("mode", "fixed"), tonumber(value("width", 320)) or 320, tonumber(value("height", 180)) or 180,
     tonumber(value("divide", 1)) or 1, ww, wh)
   return "Screen", w, h
 end

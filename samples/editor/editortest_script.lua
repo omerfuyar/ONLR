@@ -168,14 +168,14 @@ local function scriptTest(test)
     return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Opens a door."', 1, true) ~= nil
   end, 4), "type description is stored in the ira-script file")
 
-  local noteToggle = rects()["property:1:noteToggle"]
-  check(noteToggle, "each property card has a note toggle button")
-  test.click(board.x + noteToggle.x + noteToggle.width / 2, board.y + noteToggle.y + noteToggle.height / 2)
+  local descToggle = rects()["property:1:descToggle"]
+  check(descToggle, "each property card has a description toggle button")
+  test.click(board.x + descToggle.x + descToggle.width / 2, board.y + descToggle.y + descToggle.height / 2)
   check(waitUntil(function()
-    return rects()["property:1:note"] ~= nil
-  end, 4), "clicking the note toggle reveals the Note field")
-  local noteField = rects()["property:1:note"]
-  test.click(board.x + noteField.x + noteField.width / 2, board.y + noteField.y + noteField.height / 2)
+    return rects()["property:1:desc"] ~= nil
+  end, 4), "clicking the description toggle reveals the Description field")
+  local descInput = rects()["property:1:desc"]
+  test.click(board.x + descInput.x + descInput.width / 2, board.y + descInput.y + descInput.height / 2)
   test.text("Door speed.")
   test.key("Return")
   check(waitUntil(function()
@@ -189,6 +189,21 @@ local function scriptTest(test)
   check(waitUntil(function()
     return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Door speed."', 1, true) ~= nil
   end, 4), "Ctrl+Shift+Z redoes the property description")
+
+  -- clearing the panel via file removal and reopening it reuses the panel and resets openDescriptions
+  save()
+  local savedDoor = read("ira-scripts/door.lua")
+  os.remove("ira-scripts/door.lua")
+  check(waitUntil(function()
+    return rects()["property:1:descToggle"] == nil
+  end, 8), "removing the graph clears the panel")
+  local f = assert(io.open("ira-scripts/door.lua", "wb"))
+  f:write(savedDoor)
+  f:close()
+  test.call("onlr.openGraph", "ira-scripts/door.lua")
+  check(waitUntil(function()
+    return rects()["property:1:descToggle"] ~= nil and rects()["property:1:desc"] == nil
+  end, 8), "reopening the graph on the same panel starts with property descriptions collapsed")
 
   save()
   test.screenshot("script.png")

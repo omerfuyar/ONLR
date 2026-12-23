@@ -153,20 +153,34 @@ local function shaderTest(test)
   check(waitUntil(function()
     return state().problem == nil and test.panel(previewPanel).test.problem == nil
   end, 8), "Ctrl+Z takes the Get away, and the graph builds again")
-  -- Property description ([i] toggle -> Note row) for ira-shaders, emitted into Copy as GLSL's extern note
+  -- Shader description (collapsible section above Properties) and property description ([i] toggle -> Description)
+  local descHeading = rects()["description:heading"]
+  check(descHeading, "an ira-shader has a collapsible Description section")
+  test.click(board.x + descHeading.x + descHeading.width / 2, board.y + descHeading.y + descHeading.height / 2)
+  check(waitUntil(function()
+    return rects()["description:text"] ~= nil
+  end, 4), "clicking Description unfolds its field")
+  local descField = rects()["description:text"]
+  test.click(board.x + descField.x + descField.width / 2, board.y + descField.y + descField.height / 2)
+  test.text("Adds a soft glow.")
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.text", "ira-shaders/glow.lua"):find('description = "Adds a soft glow."', 1, true) ~= nil
+  end, 4), "shader description is stored in the ira-shader file")
+
   local addProp = rects()["property:add"]
   check(addProp, "an ira-shader has Add property")
   test.click(board.x + addProp.x + addProp.width / 2, board.y + addProp.y + addProp.height / 2)
   check(waitUntil(function()
-    return rects()["property:1:noteToggle"] ~= nil
-  end, 4), "added shader property has a note toggle")
-  local noteToggle = rects()["property:1:noteToggle"]
-  test.click(board.x + noteToggle.x + noteToggle.width / 2, board.y + noteToggle.y + noteToggle.height / 2)
+    return rects()["property:1:descToggle"] ~= nil
+  end, 4), "added shader property has a description toggle")
+  local descToggle = rects()["property:1:descToggle"]
+  test.click(board.x + descToggle.x + descToggle.width / 2, board.y + descToggle.y + descToggle.height / 2)
   check(waitUntil(function()
-    return rects()["property:1:note"] ~= nil
-  end, 4), "clicking the note toggle reveals the Note field")
-  local noteField = rects()["property:1:note"]
-  test.click(board.x + noteField.x + noteField.width / 2, board.y + noteField.y + noteField.height / 2)
+    return rects()["property:1:desc"] ~= nil
+  end, 4), "clicking the description toggle reveals the Description field")
+  local propDescField = rects()["property:1:desc"]
+  test.click(board.x + propDescField.x + propDescField.width / 2, board.y + propDescField.y + propDescField.height / 2)
   test.text("Glow strength.")
   test.key("Return")
   check(waitUntil(function()
@@ -187,8 +201,22 @@ local function shaderTest(test)
   check(waitUntil(function()
     return read(target):find("vec4 effect", 1, true) ~= nil
   end, 4), "Copy as GLSL writes the whole shader:\n" .. read(target))
+  check(read(target):find("// Adds a soft glow.", 1, true), "Copy as GLSL includes the shader description comment:\n" .. read(target))
   check(read(target):find(": Glow strength.", 1, true), "Copy as GLSL includes the property description in the extern note:\n" .. read(target))
   os.remove(target)
+  -- clearing the panel via file removal and reopening it reuses the panel and resets openDescriptions
+  local savedGlow = read("ira-shaders/glow.lua")
+  os.remove("ira-shaders/glow.lua")
+  check(waitUntil(function()
+    return rects()["property:1:descToggle"] == nil
+  end, 8), "removing the shader clears the panel")
+  local f = assert(io.open("ira-shaders/glow.lua", "wb"))
+  f:write(savedGlow)
+  f:close()
+  test.call("onlr.openGraph", "ira-shaders/glow.lua")
+  check(waitUntil(function()
+    return rects()["property:1:descToggle"] ~= nil and rects()["property:1:desc"] == nil
+  end, 8), "reopening the shader on the same panel starts with property descriptions collapsed")
   -- a graph with a change that is not saved, whose panel closes with Discard, goes back to what is on disk: opened again, it
   -- shows no change (DESIGN 13.6)
   local onDisk = read("ira-shaders/glow.lua")

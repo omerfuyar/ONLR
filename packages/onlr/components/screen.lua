@@ -11,13 +11,18 @@ local Screen = {}
 
 Screen.description = "Scales the game canvas or virtual resolution to fit the window."
 
-Screen.size = onlr.property.choice("fixed", {
+Screen.mode = onlr.property.choice("fixed", {
   choices = { "fixed", "window", "expand", "keepWidth", "keepHeight" },
-  description = "Virtual resolution mode (fixed, window, expand, keepWidth, keepHeight)",
+  description = "How the game's screen fits the window:\n"
+    .. "fixed: fixed width and height, with letterbox bars\n"
+    .. "window: window size divided by Divide\n"
+    .. "expand: at least width and height, showing more on wider or taller windows\n"
+    .. "keepWidth: fixed width, height grows or shrinks with the window\n"
+    .. "keepHeight: fixed height, width grows or shrinks with the window",
 })
-Screen.width = onlr.property.number(320, { min = 1, when = { size = { ["not"] = "window" } }, description = "Virtual game width in pixels" })
-Screen.height = onlr.property.number(180, { min = 1, when = { size = { ["not"] = "window" } }, description = "Virtual game height in pixels" })
-Screen.divide = onlr.property.integer(1, { min = 1, when = { size = "window" }, description = "Integer divisor for window size mode (eg. 2 doubles pixel size)" })
+Screen.width = onlr.property.number(320, { min = 1, when = { mode = { ["not"] = "window" } }, description = "Virtual game width in pixels" })
+Screen.height = onlr.property.number(180, { min = 1, when = { mode = { ["not"] = "window" } }, description = "Virtual game height in pixels" })
+Screen.divide = onlr.property.integer(1, { min = 1, when = { mode = "window" }, description = "Integer divisor for window mode (such as 2 to double pixel size)" })
 Screen.pixelPerfect = onlr.property.bool(false, { description = "Scale only by integer multiples for crisp pixels" })
 Screen.stretched = onlr.property.bool(false, { description = "Stretch to fill the entire window without letterboxing" })
 Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "Letterbox bar colour" })
@@ -39,20 +44,20 @@ function Screen:enable()
 end
 
 ---Calculate the virtual screen size for a given window size.
----@param size string
+---@param mode string
 ---@param width number
 ---@param height number
 ---@param divide integer
 ---@param windowWidth number
 ---@param windowHeight number
 ---@return integer width, integer height
-function Screen.sizeFor(size, width, height, divide, windowWidth, windowHeight)
+function Screen.sizeFor(mode, width, height, divide, windowWidth, windowHeight)
   local w, h = width, height
-  if size == "window" then
+  if mode == "window" then
     w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
-  elseif size == "keepWidth" or (size == "expand" and windowWidth * height < windowHeight * width) then
+  elseif mode == "keepWidth" or (mode == "expand" and windowWidth * height < windowHeight * width) then
     h = width * windowHeight / windowWidth
-  elseif size == "keepHeight" or size == "expand" then
+  elseif mode == "keepHeight" or mode == "expand" then
     w = height * windowWidth / windowHeight
   end
   return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
@@ -60,7 +65,7 @@ end
 
 -- The settings that push is set up with, so a property that a script changes, or a window that changes its size, sets it up again
 -- before the next draw. Each is compared by itself, so a frame makes no garbage.
-local SETTINGS = { "size", "width", "height", "divide", "pixelPerfect", "stretched", "scaling" }
+local SETTINGS = { "mode", "width", "height", "divide", "pixelPerfect", "stretched", "scaling" }
 
 -- Sets push up again when a script changed the settings since.
 function Screen:_fresh()
@@ -73,7 +78,7 @@ function Screen:_fresh()
       return self:_setup()
     end
   end
-  if self.size ~= "fixed" then
+  if self.mode ~= "fixed" then
     local w, h = love.graphics.getDimensions()
     if applied.windowWidth ~= w or applied.windowHeight ~= h then
       self:_setup()
@@ -90,7 +95,7 @@ function Screen:_setup()
   applied.windowWidth, applied.windowHeight = love.graphics.getDimensions()
   -- keepwindow, ONLR's setting of push (library/push/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
-  local gameWidth, gameHeight = Screen.sizeFor(self.size, self.width, self.height, self.divide, w, h)
+  local gameWidth, gameHeight = Screen.sizeFor(self.mode, self.width, self.height, self.divide, w, h)
   onlr.setScreenSize(gameWidth, gameHeight)
   push:setupScreen(gameWidth, gameHeight, w, h, {
     fullscreen = flags.fullscreen,
@@ -112,7 +117,7 @@ end
 
 -- LÖVE's event: the window's new size. A size that follows the window sets push up again, for the game's new size.
 function Screen:resize(w, h)
-  if self.size == "fixed" then
+  if self.mode == "fixed" then
     push:resize(w, h)
   else
     self:_fresh()

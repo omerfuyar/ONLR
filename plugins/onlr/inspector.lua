@@ -127,6 +127,7 @@ local function number(id, value, set, decl, width)
   return ui.number(value, {
     id = id, grow = grow, width = width, digits = NUMBER_DIGITS, min = options.min, max = options.max,
     step = decl and decl.kind == "integer" and 1 or nil,
+    unit = options.degrees and "°" or options.unit,
     tooltip = (options.degrees and "Shown in degrees (stored as radians). " or "") .. "Enter confirms, Up/Down steps, drag to scrub",
     onChange = function(n, dragging)
       if dragging then
@@ -1124,9 +1125,9 @@ end
 -- the node's own numbers as rows of one to three fields, a vector's parts side by side, each field with its default, which a reset
 -- gives back (DESIGN 13.4)
 local FIELDS = {
-  { "Position", { "posX", 0 }, { "posY", 0 }, { "z", 0 } },
+  { "Position", { "posX", 0, "X", "Horizontal position" }, { "posY", 0, "Y", "Vertical position" }, { "z", 0, "Z", "Drawing order (higher draws in front)" } },
   { "Rotation", { "rot", 0 } },
-  { "Scale", { "sclX", 1 }, { "sclY", 1 } },
+  { "Scale", { "sclX", 1, "X", "Horizontal scale" }, { "sclY", 1, "Y", "Vertical scale" } },
 }
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
@@ -1402,6 +1403,9 @@ function Inspector:fileSubject(out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
+      if row[i][3] then
+        parts[#parts + 1] = ui.text(row[i][3], { color = "textDim", tooltip = row[i][4] })
+      end
       parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
     end
     if isScale then
@@ -1410,7 +1414,7 @@ function Inspector:fileSubject(out)
         self.panel:redraw()
       end)
     end
-    ownRow(names, row[1], #parts > 1 and fields.fieldRow(parts) or parts[1], stored, defaults)
+    ownRow(names, row[1], #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1], stored, defaults)
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
@@ -2048,9 +2052,12 @@ function Inspector:runningSubject(out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
+      if row[i][3] then
+        parts[#parts + 1] = ui.text(row[i][3], { color = "textDim", tooltip = row[i][4] })
+      end
       parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
     end
-    own[#own + 1] = property(row[1], nil, { fields.fieldRow(parts) })
+    own[#own + 1] = property(row[1], nil, { #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1] })
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   local types = {}
