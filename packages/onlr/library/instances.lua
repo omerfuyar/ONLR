@@ -124,22 +124,30 @@ local function walkEntry(entry, scope, overlays, maker, stack)
   local added = {}
   for _, o in ipairs(overlays) do
     local change = o.changes[id]
-    if change then
+    if change ~= nil then
       use(o, id)
       maker.lay(node, change, o.scope, true)
-      if type(change.children) == "table" then
+      if type(change) == "table" and type(change.children) == "table" then
         added[#added + 1] = { children = change.children, overlay = o }
       end
     end
   end
 
   for _, child in ipairs(type(entry.children) == "table" and entry.children or {}) do
-    maker.attach(walkEntry(child, scope, overlays, maker, stack), node)
+    if type(child) == "table" then
+      maker.attach(walkEntry(child, scope, overlays, maker, stack), node)
+    elseif not maker.failed then
+      error(scope.file .. ": each entry of children must be a node table", 0)
+    end
   end
   -- Children that a change adds are nodes of the file that wrote the change.
   for _, add in ipairs(added) do
     for _, child in ipairs(add.children) do
-      maker.attach(walkEntry(child, add.overlay.scope, add.overlay.overlays, maker, stack), node)
+      if type(child) == "table" then
+        maker.attach(walkEntry(child, add.overlay.scope, add.overlay.overlays, maker, stack), node)
+      elseif not maker.failed then
+        error(add.overlay.scope.file .. ": each entry of children must be a node table", 0)
+      end
     end
   end
   return node

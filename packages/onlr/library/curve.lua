@@ -287,4 +287,11 @@ function curve.ofNote(text)
   return #points >= 2 and curve.new(points) or nil
 end
 
+---Whether a value is a curve object made by curve.new.
+---@param value any
+---@return boolean
+function curve.isCurve(value)
+  return getmetatable(value) == Curve
+end
+
 return curve

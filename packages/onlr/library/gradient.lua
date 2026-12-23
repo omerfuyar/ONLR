@@ -203,4 +203,11 @@ function gradient.ofNumbers(numbers, steps)
   return gradient.plain({ stops = stops, blend = steps and "steps" or "smooth" })
 end
 
+---Whether a value is a gradient object made by gradient.new.
+---@param value any
+---@return boolean
+function gradient.isGradient(value)
+  return getmetatable(value) == Gradient
+end
+
 return gradient

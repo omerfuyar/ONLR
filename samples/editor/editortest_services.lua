@@ -56,9 +56,13 @@ return {
     local missing = runCheck("nodes/does_not_exist.lua")
     check(missing and missing.ok == false and #(missing.errors or {}) == 1, "missing file fails onlr.check")
 
-    -- onlr.addNode: root default, explicit parent, props, invalid parent, and Ctrl+Z undo
+    -- onlr.addNode: root default, explicit parent, props, invalid parent/fields, and Ctrl+Z undo
     local badParent = test.call("onlr.addNode", "nodes/start.lua", "zzzzzz", {})
     check(badParent and badParent.ok == false and type(badParent.error) == "string", "addNode refuses unknown parent")
+    local badNodeField = test.call("onlr.addNode", "nodes/start.lua", "", { posx = 5 })
+    check(badNodeField and badNodeField.ok == false, "addNode refuses unknown prop field")
+    local badNodeType = test.call("onlr.addNode", "nodes/start.lua", "", { posX = "left" })
+    check(badNodeType and badNodeType.ok == false, "addNode refuses wrong prop type")
     local addedRoot = test.call("onlr.addNode", "nodes/start.lua", "", { name = "ServiceNode", posX = 12, posY = 34 })
     check(addedRoot and addedRoot.ok == true and type(addedRoot.id) == "string", "addNode adds child under root")
     local childId = addedRoot.id
@@ -70,18 +74,33 @@ return {
     undo()
     check(test.call("onlr.text", "nodes/start.lua") == startText, "Ctrl+Z undoes root addNode")
 
-    -- onlr.setField: valid field, invalid field, and Ctrl+Z undo
+    -- onlr.setField: valid field, invalid field/type, and Ctrl+Z undo
     local badField = test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "nope", 1)
     check(badField and badField.ok == false and type(badField.error) == "string", "setField refuses unknown field")
+    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "posX", "left").ok == false, "setField refuses non-numeric posX")
+    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "active", "yes").ok == false, "setField refuses non-boolean active")
+    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "tags", { 123 }).ok == false, "setField refuses non-string tag")
+    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "name", 42).ok == false, "setField refuses non-string name")
+    check(test.call("onlr.text", "nodes/start.lua") == startText, "rejected setField calls do not edit the file")
     local setPos = test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "posX", 77)
     check(setPos and setPos.ok == true, "setField updates posX")
     check(test.call("onlr.text", "nodes/start.lua"):find("posX = 77,", 1, true) ~= nil, "setField writes posX = 77")
     undo()
     check(test.call("onlr.text", "nodes/start.lua") == startText, "Ctrl+Z undoes setField")
 
-    -- onlr.setProperty: set, reset with nil, missing component error, and Ctrl+Z undo
+    -- onlr.setProperty: validation, set, reset with nil, missing component error, and Ctrl+Z undo
     local missingComp = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "onlr.sprite", "image", "x.png")
     check(missingComp and missingComp.ok == false and type(missingComp.error) == "string", "setProperty refuses missing component")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "speeed", 1).ok == false, "setProperty refuses unknown property")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "speed", "fast").ok == false, "setProperty refuses non-numeric number")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "count", 1.5).ok == false, "setProperty refuses fractional integer")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "mode", "swim").ok == false, "setProperty refuses invalid choice")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "enabled", "no").ok == false, "setProperty refuses non-boolean enabled")
+    check(test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "box", { nope = 1 }).ok == false, "setProperty refuses unknown group field")
+    check(test.call("onlr.text", "nodes/start.lua") == startText, "rejected setProperty calls do not edit the file")
+    local setBox = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "box", { width = 64 })
+    check(setBox and setBox.ok == true, "setProperty accepts partial group")
+    undo()
     local setSpeed = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "speed", 99)
     check(setSpeed and setSpeed.ok == true, "setProperty updates speed")
     check(test.call("onlr.text", "nodes/start.lua"):find("speed = 99,", 1, true) ~= nil, "setProperty writes speed = 99")
@@ -188,5 +207,19 @@ return {
     local fixed = runCheck("nodes/broken.lua")
     check(fixed and fixed.ok == true and #(fixed.errors or {}) == 0,
       "onlr.check passes once node file is fixed: " .. tostring(fixed and fixed.errors and fixed.errors[1] and fixed.errors[1].message))
+
+    -- onlr.check catches invalid node field types and unknown field names without stopping the preview
+    write("nodes/badfield.lua", 'return { format = 1, id = "b4dfld", name = "Bad", posX = "left" }\n')
+    test.call("onlr.added", "nodes/badfield.lua")
+    local badCheck = runCheck("nodes/badfield.lua")
+    check(badCheck and badCheck.ok == false and #(badCheck.errors or {}) >= 1
+      and badCheck.errors[1].message:find("posX", 1, true) ~= nil, "onlr.check reports invalid node field type")
+    write("nodes/badfield.lua", 'return { format = 1, id = "b4dfld", name = "Bad", posx = 10 }\n')
+    check(waitUntil(function()
+      return test.call("onlr.text", "nodes/badfield.lua"):find("posx", 1, true) ~= nil
+    end, 5), "editor reads misspelt field file from disk")
+    local badNameCheck = runCheck("nodes/badfield.lua")
+    check(badNameCheck and badNameCheck.ok == false and #(badNameCheck.errors or {}) >= 1
+      and badNameCheck.errors[1].message:find("did you mean posX?", 1, true) ~= nil, "onlr.check reports unknown node field name")
   end,
 }
