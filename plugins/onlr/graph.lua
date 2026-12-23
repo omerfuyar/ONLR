@@ -140,7 +140,7 @@ end
 ---@field chosen table<string, true> the chosen blocks, by their ids
 ---@field scale number the surface's pixels for each layout unit
 ---@field shown ui.Element? what the view gave last
----@field dropAlt boolean? whether Alt was held at the drop that ui handles now
+---@field dropAlt boolean? whether Alt was held at the drop that is handled now
 local Graph = {}
 Graph.__index = Graph
 
@@ -1907,32 +1907,61 @@ end
 -- The input blocks whose value changes from one pixel to the next; the tint and the time are one value for every pixel drawn.
 local VARYING = { ["input.image"] = true, ["input.uv"] = true, ["input.screen"] = true }
 
--- Whether an ira-shader's block gives a value that changes across the image: it is one of VARYING, or a wire brings it one.
-local function varies(byId, block, seen)
+-- A graph's or a function's blocks, by their ids.
+local function blocksById(data)
+  local byId = {}
+  for _, b in ipairs(data.blocks or {}) do
+    byId[b.id] = b
+  end
+  return byId
+end
+
+-- Whether an ira-shader's block gives a value that changes across the image: it is one of VARYING, an input of its type with no wire is
+-- the drawn place, as a pattern's uv, a wire brings it such a value, or it is a function that holds such a block.
+---@param data table the graph, whose functions the block may use
+---@param types table<string, onlr.BlockType>
+---@param byId table<string, table> the blocks beside it, by their ids
+---@param block table
+---@param seen table<table, true> the blocks already looked at
+---@return boolean
+local function varies(data, types, byId, block, seen)
   if VARYING[block.type] then
     return true
   end
-  seen[block.id] = true
-  for _, from in pairs(block.inputs or {}) do
-    local source = byId[tostring(from):match("^([^%.]+)")]
-    if source and not seen[source.id] and varies(byId, source, seen) then
+  seen[block] = true
+  local wired = block.inputs or {}
+  local t = wires.typeOf(types, block)
+  for _, pin in ipairs(t and t.inputs or {}) do
+    if not wired[pin.name] and pin.given and pin.given:match("^uv") then
       return true
+    end
+  end
+  for _, from in pairs(wired) do
+    local source = byId[tostring(from):match("^([^%.]+)")]
+    if source and not seen[source] and varies(data, types, byId, source, seen) then
+      return true
+    end
+  end
+  for _, f in ipairs(data.functions or {}) do
+    if block.type == "function." .. tostring(f.id) then
+      local inside = blocksById(f)
+      for _, b in ipairs(f.blocks or {}) do
+        if not seen[b] and varies(data, types, inside, b, seen) then
+          return true
+        end
+      end
     end
   end
   return false
 end
 
----Whether a block's picture is folded: as its arrow left it, else when its value is the same for every pixel, as Time's, whose
+---Whether a block's picture is folded: as its eye left it, else when its value is the same for every pixel, as Time's, whose
 ---picture would be one colour (DESIGN 13.9).
-function Graph:isFolded(data, block)
+function Graph:isFolded(data, types, block)
   if self.folded[block.id] ~= nil then
     return self.folded[block.id]
   end
-  local byId = {}
-  for _, b in ipairs(data.blocks or {}) do
-    byId[b.id] = b
-  end
-  return not varies(byId, block, {})
+  return not varies(data, types, blocksById(data), block, {})
 end
 
 -- A block of the board: its title in its family's colour, the flow into it, its inputs with their fields, and its outputs.
@@ -2042,7 +2071,7 @@ function Graph:blockElement(data, kind, types, kinds, block)
   -- an ira-shader's block shows a picture of its value as wide as the block, which the eye at its title's end hides (DESIGN 13.9); until
   -- the preview sends it, a blank square of the same size keeps its place
   if kind == "shader" then
-    local folded = self:isFolded(data, block)
+    local folded = self:isFolded(data, types, block)
     if not folded then
       rows[#rows + 1] = ui.image(self.pictures[block.id] or blankPicture(), { id = block.id .. ":picture", fill = true })
     end
@@ -2832,7 +2861,7 @@ function Graph:askPictures(data, kind, types)
   for _, block in ipairs(data.blocks or {}) do
     local r = ui.rect(self.panel, block.id)
     local shown = not r or (r.x < width and r.y < height and r.x + r.width > 0 and r.y + r.height > 0)
-    if types[block.type] and not self:isFolded(data, block) and shown then
+    if types[block.type] and not self:isFolded(data, types, block) and shown then
       list[#list + 1] = block.id
     end
   end
@@ -3149,7 +3178,6 @@ end
 
 function Graph:destroy()
   self:dropPictures()
-  ui.forget(self.panel)
   if focused == self then
     focused = nil
   end
@@ -3169,9 +3197,10 @@ function Graph:destroy()
   end
 end
 
--- The panel type registers its functions itself, with ui's show and event, as ui.panelType does, so it sees a drop's Alt before ui
--- gives the drop to the board (DESIGN 13.1, 13.9).
-ecs.panel.registerType({
+-- ui's panel type builds the elements, so a field that keeps a state of its own, as a gradient's chosen stop, works in a block and in the
+-- properties' list (OpenECS-std DESIGN 5), and gives each event here first, so the board's drop knows whether Alt was held
+-- (DESIGN 13.1, 13.9).
+ecs.panel.registerType(ui.panelType({
   name = "graph",
   title = "Graph",
   category = "Graphs",
@@ -3179,24 +3208,16 @@ ecs.panel.registerType({
   redrawOn = { "onlr.changed", "onlr.types", "onlr.saved", "onlr.settings" },
   stateVersion = 1,
   create = Graph.create,
-  draw = function(self, surface)
-    ui.show(self.panel, surface, self:view(surface))
+  view = Graph.view,
+  beforeEvent = function(self, event)
+    self.dropAlt = event.type == "drop" and event.alt == true or nil
   end,
-  event = function(self, event)
-    if event.type == "drop" then
-      self.dropAlt = event.alt == true
-    end
-    local taken = ui.event(self.panel, event)
-    self.dropAlt = nil
-    if not taken then
-      self:event(event)
-    end
-  end,
+  event = Graph.event,
   saveState = Graph.saveState,
   testState = Graph.testState,
   save = Graph.save,
   destroy = Graph.destroy,
-})
+}))
 
 -- Delete, Copy, Paste, Duplicate and Select all are the node view's functions, which act on the graph whose panel has the focus, from
 -- the menu Edit too; Shift+A is the graph's list of blocks, and Select children, from the menu, keeps the choice (DESIGN 13.9). Delete

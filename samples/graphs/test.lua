@@ -211,6 +211,11 @@ check.run(function()
     "prt002: No event runs it: wire a flow into it from an event" }, "an idle event and a flow block that no event runs warn")
   check.ok(graph.lua(idle, "idle"), "and the graph still builds")
   check.equal(wires.warnings(valued, types, "script"), {}, "a graph whose flow is whole has no warnings")
+  local pure = { format = 1, blocks = {
+    { id = "rnd002", type = "call.function", x = 0, y = 0, call = { code = "love.math.random", label = "random", pure = true,
+      inputs = {}, outputs = { { name = "number", kind = "number" } } } },
+  } }
+  check.equal(wires.warnings(pure, types, "script"), {}, "a pure call has no flow, so no event need run it")
 
   -- a function of the graph (DESIGN 6.8): each block that uses it gets its blocks, fed as the use is, its typed value or else
   -- the input's default; one with flow runs in the flow, in and out

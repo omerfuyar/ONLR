@@ -28,7 +28,7 @@ return {
         name = "heat",
       },
       x = 0,
-      y = 200,
+      y = 420,
     },
     {
       id = "gr4d00",

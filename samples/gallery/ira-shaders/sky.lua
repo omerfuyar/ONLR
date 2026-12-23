@@ -22,7 +22,7 @@ return {
     {
       id = "0utput",
       type = "output.color",
-      x = 1260,
+      x = 1340,
       y = 0,
       inputs = {
         color = "mu1t00.result",
@@ -44,7 +44,7 @@ return {
     {
       id = "gr4d00",
       type = "pattern.gradient",
-      x = 720,
+      x = 800,
       y = 0,
       inputs = {
         value = "l1ght0.value",
@@ -82,7 +82,7 @@ return {
     {
       id = "mu1t00",
       type = "math.multiply",
-      x = 1020,
+      x = 1100,
       y = 0,
       inputs = {
         a = "gr4d00.color",
