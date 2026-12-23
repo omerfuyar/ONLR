@@ -81,6 +81,7 @@ mygame/
   manifest.lua      project configuration
   components/       component scripts
   shared/           shared Lua modules
+  text-effects/     your own text effects (6.4), if you make any
   nodes/            node files (start.lua is the default start node)
   packages/         the onlr engine plus installed packages
 ```
@@ -535,6 +536,26 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 | `[voice=sounds/king.wav]...[/voice]` | Switches typing sound            |
 
 Combine attributes inside tags (e.g. `[wave amplitude=6 frequency=2]`, `[shake=3]`), nest tags, and escape literal brackets as `[[`. See `DESIGN 10.1` for all options.
+
+**Your own effects:** make a folder `text-effects/` with one Lua file per effect. The file's name is the tag, so this is `text-effects/ghost.lua`:
+
+``` lua
+---@class ghost : onlr.TextEffect
+local Ghost = {}
+
+Ghost.values = { height = 5, speed = 1.5 } -- what a tag can set, with defaults
+Ghost.main = "height"                      -- what [ghost=8] sets
+
+-- Called for each letter, each frame.
+function Ghost.apply(letter, values, time)
+  letter.y = letter.y + math.sin(time * values.speed + letter.index) * values.height
+  letter.a = letter.a * 0.6
+end
+
+return Ghost
+```
+
+Write `[ghost]Boo![/ghost]` or `[ghost height=10]Boo![/ghost]` in any text. An effect can change a letter's place (`x`, `y`), color (`r`, `g`, `b`, `a`), turn (`rot`) and size (`sclX`, `sclY`), and read its `text`, `index` and `age`, the seconds since it was shown. Add to a value instead of setting it, so nested tags work together. Select the text in the node view to see its effects play.
 
 **Dialogue (`onlr.typing`):** Pair `onlr.text` with `onlr.typing`, disable **Play on start**, call `:play(text)` / `:advance()` / `:skip()`, and handle `typed(letter)`, `waiting()`, and `finished()` callbacks on the node (see `samples/gallery` **Text** room):
 

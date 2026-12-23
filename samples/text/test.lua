@@ -111,6 +111,60 @@ check.run(function()
   text.time = 2
   local _, whole = lit(pixels(function() text:draw() end), 0, 0, 60, 20)
   check.ok(at0 < 0.05 and half > 0.3 and half < 0.7 and whole > 0.95, ("faded: %.2f, %.2f, %.2f"):format(at0, half, whole))
+
+  -- The game's own effects, the files of text-effects/, each named as its tag (DESIGN 10.1).
+  local probe = require("text-effects.Probe") --[[@as probe]]
+  check.equal(parse("[Probe]ab[/probe]c").plain, "abc", "a file's name is a tag, in any letters")
+  check.equal(parse("[nothing]a[/nothing]").plain, "[nothing]a[/nothing]", "a tag without a file is plain text")
+  check.equal(parse("[probe=3]a").plain, "[probe=3]a", "an effect without a main value takes none after =")
+  check.equal(parse("[pop=2]a").effects[1][1][2], { time = 2 }, "main names the value after =")
+  check.equal(parse("[probe x=5 label=7 y=no]a").effects[1][1][2], { x = 5, y = 0, turn = 0, label = "7" },
+    "a value is of its default's kind, or the default")
+  check.fails(function()
+    parse("[broken]a")
+  end, "text-effects/broken.lua: a text effect returns a table with a function apply(letter, values, time)", "no apply")
+  check.fails(function()
+    parse("[lost]a")
+  end, "text-effects/lost.lua: main names height, which values does not hold", "a main that is no value")
+  text.text, text.time = "[probe x=100 y=40 label=hey]M[/probe]M", 0
+  pixels(function() text:draw() end)
+  text.time = 0.5
+  probe.seen = {}
+  data = pixels(function() text:draw() end)
+  check.equal(probe.seen, { { text = "M", index = 1, age = 0.5, time = 0.5, label = "hey" } }, "what apply gets, for its letters alone")
+  count, red, green = lit(data, 95, 36, 30, 24)
+  check.ok(count > 0 and red > 0.9 and green < 0.1, "it moves and colours its letter")
+  count, _, green = lit(data, 0, 0, 40, 24)
+  check.ok(count > 0 and green > 0.9, "and leaves the next one as it was")
+  -- a letter turns and grows around its middle: a half turn twice is the letter as it was, and one is it upside down
+  local function drawn(source, time)
+    text.text, text.time = source, 0
+    pixels(function() text:draw() end)
+    text.time = time or 0
+    return pixels(function() text:draw() end)
+  end
+  local upright = drawn("[probe x=20 y=20]M")
+  local turned = drawn(("[probe x=20 y=20 turn=%.6f]M"):format(math.pi))
+  check.ok(not same(upright, turned), "a letter turns")
+  check.ok(math.abs(lit(upright, 15, 15, 30, 30) - lit(turned, 15, 15, 30, 30)) <= 12 and lit(turned, 60, 0, 200, 100) == 0, "in its place")
+  local small, large = drawn("[pop]M", 0.25), drawn("[pop]M", 1)
+  check.equal(lit(drawn("[pop]M", 0), 0, 0, 60, 30), 0, "a letter that just showed has no size yet")
+  check.ok(lit(small, 0, 0, 60, 30) < lit(large, 0, 0, 60, 30), "it grows from when it shows")
+  check.ok(same(large, drawn("M")), "and ends as a plain letter")
+  -- in the node view a text that is not chosen shows every letter whole, and an effect plays while it is chosen
+  text.text, text.time = "[pop]M", nil
+  check.ok(lit(pixels(function() text:drawEditor() end), 0, 0, 60, 30) > 0, "a still text shows its letters")
+  text.text = "[fade]MM"
+  check.ok(lit(pixels(function() text:drawEditor() end), 0, 0, 60, 30) > 0, "with a fade too")
+  -- a file with the name of a mark of the engine's is refused, by a fresh copy of the reader
+  local items = love.filesystem.getDirectoryItems
+  love.filesystem.getDirectoryItems = function()
+    return { "wave.lua" }
+  end
+  local fresh = assert(love.filesystem.load("packages/onlr/library/richtext.lua"))() --[[@as onlr.richtext]]
+  local ok, why = pcall(fresh.parse, "[ghost]a")
+  love.filesystem.getDirectoryItems = items
+  check.equal({ ok, why }, { false, "text-effects/wave.lua: [wave] is a mark of the engine's, so give the effect another name" }, "a taken name")
   node:destroy()
 
   -- Typing: 10 letters a second, a pause of half a second before the third letter, and a wait after "you.".

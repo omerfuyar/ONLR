@@ -1,7 +1,7 @@
 -- onlr.richtext: a text with marks, as onlr.text draws it and onlr.typing types it (DESIGN 10.1). A mark is a tag in square
 -- brackets: [wave]sing[/wave], [color=#ff4040]red[/color], [shake amplitude=2]scared[/shake], [pause=0.5], [wait]. A tag
 -- has a main value after =, and named values after it, each optional. [[ is a plain [, and a tag that is not one of these
--- is plain text, as [1] is. What reads a text with marks, onlr.text, a SUIT label or a translated text, parses it here and
+-- is plain text, as [1] is. A game's own effects are the files of its text-effects/, each named as its tag. What reads a text with marks, onlr.text, a SUIT label or a translated text, parses it here and
 -- draws it with its draw, so the marks mean the same everywhere.
 
 ---What a parsed text holds. The engine makes it once for each text, and a script reads it and does not change it.
@@ -17,10 +17,33 @@
 ---@field speeds table<integer, number>? how much faster each letter in a [speed] tag types, by its number
 ---@field voices table<integer, string>? the sound of each letter in a [voice] tag, by its number
 ---@field moving boolean whether an effect moves with the time, so the text draws anew each frame
+---@field ages boolean whether an effect may read how long ago a letter was shown, so what draws the text gives those times
 ---@field fade number the longest [fade] of a letter, in seconds; 0 without one
 ---@field colored table LÖVE's coloured text of it, which love.graphics.printf draws while no letter moves
 local RichText = {}
 RichText.__index = RichText
+
+---A letter as an effect changes it, on top of what the effects around it did: made anew for each letter in each frame, so an
+---effect keeps nothing on it (DESIGN 10.1).
+---@class onlr.TextLetter
+---@field text string the letter, a UTF-8 character
+---@field index integer its number in the text, from 1
+---@field age number seconds since it was shown
+---@field x number its place, in the node's pixels
+---@field y number
+---@field r number its colour, from 0 to 1, which the text's color multiplies
+---@field g number
+---@field b number
+---@field a number
+---@field rot number its turn around its middle, in radians, clockwise
+---@field sclX number its size, around its middle; the letters beside it keep their places
+---@field sclY number
+
+---A text effect: what a file of the game's text-effects/ returns, whose name is the tag. text-effects/ghost.lua is [ghost].
+---@class onlr.TextEffect
+---@field apply fun(letter: onlr.TextLetter, values: table, time: number) changes a letter; time is the seconds that the text has run
+---@field values? table<string, number|string> what a tag can set, as [ghost height=4], with their defaults
+---@field main? string the value that [ghost=4] sets
 
 ---@class onlr.richtext
 local richtext = {}
@@ -36,14 +59,12 @@ local function hue(h)
   return channel(5), channel(3), channel(1)
 end
 
--- The effects that move or fade a letter, by their tags' names: each its values' defaults, the name of the main value, and
--- apply(letter, values, time), which changes the letter's x, y, r, g, b and a. letter.index is its number, letter.age the
--- seconds since it was shown. Offsets are in the node's pixels.
+-- The engine's effects, by their tags' names, each as a game's own are written.
+---@type table<string, onlr.TextEffect>
 local EFFECTS = {
   shake = {
     main = "amplitude",
-    defaults = { amplitude = 1.5, frequency = 15 },
-    moving = true,
+    values = { amplitude = 1.5, frequency = 15 },
     apply = function(letter, v, time)
       local seed = letter.index * 7.31
       letter.x = letter.x + v.amplitude * (love.math.noise(seed, time * v.frequency) * 2 - 1)
@@ -52,16 +73,14 @@ local EFFECTS = {
   },
   wave = {
     main = "amplitude",
-    defaults = { amplitude = 3, frequency = 1, spread = 0.5 },
-    moving = true,
+    values = { amplitude = 3, frequency = 1, spread = 0.5 },
     apply = function(letter, v, time)
       letter.y = letter.y - v.amplitude * math.sin(2 * math.pi * v.frequency * time - letter.index * v.spread)
     end,
   },
   rainbow = {
     main = "frequency",
-    defaults = { frequency = 0.5, spread = 0.08 },
-    moving = true,
+    values = { frequency = 0.5, spread = 0.08 },
     apply = function(letter, v, time)
       local r, g, b = hue((v.frequency * time + letter.index * v.spread) % 1)
       letter.r, letter.g, letter.b = letter.r * r, letter.g * g, letter.b * b
@@ -69,7 +88,7 @@ local EFFECTS = {
   },
   fade = {
     main = "time",
-    defaults = { time = 0.25 },
+    values = { time = 0.25 },
     apply = function(letter, v)
       if v.time > 0 and letter.age < v.time then
         letter.a = letter.a * math.max(0, letter.age / v.time)
@@ -83,6 +102,69 @@ local SPANS = { color = "color", speed = "speed", voice = "sound" }
 local SINGLES = { pause = "seconds", wait = false }
 for name, effect in pairs(EFFECTS) do
   SPANS[name] = effect.main
+end
+
+-- The game's own effects, by their tags' names in small letters: the path of each file of text-effects/, then what it returns,
+-- which is read when a text first names it.
+---@type table<string, string|onlr.TextEffect>?
+local own
+
+local FOLDER = "text-effects"
+
+local function readOwn(path)
+  local effect = require((path:gsub("%.lua$", ""):gsub("/", ".")))
+  if type(effect) ~= "table" or type(effect.apply) ~= "function" then
+    error(path .. ": a text effect returns a table with a function apply(letter, values, time)", 0)
+  end
+  if effect.values ~= nil and type(effect.values) ~= "table" then
+    error(path .. ": values is a table of what the tag can set, such as { height = 4 }", 0)
+  end
+  for key, v in pairs(effect.values or {}) do
+    if type(v) ~= "number" and type(v) ~= "string" then
+      error(("%s: the value %s is a number or a text"):format(path, tostring(key)), 0)
+    end
+  end
+  if effect.main ~= nil and (effect.values or {})[effect.main] == nil then
+    error(("%s: main names %s, which values does not hold"):format(path, tostring(effect.main)), 0)
+  end
+  return effect
+end
+
+-- The effect of a tag's name, the engine's or the game's own, or nil.
+---@return onlr.TextEffect?
+local function effectOf(name)
+  if EFFECTS[name] then
+    return EFFECTS[name]
+  end
+  if not own then
+    local found = {}
+    for _, item in ipairs(love.filesystem.getDirectoryItems(FOLDER)) do
+      local file = item:match("^([%a_][%w_]*)%.lua$")
+      if file then
+        local path = FOLDER .. "/" .. item
+        if SPANS[file:lower()] ~= nil or SINGLES[file:lower()] ~= nil then
+          error(("%s: [%s] is a mark of the engine's, so give the effect another name"):format(path, file:lower()), 0)
+        end
+        found[file:lower()] = path
+      end
+    end
+    own = found
+  end
+  local effect = own[name]
+  if type(effect) == "string" then
+    effect = readOwn(effect)
+    own[name] = effect
+  end
+  return effect --[[@as onlr.TextEffect?]]
+end
+
+-- The name of the main value of a tag that spans letters, false when it has none, or nil when no such tag is.
+local function mainOf(name)
+  if SPANS[name] ~= nil then
+    return SPANS[name]
+  end
+  local effect = effectOf(name)
+  return effect and (effect.main or false)
 end
 
 -- A value of a tag: a number when it reads as one, else the text.
@@ -115,19 +197,23 @@ end
 
 -- Reads a tag's inside, "wave amplitude=4" or "color=#ff0000" or "/wave", as its name, whether it closes, and its values.
 local function readTag(inside)
-  local closing, name, rest = inside:match("^(/?)(%a+)(.*)$")
+  local closing, name, rest = inside:match("^(/?)([%a_][%w_]*)(.*)$")
   if not name then
     return nil
   end
   name = name:lower()
-  if SPANS[name] == nil and SINGLES[name] == nil then
+  local single = SINGLES[name]
+  local main = single
+  if single == nil then
+    main = mainOf(name)
+  end
+  if main == nil then
     return nil
   end
   if closing == "/" then
-    return SPANS[name] ~= nil and rest == "" and name or nil, true
+    return single == nil and rest == "" and name or nil, true
   end
   local values = {}
-  local main = SPANS[name] or SINGLES[name]
   local first, after = rest:match("^=(%S+)(.*)$")
   if first then
     if not main then
@@ -149,8 +235,12 @@ end
 -- A tag's values over its effect's defaults.
 local function withDefaults(effect, values)
   local all = {}
-  for key, v in pairs(effect.defaults) do
-    all[key] = type(values[key]) == "number" and values[key] or v
+  for key, v in pairs(effect.values or {}) do
+    if type(v) == "string" and values[key] ~= nil then
+      all[key] = tostring(values[key])
+    else
+      all[key] = type(values[key]) == "number" and values[key] or v
+    end
   end
   return all
 end
@@ -168,7 +258,7 @@ function richtext.parse(source)
   end
   utf8 = utf8 or require("utf8")
   local rich = setmetatable({
-    source = source, letters = {}, starts = {}, colors = {}, effects = {}, stops = {}, moving = false, fade = 0,
+    source = source, letters = {}, starts = {}, colors = {}, effects = {}, stops = {}, moving = false, ages = false, fade = 0,
   }, RichText)
   local plain = {}
   local bytes = 0
@@ -248,9 +338,11 @@ function richtext.parse(source)
           elseif name == "voice" then
             span.sound = type(values.sound) == "string" and values.sound or nil
           else
-            local effect = EFFECTS[name]
+            local effect = assert(effectOf(name))
             span.effect = { effect, withDefaults(effect, values) }
-            rich.moving = rich.moving or effect.moving == true
+            -- of the engine's, only fade is still once its letters are shown; what a game's own does is not known
+            rich.moving = rich.moving or name ~= "fade"
+            rich.ages = rich.ages or name == "fade" or EFFECTS[name] == nil
             if name == "fade" then
               rich.fade = math.max(rich.fade, span.effect[2].time)
             end
@@ -372,6 +464,8 @@ local function layout(rich, font, limit, align)
 end
 
 -- one letter's state, which each effect changes, kept between draws so a draw makes no table
+---@type onlr.TextLetter
+---@diagnostic disable-next-line: missing-fields
 local state = {}
 
 ---Sets the font, and draws the text with its marks in it, from 0, 0, in the colour that is set, which its [color] tags multiply. While no
@@ -382,7 +476,7 @@ local state = {}
 ---@param scale number? the font's size over the drawn one, as onlr.font.apply gives: an effect's offset in the node's pixels is divided by it; 1 when left out
 ---@param time number? the seconds that moving effects are at
 ---@param shown integer? how many letters show, from the first; all when left out
----@param appeared number[]? the time at which each letter was shown, for [fade]; every letter long ago when left out
+---@param appeared number[]? the time at which each letter was shown, for [fade] and a game's own effects; every letter long ago when left out
 function RichText:draw(font, limit, align, scale, time, shown, appeared)
   align = align or "left"
   scale = scale or 1
@@ -403,7 +497,8 @@ function RichText:draw(font, limit, align, scale, time, shown, appeared)
   local letters, colors, effects, shows = self.letters, self.colors, self.effects, lay.shows
   for k = 1, math.min(shown or count, count) do
     if shows[k] then
-      state.x, state.y, state.index = lay.x[k], lay.y[k], k
+      state.x, state.y, state.index, state.text = lay.x[k], lay.y[k], k, letters[k]
+      state.rot, state.sclX, state.sclY = 0, 1, 1
       state.age = appeared and appeared[k] and time - appeared[k] or math.huge
       local c = colors[k]
       if c then
@@ -420,7 +515,13 @@ function RichText:draw(font, limit, align, scale, time, shown, appeared)
         state.x, state.y = x + (state.x - x) / scale, y + (state.y - y) / scale
       end
       love.graphics.setColor(r0 * state.r, g0 * state.g, b0 * state.b, a0 * state.a)
-      love.graphics.print(letters[k], state.x, state.y)
+      if state.rot ~= 0 or state.sclX ~= 1 or state.sclY ~= 1 then
+        -- around the letter's middle, so it turns and grows in its place
+        local ox, oy = font:getWidth(letters[k]) / 2, font:getHeight() / 2
+        love.graphics.print(letters[k], state.x + ox, state.y + oy, state.rot, state.sclX, state.sclY, ox, oy)
+      else
+        love.graphics.print(letters[k], state.x, state.y)
+      end
     end
   end
   love.graphics.setColor(r0, g0, b0, a0)
