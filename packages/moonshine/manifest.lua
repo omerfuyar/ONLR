@@ -5,7 +5,7 @@ return {
   name = "moonshine",
   description = "Screen effects as shader files: blur, glow, CRT, vignette, and more",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
-  version = "0.4.0",
+  version = "0.4.1",
   license = "0BSD",
   -- The library that its shaders come from. ONLR's ports, in effects/, are GLSL files that onlr.shader's passes take, and
   -- library/ holds moonshine's licence; library/ONLR.md says how they were made. moonshine names no version: this is its

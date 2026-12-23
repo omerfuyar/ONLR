@@ -36,12 +36,17 @@ Shader.passes = onlr.property.list(onlr.property.group({
   presets = { field = "effects", label = "Add effect" },
 })
 
--- The pictures that the passes draw into, kept while the size of what they draw into stays.
----@type love.Canvas[]
+-- The pictures that the passes draw into, by their names, kept while the size of what they draw into stays: one and two, which the
+-- passes take in turn; read, what a pass's shader reads; nodes, the nodes as they drew; and mixed, a result that a blend then mixes.
+---@type table<string, love.Canvas>
 Shader._canvases = nil
 
--- LÖVE's blend for a pass's blend: LÖVE takes multiply, lighten and darken only with premultiplied colours, which a picture holds.
+-- LÖVE's blend for the blend of a first pass that shades each draw: LÖVE takes multiply, lighten and darken only with
+-- premultiplied colours.
 local ALPHA = { multiply = "premultiplied", lighten = "premultiplied", darken = "premultiplied" }
+
+-- The blends that need a pass's result with its colours multiplied by their alpha, so it is drawn into a picture first.
+local MULTIPLIED = { multiply = true, screen = true, lighten = true, darken = true }
 
 -- Draws with a shader and a blend, and sets back the shader and the blend that were set before.
 local function through(s, blend, draw)
@@ -56,8 +61,10 @@ local function through(s, blend, draw)
   love.graphics.setBlendMode(mode, alpha)
 end
 
--- The picture of that number, of the size of what the drawing goes into, the window or push's canvas, at its pixel density.
-function Shader:_canvas(index)
+-- The picture of that name, of the size of what the drawing goes into, the window or push's canvas, at its pixel density.
+---@param name string
+---@return love.Canvas
+function Shader:_canvas(name)
   local target = love.graphics.getCanvas()
   local w, h, dpi
   if target then
@@ -66,13 +73,17 @@ function Shader:_canvas(index)
     w, h, dpi = love.graphics.getWidth(), love.graphics.getHeight(), love.graphics.getDPIScale()
   end
   self._canvases = self._canvases or {}
-  local canvas = self._canvases[index]
+  local canvas = self._canvases[name]
   if not canvas or canvas:getWidth() ~= w or canvas:getHeight() ~= h or canvas:getDPIScale() ~= dpi then
     if canvas then
       canvas:release()
     end
     canvas = love.graphics.newCanvas(w, h, { dpiscale = dpi })
-    self._canvases[index] = canvas
+    if name == "one" or name == "two" then
+      -- unmultiply reads between their pixels, whatever the game's default filter is
+      canvas:setFilter("linear", "linear")
+    end
+    self._canvases[name] = canvas
   end
   return canvas
 end
@@ -86,19 +97,43 @@ local function into(canvas, draw)
   love.graphics.pop()
 end
 
--- Draws a picture through a shader, with no place, so it is not moved twice, by a pass's blend.
+-- A picture holds colours multiplied by their alpha, as every canvas does, and LÖVE's blending multiplies what a shader gives. So a
+-- shader reads the picture's colours divided by their alpha, as the nodes drew them and as an image's are (DESIGN 10). A transparent
+-- pixel takes the colour of those around it, so a shader that reads between two pixels, as a ripple does, darkens no edge.
+local UNMULTIPLY = [[
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+  vec4 c = Texel(tex, uv);
+  if (c.a > 0.0) {
+    return vec4(c.rgb / c.a, c.a);
+  }
+  vec2 d = 0.5 / love_ScreenSize.xy;
+  vec4 near = Texel(tex, uv + d) + Texel(tex, uv - d) + Texel(tex, uv + vec2(d.x, -d.y)) + Texel(tex, uv + vec2(-d.x, d.y));
+  return vec4(near.rgb / max(near.a, 0.001), 0.0);
+}
+]]
+local unmultiply
+
+-- The picture that a shader reads, made from a canvas.
+local function readable(canvas, out)
+  unmultiply = unmultiply or love.graphics.newShader(UNMULTIPLY)
+  love.graphics.push("all")
+  love.graphics.reset()
+  love.graphics.setCanvas(out)
+  love.graphics.setShader(unmultiply)
+  love.graphics.setBlendMode("replace", "premultiplied")
+  love.graphics.draw(canvas, 0, 0)
+  love.graphics.pop()
+  return out
+end
+
+-- Draws a picture through a shader, with no place, so it is not moved twice, by the blend normal, add or subtract.
 local function shade(canvas, s, blend)
   love.graphics.push("all")
   love.graphics.origin()
   love.graphics.setShader(s)
   love.graphics.setColor(1, 1, 1, 1)
-  -- LÖVE's own blending, as moonshine's: a shader that gives a colour to a transparent pixel, as a tint does, leaves it
-  -- transparent. The picture holds colours multiplied by their alpha, so a half-transparent edge darkens a little (DESIGN 10)
-  if blend == "normal" then
-    love.graphics.setBlendMode("alpha", "alphamultiply")
-  else
-    love.graphics.setBlendMode(blend, ALPHA[blend] or "alphamultiply")
-  end
+  -- LÖVE's own blending: a shader that gives a colour to a transparent pixel, as a tint does, leaves it transparent
+  love.graphics.setBlendMode(blend == "normal" and "alpha" or blend, "alphamultiply")
   love.graphics.draw(canvas, 0, 0)
   love.graphics.pop()
 end
@@ -147,22 +182,19 @@ function Shader:drawTree(draw)
     through(first.shader, blend, draw)
     return
   end
-  -- the nodes go into the first picture: with draws through the first shader, which then is done. A pass that reads nodes gets
-  -- that picture, which then stays as it is, while the passes draw into the two others
-  local nodes = self:_canvas(1)
-  local canvas, rest = nodes, 1
+  -- the nodes go into the first picture: with draws through the first shader, which then is done
+  local one = self:_canvas("one")
+  local canvas, rest = one, 1
   if self.covers == "picture" then
-    into(nodes, draw)
+    into(one, draw)
   else
-    into(nodes, function()
+    into(one, function()
       through(first.shader, blend, draw)
     end)
     rest = 2
   end
-  local a, b = 1, 2
-  if reads then
-    a, b = 2, 3
-  end
+  -- a pass that reads nodes gets a picture of them that stays while the passes go on
+  local nodes = reads and readable(one, self:_canvas("nodes")) or nil
   -- each pass but the last shades the picture into another one; the last shades it into what the drawing goes into, unless it
   -- mixes with the picture before it, which it then does in another picture, drawn after
   for i = rest, #passes do
@@ -174,15 +206,27 @@ function Shader:drawTree(draw)
     if shaders.has(pass.shader, "nodes") then
       pass.shader:send("nodes", nodes)
     end
+    local read = i == rest and nodes or readable(canvas, self:_canvas("read"))
     if i == #passes and mix == "normal" then
-      shade(canvas, pass.shader, mix)
+      shade(read, pass.shader, mix)
     else
-      local other = self:_canvas(canvas == self._canvases[a] and b or a)
+      local mixed
+      if MULTIPLIED[mix] then
+        mixed = self:_canvas("mixed")
+        into(mixed, function()
+          shade(read, pass.shader, "normal")
+        end)
+      end
+      local other = self:_canvas(canvas == one and "two" or "one")
       into(other, function()
         if mix ~= "normal" then
           copy(canvas, "replace")
         end
-        shade(canvas, pass.shader, mix)
+        if mixed then
+          copy(mixed, mix)
+        else
+          shade(read, pass.shader, mix)
+        end
       end)
       canvas = other
       if i == #passes then
@@ -195,7 +239,7 @@ end
 -- The pictures go with the component, not when the garbage collector finds them, as each holds the window's size in the graphics
 -- card's memory.
 function Shader:destroy()
-  for _, canvas in ipairs(self._canvases or {}) do
+  for _, canvas in pairs(self._canvases or {}) do
     canvas:release()
   end
   self._canvases = nil
