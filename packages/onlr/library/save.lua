@@ -17,7 +17,7 @@ local KEPT = {
   group = true, list = true, file = true, nodeFile = true,
 }
 
--- The nodes that a saved component with exists saw destroyed, by the node file that they came from: the top node, the root, or a
+-- The destroyed nodes whose saved component has exists, by the node file that they came from: the top node, the root, or a
 -- spawned node, which is the scope of every node of its file. A scope that ends is let go with its notes.
 local goneIn = setmetatable({}, { __mode = "k" })
 
@@ -38,22 +38,18 @@ local function scopeOf(node)
   return nil
 end
 
--- What saved.lua calls when its component ends: a node that was destroyed is noted in its scope, so a taken coin stays taken.
+-- The engine calls it for each node that is being destroyed, while it still has its parents: one whose onlr.saved has exists is
+-- noted in its scope, so a taken coin stays taken, also in a save of the same frame (DESIGN 7.3).
 ---@param node onlr.Node
-function save._ended(node)
-  if node._destroyed and node._path then
-    local scope = scopeOf(node) or node._scopeWas
-    if scope and not scope._gone then
+function save._destroyed(node)
+  local saved = node._byType["onlr.saved"] --[[@as onlr.saved?]]
+  if saved and saved.exists and node._path then
+    local scope = scopeOf(node)
+    if scope then
       goneIn[scope] = goneIn[scope] or {}
       goneIn[scope][node._path] = true
     end
   end
-end
-
--- What saved.lua calls when its component loads: its scope is remembered, as a destroyed node has no parent left to find it by.
----@param node onlr.Node
-function save._loaded(node)
-  node._scopeWas = scopeOf(node)
 end
 
 -- The type's declaration of a property that a saved component names, such as "player.coins", and the component.
@@ -88,6 +84,8 @@ local function kept(decl)
   end
   return decl.item == nil or kept(decl.item)
 end
+
+save._kept = kept
 
 -- What a node's onlr.saved keeps of it now.
 local function stateOf(node, saved)
@@ -177,8 +175,6 @@ end
 ---such as binser turns into bytes: the root's node file, and for the top node and the root, each saved node's place, whether it
 ---is on and its properties, the nodes that were destroyed, and the spawned nodes that are saved (DESIGN 7.3).
 ---@return table
-save._kept = kept
-
 function save.snapshot()
   local tree = require("onlr.library.tree")
   if not tree.root then
