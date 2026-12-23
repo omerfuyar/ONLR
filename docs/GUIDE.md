@@ -561,23 +561,25 @@ return Talk
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
-| Package        | Purpose                                   | Components                           |
-| -------------- | ----------------------------------------- | ------------------------------------ |
-| `anim8`        | Sprite-sheet animations                   | `animation`                          |
-| `astar`        | Grid A* pathfinding                       | `finder`, `mover`                    |
-| `audio`        | Positional audio sources, listener, mixer | `source`, `listener`, `mixer`        |
-| `baton`        | Keyboard/mouse/gamepad action mapping     | `input`                              |
-| `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`     |
-| `bump`         | AABB collision & sliding                  | `world`, `body`                      |
-| `flux`         | Property tweening                         | `tweens`                             |
-| `moonshine`    | Screen effects as shader files            | none: **Add effect** on `onlr.shader` |
-| `particles`    | LÖVE particle systems                     | `emitter`                            |
-| `physics`      | Box2D rigid-body physics                  | `world`, `body`, `collider`, `joint` |
-| `shadows`      | 2D dynamic lighting & shadows             | `world`, `light`, `caster`           |
-| `smiti18n`     | Localization from `languages/*.lua`       | `language`                           |
-| `statemachine` | Finite state machines                     | `machine`                            |
-| `suit`         | In-game UI widgets                        | `button`, `label`, `slider`, etc.    |
-| `tick`         | Node-scoped timers                        | `timers`                             |
+| Package        | Purpose                                   | Components                                                                                                                               |
+| -------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `anim8`        | Sprite-sheet animations                   | `anim8.animation`                                                                                                                        |
+| `astar`        | Grid A* pathfinding                       | `astar.finder`, `astar.mover`                                                                                                            |
+| `audio`        | Positional audio sources, listener, mixer | `audio.listener`, `audio.mixer`, `audio.source`                                                                                          |
+| `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
+| `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`                                                                                                         |
+| `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
+| `flux`         | Property tweening                         | `flux.tweens`                                                                                                                            |
+| `moonshine`    | Screen effects as shader files            | none: **Add effect** on `onlr.shader`                                                                                                    |
+| `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
+| `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
+| `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |
+| `smiti18n`     | Localization from `languages/*.lua`       | `smiti18n.language`                                                                                                                      |
+| `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
+| `suit`         | In-game UI widgets                        | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.slider`, `suit.theme`                             |
+| `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
+
+> **bump or physics?** Use `bump` for simple grid or box games (platformers, top-down) where you move nodes yourself and want sliding, bouncing, or overlap checks without rotation. Use `physics` when you want gravity, rotation, slopes, forces, friction, or joints simulated by Box2D. Do not put `bump.body` and `physics.body` on the same node.
 
 - Manage packages in **Panel › onlr › Project › Packages**. Each package has a tick that says whether your project has it. Tick or untick several, then click **Apply** to add and remove them all at once, or **Cancel** to put the ticks back. **All** ticks every package; **None** unticks every package that nothing uses. A package that something uses keeps its tick.
 - A package that nothing in your project uses is marked `unused`: removing it makes your exported game smaller. Removed packages go to your system's trash. Choose a package to see how many files use it, and click **Show uses** to list them; choose one to open it.
@@ -593,7 +595,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 ## 8. Playing and debugging
 
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
-- While playing, the editor tints brown to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
+- While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
 - The **Game** toolbar displays live FPS plus `update` and `draw` timings.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
