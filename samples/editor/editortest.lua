@@ -61,12 +61,27 @@ return {
     local function settle()
       test.wait(0.5)
     end
+    local function hasPanel(typeName)
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == typeName then
+          return true
+        end
+      end
+      return false
+    end
+    local function waitText(needle, seconds)
+      return waitUntil(function()
+        return test.call("onlr.text", "nodes/start.lua"):find(needle, 1, true) ~= nil
+      end, seconds or 4)
+    end
     -- the preview starts, and answers what the types declare: node A's red square shows, which takes longer
     -- on a slow computer
     waitUntil(function()
       return test.pixel(at(56, 56)) == "#FF0000"
     end, 20)
-    test.wait(0.5)
+    waitUntil(function()
+      return test.call("onlr.typeAnswered", "thing") and test.call("onlr.typeAnswered", "onlr.shape")
+    end, 10)
     test.match(test.panel(panelOf(test, "onlr.view")), { title = "start.lua", unsaved = false })
     -- the editor keeps its session, so it starts again with this project, its panels and their locks (DESIGN 13.2)
     test.match(test.setting("ecs.keepSession"), true, "the editor keeps its session")
@@ -97,13 +112,13 @@ return {
     -- what they act on
     local function menuLabels(part)
       test.click(part.rect.x + part.rect.width / 2, part.rect.y + part.rect.height / 2)
-      test.wait(0.2)
+      waitUntil(function() return test.menu() ~= nil end, 2)
       local labels = {}
       for _, entry in ipairs(test.menu() or {}) do
         labels[#labels + 1] = entry.label
       end
       test.key("Escape")
-      test.wait(0.2)
+      waitUntil(function() return test.menu() == nil end, 2)
       return table.concat(labels, ", ")
     end
     local edit, game = menuLabels(parts[2]), menuLabels(parts[3])
@@ -121,7 +136,7 @@ return {
         return byLabel, table.concat(order, ", ")
       end
       test.click(parts[4].rect.x + parts[4].rect.width / 2, parts[4].rect.y + parts[4].rect.height / 2)
-      test.wait(0.2)
+      waitUntil(function() return test.menu() ~= nil end, 2)
       local _, folders = entries()
       test.choose("onlr")
       local _, categories = entries()
@@ -133,7 +148,7 @@ return {
       for _ = 1, 3 do
         test.key("Escape")
       end
-      test.wait(0.2)
+      waitUntil(function() return test.menu() == nil end, 2)
       check(folders == "onlr, std", "the Panel menu's folders: " .. folders)
       check(categories == "Graphs, Node, Project, Tiles, Toolbars", "ONLR's categories: " .. categories)
       check(nodes == "Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
@@ -173,14 +188,14 @@ return {
     -- the rest of the test clicks far down the inspector, which gets the whole column back when the viewer closes
     test.click(viewer.x + viewer.width / 2, viewer.y + viewer.height / 2)
     test.call("ecs.layout.close")
-    test.wait(0.2)
+    waitUntil(function() return not hasPanel("viewer.panel") end, 2)
     -- opening a project that lacks LÖVE's definitions, as the sample does, gives it them, for a code editor
     check(read(".onlr/love2d/love.lua"):find("---@class love", 1, true), "the project holds LÖVE's definitions")
 
     -- a drag with the move tool moves the node under the pointer, as one change
     local x, y = at(70, 70)
     test.drag(x, y, x + 64, y + 32)
-    test.wait(0.3)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.view")).unsaved == true end, 2)
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = true })
     save()
     local moved = read("nodes/start.lua")
@@ -198,17 +213,17 @@ return {
     local log = showTab(test, "console.log", "files.tree", 120)
     test.click(log.x + log.width / 2, log.y + log.height / 2)
     test.key("Ctrl+S")
-    test.wait(0.2)
+    waitUntil(function() return read("nodes/start.lua") == moved end, 2)
     check(read("nodes/start.lua") == moved, "Ctrl+Y and Ctrl+S in the console redo and save the move")
     test.key("Ctrl+Z")
     test.key("Ctrl+S")
-    test.wait(0.2)
+    waitUntil(function() return read("nodes/start.lua") == start end, 2)
     check(read("nodes/start.lua") == start, "Ctrl+Z and Ctrl+S in the console undo and save")
 
     -- with Ctrl held, a drag snaps to the grid of 32, though snapping is off
     x, y = at(70, 70)
     test.drag(x, y, x + 50, y + 20, "Ctrl")
-    test.wait(0.3)
+    waitText("posX = 96,\n      posY = 64,")
     save()
     check(read("nodes/start.lua"):find("posX = 96,\n      posY = 64,"), "Ctrl snaps the drag:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -221,11 +236,11 @@ return {
       end
       check(not lineAt(10, 16), "a grid of 32 draws no line at 16")
       test.call("onlr.setSetting", "gridY", 0.5)
-      test.wait(0.2)
+      waitUntil(function() return lineAt(10, 16) and not lineAt(16, 10) end, 2)
       check(lineAt(10, 16) and not lineAt(16, 10), "a Y multiplier of 0.5 draws a line at 16 down only")
       x, y = at(70, 70)
       test.drag(x, y, x + 50, y + 14, "Ctrl")
-      test.wait(0.3)
+      waitText("posX = 96,\n      posY = 48,")
       save()
       check(read("nodes/start.lua"):find("posX = 96,\n      posY = 48,"), "the move snaps to a cell of 32 by 16:\n" .. read("nodes/start.lua"))
       test.key("Ctrl+Z")
@@ -237,7 +252,7 @@ return {
       -- drag 64 across and 20 down moves A along x alone
       x, y = at(70, 70)
       test.drag(x, y, x + 64, y + 20, "Shift")
-      test.wait(0.3)
+      waitText("posX = 104,\n      posY = 40,")
       save()
       check(read("nodes/start.lua") == start:gsub("posX = 40,\n      posY = 40,", "posX = 104,\n      posY = 40,"), "Shift keeps the move to x:\n" .. read("nodes/start.lua"))
       test.key("Ctrl+Z")
@@ -248,7 +263,7 @@ return {
       end
       check(chosenCount() == 1, "A is chosen")
       test.click(at(400, 300))
-      test.wait(0.2)
+      waitUntil(function() return chosenCount() == 0 end, 2)
       check(chosenCount() == 0, "a click on empty space chooses nothing")
       test.click(at(70, 70))
       test.call("onlr.toolShape")
@@ -257,7 +272,7 @@ return {
       check(chosenCount() == 0, "with the Shape tool too, once the time of a double click has passed")
       test.call("onlr.toolMove")
       test.click(at(70, 70))
-      test.wait(0.2)
+      waitUntil(function() return chosenCount() == 1 end, 2)
       check(chosenCount() == 1, "a click on A chooses it again")
 
       -- the Overlays bar shows what the node view draws, and a click on an icon leaves it out of that view, which keeps it in its
@@ -271,21 +286,26 @@ return {
       local framed = frameLine()
       check(gridLine(), "the grid shows")
       test.call("onlr.toggleOverlay", "grid")
-      test.wait(0.2)
+      waitUntil(function() return not gridLine() end, 2)
       check(not gridLine(), "the grid is left out")
       test.call("onlr.toggleOverlay", "frame")
-      test.wait(0.2)
+      waitUntil(function() return frameLine() ~= framed end, 2)
       check(frameLine() ~= framed, "the window's frame is left out")
       local bar, barState = test.rect(panelOf(test, "onlr.overlays")), test.panel(panelOf(test, "onlr.overlays")).test
       check(barState.grid.on == false and barState.frame.on == false and barState.gizmos.on == true, "the bar shows Grid and Frame off")
       local motion = barState.motion.rect
       test.click(bar.x + motion.x + motion.width / 2, bar.y + motion.y + motion.height / 2)
-      test.wait(0.2)
+      waitUntil(function()
+        local o = test.panel(panelOf(test, "onlr.view")).test.overlays
+        return o and o.motion == false
+      end, 2)
       test.match(test.panel(panelOf(test, "onlr.view")).test.overlays, { grid = false, frame = false, motion = false }, "the view keeps its overlays")
       test.click(bar.x + motion.x + motion.width / 2, bar.y + motion.y + motion.height / 2)
       test.call("onlr.toggleOverlay", "grid")
       test.call("onlr.toggleOverlay", "frame")
-      test.wait(0.2)
+      waitUntil(function()
+        return gridLine() and frameLine() == framed and test.panel(panelOf(test, "onlr.view")).test.overlays == nil
+      end, 2)
       check(gridLine() and frameLine() == framed and test.panel(panelOf(test, "onlr.view")).test.overlays == nil, "every overlay shows again")
 
       -- while Snap is off, the step's field is dimmed and takes no typing, as the owner chose on 2026-12-04 (DESIGN 13.3)
@@ -294,14 +314,14 @@ return {
       test.click(transform.x + field.x + field.width / 2, transform.y + field.y + field.height / 2)
       test.text("64")
       test.key("Return")
-      test.wait(0.2)
+      test.wait()
       check(test.call("onlr.setting", "grid") == 32, "the step's field takes no typing while Snap is off")
     end
 
     -- the move tool's arrow along x moves the chosen node along x alone, though the pointer goes down too (DESIGN 13.3)
     x, y = at(80, 40)
     test.drag(x, y, x + 64, y + 32)
-    test.wait(0.3)
+    waitText("posX = 104,\n      posY = 40,")
     save()
     check(read("nodes/start.lua") == start:gsub("posX = 40,\n      posY = 40,", "posX = 104,\n      posY = 40,"), "the arrow moves A along x:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -310,14 +330,14 @@ return {
     -- the square between the arrows moves on both axes
     x, y = at(59, 59)
     test.drag(x, y, x + 64, y + 32)
-    test.wait(0.3)
+    waitText("posX = 104,\n      posY = 72,")
     save()
     check(read("nodes/start.lua") == start:gsub("posX = 40,\n      posY = 40,", "posX = 104,\n      posY = 72,"), "the square moves A:\n" .. read("nodes/start.lua"))
     -- a move changes the file's tree in place (DESIGN 13.1), so the next drag starts where A is now, and a drag back gives the first
     -- text
     x, y = at(59 + 64, 59 + 32)
     test.drag(x, y, x - 64, y - 32)
-    test.wait(0.3)
+    waitText("posX = 40,\n      posY = 40,")
     save()
     check(read("nodes/start.lua") == start, "a second drag starts where the first left A:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -327,13 +347,13 @@ return {
     -- the instance Part is at 200, 40 by its change, over its base's 0, 0: two drags that end at the base's place take the change out
     x, y = at(210, 50)
     test.drag(x, y, x + 32, y)
-    test.wait(0.3)
+    waitText('["p4rt00"] = {\n            posX = 232,\n            posY = 40,')
     save()
     check(read("nodes/start.lua"):find('["p4rt00"] = {\n            posX = 232,\n            posY = 40,', 1, true),
       "a drag moves the instance:\n" .. read("nodes/start.lua"))
     x, y = at(242, 50)
     test.drag(x, y, x - 232, y - 40)
-    test.wait(0.3)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find("changes", 1, true) end, 2)
     save()
     check(not read("nodes/start.lua"):find("changes", 1, true), "a drag to the base's place takes the change out:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -357,8 +377,9 @@ return {
     local function turnAround(gx, gy)
       local fx, fy = at(gx + 10, gy + 10)
       local tx, ty = at(gx - 10, gy + 10)
+      local before = test.call("onlr.text", "nodes/start.lua")
       test.drag(fx, fy, tx, ty)
-      test.wait(0.3)
+      waitUntil(function() return test.call("onlr.text", "nodes/start.lua") ~= before end, 2)
       save()
     end
     x, y = at(70, 70)
@@ -393,8 +414,9 @@ return {
     local function eighth(gx, gy)
       local fx, fy = at(gx + 10, gy + 10)
       local tx, ty = at(gx, gy + math.sqrt(200))
+      local before = test.call("onlr.text", "nodes/start.lua")
       test.drag(fx, fy, tx, ty)
-      test.wait(0.3)
+      waitUntil(function() return test.call("onlr.text", "nodes/start.lua") ~= before end, 2)
     end
     local function nearly(a, b)
       return math.abs(a - b) < 0.01
@@ -436,7 +458,7 @@ return {
     test.key("Ctrl+A")
     test.text("40")
     test.key("Return")
-    test.wait(0.2)
+    waitUntil(function() return test.call("onlr.setting", "turnStep") == 40 end, 2)
     check(test.call("onlr.setting", "turnStep") == 40 and test.call("onlr.setting", "grid") == 32, "the bar's field sets the turn's step")
     eighth(120, 40)
     save()
@@ -461,7 +483,7 @@ return {
     local fx, fy = at(170, 40)
     local tx, ty = at(220, 46)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("sclX = 2,")
     save()
     local asx, asy = scales("aaaaaa")
     local bsx, bsy = scales("bbbbbb")
@@ -472,7 +494,7 @@ return {
     test.call("onlr.setSetting", "scaleStep", 0.25)
     tx, ty = at(210, 46)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("sclX = 1.75,")
     save()
     asx = scales("aaaaaa")
     bsx = scales("bbbbbb")
@@ -482,7 +504,7 @@ return {
     fx, fy = at(120, 90)
     tx, ty = at(126, 140)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("sclY = 2,")
     save()
     asx, asy = scales("aaaaaa")
     bsx, bsy = scales("bbbbbb")
@@ -504,12 +526,12 @@ return {
     end
     x, y = at(50, 50)
     test.click(x, y)
-    test.wait(0.2)
+    waitUntil(function() return (test.call("onlr.chosen").paths or {})[1] == "aaaaaa" end, 2)
     test.call("onlr.toolShape")
     fx, fy = at(72, 56)
     tx, ty = at(104, 56)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("width = 64,")
     save()
     local shape = shapeOf("aaaaaa")
     check(shape.width == 64 and shape.height == nil and shape.origin == nil, "the right edge widens A:\n" .. read("nodes/start.lua"))
@@ -517,7 +539,7 @@ return {
     fx, fy = at(40, 40)
     tx, ty = at(8, 8)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("width = 64,")
     save()
     shape = shapeOf("aaaaaa")
     check(shape.width == 64 and shape.height == 64 and shape.origin and shape.origin.x == 32 and shape.origin.y == 32,
@@ -528,7 +550,7 @@ return {
     fx, fy = at(72, 56)
     tx, ty = at(104, 56)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("width = 64,")
     save()
     shape = shapeOf("aaaaaa")
     check(shape.width == 64 and shape.origin == nil, "the Shape tool widens A's shape:\n" .. read("nodes/start.lua"))
@@ -540,13 +562,13 @@ return {
     -- the inspector shows the chosen node: a new name, typed in its Name field and ended with Return, is one change
     x, y = at(70, 70)
     test.click(x, y)
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:name"] ~= nil end, 2)
     local inspector = test.rect(panelOf(test, "onlr.inspector"))
     test.click(inspector.x + 200, inspector.y + 76)
     test.key("Ctrl+A")
     test.text("Hero")
     test.key("Return")
-    test.wait(0.2)
+    waitText('name = "Hero"')
     test.click(x, y)
     save()
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Hero"'), "the inspector renames the node:\n" .. read("nodes/start.lua"))
@@ -562,7 +584,7 @@ return {
       test.text(name)
       test.key("Return")
     end
-    test.wait(0.2)
+    waitText('name = "Champion"')
     test.click(x, y)
     save()
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Champion"'), "both names are typed:\n" .. read("nodes/start.lua"))
@@ -582,7 +604,7 @@ return {
       local reset = rects["aaaaaa:posX:default"]
       check(reset ~= nil and rects["aaaaaa:name:default"] == nil and rects["aaaaaa:rot:default"] == nil, "Position has a reset, and Rotation and Name none")
       test.click(inspector.x + reset.x + reset.width / 2, inspector.y + reset.y + reset.height / 2)
-      test.wait(0.2)
+      waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find("posX = 40,", 1, true) end, 2)
       save()
       local reset0 = read("nodes/start.lua")
       check(not reset0:find("posX = 40,") and reset0 ~= start, "the reset puts back Position's default:\n" .. reset0)
@@ -597,7 +619,7 @@ return {
       test.key("Ctrl+A")
       test.text("2")
       test.key("Return")
-      test.wait(0.2)
+      waitText("sclX = 2,")
       save()
       check(read("nodes/start.lua"):find("sclX = 2,") and read("nodes/start.lua"):find("sclY = 2,"),
         "linked Scale scales both sclX and sclY:\n" .. read("nodes/start.lua"))
@@ -605,13 +627,13 @@ return {
       save()
       check(read("nodes/start.lua") == start, "one undo restores both sclX and sclY")
       test.click(inspector.x + scaleLink.x + scaleLink.width / 2, inspector.y + scaleLink.y + scaleLink.height / 2)
-      test.wait(0.1)
+      test.wait()
       sxRect = assert(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:sclX"])
       test.click(inspector.x + sxRect.x + sxRect.width / 2, inspector.y + sxRect.y + sxRect.height / 2)
       test.key("Ctrl+A")
       test.text("3")
       test.key("Return")
-      test.wait(0.2)
+      waitText("sclX = 3,")
       save()
       check(read("nodes/start.lua"):find("sclX = 3,") and not read("nodes/start.lua"):find("sclY = 3,"),
         "unlinked Scale changes sclX alone:\n" .. read("nodes/start.lua"))
@@ -638,7 +660,7 @@ return {
       save()
       check(read("nodes/start.lua") == start, "the file waits for the release:\n" .. read("nodes/start.lua"))
       test.release(fieldX + 100, fieldY)
-      test.wait(0.2)
+      waitText("posX = 140,")
       save()
       check(read("nodes/start.lua") == start:gsub("posX = 40,", "posX = 140,", 1), "the release writes the dragged number:\n" .. read("nodes/start.lua"))
       test.key("Ctrl+Z")
@@ -652,7 +674,7 @@ return {
     -- a node of an instance's base is changed by a change of the instance
     x, y = at(208, 112)
     test.drag(x, y, x + 10, y + 20)
-    test.wait(0.3)
+    waitText('["t1p000"] = {\n            posX = 10,\n            posY = 84,\n          },')
     save()
     local changed = read("nodes/start.lua")
     check(changed:find('%["t1p000"%] = {\n            posX = 10,\n            posY = 84,\n          },'), "the instance holds the change:\n" .. changed)
@@ -664,7 +686,7 @@ return {
     x, y = at(136, 56)
     test.click(x, y)
     test.key("Delete")
-    test.wait(0.3)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find("bbbbbb", 1, true) end, 2)
     save()
     local deleted = read("nodes/start.lua")
     check(not deleted:find("bbbbbb"), "the node is gone, and the properties that named it:\n" .. deleted)
@@ -673,7 +695,7 @@ return {
     check(not outerNow:find("bbbbbb"), "another file's change and property that named the node are gone:\n" .. outerNow)
     check(outerNow:find('%["p4rt01/t1p000"%]'), "its other change stays")
     test.key("Ctrl+Z")
-    test.wait(0.3)
+    waitText("bbbbbb")
     save()
     check(read("nodes/start.lua") == start and read("nodes/outer.lua") == outer, "one undo puts both files back")
     -- undoing it opens a view of the file that the change was made in when none shows it, and not of the files that it kept right
@@ -688,7 +710,7 @@ return {
     x, y = at(100, 150)
     local folder = os.getenv("PWD") .. "/"
     test.dropFiles(x, y, { folder .. "images/coin.png" })
-    test.wait(0.3)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.view")).unsaved == true end, 2)
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = true })
     save()
     local dropped = read("nodes/start.lua")
@@ -724,12 +746,15 @@ return {
     local coinY = tonumber(dropped:match('name = "Coin",\n      posX = 100,\n      posY = (%d+),'))
     x, y = at(108, coinY + 8)
     test.click(x, y)
-    test.wait(0.2)
+    waitUntil(function()
+      local p = test.call("onlr.chosen").paths or {}
+      return #p == 1 and p[1] ~= "aaaaaa" and p[1] ~= "bbbbbb"
+    end, 2)
     test.call("onlr.toolShape")
     fx, fy = at(100, coinY + 8)
     tx, ty = at(84, coinY + 8)
     test.drag(fx, fy, tx, ty)
-    test.wait(0.3)
+    waitText("sclX = 2,")
     save()
     check(read("nodes/start.lua"):find('name = "Coin",\n      posX = 84,\n      posY = ' .. coinY .. ',\n      sclX = 2,'),
       "the left edge doubles the coin's width:\n" .. read("nodes/start.lua"))
@@ -748,7 +773,7 @@ return {
     test.dropFiles(x, y, { outside })
     test.match(test.dialog(), { title = "Copy into the project" }, "a file from outside asks")
     test.key("Return")
-    test.wait(0.3)
+    waitText('image = "images/gem.png"')
     save()
     check(read("images/gem.png") == read("images/coin.png"), "the copy is in images/")
     check(read("nodes/start.lua"):find('image = "images/gem.png"'), "and the sprite names it:\n" .. read("nodes/start.lua"))
@@ -762,7 +787,10 @@ return {
     x, y = at(70, 70)
     test.click(x, y)
     test.key("Ctrl+D")
-    test.wait(0.2)
+    waitUntil(function()
+      local _, c = test.call("onlr.text", "nodes/start.lua"):gsub('name = "A"', "")
+      return c == 2
+    end, 2)
     save()
     local doubled = read("nodes/start.lua")
     local _, count = doubled:gsub('name = "A"', "")
@@ -783,7 +811,7 @@ return {
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = false }, "choosing marks nothing unsaved")
     test.key("Ctrl+Z")
     test.key("Delete")
-    test.wait(0.2)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find('id = "aaaaaa"', 1, true) end, 2)
     save()
     local deleted = read("nodes/start.lua")
     check(not deleted:find('id = "aaaaaa"') and deleted:find('id = "bbbbbb"'), "undo chose A again, which Delete deleted:\n" .. deleted)
@@ -850,7 +878,7 @@ return {
     -- Duplicate takes the topmost of the chosen nodes, with all under them, once: with every node chosen that is Start, which is the file's
     -- first node and is not duplicated, so the file stays as it was, and A, B and Part are not copied apart from it
     test.key("Ctrl+D")
-    test.wait(0.2)
+    test.wait()
     save()
     check(read("nodes/start.lua") == start, "Duplicate copies a chosen node's chosen children with it, not again:\n" .. read("nodes/start.lua"))
 
@@ -871,7 +899,7 @@ return {
     rx, ry = row(2)
     test.click(rx, ry)
     test.key("H")
-    test.wait(0.2)
+    waitUntil(function() return settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') ~= nil end, 2)
     check(settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true'), "H hides A:\n" .. settings())
     local vx, vy = at(70, 70)
     test.click(vx, vy)
@@ -879,14 +907,14 @@ return {
     test.click(rx, ry)
     test.key("H")
     test.key("L")
-    test.wait(0.2)
+    waitUntil(function() return settings():find('locked = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') ~= nil end, 2)
     check(settings():find('locked = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') and not settings():find("hidden = {%s*%["),
       "H shows A again, and L locks it:\n" .. settings())
     test.click(vx, vy)
     test.match(chosen(), {}, "a locked node is not chosen in the view")
     test.click(rx, ry)
     test.key("L")
-    test.wait(0.2)
+    waitUntil(function() return not settings():find('aaaaaa = true', 1, true) end, 2)
     test.click(vx, vy)
     test.match(chosen(), { "aaaaaa" }, "an unlocked node is chosen again")
     -- each row has an eye and a lock at its end, which a click turns as H and L do, and which choose nothing; they are icons, as
@@ -900,11 +928,11 @@ return {
       check(r.width <= r.height + 1, "B's " .. mark .. " mark is an icon, " .. r.width .. " wide and " .. r.height .. " high")
     end
     test.click(markAt("bbbbbb:hidden"))
-    test.wait(0.2)
+    waitUntil(function() return settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*bbbbbb = true') ~= nil end, 2)
     check(settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*bbbbbb = true'), "a click on B's eye hides it:\n" .. settings())
     test.match(chosen(), { "aaaaaa" }, "and chooses nothing")
     test.click(markAt("bbbbbb:hidden"))
-    test.wait(0.2)
+    waitUntil(function() return not settings():find("bbbbbb = true", 1, true) end, 2)
     check(not settings():find("bbbbbb = true"), "another click shows it again:\n" .. settings())
     check(read("nodes/start.lua") == start, "the marks leave the node file as it was")
 
@@ -912,7 +940,7 @@ return {
     -- and Part's Tip, so Start, A, B, Part and Tip show, opened
     test.click(tree.x + 150, tree.y + 42)
     test.text("t:thing")
-    test.wait(0.2)
+    test.wait()
     rx, ry = row(5)
     test.click(rx, ry)
     test.match(chosen(), { "p4rt01/t1p000" }, "the search shows Tip, under Part, opened")
@@ -920,7 +948,7 @@ return {
     test.key("Ctrl+A")
     test.key("Backspace")
     test.key("Return")
-    test.wait(0.2)
+    test.wait()
 
     local function inspected(id, across, down)
       return help.inspected(test, id, across, down)
@@ -934,7 +962,7 @@ return {
     -- nothing is copied
     rx, ry = row(2)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:heading"] ~= nil end, 2)
     local hx, hy = inspected("aaaaaa:thing:heading", 0.2)
     -- the heading shows where its type comes from, its file's picture, and its tooltip names the file (DESIGN 13.4)
     test.move(hx, hy)
@@ -954,13 +982,16 @@ return {
     test.key("Return")
     rx, ry = row(3)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:thing:heading"] ~= nil end, 2)
     hx, hy = inspected("bbbbbb:thing:heading", 0.2)
     test.click(hx, hy, 3)
     test.key("Up")
     test.key("Up")
     test.key("Return")
-    test.wait(0.2)
+    waitUntil(function()
+      local _, c = test.call("onlr.text", "nodes/start.lua"):gsub("speed = 25", "")
+      return c == 2
+    end, 2)
     save()
     local _, speeds = read("nodes/start.lua"):gsub("speed = 25", "")
     check(speeds == 2, "B's thing has A's values:\n" .. read("nodes/start.lua"))
@@ -972,11 +1003,11 @@ return {
     -- the move is one change (DESIGN 13.4)
     rx, ry = row(2)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:heading"] ~= nil end, 2)
     hx, hy = inspected("aaaaaa:thing:heading", 0.2)
     test.click(hx, hy, 3)
     test.key("Return")
-    test.wait(0.2)
+    waitText('componentOrder = {')
     save()
     check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
       "Move up writes the order:\n" .. read("nodes/start.lua"))
@@ -1014,7 +1045,7 @@ return {
       test.key("Ctrl+A")
       test.text("64")
       test.key("Return")
-      test.wait(0.2)
+      waitText("width = 64,")
       save()
       check(read("nodes/start.lua"):find("height = 64") and read("nodes/start.lua"):find("width = 64"),
         "linked onlr.shape Size updates width and height atomically:\n" .. read("nodes/start.lua"))
@@ -1069,25 +1100,25 @@ return {
 
     -- the lock keeps A in the inspector while B is chosen, until it is turned off (DESIGN 13.4)
     test.click(inspected("lock"))
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.lock ~= nil end, 2)
     rx, ry = row(3)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitUntil(function() return chosen()[1] == "bbbbbb" end, 2)
     local locked = test.panel(panelOf(test, "onlr.inspector")).test
     check(locked.rects["aaaaaa:thing:heading"] and not locked.rects["bbbbbb:thing:heading"], "the locked inspector shows A")
     test.match(locked.lock, { file = "nodes/start.lua", paths = { "aaaaaa" } }, "the lock is kept in the panel's state")
     test.click(inspected("lock"))
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:thing:heading"] ~= nil end, 2)
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:thing:heading"], "unlocked, it shows B")
 
     -- a number with a range shows a slider: a drag to its end is one change, at the release (DESIGN 13.4)
     rx, ry = row(2)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:speed:slide"] ~= nil end, 2)
     local sx, sy = inspected("aaaaaa:thing:speed:slide", 0.05)
     local inspect = test.rect(panelOf(test, "onlr.inspector"))
     test.drag(sx, sy, inspect.x + inspect.width, sy)
-    test.wait(0.2)
+    waitText("speed = 100,")
     save()
     check(read("nodes/start.lua"):find("speed = 100,"), "the slider sets the speed:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1112,7 +1143,7 @@ return {
     -- value, as one change
     fold("aaaaaa:thing:tags")
     test.click(inspected("aaaaaa:thing:tags:add"))
-    test.wait(0.2)
+    waitText("tags = {")
     save()
     check(read("nodes/start.lua"):find("tags = {"), "Add puts a tag in the list:\n" .. read("nodes/start.lua"))
     -- an item's × is at the end of its row, and takes it out of the list
@@ -1123,7 +1154,7 @@ return {
     -- after the history's time for merging changes of one property, so the removal is a change of its own
     test.wait((test.setting("history.mergeTime") or 1) + 0.1)
     test.click(inspected("aaaaaa:thing:tags#1:remove"))
-    test.wait(0.2)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find("tags = {", 1, true) end, 2)
     save()
     check(read("nodes/start.lua") == start, "× takes the tag out, and the list is as it was:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1136,17 +1167,17 @@ return {
     test.click(inspected("aaaaaa:thing:tags:add"))
     test.wait(0.15)
     test.click(inspected("aaaaaa:thing:tags#2:lock"))
-    test.wait(0.2)
+    test.wait()
     test.move(inspected("aaaaaa:thing:tags:lock"))
     check(waitUntil(function()
       local tip = test.tooltip()
       return tip and tip.text == "Lock value in Inspector (1 locked inside)"
     end, 4), "tags lock tooltip counts locked items inside: " .. tostring(test.tooltip() and test.tooltip().text))
     test.click(inspected("aaaaaa:thing:tags#2:remove"))
-    test.wait(0.2)
+    test.wait()
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#2"] ~= nil, "locked tag #2 cannot be removed")
     test.click(inspected("aaaaaa:thing:tags#1:remove"))
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#2"] == nil end, 2)
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#2"] == nil
       and test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags#1"] ~= nil, "removing #1 keeps one tag")
     test.move(inspected("aaaaaa:thing:tags#1:lock"))
@@ -1155,17 +1186,17 @@ return {
       return tip and tip.text == "Locked in Inspector (click to unlock)"
     end, 4), "removing #1 shifts lock from #2 down to #1")
     test.click(inspected("aaaaaa:thing:tags#1:lock"))
-    test.wait(0.15)
+    test.wait()
     test.click(inspected("aaaaaa:thing:tags#1:remove"))
-    test.wait(0.2)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find("tags = {", 1, true) end, 2)
     save()
     check(read("nodes/start.lua") == start, "list lock test restored start.lua")
     -- a list folds as a component does: a click on Tags' heading hides its items and Add, and another shows them (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:tags:heading", 0.2))
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags:add"] == nil end, 2)
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags:add"] == nil, "a click on Tags folds the list")
     test.click(inspected("aaaaaa:thing:tags:heading", 0.2))
-    test.wait(0.2)
+    waitUntil(function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags:add"] ~= nil end, 2)
     check(test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:tags:add"] ~= nil, "and another opens it")
 
     -- an angle's field takes degrees, and the file keeps radians, as scripts read them: 45 in Turn is a quarter of pi; Lean is an
@@ -1175,7 +1206,7 @@ return {
       test.key("Ctrl+A")
       test.text(typed)
       test.key("Return")
-      test.wait(0.2)
+      test.wait()
       save()
     end
     typeInto("aaaaaa:thing:turn", "45")
@@ -1195,7 +1226,7 @@ return {
     test.key("Ctrl+A")
     test.text(os.getenv("PWD") .. "/images/coin.png")
     test.key("Return")
-    test.wait(0.2)
+    waitText('picture = "images/coin.png"')
     save()
     check(read("nodes/start.lua"):find('picture = "images/coin.png"'), "a whole path in the project is kept from its folder:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1205,7 +1236,7 @@ return {
     test.key("Ctrl+A")
     test.text("/outside/coin.png")
     test.key("Return")
-    test.wait(0.2)
+    test.wait()
     save()
     check(read("nodes/start.lua") == start, "a path outside the project is refused")
     -- a file from outside the project dropped on a file's row is copied into the project first, after asking, as a drop on a node
@@ -1218,7 +1249,7 @@ return {
     test.dropFiles(gx, gy, { gem })
     test.match(test.dialog(), { title = "Copy into the project" }, "a file from outside dropped on a row asks")
     test.key("Return")
-    test.wait(0.3)
+    waitText('picture = "images/gem.png"')
     save()
     check(read("images/gem.png") == read("images/coin.png") and read("nodes/start.lua"):find('picture = "images/gem.png"'),
       "the copy is in images/, and the row names it:\n" .. read("nodes/start.lua"))
@@ -1230,7 +1261,7 @@ return {
 
     -- a sound's row has a Stream toggle beside its file, which the node file keeps with the path (DESIGN 6.2)
     test.click(inspected("aaaaaa:thing:sound:stream", 0.5))
-    test.wait(0.2)
+    waitText("stream = true")
     save()
     check(read("nodes/start.lua"):find("sound = {%s*stream = true,?%s*}"), "Stream is kept with the sound:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1242,14 +1273,14 @@ return {
     test.click(inspected("aaaaaa:thing:target:pick", 0.5))
     local px, py = at(70, 70)
     test.click(px, py)
-    test.wait(0.2)
+    waitText('target = "aaaaaa"')
     save()
     check(read("nodes/start.lua"):find('friend = "bbbbbb",%s*speed = 25,%s*target = "aaaaaa"'), "Pick and a click in the view set the target:\n" .. read("nodes/start.lua"))
     test.match(chosen(), { "aaaaaa" }, "and A stays chosen")
     test.click(inspected("aaaaaa:thing:target:pick", 0.5))
     rx, ry = row(3)
     test.click(rx, ry)
-    test.wait(0.2)
+    waitText('target = "bbbbbb"')
     save()
     check(read("nodes/start.lua") == start, "Pick and a click in the node hierarchy set it back:\n" .. read("nodes/start.lua"))
     test.match(chosen(), { "aaaaaa" }, "and A is still chosen")
@@ -1260,20 +1291,20 @@ return {
     test.click(bar.x + bar.width - 3, bar.y + 3)
     test.key("Escape")
     test.click(px, py)
-    test.wait(0.2)
+    test.wait()
     save()
     check(read("nodes/start.lua") == start, "Escape in the Transform bar ends the pick:\n" .. read("nodes/start.lua"))
 
     -- Open, beside a reference's target button, opens what it names (DESIGN 13.4): a node's chooses B, which Ctrl+Z takes back; a file's
     -- that holds none is dimmed, and a click on it does nothing
     test.click(inspected("aaaaaa:thing:target:open", 0.5))
-    test.wait(0.2)
+    waitUntil(function() return chosen()[1] == "bbbbbb" end, 2)
     test.match(chosen(), { "bbbbbb" }, "a node reference's Open chooses the node that it names")
     test.key("Ctrl+Z")
-    test.wait(0.2)
+    waitUntil(function() return chosen()[1] == "aaaaaa" end, 2)
     test.match(chosen(), { "aaaaaa" }, "and Ctrl+Z chooses A again")
     test.click(inspected("aaaaaa:thing:picture:open", 0.5))
-    test.wait(0.2)
+    test.wait()
     test.match(chosen(), { "aaaaaa" }, "an empty file reference's Open does nothing")
     -- the next sections need A's shape and paint open again
     fold("aaaaaa:onlr.shape")
@@ -1321,40 +1352,50 @@ return {
 
     -- the Shape tool's points (DESIGN 13.3): A becomes a polygon, whose points have handles. A double click adds a point after the
     -- last, also beside the shape, and one on the line between two points adds it between them; Delete removes the point clicked last.
-    local function pointsOf(id)
-      local tree = assert(load(read("nodes/start.lua")))()
+    local function pointsIn(text, id)
+      local tree = assert(load(text))()
       for _, node in ipairs(tree.children) do
         if node.id == id then
           local list = {}
           for _, p in ipairs(node.components.onlr.shape.points or {}) do
             list[#list + 1] = ("%g,%g"):format(p.x, p.y)
           end
-          return table.concat(list, " ")
+          return table.concat(list, " "), #list
         end
       end
+      return "", 0
+    end
+    local function pointsOf(id)
+      return (pointsIn(read("nodes/start.lua"), id))
     end
     test.click(inspected("aaaaaa:onlr.shape:kind", 0.5))
     for _, letter in ipairs({ "p", "o", "l", "y" }) do
       test.key(letter)
     end
     test.key("Return")
-    test.wait(0.3)
+    check(waitText('kind = "polygon"'), "shape switches to polygon")
     test.call("onlr.toolShape")
-    local function doubleClick(px, py)
+    local function doubleClick(px, py, wantCount)
       local sx, sy = at(px, py)
       test.click(sx, sy)
       test.click(sx, sy)
-      test.wait(0.2)
+      check(waitUntil(function()
+        local _, n = pointsIn(test.call("onlr.text", "nodes/start.lua"), "aaaaaa")
+        return n == wantCount
+      end, 4), "double click adds point #" .. wantCount)
     end
-    doubleClick(40, 40)
-    doubleClick(40, 140)
-    doubleClick(100, 140)
-    doubleClick(40, 90)
+    doubleClick(40, 40, 1)
+    doubleClick(40, 140, 2)
+    doubleClick(100, 140, 3)
+    doubleClick(40, 90, 4)
     save()
     check(pointsOf("aaaaaa") == "0,0 0,50 0,100 60,100", "double clicks add points, and one on a line between two:\n" .. read("nodes/start.lua"))
     test.click(at(100, 140))
     test.key("Delete")
-    test.wait(0.2)
+    waitUntil(function()
+      local _, n = pointsIn(test.call("onlr.text", "nodes/start.lua"), "aaaaaa")
+      return n == 3
+    end, 2)
     save()
     check(pointsOf("aaaaaa") == "0,0 0,50 0,100", "Delete removes the point clicked last:\n" .. read("nodes/start.lua"))
     for _ = 1, 6 do
@@ -1372,7 +1413,7 @@ return {
     test.key("Ctrl+A")
     test.text("Lead")
     test.key("Return")
-    test.wait(0.2)
+    waitText('name = "Lead"')
     save()
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Lead"'), "F2 renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1385,7 +1426,7 @@ return {
     test.key("Ctrl+A")
     test.text("Head")
     test.key("Return")
-    test.wait(0.2)
+    waitText('name = "Head"')
     save()
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Head"'), "the menu renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
@@ -1396,7 +1437,11 @@ return {
     local fromX, fromY = row(3)
     local toX, toY = row(2)
     test.drag(fromX, fromY, toX, toY - 8)
-    test.wait(0.2)
+    waitUntil(function()
+      local t = test.call("onlr.text", "nodes/start.lua")
+      local b, a = t:find('"bbbbbb"', 1, true), t:find('"aaaaaa"', 1, true)
+      return b and a and b < a
+    end, 2)
     save()
     local moved = read("nodes/start.lua")
     check(moved:find('"bbbbbb"', 1, true) < moved:find('"aaaaaa"', 1, true), "B moves before A:\n" .. moved)
@@ -1406,7 +1451,9 @@ return {
     fromX, fromY = row(2)
     toX, toY = row(3)
     test.drag(fromX, fromY, toX, toY)
-    test.wait(0.2)
+    waitUntil(function()
+      return test.call("onlr.text", "nodes/start.lua"):find('name = "B",.-children = {%s*{%s*id = "aaaaaa"') ~= nil
+    end, 2)
     save()
     moved = read("nodes/start.lua")
     check(moved:find('name = "B",.-children = {%s*{%s*id = "aaaaaa"'), "A moves into B:\n" .. moved)
@@ -1440,6 +1487,7 @@ return {
     save()
     check(read("nodes/start.lua") == start, "a drag that Escape ends moves nothing")
 
+    -- wait past the drag/Escape so the next clicks on the same rows do not count as a double click
     test.wait(0.2)
 
     -- a deleted base breaks only its instance: the rest of the file still shows in the node hierarchy, and A is chosen there; the base back
@@ -1465,12 +1513,12 @@ return {
     -- Save as Node File, the last entry of a node's menu in the node hierarchy that A can use, writes the node to a new node file named after it, and
     -- puts an instance of it in its place; Up goes round from the menu's first entry to its last
     test.click(x, y)
-    test.wait(0.2)
+    waitUntil(function() return chosen()[1] == "aaaaaa" end, 2)
     rx, ry = row(2)
     test.click(rx, ry, 3)
     test.key("Up")
     test.key("Return")
-    test.wait(0.3)
+    waitUntil(function() return read("nodes/a.lua") ~= "" end, 2)
     local hero = read("nodes/a.lua")
     check(hero:find('id = "aaaaaa"') and hero:find("speed = 25"), "the new node file holds the node:\n" .. hero)
     check(not hero:find("bbbbbb"), "without the values that name a node outside it")
@@ -1515,7 +1563,7 @@ return {
       -- dropped on the tree's top, the project's folder, it goes to nodes/
       local choiceBefore = test.call("onlr.chosen")
       test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
-      test.wait(0.3)
+      waitUntil(function() return read("nodes/b.lua") ~= "" end, 2)
       save()
       check(read("nodes/b.lua") ~= "" and read("nodes/start.lua"):find('base = "nodes/b.lua"', 1, true),
         "B dropped on the files panel becomes nodes/b.lua, an instance in its place:\n" .. read("nodes/start.lua"))
@@ -1532,7 +1580,7 @@ return {
       test.call("onlr.choose", "nodes/start.lua", { "aaaaaa", "bbbbbb" })
       test.wait(0.1)
       test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
-      test.wait(0.3)
+      waitUntil(function() return read("nodes/a.lua") ~= "" and read("nodes/b.lua") ~= "" end, 2)
       save()
       local both = read("nodes/start.lua")
       check(read("nodes/a.lua"):find('id = "aaaaaa"', 1, true) and read("nodes/b.lua"):find('id = "bbbbbb"', 1, true)
@@ -1542,7 +1590,7 @@ return {
       save()
       check(read("nodes/start.lua") == start and read("nodes/a.lua") == "" and read("nodes/b.lua") == "",
         "one change takes both back, and deletes their files:\n" .. read("nodes/start.lua"))
-      test.wait(0.3)
+      test.wait(0.1)
       test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
       showTab(test, "console.log", "files.tree", 120)
     end
@@ -1586,14 +1634,14 @@ return {
       local beforeAll = test.panel(history).test.before
       check(beforeAll ~= nil, "the History panel shows its last row, before every change")
       test.click(list.x + beforeAll.x + 60, list.y + beforeAll.y + beforeAll.height / 2)
-      test.wait(0.3)
+      waitUntil(function() return done() == 0 end, 2)
       check(done() == 0, "a click on the last row undoes every record: " .. done())
     end
     check(read("nodes/start.lua") == before, "undoing gives no unsaved file a new text on disk")
     for _ = 1, held do
       test.key("Ctrl+Y")
     end
-    test.wait(0.3)
+    waitUntil(function() return done() == held end, 2)
     check(done() == held, "Ctrl+Y in the History panel brings them back: " .. done())
     save()
     check(read("nodes/start.lua") == before, "as they were:\n" .. read("nodes/start.lua"))
@@ -1603,10 +1651,10 @@ return {
       test.click(bar.x + button.x + button.width / 2, bar.y + button.y + button.height / 2)
     end
     press("undo")
-    test.wait(0.2)
+    waitUntil(function() return done() == held - 1 end, 2)
     check(done() == held - 1, "the Action bar's Undo undoes one record: " .. done())
     press("redo")
-    test.wait(0.2)
+    waitUntil(function() return done() == held end, 2)
     check(done() == held, "and its Redo redoes it: " .. done())
     -- the inspector shows again, for the rest of the test
     showTab(test, "onlr.inspector", "history.list", 40)
@@ -1615,7 +1663,7 @@ return {
     -- file is written outside the editor, undo does not change it (DESIGN 13.6)
     x, y = at(56, 56)
     test.drag(x, y, x + 32, y)
-    test.wait(0.3)
+    waitUntil(function() return test.call("onlr.text", "nodes/start.lua") ~= before end, 2)
     save()
     local outside = read("nodes/start.lua") .. "-- written outside the editor\n"
     file = assert(io.open("nodes/start.lua", "wb"))
@@ -1625,7 +1673,7 @@ return {
     for _ = 1, done() do
       test.key("Ctrl+Z")
     end
-    test.wait(0.3)
+    waitUntil(function() return done() == 0 end, 2)
     check(done() == 0, "every record left is undone: " .. done())
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = false }, "no undo changed start.lua")
     check(read("nodes/start.lua") == outside, "start.lua is as it was written")
@@ -1642,7 +1690,10 @@ return {
     do
       local function icons(path)
         test.call("files.reveal", path)
-        test.wait(0.2)
+        waitUntil(function()
+          local ic = test.panel(panelOf(test, "files.tree")).test.icons
+          return ic and ic[path] ~= nil
+        end, 2)
         return test.panel(panelOf(test, "files.tree")).test.icons or {}
       end
       test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileCode", ["main.lua"] = "fileCode", nodes = "folder" },
@@ -1655,7 +1706,7 @@ return {
     -- tree of folders after the top, components and images, shows it (OpenECS-std DESIGN 29)
     if test.panel(panelOf(test, "files.tree")).test.dir ~= "nodes/" then
       test.click(files.x + 60, files.y + 49 + 22 * 3)
-      test.wait(0.2)
+      waitUntil(function() return test.panel(panelOf(test, "files.tree")).test.dir == "nodes/" end, 2)
     end
     test.match(test.panel(panelOf(test, "files.tree")).test, { dir = "nodes/" }, "the files panel's grid shows nodes/")
     -- part.lua is the second tile of the grid, which starts beside the tree, 160 wide, and its divider
@@ -1714,12 +1765,19 @@ return {
     -- the instance's first node has the base's new name: renaming it writes a change over that name
     x, y = at(216, 56)
     test.click(x, y)
-    test.wait(0.2)
+    waitUntil(function()
+      for id in pairs(test.panel(panelOf(test, "onlr.inspector")).test.rects or {}) do
+        if id:match(":name$") and not id:find("%.") then
+          return true
+        end
+      end
+      return false
+    end, 2)
     test.click(nameField())
     test.key("Ctrl+A")
     test.text("Mine")
     test.key("Return")
-    test.wait(0.2)
+    waitText('name = "Mine"')
     test.click(x, y)
     save()
     check(read("nodes/start.lua"):find('%["p4rt00"%] = {\n            name = "Mine",'), "the instance's change holds the name:\n" .. read("nodes/start.lua"))
@@ -1728,7 +1786,7 @@ return {
     test.key("Ctrl+A")
     test.text("Piece")
     test.key("Return")
-    test.wait(0.2)
+    waitUntil(function() return not test.call("onlr.text", "nodes/start.lua"):find('name = "Mine"', 1, true) end, 2)
     test.click(x, y)
     save()
     check(read("nodes/start.lua") == start, "the base's own name leaves no change")
@@ -1737,13 +1795,13 @@ return {
     -- (DESIGN 13.6)
     local function rename(name)
       test.click(x, y)
-      test.wait(0.2)
+      test.wait()
       -- the field's left part: once the name differs from the base's, the inspector's Reset mark takes the field's right (DESIGN 13.5)
       test.click(nameField(true))
       test.key("Ctrl+A")
       test.text(name)
       test.key("Return")
-      test.wait(0.2)
+      waitText('name = "' .. name .. '"')
     end
     local function answer(title)
       local asked
@@ -1753,7 +1811,7 @@ return {
       end, 4)
       test.match(asked and asked.title, title, "the editor asks")
       test.key("Return")
-      test.wait(0.3)
+      waitUntil(function() return test.dialog() == nil end, 2)
     end
     rename("Kept")
     os.remove("nodes/start.lua")
@@ -1795,12 +1853,12 @@ return {
     local before = #test.errors()
     local ex, ey = at(300, 300)
     test.click(ex, ey, 3)
-    test.wait(0.2)
+    waitUntil(function() return test.menu() ~= nil end, 2)
     test.key("Escape")
     test.click(ex, ey)
     test.key("Ctrl+A")
     test.key("Ctrl+V")
-    test.wait(0.2)
+    test.wait()
     test.match(test.errors()[before + 1], nil, "a node file that does not load raises nothing")
     file = assert(io.open("nodes/start.lua", "wb"))
     file:write(start)
@@ -1814,15 +1872,11 @@ return {
     file:close()
     settle()
     test.click(at(210, 50))
-    test.wait(0.3)
     local ghost
-    for _ = 1, 10 do
+    waitUntil(function()
       ghost = test.panel(panelOf(test, "onlr.inspector")).test.rects["unused:ghost"]
-      if ghost then
-        break
-      end
-      test.wait(0.2)
-    end
+      return ghost ~= nil
+    end, 4)
     check(ghost, "the inspector marks the change that names no node")
     test.click(inspected("unused:ghost"))
     save()
@@ -1841,22 +1895,47 @@ return {
     file:close()
     settle()
     check(read("nodes/start.lua") == start, "the file is left as it was")
+    check(waitUntil(function()
+      return test.pixel(at(56, 56)) == "#FF0000"
+    end, 10), "node A shows again after restoring start.lua")
 
     -- F fits the view to the chosen node: node A's red square fills its middle, at a greater zoom
+    local function viewState()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return { x = f.x, y = f.y, zoom = f.zoom }
+    end
+    local function waitGlided()
+      local prev = viewState()
+      waitUntil(function()
+        test.wait(0.05)
+        local cur = viewState()
+        local still = math.abs(cur.x - prev.x) < 0.001 and math.abs(cur.y - prev.y) < 0.001 and math.abs(cur.zoom - prev.zoom) < 0.001
+        prev = cur
+        return still
+      end, 5)
+      return prev
+    end
     test.click(at(56, 56))
     test.key("F")
-    test.wait(0.5)
-    local fitted = test.panel(panelOf(test, "onlr.view")).test
+    check(waitUntil(function()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return f.zoom > 2
+    end, 10), "F starts zooming in on the chosen node")
+    local fitted = waitGlided()
     check(fitted.zoom > 2, "F zooms in on the chosen node: " .. tostring(fitted.zoom))
-    check(test.pixel(view.x + view.width / 2, view.y + view.height / 2) == "#FF0000", "and centres it")
+    check(waitUntil(function()
+      return test.pixel(view.x + view.width / 2, view.y + view.height / 2) == "#FF0000"
+    end, 5), "and centres it")
     -- F also frames a node chosen in the node hierarchy, with the focus there: B, which lies apart from A, moves the view
     local onA = { x = fitted.x, y = fitted.y }
     rx, ry = row(3)
     test.click(rx, ry)
     test.key("F")
-    test.wait(0.5)
-    fitted = test.panel(panelOf(test, "onlr.view")).test
-    check(fitted.x ~= onA.x or fitted.y ~= onA.y, "F in the node hierarchy frames B: " .. tostring(fitted.x) .. ", " .. tostring(fitted.y))
+    check(waitUntil(function()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return f.x ~= onA.x or f.y ~= onA.y
+    end, 10), "F in the node hierarchy starts framing B")
+    fitted = waitGlided()
     -- a double click on a node in the node hierarchy frames it, as F does, gliding there (DESIGN 13.3): A again, then Return frames B
     local function near(to)
       local now = test.panel(panelOf(test, "onlr.view")).test
@@ -1868,14 +1947,12 @@ return {
     test.click(rx, ry)
     test.click(rx, ry)
     check(not near(onA), "the double click's frame glides, so it is not there at once")
-    test.wait(0.5)
-    check(near(onA), "a double click in the node hierarchy frames A")
+    check(waitUntil(function() return near(onA) end, 10), "a double click in the node hierarchy frames A")
     test.wait(0.5)
     rx, ry = row(3)
     test.click(rx, ry)
     test.key("Return")
-    test.wait(0.5)
-    check(near(onB), "Return in the node hierarchy frames B")
+    check(waitUntil(function() return near(onB) end, 10), "Return in the node hierarchy frames B")
     test.click(at(56, 56))
 
     -- Open Base, the last entry of an instance's menu in the node hierarchy, opens its base in a node view
@@ -1883,23 +1960,29 @@ return {
     test.click(rx, ry, 3)
     test.key("Up")
     test.key("Return")
-    test.wait(0.3)
-    local opened = false
-    for _, panel in ipairs(test.panels()) do
-      opened = opened or (panel.type == "onlr.view" and test.panel(panel.id).title == "part.lua")
-    end
+    local opened = waitUntil(function()
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == "onlr.view" and test.panel(panel.id).title == "part.lua" then
+          return true
+        end
+      end
+      return false
+    end, 2)
     check(opened, "Open Base opens part.lua")
 
     -- Ctrl+K opens the search over everything in the palette (DESIGN 13.8): "tip" finds part.lua's node Tip first, and Return opens
     -- its file, chooses it and closes the palette; "marker:load" finds the function that the marker script defines, at its line
     test.key("Ctrl+K")
-    test.wait(0.2)
+    waitUntil(function() return test.call("onlr.paletteShown") ~= nil end, 2)
     test.text("tip")
-    test.wait(0.2)
+    waitUntil(function()
+      local p = test.call("onlr.paletteShown")
+      return p and p.shown and p.shown[1] == "Node Tip nodes/part.lua"
+    end, 2)
     local found = test.call("onlr.paletteShown").shown
     check(found[1] == "Node Tip nodes/part.lua", "the search finds Tip: " .. tostring(found[1]))
     test.key("Return")
-    test.wait(0.3)
+    waitUntil(function() return test.call("onlr.paletteShown") == nil and chosen()[1] == "t1p000" end, 2)
     test.match(chosen(), { "t1p000" }, "Return chooses Tip")
     check(test.call("onlr.paletteShown") == nil, "Return closes the palette")
     -- the files panel follows: it chooses the node file of what is chosen (DESIGN 13.7)
@@ -1920,45 +2003,51 @@ return {
       check(boxAt and minimize and boxAt < minimize, "the search box is before the window's buttons")
       check(math.abs(box.rect.width - 260) < 0.5, "the preset makes the box 260 wide: " .. box.rect.width)
       test.click(box.rect.x + box.rect.width / 2, box.rect.y + box.rect.height / 2)
-      test.wait(0.2)
+      waitUntil(function() return test.call("onlr.paletteShown") ~= nil and test.popup(1) ~= nil end, 2)
       local palette = test.popup(1)
       check(palette.y >= box.rect.y + box.rect.height - 1, "the palette opens below the box")
       test.match(test.call("onlr.paletteShown"), { query = "", shown = { "Node Tip nodes/part.lua" } }, "the empty palette shows what was opened last")
       test.key("Escape")
-      test.wait(0.2)
+      waitUntil(function() return test.call("onlr.paletteShown") == nil end, 2)
       check(test.call("onlr.paletteShown") == nil, "Escape closes the palette")
       -- without the title bar, the palette opens at the middle of the window's top, which the preset opens 1920 wide
       test.setSetting("ecs.titleBar", false)
-      test.wait(0.3)
+      test.wait(0.1)
       test.key("Ctrl+K")
-      test.wait(0.2)
+      waitUntil(function() return test.popup(1) ~= nil end, 2)
       palette = test.popup(1)
       check(palette.y < 2 and math.abs(palette.x + palette.width / 2 - 960) < 2, ("the palette at the window's top: %s, %s"):format(palette.x, palette.y))
       test.key("Escape")
       test.setSetting("ecs.titleBar", nil)
-      test.wait(0.3)
+      test.wait(0.1)
     end
     test.key("Ctrl+K")
-    test.wait(0.2)
+    waitUntil(function() return test.call("onlr.paletteShown") ~= nil end, 2)
     test.text("marker:load")
-    test.wait(0.2)
+    waitUntil(function()
+      local p = test.call("onlr.paletteShown")
+      return p and p.shown and p.shown[1] == "Function Marker:load components/marker.lua:8"
+    end, 2)
     found = test.call("onlr.paletteShown").shown
     check(found[1] == "Function Marker:load components/marker.lua:8", "the search finds the function: " .. tostring(found[1]))
     test.key("Escape")
-    test.wait(0.2)
+    waitUntil(function() return test.call("onlr.paletteShown") == nil end, 2)
     test.click(view.x + 5, view.y + view.height - 5)
-    test.wait(0.2)
+    test.wait()
 
     -- a shader's values (DESIGN 6.7, 12.5): the inspector shows a row for each value that the GLSL file declares, as the preview
     -- read it: amount a number with a slider, of its note's range, and tint a colour, by its note. The file works on a computer
     -- and fails as GLSL ES, so the rows show a warning. A typed value goes into the node file, and an undo takes it out
     local shaded = read("nodes/shaded.lua")
     test.key("Ctrl+K")
-    test.wait(0.2)
+    waitUntil(function() return test.call("onlr.paletteShown") ~= nil end, 2)
     test.text("shaded")
-    test.wait(0.2)
+    waitUntil(function()
+      local p = test.call("onlr.paletteShown")
+      return p and p.shown and p.shown[1] and p.shown[1]:find("Shaded", 1, true) ~= nil
+    end, 2)
     test.key("Return")
-    test.wait(0.3)
+    waitUntil(function() return chosen()[1] == "sh4d00" end, 2)
     test.match(chosen(), { "sh4d00" }, "the search chooses Shaded")
     local values = "sh4d00:onlr.shader:passes#1.values"
     local function shown(id)
@@ -1983,14 +2072,17 @@ return {
     -- Add effect, beside the list's +, offers the effects of the project's packages, moonshine's here, and adds each one's passes
     -- at once, as one change: a blur is two (DESIGN 6.2, 11.11)
     test.click(inspected("sh4d00:onlr.shader:passes:presets"))
-    test.wait(0.3)
+    waitUntil(function() return test.menu() ~= nil end, 2)
     local offered = {}
     for _, entry in ipairs(test.menu() or {}) do
       offered[#offered + 1] = entry.label
     end
     check(table.concat(offered, ","):find("Blur,Box blur,Glow", 1, true) ~= nil, "Add effect offers moonshine's effects: " .. table.concat(offered, ","))
     test.choose("Blur")
-    test.wait(0.3)
+    waitUntil(function()
+      local _, c = test.call("onlr.text", "nodes/shaded.lua"):gsub('packages/moonshine/effects/blur%.glsl', "")
+      return c == 2
+    end, 2)
     save()
     local _, blurs = read("nodes/shaded.lua"):gsub('packages/moonshine/effects/blur%.glsl', "")
     check(blurs == 2, "a blur adds its two passes:\n" .. read("nodes/shaded.lua"))
@@ -1999,11 +2091,11 @@ return {
     check(read("nodes/shaded.lua") == shaded, "and one undo takes both out")
     -- Panel's Search opens the Search panel, which stays open, and shows what was opened last too, the newest first
     test.call("onlr.search")
-    test.wait(0.2)
+    waitUntil(function() return hasPanel("onlr.search") end, 2)
     found = test.panel(panelOf(test, "onlr.search")).test.shown
     test.match({ found[1], found[2] }, { "Node Shaded nodes/shaded.lua", "Node Tip nodes/part.lua" }, "the Search panel shows what was opened last")
     test.call("ecs.layout.close")
-    test.wait(0.2)
+    waitUntil(function() return not hasPanel("onlr.search") end, 2)
 
 
     -- the Action bar's count of changes, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)
