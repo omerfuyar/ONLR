@@ -278,7 +278,7 @@ local function start(mode, startPath)
   if not runtimes.love() then
     if not saidMissing or mode == "game" then
       saidMissing = true
-      console.add(("LÖVE %s not found. Click Download LÖVE in the Game toolbar or set onlr.love in Settings."):format(runtimes.VERSION), "warning", nil, mode)
+      console.add(("LÖVE %s not found. Click Download LÖVE in the Game toolbar or set onlr.love in Settings."):format(runtimes.VERSION), "warn", nil, mode)
     end
     return nil
   end
@@ -329,6 +329,17 @@ local function start(mode, startPath)
   }
 end
 
+-- Goes where a link of the console's entries below leads: to a block of a graph, or to a node, which its file's opener, which ONLR's panels
+-- give fs, opens in a node view (DESIGN 13.7).
+local function followLink(link)
+  if link.graph then
+    ecs.event.emit("onlr.graphError", { file = link.graph, block = link.block, text = link.text, open = true })
+  else
+    fs.openFile(link.file)
+    project.choose(link.file, { link.node })
+  end
+end
+
 -- Adds an error of the game or the preview, its source in the console, with its stack and a hint when the error is one that the hints know (DESIGN 13.1).
 -- An error that a component raised names it and its node; when a node file wrote the node, the name is a link, and a click
 -- opens the file and chooses the node.
@@ -339,11 +350,7 @@ local function sourceLinks(text, source, links, what)
     local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
     if source.file and source.id then
       links = links or {}
-      links[#links + 1] = { text = name, tooltip = ("Select the node that %s"):format(what), onClick = function()
-        -- the node file's opener, which ONLR's panels give fs, opens it in a node view (DESIGN 13.7)
-        fs.openFile(source.file)
-        project.choose(source.file, { source.id })
-      end }
+      links[#links + 1] = { text = name, tooltip = ("Select the node that %s"):format(what), link = { file = source.file, node = source.id } }
     else
       text = text .. "\nIn " .. name .. ", which code made."
     end
@@ -357,12 +364,10 @@ local function sayError(from, text, stack, source, graphFile, block)
     local named = { file = graphFile, block = type(block) == "string" and block or nil, text = text }
     ecs.event.emit("onlr.graphError", named)
     links = { { text = named.block and ("Block " .. named.block .. " of " .. graphFile) or graphFile,
-      tooltip = "Open graph at the error block", onClick = function()
-        ecs.event.emit("onlr.graphError", { file = named.file, block = named.block, text = text, open = true })
-      end } }
+      tooltip = "Open graph at the error block", link = { graph = named.file, block = named.block, text = text } } }
   end
   text, links = sourceLinks(text, source, links, "raised the error")
-  console.add(stack and (text .. "\n" .. stack) or text, "error", links, from)
+  console.add(stack and (text .. "\n" .. stack) or text, "error", links, from, followLink)
   local hint = hints.of(text)
   if hint then
     console.add("Hint: " .. hint, "info", nil, from)
@@ -765,11 +770,11 @@ local function previewEnded(what)
   local why, links = what .. " It starts again at the next change.", nil
   if blocked then
     why = what .. " It stopped twice in a row, so it starts again when a script is saved, or with Restart LÖVE link, in the Game menu."
-    links = { { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process", onClick = runners.restartPreview } }
+    links = { { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process" } }
   end
   runners.down = why
   failChecks(why)
-  console.add(why, "error", links, "preview")
+  console.add(why, "error", links, "preview", runners.restartPreview)
   runners.onView("down", { message = why })
   ecs.event.emit("onlr.state")
 end
@@ -917,7 +922,7 @@ end
 -- A warning of the game's, onlr.warn's: the console shows it as a warning, with a link to the node whose component said it (DESIGN 12.2).
 local function sayWarning(from, message)
   local text, links = sourceLinks(tostring(message.message), message.source, nil, "gave the warning")
-  console.add(text, "warn", links, from)
+  console.add(text, "warn", links, from, followLink)
 end
 
 function fromPreview.warning(message)

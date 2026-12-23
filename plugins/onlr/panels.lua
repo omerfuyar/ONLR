@@ -141,60 +141,57 @@ fs.registerKind({ name = "onlr.package", label = "Package", folders = true, fold
 -- the manifests, the project's and each package's, by their name in any folder, which a code editor edits (DESIGN 3.2, 11.2)
 fs.registerKind({ name = "onlr.manifest", label = "Manifest", names = { "manifest.lua" }, icon = "fileSettings", view = "text" }, openManifest)
 
-files.setHandlers({
-  -- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.
-  choose = function(path, paths)
-    viewer.show(project.folder() .. path)
-    shared.chooseFile(path, paths)
-  end,
-  -- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile)
-  open = shared.openFile,
-  -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
-  -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
-  -- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
-  drops = {
-    ["onlr.node"] = function(value, dir)
-      local t = type(value) == "table" and project.tree(value.file)
-      if not (t and t.index[value.path]) then
-        return false, "The dragged node is not there any more."
+-- A click on a file shows it without opening it: in the asset viewer when one is open, and in the inspector.
+local function showFile(path, paths)
+  viewer.show(project.folder() .. path)
+  shared.chooseFile(path, paths)
+end
+
+-- What the question before a delete adds: the files that name the file.
+local function usersNote(path)
+  local users = project.usersOf(path)
+  return #users > 0 and "These files name it: " .. table.concat(users, ", ") .. "." or ""
+end
+
+-- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile), and a rename goes on in what names the file.
+files.setHandlers(showFile, shared.openFile, project.renameFile, usersNote)
+
+-- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
+-- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
+-- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
+files.acceptDrops("onlr.node", function(value, dir)
+  local t = type(value) == "table" and project.tree(value.file)
+  if not (t and t.index[value.path]) then
+    return false, "The dragged node is not there any more."
+  end
+  local chosen = project.chosen()
+  local paths = { value.path }
+  if chosen.file == value.file then
+    for _, path in ipairs(chosen.paths) do
+      if path == value.path then
+        paths = chosen.paths
       end
-      local chosen = project.chosen()
-      local paths = { value.path }
-      if chosen.file == value.file then
-        for _, path in ipairs(chosen.paths) do
-          if path == value.path then
-            paths = chosen.paths
-          end
-        end
-      end
-      local saved, newFiles, taken = {}, {}, {}
-      for _, path in ipairs(paths) do
-        local inside = false
-        for _, other in ipairs(paths) do
-          inside = inside or path:sub(1, #other + 1) == other .. "/"
-        end
-        local node = t.index[path]
-        if node and not inside then
-          saved[#saved + 1] = path
-          newFiles[#newFiles + 1] = shared.freeNodeFile(node.name, dir, taken)
-          taken[newFiles[#newFiles]] = true
-        end
-      end
-      local ok, message = project.saveAsNodeFile(value.file, saved, newFiles)
-      if ok then
-        files.reveal(newFiles[1])
-      end
-      return ok, message
-    end,
-  },
-  rename = project.renameFile,
-  deleteNote = function(path)
-    local users = project.usersOf(path)
-    if #users > 0 then
-      return "These files name it: " .. table.concat(users, ", ") .. "."
     end
-  end,
-})
+  end
+  local saved, newFiles, taken = {}, {}, {}
+  for _, path in ipairs(paths) do
+    local inside = false
+    for _, other in ipairs(paths) do
+      inside = inside or path:sub(1, #other + 1) == other .. "/"
+    end
+    local node = t.index[path]
+    if node and not inside then
+      saved[#saved + 1] = path
+      newFiles[#newFiles + 1] = shared.freeNodeFile(node.name, dir, taken)
+      taken[newFiles[#newFiles]] = true
+    end
+  end
+  local ok, message = project.saveAsNodeFile(value.file, saved, newFiles)
+  if ok then
+    files.reveal(newFiles[1])
+  end
+  return ok, message
+end)
 
 -- Unlocked, the files panel follows what is chosen (similar to Unity's Project window): the node file of the node view that has the
 -- focus, or the base of a chosen instance (DESIGN 13.7); not the node that holds a graph, which the graph chose, so the files panel stays
