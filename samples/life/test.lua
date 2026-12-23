@@ -290,6 +290,24 @@ check.run(function()
   check.ok(tostring(shown):find("^components/refusing%.lua:%d+: refusing fails in load\n%(refusing on the node Bat 3%)$"), "the error screen's text: " .. tostring(shown))
   _, shown = xpcall(function() error("main.lua's own", 0) end, onlr.errors.explain)
   check.equal(shown, "main.lua's own", "an error outside the components names no node")
+  -- A warning names the component that the engine called, also after that one caught another's error, or drew its nodes (DESIGN 7.2).
+  local warnings, printed = {}, print
+  print = function(line)
+    warnings[#warnings + 1] = line
+  end
+  local warner = tree.newNode("Warner")
+  warner:addComponent("warner")
+  check.frames(2)
+  warner:send("tell")
+  onlr.warn("main.lua warns")
+  print = printed
+  check.equal(warnings, {
+    "Warning: warner on Warner: after a caught error",
+    "Warning: warner on Warner: after its nodes were drawn",
+    "Warning: warner on Warner: from a function of another's",
+    "Warning: main.lua warns",
+  }, "what each warning names")
+  warner:destroy()
   tree.find("Bat 3"):destroy()
   check.frames(1)
   log.take()
