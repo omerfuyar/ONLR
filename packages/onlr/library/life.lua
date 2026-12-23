@@ -267,8 +267,10 @@ function life.destroy(node)
   if node._destroyed then
     return
   end
+  local save = require("onlr.library.save")
   local function mark(n)
     n._destroyed = true
+    save._destroyed(n)
     for _, child in ipairs(n._children) do
       mark(child)
     end

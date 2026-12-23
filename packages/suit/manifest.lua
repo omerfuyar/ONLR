@@ -11,6 +11,7 @@ return {
   -- SUIT names no version: this is its last commit.
   library = {
     version = "1767782",
+    commit = "17677826030a7270b474c5717af43834d583094c",
     source = "https://github.com/vrld/suit",
     license = "MIT",
   },

@@ -87,6 +87,15 @@ check.run(function()
   check.equal(onlr.tree.find("Coin A"), nil, "a coin taken before a read stays taken in the next save")
   check.equal(#onlr.tree.findAll("Bullet"), 1, "and the bullet is there once")
 
+  -- a script that destroys a coin and saves at once, before the frame ends, finds it taken too, with the bullet that went with it
+  assert(onlr.tree.find("Coin B")):destroy()
+  assert(onlr.tree.find("Bullet")):destroy()
+  save.write("slot2")
+  save.read("slot2")
+  check.frames(1)
+  check.equal(onlr.tree.find("Coin B"), nil, "a coin destroyed in the frame of the save stays taken")
+  check.equal(#onlr.tree.findAll("Bullet"), 0, "and a spawned node destroyed in it is not kept")
+
   check.equal(save.read("none"), false, "reading a save that is not there changes nothing")
   check.fails(function()
     save.write("a/b")
