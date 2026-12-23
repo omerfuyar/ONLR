@@ -72,6 +72,22 @@ local function applyBaseTest(test)
     return (text:gsub("%s+", " "))
   end
 
+  local function consoleLines()
+    return test.panel(panelOf(test, "console.log")).test.order or {}
+  end
+  local function consoleHas(needle)
+    for _, line in ipairs(consoleLines()) do
+      if type(line) == "string" and line:find(needle, 1, true) then
+        return line
+      end
+    end
+  end
+  local function putFile(path, text)
+    local f = assert(io.open(path, "wb"))
+    f:write(text)
+    f:close()
+  end
+
   local origStart = read("nodes/start.lua")
   local origPart = read("nodes/part.lua")
   local origOuter = read("nodes/outer.lua")
@@ -134,7 +150,7 @@ local function applyBaseTest(test)
     return compact(test.call("onlr.text", "nodes/part.lua")):find('tags = { "hero", }', 1, true) ~= nil
   end), "per-row Tags applies to base generically via resolve.FIELDS")
 
-  -- 2. Apply all skips root Name, Position (posX, posY, z), and Rotation, while applying Scale, Active, Tags, and child changes
+  -- 2. Apply all skips root Active, Name, Position (posX, posY, z), and Rotation, while applying Scale, Tags, and child changes
   test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "name", "LocalPart")
   test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "z", 5)
   test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "rot", 1)
@@ -148,15 +164,27 @@ local function applyBaseTest(test)
   confirmDialog(1)
   check(waitUntil(test, function()
     local part = compact(test.call("onlr.text", "nodes/part.lua"))
-    return part:find("sclY = 3", 1, true) ~= nil and part:find("active = false", 1, true) ~= nil and part:find("posX = 12", 1, true) ~= nil
-  end), "Apply to base pushes root sclY/active and child posX")
+    return part:find("sclY = 3", 1, true) ~= nil and part:find("posX = 12", 1, true) ~= nil
+  end), "Apply to base pushes root sclY and child posX")
   local partText = compact(test.call("onlr.text", "nodes/part.lua"))
   local startText = compact(test.call("onlr.text", "nodes/start.lua"))
-  check(not partText:find('name = "LocalPart"', 1, true) and not partText:find("z = 5", 1, true) and not partText:find("rot = 1", 1, true),
-    "Apply to base skips root name, z, and rot on base: " .. partText)
-  check(startText:find('name = "LocalPart"', 1, true) and startText:find("z = 5", 1, true) and startText:find("rot = 1", 1, true)
+  check(not partText:find("active = false", 1, true) and not partText:find('name = "LocalPart"', 1, true)
+    and not partText:find("z = 5", 1, true) and not partText:find("rot = 1", 1, true),
+    "Apply to base skips root active, name, z, and rot on base: " .. partText)
+  check(startText:find("active = false", 1, true) and startText:find('name = "LocalPart"', 1, true)
+    and startText:find("z = 5", 1, true) and startText:find("rot = 1", 1, true)
     and startText:find("posX = 200", 1, true) and startText:find("posY = 40", 1, true),
-    "Apply to base keeps root name, posX, posY, z, and rot on instance: " .. startText)
+    "Apply to base keeps root active, name, posX, posY, z, and rot on instance: " .. startText)
+
+  -- Per-row Active still applies explicitly even though whole-instance Apply skips it
+  check(waitUntil(test, function()
+    return rects()["p4rt01:active:apply"] ~= nil
+  end), "overridden Active row shows Apply button")
+  test.click(inspected(test, "p4rt01:active:apply"))
+  confirmDialog(1)
+  check(waitUntil(test, function()
+    return compact(test.call("onlr.text", "nodes/part.lua")):find("active = false", 1, true) ~= nil
+  end), "per-row Active applies to base")
 
   -- 3. Default pruning edge case + child Apply node:
   --    base child t1p000 has thing.speed = 5; component default is 10; override to 10 and apply -> base drops speed
@@ -258,14 +286,31 @@ local function applyBaseTest(test)
     return part:find('name = "Spark"', 1, true) ~= nil and part:find("enabled = false", 1, true) ~= nil
   end), "Apply node pushes child name and enabled to base")
 
-  -- 7. Added child refuses Apply all without changing either file
+  -- 7. Added child alone leaves Apply disabled; with another override, applies valid changes and keeps the child with a warning
   test.call("onlr.addNode", "nodes/start.lua", "p4rt01")
   local beforePart = test.call("onlr.text", "nodes/part.lua")
   choose("nodes/start.lua", "p4rt01", "applyBase")
   test.click(inspected(test, "applyBase"))
   test.wait(0.2)
-  check(test.dialog() == nil, "refused added child does not pop confirmation dialog")
-  check(test.call("onlr.text", "nodes/part.lua") == beforePart, "added child refusal leaves base untouched")
+  check(test.dialog() == nil, "added-child-only Apply does not pop confirmation dialog")
+  check(test.call("onlr.text", "nodes/part.lua") == beforePart, "added-child-only Apply leaves base untouched")
+
+  test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "sclX", 5)
+  check(waitUntil(test, function()
+    return rects()["applyBase"] ~= nil
+  end), "Apply to base button stays visible with override and added child")
+  test.click(inspected(test, "applyBase"))
+  local keptDialog = confirmDialog(1)
+  check(keptDialog.message:find("Added children stay on the instance", 1, true) ~= nil,
+    "confirmation notes added children stay on the instance: " .. tostring(keptDialog.message))
+  check(waitUntil(test, function()
+    return parse("nodes/part.lua").sclX == 5
+  end), "Apply to base applies sclX while keeping added child")
+  check(p4rt01Change("p4rt00") and p4rt01Change("p4rt00").children and #p4rt01Change("p4rt00").children == 1,
+    "added child stays on instance")
+  check(waitUntil(test, function()
+    return consoleHas("Kept on instance: added child") ~= nil
+  end, 5), "console warns that added child was kept on instance")
 
   -- 8. Hierarchy right-click menu "Apply to base" on p4rt01
   saveAll()
@@ -306,9 +351,146 @@ local function applyBaseTest(test)
   end), "nested instance change applied to direct base nodes/start.lua")
   check(parse("nodes/part.lua").children[1].name ~= "NestedTip", "outer base nodes/part.lua stays untouched")
 
-  -- restore files cleanly
+  -- 10. Added component brings along missing node-level needs (onlr.typing -> onlr.text) in one undo record
   saveAll()
   resetFiles(origStart, origPart, origOuter)
+  choose("nodes/start.lua", "p4rt01", "applyBase")
+  test.call("onlr.addComponent", "nodes/start.lua", { "p4rt01" }, "onlr.typing")
+  test.call("onlr.setProperty", "nodes/start.lua", { "p4rt01" }, "onlr.text", "text", "Hi")
+  check(waitUntil(test, function()
+    return rects()["p4rt01:onlr.typing:applyComp"] ~= nil
+  end), "added onlr.typing shows header Apply button")
+  test.click(inspected(test, "p4rt01:onlr.typing:applyComp"))
+  local needDialog = confirmDialog(1)
+  check(needDialog.message:find("onlr.typing", 1, true) ~= nil and needDialog.message:find("onlr.text", 1, true) ~= nil,
+    "confirmation names both onlr.typing and needed onlr.text: " .. tostring(needDialog.message))
+  check(waitUntil(test, function()
+    local part = parse("nodes/part.lua")
+    return part.components and part.components.onlr and part.components.onlr.typing ~= nil
+      and part.components.onlr.text ~= nil and part.components.onlr.text.text == "Hi"
+  end), "applying onlr.typing also moves needed onlr.text and its text to base")
+  local rcNeed = p4rt01Change("p4rt00")
+  check(not (rcNeed and rcNeed.components and rcNeed.components.onlr and (rcNeed.components.onlr.typing or rcNeed.components.onlr.text)),
+    "both onlr.typing and onlr.text are cleared from instance")
+  -- Single Ctrl+Z restores both files
+  test.key("Ctrl+Z")
+  check(waitUntil(test, function()
+    local part = parse("nodes/part.lua")
+    local hasOnBase = part.components and part.components.onlr and (part.components.onlr.typing or part.components.onlr.text)
+    local rc = p4rt01Change("p4rt00")
+    local hasOnInst = rc and rc.components and rc.components.onlr and rc.components.onlr.typing and rc.components.onlr.text
+    return not hasOnBase and hasOnInst ~= nil
+  end), "one Ctrl+Z restores both onlr.typing and onlr.text back to instance")
+
+  -- 11. Summary/confirmation count matches console applied count (including added component with multiple values)
+  saveAll()
+  resetFiles(origStart, origPart, origOuter)
+  choose("nodes/start.lua", "p4rt01", "applyBase")
+  test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "sclY", 3)
+  test.call("onlr.addComponent", "nodes/start.lua", { "p4rt01" }, "thing")
+  test.call("onlr.setProperty", "nodes/start.lua", { "p4rt01" }, "thing", "speed", 42)
+  test.call("onlr.setProperty", "nodes/start.lua", { "p4rt01" }, "thing", "count", 9)
+  test.click(inspected(test, "applyBase"))
+  local countDialog = confirmDialog(1)
+  local shownCount = countDialog.message:match("Apply (%d+) change")
+  check(shownCount == "3", "confirmation counts sclY + thing.speed + thing.count = 3: " .. tostring(countDialog.message))
+  check(waitUntil(test, function()
+    return consoleHas("Applied " .. shownCount .. " changes to nodes/part.lua") ~= nil
+  end, 5), "console applied count matches confirmation count (" .. tostring(shownCount) .. ")")
+
+  -- 12. Impact cache invalidates when a new node file instantiating part.lua appears
+  saveAll()
+  resetFiles(origStart, origPart, origOuter)
+  putFile("nodes/extra_ref.lua", [[---@type onlr.NodeFile
+return {
+  format = 1,
+  id = "ex7r00",
+  name = "Extra",
+  instance = {
+    base = "nodes/part.lua",
+  },
+}
+]])
+  local function hasNodeFile(path)
+    for _, p in ipairs(test.call("onlr.nodeFiles") or {}) do
+      if p == path then
+        return true
+      end
+    end
+    return false
+  end
+  check(waitUntil(test, function()
+    return hasNodeFile("nodes/extra_ref.lua")
+  end, 10), "extra_ref.lua loads into project")
+  test.call("onlr.setField", "nodes/start.lua", { "p4rt01" }, "sclX", 3)
+  choose("nodes/start.lua", "p4rt01", "applyBase")
+  test.click(inspected(test, "p4rt01:sclX:apply"))
+  local impDialog = waitDialog()
+  check(impDialog.message:find("2 other instances in 2 files", 1, true) ~= nil,
+    "impact cache updates for newly added node file: " .. tostring(impDialog.message))
+  local cancelRect2 = impDialog.rects and impDialog.rects[2]
+  if cancelRect2 then
+    test.click(cancelRect2.x + cancelRect2.width / 2, cancelRect2.y + cancelRect2.height / 2)
+  else
+    test.key("Escape")
+  end
+  check(waitUntil(test, function()
+    return test.dialog() == nil
+  end), "impact dialog closes")
+  os.remove("nodes/extra_ref.lua")
+  check(waitUntil(test, function()
+    return not hasNodeFile("nodes/extra_ref.lua")
+  end, 10), "extra_ref.lua removal reloads")
+
+  -- 13. Refuse Apply to base when base is inside packages/, while keeping Open base and Reset working
+  saveAll()
+  resetFiles(origStart, origPart, origOuter)
+  os.execute('mkdir -p "packages/demo/nodes"')
+  local pkgNode = [[---@type onlr.NodeFile
+return {
+  format = 1,
+  id = "pkgn00",
+  name = "Widget",
+  sclX = 1,
+}
+]]
+  putFile("packages/demo/nodes/widget.lua", pkgNode)
+  local startWithPkg = origStart:gsub('\n  %},\n}%s*$', [[
+
+    {
+      id = "wdg001",
+      instance = {
+        base = "packages/demo/nodes/widget.lua",
+        changes = {
+          ["pkgn00"] = {
+            sclX = 2,
+          },
+        },
+      },
+    },
+  },
+}
+]])
+  putFile("nodes/start.lua", startWithPkg)
+  check(waitUntil(test, function()
+    return test.call("onlr.text", "packages/demo/nodes/widget.lua") == pkgNode
+      and test.call("onlr.text", "nodes/start.lua"):find("wdg001", 1, true) ~= nil
+  end, 10), "package node file and instance load")
+  choose("nodes/start.lua", "wdg001", "applyBase")
+  check(rects()["wdg001:sclX:apply"] == nil, "per-row apply button is hidden for package base")
+  check(rects()["wdg001:sclX:reset"] ~= nil, "per-row reset button stays visible for package base")
+  check(rects()["openBase"] ~= nil, "Open base stays visible for package base")
+  test.click(inspected(test, "applyBase"))
+  test.wait(0.2)
+  check(test.dialog() == nil, "package base Apply does not pop confirmation dialog")
+  check(test.call("onlr.text", "packages/demo/nodes/widget.lua") == pkgNode, "package base file stays untouched")
+  test.click(inspected(test, "wdg001:sclX:reset"))
+  check(waitUntil(test, function()
+    return not test.call("onlr.text", "nodes/start.lua"):find("sclX = 2", 1, true)
+  end), "reset still works on an instance of a package base")
+  saveAll()
+  resetFiles(origStart, origPart, origOuter)
+  os.execute('rm -rf "packages/demo"')
 end
 
 return {

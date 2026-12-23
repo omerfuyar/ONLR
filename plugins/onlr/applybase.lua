@@ -11,9 +11,45 @@ local edits = require("projectedits")
 
 local applybase = {}
 
--- Fields on the instance's root node that Apply to base (whole instance) skips so moving, rotating, or renaming one instance does not
--- move or rename every other instance. Each can still be applied on its own from its row's button (DESIGN 13.5).
-local ROOT_SKIP = { name = true, posX = true, posY = true, z = true, rot = true }
+-- Fields on the instance's root node that Apply to base (whole instance) skips so moving, turning off, rotating, or renaming one
+-- instance does not affect every other instance. Each can still be applied on its own from its row's button (DESIGN 13.5).
+local ROOT_SKIP = { active = true, name = true, posX = true, posY = true, z = true, rot = true }
+
+local function isPackageFile(path)
+  return type(path) == "string" and path:match("^packages/") ~= nil
+end
+
+local function packageRefusal(baseFile)
+  return ("Cannot apply to %s: it is inside packages/. Copy it into nodes/ first."):format(baseFile)
+end
+
+local impactCache = nil ---@type { project: table, heldBy: table<string, table<string, integer>> }?
+
+local function clearImpactCache()
+  impactCache = nil
+end
+
+ecs.event.subscribe("onlr.opened", clearImpactCache)
+ecs.event.subscribe("onlr.closed", clearImpactCache)
+ecs.event.subscribe("onlr.renamed", clearImpactCache)
+ecs.event.subscribe("onlr.packages", clearImpactCache)
+ecs.event.subscribe("onlr.changed", function(_, ev)
+  if not ev or not ev.files then
+    clearImpactCache()
+    return
+  end
+  for _, path in ipairs(ev.files) do
+    if cache.isNodeFile(path) then
+      clearImpactCache()
+      return
+    end
+  end
+end)
+ecs.event.subscribe("onlr.disk", function(_, ev)
+  if not ev or ev.kind == "files" or (ev.path and cache.isNodeFile(ev.path)) then
+    clearImpactCache()
+  end
+end)
 
 local function declOf(typeName, name)
   for _, decl in ipairs(cache.source.properties(typeName) or {}) do
@@ -174,14 +210,7 @@ local function rewriteValue(value, decl, holderId, fileTree, baseTree, baseRootI
   return format.copy(value)
 end
 
--- Computes how many other instances of baseFile exist across the project (including transitive uses through variants and parent
--- node files), excluding the single occurrence (srcFile, holderId) being applied.
----@param srcFile string
----@param baseFile string
----@param holderId string?
----@return { instances: integer, files: string[] }
-function applybase.impact(srcFile, baseFile, holderId)
-  local direct = {} ---@type table<string, table<string, integer>> file -> { base -> count }
+local function buildHeldBy()
   local heldBy = {} ---@type table<string, table<string, integer>> base -> { parentFile -> count }
   local function scanEntry(file, e)
     if type(e) ~= "table" then
@@ -189,8 +218,6 @@ function applybase.impact(srcFile, baseFile, holderId)
     end
     if type(e.instance) == "table" and type(e.instance.base) == "string" then
       local b = e.instance.base
-      direct[file] = direct[file] or {}
-      direct[file][b] = (direct[file][b] or 0) + 1
       heldBy[b] = heldBy[b] or {}
       heldBy[b][file] = (heldBy[b][file] or 0) + 1
       for _, change in pairs(type(e.instance.changes) == "table" and e.instance.changes or {}) do
@@ -210,10 +237,23 @@ function applybase.impact(srcFile, baseFile, holderId)
       scanEntry(path, f.data)
     end
   end
+  return heldBy
+end
 
-  -- Count how many times each file containing direct instances of baseFile appears in every file that holds it directly or
-  -- transitively. Wait: we exclude only the single occurrence (srcFile, holderId) in srcFile itself, while still counting
-  -- srcFile when instantiated inside a parent file like outer.lua.
+-- Computes how many other instances of baseFile exist across the project (including transitive uses through variants and parent
+-- node files), excluding the single occurrence (srcFile, holderId) being applied. Cached until a node file changes.
+---@param srcFile string
+---@param baseFile string
+---@param holderId string?
+---@return { instances: integer, files: string[] }
+function applybase.impact(srcFile, baseFile, holderId)
+  if not impactCache or impactCache.project ~= cache.P then
+    impactCache = { project = cache.P --[[@as table]], heldBy = buildHeldBy() }
+  end
+  local heldBy = impactCache.heldBy
+
+  -- Exclude only the single occurrence (srcFile, holderId) in srcFile itself, while still counting srcFile when instantiated
+  -- inside a parent file such as outer.lua.
   local perFile = {} ---@type table<string, integer>
   local function addParents(file, count, visiting)
     for parentFile, times in pairs(heldBy[file] or {}) do
@@ -276,8 +316,9 @@ end
 ---@param baseFile string
 ---@param imp { instances: integer, files: string[] }
 ---@param summary string?
+---@param note string?
 ---@return boolean confirmed
-function applybase.confirm(baseFile, imp, summary)
+function applybase.confirm(baseFile, imp, summary, note)
   if not imp or imp.instances == 0 then
     return true
   end
@@ -288,6 +329,9 @@ function applybase.confirm(baseFile, imp, summary)
     lines[#lines + 1] = ("Apply changes to %s?"):format(baseFile)
   end
   lines[#lines + 1] = ("This affects %s: %s."):format(applybase.impactText(imp), fileListText(imp.files))
+  if note and note ~= "" then
+    lines[#lines + 1] = note
+  end
   local answer = ecs.dialog.showMessage("Apply to base", table.concat(lines, "\n\n"), { "Apply", "Cancel" })
   return answer == 1
 end
@@ -316,7 +360,7 @@ function applybase.report(res)
 end
 
 -- Returns { holder, base, fileTree, node, baseTree, baseNode, baseData, isRoot } or nil and an error message.
-local function context(file, path)
+local function context(file, path, allowPackage)
   local fileTree = cache.tree(file)
   if fileTree.error then
     return nil, fileTree.error
@@ -336,6 +380,9 @@ local function context(file, path)
     return nil, ("Cannot apply %s: its base does not load."):format(nodeLabel(node, path))
   end
   local baseFile = holder.instance.base
+  if not allowPackage and isPackageFile(baseFile) then
+    return nil, packageRefusal(baseFile)
+  end
   local baseDataObj = cache.getFile(baseFile)
   if not baseDataObj or not baseDataObj.data then
     return nil, baseDataObj and baseDataObj.error or (baseFile .. ": cannot load base file")
@@ -386,11 +433,14 @@ function applybase.info(file, path)
   end
   local baseFile = holder.instance.base
   local isRoot = node.path == holder.id
+  local inPkg = isPackageFile(baseFile)
   return {
     holder = holder,
     base = baseFile,
     isRoot = isRoot,
     isAddedChild = false,
+    baseInPackage = inPkg,
+    error = inPkg and packageRefusal(baseFile) or nil,
     addedChildren = addedChildrenInHolder(holder, isRoot and nil or node.key),
   }
 end
@@ -451,8 +501,72 @@ local function pruneGroupForVariant(value, default, decl)
   return next(out) ~= nil and out or nil
 end
 
+-- Count of changes represented by an added component (matches planComponent's writes, at least 1 for the component itself).
+local function addedCompChangeCount(node, typeName)
+  local comp = node.components[typeName]
+  if not comp then
+    return 1
+  end
+  local count = 0
+  for _ in pairs(comp.values or {}) do
+    count = count + 1
+  end
+  return math.max(1, count)
+end
+
+-- Count of changes represented by a planned component write.
+local function planChangeCount(plan)
+  if plan.added or plan.ensureBase then
+    return math.max(1, #plan.writes)
+  end
+  return #plan.writes
+end
+
+-- Returns missing node-level dependencies of typeName on baseNode, in dependency-first order (DESIGN 6.6, 13.5).
+-- Each entry is { typeName = string, onInstance = boolean }.
+local function missingBaseNeeds(node, baseNode, typeName)
+  local out, seen = {}, {}
+  local function hasOnBase(names)
+    for _, one in ipairs(names) do
+      if baseNode.components[one] ~= nil then
+        return true
+      end
+    end
+    return false
+  end
+  local function pick(names)
+    for _, one in ipairs(names) do
+      if node.components[one] ~= nil then
+        return one
+      end
+    end
+    return names[1]
+  end
+  local function visit(name, isRoot)
+    if seen[name] then
+      return
+    end
+    seen[name] = true
+    local info = cache.P and cache.P.types[name]
+    for _, need in ipairs(info and info.needs or {}) do
+      if (need.where or "node") == "node" and edits.needApplies(node, name, info, need) then
+        local names = need.types or (type(need) == "table" and need or { need })
+        if not hasOnBase(names) then
+          visit(pick(names), false)
+        end
+      end
+    end
+    if not isRoot and baseNode.components[name] == nil then
+      out[#out + 1] = { typeName = name, onInstance = node.components[name] ~= nil }
+    end
+  end
+  visit(typeName, true)
+  return out
+end
+
 -- Counts overridden fields and properties on a single node (skipping ROOT_SKIP when skipRoot is true).
-local function countNodeChanges(node, skipRoot)
+-- Matches planChangeCount so tooltips, confirmation dialogs, and console logs report the same number.
+local function countNodeChanges(node, skipRoot, baseNode)
   local count = 0
   local skippedRoot = 0
   for _, field in ipairs(resolve.FIELDS) do
@@ -464,9 +578,18 @@ local function countNodeChanges(node, skipRoot)
       end
     end
   end
-  for _, comp in pairs(node.components) do
+  local extraEnsured = {}
+  for typeName, comp in pairs(node.components) do
     if comp.base == nil then
-      count = count + 1
+      count = count + addedCompChangeCount(node, typeName)
+      if baseNode then
+        for _, m in ipairs(missingBaseNeeds(node, baseNode, typeName)) do
+          if not m.onInstance and not extraEnsured[m.typeName] then
+            extraEnsured[m.typeName] = true
+            count = count + 1
+          end
+        end
+      end
     else
       for _ in pairs(comp.changed) do
         count = count + 1
@@ -476,11 +599,26 @@ local function countNodeChanges(node, skipRoot)
   return count, skippedRoot
 end
 
+---Short description of a component apply action, naming any needed components brought along.
+---@param typeName string
+---@param compSum table
+---@return string
+function applybase.componentSummaryText(typeName, compSum)
+  if compSum and compSum.added then
+    local needs = compSum.needs or {}
+    if #needs > 0 then
+      return ("added component %s (and needed %s)"):format(typeName, table.concat(needs, ", "))
+    end
+    return "added component " .. typeName
+  end
+  return typeName .. " changes"
+end
+
 ---Summary of applicable changes on a component override.
 ---@param file string
 ---@param nodePath string
 ---@param typeName string
----@return { hasChanges: boolean, added: boolean, count: integer, base: string? }
+---@return { hasChanges: boolean, added: boolean, count: integer, needs: string[]?, base: string? }
 function applybase.summaryComponent(file, nodePath, typeName)
   local ctx = context(file, nodePath)
   if not ctx then
@@ -491,7 +629,13 @@ function applybase.summaryComponent(file, nodePath, typeName)
     return { hasChanges = false, added = false, count = 0, base = ctx.base }
   end
   if comp.base == nil then
-    return { hasChanges = true, added = true, count = 1, base = ctx.base }
+    local count = addedCompChangeCount(ctx.node, typeName)
+    local needs = {}
+    for _, m in ipairs(missingBaseNeeds(ctx.node, ctx.baseNode, typeName)) do
+      needs[#needs + 1] = m.typeName
+      count = count + (m.onInstance and addedCompChangeCount(ctx.node, m.typeName) or 1)
+    end
+    return { hasChanges = true, added = true, count = count, needs = #needs > 0 and needs or nil, base = ctx.base }
   end
   local count = 0
   for _ in pairs(comp.changed) do
@@ -509,12 +653,12 @@ function applybase.summaryNode(file, nodePath)
   if not ctx then
     return { hasChanges = false, count = 0, addedChildren = {} }
   end
-  local count = countNodeChanges(ctx.node, false)
+  local count = countNodeChanges(ctx.node, false, ctx.baseNode)
   local added = addedChildrenInHolder(ctx.holder, ctx.node.key)
   return { hasChanges = count > 0, count = count, addedChildren = added, base = ctx.base }
 end
 
----Summary of applicable changes on a whole instance (excluding root name, posX, posY, z, rot).
+---Summary of applicable changes on a whole instance (excluding root active, name, posX, posY, z, rot).
 ---@param file string
 ---@param holderPath string
 ---@return { hasChanges: boolean, count: integer, skippedRoot: integer, addedChildren: string[], base: string? }
@@ -525,12 +669,62 @@ function applybase.summaryInstance(file, holderPath)
   end
   local total, skipped = 0, 0
   for _, node in ipairs(holderNodes(ctx.fileTree, ctx.holder.id)) do
-    local c, s = countNodeChanges(node, node.path == ctx.holder.id)
+    local c, s = countNodeChanges(node, node.path == ctx.holder.id, ctx.baseTree.index[node.key])
     total = total + c
     skipped = skipped + s
   end
   local added = addedChildrenInHolder(ctx.holder, nil)
   return { hasChanges = total > 0, count = total, skippedRoot = skipped, addedChildren = added, base = ctx.base }
+end
+
+---Unified action description for applying a node or whole instance (shared by Inspector and Node hierarchy).
+---@param file string
+---@param path string
+---@return { info: table?, sum: table?, impact: table?, enabled: boolean, label: string, tooltip: string?, run: (fun())? }
+function applybase.action(file, path)
+  local info = applybase.info(file, path)
+  if not info then
+    return { enabled = false, label = "Apply to base" }
+  end
+  local label = info.isRoot and "Apply to base" or "Apply node"
+  if info.isAddedChild or info.baseInPackage then
+    return { info = info, enabled = false, label = label, tooltip = info.error }
+  end
+  local sum = info.isRoot and applybase.summaryInstance(file, path) or applybase.summaryNode(file, path)
+  if not sum.hasChanges then
+    local tip
+    if #sum.addedChildren > 0 then
+      tip = ("Only added children (%s) exist here; they stay on the instance."):format(table.concat(sum.addedChildren, ", "))
+    elseif info.isRoot and (sum.skippedRoot or 0) > 0 then
+      tip = "Only Active, Name, Position, or Rotation changed; apply them from their rows"
+    else
+      tip = "No overrides to apply"
+    end
+    return { info = info, sum = sum, enabled = false, label = label, tooltip = tip }
+  end
+  local imp = applybase.impact(file, info.base, info.holder.id)
+  local countText = ("%d %s"):format(sum.count, sum.count == 1 and "change" or "changes")
+  local tip = ("Apply %s to %s (%s)"):format(countText, info.base, applybase.impactText(imp))
+  local keptNote
+  if #sum.addedChildren > 0 then
+    keptNote = ("Added children stay on the instance: %s."):format(table.concat(sum.addedChildren, ", "))
+    tip = tip .. ". " .. keptNote
+  end
+  return {
+    info = info,
+    sum = sum,
+    impact = imp,
+    enabled = true,
+    label = label,
+    tooltip = tip,
+    run = function()
+      if not applybase.confirm(info.base, imp, countText, keptNote) then
+        return
+      end
+      local res = info.isRoot and applybase.applyInstance(file, path) or applybase.applyNode(file, path)
+      applybase.report(res)
+    end,
+  }
 end
 
 -- Applies a single non-componentOrder node field from node to baseNode inside an active edit.
@@ -658,10 +852,14 @@ local function planComponent(ctx, node, baseNode, typeName, propFilter, allowPar
   return { added = added, writes = writes, kept = kept }
 end
 
--- Executes a planned component write inside an active edit.
+-- Executes a planned component write inside an active edit and returns the number of applied changes.
 local function executeComponentPlan(node, baseNode, typeName, plan)
   local baseEntry = edits.target(baseNode, true)
   local baseValues = resolve.component(baseEntry, typeName, true)
+  if plan.ensureBase then
+    pruneNode(baseNode)
+    return 1
+  end
   local instEntry = edits.target(node, false)
   local instValues = instEntry and resolve.component(instEntry, typeName) or nil
   local comp = node.components[typeName]
@@ -699,7 +897,7 @@ local function executeComponentPlan(node, baseNode, typeName, plan)
 
   pruneNode(baseNode)
   pruneNode(node)
-  return plan.added or #plan.writes > 0
+  return planChangeCount(plan)
 end
 
 ---Applies one or more fields from resolve.FIELDS on a single node to its direct base.
@@ -766,7 +964,7 @@ function applybase.applyProperties(file, nodePath, typeName, propNames)
   return { ok = true, base = ctx.base, count = #plan.writes, impact = imp }
 end
 
----Applies a whole component override (or moves an added component) on a single node to its direct base.
+---Applies a whole component override (or moves an added component, with any missing node-level needs) to its direct base.
 ---@param file string
 ---@param nodePath string
 ---@param typeName string
@@ -783,13 +981,38 @@ function applybase.applyComponent(file, nodePath, typeName)
   if plan.err then
     return { ok = false, error = ("Cannot apply %s to %s: %s."):format(typeName, ctx.base, plan.err) }
   end
+  local toRun = {} ---@type { typeName: string, plan: table }[]
+  local needNames = {}
+  if plan.added then
+    for _, m in ipairs(missingBaseNeeds(ctx.node, ctx.baseNode, typeName)) do
+      local needPlan
+      if m.onInstance then
+        needPlan = planComponent(ctx, ctx.node, ctx.baseNode, m.typeName, nil, false)
+        if needPlan and needPlan.err then
+          return { ok = false, error = ("Cannot apply %s to %s: %s."):format(m.typeName, ctx.base, needPlan.err) }
+        end
+      else
+        needPlan = { added = true, ensureBase = true, writes = {}, kept = {} }
+      end
+      if needPlan then
+        toRun[#toRun + 1] = { typeName = m.typeName, plan = needPlan }
+        needNames[#needNames + 1] = m.typeName
+      end
+    end
+  end
+  toRun[#toRun + 1] = { typeName = typeName, plan = plan }
+
   local imp = applybase.impact(file, ctx.base, ctx.holder.id)
-  cache.edit("Apply " .. typeName .. " to base", function(touch)
+  local applied = 0
+  local label = #needNames > 0 and ("Apply " .. typeName .. " and " .. table.concat(needNames, ", ") .. " to base") or ("Apply " .. typeName .. " to base")
+  cache.edit(label, function(touch)
     touch(file)
     touch(ctx.base)
-    executeComponentPlan(ctx.node, ctx.baseNode, typeName, plan)
+    for _, item in ipairs(toRun) do
+      applied = applied + executeComponentPlan(ctx.node, ctx.baseNode, item.typeName, item.plan)
+    end
   end)
-  return { ok = true, base = ctx.base, count = math.max(1, #plan.writes), impact = imp }
+  return { ok = true, base = ctx.base, count = applied, needs = #needNames > 0 and needNames or nil, impact = imp }
 end
 
 ---Resets every overridden property of a base component on a single node back to its base values.
@@ -798,7 +1021,7 @@ end
 ---@param typeName string
 ---@return table res
 function applybase.resetComponent(file, nodePath, typeName)
-  local ctx, err = context(file, nodePath)
+  local ctx, err = context(file, nodePath, true)
   if not ctx then
     return { ok = false, error = err }
   end
@@ -821,7 +1044,7 @@ function applybase.resetComponent(file, nodePath, typeName)
 end
 
 -- Applies a list of nodes to their direct base inside one edit (skipRoot skips ROOT_SKIP on the instance root node).
-local function applyNodeList(ctx, targetNodes, label, skipRoot)
+local function applyNodeList(ctx, targetNodes, label, skipRoot, extraKept)
   local plans = {} ---@type { node: onlr.editor.Node, baseNode: onlr.editor.Node, fields: string[], order: boolean, comps: { typeName: string, plan: table }[], extraBaseNames: table<string, boolean> }[]
   local kept, totalWrites = {}, 0
   for _, node in ipairs(targetNodes) do
@@ -839,22 +1062,35 @@ local function applyNodeList(ctx, targetNodes, label, skipRoot)
           end
         end
       end
-      local comps, extraBaseNames = {}, {}
-      local compNames = componentNamesOf(node)
-      for _, typeName in ipairs(compNames) do
-        local plan = planComponent(ctx, node, baseNode, typeName, nil, true)
-        if plan then
-          comps[#comps + 1] = { typeName = typeName, plan = plan }
-          if plan.added then
-            extraBaseNames[typeName] = true
-          end
-          if plan.added or #plan.writes > 0 then
-            totalWrites = totalWrites + math.max(1, #plan.writes)
-          end
-          for _, item in ipairs(plan.kept) do
-            kept[#kept + 1] = item.reason
-          end
+      local comps, extraBaseNames, planned = {}, {}, {}
+      local function addCompPlan(typeName, forceEnsure)
+        if planned[typeName] then
+          return
         end
+        planned[typeName] = true
+        local plan
+        if forceEnsure then
+          plan = { added = true, ensureBase = true, writes = {}, kept = {} }
+        else
+          plan = planComponent(ctx, node, baseNode, typeName, nil, true)
+        end
+        if not plan then
+          return
+        end
+        if plan.added then
+          for _, m in ipairs(missingBaseNeeds(node, baseNode, typeName)) do
+            addCompPlan(m.typeName, not m.onInstance)
+          end
+          extraBaseNames[typeName] = true
+        end
+        comps[#comps + 1] = { typeName = typeName, plan = plan }
+        totalWrites = totalWrites + planChangeCount(plan)
+        for _, item in ipairs(plan.kept) do
+          kept[#kept + 1] = item.reason
+        end
+      end
+      for _, typeName in ipairs(componentNamesOf(node)) do
+        addCompPlan(typeName, false)
       end
       if order then
         totalWrites = totalWrites + 1
@@ -876,7 +1112,14 @@ local function applyNodeList(ctx, targetNodes, label, skipRoot)
     if #kept > 0 then
       return { ok = false, error = ("Cannot apply to %s: %s."):format(ctx.base, table.concat(kept, "; ")) }
     end
+    if extraKept and #extraKept > 0 then
+      return { ok = false, error = ("Only %s exist here; they stay on the instance."):format(table.concat(extraKept, ", ")) }
+    end
     return { ok = false, error = "No overrides to apply." }
+  end
+
+  for _, line in ipairs(extraKept or {}) do
+    kept[#kept + 1] = line
   end
 
   local imp = applybase.impact(ctx.file, ctx.base, ctx.holder.id)
@@ -891,9 +1134,7 @@ local function applyNodeList(ctx, targetNodes, label, skipRoot)
         end
       end
       for _, c in ipairs(p.comps) do
-        if executeComponentPlan(p.node, p.baseNode, c.typeName, c.plan) then
-          applied = applied + 1
-        end
+        applied = applied + executeComponentPlan(p.node, p.baseNode, c.typeName, c.plan)
       end
       if p.order then
         if writeComponentOrder(p.node, p.baseNode, p.extraBaseNames) then
@@ -905,7 +1146,15 @@ local function applyNodeList(ctx, targetNodes, label, skipRoot)
   return { ok = applied > 0, base = ctx.base, count = applied, impact = imp, kept = #kept > 0 and kept or nil }
 end
 
----Applies all overrides of a single node inside an instance to its direct base.
+local function addedChildReasons(names)
+  local out = {}
+  for _, name in ipairs(names) do
+    out[#out + 1] = "added child " .. name
+  end
+  return #out > 0 and out or nil
+end
+
+---Applies all overrides of a single node inside an instance to its direct base (added children stay on the instance).
 ---@param file string
 ---@param nodePath string
 ---@return table res
@@ -915,16 +1164,11 @@ function applybase.applyNode(file, nodePath)
     return { ok = false, error = err }
   end
   local added = addedChildrenInHolder(ctx.holder, ctx.node.key)
-  if #added > 0 then
-    return {
-      ok = false,
-      error = ("Cannot apply %s to %s: node has added children (%s)."):format(nodeLabel(ctx.node, nodePath), ctx.base, table.concat(added, ", ")),
-    }
-  end
-  return applyNodeList(ctx, { ctx.node }, "Apply node to base", false)
+  return applyNodeList(ctx, { ctx.node }, "Apply node to base", false, addedChildReasons(added))
 end
 
----Applies all overrides of an instance (skipping root name, posX, posY, z, rot) to its direct base.
+---Applies all overrides of an instance (skipping root active, name, posX, posY, z, rot) to its direct base.
+---Added children stay on the instance and are reported as warnings.
 ---@param file string
 ---@param holderPath string
 ---@return table res
@@ -937,13 +1181,7 @@ function applybase.applyInstance(file, holderPath)
     return { ok = false, error = "Select the instance's root node to apply the whole instance." }
   end
   local added = addedChildrenInHolder(ctx.holder, nil)
-  if #added > 0 then
-    return {
-      ok = false,
-      error = ("Cannot apply to %s: instance has added children (%s)."):format(ctx.base, table.concat(added, ", ")),
-    }
-  end
-  return applyNodeList(ctx, holderNodes(ctx.fileTree, ctx.holder.id), "Apply to base", true)
+  return applyNodeList(ctx, holderNodes(ctx.fileTree, ctx.holder.id), "Apply to base", true, addedChildReasons(added))
 end
 
 return applybase
