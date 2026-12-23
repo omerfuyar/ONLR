@@ -750,14 +750,18 @@ function View:shapeHandles()
   return handles, lists, placed, path
 end
 
--- The Shape tool (DESIGN 13.3): the handles of the one chosen node, the last drawn first. A node whose onlr.shape is a rectangle or a
--- circle has the shape's own, which change its size, and every property that its type marks with handles has its points; a node
--- without a shape has handles at its bounds' corners and edges' middles too, which scale it, under its points.
+-- The Shape tool (DESIGN 13.3): the handles of the one chosen node, the last drawn first. A node with onlr.shape uses only the
+-- shape's own handles (even while a polygon has no points yet, so stale bounds never catch a double click); a node without one has
+-- handles at its bounds' corners and edges' middles too, which scale it, under its points.
 ---@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
 function View:toolHandles()
   local all, lists, placed, path = self:shapeHandles()
   if not placed then
     return {}, {}
+  end
+  local node = self.file and path and project.tree(self.file).index[path]
+  if node and node.components["onlr.shape"] ~= nil then
+    return all, lists, placed, path
   end
   for _, h in ipairs(all) do
     if h.type == "onlr.shape" then
