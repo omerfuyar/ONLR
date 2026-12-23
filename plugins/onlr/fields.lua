@@ -468,7 +468,7 @@ function fields.gradient(id, value, set, options)
   local row = {}
   local stop = chosen and stops[chosen]
   if stop then
-    row[#row + 1] = ui.color(stop.color, { id = id .. ":color", alpha = true, grow = 1, tooltip = "Selected stop color",
+    row[#row + 1] = ui.color(stop.color, { id = id .. ":color", alpha = true, width = 112, grow = 1, tooltip = "Selected stop color",
       onChange = function(picked)
         local new = uiStops(valueOf(stops, blend))
         new[chosen].color = picked
@@ -502,7 +502,8 @@ function fields.gradient(id, value, set, options)
       onSubmit = function(new)
         give(new)
       end }),
-    ui.row({ gap = 4, align = "center" }, row),
+    -- in a narrow place, as a graph's block, the blend goes to a line of its own (DESIGN 13.4)
+    ui.row({ gap = 4, align = "center", wrap = true }, row),
   })
 end
 

@@ -93,6 +93,41 @@ local function shaderTest(test)
   test.wait(0.2)
   save()
   check(read("ira-shaders/glow.lua"):find('color = "' .. image .. '.color"', 1, true), "Ctrl+Z puts it back")
+  -- a Gradient shows its picture at once, though no wire feeds it, as its uv is the drawn place; and a click on a stop of its ramp
+  -- chooses it, which the panel keeps, and shows its colour (DESIGN 13.9)
+  before = {}
+  for id in pairs(rects()) do
+    before[id] = true
+  end
+  local shownPictures = state().pictures or 0
+  -- right of the blocks, where its ramp is in view
+  test.click(board.x + 920, board.y + 40, 3)
+  check(waitUntil(function()
+    return test.menu() ~= nil
+  end, 4), "the list opens for a Gradient")
+  -- the search offers a new gradient property too, so the block is chosen by its whole label
+  test.text("Gradient")
+  test.wait(0.1)
+  test.choose("Gradient")
+  local ramp
+  check(waitUntil(function()
+    for id in pairs(rects()) do
+      ramp = ramp or not before[id] and id:match("^[^:]+:value:ramp$") or nil
+    end
+    return ramp ~= nil
+  end, 4), "the Gradient's block shows its ramp")
+  check(waitUntil(function()
+    return (state().pictures or 0) > shownPictures
+  end, 8), "the Gradient shows its picture without a wire")
+  check(not rects()[ramp .. ":color"], "no stop is chosen yet")
+  local bar = rects()[ramp]
+  test.click(board.x + bar.x + 5, board.y + bar.y + bar.height - 4)
+  check(waitUntil(function()
+    return rects()[ramp .. ":color"] ~= nil
+  end, 4), "a click on the first stop shows its colour")
+  test.screenshot("shader-gradient.png")
+  test.key("Ctrl+Z")
+  test.wait(0.2)
   -- a Get that names no property: the graph does not build, the block is red, and the Preview panel says why
   for id in pairs(rects()) do
     before[id] = true

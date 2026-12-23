@@ -575,7 +575,7 @@ function runners.ensurePreview()
   end
 end
 
----Starts the preview again, also after a view stopped it twice.
+---Starts the preview again, also after a view stopped it twice (DESIGN 12.1).
 function runners.restartPreview()
   blocked, strikes = false, 0
   if preview then
@@ -702,22 +702,24 @@ function runners.reload(path)
   end
 end
 
-local function previewEnded(why)
+-- The preview stopped by itself: the console and the node views say why, and what starts it again (DESIGN 12.1).
+---@param what string how it stopped
+local function previewEnded(what)
   local runner = preview
   if not runner then
     return
   end
   preview = nil
   cleanup(runner)
-  runners.down = why
-  console.add(why, "error", nil, "preview")
   strikes = strikes + 1
-  if strikes >= 2 then
-    blocked = true
-    console.add("The preview stopped twice in a row. It starts again when asked: Restart LÖVE link, in the Game menu.", "error", {
-      { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process", onClick = runners.restartPreview },
-    }, "preview")
+  blocked = strikes >= 2
+  local why, links = what .. " It starts again at the next change.", nil
+  if blocked then
+    why = what .. " It stopped twice in a row, so it starts again when a script is saved, or with Restart LÖVE link, in the Game menu."
+    links = { { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process", onClick = runners.restartPreview } }
   end
+  runners.down = why
+  console.add(why, "error", links, "preview")
   runners.onView("down", { message = why })
   ecs.event.emit("onlr.state")
 end
@@ -1115,14 +1117,14 @@ local function poll()
         for _, line in ipairs(runner.output) do
           console.add(line, "error", nil, "preview")
         end
-        previewEnded("The preview ended. It starts again at the next change.")
+        previewEnded("The preview ended.")
       elseif overdue(runner) then
         -- It gets two seconds for each answer (DESIGN 12.1).
         runner.process:kill(true)
         for _, line in ipairs(runner.output) do
           console.add(line, "error", nil, "preview")
         end
-        previewEnded("The preview did not answer in two seconds, so it was ended. It starts again at the next change.")
+        previewEnded("The preview did not answer in two seconds, so it was ended.")
       end
     end
   end
