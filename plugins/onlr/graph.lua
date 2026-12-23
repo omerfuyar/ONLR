@@ -2808,7 +2808,7 @@ function Graph:copyAsLua()
       end
       local relative = target:sub(1, #folder) == folder and target:sub(#folder + 1) or nil
       if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
-        console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, name), "warning", nil, "onlr")
+        console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, name), "warn", nil, "onlr")
         return
       end
       local out = io.open(target, "wb")
@@ -2837,7 +2837,7 @@ function Graph:convertToScript()
   local relative = "components/" .. name .. ".lua"
   local folder = project.folder()
   if fs.info(folder .. relative) then
-    console.add(("Convert to script does not replace %s: %s is there already"):format(path, relative), "warning", nil, "onlr")
+    console.add(("Convert to script does not replace %s: %s is there already"):format(path, relative), "warn", nil, "onlr")
     return
   end
   local answer = ecs.dialog.showMessage("Convert to script",
@@ -2977,7 +2977,7 @@ function Graph:view(surface)
       self.warned[key] = true
       local b = blockOf(data, w.block)
       local t = b and types[b.type]
-      console.add(("%s: %s: %s"):format(tostring(self.file), t and t.label or tostring(w.block), w.message), "warning", nil, "onlr")
+      console.add(("%s: %s: %s"):format(tostring(self.file), t and t.label or tostring(w.block), w.message), "warn", nil, "onlr")
     end
   end
   local blocks, selected = {}, {}
