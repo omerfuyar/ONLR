@@ -73,12 +73,63 @@ check.run(function()
   at = draw()
   check.equal({ at(203, 103), at(213, 103), at(222, 103) }, { "255 255 255", "255 255 255", "0 0 0" },
     "the moved square, and the nodes added back where they were")
-  check.equal(#glowing.components.onlr.shader._canvases, 3, "the picture of the nodes stays while two others take the passes")
+  local kept = {}
+  for name in pairs(glowing.components.onlr.shader._canvases) do
+    kept[#kept + 1] = name
+  end
+  table.sort(kept)
+  check.equal(kept, { "nodes", "one", "read", "two" }, "the picture of the nodes stays while two others take the passes")
   -- multiply: the moved picture times the nodes as they were leaves only where both are
   glowing.components.onlr.shader.passes[2].blend = "multiply"
   at = draw()
   check.equal({ at(203, 103), at(209, 103), at(213, 103) }, { "0 0 0", "0 0 0", "0 0 0" }, "multiply keeps only where both drew")
   glowing:destroy()
+
+  -- a pass reads a picture's colours as the nodes drew them, not multiplied by their alpha, so what is half transparent stays as
+  -- bright as without a shader, a colour that a shader gives to transparent pixels shows nowhere, and an edge read between two
+  -- pixels does not darken (DESIGN 10)
+  local ground = tree.newNode("White ground")
+  ground.posX, ground.posY = 190, 90
+  ground:addComponent("onlr.shape", { width = 40, height = 30 })
+  ground:addComponent("onlr.paint")
+  local glass = tree.newNode("Glass")
+  local pane = tree.newNode("Pane", glass)
+  pane.posX, pane.posY = 200, 100
+  pane:addComponent("onlr.shape", { width = 8, height = 8 })
+  pane:addComponent("onlr.paint", { color = { 1, 0, 0, 0.5 } })
+  check.frames(2)
+  at = draw()
+  local bare = at(203, 103)
+  check.ok(bare:find("^255 12[78] 12[78]$"), "half a red on white: " .. bare)
+  local function passes(list)
+    if glass.components.onlr and glass.components.onlr.shader then
+      glass:removeComponent("onlr.shader")
+      check.frames(1)
+    end
+    glass:addComponent("onlr.shader", { covers = "picture", passes = list })
+    check.frames(2)
+    at = draw()
+  end
+  local same = { shader = love.graphics.newShader("vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return Texel(t, uv) * c; }") }
+  local function near(x, y, r, g, b, text)
+    local ar, ag, ab = at(x, y):match("(%d+) (%d+) (%d+)")
+    check.ok(math.abs(ar - r) <= 2 and math.abs(ag - g) <= 2 and math.abs(ab - b) <= 2, text .. ": " .. at(x, y))
+  end
+  passes({ same })
+  near(203, 103, 255, 128, 128, "a shader that changes nothing changes nothing")
+  passes({ same, same, same })
+  near(203, 103, 255, 128, 128, "nor do three")
+  passes({ { shader = love.graphics.newShader("vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return vec4(0.0, 0.0, 1.0, Texel(t, uv).a); }") } })
+  near(203, 103, 128, 128, 255, "a shader's own colour takes the picture's alpha")
+  near(195, 95, 255, 255, 255, "and shows nowhere that is transparent")
+  passes({ same, { shader = same.shader, blend = "multiply" } })
+  near(203, 103, 255, 191, 191, "multiply with itself: a red of a quarter's alpha")
+  pane.components.onlr.paint.color = { 1, 0, 0, 1 }
+  passes({ { shader = love.graphics.newShader("vec4 effect(vec4 c, Image t, vec2 uv, vec2 p) { return Texel(t, uv + vec2(0.5, 0.0) / love_ScreenSize.xy) * c; }") } })
+  near(199, 103, 255, 128, 128, "an edge read between two pixels is half as strong, and no darker")
+  glass:destroy()
+  ground:destroy()
+  check.frames(1)
 
   -- a first pass that shades each draw gets no picture of the nodes, which a warning says once
   local said = {}
@@ -100,11 +151,11 @@ check.run(function()
   -- the pictures go with their component: a destroyed node's are released, not left to the garbage collector (DESIGN 10)
   local moved = assert(onlr.tree.find("Moved")).components.onlr.shader
   local canvases = moved._canvases
-  check.ok(canvases and canvases[1], "a picture's passes keep a canvas")
+  check.ok(canvases and canvases.one, "a picture's passes keep a canvas")
   moved.node:destroy()
   check.frames(1)
   check.fails(function()
-    canvases[1]:getWidth()
+    canvases.one:getWidth()
   end, "released", "the destroyed node's canvas is released")
 
   -- a shape's UV goes from 0 to 1 across its bounds, as a sprite's does, so a shader by uv looks the same on both (DESIGN 10):

@@ -22,8 +22,8 @@ What changed from moonshine's code:
    with the engine's `time`.
 5. `fastgaussianblur` is left out: `blur.glsl` does what it did. The palette names of `dmg` are not kept: its four colours
    are values, the first Game Boy's by default.
-6. A colour that an effect mixes in is multiplied by the pixel's alpha, as the picture's colours are, so the effects keep
-   what is transparent transparent.
+6. `onlr.shader` gives the effects the picture's colours not multiplied by their alpha (DESIGN.md, section 10), so an effect
+   changes the colour alone and keeps the pixel's alpha. Those that mix several pixels count each by its alpha.
 
 To take a newer version, compare moonshine's effects with these files and change them the same way, then run the
 `effects` sample's test.

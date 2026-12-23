@@ -486,7 +486,7 @@ Use the **Game** toolbar's window size dropdown (**Manifest**, phone/tablet pres
 
 Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-shaders` in sequence:
 
-- **Covers:** `draws` applies Pass 1 to each child draw separately; `picture` renders the subtree to a canvas first and applies shaders to the composite image (all subsequent passes always shade the composite).
+- **Covers:** `draws` applies Pass 1 to each child draw separately; `picture` renders the subtree to a canvas first and applies shaders to the composite image (all subsequent passes always shade the composite). A shader reads the same colours either way, so write it once for both.
 - **Uniform hints:** Trailing comments on `extern` declarations configure Inspector widgets:
 
   | Comment hint    | Type             | Inspector behavior                            |
