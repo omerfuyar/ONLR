@@ -272,27 +272,34 @@ function build.files(path, visit, seen)
   if not fileData then
     return
   end
-  local function values(decl, value)
+  local function values(decl, value, isChange)
     local kind = decl.kind
     if kind == "list" and type(value) == "table" then
       for _, item in ipairs(value) do
-        values(decl.item, item)
+        values(decl.item, item, false)
       end
     elseif kind == "group" and type(value) == "table" then
       for field, fieldDecl in pairs(decl.fields) do
-        values(fieldDecl, value[field])
+        if not isChange or value[field] ~= nil then
+          values(fieldDecl, value[field], isChange)
+        end
       end
     elseif kind == "image" and value then
       visit("image", value)
     elseif kind == "sound" and value then
-      local path, stream = property.soundOf(decl, value)
-      if path then
-        visit("sound", path, stream)
+      local soundPath, stream = property.soundOf(decl, value)
+      if soundPath then
+        visit("sound", soundPath, stream)
       end
     elseif kind == "font" then
       visit("font", type(value) == "table" and value.path or nil,
         type(value) == "table" and value.size or decl.options.size or 12)
-    elseif (kind == "shader" or kind == "tileset") and value then
+    elseif kind == "shader" and value then
+      for _, img in ipairs(require("onlr.library.shader").defaultImagePathsOf(value)) do
+        visit("image", img)
+      end
+      visit("shader", value)
+    elseif kind == "tileset" and value then
       visit(kind, value)
     elseif kind == "values" and type(value) == "table" then
       -- a text among a shader's values is an image's path
@@ -305,11 +312,11 @@ function build.files(path, visit, seen)
       build.files(value, visit, seen)
     end
   end
-  local function entries(entry)
+  local function entries(entry, isChange)
     if type(entry.instance) == "table" then
       build.files(entry.instance.base, visit, seen)
       for _, change in pairs(entry.instance.changes or {}) do
-        entries(change)
+        entries(change, true)
       end
     end
     local flat = {}
@@ -318,15 +325,17 @@ function build.files(path, visit, seen)
       local ok, info = pcall(component.type, typeName)
       if ok then
         for _, p in ipairs(info.properties) do
-          values(p.decl, held[p.name])
+          if not isChange or held[p.name] ~= nil then
+            values(p.decl, held[p.name], isChange)
+          end
         end
       end
     end
     for _, child in ipairs(entry.children or {}) do
-      entries(child)
+      entries(child, false)
     end
   end
-  entries(fileData)
+  entries(fileData, false)
 end
 
 -- The second step: makes a node's components. Their values wait for the third step, since a property may name a component of a

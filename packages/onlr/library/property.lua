@@ -746,6 +746,15 @@ function property.load(ctx, name, kind, path, option)
   end
   data.hold(key)
   ctx.holds[#ctx.holds + 1] = key
+  if kind == "shader" and value then
+    for _, img in ipairs(require("onlr.library.shader").defaultImages(value)) do
+      local imgOk, _, imgKey = pcall(data.load, "image", img)
+      if imgOk and imgKey then
+        data.hold(imgKey)
+        ctx.holds[#ctx.holds + 1] = imgKey
+      end
+    end
+  end
   return value
 end
 

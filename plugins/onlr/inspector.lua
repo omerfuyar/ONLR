@@ -1182,18 +1182,19 @@ function Inspector:fileSubject(out)
     out[#out + 1] = ui.text("Of " .. file, { style = STYLES.note })
   end
   local singleInst = #nodes == 1 and not first.own and first.holder and first.key and first.holder.instance.base or nil
+  local instInfo = singleInst and applybase.info(file, first.path) or nil
+  local baseInPackage = instInfo ~= nil and instInfo.baseInPackage == true
+  local canApplyInst = singleInst ~= nil and not baseInPackage
   local instImpact
   local function getImpact()
-    if singleInst and not instImpact then
+    if canApplyInst and singleInst and not instImpact then
       instImpact = applybase.impact(file, singleInst, first.holder.id)
     end
     return instImpact
   end
   if singleInst then
-    local isRoot = first.path == first.holder.id
-    local sum = isRoot and applybase.summaryInstance(file, first.path) or applybase.summaryNode(file, first.path)
-    local imp = getImpact()
-    local reach = imp and applybase.impactText(imp) or "no other instances"
+    local act = applybase.action(file, first.path)
+    local isRoot = instInfo ~= nil and instInfo.isRoot
     local baseName = singleInst:match("[^/]+$") or singleInst
     local bannerText, bannerTip
     if isRoot then
@@ -1207,28 +1208,10 @@ function Inspector:fileSubject(out)
       bannerText = "Part of " .. baseName
       bannerTip = "Part of " .. singleInst
     end
-    local canApply = sum.hasChanges or #sum.addedChildren > 0
-    local tip
-    if #sum.addedChildren > 0 then
-      tip = ("Cannot apply to %s: has added children (%s)"):format(singleInst, table.concat(sum.addedChildren, ", "))
-    elseif sum.hasChanges then
-      tip = ("Apply %d %s to %s (%s)"):format(sum.count, sum.count == 1 and "change" or "changes", singleInst, reach)
-    elseif isRoot and (sum.skippedRoot or 0) > 0 then
-      tip = "Only Name, Position, or Rotation changed; apply them from their rows"
-    else
-      tip = "No overrides to apply"
-    end
-    local btnLabel = isRoot and "Apply to base" or "Apply node"
     local btnId = isRoot and "applyBase" or "applyNode"
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.text(bannerText, { style = STYLES.note, grow = 1, tooltip = bannerTip }),
-      ui.button(btnLabel, { id = btnId, disabled = not canApply, tooltip = tip, onClick = function()
-        if #sum.addedChildren == 0 and not applybase.confirm(singleInst, imp, ("%d %s"):format(sum.count, sum.count == 1 and "change" or "changes")) then
-          return
-        end
-        local res = isRoot and applybase.applyInstance(file, first.path) or applybase.applyNode(file, first.path)
-        applybase.report(res)
-      end }),
+      ui.button(act.label, { id = btnId, disabled = not act.enabled, tooltip = act.tooltip, onClick = act.run }),
       ui.button("Open base", { id = "openBase", tooltip = "Open base node file", onClick = function()
         nodeview.openFile(first.instanceOf or singleInst)
       end }),
@@ -1266,11 +1249,12 @@ function Inspector:fileSubject(out)
       for _, name in ipairs(names) do
         if node.changed[name] then
           local apply, tip
-          if singleInst then
+          if canApplyInst and singleInst then
+            local base = singleInst
             local imp = getImpact()
-            tip = ("Apply to %s (%s)"):format(singleInst, applybase.impactText(imp))
+            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
             apply = function()
-              if not applybase.confirm(singleInst, imp, table.concat(names, ", ")) then
+              if not applybase.confirm(base, imp, table.concat(names, ", ")) then
                 return
               end
               applybase.report(applybase.applyFields(file, first.path, names))
@@ -1469,11 +1453,12 @@ function Inspector:fileSubject(out)
         local c = node.components[typeName]
         if not node.own and c.base and c.changed[name] then
           local apply, tip
-          if singleInst then
+          if canApplyInst and singleInst then
+            local base = singleInst
             local imp = getImpact()
-            tip = ("Apply to %s (%s)"):format(singleInst, applybase.impactText(imp))
+            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
             apply = function()
-              if not applybase.confirm(singleInst, imp, typeName .. "." .. name) then
+              if not applybase.confirm(base, imp, typeName .. "." .. name) then
                 return
               end
               applybase.report(applybase.applyProperties(file, first.path, typeName, { name }))
@@ -1746,14 +1731,15 @@ function Inspector:fileSubject(out)
         local mark
         if aChanged or bChanged then
           local apply, tip
-          if singleInst then
+          if canApplyInst and singleInst then
+            local base = singleInst
             local imp = getImpact()
             local changedPair = {}
             if aChanged then changedPair[#changedPair + 1] = aName end
             if bChanged then changedPair[#changedPair + 1] = bName end
-            tip = ("Apply to %s (%s)"):format(singleInst, applybase.impactText(imp))
+            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
             apply = function()
-              if not applybase.confirm(singleInst, imp, typeName .. "." .. spec.label) then
+              if not applybase.confirm(base, imp, typeName .. "." .. spec.label) then
                 return
               end
               applybase.report(applybase.applyProperties(file, first.path, typeName, changedPair))
@@ -1839,16 +1825,20 @@ function Inspector:fileSubject(out)
       })
     end
     local enabledMarks = propertyMark("enabled", "heading")
-    local compSum = singleInst and applybase.summaryComponent(file, first.path, typeName) or nil
+    local compSum = canApplyInst and applybase.summaryComponent(file, first.path, typeName) or nil
     local headingControls = {}
-    if singleInst and compSum and compSum.added then
+    if canApplyInst and singleInst and compSum and compSum.added then
       local base = singleInst
       local imp = getImpact()
+      local compText = applybase.componentSummaryText(typeName, compSum)
+      local tip = # (compSum.needs or {}) > 0
+        and ("Add %s and needed %s to %s (%s)"):format(typeName, table.concat(compSum.needs, ", "), base, applybase.impactText(imp))
+        or ("Add %s to %s (%s)"):format(typeName, base, applybase.impactText(imp))
       headingControls[#headingControls + 1] = ui.button({ { icon = "onlr.apply", color = "accent" } }, {
         id = cid .. ":applyComp", slot = "heading",
-        tooltip = ("Add %s to %s (%s)"):format(typeName, base, applybase.impactText(imp)),
+        tooltip = tip,
         onClick = function()
-          if not applybase.confirm(base, imp, "added component " .. typeName) then
+          if not applybase.confirm(base, imp, compText) then
             return
           end
           applybase.report(applybase.applyComponent(file, first.path, typeName))
@@ -1900,29 +1890,42 @@ function Inspector:fileSubject(out)
             end
             project.setFields(file, changes, "Put back the order")
           end },
-          { label = "Apply order to base", enabled = singleInst ~= nil and orderChanged, onClick = function()
-            if not singleInst then
-              return
-            end
-            local imp = getImpact()
-            if not applybase.confirm(singleInst, imp, "component order") then
-              return
-            end
-            applybase.report(applybase.applyFields(file, first.path, { "componentOrder" }))
-          end },
-        }
-        if singleInst and compSum then
-          local base = singleInst
-          entries[#entries + 1] = { line = true }
-          entries[#entries + 1] = { label = compSum.added and "Add component to base" or "Apply to base", enabled = compSum.hasChanges,
+          { label = "Apply order to base", enabled = canApplyInst and orderChanged,
+            tooltip = baseInPackage and instInfo and instInfo.error or nil,
             onClick = function()
+              if not (canApplyInst and singleInst) then
+                return
+              end
               local imp = getImpact()
-              if not applybase.confirm(base, imp, compSum.added and ("added component " .. typeName) or (typeName .. " changes")) then
+              if not applybase.confirm(singleInst, imp, "component order") then
+                return
+              end
+              applybase.report(applybase.applyFields(file, first.path, { "componentOrder" }))
+            end },
+        }
+        if singleInst then
+          local base = singleInst
+          local addedHere = first.components[typeName] and first.components[typeName].base == nil
+          local hasCompChanges = compSum and compSum.hasChanges or false
+          entries[#entries + 1] = { line = true }
+          entries[#entries + 1] = { label = addedHere and "Add component to base" or "Apply to base",
+            enabled = canApplyInst and hasCompChanges,
+            tooltip = baseInPackage and instInfo and instInfo.error or (compSum and compSum.needs and ("Includes needed " .. table.concat(compSum.needs, ", ")) or nil),
+            onClick = function()
+              if not (canApplyInst and compSum) then
+                return
+              end
+              local imp = getImpact()
+              if not applybase.confirm(base, imp, applybase.componentSummaryText(typeName, compSum)) then
                 return
               end
               applybase.report(applybase.applyComponent(file, first.path, typeName))
             end }
-          entries[#entries + 1] = { label = "Reset to base", enabled = compSum.hasChanges and not compSum.added,
+          local hasResetChanges = false
+          if not addedHere and first.components[typeName] then
+            hasResetChanges = next(first.components[typeName].changed) ~= nil
+          end
+          entries[#entries + 1] = { label = "Reset to base", enabled = hasResetChanges,
             onClick = function()
               applybase.report(applybase.resetComponent(file, first.path, typeName))
             end }
