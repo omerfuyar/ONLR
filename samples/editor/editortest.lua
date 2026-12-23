@@ -1895,22 +1895,47 @@ return {
     file:close()
     settle()
     check(read("nodes/start.lua") == start, "the file is left as it was")
+    check(waitUntil(function()
+      return test.pixel(at(56, 56)) == "#FF0000"
+    end, 10), "node A shows again after restoring start.lua")
 
     -- F fits the view to the chosen node: node A's red square fills its middle, at a greater zoom
+    local function viewState()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return { x = f.x, y = f.y, zoom = f.zoom }
+    end
+    local function waitGlided()
+      local prev = viewState()
+      waitUntil(function()
+        test.wait(0.05)
+        local cur = viewState()
+        local still = math.abs(cur.x - prev.x) < 0.001 and math.abs(cur.y - prev.y) < 0.001 and math.abs(cur.zoom - prev.zoom) < 0.001
+        prev = cur
+        return still
+      end, 5)
+      return prev
+    end
     test.click(at(56, 56))
     test.key("F")
-    test.wait(0.5)
-    local fitted = test.panel(panelOf(test, "onlr.view")).test
+    check(waitUntil(function()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return f.zoom > 2
+    end, 10), "F starts zooming in on the chosen node")
+    local fitted = waitGlided()
     check(fitted.zoom > 2, "F zooms in on the chosen node: " .. tostring(fitted.zoom))
-    check(test.pixel(view.x + view.width / 2, view.y + view.height / 2) == "#FF0000", "and centres it")
+    check(waitUntil(function()
+      return test.pixel(view.x + view.width / 2, view.y + view.height / 2) == "#FF0000"
+    end, 5), "and centres it")
     -- F also frames a node chosen in the node hierarchy, with the focus there: B, which lies apart from A, moves the view
     local onA = { x = fitted.x, y = fitted.y }
     rx, ry = row(3)
     test.click(rx, ry)
     test.key("F")
-    test.wait(0.5)
-    fitted = test.panel(panelOf(test, "onlr.view")).test
-    check(fitted.x ~= onA.x or fitted.y ~= onA.y, "F in the node hierarchy frames B: " .. tostring(fitted.x) .. ", " .. tostring(fitted.y))
+    check(waitUntil(function()
+      local f = test.panel(panelOf(test, "onlr.view")).test
+      return f.x ~= onA.x or f.y ~= onA.y
+    end, 10), "F in the node hierarchy starts framing B")
+    fitted = waitGlided()
     -- a double click on a node in the node hierarchy frames it, as F does, gliding there (DESIGN 13.3): A again, then Return frames B
     local function near(to)
       local now = test.panel(panelOf(test, "onlr.view")).test
@@ -1922,14 +1947,12 @@ return {
     test.click(rx, ry)
     test.click(rx, ry)
     check(not near(onA), "the double click's frame glides, so it is not there at once")
-    test.wait(0.5)
-    check(near(onA), "a double click in the node hierarchy frames A")
+    check(waitUntil(function() return near(onA) end, 10), "a double click in the node hierarchy frames A")
     test.wait(0.5)
     rx, ry = row(3)
     test.click(rx, ry)
     test.key("Return")
-    test.wait(0.5)
-    check(near(onB), "Return in the node hierarchy frames B")
+    check(waitUntil(function() return near(onB) end, 10), "Return in the node hierarchy frames B")
     test.click(at(56, 56))
 
     -- Open Base, the last entry of an instance's menu in the node hierarchy, opens its base in a node view
