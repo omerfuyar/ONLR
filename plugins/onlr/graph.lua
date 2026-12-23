@@ -134,6 +134,8 @@ end
 ---@field width number the panel's size, in layout units
 ---@field height number
 ---@field asked string? what it asked of the preview last, so it asks again only when that changes
+---@field openNotes table<string, true> property names whose Note description field is expanded
+---@field descOpen boolean? whether the Description section is open; nil defaults to open only when non-empty
 ---@field liveCalls table<string, onlr.Call>? each call block's function as the calls give it now, with its doc and line (DESIGN 13.9)
 ---@field folded table<string, boolean> each block's picture as its arrow left it, folded or not; a block of none is folded by default when its value is one for every pixel
 ---@field problem { block: string?, message: string }? why its ira-shader does not build
@@ -162,7 +164,7 @@ local function graphOf(path)
 end
 
 function Graph.create(panel, saved)
-  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {} }, Graph)
+  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {}, openNotes = {} }, Graph)
   if type(saved) == "table" then
     -- a panel without a graph keeps the kind of its workspace, as the preset gives it (DESIGN 13.1)
     if saved.kind == "script" or saved.kind == "shader" then
@@ -1535,6 +1537,35 @@ function Graph:renameProperty(index, name)
       end
     end
   end)
+  if self.openNotes[old] then
+    self.openNotes[name] = true
+    self.openNotes[old] = nil
+  end
+end
+
+function Graph:setDescription(text)
+  local trimmed = (text or ""):match("^%s*(.-)%s*$")
+  self:change("Change Description", function(d)
+    d.description = trimmed ~= "" and trimmed or nil
+  end, "description")
+end
+
+function Graph:setPropertyDescription(index, text)
+  local trimmed = (text or ""):match("^%s*(.-)%s*$")
+  self:change("Change Property Description", function(d)
+    local p = d.properties and d.properties[index]
+    if p then
+      if trimmed ~= "" then
+        p.options = type(p.options) == "table" and p.options or {}
+        p.options.description = trimmed
+      elseif type(p.options) == "table" then
+        p.options.description = nil
+        if next(p.options) == nil then
+          p.options = nil
+        end
+      end
+    end
+  end, "property" .. index .. ".description")
 end
 
 function Graph:setProperty(index, field, value)
@@ -1547,7 +1578,9 @@ function Graph:setProperty(index, field, value)
         -- a list's rows start as numbers, and the options of its kind before, as a curve's range, are not a list's
         p.item = value == "list" and "number" or nil
         if value == "list" then
-          p.options = nil
+          local opts = type(p.options) == "table" and p.options or nil
+          local desc = opts and type(opts["description"]) == "string" and opts["description"] or nil
+          p.options = desc and { description = desc } or nil
         end
       end
     end
@@ -1555,11 +1588,16 @@ function Graph:setProperty(index, field, value)
 end
 
 function Graph:removeProperty(index)
+  local data = self:graph()
+  local removed = data and data.properties and data.properties[index]
   self:change("Remove Property", function(d)
     if d.properties then
       table.remove(d.properties, index)
     end
   end)
+  if removed and removed.name then
+    self.openNotes[removed.name] = nil
+  end
 end
 
 -- Colours as ui takes them
@@ -2530,6 +2568,9 @@ function Graph:propertiesList(data, kind)
         selected = k
       end
     end
+    local desc = type(p.options) == "table" and type(p.options.description) == "string" and p.options.description or ""
+    local hasDesc = desc ~= ""
+    local noteOpen = self.openNotes[p.name] == true
     properties[#properties + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
       tooltip = kind == "script" and "Drag onto the graph to get (hold Alt to set)"
         or "Drag onto the graph to get",
@@ -2541,6 +2582,14 @@ function Graph:propertiesList(data, kind)
           onSubmit = function(name)
             self:renameProperty(i, name)
           end }),
+        ui.button({ { icon = "info", color = hasDesc and "accent" or "textDim" } }, {
+          id = pid .. ":noteToggle",
+          tooltip = hasDesc and (desc .. " (click to edit)") or "Add description shown in Inspector tooltip",
+          onClick = function()
+            self.openNotes[p.name] = not self.openNotes[p.name] or nil
+            self.panel:redraw()
+          end,
+        }),
         ui.button("×", { id = pid .. ":remove", tooltip = "Remove property", onClick = function()
           self:removeProperty(i)
         end }),
@@ -2562,6 +2611,14 @@ function Graph:propertiesList(data, kind)
       }),
       -- a colour's, a gradient's, a curve's and an image's default is under its label, as wide as the list, as it does not fit beside it
       UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
+      noteOpen and ui.row({ gap = 4, align = "center" }, {
+        ui.text("Note", { style = STYLES.note, width = LABEL_WIDTH }),
+        ui.field(desc, { id = pid .. ":note", grow = 1, placeholder = "Inspector tooltip",
+          tooltip = "Shown in the Inspector tooltip for this property",
+          onSubmit = function(value)
+            self:setPropertyDescription(i, value)
+          end }),
+      }) or false,
     })
   end
   properties[#properties + 1] = ui.button("Add property", { id = "property:add", stretch = true, tooltip = "Add a property shown in the Inspector",
@@ -2574,7 +2631,26 @@ function Graph:propertiesList(data, kind)
     rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
     return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
   end
-  rows[1] = ui.section("Properties", { id = "properties" }, properties)
+  -- an ira-script's type description, folded while empty so the sidebar stays compact (DESIGN 6.8, 13.9)
+  if kind == "script" then
+    local typeDesc = type(data.description) == "string" and data.description or ""
+    local descOpen = self.descOpen
+    if descOpen == nil then
+      descOpen = typeDesc ~= ""
+    end
+    rows[#rows + 1] = ui.section("Description", { id = "description", open = descOpen,
+      onChange = function(open)
+        self.descOpen = open
+        self.panel:redraw()
+      end }, {
+      ui.field(typeDesc, { id = "description:text", placeholder = "Short summary shown in Inspector",
+        tooltip = "Shown in the Inspector heading tooltip",
+        onSubmit = function(value)
+          self:setDescription(value)
+        end }),
+    })
+  end
+  rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
   -- the graph's functions, each a button that goes into it, and one that adds one (DESIGN 13.9)
   local functions = {}
   for i, f in ipairs(data.functions or {}) do

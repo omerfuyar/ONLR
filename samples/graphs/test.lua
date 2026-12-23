@@ -1082,4 +1082,34 @@ check.run(function()
   check.ok(ok and type(demo.table.boost) == "function", "and its Message as a method of the type, which the graph panel's Calls list under the package")
   check.equal(graph.explain("packages/demo/ira-scripts/sum.lua:1: oops"), "packages/demo/ira-scripts/sum.lua:1: oops",
     "an error of a package's ira-script is read as one, though no line of it is a block")
+
+  -- an ira-script's type description and property description compile into the component type (DESIGN 6.8)
+  local described = {
+    format = 1,
+    description = "Opens a door after a delay.",
+    properties = {
+      { name = "speed", kind = "number", default = 4, options = { description = "How fast it opens." } },
+    },
+    blocks = {},
+  }
+  local descLua = assert(graph.lua(described, "described"))
+  check.ok(descLua:find('Described.description = "Opens a door after a delay."', 1, true),
+    "ira-script emits type description:\n" .. descLua)
+  check.ok(descLua:find('Described.speed = onlr.property.number(4, { description = "How fast it opens." })', 1, true),
+    "ira-script emits property description:\n" .. descLua)
+  local loadedDesc = assert(loadstring(descLua, "@ira-scripts/described.lua"))()
+  check.equal(loadedDesc.description, "Opens a door after a delay.", "loaded ira-script keeps its type description")
+
+  -- an ira-shader property description is emitted in its extern note (DESIGN 6.7, 6.8)
+  local describedShader = {
+    format = 1,
+    properties = {
+      { name = "strength", kind = "number", default = 0.5, options = { min = 0, max = 1, description = "Glow amount." } },
+    },
+    blocks = {
+      { id = "o00001", type = "output.color", x = 0, y = 0, values = { color = { 1, 1, 1, 1 } } },
+    },
+  }
+  local descGlsl = assert(graph.glsl(describedShader))
+  check.ok(descGlsl:find(": Glow amount.", 1, true), "ira-shader emits property description in extern note:\n" .. descGlsl)
 end)

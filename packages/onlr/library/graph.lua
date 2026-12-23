@@ -874,6 +874,11 @@ local function scriptOf(g, types, name, add)
     end
     add(("local %s = {}"):format(T))
     local head = false
+    if type(g.description) == "string" and g.description ~= "" then
+      add("")
+      add(("%s.description = %s"):format(T, luaValue(g.description)))
+      head = true
+    end
     for _, p in ipairs(type(g.properties) == "table" and g.properties or {}) do
       if not head then
         add("")

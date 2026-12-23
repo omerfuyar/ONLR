@@ -107,6 +107,7 @@
 ---A graph's file: an ira-script in ira-scripts/, or an ira-shader in ira-shaders/ (DESIGN 6.8).
 ---@class onlr.Graph
 ---@field format integer
+---@field description? string an ira-script's short summary shown in the inspector heading tooltip (DESIGN 6.2, 6.8)
 ---@field properties? onlr.GraphProperty[] in the order that the inspector shows them
 ---@field needs? string[] an ira-script's: the types that its components need on their node
 ---@field blocks onlr.GraphBlock[] in the order of their ids

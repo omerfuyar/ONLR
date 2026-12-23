@@ -153,6 +153,43 @@ local function scriptTest(test)
       return consoleSays("The wire is refused")
     end, 2), "the console says why the wire is refused")
   end
+  -- type description (collapsible section above Properties) and property description ([i] toggle -> Note row)
+  local descHeading = rects()["description:heading"]
+  check(descHeading, "an ira-script has a collapsible Description section")
+  test.click(board.x + descHeading.x + descHeading.width / 2, board.y + descHeading.y + descHeading.height / 2)
+  check(waitUntil(function()
+    return rects()["description:text"] ~= nil
+  end, 4), "clicking Description unfolds its field")
+  local descField = rects()["description:text"]
+  test.click(board.x + descField.x + descField.width / 2, board.y + descField.y + descField.height / 2)
+  test.text("Opens a door.")
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Opens a door."', 1, true) ~= nil
+  end, 4), "type description is stored in the ira-script file")
+
+  local noteToggle = rects()["property:1:noteToggle"]
+  check(noteToggle, "each property card has a note toggle button")
+  test.click(board.x + noteToggle.x + noteToggle.width / 2, board.y + noteToggle.y + noteToggle.height / 2)
+  check(waitUntil(function()
+    return rects()["property:1:note"] ~= nil
+  end, 4), "clicking the note toggle reveals the Note field")
+  local noteField = rects()["property:1:note"]
+  test.click(board.x + noteField.x + noteField.width / 2, board.y + noteField.y + noteField.height / 2)
+  test.text("Door speed.")
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Door speed."', 1, true) ~= nil
+  end, 4), "property description is stored in options.description")
+  test.key("Ctrl+Z")
+  check(waitUntil(function()
+    return not test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Door speed."', 1, true)
+  end, 4), "Ctrl+Z undoes the property description")
+  test.key("Ctrl+Shift+Z")
+  check(waitUntil(function()
+    return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Door speed."', 1, true) ~= nil
+  end, 4), "Ctrl+Shift+Z redoes the property description")
+
   save()
   test.screenshot("script.png")
   -- Copy as Lua script writes the built script into components/, where the save dialog starts
@@ -169,6 +206,8 @@ local function scriptTest(test)
     return read(target):find("keypressed", 1, true) ~= nil
   end, 4), "Copy as Lua script writes the built script:\n" .. read(target))
   check(read(target):find("Do not rename it to door.lua", 1, true), "and warns against the graph's name:\n" .. read(target))
+  check(read(target):find('Door.description = "Opens a door."', 1, true), "Copy as Lua script emits type description:\n" .. read(target))
+  check(read(target):find('description = "Door speed."', 1, true), "Copy as Lua script emits property description:\n" .. read(target))
   os.remove(target)
   -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
   test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
