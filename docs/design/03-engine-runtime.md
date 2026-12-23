@@ -30,6 +30,7 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 | `onlr.loop.load()`, `onlr.loop.event(name, ...)`, `onlr.loop.update(dt)`, `onlr.loop.draw()`, `onlr.loop.endFrame()`    | The steps of the engine's loop, which a game's own `love.run` calls (8.1).                                                                                                                                             |
 | `onlr.tree.top`, `onlr.tree.root`                                                                                       | The top node and the root (5).                                                                                                                                                                                         |
 | `onlr.tree.loadRoot(path)`                                                                                              | Ends the root and loads another node file as the root, when the current frame ends.                                                                                                                                    |
+| `onlr.tree.loadAhead(path)`                                                                                             | Loads a node file's files while the game runs, for a `loadRoot` or a `spawn` of it later, and gives the load (7.5).                                                                                                    |
 | `onlr.tree.find(name)`                                                                                                  | Gives the tree's first node of that name, in the tree's order (5).                                                                                                                                                     |
 | `onlr.tree.findAll(name)`                                                                                               | Gives a list of the tree's nodes of that name, in the tree's order.                                                                                                                                                    |
 | `onlr.tree.findByTag(tag)`, `onlr.tree.findAllByTag(tag)`                                                               | The first, and a list of all, of the tree's nodes that have a tag, in the tree's order (5).                                                                                                                            |
@@ -128,6 +129,43 @@ return { de = { hud = { hello = "Hallo" }, menu = { start = "Starten" } } }
   - The inspector edits the id as a text, and does not show its translation, nor offer the ids that the languages hold.
   - A translated text that a script has set does not come back to its id: the script sets it again, or `onlr.translate`s it.
 
+### 7.5 Loading ahead
+
+The files of a root load when it becomes the root (6.2), and the game stands still meanwhile: ten images of 2048 by 2048 took 1.6 s on the owner's computer, nearly all of it decoding, and sixty small ones 0.04 s. `onlr.tree.loadAhead(path)` loads them before, while the game runs, and the script switches when they are there. Decided with the owner on 2026-12-23, over a `loadRoot` that shows a loading root: any node shows the progress as the game's author likes, and a door loads the next room while the player still walks in this one.
+
+``` lua
+-- components/door.lua
+function Door:start()
+  self.next = onlr.tree.loadAhead("nodes/forest.lua")
+end
+
+function Door:update()
+  self.bar.sclX = self.next:getProgress()
+  if self.next:isReady() then
+    onlr.tree.loadRoot("nodes/forest.lua")
+  end
+end
+```
+
+| Function             | Does                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------- |
+| `load:isReady()`     | Whether every file is loaded.                                                                            |
+| `load:getProgress()` | How much is loaded, from 0 to 1, by the files' sizes.                                                    |
+| `load:cancel()`      | Stops the load and lets go of its files, when the game does not need them after all; it is never ready.  |
+
+- It loads what the node file names, as `preload` does (6.2): its values' files, its instances' node files with theirs, and those of its properties with `preload`.
+- A thread decodes the images and the sounds, one at a time. The main thread makes LÖVE's objects of them when a frame ends, and loads the other files, for about 3 ms in each frame, one file at least.
+- The files stay loaded until the node file becomes the root or is spawned, whose nodes hold them from then on, or until `cancel`, also when another root loads in between. A second call for a node file that still loads, or waits to be used, gives the same load, so a `cancel` ends it for both.
+- A load that was used stays ready. A component that outlives the switch, such as one of the top node, forgets it when it calls `loadRoot`, or it would load the root again in every frame.
+- `loadRoot` or `spawn` of a node file whose load is not done waits for nothing: it loads the files that are missing at once, as without `loadAhead`.
+- A node file that is not there is an error of the call. A file that does not load, such as a torn image, stops nothing: its error comes when the node file is used, as without `loadAhead`.
+- It loads nothing while the runner pauses the game, as no frame ends then (8.1).
+- The limits, as they are now:
+  - The node files themselves are read at the call, and fonts, shaders, tilesets and an image with a scale in its name, such as `tree@2x.png`, load on the main thread: a large one takes a frame longer.
+  - Making the nodes is still the switch's own work, so a root of thousands of nodes takes its time then.
+  - A sound that streams is only opened, as it is read while it plays.
+  - The files that a script loads itself are not known to the engine.
+
 ## 8. The loop
 
 ### 8.1 A frame
@@ -141,7 +179,7 @@ return { de = { hud = { hello = "Hallo" }, menu = { start = "Starten" } } }
   6. It calls `onlr.loop.endFrame()`, which takes out what was destroyed, loads a new root if a script asked for one, and calls `start` of the components that started to run (6.4).
 - The events go through LÖVE's own table of handlers, `love.handlers`, as in LÖVE's loop. So a library that adds to it, such as one that draws an interface and hears the keys, works as in any game.
 - So code written for plain LÖVE in `main.lua` keeps working beside the nodes, such as an interface drawn in `love.draw`.
-- The engine runs on LÖVE's main thread, as a LÖVE game does. A script may use `love.thread` as in any game.
+- The engine runs on LÖVE's main thread, as a LÖVE game does, apart from the thread that decodes files for `onlr.tree.loadAhead` (7.5). A script may use `love.thread` as in any game.
 - An error is LÖVE's: the game stops and LÖVE's own screen shows it, as in any game. The engine adds what LÖVE cannot know, as the owner chose on 2026-12-23, so a player's picture of the screen leads to the place:
   - LÖVE's message stays first, and under it stand the component and its node: `components/enemy.lua:14: attempt to index field 'target' (a nil value)`, then `(enemy on the node Bat 3)`.
   - An error at a line of an ira-script's built Lua (6.8), which its author never sees, names the block in the line's place, by the name that the graph panel's Find lists (13.9), its id and the node: `ira-scripts/door.lua: Set Property open (block s3tc00), on the node Lonely: attempt to index local 'door' (a nil value)`. An error in a function that a block called keeps its own place, and the block follows under it.
@@ -191,6 +229,7 @@ Each file of the engine holds one thing. The engine is laid out as a package is 
 | `library/wires.lua`     | The kinds of a graph's pins, and which wires can join (6.8). It requires nothing, so the editor loads it from the project's engine (13.9).                                                                                                                                            |
 | `library/blocks/`       | The types of blocks (6.8), a file for each family: each type's pins and the code that it builds: `event.lua`, `flow.lua`, `input.lua`, `property.lua`, `node.lua`, `math.lua`, `pattern.lua`, `text.lua`, `call.lua`, `debug.lua` and `output.lua`.                                   |
 | `library/data.lua`      | Reading data files (4), and loading the files that properties name.                                                                                                                                                                                                                   |
+| `library/ahead.lua`     | Loading files while the game runs, for `onlr.tree.loadAhead` (7.5); `library/decoder.lua` is its thread.                                                                                                                                                                              |
 | `library/formats.lua`   | The definitions of the data files' formats (4.3). Only a code editor reads it.                                                                                                                                                                                                        |
 | `components/`           | The engine's components (10), one in each file: `sprite.lua`, `text.lua`, `typing.lua`, `shape.lua`, `paint.lua`, `shader.lua`, and the camera's in `camera/`: `view.lua`, `follow.lua`, `limits.lua` and `shake.lua`.                                                                |
 | `license.txt`           | The engine's licence, which an export holds (14.1).                                                                                                                                                                                                                                   |

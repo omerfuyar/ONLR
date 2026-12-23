@@ -1,10 +1,12 @@
 -- The gallery's script, on the top node: the rooms are the node files of a folder, in the order of their names, and
 -- Page Up, Page Down or the bar's buttons load the room before or after as the root. A new room is a new file there.
+-- While a room shows, the files of the one after it load, so going on does not stop the game to read them.
 local onlr = require("onlr")
 
 ---@class gallery : onlr.Component
 ---@field rooms string[]
 ---@field index integer
+---@field ahead onlr.LoadAhead? the load of the room after this one
 local Gallery = {}
 
 Gallery.folder = onlr.property.string("nodes/rooms", { description = "The folder of the rooms' node files" })
@@ -22,11 +24,25 @@ function Gallery:load()
   self.index = 1
 end
 
+function Gallery:start()
+  self:loadNext()
+end
+
+-- Loads the files of the room after this one while this one shows.
+function Gallery:loadNext()
+  self.ahead = onlr.tree.loadAhead(self.rooms[self.index % #self.rooms + 1])
+end
+
 -- Loads the room a step away: 1 is the next, -1 the one before. The ends go round.
 ---@param step integer
 function Gallery:go(step)
   self.index = (self.index - 1 + step) % #self.rooms + 1
   onlr.tree.loadRoot(self.rooms[self.index])
+  -- a room that was loaded ahead and is not the one to show is let go
+  if step ~= 1 and self.ahead then
+    self.ahead:cancel()
+  end
+  self:loadNext()
 end
 
 function Gallery:keypressed(key)

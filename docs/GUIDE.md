@@ -405,6 +405,7 @@ Notes on property options:
 | Spawn node file instance  | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                              |
 | Destroy node              | `node:destroy()` (check `node:isDestroyed()` on cached references)                     |
 | Switch the root node file | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
+| Load a node file ahead    | `onlr.tree.loadAhead("nodes/level2.lua")` (below)                                      |
 | Enable / disable          | `node:setActive(false)`, `component:setEnabled(false)`                                 |
 | Tag a node                | `node:hasTag("enemy")`, `node:addTag("angry")`, `node:removeTag("angry")`              |
 | Pause subtree             | `node:setPaused(true)`                                                                 |
@@ -420,6 +421,23 @@ function Coin:contact(other)
   end
 end
 ```
+
+**Loading ahead.** `loadRoot` stops the game while the new level's images and sounds load, which you notice when they are large. `loadAhead` loads them while the game goes on, so you can show a progress bar, or load the next room while the player is still in this one:
+
+``` lua
+function Door:start()
+  self.next = onlr.tree.loadAhead("nodes/forest.lua")
+end
+
+function Door:update()
+  self.bar.sclX = self.next:getProgress() -- from 0 to 1
+  if self.next:isReady() then
+    onlr.tree.loadRoot("nodes/forest.lua")
+  end
+end
+```
+
+If the player turns back, `self.next:cancel()` lets go of the files. When the script is on the top node, which stays, set `self.next = nil` once you switch.
 
 As in LÖVE, `update(dt)` passes raw `dt` unclamped (`dt = math.min(dt, 0.1)` if needed). Full engine API is documented in `DESIGN 7.2`.
 

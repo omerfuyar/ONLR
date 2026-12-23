@@ -120,14 +120,18 @@ local function flatten(components, space, prefix, out, node, ctx, file)
   end
 end
 
--- Loads the files that a node file's values name, without making its nodes, and holds them in a component's name:
--- what a nodeFile property with preload asks for (DESIGN 6.2).
-local function preload(path, ctx, name, seen)
+---Goes over the files that a node file needs, without making its nodes: itself, its instances' bases, what its values name, and the
+---node files of its properties with preload, with theirs (DESIGN 6.2).
+---@param path string
+---@param visit fun(kind: "image"|"font"|"sound"|"shader"|"tileset"|"node", path: string?, option: any): any gets each file; for a node file it gives the file's table, or nil to pass it over
+---@param seen? table<string, boolean> the node files that it has been to
+function build.files(path, visit, seen)
+  seen = seen or {}
   if seen[path] then
     return
   end
   seen[path] = true
-  local fileData = property.load(ctx, name, "node", path)
+  local fileData = visit("node", path)
   if not fileData then
     return
   end
@@ -142,31 +146,31 @@ local function preload(path, ctx, name, seen)
         values(fieldDecl, value[field])
       end
     elseif kind == "image" and value then
-      property.load(ctx, name, "image", value)
+      visit("image", value)
     elseif kind == "sound" and value then
       local path, stream = property.soundOf(decl, value)
       if path then
-        property.load(ctx, name, "sound", path, stream)
+        visit("sound", path, stream)
       end
     elseif kind == "font" then
-      property.load(ctx, name, "font", type(value) == "table" and value.path or nil,
+      visit("font", type(value) == "table" and value.path or nil,
         type(value) == "table" and value.size or decl.options.size or 12)
     elseif (kind == "shader" or kind == "tileset") and value then
-      property.load(ctx, name, kind, value)
+      visit(kind, value)
     elseif kind == "values" and type(value) == "table" then
       -- a text among a shader's values is an image's path
       for _, item in pairs(value) do
         if type(item) == "string" then
-          property.load(ctx, name, "image", item)
+          visit("image", item)
         end
       end
     elseif kind == "nodeFile" and value and decl.options.preload then
-      preload(value, ctx, name, seen)
+      build.files(value, visit, seen)
     end
   end
   local function entries(entry)
     if type(entry.instance) == "table" then
-      preload(entry.instance.base, ctx, name, seen)
+      build.files(entry.instance.base, visit, seen)
       for _, change in pairs(entry.instance.changes or {}) do
         entries(change)
       end
@@ -249,7 +253,9 @@ local function assign(node, ctx)
     ---@type onlr.ValueContext
     local vctx = { file = node._file, node = node.name, holds = r.holds, lenient = ctx.lenient }
     vctx.preload = function(path)
-      preload(path, vctx, name, {})
+      build.files(path, function(kind, file, option)
+        return property.load(vctx, name, kind, file, option)
+      end)
     end
     for _, p in ipairs(info.properties) do
       local propLayers = {}
