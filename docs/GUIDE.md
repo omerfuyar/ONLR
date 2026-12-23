@@ -140,6 +140,7 @@ Common workflows:
 - **Opening a component's script:** Click the file icon at the right of a component's header to open its script in your code editor, or its ira-script in **Script**.
 - **What the editor adds for you:** When ONLR adds something you did not pick yourself, such as a component that another needs or a package, **Console** says what it added.
 - **Scrolling sideways:** Hold `Shift` while you turn the mouse wheel to scroll sideways, in Node view, a graph and **Palette**.
+- **If the node view stops:** The console says why, and it starts again at the next change; after two stops in a row, when you save a script or choose **Game › Restart LÖVE link**. A script that never finishes needs fixing; on a slow computer, raise the setting `onlr.previewTimeout`.
 - **Themes:** Change `ecs.theme` under **Panel › std › Tool › Settings** (`love` dark default, `loveLight`, `dark`, `light`, high-contrast themes, and more).
 
 ### 2.1 Node view tools

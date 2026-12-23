@@ -3,7 +3,7 @@ local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
 
 local TWICE = "It stopped twice in a row"
-local HUNG = "The preview did not answer in two seconds"
+local HUNG = "The preview did not answer in 2 seconds"
 
 local function write(path, text)
   local file = assert(io.open(path, "wb"))
@@ -79,6 +79,17 @@ local function recoveryTest(test)
   end
   test.choose("Restart LÖVE link")
   help.ready(test)
+
+  -- a new time for the preview tries it again too, as a computer that draws slowly needs (DESIGN 12.1)
+  test.call("console.clear")
+  write("stuck.txt", "")
+  write("components/marker.lua", stuck .. "\n\n")
+  stopTwice()
+  os.remove("stuck.txt")
+  test.setSetting("onlr.previewTimeout", 3)
+  help.ready(test)
+  test.setSetting("onlr.previewTimeout", 2)
+  write("nodes/start.lua", start)
 
   -- the two stops are forgotten, so the preview stops twice again before it is held back; then the script that is mended starts it
   test.call("console.clear")

@@ -61,7 +61,7 @@ local strikes, blocked = 0, false
 -- last, and a preview that prints at each frame does not grow the editor's memory.
 local KEEP = 100
 
--- Seconds in steps of a tenth, for the preview's two seconds (DESIGN 12.1): os.time counts whole seconds, so two of them were
+-- Seconds in steps of a tenth, for the time that the preview has to answer (DESIGN 12.1): os.time counts whole seconds, so two of them were
 -- two to three, and os.clock counts the editor's own work, not the time that passes.
 local clock = 0
 ecs.timer.start(0.1, true, function()
@@ -196,6 +196,19 @@ ecs.event.subscribe("onlr.state", function()
     end
   end
 end)
+
+ecs.setting.declare({
+  name = "previewTimeout",
+  type = "number",
+  description = "Seconds the preview may take to draw before it is ended; raise it on a slow computer",
+  default = 2,
+  -- a preview that was ended for its time tries again at once with the new one
+  changed = function()
+    if runners.down then
+      runners.restartPreview()
+    end
+  end,
+})
 
 ecs.setting.declare({
   name = "clearOnPlay",
@@ -411,11 +424,17 @@ local function owe(runner, key)
   runner.owed[key] = runner.owed[key] or clock
 end
 
--- Whether an answer is owed for more than two seconds (DESIGN 12.1). Each answer is timed on its own, so a view that the preview
+-- The seconds that the preview has for each answer, the setting onlr.previewTimeout's, half a second at least (DESIGN 12.1).
+local function timeout()
+  return math.max(0.5, ecs.setting.get("onlr.previewTimeout") or 2)
+end
+
+-- Whether an answer is owed for longer than that. Each answer is timed on its own, so a view that the preview
 -- draws at every frame, such as one of a shader that moves, does not hide another answer that never comes.
 local function overdue(runner)
+  local most = timeout()
   for _, since in pairs(runner.owed) do
-    if clock - since > 2 then
+    if clock - since > most then
       return true
     end
   end
@@ -461,7 +480,7 @@ local function sendFiles(paths)
   end
   -- the views that the preview draws again owe a frame: those of a node file that went, and every view for an ira-shader, whose
   -- nodes may draw with it; an ira-script draws none again. A view owed a frame that the preview does not draw would end the
-  -- preview after two seconds, and one that the preview draws unowed, such as one whose instance's file changed, costs nothing.
+  -- preview after its time, and one that the preview draws unowed, such as one whose instance's file changed, costs nothing.
   local owe = {}
   local all = paths
   if not all then
@@ -602,7 +621,7 @@ function runners.setView(id, view)
     runners.views[id] = nil
     send(preview, { type = "view", id = id, closed = true })
     -- the preview forgets a closed view and draws it no more, so a frame that it owed is owed no more: else the preview would be
-    -- ended at its next two seconds without a message (DESIGN 12.1)
+    -- ended for an answer that never comes (DESIGN 12.1)
     if preview then
       preview.owed[id] = nil
     end
@@ -1119,12 +1138,13 @@ local function poll()
         end
         previewEnded("The preview ended.")
       elseif overdue(runner) then
-        -- It gets two seconds for each answer (DESIGN 12.1).
+        -- a component that never returns, or a computer that draws too slowly: only the user can tell, so the message names the setting
+        -- that gives it longer (DESIGN 12.1)
         runner.process:kill(true)
         for _, line in ipairs(runner.output) do
           console.add(line, "error", nil, "preview")
         end
-        previewEnded("The preview did not answer in two seconds, so it was ended.")
+        previewEnded(("The preview did not answer in %g seconds, so it was ended. If it only needs longer, raise the setting onlr.previewTimeout."):format(timeout()))
       end
     end
   end

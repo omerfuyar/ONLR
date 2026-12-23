@@ -47,6 +47,8 @@ return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
   run = function(test)
+    -- the checks draw with no graphics card, where the first frame of the room of lights takes longer than the editor waits for
+    test.setSetting("onlr.previewTimeout", 30)
     check(help.waitUntil(test, function()
       return test.call("onlr.previewReady")
     end, 60), "the preview runs")
@@ -56,7 +58,7 @@ return {
       check(help.waitUntil(test, function()
         local view = showing(test, "onlr.view", path)
         return view and (view.drawn or view.error)
-      end, 20), "the preview draws " .. path)
+      end, 60), "the preview draws " .. path)
       local view = assert(showing(test, "onlr.view", path))
       check(not view.error, path .. " shows an error: " .. tostring(view.error))
       help.noFault(test)

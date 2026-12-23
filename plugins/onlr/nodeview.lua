@@ -1107,7 +1107,12 @@ function View:draw(surface)
   if message then
     local font = draw.font("ui")
     local y = self.picker and HEADER + 12 or 12
-    for _, line in ipairs(wrapped(font, message, (fields.textSizes()), w - 24, surface.scale)) do
+    local lines = wrapped(font, message, (fields.textSizes()), w - 24, surface.scale)
+    -- a view of a file may show its screen's frame and marks here, which would run through the text
+    if self.file then
+      gpu.fill(surface, 0, y - 6, w, #lines * 18 + 10, "panel")
+    end
+    for _, line in ipairs(lines) do
       gpu.text(surface, font, line, 12, y, (fields.textSizes()), self.file and "error" or "textDim")
       y = y + 18
     end
