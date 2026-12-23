@@ -491,6 +491,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 
 - **Save as node file** (right-click a node or drag it from **Node hierarchy** into a folder in **Files**) extracts a node subtree to its own file and leaves an instance in its place (`Ctrl+Z` undoes both).
 - **New variant** (right-click empty space in **Node hierarchy**) creates a new node file inheriting from the currently open one.
+- **Apply to base** pushes an instance's changes back into its base node file in one undoable step (`Ctrl+Z` reverts both files). You can apply a single row (up-arrow icon beside the reset arrow), one component (right-click its header), one child node (**Apply node**), or the whole instance (**Apply to base** in the Inspector banner or Hierarchy menu). Whole-instance apply leaves the root node's **Name**, **Position**, and **Rotation** on the instance (apply them per row if needed), moves added components into the base, refuses added children, and keeps references to outside nodes on the instance with a warning. When other instances share the base, the editor asks to confirm and shows how many instances and files are affected.
 - **Open base** jumps from an instance to its source node file.
 - Overridden properties show a reset arrow to restore the base value. Instances can override properties and add child nodes/components, or disable inherited ones via **Active** / **Enabled**.
 - Set `preload = true` on a `nodeFile` property to load spawned prefabs upfront instead of on first `onlr.tree.spawn`.
