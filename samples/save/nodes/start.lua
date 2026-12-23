@@ -1,4 +1,4 @@
--- The save sample's level: a player whose place and coins are saved, two coins that stay taken, and a door that stays open.
+-- The save sample's level: a player whose place, tags and coins are saved, two coins that stay taken, and a door that stays open.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -8,6 +8,10 @@ return {
     {
       id = "p1ay3r",
       name = "Player",
+      tags = {
+        "hero",
+        "calm",
+      },
       posX = 20,
       posY = 60,
       components = {
@@ -15,6 +19,7 @@ return {
         onlr = {
           saved = {
             properties = { "player.coins" },
+            tags = true,
           },
           shape = { kind = "rectangle", width = 12, height = 12, origin = { x = 6, y = 6 } },
           paint = { color = { 0.3, 0.7, 1, 1 } },

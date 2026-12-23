@@ -96,6 +96,9 @@ local function stateOf(node, saved)
   if saved.active then
     state.active = node._active
   end
+  if saved.tags then
+    state.tags = node:getTags()
+  end
   local values = {}
   for _, name in ipairs(saved.properties) do
     local c, prop, decl = named(node, name, "onlr.save.snapshot")
@@ -173,7 +176,7 @@ end
 
 ---What the game's onlr.saved components keep now, as a plain table of numbers, texts, booleans and tables, which a library
 ---such as binser turns into bytes: the root's node file, and for the top node and the root, each saved node's place, whether it
----is on and its properties, the nodes that were destroyed, and the spawned nodes that are saved (DESIGN 7.3).
+---is on, its tags and its properties, the nodes that were destroyed, and the spawned nodes that are saved (DESIGN 7.3).
 ---@return table
 function save.snapshot()
   local tree = require("onlr.library.tree")
@@ -192,6 +195,9 @@ local function apply(node, state, file)
     if p[6] ~= nil and p[6] ~= node._z then
       node:setZ(p[6])
     end
+  end
+  if state.tags then
+    node._tags = property.copy(state.tags)
   end
   -- the values by their names' order, so a component whose setter reads another value finds it the same at each restore
   local names = {}
@@ -251,7 +257,7 @@ end
 local waiting
 
 ---Puts a snapshot back: loads its root's node file in place of the root when the frame ends, as onlr.tree.loadRoot does, then
----sets each saved node's place, whether it is on and its properties, destroys the nodes that were destroyed and spawns the saved
+---sets each saved node's place, whether it is on, its tags and its properties, destroys the nodes that were destroyed and spawns the saved
 ---spawned nodes again, before any of them starts. The top node stays, and gets what the snapshot keeps of it (DESIGN 7.3).
 ---@param snapshot table what onlr.save.snapshot gave
 function save.restore(snapshot)
