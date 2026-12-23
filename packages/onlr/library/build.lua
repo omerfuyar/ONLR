@@ -108,7 +108,7 @@ local function flatten(components, space, prefix, out, node, ctx, file)
     elseif type(entry) == "string" then
       note(node, ctx, ("%s, node %s: %s"):format(file, node.name, entry))
     else
-      note(node, ctx, ("%s, node %s: no component type %s%s"):format(file, node.name, prefix, tostring(key)))
+      note(node, ctx, ("%s, node %s: %s"):format(file, node.name, component.unknown(prefix .. tostring(key))))
     end
   end
 end

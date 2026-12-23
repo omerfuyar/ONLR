@@ -607,6 +607,24 @@ local LUA_TYPES = {
   color = "table", vector = "table", vector3 = "table", list = "table", group = "table", values = "table", curve = "table", gradient = "table",
 }
 
+-- What each kind takes, as an error says it.
+local TAKES = {
+  bool = "true or false", integer = "a whole number", number = "a number", string = "a text", choice = "one of its choices, a text",
+  color = "a colour, such as { 1, 0.5, 0, 1 }", vector = "a vector, such as { x = 0, y = 0 }",
+  vector3 = "a vector, such as { x = 0, y = 0, z = 0 }", list = "a list", group = "a table of its fields",
+  values = "a table of a shader's values", curve = "a curve's list of points", gradient = "a gradient's table of stops",
+}
+
+-- A value as an error names it, such as the text "many".
+local function told(value)
+  if type(value) == "string" then
+    return ('the text "%s"'):format(#value > 40 and value:sub(1, 40) .. "..." or value)
+  elseif type(value) == "number" then
+    return "the number " .. value
+  end
+  return type(value) == "table" and "a table" or tostring(value)
+end
+
 local function problem(ctx, name, message)
   local text = ("%s, node %s, property %s: %s"):format(ctx.file, ctx.node, name, message)
   if ctx.lenient then
@@ -646,7 +664,7 @@ function property.convert(decl, value, ctx, name, resolve)
   local kind = decl.kind
   local luaType = LUA_TYPES[kind]
   if luaType and type(value) ~= luaType then
-    problem(ctx, name, ("a %s, not a %s"):format(kind, type(value)))
+    problem(ctx, name, ("it takes %s, not %s"):format(TAKES[kind], told(value)))
     return copyValue(decl.default)
   end
   if kind == "list" then
@@ -722,7 +740,7 @@ function property.convert(decl, value, ctx, name, resolve)
     end
     local target = resolve(value)
     if not target then
-      problem(ctx, name, ("the id %s names no node"):format(tostring(value)))
+      problem(ctx, name, ("the id %s names no node: the node was deleted, or its id changed"):format(tostring(value)))
       return nil
     end
     if kind == "node" then
@@ -730,7 +748,7 @@ function property.convert(decl, value, ctx, name, resolve)
     end
     local c = target._byType[decl.type]
     if not c then
-      problem(ctx, name, ("the node %s has no %s"):format(tostring(value), decl.type))
+      problem(ctx, name, ("the node %s has no component %s, which it takes"):format(target.name, decl.type))
     end
     return c
   end
