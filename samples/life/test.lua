@@ -143,8 +143,13 @@ check.run(function()
   -- components: a missing component is nil, a folder's table is always there, and a misspelt name is an error.
   check.equal(a.components.group.member, nil, "a type that the node lacks")
   check.equal(a.components.onlr.sprite, nil, "the engine's types")
-  check.fails(function() return a.components.lgo end, "no component type lgo", "a misspelt type")
-  check.fails(function() return a.components.group.membre end, "no component type group.membre", "a misspelt type in a folder")
+  check.fails(function() return a.components.lgo end, "no component type lgo: did you mean log?", "a misspelt type")
+  check.fails(function() return a.components.group.membre end, "no component type group.membre: did you mean group.member?", "a misspelt type in a folder")
+  check.fails(function() return a.components.member end, "no component type member: did you mean group.member?", "a type without its folder")
+  check.fails(function() a:addComponent("Log") end, "did you mean log?", "a type with a capital")
+  check.fails(function() a:addComponent("gruop.member") end, "did you mean group.member?", "a misspelt folder")
+  check.fails(function() a:addComponent("nopack.member") end, "the project has no package nopack, and no folder components/nopack", "a type's name in a package that the project lacks")
+  check.fails(function() a:addComponent("nopack.thing") end, "the project has no package nopack, and no folder components/nopack", "a type of a package that the project lacks")
   check.fails(function() a.components.group.member = {} end, "cannot be changed", "an empty table of components cannot be changed")
   check.fails(function() a:addComponent("log") end, "already has", "a second component of a type")
 
@@ -157,7 +162,8 @@ check.run(function()
   ---@diagnostic disable-next-line: assign-type-mismatch -- the wrong option is what the check gives
   check.fails(function() onlr.property.number(1, { when = "circle" }) end, "the option when of a number is a table", "a when that is no table")
   check.fails(function() a:addComponent("not-a-name") end, "each part of it is a name in Lua", "a name that is no name in Lua")
-  check.fails(function() a:addComponent("nothing") end, "no component type nothing", "a type without a file")
+  check.fails(function() a:addComponent("nothing") end, "no component type nothing: there is no file components/nothing.lua", "a type without a file")
+  check.fails(function() a:addComponent("noreturn") end, "components/noreturn.lua:7: the file does not return its component type: its last line returns the type's table, such as return Noreturn", "a script that forgets its return")
 
   -- A node file that lacks a need is an error when it loads, which names the file, the node and what it lacks: the game adds no
   -- need, so it fails where the file is wrong (DESIGN 6.6).

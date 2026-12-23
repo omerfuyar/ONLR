@@ -121,7 +121,7 @@ check.run(function()
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")
-  check.fails(function() onlr.tree.spawn("nodes/badtype.lua") end, "property count: a integer, not a string", "a value of another kind")
+  check.fails(function() onlr.tree.spawn("nodes/badtype.lua") end, 'property count: it takes a whole number, not the text "', "a value of another kind")
 
   -- addComponent takes values as the component gets them; an image may be its path.
   local node = onlr.tree.newNode("Made")

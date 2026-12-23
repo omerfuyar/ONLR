@@ -190,6 +190,84 @@ local function split(name)
   return parts
 end
 
+-- How many letters must be added, taken out, changed or swapped with the next to turn one text into another.
+local function distance(a, b)
+  local before, last, row = {}, {}, {}
+  for j = 0, #b do
+    last[j] = j
+  end
+  for i = 1, #a do
+    row = { [0] = i }
+    for j = 1, #b do
+      local cost = a:byte(i) == b:byte(j) and 0 or 1
+      row[j] = math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + cost)
+      if i > 1 and j > 1 and a:byte(i) == b:byte(j - 1) and a:byte(i - 1) == b:byte(j) then
+        row[j] = math.min(row[j], before[j - 2] + 1)
+      end
+    end
+    before, last = last, row
+  end
+  return last[#b]
+end
+
+-- The types that a name that is none may mean, by their names' order: those of its last name in a folder or a package, as
+-- bump.body for body, else the nearest by their letters. A name that says its package means a type of that package, so
+-- bump.body in a project without bump never means physics.body.
+local function meant(name)
+  local own = name:lower()
+  local ownLast = own:match("[^.]*$")
+  local first = name:match("^([^.]*)%.")
+  local most = #ownLast <= 3 and 1 or 2
+  local same, near, best = {}, {}, most + 1
+  local function walk(space)
+    for key, entry in pairs(space.names) do
+      if type(entry) == "table" then
+        walk(entry)
+      elseif entry == true then
+        local last, full = key:lower(), space.path .. key
+        local inside = not first or full:sub(1, #first + 1) == first .. "."
+        if inside and last == ownLast then
+          same[#same + 1] = full
+        else
+          local d = distance(own, full:lower())
+          if inside then
+            d = math.min(d, distance(ownLast, last))
+          end
+          if d < best then
+            near, best = {}, d
+          end
+          if d == best and d <= most then
+            near[#near + 1] = full
+          end
+        end
+      end
+    end
+  end
+  walk(component.space())
+  local found = #same > 0 and same or near
+  table.sort(found)
+  return found
+end
+
+---Why a name is no component type, with the types that it may mean, or where its file would be (DESIGN 6.1).
+---@param name string
+---@return string
+function component.unknown(name)
+  local text = "no component type " .. name
+  local found = meant(name)
+  if #found > 0 and #found <= 3 then
+    return ("%s: did you mean %s?"):format(text, table.concat(found, " or "))
+  end
+  local first, rest = name:match("^([^.]*)%.(.+)$")
+  local entry = component.space().names[first or name]
+  if first and entry == nil then
+    return ("%s: the project has no package %s, and no folder components/%s"):format(text, first, first)
+  elseif first and type(entry) == "table" and entry.owner then
+    return ("%s: there is no file packages/%s/components/%s.lua"):format(text, first, (rest:gsub("%.", "/")))
+  end
+  return ("%s: there is no file components/%s.lua"):format(text, (name:gsub("%.", "/")))
+end
+
 -- The empty table that stands for a space on a node without its types, and that cannot be changed.
 local function emptyOf(space)
   if not space.empty then
@@ -213,7 +291,7 @@ function component.metaOf(space)
         elseif type(entry) == "string" then
           error(entry, 2)
         end
-        error(("no component type %s%s"):format(space.path, tostring(key)), 2)
+        error(component.unknown(space.path .. tostring(key)), 2)
       end,
       __newindex = function()
         error("components cannot be changed: a script adds a component with node:addComponent", 2)
@@ -249,7 +327,7 @@ local function find(name)
   local parts = split(name)
   for _, part in ipairs(parts) do
     if not component.isName(part) then
-      error(("%s is no type's name: each part of it is a name in Lua"):format(name), 0)
+      error(("%s is no type's name: each part of it is a name in Lua, of letters, digits and _, with no digit first, and no word of Lua's, such as end"):format(name), 0)
     end
   end
   local space = component.space()
@@ -285,7 +363,7 @@ local function find(name)
   if found then
     return found
   end
-  error(("no component type %s"):format(name), 0)
+  error(component.unknown(name), 0)
 end
 
 ---@type table<string, onlr.Type>
@@ -334,7 +412,12 @@ function component.type(name)
     error(t, 0)
   end
   if type(t) ~= "table" then
-    error(file .. ": a component type's file returns a table", 0)
+    -- most often the line was forgotten, and require then gives true: the error names the file's end, where the line goes
+    local own, lines = name:match("[^.]*$"):gsub("^%l", string.upper), 0
+    for _ in love.filesystem.lines(file) do
+      lines = lines + 1
+    end
+    error(("%s:%d: the file does not return its component type: its last line returns the type's table, such as return %s"):format(file, math.max(1, lines), own), 0)
   end
   if rawget(t, "isEnabled") and t.isEnabled ~= isEnabled or rawget(t, "setEnabled") and t.setEnabled ~= setEnabled then
     error(file .. ": isEnabled and setEnabled are the engine's", 0)
