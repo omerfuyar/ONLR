@@ -78,7 +78,7 @@ check.run(function()
     kept[#kept + 1] = name
   end
   table.sort(kept)
-  check.equal(kept, { "nodes", "one", "read", "two" }, "the picture of the nodes stays while two others take the passes")
+  check.equal(kept, { "mixed", "nodes", "one", "read", "two" }, "the picture of the nodes stays while two others take the passes")
   -- multiply: the moved picture times the nodes as they were leaves only where both are
   glowing.components.onlr.shader.passes[2].blend = "multiply"
   at = draw()
