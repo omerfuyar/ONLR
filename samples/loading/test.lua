@@ -66,15 +66,17 @@ check.run(function()
   check.equal({ onlr.tree.root.name, countLoaded() }, { "Start", #KEYS }, "they stay when another root loads")
   -- the switch reads nothing from disk
   local two = data.load("image", "images/two.png")
-  local newImage, newSource, newShader = love.graphics.newImage, love.audio.newSource, love.graphics.newShader
+  -- plain tables for the Lua check, which would take LÖVE's functions to give nothing in every file
+  local graphics, audio = love.graphics --[[@as table]], love.audio --[[@as table]]
+  local newImage, newSource, newShader = graphics.newImage, audio.newSource, graphics.newShader
   local made = 0
   local function counted()
     made = made + 1
   end
-  love.graphics.newImage, love.audio.newSource, love.graphics.newShader = counted, counted, counted
+  graphics.newImage, audio.newSource, graphics.newShader = counted, counted, counted
   onlr.tree.loadRoot("nodes/far.lua")
   check.frames(1)
-  love.graphics.newImage, love.audio.newSource, love.graphics.newShader = newImage, newSource, newShader
+  graphics.newImage, audio.newSource, graphics.newShader = newImage, newSource, newShader
   local files = onlr.tree.root.components.files
   check.equal({ onlr.tree.root.name, made }, { "Far", 0 }, "the root changes with no file left to load")
   check.equal({ files.pictures[2], files.pictures[2]:getWidth() }, { two, (love.graphics.newImage("images/two.png")):getWidth() }, "with the pictures that were loaded")
