@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
     version = "3.1.7",
+    commit = "72d6b13dfa525564f6e1a533d71eaa8235a5e96c",
     source = "https://github.com/kikito/bump.lua",
     license = "MIT",
   },

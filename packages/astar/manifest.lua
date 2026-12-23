@@ -11,6 +11,7 @@ return {
   -- Thijs Schreijer's binaryheap.lua, MIT, which the library ships beside it.
   library = {
     version = "0684717",
+    commit = "068471746b746f0a62c421d13311c5206ec4080b",
     source = "https://github.com/xiejiangzhi/astar",
     license = "MIT",
   },
