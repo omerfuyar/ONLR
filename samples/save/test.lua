@@ -1,5 +1,5 @@
 -- Checks saving (DESIGN 7.3, 11.15): onlr.saved says what a save keeps, onlr.save takes a snapshot and puts it back, and the binser
--- package keeps it in the save folder. A changed place, coins, a taken coin, a closed door, the top node's settings and a spawned
+-- package keeps it in the save folder. A changed place, tags, coins, a taken coin, a closed door, the top node's settings and a spawned
 -- bullet come back; what is not saved does not; a save's values are set before the nodes start; and the errors name what is wrong.
 local check = require("check")
 local onlr = require("onlr")
@@ -26,6 +26,10 @@ check.run(function()
   assert(onlr.tree.find("Coin A")):destroy()
   assert(onlr.tree.find("Door")):setActive(false)
   settings.volume, settings.name, settings.tint = 0.3, "Ada", { 1, 0, 0, 1 }
+  -- the player's onlr.saved keeps its tags, and the door's does not
+  player:addTag("angry")
+  player:removeTag("calm")
+  assert(onlr.tree.find("Door")):addTag("angry")
   onlr.tree.spawn("nodes/bullet.lua", 70, 10, level)
   onlr.tree.spawn("nodes/spark.lua", 5, 5, level)
   check.frames(1)
@@ -54,6 +58,8 @@ check.run(function()
   check.equal(player.posX, 50, "a saved place comes back")
   check.equal(player.rot, 0.5, "and its turn")
   check.equal(player.components.player.coins, 3, "a saved property comes back")
+  check.equal(player:getTags(), { "hero", "angry" }, "its tags come back as scripts left them")
+  check.equal(onlr.tree.findAllByTag("angry"), { player }, "a node whose tags are not saved has its file's")
   check.equal(player.components.player.startCoins, 3, "before the component starts")
   check.equal(player.components.player.speed, 100, "a property that is not saved is the file's")
   check.equal(onlr.tree.find("Coin A"), nil, "a taken coin stays taken")
@@ -78,6 +84,19 @@ check.run(function()
     save.read("slot3")
     check.frames(1)
     check.equal(switch.turned, { "on Coin B", "on Door", "off Coin B", "off Door" }, "the root's file turns them on, the save off, in the tree's order")
+  end
+
+  -- a node that lost its last tag comes back with none, and a change after the read leaves the snapshot as it was
+  player = assert(onlr.tree.find("Player"))
+  player:removeTag("hero")
+  player:removeTag("angry")
+  local bare = onlr.save.snapshot()
+  for _ = 1, 2 do
+    onlr.save.restore(bare)
+    check.frames(1)
+    player = assert(onlr.tree.find("Player"))
+    check.equal(player:getTags(), {}, "a node saved with no tag has none")
+    player:addTag("late")
   end
 
   -- Saved again after it was read, the taken coin is still taken: the read noted it.

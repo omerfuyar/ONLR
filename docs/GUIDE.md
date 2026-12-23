@@ -412,7 +412,7 @@ Notes on property options:
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
-**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. An instance that changes its tags keeps its own list. Use them to tell nodes apart in a script:
+**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script:
 
 ``` lua
 function Coin:contact(other)

@@ -12,6 +12,8 @@ Saved.description = "Marks a node and selected component properties to persist i
 Saved.place = onlr.property.bool(true, { description = "Save node transform (position, rotation, scale, z)" })
 ---Save whether the node is active
 Saved.active = onlr.property.bool(false, { description = "Save whether the node is active" })
+---Save the tags that scripts gave the node or took
+Saved.tags = onlr.property.bool(false, { description = "Save the tags that scripts gave the node or took" })
 ---Remember whether this node was destroyed or dynamically spawned
 Saved.exists = onlr.property.bool(true, { description = "Remember whether this node was destroyed or dynamically spawned" })
 ---Component properties to include in save files (eg. player.coins)
