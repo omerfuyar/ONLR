@@ -322,6 +322,26 @@ local function know(name)
   space.names[parts[#parts]] = true
 end
 
+-- Whether a file is there under its name's own capitals. Windows and macOS also find log.lua as Log.lua, and a game that names it so
+-- would fail on Linux, on Android and in a .love file, so the engine refuses it everywhere (DESIGN 6.1).
+local function isFile(file)
+  if not love.filesystem.getInfo(file, "file") then
+    return false
+  end
+  local dir = ""
+  for part in file:gmatch("[^/]+") do
+    local found = false
+    for _, item in ipairs(love.filesystem.getDirectoryItems(dir)) do
+      found = found or item == part
+    end
+    if not found then
+      return false
+    end
+    dir = dir == "" and part or dir .. "/" .. part
+  end
+  return true
+end
+
 -- Finds a type's file: in the project's components/ and ira-scripts/ first, then in a package's (DESIGN 6.1).
 local function find(name)
   local parts = split(name)
@@ -353,7 +373,7 @@ local function find(name)
   end
   local found
   for _, file in ipairs(candidates) do
-    if love.filesystem.getInfo(file, "file") then
+    if isFile(file) then
       if found and isScript(file) then
         error(("a script and an ira-script cannot have one name: %s"):format(name), 0)
       end
