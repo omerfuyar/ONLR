@@ -389,10 +389,6 @@ Kept as they are, by the owner's choice:
 
 Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686ec4c`), by area, the most important first. P1 is a bug, or a design flaw that gets harder to fix with each feature; P2 is worth doing in its batch under [Next](#next); P3 when the code is touched. Each was checked at the lines it names. Times are of OpenECS's Release build and LÖVE 11.5, run offscreen. Measured on 2026-12-15 (`samples/speed`, 5000 nodes, middle of three runs): update 0.94 ms, draw 4.10 ms, frame end 0.00 ms; with 20 spawned and 20 destroyed per frame: update 0.96 ms, draw 4.09 ms, frame end 0.15 ms. Items already in the 2026-12-15 five-batch plan under [Next](#next) are not repeated here.
 
-**Engine**
-
-- **P3 · Engine components `saved` and `shader` import private `onlr.library.*` modules.** `packages/onlr/components/saved.lua:4`, `shader.lua:5` Expose any needed hooks on the public `onlr` interface so user scripts can do the same (DESIGN 2.1). Size: S.
-
 **Runner and link**
 
 - **P3 · An undo makes the tree again.** The drag's half was done on 2026-12-05: the preview sends only the bounds that a change moved, after the frame (DESIGN 12.3, 12.4), and the editor reads a link when something arrives on it (12.2), so a drag of one node of `samples/speed`'s 5000 shows in 14 ms offscreen and 11 to 15 ms on the owner's screen, against 95 to 99 ms before, at about 60 and 84 frames a second, against 7 and 8. An undo still reads its text back and makes the file's tree again; keep the tree that an undo of an edit in place gives. Size: M.

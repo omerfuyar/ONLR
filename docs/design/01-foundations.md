@@ -29,7 +29,7 @@ A game made with ONLR is built in layers. Each uses only the layers above it in 
 | 5. The game's data | The project's manifest and node files, which name component types and hold their values (3, 4).                 | The user, through the editor       | Component types, by name       |
 
 - The engine and the libraries do not know each other. A component is where they meet: it is called by the engine, and it calls a library.
-- All three kinds of component are the same thing to the engine. The engine's own and a package's can do nothing that a script cannot.
+- All three kinds of component are the same thing to the engine. The engine's own and a package's can do nothing that a script cannot. `onlr.shader` and `onlr.screen` read a module of the engine that scripts do not, for the values that a shader's file declares and for push, and a script does the same with its own properties and LÖVE's `shader:send` (6.2), and with a library.
 - The editor is not a layer of the game. It is another program: it reads and writes the game's data, and asks the runner (12) what the components declare and how the nodes look.
 
 ### 2.2 In this repository
