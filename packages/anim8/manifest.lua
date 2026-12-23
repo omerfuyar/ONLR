@@ -8,8 +8,10 @@ return {
   version = "0.2.0",
   license = "0BSD",
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
+  -- commit is after v2.3.1 (PR #36, the %f fix for float frame counts).
   library = {
     version = "2.3.1",
+    commit = "c8c9b98349ae36f62785b0d6782f6d71f476a24f",
     source = "https://github.com/kikito/anim8",
     license = "MIT",
   },

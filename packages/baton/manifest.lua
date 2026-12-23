@@ -10,6 +10,7 @@ return {
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   library = {
     version = "1.0.2",
+    commit = "3defe19f8f0da1a457ba86095e6f6a3c7ee6a8e9",
     source = "https://github.com/tesselode/baton",
     license = "MIT",
   },
