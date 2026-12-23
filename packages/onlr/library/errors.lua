@@ -33,6 +33,43 @@ function errors.source(message)
   return innermost or called and life.current or nil
 end
 
+-- The engine's files that call the components' functions: a frame's, and node:send's.
+local CALLERS = { "onlr/library/life.lua", "onlr/library/node.lua" }
+
+---The component that says a warning (DESIGN 7.2), read from the stack: the innermost one whose function the engine called, so a body
+---is named and not the world whose function it called. In the node view the editor's runner calls them, and the outermost is named.
+---life.current alone is wrong once a script caught an error, and after a drawTree drew its nodes: it is then another component.
+---It counts for a function that takes no self.
+---@return onlr.Record?
+function errors.speaker()
+  local outermost, inner
+  local called = false
+  local level = 2
+  while true do
+    local info = debug.getinfo(level, "S")
+    if not info then
+      break
+    end
+    local engine = false
+    for _, file in ipairs(CALLERS) do
+      engine = engine or info.source:find(file, 1, true) ~= nil
+    end
+    -- inner is the component of the frame that this one called
+    if engine and inner then
+      return inner
+    end
+    called = called or engine
+    inner = nil
+    if info.what ~= "C" then
+      local _, first = debug.getlocal(level, 1)
+      inner = type(first) == "table" and life.records[first] or nil
+      outermost = inner or outermost
+    end
+    level = level + 1
+  end
+  return outermost or called and life.current or nil
+end
+
 -- A block as a person finds it, by the name that the graph panel's Find lists, and by its id: "Set Property open (block s3tc00)".
 -- The graph is read again, as an error is rare; when it cannot be, the id alone.
 local function blockName(graph, path, id)

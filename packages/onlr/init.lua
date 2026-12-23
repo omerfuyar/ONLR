@@ -124,8 +124,9 @@ local GAME = {}
 ---@param text string
 function onlr.warn(text)
   text = tostring(text)
-  local life = package.loaded["onlr.library.life"]
-  local current = life and life.current
+  local current = onlr.errors.speaker()
+  -- the runner names life.current, which may be another component's by now
+  require("onlr.library.life").current = current
   local said = warned[current or GAME]
   if not said then
     said = {}
@@ -139,8 +140,7 @@ function onlr.warn(text)
   if p and p.warn and p.warn(text) then
     return
   end
-  local node = current and current.node
-  print(("Warning: %s%s"):format(node and ("%s on %s: "):format(current.type.name, node.name) or "", text))
+  print(("Warning: %s%s"):format(current and ("%s on %s: "):format(current.type.name, current.node.name) or "", text))
 end
 
 local translate = require("onlr.library.translate")
