@@ -6,6 +6,7 @@ local ecs = require("ecs")
 local ui = require("ui")
 local fields = require("fields")
 local project = require("project")
+local services = require("services")
 local nodeview = require("nodeview")
 local console = require("console")
 local fs = require("fs")
@@ -224,7 +225,8 @@ local function dropped(file, id, where, dataType, value)
         madeId, message = project.addInstance(file, target.path, inside, 0, 0)
       elseif inside and IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
-        madeId = project.addNode(file, target.path, { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } })
+        local res = services.addNode(file, target.path, { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } })
+        madeId, message = res.id, res.error
       end
       say(nil, message)
       made[#made + 1] = madeId
@@ -285,10 +287,12 @@ function Hierarchy:menu(file, id, x, y)
   local node = id and tree.index[id]
   local one = #paths == 1
   local function add(parent)
-    local made = project.addNode(file, parent, {})
-    if made then
+    local res = services.addNode(file, parent, {})
+    if res.ok and res.id then
       self:setOpen(parent, true)
-      project.choose(file, { made })
+      project.choose(file, { res.id })
+    else
+      say(false, res.error)
     end
   end
   if not node then
@@ -325,7 +329,8 @@ function Hierarchy:menu(file, id, x, y)
       end
     end },
     { label = "Delete", keys = "Delete", enabled = not isFirst, onClick = function()
-      say(project.deleteNodes(file, paths))
+      local res = services.removeNode(file, paths)
+      say(res.ok, res.error)
     end },
     { line = true },
     { label = "Select with children", keys = "Shift+A", onClick = nodeview.selectWithChildren },
@@ -430,7 +435,8 @@ function Hierarchy:fileTree(file, children)
         renaming.text = text
       end, onSubmit = function(text)
         self.renaming = nil
-        project.setField(file, { renaming.path }, "name", text)
+        local res = services.setField(file, { renaming.path }, "name", text)
+        say(res.ok, res.error)
       end }),
       ui.button("Cancel", { id = "cancel", tooltip = "Cancel", keys = "Escape", onClick = function()
         self.renaming = nil

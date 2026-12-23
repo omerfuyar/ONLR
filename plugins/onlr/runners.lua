@@ -536,6 +536,35 @@ function runners.askShader(path)
 end
 
 local builds = {} ---@type table<string, fun(answer: table)>
+local checks = {} ---@type table<integer, { files: string[], done: fun(answer: table) }>
+local nextCheckId = 0
+
+local function failChecks(reason)
+  local pending = checks
+  checks = {}
+  for _, item in pairs(pending) do
+    item.done({ ok = false, checked = item.files, errors = { { message = reason } } })
+  end
+end
+
+---Asks the preview to load node files and call loadEditor on their components, returning errors as plain values (DESIGN 12.5).
+---@param files string[]
+---@param done fun(answer: table)
+function runners.askCheck(files, done)
+  runners.ensurePreview()
+  if not preview then
+    done({ ok = false, checked = files, errors = { { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } } })
+    return
+  end
+  nextCheckId = nextCheckId + 1
+  local id = nextCheckId
+  checks[id] = { files = files, done = done }
+  if preview.ready then
+    sendFiles(files)
+    send(preview, { type = "question", check = files, id = id })
+    owe(preview, "check:" .. id)
+  end
+end
 
 ---Asks the preview for a graph's built code (DESIGN 12.5): for Copy as GLSL and Copy as Lua script, the whole of it (DESIGN 13.9).
 ---done gets the answer: its code and lines, or its error. A preview that is starting, as after a script's change, is asked once it
@@ -608,6 +637,7 @@ end
 function runners.stopPreview()
   stop(preview)
   preview = nil
+  failChecks("The preview stopped.")
 end
 
 ---Sets what a node view shows, and asks the preview to draw it.
@@ -738,6 +768,7 @@ local function previewEnded(what)
     links = { { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process", onClick = runners.restartPreview } }
   end
   runners.down = why
+  failChecks(why)
   console.add(why, "error", links, "preview")
   runners.onView("down", { message = why })
   ecs.event.emit("onlr.state")
@@ -767,6 +798,11 @@ function fromPreview.hello(message)
   end
   for _, name in ipairs(project.typeNames()) do
     ask(name)
+  end
+  -- queued checks run after file sync and type answers, so the preview checks what the editor holds
+  for id, item in pairs(checks) do
+    send(runner, { type = "question", check = item.files, id = id })
+    owe(runner, "check:" .. id)
   end
   -- the types of blocks, which the project's engine gives, so they are asked again with each start, as its engine may have changed
   -- (DESIGN 12.5)
@@ -853,6 +889,18 @@ function fromPreview.buildAnswer(message)
   builds[message.path] = nil
   if done then
     done(message)
+  end
+end
+
+-- A check's errors, which the editor asked for (DESIGN 12.5).
+function fromPreview.checkAnswer(message)
+  if preview then
+    preview.owed["check:" .. tostring(message.id)] = nil
+  end
+  local item = checks[message.id]
+  checks[message.id] = nil
+  if item then
+    item.done(message)
   end
 end
 

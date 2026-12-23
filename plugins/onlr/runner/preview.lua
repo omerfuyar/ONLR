@@ -289,6 +289,43 @@ local function answerBuild(path, kind, block, whole)
   send(out)
 end
 
+-- Checks node files by building them with build.file(path, true) and calling loadEditor on each component, collecting errors as
+-- plain values without leaving any node alive (DESIGN 12.5).
+local function answerCheck(files, id)
+  local errors = {}
+  local list = type(files) == "table" and files or {}
+  for _, path in ipairs(list) do
+    local ok, root = pcall(build.file, path, true)
+    if not ok then
+      local file, line, rest = tostring(root):match("^([^:\n]+):(%d+): (.*)$")
+      errors[#errors + 1] = { file = file or path, line = tonumber(line), message = rest or tostring(root) }
+    else
+      for _, entry in ipairs(ordered(root)) do
+        local node = entry.node
+        for _, msg in ipairs(node._errors or {}) do
+          errors[#errors + 1] = { file = node._file or path, node = node._path, message = tostring(msg) }
+        end
+        for _, r in ipairs(node._records or {}) do
+          local c = r.component
+          if c.loadEditor then
+            local okLoad, err = pcall(c.loadEditor, c)
+            if not okLoad then
+              errors[#errors + 1] = {
+                file = node._file or path,
+                node = node._path,
+                component = r.type and r.type.name or nil,
+                message = tostring(err),
+              }
+            end
+          end
+        end
+      end
+      life.finish(root, data)
+    end
+  end
+  send({ type = "checkAnswer", id = id, checked = list, errors = errors })
+end
+
 local FIELDS = { name = true, posX = true, posY = true, rot = true, sclX = true, sclY = true }
 
 local handlers = {}
@@ -471,6 +508,8 @@ function handlers.question(message, block)
   if message.blocks then
     -- the types of blocks, which the graph panel offers (DESIGN 6.8, 12.5)
     send({ type = "blocksAnswer", types = graph.types() })
+  elseif message.check ~= nil then
+    answerCheck(message.check, message.id)
   elseif message.build then
     answerBuild(message.build, message.kind, block, message.whole)
   elseif message.shader then

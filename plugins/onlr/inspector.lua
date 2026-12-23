@@ -5,6 +5,7 @@ local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
 local project = require("project")
+local services = require("services")
 local nodeview = require("nodeview")
 local console = require("console")
 local shared = require("shared")
@@ -1217,7 +1218,7 @@ function Inspector:fileSubject(out)
           runners.change(file, path, { [field] = value })
         end
       else
-        project.setField(file, paths, field, value)
+        services.setField(file, paths, field, value)
       end
     end
   end
@@ -1355,7 +1356,7 @@ function Inspector:fileSubject(out)
           nodeview.showValues(file, typeName, name, value)
         else
           nodeview.showValues(nil)
-          project.setProperty(file, paths, typeName, name, value)
+          services.setProperty(file, paths, typeName, name, value)
         end
       end
     end
@@ -1373,7 +1374,7 @@ function Inspector:fileSubject(out)
         local c = node.components[typeName]
         if not node.own and c.base and c.changed[name] then
           return resetMark(cid .. ":" .. name, function()
-            project.setProperty(file, paths, typeName, name, nil)
+            services.setProperty(file, paths, typeName, name, nil)
           end, slot)
         end
       end
@@ -1441,7 +1442,7 @@ function Inspector:fileSubject(out)
           body[#body + 1] = ui.notice("error", ("The node has no %s, which %s needs. The game stops until it is added."):format(label, typeName),
             { id = cid .. ":need:" .. firstType }, {
             ui.button("Add", { id = cid .. ":addNeeds:" .. firstType, tooltip = "Add " .. firstType .. " to selected nodes", onClick = function()
-              project.addComponent(file, lacking, firstType)
+              services.addComponent(file, lacking, firstType)
             end }),
           })
         elseif where == "tree" and tree.first then
@@ -1452,7 +1453,7 @@ function Inspector:fileSubject(out)
             ui.button(rootOnly and "Add" or "Add on root", { id = cid .. ":addTree:" .. firstType,
               tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
               onClick = function()
-                project.addComponent(file, { tree.first.path }, firstType)
+                services.addComponent(file, { tree.first.path }, firstType)
               end }),
           })
         elseif where == "above" and tree.first then
@@ -1469,18 +1470,18 @@ function Inspector:fileSubject(out)
             buttons[#buttons + 1] = ui.button("Add here", { id = cid .. ":addHere:" .. firstType,
               tooltip = ("Add %s to selected nodes"):format(firstType),
               onClick = function()
-                project.addComponent(file, lacking, firstType)
+                services.addComponent(file, lacking, firstType)
               end })
             buttons[#buttons + 1] = ui.button("Add on root", { id = cid .. ":addRoot:" .. firstType,
               tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
               onClick = function()
-                project.addComponent(file, { tree.first.path }, firstType)
+                services.addComponent(file, { tree.first.path }, firstType)
               end })
           else
             buttons[#buttons + 1] = ui.button("Add", { id = cid .. ":addHere:" .. firstType,
               tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
               onClick = function()
-                project.addComponent(file, { tree.first.path }, firstType)
+                services.addComponent(file, { tree.first.path }, firstType)
               end })
           end
           body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(label, typeName),
@@ -1525,7 +1526,7 @@ function Inspector:fileSubject(out)
       if missingCollider then
         body[#body + 1] = ui.notice("warning", "Add a physics.collider on this node or a child for it to collide.", nil, {
           ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to selected nodes", onClick = function()
-            project.addComponent(file, paths, "physics.collider")
+            services.addComponent(file, paths, "physics.collider")
           end }),
         })
       end
@@ -1643,10 +1644,10 @@ function Inspector:fileSubject(out)
               end
             end
             if aChanged then
-              project.setProperty(file, paths, typeName, aName, nil)
+              services.setProperty(file, paths, typeName, aName, nil)
             end
             if bChanged then
-              project.setProperty(file, paths, typeName, bName, nil)
+              services.setProperty(file, paths, typeName, bName, nil)
             end
           end)
         end
@@ -1771,9 +1772,9 @@ function Inspector:fileSubject(out)
           { line = true },
           { label = "Remove component", enabled = #neededBy == 0,
             tooltip = #neededBy > 0 and needsIt(neededBy) or nil, onClick = function()
-            local _, message = project.removeComponent(file, paths, typeName)
-            if message then
-              console.add(message, "warn", nil, "onlr")
+            local res = services.removeComponent(file, paths, typeName)
+            if res.error then
+              console.add(res.error, "warn", nil, "onlr")
             end
           end },
         })
@@ -1828,7 +1829,7 @@ function Inspector:addComponent(out, key, file, paths, offered, conflictsMap)
         if package then
           project.addPackageComponent(file, paths, name, package)
         else
-          project.addComponent(file, paths, name)
+          services.addComponent(file, paths, name)
         end
         self.panel:redraw()
       end, conflictsMap, project.missingPackageTypes())

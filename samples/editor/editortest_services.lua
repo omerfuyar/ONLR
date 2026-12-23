@@ -1,0 +1,192 @@
+-- The editor's project services test (DESIGN 12.5, 13.1): checks plain-value calls, error handling, auto-added needs, static
+-- warnings, preview checks, and single-step Ctrl+Z undo.
+
+local help = dofile("editorhelp.lua")
+local read, check = help.read, help.check
+
+local function write(path, text)
+  local file = assert(io.open(path, "wb"))
+  file:write(text)
+  file:close()
+end
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    local function waitUntil(condition, seconds)
+      for _ = 1, (seconds or 10) / 0.05 do
+        if condition() then
+          return true
+        end
+        test.wait(0.05)
+      end
+      return condition() and true or false
+    end
+    local function runCheck(file)
+      local done = false
+      local result
+      test.call("onlr.check", file or "", function(res)
+        result = res
+        done = true
+      end)
+      check(waitUntil(function() return done end, 20), "onlr.check responds for " .. (file ~= "" and file or "all files"))
+      return result
+    end
+    local function undo()
+      test.key("Ctrl+Z")
+      test.wait()
+    end
+
+    -- wait for the preview and its type answers so needs/conflicts are ready
+    check(waitUntil(function()
+      return test.call("onlr.previewReady") and test.call("onlr.typeAnswered", "onlr.shape") and test.call("onlr.typeAnswered", "thing")
+    end, 20), "preview starts and answers types")
+
+    local startText = read("nodes/start.lua")
+    local rootId = "st4rt0"
+
+    -- onlr.check: clean project (all files), single file, and missing file
+    local clean = runCheck("")
+    check(clean and clean.ok == true, "clean project passes onlr.check")
+    check(#(clean.errors or {}) == 0, "clean project has no errors")
+    check(type(clean.checked) == "table" and #clean.checked >= 4, "onlr.check lists checked node files")
+    local single = runCheck("nodes/start.lua")
+    check(single and single.ok == true and #single.checked == 1 and single.checked[1] == "nodes/start.lua", "single-file onlr.check")
+    local missing = runCheck("nodes/does_not_exist.lua")
+    check(missing and missing.ok == false and #(missing.errors or {}) == 1, "missing file fails onlr.check")
+
+    -- onlr.addNode: root default, explicit parent, props, invalid parent, and Ctrl+Z undo
+    local badParent = test.call("onlr.addNode", "nodes/start.lua", "zzzzzz", {})
+    check(badParent and badParent.ok == false and type(badParent.error) == "string", "addNode refuses unknown parent")
+    local addedRoot = test.call("onlr.addNode", "nodes/start.lua", "", { name = "ServiceNode", posX = 12, posY = 34 })
+    check(addedRoot and addedRoot.ok == true and type(addedRoot.id) == "string", "addNode adds child under root")
+    local childId = addedRoot.id
+    check(test.call("onlr.text", "nodes/start.lua"):find('name = "ServiceNode"', 1, true) ~= nil, "addNode writes props")
+    local addedNested = test.call("onlr.addNode", "nodes/start.lua", childId, { name = "Nested" })
+    check(addedNested and addedNested.ok == true and type(addedNested.id) == "string", "addNode adds child under explicit parent")
+    undo()
+    check(not test.call("onlr.text", "nodes/start.lua"):find('name = "Nested"', 1, true), "Ctrl+Z undoes nested addNode")
+    undo()
+    check(test.call("onlr.text", "nodes/start.lua") == startText, "Ctrl+Z undoes root addNode")
+
+    -- onlr.setField: valid field, invalid field, and Ctrl+Z undo
+    local badField = test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "nope", 1)
+    check(badField and badField.ok == false and type(badField.error) == "string", "setField refuses unknown field")
+    local setPos = test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "posX", 77)
+    check(setPos and setPos.ok == true, "setField updates posX")
+    check(test.call("onlr.text", "nodes/start.lua"):find("posX = 77,", 1, true) ~= nil, "setField writes posX = 77")
+    undo()
+    check(test.call("onlr.text", "nodes/start.lua") == startText, "Ctrl+Z undoes setField")
+
+    -- onlr.setProperty: set, reset with nil, missing component error, and Ctrl+Z undo
+    local missingComp = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "onlr.sprite", "image", "x.png")
+    check(missingComp and missingComp.ok == false and type(missingComp.error) == "string", "setProperty refuses missing component")
+    local setSpeed = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "speed", 99)
+    check(setSpeed and setSpeed.ok == true, "setProperty updates speed")
+    check(test.call("onlr.text", "nodes/start.lua"):find("speed = 99,", 1, true) ~= nil, "setProperty writes speed = 99")
+    local resetSpeed = test.call("onlr.setProperty", "nodes/start.lua", "aaaaaa", "thing", "speed", nil)
+    check(resetSpeed and resetSpeed.ok == true, "setProperty resets speed with nil")
+    check(not test.call("onlr.text", "nodes/start.lua"):find("speed = 99,", 1, true), "reset removes speed = 99")
+    undo()
+    undo()
+    check(test.call("onlr.text", "nodes/start.lua") == startText, "Ctrl+Z undoes setProperty")
+
+    -- Add bump and physics packages to test auto-added needs, refusal, conflicts, and check warnings
+    check(test.call("onlr.addPackage", "bump"), "addPackage adds bump")
+    check(test.call("onlr.addPackage", "physics"), "addPackage adds physics")
+    check(waitUntil(function()
+      return test.call("onlr.previewReady")
+        and test.call("onlr.typeAnswered", "bump.body")
+        and test.call("onlr.typeAnswered", "physics.body")
+        and test.call("onlr.typeAnswered", "physics.collider")
+    end, 20), "preview answers bump and physics types")
+
+    local unknownType = test.call("onlr.addComponent", "nodes/start.lua", rootId, "no.such.type")
+    check(unknownType and unknownType.ok == false and type(unknownType.error) == "string", "addComponent refuses unknown type")
+
+    local targetNode = test.call("onlr.addNode", "nodes/start.lua", "", { name = "Actor" }).id
+    local addBump = test.call("onlr.addComponent", "nodes/start.lua", targetNode, "bump.body")
+    check(addBump and addBump.ok == true, "addComponent adds bump.body")
+    local addedSet = {}
+    for _, name in ipairs(addBump.added or {}) do
+      addedSet[name] = true
+    end
+    check(addedSet["onlr.shape"] and addedSet["bump.body"], "addComponent reports auto-added onlr.shape and bump.body")
+
+    -- removeComponent refuses onlr.shape while bump.body needs it
+    local blockedRemove = test.call("onlr.removeComponent", "nodes/start.lua", targetNode, "onlr.shape")
+    check(blockedRemove and blockedRemove.ok == false and tostring(blockedRemove.error):find("bump.body", 1, true) ~= nil,
+      "removeComponent refuses component needed by another")
+
+    -- add physics.body (auto-adds physics.collider) then remove collider to trigger conflict + missing-collider + missing-world warnings
+    local addPhys = test.call("onlr.addComponent", "nodes/start.lua", targetNode, "physics.body")
+    check(addPhys and addPhys.ok == true, "addComponent adds physics.body")
+    local remCol = test.call("onlr.removeComponent", "nodes/start.lua", targetNode, "physics.collider")
+    check(remCol and remCol.ok == true, "removeComponent removes physics.collider")
+
+    local warned = runCheck("nodes/start.lua")
+    check(warned and warned.ok == true and #(warned.errors or {}) == 0, "warnings do not fail preview load")
+    local sawNeed, sawConflict, sawCollider = false, false, false
+    for _, w in ipairs(warned.warnings or {}) do
+      if w.node == targetNode and w.kind == "need" and w.where == "tree" and w.component == "bump.body" then
+        sawNeed = true
+      elseif w.node == targetNode and w.kind == "conflict" then
+        sawConflict = true
+      elseif w.node == targetNode and w.kind == "collider" and w.component == "physics.body" then
+        sawCollider = true
+      end
+    end
+    check(sawNeed, "onlr.check reports missing tree need for bump.body")
+    check(sawConflict, "onlr.check reports bump.body / physics.body conflict")
+    check(sawCollider, "onlr.check reports missing physics.collider")
+
+    -- Parses a node file's current editor text and returns the node table with id, or nil.
+    local function nodeIn(file, id)
+      local data = assert(load(test.call("onlr.text", file), file, "t", {}))()
+      local function find(n)
+        if n.id == id then
+          return n
+        end
+        for _, child in ipairs(n.children or {}) do
+          local found = find(child)
+          if found then
+            return found
+          end
+        end
+      end
+      return find(data)
+    end
+
+    -- removeComponent succeeds once dependent is gone; undo restores it
+    check(test.call("onlr.removeComponent", "nodes/start.lua", targetNode, "bump.body").ok, "removeComponent removes bump.body")
+    check(test.call("onlr.removeComponent", "nodes/start.lua", targetNode, "onlr.shape").ok, "removeComponent removes onlr.shape once unused")
+    undo()
+    local restored = nodeIn("nodes/start.lua", targetNode)
+    check(restored and restored.components and restored.components.onlr and restored.components.onlr.shape ~= nil,
+      "Ctrl+Z undoes removeComponent")
+
+    -- removeNode refuses root and succeeds on child; undo restores child
+    local badRoot = test.call("onlr.removeNode", "nodes/start.lua", rootId)
+    check(badRoot and badRoot.ok == false and type(badRoot.error) == "string", "removeNode refuses root node")
+    local remNode = test.call("onlr.removeNode", "nodes/start.lua", targetNode)
+    check(remNode and remNode.ok == true, "removeNode removes child node")
+    check(nodeIn("nodes/start.lua", targetNode) == nil, "child node is gone after removeNode")
+    undo()
+    check(nodeIn("nodes/start.lua", targetNode) ~= nil, "Ctrl+Z undoes removeNode")
+
+    -- onlr.check catches syntax / load errors in a node file and recovers when restored
+    write("nodes/broken.lua", "return {\n  format = 1,\n  id = 'br0k3n',\n")
+    test.call("onlr.added", "nodes/broken.lua")
+    local broken = runCheck("nodes/broken.lua")
+    check(broken and broken.ok == false and #(broken.errors or {}) >= 1, "onlr.check reports syntax error in broken node file")
+    check(broken.errors[1].file == "nodes/broken.lua" and type(broken.errors[1].message) == "string", "error carries plain file and message")
+    write("nodes/broken.lua", 'return { format = 1, id = "br0k3n", name = "Fixed" }\n')
+    check(waitUntil(function()
+      return test.call("onlr.text", "nodes/broken.lua"):find("Fixed", 1, true) ~= nil
+    end, 5), "editor reads fixed nodes/broken.lua from disk")
+    local fixed = runCheck("nodes/broken.lua")
+    check(fixed and fixed.ok == true and #(fixed.errors or {}) == 0,
+      "onlr.check passes once node file is fixed: " .. tostring(fixed and fixed.errors and fixed.errors[1] and fixed.errors[1].message))
+  end,
+}
