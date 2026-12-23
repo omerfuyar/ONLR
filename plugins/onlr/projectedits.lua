@@ -265,10 +265,11 @@ local function setNodeField(node, field, value)
   if not node.own then
     default = node.base[field]
   end
-  if value == default then
+  if value == nil or format.same(value, default) then
     t[field] = nil
   else
-    t[field] = value
+    -- a copy, as a list, such as the tags, given to many nodes is each node's own
+    t[field] = format.copy(value)
   end
   if not IN_PLACE[field] then
     return false

@@ -129,7 +129,7 @@ local function values()
       end
       list[#list + 1] = {
         n = n, name = node.name, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        z = node._z, active = node._active, components = components,
+        z = node._z, active = node._active, tags = node:getTags(), components = components,
       }
     end
   end
@@ -321,6 +321,13 @@ function handlers.set(message)
     node:setZ(message.value)
   elseif message.field == "active" then
     node:setActive(message.value)
+  elseif message.field == "tags" then
+    for _, tag in ipairs(node:getTags()) do
+      node:removeTag(tag)
+    end
+    for _, tag in ipairs(message.value) do
+      node:addTag(tag)
+    end
   end
 end
 

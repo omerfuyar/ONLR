@@ -14,6 +14,7 @@ local FIELDS = {
   sclY = true,
   z = true,
   active = true,
+  tags = true,
   componentOrder = true,
 }
 
@@ -396,7 +397,7 @@ local functions = {
   },
   setField = {
     sig = "value(string file, value node, string field, value value)",
-    doc = "Set a node field on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param field Field name (name, posX, posY, rot, sclX, sclY, z, active, componentOrder)\n@param value New field value, or nil for default\n@return { ok } or { ok = false, error }",
+    doc = "Set a node field on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param field Field name (name, posX, posY, rot, sclX, sclY, z, active, tags, componentOrder)\n@param value New field value, or nil for default\n@return { ok } or { ok = false, error }",
     fn = setField,
   },
   setProperty = {

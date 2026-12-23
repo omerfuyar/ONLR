@@ -789,6 +789,21 @@ check.run(function()
     "a method: its object first, of its class's kind; an alias of texts gives choices")
   check.equal({ position.call.pure, #position.call.outputs, position.call.outputs[2].name }, { true, 2, "y" },
     "LÖVE's get functions are value blocks, with each value of their return")
+  -- the engine's functions of tags, as an ira-script's calls (DESIGN 7.2)
+  local function engineCalls(path, module)
+    local text = assert(love.filesystem.read(path))
+    annotations.scan(text, classes, aliases)
+    local byLabel = {}
+    for _, entry in ipairs(annotations.read(text, { module = module, place = { "Engine" }, classes = classes, aliases = aliases })) do
+      byLabel[entry.call.label] = entry.call
+    end
+    return byLabel
+  end
+  local ofNode, ofTree = engineCalls("packages/onlr/library/node.lua"), engineCalls("packages/onlr/library/tree.lua", "onlr.tree")
+  local hasTag, all = ofNode["Node:hasTag"], ofTree.findAllByTag
+  check.equal({ hasTag.pure, hasTag.inputs[2].kind, hasTag.outputs[1].kind }, { true, "string", "bool" }, "Has Tag gives a toggle")
+  check.equal({ ofNode["Node:addTag"].pure, #ofNode["Node:addTag"].outputs }, { nil, 0 }, "Add Tag runs in a flow")
+  check.equal({ all.pure, all.inputs[1].kind, all.outputs[1].kind }, { true, "string", "table" }, "Find All By Tag gives a table of nodes")
   check.ok(wires.meet("image", "love.Drawable", "script") and not wires.meet("love.Source", "love.Drawable", "script"),
     "an image joins a love.Drawable, and a Source does not")
   check.ok(wires.meet("value", "number", "script") and wires.meet("node", "value", "script"), "a value of no kind joins any pin")

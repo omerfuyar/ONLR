@@ -43,6 +43,13 @@ local function lay(node, entry, scope)
   if entry.active ~= nil then
     node._active = entry.active and true or false
   end
+  if entry.tags ~= nil then
+    -- a list of the node's own, as every instance shares the file's; a change's takes the place of the base's (DESIGN 9)
+    node._tags = {}
+    for i, tag in ipairs(entry.tags) do
+      node._tags[i] = tag
+    end
+  end
   if entry.componentOrder ~= nil then
     node._componentOrder = entry.componentOrder
   end

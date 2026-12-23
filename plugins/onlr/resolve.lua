@@ -33,6 +33,7 @@ local resolve = {}
 ---@field sclY number
 ---@field z number
 ---@field active boolean
+---@field tags string[] never nil: an empty list for none
 ---@field componentOrder string[]? the types that its components show and run in the order of, the rest after by their names
 ---@field base table<string, any> the fields without the shown file's change, which a change that is taken out goes back to
 ---@field changed table<string, boolean> the fields that the shown file's change sets
@@ -48,7 +49,7 @@ local resolve = {}
 ---@field changed table<string, boolean> the values that the shown file's change sets
 ---@field prefix table<string, string> for each value, the path before the ids that it names
 
-local FIELDS = { "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "componentOrder" }
+local FIELDS = { "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "tags", "componentOrder" }
 
 ---Splits a node file's components, tables in tables by the dots of their names, into tables by type name.
 ---A name that the project does not know is taken for a type, so its values are kept.
@@ -188,9 +189,9 @@ local function maker(ctx)
       ---@type onlr.editor.Node
       local node = {
         path = scope.prefix .. entry.id, id = entry.id, file = scope.file, own = scope.top,
-        posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true,
+        posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true, tags = {},
         -- the base starts with format.DEFAULTS, and the file's layers that are no change are laid over it
-        base = { posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true },
+        base = { posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true, tags = {} },
         changed = {}, components = {}, children = {}, errors = {},
       }
       if node.own then
@@ -261,7 +262,7 @@ local function maker(ctx)
       ---@type onlr.editor.Node
       local broken = {
         path = scope.prefix .. entry.id, id = entry.id, file = scope.file, own = false, instanceOf = entry.instance.base,
-        posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true,
+        posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true, tags = {},
         base = {}, changed = {}, components = {}, children = {}, errors = { message },
       }
       ctx.index[broken.path] = broken

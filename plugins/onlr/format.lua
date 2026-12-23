@@ -12,7 +12,7 @@ local data = assert(loadfile(require("ecs").plugin.folder .. "../../packages/onl
 format.FORMAT = data.FORMAT
 
 -- The order of a node's fields, and of the fields of an instance's change (DESIGN 5).
-local NODE = { "format", "id", "instance", "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "componentOrder", "components", "children" }
+local NODE = { "format", "id", "instance", "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "tags", "componentOrder", "components", "children" }
 -- The order of a manifest's fields (DESIGN 3.2). LÖVE's other settings come between window and defaultFilter.
 local MANIFEST_FIRST = { "format", "name", "id", "gameVersion", "loveVersion", "startNode", "topNode", "window" }
 local MANIFEST_LAST = { "defaultFilter", "fixedRate", "packages", "exclude" }
@@ -24,7 +24,7 @@ local BLOCK = { "id", "type", "x", "y", "inputs", "flow", "values" }
 
 ---A node's fields that a change of an instance may replace, with their defaults (DESIGN 5).
 ---@type table<string, any>
-format.DEFAULTS = { posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true }
+format.DEFAULTS = { posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true, tags = {} }
 
 local KEYWORDS = {}
 for word in ([[and break do else elseif end false for function global goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do

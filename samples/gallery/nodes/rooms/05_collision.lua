@@ -9,7 +9,7 @@ return {
       world = {},
     },
     room = {
-      about = "bump.world on the room, bump.body on each box. Arrows move; walls stop the player, coins are taken.",
+      about = "bump.world on the room, bump.body on each box. Arrows move; walls stop the player, and coins go to the node with the tag player.",
       title = "Collision of boxes (bump)",
     },
   },
@@ -19,6 +19,7 @@ return {
       name = "Player",
       posX = 80,
       posY = 200,
+      tags = { "player" },
       components = {
         arrows = {},
         bump = {

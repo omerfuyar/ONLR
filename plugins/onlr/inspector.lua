@@ -14,6 +14,7 @@ local format = require("format")
 local resolve = require("resolve")
 local runners = require("runners")
 local tilepanels = require("tilepanels")
+local tags = require("tags")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -1263,6 +1264,15 @@ function Inspector:fileSubject(out)
   ownRow("name", "Name", text(key .. ":name", common(nodes, function(n)
     return n.name
   end), setField("name")))
+  -- the tags change on each node beside its others, as one change of all the chosen nodes (DESIGN 13.4)
+  ownRow("tags", "Tags", tags.control(self.panel, key .. ":tags", nodes, function(tag, on)
+    local changes = {}
+    for _, node in ipairs(nodes) do
+      changes[node.path] = { tags = tags.with(node, tag, on) }
+    end
+    project.setFields(file, changes, (on and "Add tag " or "Remove tag ") .. tag)
+    self.panel:redraw()
+  end))
   for _, row in ipairs(FIELDS) do
     local names, stored, defaults, parts = {}, {}, {}, {}
     local isScale = row[1] == "Scale"
@@ -1872,6 +1882,9 @@ function Inspector:runningSubject(out)
     ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Enable or disable this node", onChange = setField("active") }),
   })
   own[#own + 1] = property("Name", nil, { text(key .. ":name", node.name, setField("name")) })
+  own[#own + 1] = property("Tags", nil, { tags.control(self.panel, key .. ":tags", { node }, function(tag, on)
+    nodeview.set({ node = node.n, field = "tags", value = tags.with(node, tag, on) })
+  end) })
   -- each row of FIELDS, its label and its fields side by side, as a node file's (DESIGN 13.4)
   for _, row in ipairs(FIELDS) do
     local parts = {}
