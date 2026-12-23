@@ -407,4 +407,4 @@ Recommendations from the reviews of 2026-11-24 and 2026-12-15 (reviewed at `686e
 
 **Documents**
 
-- **P3 · `GUIDE.md` omits `onlr.playTint` and 18 package component names; load errors are terse.** `runners.lua:110`, `property.lua:511`, `component.lua:200`, `:272` Add a concise package component table (including a "bump vs physics" guide box) to `docs/GUIDE.md` and improve missing-component / wrong-type error wording. Size: S.
+- **P3 · Load errors are terse.** `runners.lua:110`, `property.lua:511`, `component.lua:200`, `:272` Improve missing-component / wrong-type error wording. Size: S.
