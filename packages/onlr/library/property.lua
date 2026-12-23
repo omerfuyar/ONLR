@@ -10,6 +10,8 @@
 local data = require("onlr.library.data")
 local curve = require("onlr.library.curve")
 local gradient = require("onlr.library.gradient")
+local tileset = require("onlr.library.tileset")
+local life = require("onlr.library.life")
 
 ---The options that every kind takes. An option that a kind does not take is an error when the type loads.
 ---@class onlr.PropertyOptions
@@ -589,6 +591,100 @@ end
 ---@field lenient boolean? in the node view: a missing file gives nil, and is noted in errors
 ---@field errors string[]? the problems found, when lenient
 ---@field preload fun(path: string)? loads a preloaded node file, with the files that it names
+---@field live boolean? from node:addComponent: already-made LÖVE and engine objects pass, and unknown group fields are errors
+---@field isNode (fun(value: any): boolean)? passed by node.lua to verify live node references
+
+---How many letters must be added, taken out, changed or swapped with the next to turn one text into another.
+---@param a string
+---@param b string
+---@return integer
+function property.distance(a, b)
+  local before, last, row = {}, {}, {}
+  for j = 0, #b do
+    last[j] = j
+  end
+  for i = 1, #a do
+    row = { [0] = i }
+    for j = 1, #b do
+      local cost = a:byte(i) == b:byte(j) and 0 or 1
+      row[j] = math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + cost)
+      if i > 1 and j > 1 and a:byte(i) == b:byte(j - 1) and a:byte(i - 1) == b:byte(j) then
+        row[j] = math.min(row[j], before[j - 2] + 1)
+      end
+    end
+    before, last = last, row
+  end
+  return last[#b]
+end
+
+---The names in candidates closest to name (case-insensitive Damerau-Levenshtein).
+---@param name string
+---@param candidates string[]
+---@return string[]
+function property.closest(name, candidates)
+  local own = name:lower()
+  local most = #own <= 3 and 1 or 2
+  local near, best = {}, most + 1
+  for _, candidate in ipairs(candidates) do
+    local d = property.distance(own, candidate:lower())
+    if d < best then
+      near, best = {}, d
+    end
+    if d == best and d <= most then
+      near[#near + 1] = candidate
+    end
+  end
+  table.sort(near)
+  return near
+end
+
+local function isFiniteNumber(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function isList(t)
+  if type(t) ~= "table" then
+    return false
+  end
+  local n = #t
+  for k in pairs(t) do
+    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
+      return false
+    end
+  end
+  return true
+end
+
+local function isValidColor(v)
+  if not isList(v) or (#v ~= 3 and #v ~= 4) then
+    return false
+  end
+  for i = 1, #v do
+    if not isFiniteNumber(v[i]) then
+      return false
+    end
+  end
+  return true
+end
+
+local function hasOnlyKeys(t, allowed)
+  for k in pairs(t) do
+    if not allowed[k] then
+      return false, k
+    end
+  end
+  return true
+end
+
+local VECTOR_KEYS = { x = true, y = true }
+local VECTOR3_KEYS = { x = true, y = true, z = true }
+local SOUND_KEYS = { path = true, stream = true }
+local FONT_KEYS = { path = true, size = true }
+local CURVE_POINT_KEYS = { x = true, y = true, blend = true, slope = true }
+local CURVE_BLENDS = { smooth = true, linear = true, steps = true }
+local GRADIENT_KEYS = { stops = true, blend = true }
+local GRADIENT_STOP_KEYS = { position = true, color = true }
+local GRADIENT_BLENDS = { smooth = true, steps = true }
 
 local function copyValue(value)
   if type(value) ~= "table" then
@@ -653,6 +749,14 @@ function property.load(ctx, name, kind, path, option)
   return value
 end
 
+local function isLoveObject(v, kind)
+  if type(v) ~= "userdata" then
+    return false
+  end
+  local obj = v --[[@as any]]
+  return obj.typeOf ~= nil and obj:typeOf(kind)
+end
+
 ---Turns one value of a node file into what the component gets. A node or a component is found through resolve.
 ---@param decl onlr.Declaration
 ---@param value any as the node file holds it
@@ -662,18 +766,88 @@ end
 ---@return any
 function property.convert(decl, value, ctx, name, resolve)
   local kind = decl.kind
+  if ctx.live and value ~= nil then
+    if kind == "image" and isLoveObject(value, "Texture") then
+      return value
+    elseif kind == "shader" and isLoveObject(value, "Shader") then
+      return value
+    elseif kind == "tileset" and tileset.isTileset(value) then
+      return value
+    elseif kind == "sound" and isLoveObject(value, "Source") then
+      return value
+    elseif kind == "font" and isLoveObject(value, "Font") then
+      return value
+    elseif kind == "curve" and curve.isCurve(value) then
+      return value
+    elseif kind == "gradient" and gradient.isGradient(value) then
+      return value
+    elseif kind == "node" then
+      if ctx.isNode and ctx.isNode(value) then
+        return value
+      end
+      problem(ctx, name, ("it takes a node, not %s"):format(told(value)))
+      return nil
+    elseif kind == "component" then
+      local rec = life.records[value]
+      if rec and rec.type.name == decl.type then
+        return value
+      end
+      problem(ctx, name, ("it takes a %s component, not %s"):format(decl.type, told(value)))
+      return nil
+    end
+  end
   local luaType = LUA_TYPES[kind]
   if luaType and type(value) ~= luaType then
     problem(ctx, name, ("it takes %s, not %s"):format(TAKES[kind], told(value)))
     return copyValue(decl.default)
   end
-  if kind == "list" then
+  if kind == "number" then
+    if not isFiniteNumber(value) then
+      problem(ctx, name, ("it takes a finite number, not %s"):format(told(value)))
+      return decl.default
+    end
+    return value
+  elseif kind == "integer" then
+    if not isFiniteNumber(value) or value ~= math.floor(value) then
+      problem(ctx, name, ("it takes a whole number, not %s"):format(told(value)))
+      return decl.default
+    end
+    return value
+  elseif kind == "choice" then
+    for _, choice in ipairs(decl.options.choices) do
+      if value == choice then
+        return value
+      end
+    end
+    problem(ctx, name, ('"%s" is not one of its choices (%s)'):format(value, table.concat(decl.options.choices, ", ")))
+    return decl.default
+  elseif kind == "list" then
+    if not isList(value) then
+      problem(ctx, name, ("it takes a list, not %s"):format(told(value)))
+      return copyValue(decl.default)
+    end
     local list = {}
     for i, item in ipairs(value) do
       list[i] = property.convert(decl.item, item, ctx, name .. "[" .. i .. "]", resolve)
     end
     return list
   elseif kind == "group" then
+    if ctx.live then
+      local candidates
+      for k in pairs(value) do
+        if decl.fields[k] == nil then
+          if not candidates then
+            candidates = {}
+            for fieldName in pairs(decl.fields) do
+              candidates[#candidates + 1] = fieldName
+            end
+          end
+          local found = property.closest(tostring(k), candidates)
+          local hint = (#found > 0 and #found <= 3) and (": did you mean %s?"):format(table.concat(found, " or ")) or ""
+          problem(ctx, name, ("no field %s%s"):format(tostring(k), hint))
+        end
+      end
+    end
     local group = copyValue(decl.default)
     for field, fieldDecl in pairs(decl.fields) do
       if value[field] ~= nil then
@@ -683,31 +857,137 @@ function property.convert(decl, value, ctx, name, resolve)
       end
     end
     return group
-  elseif kind == "color" or kind == "vector" or kind == "vector3" then
-    return copyValue(value)
+  elseif kind == "color" then
+    if not isValidColor(value) then
+      problem(ctx, name, ("it takes %s, not %s"):format(TAKES.color, told(value)))
+      return copyValue(decl.default)
+    end
+    return { value[1], value[2], value[3], value[4] or 1 }
+  elseif kind == "vector" then
+    local okKeys, badKey = hasOnlyKeys(value, VECTOR_KEYS)
+    if not okKeys then
+      problem(ctx, name, ("a vector has only x and y, not %s"):format(tostring(badKey)))
+      return copyValue(decl.default)
+    end
+    if not isFiniteNumber(value.x) or not isFiniteNumber(value.y) then
+      problem(ctx, name, ("it takes %s, not %s"):format(TAKES.vector, told(value)))
+      return copyValue(decl.default)
+    end
+    return { x = value.x, y = value.y }
+  elseif kind == "vector3" then
+    local okKeys, badKey = hasOnlyKeys(value, VECTOR3_KEYS)
+    if not okKeys then
+      problem(ctx, name, ("a vector3 has only x, y and z, not %s"):format(tostring(badKey)))
+      return copyValue(decl.default)
+    end
+    if not isFiniteNumber(value.x) or not isFiniteNumber(value.y) or not isFiniteNumber(value.z) then
+      problem(ctx, name, ("it takes %s, not %s"):format(TAKES.vector3, told(value)))
+      return copyValue(decl.default)
+    end
+    return { x = value.x, y = value.y, z = value.z }
   elseif kind == "curve" then
+    if not isList(value) or #value < 2 then
+      problem(ctx, name, ("it takes %s (two points or more), not %s"):format(TAKES.curve, told(value)))
+      return curve.new(decl.default)
+    end
+    for i, pt in ipairs(value) do
+      if type(pt) ~= "table" or not isFiniteNumber(pt.x) or not isFiniteNumber(pt.y) then
+        problem(ctx, name .. "[" .. i .. "]", "each point needs numeric x and y")
+        return curve.new(decl.default)
+      end
+      local okKeys, badKey = hasOnlyKeys(pt, CURVE_POINT_KEYS)
+      if not okKeys then
+        problem(ctx, name .. "[" .. i .. "]", ("unknown point field %s"):format(tostring(badKey)))
+        return curve.new(decl.default)
+      end
+      if pt.blend ~= nil and not CURVE_BLENDS[pt.blend] then
+        problem(ctx, name .. "[" .. i .. "]", ('point blend must be "smooth", "linear" or "steps", not %s'):format(told(pt.blend)))
+        return curve.new(decl.default)
+      end
+      if pt.slope ~= nil and not isFiniteNumber(pt.slope) then
+        problem(ctx, name .. "[" .. i .. "]", ("point slope must be a finite number, not %s"):format(told(pt.slope)))
+        return curve.new(decl.default)
+      end
+    end
     return curve.new(value)
   elseif kind == "gradient" then
+    local okKeys, badKey = hasOnlyKeys(value, GRADIENT_KEYS)
+    if not okKeys then
+      problem(ctx, name, ("a gradient has only stops and blend, not %s"):format(tostring(badKey)))
+      return gradient.new(decl.default)
+    end
+    if value.blend ~= nil and not GRADIENT_BLENDS[value.blend] then
+      problem(ctx, name, ('gradient blend must be "smooth" or "steps", not %s'):format(told(value.blend)))
+      return gradient.new(decl.default)
+    end
+    if not isList(value.stops) or #value.stops < 2 then
+      problem(ctx, name, ("it takes %s (two stops or more), not %s"):format(TAKES.gradient, told(value)))
+      return gradient.new(decl.default)
+    end
+    for i, stop in ipairs(value.stops) do
+      if type(stop) ~= "table" then
+        problem(ctx, name .. ".stops[" .. i .. "]", "each stop must be a table of position and color")
+        return gradient.new(decl.default)
+      end
+      local okStopKeys, badStopKey = hasOnlyKeys(stop, GRADIENT_STOP_KEYS)
+      if not okStopKeys then
+        problem(ctx, name .. ".stops[" .. i .. "]", ("unknown stop field %s"):format(tostring(badStopKey)))
+        return gradient.new(decl.default)
+      end
+      if not isFiniteNumber(stop.position) or not isValidColor(stop.color) then
+        problem(ctx, name .. ".stops[" .. i .. "]", "each stop needs numeric position and a color list")
+        return gradient.new(decl.default)
+      end
+    end
     return gradient.new(value)
   elseif kind == "values" then
     local values = {}
     for field, v in pairs(value) do
-      if type(v) == "string" then
+      local tv = type(v)
+      if tv == "string" then
         values[field] = property.load(ctx, name .. "." .. tostring(field), "image", v)
-      elseif type(v) == "table" then
+      elseif tv == "table" then
         values[field] = copyValue(v)
-      else
+      elseif tv == "boolean" or isFiniteNumber(v) then
         values[field] = v
+      elseif ctx.live and (curve.isCurve(v) or gradient.isGradient(v) or isLoveObject(v, "Texture")) then
+        values[field] = v
+      else
+        problem(ctx, name .. "." .. tostring(field), ("a shader value cannot be %s"):format(told(v)))
       end
     end
     return values
-  elseif kind == "image" then
-    return value and property.load(ctx, name, "image", value)
-  elseif kind == "shader" then
-    return value and property.load(ctx, name, "shader", value)
-  elseif kind == "tileset" then
-    return value and property.load(ctx, name, "tileset", value)
+  elseif kind == "image" or kind == "shader" or kind == "tileset" then
+    if value == nil then
+      return nil
+    end
+    if type(value) ~= "string" then
+      problem(ctx, name, ("it takes a file path, a text, not %s"):format(told(value)))
+      return nil
+    end
+    return property.load(ctx, name, kind, value)
   elseif kind == "sound" then
+    if value == nil then
+      return nil
+    end
+    if type(value) == "table" then
+      local okKeys, badKey = hasOnlyKeys(value, SOUND_KEYS)
+      if not okKeys then
+        problem(ctx, name, ("a sound has only path and stream, not %s"):format(tostring(badKey)))
+        return nil
+      end
+      if value.path ~= nil and type(value.path) ~= "string" then
+        problem(ctx, name, ("a sound path is a text, not %s"):format(told(value.path)))
+        return nil
+      end
+      if value.stream ~= nil and type(value.stream) ~= "boolean" then
+        problem(ctx, name, ("a sound stream is true or false, not %s"):format(told(value.stream)))
+        return nil
+      end
+    elseif type(value) ~= "string" then
+      problem(ctx, name, ("it takes a sound path or { path, stream }, not %s"):format(told(value)))
+      return nil
+    end
     local path, stream = property.soundOf(decl, value)
     local source = path and property.load(ctx, name, "sound", path, stream)
     if not source then
@@ -718,12 +998,33 @@ function property.convert(decl, value, ctx, name, resolve)
     return clone
   elseif kind == "font" then
     local path, size = nil, decl.options.size or 12
-    if type(value) == "table" then
+    if value ~= nil then
+      if type(value) ~= "table" then
+        problem(ctx, name, ("it takes { path, size }, not %s"):format(told(value)))
+        return property.load(ctx, name, "font", nil, size)
+      end
+      local okKeys, badKey = hasOnlyKeys(value, FONT_KEYS)
+      if not okKeys then
+        problem(ctx, name, ("a font has only path and size, not %s"):format(tostring(badKey)))
+        return property.load(ctx, name, "font", nil, size)
+      end
+      if value.path ~= nil and type(value.path) ~= "string" then
+        problem(ctx, name, ("a font path is a text, not %s"):format(told(value.path)))
+        return property.load(ctx, name, "font", nil, size)
+      end
+      if value.size ~= nil and (not isFiniteNumber(value.size) or value.size <= 0) then
+        problem(ctx, name, ("a font size is a positive number, not %s"):format(told(value.size)))
+        return property.load(ctx, name, "font", value.path, size)
+      end
       path, size = value.path, value.size or size
     end
     return property.load(ctx, name, "font", path, size)
   elseif kind == "file" or kind == "nodeFile" then
     if value == nil then
+      return nil
+    end
+    if type(value) ~= "string" then
+      problem(ctx, name, ("it takes a file path, a text, not %s"):format(told(value)))
       return nil
     end
     if not data.exists(value) then
@@ -736,6 +1037,10 @@ function property.convert(decl, value, ctx, name, resolve)
     return value
   elseif kind == "node" or kind == "component" then
     if value == nil then
+      return nil
+    end
+    if type(value) ~= "string" then
+      problem(ctx, name, ("it takes a node id, a text, not %s"):format(told(value)))
       return nil
     end
     local target = resolve(value)

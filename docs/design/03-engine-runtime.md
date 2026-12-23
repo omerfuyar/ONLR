@@ -70,9 +70,10 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
   - A save keeps them when the node's `onlr.saved` has `tags` (7.3); else a node has the tags of its node file again after a save is loaded.
 - When each function takes effect is in section 6.4.
 - The functions that declare properties are in `onlr.property` (6.2). The engine's components have functions of their own, such as the camera's (10).
-- A function takes a type's name as one text, dots and all: `onlr.tree.findComponent("bump.world")`.
+- A function takes a type's name as one text, dots and all: `onlr.tree.findComponent("bump.world")`. `onlr.tree.findComponent` and `onlr.tree.findAllComponents` error on an unknown type name, with "did you mean".
+- `onlr.tree.loadRoot` and `onlr.tree.loadAhead` check that the node file exists when called; `onlr.tree.spawn` checks that `x` and `y` are numbers when given; and setting a non-number on `posX` to `sclY` errors when its world transform is computed, naming the node and field.
 - `onlr.tree.findComponent` finds what a root has one of. A component that many others need, such as the world that bodies collide in, is a component of the root (5), and the others find it by its type.
-- `node:addComponent` takes the properties' values as the component gets them, such as a LÖVE image. An image, a sound and a font may also be given as a node file holds them, such as a path.
+- `node:addComponent` checks property names (with "did you mean" and leaving the node untouched on failure) and converts every value and file path, including inside groups and lists, the same way as a node file. Already-made LÖVE objects (`Image`/`Canvas`, `Shader`, `Source`, `Font`), tilesets, curves, gradients, nodes and components pass through too.
 - `node:send` is a call, as `body:move(x, y)` is: it reaches every component of the node that runs, paused or not, and one that was made in the same frame.
 - `node:send` is how a component makes an event of its own. The engine calls `keypressed` in every component when LÖVE reports a key; in the same way, a component that finds a contact calls `self.node:send("contact", other)`, and every component of that node that defines `contact(other)` is called. The name is agreed between the two components, and the engine does not know it.
 

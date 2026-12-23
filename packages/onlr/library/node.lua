@@ -6,6 +6,7 @@
 -- components before it returns. So a change that does more than set a value is always a call.
 -- The fields whose names start with an underscore are the engine's.
 
+local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
 local property = require("onlr.library.property")
@@ -135,19 +136,70 @@ local function check(self, what)
   end
 end
 
+-- Validates and converts a script's values table for a component type before making/attaching anything.
+local function prepareValues(nodeName, info, values)
+  if values ~= nil then
+    local declared, candidates = { enabled = true }, { "enabled" }
+    for _, p in ipairs(info.properties) do
+      declared[p.name] = true
+      candidates[#candidates + 1] = p.name
+    end
+    for k in pairs(values) do
+      if not declared[k] then
+        local found = property.closest(tostring(k), candidates)
+        local hint = (#found > 0 and #found <= 3) and (": did you mean %s?"):format(table.concat(found, " or ")) or ""
+        return nil, nil, ("node %s, component %s: no property %s%s"):format(tostring(nodeName), info.name, tostring(k), hint)
+      end
+    end
+    if values.enabled ~= nil and _G.type(values.enabled) ~= "boolean" then
+      return nil, nil, ("node %s, component %s, property enabled: it takes true or false, not %s"):format(tostring(nodeName), info.name, tostring(values.enabled))
+    end
+  end
+  local holds, converted = {}, {}
+  local ctx = { file = "a script", node = tostring(nodeName), holds = holds, live = true, isNode = nodes.isNode }
+  local ok, err = pcall(function()
+    for _, p in ipairs(info.properties) do
+      local decl, raw = p.decl, values and values[p.name]
+      if raw ~= nil then
+        converted[p.name] = { value = property.convert(decl, raw, ctx, p.name, function() return nil end), set = true }
+      else
+        local value, set = property.merge(decl, {}, ctx, p.name)
+        converted[p.name] = { value = value, set = set }
+      end
+    end
+  end)
+  if not ok then
+    for _, key in ipairs(holds) do
+      data.release(key)
+    end
+    return nil, nil, tostring(err)
+  end
+  return converted, holds
+end
+
 ---Gives the node a component of a type that it lacks, and returns it.
 ---Giving it a second of a type is an error. The types that it needs are added first, with their defaults.
 ---Its load and enable are called before addComponent returns (DESIGN 6.4).
----values are the properties' values as the component gets them; a file may be given as its path, as a node file holds it.
+---values are checked and converted like a node file's; already-made LÖVE and engine objects pass too.
 ---@generic T
 ---@param type `T` a type's name, dots and all: "bump.world"
 ---@param values? table
 ---@return T
 function Node:addComponent(type, values)
   check(self, "node:addComponent")
+  if _G.type(type) ~= "string" then
+    error("node:addComponent takes a component type's name", 2)
+  end
+  if values ~= nil and _G.type(values) ~= "table" then
+    error("node:addComponent's values must be a table", 2)
+  end
   local info = component.type(type)
   if self._byType[type] then
     error(("the node %s already has a %s"):format(self.name, type), 2)
+  end
+  local converted, holds, err = prepareValues(self.name, info, values)
+  if not converted or not holds then
+    error(err, 2)
   end
   local names = component.missingNeeds(self, { type })
   local made = {}
@@ -157,7 +209,26 @@ function Node:addComponent(type, values)
   local r = component.make(self, info)
   made[#made + 1] = r
   for _, m in ipairs(made) do
-    nodes.assign(m, m == r and values or nil)
+    if m == r then
+      for _, key in ipairs(holds) do
+        m.holds[#m.holds + 1] = key
+      end
+      local c = m.component
+      for _, p in ipairs(info.properties) do
+        local entry = converted[p.name]
+        if entry.set and entry.value ~= nil then
+          c[p.name] = entry.value
+        end
+        if translate.has(p.decl) then
+          translate.give(c, p.name, p.decl)
+        end
+      end
+      if values and values.enabled == false then
+        m.enabled = false
+      end
+    else
+      nodes.assign(m, nil)
+    end
   end
   if inTree(self) then
     life.enter(made)
@@ -169,24 +240,22 @@ end
 ---@param r onlr.Record
 ---@param values table?
 function nodes.assign(r, values)
+  local converted, holds, err = prepareValues(r.node.name, r.type, values)
+  if not converted or not holds then
+    error(err, 2)
+  end
+  for _, key in ipairs(holds) do
+    r.holds[#r.holds + 1] = key
+  end
   local c = r.component
-  local ctx = { file = "a script", node = r.node.name, holds = r.holds }
   for _, p in ipairs(r.type.properties) do
-    local decl, value = p.decl, values and values[p.name]
-    local kind = decl.kind
-    if value ~= nil and (kind == "image" or kind == "sound" or kind == "tileset") and _G.type(value) == "string" then
-      value = property.convert(decl, value, ctx, p.name, function() return nil end)
-    elseif value ~= nil and (kind == "font" or kind == "sound") and _G.type(value) == "table" and not value.typeOf then
-      value = property.convert(decl, value, ctx, p.name, function() return nil end)
-    elseif value == nil then
-      value = property.merge(decl, {}, ctx, p.name)
-    end
-    if value ~= nil then
-      c[p.name] = value
+    local entry = converted[p.name]
+    if entry.set and entry.value ~= nil then
+      c[p.name] = entry.value
     end
     -- a translated property's ids, a script's as a node file's, become the language's texts (DESIGN 7.4)
-    if translate.has(decl) then
-      translate.give(c, p.name, decl)
+    if translate.has(p.decl) then
+      translate.give(c, p.name, p.decl)
     end
   end
   if values and values.enabled == false then
@@ -233,6 +302,9 @@ end
 ---@param ... any
 function Node:send(name, ...)
   life.guard("node:send")
+  if _G.type(name) ~= "string" or name == "" then
+    error("node:send takes an event name, a non-empty text", 2)
+  end
   for _, r in ipairs(self._records) do
     if r.running then
       local fn = r.component[name]
@@ -392,6 +464,9 @@ function Node:setParent(parent, index)
   if not nodes.isNode(parent) or parent._gone or parent._destroyed then
     error("node:setParent takes a node that is in the tree, and not destroyed", 2)
   end
+  if index ~= nil and (_G.type(index) ~= "number" or index ~= math.floor(index)) then
+    error("node:setParent: index must be a whole number", 2)
+  end
   local tree = require("onlr.library.tree")
   if self == tree.top or self == tree.root then
     error("the top node and the root cannot be moved", 2)
@@ -469,6 +544,19 @@ local function world(n, stamp)
   end
   local x, y, r, sx, sy = n.posX, n.posY, n.rot, n.sclX, n.sclY
   if x ~= n._px or y ~= n._py or r ~= n._pr or sx ~= n._psx or sy ~= n._psy or pv ~= n._ppv or n._wv == 0 then
+    if _G.type(x) ~= "number" or _G.type(y) ~= "number" or _G.type(r) ~= "number" or _G.type(sx) ~= "number" or _G.type(sy) ~= "number" then
+      local badField, badValue = "posX", x
+      if _G.type(y) ~= "number" then
+        badField, badValue = "posY", y
+      elseif _G.type(r) ~= "number" then
+        badField, badValue = "rot", r
+      elseif _G.type(sx) ~= "number" then
+        badField, badValue = "sclX", sx
+      elseif _G.type(sy) ~= "number" then
+        badField, badValue = "sclY", sy
+      end
+      error(("node %s: %s must be a number, not %s"):format(tostring(n.name), badField, tostring(badValue)), 0)
+    end
     n._px, n._py, n._pr, n._psx, n._psy, n._ppv = x, y, r, sx, sy, pv
     local cos, sin = math.cos(r), math.sin(r)
     local a, b, c, d = cos * sx, sin * sx, -sin * sy, cos * sy
@@ -516,6 +604,9 @@ end
 ---@return number x, number y
 ---@pure
 function Node:toWorld(x, y)
+  if (x ~= nil and _G.type(x) ~= "number") or (y ~= nil and _G.type(y) ~= "number") then
+    error("node:toWorld takes numbers x and y", 2)
+  end
   world(self)
   x, y = x or 0, y or 0
   return self._a * x + self._c * y + self._tx, self._b * x + self._d * y + self._ty
@@ -528,6 +619,9 @@ end
 ---@return number x, number y
 ---@pure
 function Node:toLocal(x, y)
+  if _G.type(x) ~= "number" or _G.type(y) ~= "number" then
+    error("node:toLocal takes numbers x and y", 2)
+  end
   world(self)
   local a, b, c, d = self._a, self._b, self._c, self._d
   local det = a * d - b * c
@@ -547,6 +641,9 @@ end
 ---@param x number
 ---@param y number
 function Node:setWorldPosition(x, y)
+  if _G.type(x) ~= "number" or _G.type(y) ~= "number" then
+    error("node:setWorldPosition takes numbers x and y", 2)
+  end
   local parent = self._parent
   if parent then
     x, y = parent:toLocal(x, y)

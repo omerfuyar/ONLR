@@ -5,6 +5,7 @@
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
+local component = require("onlr.library.component")
 local nodes = require("onlr.library.node")
 local build = require("onlr.library.build")
 local ahead = require("onlr.library.ahead")
@@ -102,6 +103,9 @@ function tree.loadRoot(path)
   if type(path) ~= "string" then
     error("onlr.tree.loadRoot takes a node file's path", 2)
   end
+  if not data.texts[path] and not data.exists(path) then
+    error("onlr.tree.loadRoot: " .. path .. ": no such file", 2)
+  end
   nextRoot = path
 end
 
@@ -119,6 +123,9 @@ function tree.loadAhead(path)
   life.guard("onlr.tree.loadAhead")
   if type(path) ~= "string" then
     error("onlr.tree.loadAhead takes a node file's path", 2)
+  end
+  if not data.texts[path] and not data.exists(path) then
+    error("onlr.tree.loadAhead: " .. path .. ": no such file", 2)
   end
   return setmetatable({ _job = ahead.start(path) }, LoadAhead)
 end
@@ -147,6 +154,9 @@ end
 ---@return onlr.Node?
 ---@pure
 function tree.find(name)
+  if type(name) ~= "string" then
+    error("onlr.tree.find takes a node's name, a text", 2)
+  end
   local found
   walk(tree.top, function(node)
     if node.name == name then
@@ -162,6 +172,9 @@ end
 ---@return onlr.Node[]
 ---@pure
 function tree.findAll(name)
+  if type(name) ~= "string" then
+    error("onlr.tree.findAll takes a node's name, a text", 2)
+  end
   local found = {}
   walk(tree.top, function(node)
     if node.name == name then
@@ -208,12 +221,23 @@ function tree.findAllByTag(tag)
   return found
 end
 
+local function checkComponentType(typeName, what)
+  if type(typeName) ~= "string" then
+    error(what .. " takes a component type's name, a text", 3)
+  end
+  local ok, conflict = component.isKnown(typeName)
+  if not ok then
+    error(conflict or component.unknown(typeName), 3)
+  end
+end
+
 ---Gives the tree's first component of a type, in the tree's order.
 ---@generic T
 ---@param type `T` a type's name, dots and all: "bump.world"
 ---@return T?
 ---@pure
 function tree.findComponent(type)
+  checkComponentType(type, "onlr.tree.findComponent")
   local found
   walk(tree.top, function(node)
     found = node._byType[type]
@@ -228,6 +252,7 @@ end
 ---@return T[]
 ---@pure
 function tree.findAllComponents(type)
+  checkComponentType(type, "onlr.tree.findAllComponents")
   local found = {}
   walk(tree.top, function(node)
     local c = node._byType[type]
@@ -259,6 +284,21 @@ end
 ---@return onlr.Node
 function tree.spawn(path, x, y, parent)
   life.guard("onlr.tree.spawn")
+  if type(path) ~= "string" then
+    error("onlr.tree.spawn takes a node file's path", 2)
+  end
+  if x ~= nil and type(x) ~= "number" then
+    if nodes.isNode(x) then
+      error("onlr.tree.spawn takes x and y before the parent: spawn(path, x, y, parent)", 2)
+    end
+    error("onlr.tree.spawn: x must be a number", 2)
+  end
+  if y ~= nil and type(y) ~= "number" then
+    if nodes.isNode(y) then
+      error("onlr.tree.spawn takes x and y before the parent: spawn(path, x, y, parent)", 2)
+    end
+    error("onlr.tree.spawn: y must be a number", 2)
+  end
   parent = parentOf(parent, "onlr.tree.spawn")
   local node = build.file(path)
   ahead.used(path)
@@ -278,6 +318,9 @@ end
 ---@return onlr.Node
 function tree.newNode(name, parent)
   life.guard("onlr.tree.newNode")
+  if name ~= nil and type(name) ~= "string" then
+    error("onlr.tree.newNode takes a node's name, a text", 2)
+  end
   parent = parentOf(parent, "onlr.tree.newNode")
   local node = nodes.new(name)
   nodes.attach(node, parent)

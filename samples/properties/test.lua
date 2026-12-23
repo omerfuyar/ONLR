@@ -122,13 +122,50 @@ check.run(function()
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")
   check.fails(function() onlr.tree.spawn("nodes/badtype.lua") end, 'property count: it takes a whole number, not the text "', "a value of another kind")
+  check.fails(function() onlr.tree.spawn("nodes/badfield.lua") end, "nodes/badfield.lua, node BadField: field posX must be a number", "a node file field of the wrong kind")
+  check.fails(function() onlr.tree.spawn("nodes/badfieldname.lua") end, "unknown field posx: did you mean posX?", "a misspelt node file field")
+  local build = require("onlr.library.build")
+  local badNode = build.file("nodes/badfield.lua", true) --[[@as any]]
+  check.equal(badNode.posX, 0, "lenient build leaves invalid posX unset")
+  check.ok(badNode._errors and badNode._errors[1]:find("field posX", 1, true) ~= nil, "lenient build notes invalid posX error")
+  local badNameNode = build.file("nodes/badfieldname.lua", true) --[[@as any]]
+  check.ok(badNameNode._errors and badNameNode._errors[1]:find("did you mean posX?", 1, true) ~= nil, "lenient build notes misspelt field")
 
-  -- addComponent takes values as the component gets them; an image may be its path.
+  -- addComponent validates keys and values, converts nested paths, accepts live objects, and leaves the node untouched on failure.
+  local badNodeObj = onlr.tree.newNode("BadComp")
+  check.fails(function() badNodeObj:addComponent("every", { speeed = 5 }) end, "no property speeed: did you mean speed?", "addComponent typo hint")
+  check.equal(badNodeObj.components.every, nil, "failed addComponent leaves component off the node")
+  check.fails(function() badNodeObj:addComponent("every", { speed = "fast" }) end, "it takes a number", "addComponent wrong number type")
+  check.fails(function() badNodeObj:addComponent("every", { count = 1.5 }) end, "it takes a whole number", "addComponent rejects fractional integer")
+  check.fails(function() badNodeObj:addComponent("every", { side = "up" }) end, "not one of its choices", "addComponent rejects invalid choice")
+  check.fails(function() badNodeObj:addComponent("every", { enabled = "no" }) end, "true or false", "addComponent rejects non-boolean enabled")
+  check.fails(function() badNodeObj:addComponent("every", { box = { widht = 10 } }) end, "no field widht: did you mean width?", "addComponent group field typo hint")
+  check.fails(function() badNodeObj:addComponent("every", { other = badNodeObj }) end, "it takes a every component", "addComponent rejects wrong component value")
+
+  -- addComponent takes values as the component gets them; paths inside groups and lists convert too.
   local node = onlr.tree.newNode("Made")
-  local made = node:addComponent("every", { count = 4, picture = "images/dot.png", tint = { 0, 1, 0, 1 } })
+  local made = node:addComponent("every", {
+    count = 4,
+    picture = "images/dot.png",
+    tint = { 0, 1, 0, 1 },
+    box = { picture = "images/dot.png" },
+    frames = { "images/dot.png" },
+    target = assert(onlr.tree.find("First")),
+    other = first,
+  })
   check.equal({ made.count, made.speed, made.tint[2] }, { 4, 1.5, 1 }, "addComponent's values")
   check.equal(made.picture, first.picture, "addComponent loads a path")
+  check.equal(made.box.picture, first.picture, "addComponent loads a path inside a group")
+  check.equal(made.frames[1], first.picture, "addComponent loads a path inside a list")
+  check.equal(made.target, assert(onlr.tree.find("First")), "addComponent accepts a live node")
+  check.equal(made.other, first, "addComponent accepts a live component")
   check.equal(made.font:typeOf("Font"), true, "and gives the defaults")
+
+  -- Assigning a non-number to a node's place fails when world transform runs, naming the node and field.
+  local badPlace = onlr.tree.newNode("BadPlace")
+  ---@diagnostic disable-next-line: assign-type-mismatch
+  badPlace.posX = "5"
+  check.fails(function() badPlace:toWorld() end, "node BadPlace: posX must be a number", "invalid node.posX reports node and field")
 
   -- when operator tables and group-level when validation (DESIGN 6.2).
   local d1 = onlr.property.number(1, { when = { kind = { ["not"] = "none" } } })

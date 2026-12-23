@@ -110,6 +110,7 @@ end
 ---@field empty table? the empty table that stands for it on a node without its types
 
 local root
+local known = {}
 
 local function newSpace(path, package)
   return { names = {}, path = path, owner = package }
@@ -125,16 +126,21 @@ local function scan(dir, space, graphs)
     if info and info.type == "file" and name and component.isName(name) then
       if type(space.names[name]) == "table" then
         space.names[name] = ("both %s.lua and the folder %s/ are in %s"):format(name, name, dir)
+        known[space.path .. name] = space.names[name]
       elseif graphs and space.names[name] == true then
         space.names[name] = ("a script and an ira-script cannot have one name: %s%s"):format(space.path, name)
+        known[space.path .. name] = space.names[name]
       elseif space.names[name] == nil then
         space.names[name] = true
+        known[space.path .. name] = true
       end
     elseif info and info.type == "directory" and component.isName(item) then
       if love.filesystem.getInfo(full .. "/init.lua", "file") and not graphs then
         space.names[item] = true
+        known[space.path .. item] = true
       elseif space.names[item] == true then
         space.names[item] = ("both %s.lua and the folder %s/ are in %s"):format(item, item, dir)
+        known[space.path .. item] = space.names[item]
       elseif space.names[item] == nil then
         local inner = newSpace(space.path .. item .. ".", space.owner)
         space.names[item] = inner
@@ -153,6 +159,7 @@ function component.space()
     return root
   end
   root = newSpace("")
+  known = {}
   if love.filesystem.getInfo("components", "directory") then
     scan("components", root)
   end
@@ -167,6 +174,7 @@ function component.space()
     if component.isName(package) and (hasDir or hasGraphs) then
       if root.names[package] ~= nil then
         root.names[package] = ("a script has the name of the package %s"):format(package)
+        known[package] = root.names[package]
       else
         local space = newSpace(package .. ".", package)
         root.names[package] = space
@@ -190,26 +198,6 @@ local function split(name)
   return parts
 end
 
--- How many letters must be added, taken out, changed or swapped with the next to turn one text into another.
-local function distance(a, b)
-  local before, last, row = {}, {}, {}
-  for j = 0, #b do
-    last[j] = j
-  end
-  for i = 1, #a do
-    row = { [0] = i }
-    for j = 1, #b do
-      local cost = a:byte(i) == b:byte(j) and 0 or 1
-      row[j] = math.min(last[j] + 1, row[j - 1] + 1, last[j - 1] + cost)
-      if i > 1 and j > 1 and a:byte(i) == b:byte(j - 1) and a:byte(i - 1) == b:byte(j) then
-        row[j] = math.min(row[j], before[j - 2] + 1)
-      end
-    end
-    before, last = last, row
-  end
-  return last[#b]
-end
-
 -- The types that a name that is none may mean, by their names' order: those of its last name in a folder or a package, as
 -- bump.body for body, else the nearest by their letters. A name that says its package means a type of that package, so
 -- bump.body in a project without bump never means physics.body.
@@ -229,9 +217,9 @@ local function meant(name)
         if inside and last == ownLast then
           same[#same + 1] = full
         else
-          local d = distance(own, full:lower())
+          local d = property.distance(own, full:lower())
           if inside then
-            d = math.min(d, distance(ownLast, last))
+            d = math.min(d, property.distance(ownLast, last))
           end
           if d < best then
             near, best = {}, d
@@ -320,6 +308,26 @@ local function know(name)
     space = entry
   end
   space.names[parts[#parts]] = true
+  known[name] = true
+end
+
+---Whether a component type name exists in the project or its packages.
+---@param name string
+---@return boolean exists
+---@return string? conflict error message when a script and folder or package clash
+function component.isKnown(name)
+  if type(name) ~= "string" then
+    return false
+  end
+  component.space()
+  local entry = known[name]
+  if entry == true then
+    return true
+  end
+  if type(entry) == "string" then
+    return false, entry
+  end
+  return false
 end
 
 -- Whether a file is there under its name's own capitals. Windows and macOS also find log.lua as Log.lua, and a game that names it so
