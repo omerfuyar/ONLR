@@ -327,7 +327,8 @@ local function newProjectTest(test, save, waitUntil)
   local rootId = assert(read(made .. "nodes/start.lua"):match('id = "([^"]+)"'), "root node has an id")
   test.call("onlr.showInspector")
   test.call("onlr.choose", "nodes/start.lua", { rootId })
-  check(test.call("onlr.addComponent", "nodes/start.lua", { rootId }, "physics.body"), "addComponent adds physics.body")
+  local addRes = test.call("onlr.addComponent", "nodes/start.lua", { rootId }, "physics.body")
+  check(addRes and addRes.ok, "addComponent adds physics.body")
   save()
   do
     local savedStart = read(made .. "nodes/start.lua")
@@ -339,7 +340,8 @@ local function newProjectTest(test, save, waitUntil)
     local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":bump.body:conflicts"] ~= nil and r[rootId .. ":physics.body:conflicts"] ~= nil
   end), "Inspector shows conflicts notices on bump.body and physics.body")
-  check(test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider"), "remove physics.collider")
+  local remRes = test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider")
+  check(remRes and remRes.ok, "remove physics.collider")
   check(waitUntil(function()
     local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":physics.body:addCollider"] ~= nil

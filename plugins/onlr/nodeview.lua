@@ -7,6 +7,7 @@ local ecs = require("ecs")
 local draw = require("draw")
 local gpu = require("gpu")
 local project = require("project")
+local services = require("services")
 local format = require("format")
 local console = require("console")
 local runners = require("runners")
@@ -1601,11 +1602,12 @@ function View:drop(event)
         id, message = project.addInstance(self.file, tree.first.path, inside, x, y)
       elseif IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
-        id = project.addNode(self.file, tree.first.path, {
+        local res = services.addNode(self.file, tree.first.path, {
           name = name:sub(1, 1):upper() .. name:sub(2),
           posX = x ~= 0 and x or nil, posY = y ~= 0 and y or nil,
           components = { onlr = { sprite = { image = inside } } },
         })
+        id, message = res.id, res.error
       end
       if message then
         console.add(message, "error", nil, "onlr")
@@ -1701,9 +1703,11 @@ function View:menu(event, x, y)
     self.panel:openMenu({
       { label = "Add node here", enabled = top ~= nil, onClick = function()
         ---@cast top -?
-        local id = project.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
-        if id then
-          self:choose({ id })
+        local res = services.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
+        if res.ok and res.id then
+          self:choose({ res.id })
+        elseif res.error then
+          console.add(res.error, "warn", nil, "onlr")
         end
       end },
       { label = "Paste", keys = "Ctrl+V", onClick = functions.pasteChosen.fn },
@@ -2506,7 +2510,8 @@ functions = {
       return
     end
     onChosen(function(file, paths)
-      say(project.deleteNodes(file, paths))
+      local res = services.removeNode(file, paths)
+      say(res.ok, res.error)
     end)()
   end },
   duplicateChosen = { sig = "void()", doc = "Duplicate selected nodes", fn = onGraph("duplicateChosen", function(file, paths)

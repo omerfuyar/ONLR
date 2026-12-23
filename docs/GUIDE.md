@@ -619,6 +619,13 @@ Open **Panel › onlr › Project › Export**, set the output **Folder** (relat
 
 Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
 
+When an exported game stops at an error, LÖVE's error screen also names the node, so ask players for a picture of it:
+
+- A script's error shows its file and line, then the component and the node: `(enemy on the node Bat 3)`.
+- An ira-script's error shows the graph, the block and the node: `ira-scripts/door.lua: Set Property open (block s3tc00), on the node Lonely`. Open the graph and press `Ctrl+F` to find the block by its name.
+
+If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(message)` in it for the same text.
+
 ## 10. Keys
 
 | Key                                       | Where                       | Action                                             |

@@ -242,6 +242,19 @@ check.run(function()
   check.ok(graph.explain(tostring(err)):find("^ira%-scripts/broken%.lua: block s3tc00: "), "explain gives it so: "
     .. graph.explain(tostring(err)))
   check.equal(graph.blockAt("ira-scripts/broken.lua", 1), nil, "the type's own lines name no block")
+  -- the error screen names the block as the graph panel's Find lists it, and the node (DESIGN 8.1)
+  local _, shown = xpcall(function() lonely:send("explode") end, onlr.errors.explain)
+  check.ok(tostring(shown):find("^ira%-scripts/broken%.lua: Set Property open %(block s3tc00%), on the node Lonely: attempt to index"),
+    "the error screen's text: " .. tostring(shown))
+  -- an error in a function that a block calls keeps its place, and the block follows
+  local spawner = tree.newNode("Spawner")
+  spawner:addComponent("spawner")
+  _, shown = xpcall(function() spawner:send("explode") end, onlr.errors.explain)
+  check.ok(tostring(shown):find("^shared/bats%.lua:%d+: nodes/none%.lua holds no bat\n%(ira%-scripts/spawner%.lua: bats%.spawn %(block spwn00%), on the node Spawner%)$"),
+    "and of a function that a block calls: " .. tostring(shown))
+  _, shown = xpcall(function() component.type("badwire") end, onlr.errors.explain)
+  check.ok(tostring(shown):find("^ira%-scripts/badwire%.lua: [%w ]+ %(block st0000%): the graph has no property gone$"),
+    "and of a graph that cannot be built: " .. tostring(shown))
 
   -- a graph that cannot be built is an error that names its block
   check.fails(function()

@@ -574,8 +574,11 @@ end
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
 -- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs. Also attaches physics.collider to a new physics.body
 -- when neither the node nor its children already have one.
+---@return boolean changed
+---@return string[] added
 local function addComponent(file, paths, typeName)
   local extra, listed = {}, {}
+  local added, seenAdded = {}, {}
   local changed = edit("Add " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
@@ -599,6 +602,10 @@ local function addComponent(file, paths, typeName)
         end
         if not node.components[name] then
           resolve.component(target(node, true), name, true)
+          if not seenAdded[name] then
+            seenAdded[name] = true
+            added[#added + 1] = name
+          end
           if name ~= typeName and not listed[name] then
             listed[name] = true
             extra[#extra + 1] = name
@@ -616,7 +623,7 @@ local function addComponent(file, paths, typeName)
   if changed and #extra > 0 then
     cache.say(("Added %s with %s, which needs %s."):format(table.concat(extra, ", "), typeName, #extra > 1 and "them" or "it"))
   end
-  return changed
+  return changed, added
 end
 
 ---@return boolean changed
@@ -1490,6 +1497,7 @@ local edits = {
   setValues = setValues,
   pasteValues = pasteValues,
   neededBy = neededBy,
+  needApplies = needApplies,
   conflictsOf = conflictsOf,
   hasPhysicsCollider = hasPhysicsCollider,
   addComponent = addComponent,

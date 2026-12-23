@@ -543,7 +543,7 @@ local function addPackageComponent(file, paths, typeName, package)
   end
   ecs.event.emit("onlr.packages")
   waiting[#waiting + 1] = { file = file, paths = paths, type = typeName }
-  return edits.addComponent(file, paths, typeName)
+  return (edits.addComponent(file, paths, typeName))
 end
 
 ecs.event.subscribe("onlr.types", function()

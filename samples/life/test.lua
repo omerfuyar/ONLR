@@ -3,6 +3,8 @@ local check = require("check")
 local onlr = require("onlr")
 local log = require("shared.log")
 
+check.equal(love.errorhandler, onlr.errors.handler, "the engine sets its error handler")
+
 check.run(function()
   local tree = onlr.tree
   local root = tree.root
@@ -283,6 +285,14 @@ check.run(function()
   check.ok(text:find("Refusing.load refusing.load", 1, true) and text:find("Refusing.destroy", 1, true), "what loaded beside it is destroyed: " .. text)
   check.ok(not text:find("refusing.enable", 1, true) and not text:find("refusing.update", 1, true) and not text:find("refusing.destroy", 1, true),
     "and what failed gets no other call: " .. text)
+  -- The error screen names the node (DESIGN 8.1). Once a script caught an error, the component that failed is not named for the next.
+  local _, shown = xpcall(function() tree.newNode("Bat 3"):addComponent("refusing") end, onlr.errors.explain)
+  check.ok(tostring(shown):find("^components/refusing%.lua:%d+: refusing fails in load\n%(refusing on the node Bat 3%)$"), "the error screen's text: " .. tostring(shown))
+  _, shown = xpcall(function() error("main.lua's own", 0) end, onlr.errors.explain)
+  check.equal(shown, "main.lua's own", "an error outside the components names no node")
+  tree.find("Bat 3"):destroy()
+  check.frames(1)
+  log.take()
   local function refusals()
     local own = {}
     for _, line in ipairs(log.take()) do
