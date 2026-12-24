@@ -282,14 +282,6 @@ local function fail(message)
   return { ok = false, error = message }
 end
 
-local function normalizeNeed(rawNeed)
-  if type(rawNeed) == "table" and rawNeed.types then
-    return rawNeed
-  end
-  local types = type(rawNeed) == "table" and rawNeed or { rawNeed }
-  return { types = types, where = "node" }
-end
-
 local function normalizePaths(node)
   if type(node) == "string" then
     if node == "" then
@@ -356,7 +348,6 @@ end
 
 local function collectWarnings(files)
   local warnings = {}
-  local hasColliderType = knownType("physics.collider")
   for _, file in ipairs(files) do
     local t = project.tree(file)
     if t and not t.error then
@@ -368,43 +359,17 @@ local function collectWarnings(files)
         table.sort(names)
         local seenClashes = {}
         for _, typeName in ipairs(names) do
-          local info = project.typeInfo(typeName)
-          for _, rawNeed in ipairs(info and info.needs or {}) do
-            local need = normalizeNeed(rawNeed)
-            local where = need.where or "node"
-            if edits.needApplies(node, typeName, info, need) then
-              local met = false
-              if where == "node" then
-                for _, one in ipairs(need.types) do
-                  if node.components[one] ~= nil then
-                    met = true
-                    break
-                  end
-                end
-              elseif where == "above" then
-                met = project.above(file, node.path, need.types)
-              else
-                met = project.inTree(file, need.types)
-              end
-              if not met then
-                local label = table.concat(need.types, " or ")
-                local message
-                if where == "node" then
-                  message = ("The node has no %s, which %s needs."):format(label, typeName)
-                elseif where == "above" then
-                  message = ("Neither this node nor one above it has a %s, which %s needs."):format(label, typeName)
-                else
-                  message = ("No node has a %s, which %s needs."):format(label, typeName)
-                end
-                warnings[#warnings + 1] = {
-                  file = file,
-                  node = node.path,
-                  component = typeName,
-                  kind = "need",
-                  where = where,
-                  message = message,
-                }
-              end
+          for _, entry in ipairs(project.componentNeeds(file, { node }, typeName)) do
+            if #entry.lacking > 0 then
+              warnings[#warnings + 1] = {
+                file = file,
+                node = node.path,
+                component = typeName,
+                kind = "need",
+                where = entry.where,
+                severity = entry.severity,
+                message = entry.message,
+              }
             end
           end
           for _, other in ipairs(project.conflictsOf(node, typeName)) do
@@ -423,15 +388,6 @@ local function collectWarnings(files)
                 message = ("Conflicts with %s on this node."):format(other),
               }
             end
-          end
-          if typeName == "physics.body" and hasColliderType and not project.hasPhysicsCollider(node) then
-            warnings[#warnings + 1] = {
-              file = file,
-              node = node.path,
-              component = typeName,
-              kind = "collider",
-              message = "Add a physics.collider on this node or a child for it to collide.",
-            }
           end
         end
       end
