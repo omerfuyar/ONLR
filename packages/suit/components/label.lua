@@ -7,10 +7,10 @@ local Label = {}
 
 Label.description = "Text label drawn inside the game UI."
 
-Label.text = onlr.property.string("Label", { translate = true })
-Label.font = onlr.property.font({ size = 12 })
-Label.align = onlr.property.choice("left", { choices = { "left", "center", "right" } })
-Label.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" } })
+Label.text = onlr.property.string("Label", { translate = true, description = "Text shown on the label" })
+Label.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
+Label.align = onlr.property.choice("left", { choices = { "left", "center", "right" }, description = "Horizontal text alignment" })
+Label.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Label, true)
 
 function Label:_ask(core, opt)

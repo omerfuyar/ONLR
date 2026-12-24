@@ -389,8 +389,6 @@ Recommendations from the reviews of 2026-11-24, 2026-12-15 (reviewed at `686ec4c
 
 **Runner and link**
 
-- **P3 · One node's error ends the whole preview.** An error of the preview outside a component's own functions, such as in measuring a node (`plugins/onlr/runner/treeview.lua:186`), ends the LÖVE process, and every node view says only "The preview ended. It starts again at the next change." Draw each view inside a `pcall` and show the error in that view, with the node; and name the console in the notice until then. Size: S.
-
 **Editor**
 
 - **P1 · Design · The needs' notices are wrong for a node file that is held in another.** `inTree` (`project.lua:519`) looks in the file and the top node alone, so a coin or a crate, which spawn into a level that has the world, says "No node has a bump.world, which bump.body needs", whose Add makes a second world that the game does not use (11.3). `onlr.check` gives such false warnings in `samples/coinrun` (2) and `samples/gallery` (1). The other way round, a start node without a world stops the game at its start, and `onlr.check` answers `ok = true` with a warning (`services.lua:205`). Three ways: (a) ask it of the files that the game loads as a root, the start node and those that `loadRoot` names, over all that they hold, where it is an error, and say nothing on the others (recommended); (b) on a file that others hold, or that no root is known to hold, word it as a note without a button: "The tree that holds this needs a bump.world"; (c) let a body make its world when there is none, so there is nothing to forget, at the cost of settings in no file. Size: M.
@@ -404,7 +402,6 @@ Recommendations from the reviews of 2026-11-24, 2026-12-15 (reviewed at `686ec4c
 
 **Packages**
 
-- **P2 · Descriptions that do not help.** 33 of 175 properties have none, such as all of `onlr.shape`'s, `onlr.sprite.image`, `audio.source.volume` and most of `suit`'s, although 6.2 asks for one. Others tell the author of the engine, not of a game: `onlr.shape` is "Resolved shape outline in local space" (`shape.lua:23`), `physics.collider` still a "Collision fixture" (`collider.lua:21`). One is wrong: `anim8.animation.first` says "leave it empty to go sequentially" (`animation.lua:47`), but the first of the list plays, and nothing goes on to the next. Write them for someone who makes a game, and let the engine's test fail for a property of ONLR's without one. Size: M.
 - **P3 · Design · An added text shows nothing.** `onlr.text` starts with an empty text, so the node view shows no sign of it, where `suit`'s label, button and checkbox start with a word. Start it with "Text", or have the node view draw a mark for an empty text. Size: S.
 
 **Samples and build**

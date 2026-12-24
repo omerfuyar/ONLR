@@ -11,12 +11,12 @@ local mix = require("audio.mix")
 ---@field private applied number? the master volume last given to LÖVE
 local Mixer = {}
 
-Mixer.description = "Master volume and named sound categories (eg. music, sfx)."
+Mixer.description = "Master volume and named sound categories (such as music or sfx)."
 
 Mixer.master = onlr.property.number(1, { min = 0, max = 1, description = "Master volume for all sounds" })
 Mixer.kinds = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("music"),
-  volume = onlr.property.number(1, { min = 0, max = 1 }),
+  name = onlr.property.string("music", { description = "Category name referenced by audio.source" }),
+  volume = onlr.property.number(1, { min = 0, max = 1, description = "Volume multiplier for this category" }),
 }), { description = "Named sound categories and their volume multipliers" })
 
 function Mixer:enable()

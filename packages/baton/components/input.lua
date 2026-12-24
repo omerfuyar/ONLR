@@ -14,13 +14,13 @@ local Input = {}
 Input.description = "Player input mapping for keyboard, mouse, and gamepads."
 
 Input.controls = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("jump"),
+  name = onlr.property.string("jump", { description = "Action name used when reading input" }),
   sources = onlr.property.string("key:space", {
-    description = "Comma-separated bindings (eg. key:space, sc:a, mouse:1, button:a, axis:leftx-, hat:1u)",
+    description = "Comma-separated bindings (such as key:space, sc:a, mouse:1, button:a, axis:leftx-, hat:1u)",
   }),
 }), { description = "Named input actions and their bindings" })
 Input.pairs = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("move", { required = true }),
+  name = onlr.property.string("move", { required = true, description = "Pair name used when reading directional input" }),
   left = onlr.property.string("", { required = true, description = "Control name for left" }),
   right = onlr.property.string("", { required = true, description = "Control name for right" }),
   up = onlr.property.string("", { required = true, description = "Control name for up" }),

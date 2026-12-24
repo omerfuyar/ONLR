@@ -154,10 +154,21 @@ end
 -- what it has. So a drag in a file of thousands of nodes sends a few of them.
 local function sendBounds(view)
   local message = { type = "bounds", view = view.id }
+  local ok, result = pcall(function()
+    if view.boundsDue or not view.root then
+      return view.root and treeview.bounds(view.root, pathOf) or {}
+    end
+    return treeview.boundsUnder(view.boundsChanged or {}, pathOf)
+  end)
+  if not ok then
+    view.boundsDue, view.boundsChanged = false, nil
+    send({ type = "error", view = view.id, file = view.path, message = tostring(result) })
+    return
+  end
   if view.boundsDue or not view.root then
-    message.nodes = view.root and treeview.bounds(view.root, pathOf) or {}
+    message.nodes = result
   else
-    message.changed = treeview.boundsUnder(view.boundsChanged or {}, pathOf)
+    message.changed = result
   end
   view.boundsDue, view.boundsChanged = false, nil
   send(message)
@@ -167,11 +178,21 @@ end
 local function draw(view)
   view.dirty = false
   view.keepOrder = true
-  local data, failed = treeview.draw(view, view.root, next(view.hidden) and function(node)
+  local depth = love.graphics.getStackDepth()
+  local ok, data, failed = pcall(treeview.draw, view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
   end or nil, function(node)
     return view.chosen[node._path] == true
   end)
+  if not ok then
+    while love.graphics.getStackDepth() > depth do
+      love.graphics.pop()
+    end
+    love.graphics.setCanvas()
+    view.boundsDue, view.boundsChanged = false, nil
+    send({ type = "error", view = view.id, file = view.path, message = tostring(data) })
+    return
+  end
   if not data then
     return
   end

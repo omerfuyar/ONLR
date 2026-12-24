@@ -16,7 +16,10 @@ Emitter.description = "2D particle emitter."
 
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
 local function range(min, max, options, angle)
-  return onlr.property.group({ min = onlr.property.number(min, { angle = angle }), max = onlr.property.number(max, { angle = angle }) }, options)
+  return onlr.property.group({
+    min = onlr.property.number(min, { angle = angle, description = "Minimum value" }),
+    max = onlr.property.number(max, { angle = angle, description = "Maximum value" }),
+  }, options)
 end
 
 Emitter.image = onlr.property.image({ description = "Particle texture image (uses a small white circle if empty)" })
@@ -34,12 +37,15 @@ Emitter.emission = onlr.property.group({
   lifetime = onlr.property.number(-1, { description = "Emission duration in seconds (-1 for continuous)" }),
   particleLifetime = range(1, 1, { description = "Particle lifetime range in seconds" }),
   area = onlr.property.group({
-    distribution = onlr.property.choice("none", { choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" } }),
-    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
-    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } } }),
-    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } } }),
-    directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } } }),
-  }, { description = "Spawn shape around the node (dx/dy are half-extents)" }),
+    distribution = onlr.property.choice("none", {
+      choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" },
+      description = "Spawn distribution shape around the node",
+    }),
+    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, description = "Horizontal half-size of the spawn area in pixels" }),
+    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, description = "Vertical half-size of the spawn area in pixels" }),
+    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } }, description = "Rotation angle of the spawn area" }),
+    directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } }, description = "Aim particle direction away from the spawn area center" }),
+  }, { description = "Spawn shape around the node" }),
 }, { description = "Emission timing, rate, and spawn shape." })
 
 ---Direction, speed, acceleration, and damping.
@@ -47,10 +53,13 @@ Emitter.motion = onlr.property.group({
   direction = onlr.property.number(0, { angle = true, description = "Emission direction in degrees (0 = right, clockwise)" }),
   spread = onlr.property.number(0, { min = 0, angle = true, description = "Emission spread cone angle in degrees" }),
   speed = range(0, 0, { description = "Initial speed range in pixels per second" }),
-  linearAcceleration = onlr.property.group({ min = onlr.property.vector(0, 0), max = onlr.property.vector(0, 0) }, { description = "Constant linear acceleration (e.g. gravity)" }),
+  linearAcceleration = onlr.property.group({
+    min = onlr.property.vector(0, 0, { description = "Minimum X and Y acceleration" }),
+    max = onlr.property.vector(0, 0, { description = "Maximum X and Y acceleration" }),
+  }, { description = "Constant linear acceleration (such as gravity)" }),
   radialAcceleration = range(0, 0, { description = "Radial acceleration outward from the emitter" }),
   tangentialAcceleration = range(0, 0, { description = "Tangential acceleration around the emitter" }),
-  linearDamping = range(0, 0),
+  linearDamping = range(0, 0, { description = "Slowdown applied to particle velocity over time" }),
 }, { description = "Direction, speed, acceleration, and damping." })
 
 ---Size, colour, rotation, and spin over particle lifetime.
@@ -67,7 +76,7 @@ Emitter.look = onlr.property.group({
   }),
   rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true),
   spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true),
-  spinVariation = onlr.property.number(0, { min = 0, max = 1 }),
+  spinVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random spin variation across particles (0..1)" }),
   relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" }),
 }, { description = "Size, colour, rotation, and spin over particle lifetime." })
 
@@ -75,8 +84,8 @@ Emitter.look = onlr.property.group({
 Emitter.frames = onlr.property.group({
   width = onlr.property.integer(0, { min = 0, description = "Frame width in pixels (0 uses the full image)" }),
   height = onlr.property.integer(0, { min = 0, when = { width = { min = 1 } }, description = "Frame height in pixels (0 uses the full image)" }),
-  columns = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid column or range (eg. 3, 1-4, 4-1); leave empty for all columns" }),
-  rows = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid row or range (eg. 1, 1-3, 3-1); leave empty for all rows" }),
+  columns = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid column or range (such as 3, 1-4, or 4-1); leave empty for all columns" }),
+  rows = onlr.property.string("", { when = { width = { min = 1 } }, description = "Grid row or range (such as 1, 1-3, or 3-1); leave empty for all rows" }),
 }, { description = "Sprite-sheet frame settings (optional)." })
 
 -- The picture of a particle without an image: a white circle, made once and shared.

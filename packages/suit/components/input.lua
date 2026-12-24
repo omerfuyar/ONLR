@@ -10,8 +10,8 @@ local Input = {}
 Input.description = "Single-line text input field."
 
 Input.text = onlr.property.string("", { description = "Input text" })
-Input.font = onlr.property.font({ size = 12 })
-Input.width = onlr.property.number(100, { min = 1 })
+Input.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
+Input.width = onlr.property.number(100, { min = 1, description = "Field width in pixels" })
 Input.height = onlr.property.number(0, { min = 0, description = "Field height in pixels (0 fits the font)" })
 widget.declare(Input, false)
 

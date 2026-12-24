@@ -16,9 +16,9 @@ Machine.description = "Finite state machine for the node."
 Machine.initial = onlr.property.string("idle", { description = "Starting state name; leave empty for none." })
 ---Transition events defined by name, source states, and target state.
 Machine.events = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("go"),
+  name = onlr.property.string("go", { description = "Event name used when firing transitions" }),
   from = onlr.property.string("idle", { description = "Source states separated by commas, or * for any" }),
-  to = onlr.property.string("idle"),
+  to = onlr.property.string("idle", { description = "Target state after this event fires" }),
 }), { description = "Transition events defined by name, source states, and target state." })
 
 -- The names that lua-state-machine's machine has of its own, which an event's name would hide.

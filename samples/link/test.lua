@@ -90,12 +90,34 @@ local function preview()
     second, block = runner.expect("frame")
   until not second or second.view == 2
   check.equal({ pixel(block, 64, 30, 30), pixel(block, 64, 50, 50) }, { "0 0 255 255", "0 0 0 0" }, "an unsaved file, zoomed")
+  runner.send({ type = "shown", id = 2 })
 
   -- A file that does not load: the view's error names it, and the preview goes on.
   runner.send({ type = "file", path = "nodes/unsaved.lua" }, "return {")
   local err = assert(runner.expect("error"), "no error")
   check.equal({ err.view, err.file }, { 2, "nodes/unsaved.lua" }, "the error of a file that does not load")
+
+  -- A draw error in one view reports to that view without ending the preview for other views.
+  runner.send({ type = "file", path = "nodes/unsaved.lua" }, [[
+    return {
+      format = 1,
+      id = "uns4v3",
+      name = "Unsaved",
+      components = { onlr = { paint = { color = { 1, 0, 0, 1 } }, shape = { height = 20, width = 20 } } },
+    }
+  ]])
+  repeat
+    second = runner.expect("frame")
+  until not second or second.view == 2
+  runner.send({ type = "shown", id = 2 })
+  runner.send({ type = "change", path = "nodes/unsaved.lua", node = "uns4v3", fields = { posX = "bad" } })
+  local drawErr = assert(runner.expect("error"), "no error from bad view transform")
+  check.equal({ drawErr.view, drawErr.file }, { 2, "nodes/unsaved.lua" }, "the view error names the failing view")
   runner.send({ type = "view", id = 2, closed = true })
+  runner.send({ type = "view", id = 1, x = 10 })
+  local alive = assert(runner.expect("frame"), "preview stayed alive for other view")
+  check.equal(alive.view, 1, "view 1 still receives frames")
+  runner.send({ type = "shown", id = 1 })
 
   -- A question: what a component type declares, in its order, and the types that it needs.
   runner.send({ type = "question", name = "player" })

@@ -33,7 +33,10 @@ local Joint = {}
 
 Joint.description = "Connects two physics.body components with a constraint."
 
-Joint.kind = onlr.property.choice("hinge", { choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" } })
+Joint.kind = onlr.property.choice("hinge", {
+  choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" },
+  description = "Type of joint connecting the bodies",
+})
 Joint.other = onlr.property.component("physics.body", { description = "Target physics.body to connect to" })
 Joint.collide = onlr.property.bool(false, { description = "Allow connected bodies to collide with each other" })
 Joint.otherAnchor = onlr.property.vector(0, 0, {

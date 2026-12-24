@@ -24,8 +24,8 @@ local Grid = {}
 Grid.description = "Tilemap layer drawn from a tileset."
 
 Grid.tileset = onlr.property.tileset({ description = "Tileset resource used for tile graphics and properties" })
-Grid.columns = onlr.property.integer(20, { min = 1 })
-Grid.rows = onlr.property.integer(15, { min = 1 })
+Grid.columns = onlr.property.integer(20, { min = 1, description = "Number of tile columns" })
+Grid.rows = onlr.property.integer(15, { min = 1, description = "Number of tile rows" })
 Grid.cells = onlr.property.list(onlr.property.string(""), {
   description = "Tile rows with space-separated tile IDs (0 = empty; append h, v, d flags to flip)",
 })

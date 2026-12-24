@@ -27,17 +27,17 @@ Source.sound = onlr.property.sound({
 })
 Source.autoPlay = onlr.property.bool(false, { description = "Play automatically when the node loads" })
 Source.looping = onlr.property.bool(false, { description = "Loop the sound when it finishes" })
-Source.volume = onlr.property.number(1, { min = 0, max = 1 })
+Source.volume = onlr.property.number(1, { min = 0, max = 1, description = "Sound volume (0 = silent, 1 = full)" })
 Source.kind = onlr.property.string("", {
-  description = "Mixer category in audio.mixer (eg. music); leave empty to use only this volume",
+  description = "Mixer category in audio.mixer (such as music); leave empty to use only this volume",
 })
 Source.pitch = onlr.property.number(1, { min = 0.01, description = "Playback speed and pitch multiplier (1 = normal, 2 = double)" })
 ---2D spatial audio settings relative to audio.listener (requires a mono audio file).
 Source.place = onlr.property.group({
   positional = onlr.property.bool(false, { description = "Play in 2D space relative to audio.listener" }),
   attenuation = onlr.property.group({
-    reference = onlr.property.number(100, { min = 0 }),
-    max = onlr.property.number(1000, { min = 0 }),
+    reference = onlr.property.number(100, { min = 0, description = "Distance in pixels where volume starts fading" }),
+    max = onlr.property.number(1000, { min = 0, description = "Distance in pixels where volume stops fading" }),
   }, { when = { positional = true }, description = "Distance range in pixels where attenuation starts (reference) and stops (max)" }),
   falloff = onlr.property.choice("model", {
     choices = { "model", "curve" },

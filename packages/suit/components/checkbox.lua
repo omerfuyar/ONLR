@@ -9,11 +9,11 @@ local Checkbox = {}
 
 Checkbox.description = "Toggleable checkbox with a text label."
 
-Checkbox.text = onlr.property.string("Checkbox", { translate = true })
+Checkbox.text = onlr.property.string("Checkbox", { translate = true, description = "Label shown beside the checkbox" })
 Checkbox.checked = onlr.property.bool(false, { description = "Checked state" })
-Checkbox.font = onlr.property.font({ size = 12 })
-Checkbox.align = onlr.property.choice("left", { choices = { "left", "center", "right" } })
-Checkbox.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" } })
+Checkbox.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
+Checkbox.align = onlr.property.choice("left", { choices = { "left", "center", "right" }, description = "Horizontal text alignment" })
+Checkbox.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Checkbox, true)
 
 function Checkbox:_ask(core, opt)
