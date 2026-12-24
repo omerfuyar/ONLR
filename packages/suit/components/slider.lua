@@ -10,12 +10,12 @@ local Slider = {}
 Slider.description = "Draggable horizontal or vertical value slider."
 
 Slider.value = onlr.property.number(0.5, { description = "Current slider value" })
-Slider.min = onlr.property.number(0)
-Slider.max = onlr.property.number(1)
+Slider.min = onlr.property.number(0, { description = "Minimum slider value" })
+Slider.max = onlr.property.number(1, { description = "Maximum slider value" })
 Slider.step = onlr.property.number(0.1, { min = 0, description = "Step size when adjusted with arrow keys" })
 Slider.direction = onlr.property.choice("horizontal", { choices = { "horizontal", "vertical" }, description = "Slider orientation" })
-Slider.width = onlr.property.number(100, { min = 1 })
-Slider.height = onlr.property.number(16, { min = 1 })
+Slider.width = onlr.property.number(100, { min = 1, description = "Slider width in pixels" })
+Slider.height = onlr.property.number(16, { min = 1, description = "Slider height in pixels" })
 widget.declare(Slider, false)
 
 function Slider:_ask(core, opt)

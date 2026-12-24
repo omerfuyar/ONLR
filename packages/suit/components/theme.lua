@@ -16,7 +16,10 @@ Theme.description = "Widget colors applied to SUIT widgets under this node."
 
 -- A state's colours, with SUIT's own theme's as defaults.
 local function state(bg, fg, options)
-  return onlr.property.group({ bg = onlr.property.color(bg), fg = onlr.property.color(fg) }, options)
+  return onlr.property.group({
+    bg = onlr.property.color(bg, { description = "Background color" }),
+    fg = onlr.property.color(fg, { description = "Text or mark color" }),
+  }, options)
 end
 
 Theme.normal = state({ 0.25, 0.25, 0.25, 1 }, { 0.73, 0.73, 0.73, 1 }, { description = "Default state (bg = background, fg = text or mark)" })

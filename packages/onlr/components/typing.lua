@@ -16,7 +16,10 @@ Typing.sound = onlr.property.sound({ description = "Sound played as characters a
 ---Characters revealed between sound plays
 Typing.soundEvery = onlr.property.integer(2, { min = 1, description = "Number of characters per sound trigger" })
 ---Random pitch range for typing sounds
-Typing.pitch = onlr.property.group({ min = onlr.property.number(0.9, { min = 0.01 }), max = onlr.property.number(1.1, { min = 0.01 }) }, { description = "Random pitch range for typing sounds" })
+Typing.pitch = onlr.property.group({
+  min = onlr.property.number(0.9, { min = 0.01, description = "Lowest pitch multiplier" }),
+  max = onlr.property.number(1.1, { min = 0.01, description = "Highest pitch multiplier" }),
+}, { description = "Random pitch range for typing sounds" })
 ---Start typing automatically when the node loads
 Typing.playOnStart = onlr.property.bool(true, { description = "Start typing automatically when the node loads" })
 

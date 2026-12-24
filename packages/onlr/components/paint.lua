@@ -12,7 +12,7 @@ Paint.needs = { "onlr.shape" }
 
 Paint.mode = onlr.property.choice("fill", { choices = { "fill", "line" }, description = "Fill or outline mode (line shapes always draw as lines)" })
 Paint.lineWidth = onlr.property.number(1, { min = 0, when = { mode = "line" }, description = "Stroke width in pixels" })
-Paint.color = onlr.property.color({ 1, 1, 1, 1 })
+Paint.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Shape fill or outline color" })
 
 -- Draws the shape, and sets the colour and the line width back.
 function Paint:draw()

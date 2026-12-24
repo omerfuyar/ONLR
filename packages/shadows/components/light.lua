@@ -30,9 +30,9 @@ Lamp.sizeRadius = onlr.property.number(10, { min = 0, when = { blur = true }, de
 ---Optional image projected by the light (white passes through, dark blocks, color tints).
 Lamp.cookie = onlr.property.group({
   image = onlr.property.image({ description = "Image projected by the light" }),
-  offset = onlr.property.vector(0, 0, { when = { image = { set = true } } }),
-  angle = onlr.property.number(0, { angle = true, when = { image = { set = true } } }),
-  scale = onlr.property.vector(1, 1, { when = { image = { set = true } } }),
+  offset = onlr.property.vector(0, 0, { when = { image = { set = true } }, description = "Cookie image offset in pixels" }),
+  angle = onlr.property.number(0, { angle = true, when = { image = { set = true } }, description = "Cookie image rotation angle" }),
+  scale = onlr.property.vector(1, 1, { when = { image = { set = true } }, description = "Cookie image scale multiplier" }),
 }, { description = "Optional image projected by the light (white passes through, dark blocks, color tints)." })
 Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
   description = "Caster groups ignored by this light",

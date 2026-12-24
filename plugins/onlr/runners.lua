@@ -767,9 +767,9 @@ local function previewEnded(what)
   cleanup(runner)
   strikes = strikes + 1
   blocked = strikes >= 2
-  local why, links = what .. " It starts again at the next change.", nil
+  local why, links = what .. " See the Console for details. It starts again at the next change.", nil
   if blocked then
-    why = what .. " It stopped twice in a row, so it starts again when a script is saved, or with Restart LÖVE link, in the Game menu."
+    why = what .. " See the Console for details. It stopped twice in a row, so it starts again when a script is saved, or with Restart LÖVE link, in the Game menu."
     links = { { text = "Restart LÖVE link", tooltip = "Restart the background LÖVE preview process" } }
   end
   runners.down = why

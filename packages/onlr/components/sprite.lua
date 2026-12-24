@@ -7,16 +7,16 @@ local Sprite = {}
 
 Sprite.description = "Draws an image or sprite sheet region."
 
-Sprite.image = onlr.property.image()
+Sprite.image = onlr.property.image({ description = "Image file to draw" })
 ---Sub-rectangle of the image to draw (width/height 0 draws the full image)
 Sprite.quad = onlr.property.group({
-  x = onlr.property.number(0),
-  y = onlr.property.number(0),
-  width = onlr.property.number(0, { min = 0 }),
-  height = onlr.property.number(0, { min = 0 }),
+  x = onlr.property.number(0, { description = "Left edge of the region in pixels" }),
+  y = onlr.property.number(0, { description = "Top edge of the region in pixels" }),
+  width = onlr.property.number(0, { min = 0, description = "Region width in pixels (0 uses the full image)" }),
+  height = onlr.property.number(0, { min = 0, description = "Region height in pixels (0 uses the full image)" }),
 }, { description = "Sub-rectangle of the image to draw (width/height 0 draws the full image)" })
 Sprite.origin = onlr.property.vector(0, 0, { description = "Pivot point of the sprite in image pixels" })
-Sprite.color = onlr.property.color({ 1, 1, 1, 1 })
+Sprite.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Tint color applied to the image" })
 
 -- The LÖVE quad of each sprite that draws a part, kept outside the component, whose fields are its properties.
 local quads = setmetatable({}, { __mode = "k" })

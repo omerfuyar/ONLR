@@ -334,4 +334,46 @@ check.run(function()
   love.event.push("keypressed", "pageup", "pageup", false)
   check.frames(3)
   check.equal(gallery.index, #gallery.rooms, "Page Up goes to the last room")
+
+  -- Every engine and package component type and declared property has a description (DESIGN 6.2).
+  local component = require("onlr.library.component")
+  local function checkDecl(who, decl)
+    if not decl then
+      return
+    end
+    local desc = decl.options and decl.options.description
+    check.ok(type(desc) == "string" and desc ~= "", who .. " has a description")
+    if decl.kind == "group" then
+      for field, fieldDecl in pairs(decl.fields or {}) do
+        checkDecl(who .. "." .. field, fieldDecl)
+      end
+    elseif decl.kind == "list" and decl.item and decl.item.kind == "group" then
+      for field, fieldDecl in pairs(decl.item.fields or {}) do
+        checkDecl(who .. "[]." .. field, fieldDecl)
+      end
+    end
+  end
+  local function checkDir(pkg, dir, prefix)
+    for _, name in ipairs(love.filesystem.getDirectoryItems(dir)) do
+      local path = dir .. "/" .. name
+      local info = love.filesystem.getInfo(path)
+      if info and info.type == "directory" then
+        checkDir(pkg, path, prefix .. name .. ".")
+      elseif name:match("%.lua$") then
+        local typeName = pkg .. "." .. prefix .. name:sub(1, -5)
+        local loaded = component.type(typeName)
+        check.ok(type(loaded.description) == "string" and loaded.description ~= "", typeName .. " has a description")
+        for _, prop in ipairs(loaded.properties or {}) do
+          checkDecl(typeName .. "." .. prop.name, prop.decl)
+        end
+      end
+    end
+  end
+  for _, pkg in ipairs(love.filesystem.getDirectoryItems("packages")) do
+    local compDir = "packages/" .. pkg .. "/components"
+    local info = love.filesystem.getInfo(compDir)
+    if info and info.type == "directory" then
+      checkDir(pkg, compDir, "")
+    end
+  end
 end)

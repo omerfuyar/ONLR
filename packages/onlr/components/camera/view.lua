@@ -13,8 +13,8 @@ local Camera = {}
 Camera.description = "2D camera that transforms its node and children into view."
 
 ---Camera focus position
-Camera.posX = onlr.property.number(0, { description = "World-space centre point shown at the middle of the screen" })
-Camera.posY = onlr.property.number(0)
+Camera.posX = onlr.property.number(0, { description = "Horizontal world point shown at the middle of the screen" })
+Camera.posY = onlr.property.number(0, { description = "Vertical world point shown at the middle of the screen" })
 Camera.rot = onlr.property.number(0, { angle = true, description = "Camera rotation angle" })
 Camera.zoom = onlr.property.number(1, { min = 0.01, description = "Zoom level (2 = twice as large)" })
 ---Viewport width and height (0 uses the game screen size)

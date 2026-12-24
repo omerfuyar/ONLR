@@ -19,8 +19,8 @@ Animation.needs = { "onlr.sprite" }
 
 ---Grid used to cut the sprite's image into frames.
 Animation.grid = onlr.property.group({
-  frameWidth = onlr.property.integer(32, { min = 1 }),
-  frameHeight = onlr.property.integer(32, { min = 1 }),
+  frameWidth = onlr.property.integer(32, { min = 1, description = "Width of one frame in pixels" }),
+  frameHeight = onlr.property.integer(32, { min = 1, description = "Height of one frame in pixels" }),
   left = onlr.property.integer(0, { min = 0, description = "Space between the image's left edge and the first frame" }),
   top = onlr.property.integer(0, { min = 0, description = "Space between the image's top edge and the first frame" }),
   border = onlr.property.integer(0, { min = 0, description = "Space between frames, horizontally and vertically" }),
@@ -28,15 +28,15 @@ Animation.grid = onlr.property.group({
 
 ---Animations playing through the grid's frames one after another.
 Animation.animations = onlr.property.list(onlr.property.group({
-  name = onlr.property.string("idle", { required = true }),
+  name = onlr.property.string("idle", { required = true, description = "Animation name used when playing it" }),
   loop = onlr.property.bool(true,
     {
       description =
       "Animation goes back to start when it reaches the end. Without, animation stops on its last frame and functionally ends"
     }),
   frames = onlr.property.list(onlr.property.group({
-      columns = onlr.property.string("", { required = true, description = "A single column, or a range (eg. 3, 1-4, 4-1)" }),
-      rows = onlr.property.string("", { required = true, description = "A single row, or a range (eg. 1, 1-3, 3-1)" }),
+      columns = onlr.property.string("", { required = true, description = "Single column or range (such as 3, 1-4, or 4-1)" }),
+      rows = onlr.property.string("", { required = true, description = "Single row or range (such as 1, 1-3, or 3-1)" }),
       duration = onlr.property.number(0.1, { min = 0.001, description = "Seconds each frame is shown" }),
     }),
     {
@@ -44,7 +44,7 @@ Animation.animations = onlr.property.list(onlr.property.group({
     }),
 }), { description = "Animations playing through the grid's frames one after another." })
 Animation.first = onlr.property.string("",
-  { description = "The animation that plays first, leave it empty to go sequentially" })
+  { description = "Animation to play first; leave empty to play the first one in the list" })
 
 -- A column or a row as anim8 takes it: a number, or a range such as "1-4".
 local function interval(text)
