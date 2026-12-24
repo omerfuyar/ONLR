@@ -124,14 +124,20 @@ local function open(folder, restoring)
     ecs.log.info((message or "The project's session is not opened") .. ", so the project opens in this layout.")
   end
 
-  -- The editor works on a project that holds its own version of the engine (DESIGN 3.3).
+  -- The editor works on a project that holds its own copy of the engine (DESIGN 3.3).
   local ours, theirs = engineVersion(home() .. "packages/onlr/"), engineVersion(folder .. "packages/onlr/")
-  if ours and theirs ~= ours then
+  local engineChanged = ours ~= nil and theirs == ours and not cache.foldersMatch(home() .. "packages/onlr", folder .. "packages/onlr")
+  if ours and (theirs ~= ours or engineChanged) then
     -- A project without the engine, such as one that was just cloned, gets it without a question about versions.
     local title = theirs and "Update the engine" or "Add the engine"
-    local message = theirs
-      and ("The project holds the engine %s, and this editor works with %s. Updating replaces packages/onlr/."):format(theirs, ours)
-      or ("The project holds no engine. The editor adds its engine, %s, as packages/onlr/."):format(ours)
+    local message
+    if not theirs then
+      message = ("The project holds no engine. The editor adds its engine, %s, as packages/onlr/."):format(ours)
+    elseif engineChanged then
+      message = ("The project's packages/onlr/ differs from this editor's engine (%s). Updating replaces packages/onlr/."):format(ours)
+    else
+      message = ("The project holds the engine %s, and this editor works with %s. Updating replaces packages/onlr/."):format(theirs, ours)
+    end
     local answer = ecs.dialog.showMessage(title, message, { theirs and "Update" or "Add", "Cancel" })
     if answer ~= 1 then
       return false
@@ -141,6 +147,7 @@ local function open(folder, restoring)
       ecs.dialog.showMessage(title, ("The engine could not be copied, so the project stays as it was: %s"):format(tostring(why)), { "OK" })
       return false
     end
+    say(theirs and ("Updated packages/onlr/ to %s."):format(ours) or ("Added ONLR's engine %s to packages/onlr/."):format(ours))
   end
   addLove(folder)
   restoreMissingPackages(folder)
@@ -222,7 +229,7 @@ local function new(folder, settings)
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
-    defaultFilter = "nearest", packages = #packagesList > 0 and packagesList or nil, exclude = defaultExclude(),
+    defaultFilter = "nearest", packages = packaging.manifestPackagesFor(packagesList), exclude = defaultExclude(),
   }, "manifest"))
   write(".gitignore", ".onlr/\nout/\npackages/\n")
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'

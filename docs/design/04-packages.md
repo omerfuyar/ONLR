@@ -95,7 +95,7 @@ return {
 - A package may wrap a system of LÖVE's own instead of a library (above), as `physics` wraps `love.physics` (11.4). It has no `library/`, no `init.lua` and no definitions file, since a script calls LÖVE as it always does. A module that its components share is a file of the package's own, which they require by its path: `physics/find.lua` is `require("physics.find")`. Its manifest has no `library`.
 - The editor's Packages panel copies a package into a project when the user adds it, and deletes its folder when the user removes it (13.11). In the project, the package is the project's own copy, and an export holds it, so a game removes those that it does not use.
 - The editor adds ONLR's own packages only, as the owner chose on 2026-12-09: ONLR's are in its `packages/`, beside the engine (2.2), each as a project holds it. A package of the user's, or of anyone's, is copied into `packages/` by hand, and the panel lists it as the project's own, with no Update.
-- The user does not change a package in the project, as they do not change the engine (3.1). To change one of its components, they copy it into `components/` under another name. When ONLR ships a newer version of a package that a project holds, the panel offers it, and updating replaces the package's folder whole.
+- The user does not change a package in the project, as they do not change the engine (3.1). To change one of its components, they copy it into `components/` under another name. When ONLR ships a newer version of a package that a project holds, or its files differ from ONLR's (or the user packages folder's) copy, the panel offers **Update**, and updating replaces the package's folder whole and syncs `manifest.packages`.
 
 ### 11.3 A package's components
 

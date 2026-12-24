@@ -1072,9 +1072,61 @@ cache.isDirty = isDirty
 cache.readSettings = readSettings
 cache.writeSettings = writeSettings
 cache.watchProject = watchProject
+-- Whether two directories hold the same non-hidden files with identical bytes (DESIGN 3.3, 11.2, 13.11).
+---@param dirA string
+---@param dirB string
+---@return boolean
+local function foldersMatch(dirA, dirB)
+  if dirA:sub(-1) ~= "/" then
+    dirA = dirA .. "/"
+  end
+  if dirB:sub(-1) ~= "/" then
+    dirB = dirB .. "/"
+  end
+  if not fs.info(dirA) or not fs.info(dirB) then
+    return false
+  end
+  local function listFiles(root)
+    local out = {}
+    local function visit(prefix)
+      for _, entry in ipairs(format.list(root .. prefix)) do
+        if entry.name:sub(1, 1) ~= "." then
+          local rel = prefix .. entry.name
+          if entry.type == "folder" then
+            visit(rel .. "/")
+          elseif entry.type == "file" then
+            out[#out + 1] = rel
+          end
+        end
+      end
+    end
+    visit("")
+    table.sort(out)
+    return out
+  end
+  local filesA, filesB = listFiles(dirA), listFiles(dirB)
+  if #filesA ~= #filesB then
+    return false
+  end
+  for i, rel in ipairs(filesA) do
+    if rel ~= filesB[i] then
+      return false
+    end
+    local infoA, infoB = fs.info(dirA .. rel), fs.info(dirB .. rel)
+    if not infoA or not infoB or infoA.size ~= infoB.size then
+      return false
+    end
+    if format.readFile(dirA .. rel) ~= format.readFile(dirB .. rel) then
+      return false
+    end
+  end
+  return true
+end
+
 cache.copyFolder = copyFolder
 cache.removeFolder = removeFolder
 cache.replaceFolder = replaceFolder
+cache.foldersMatch = foldersMatch
 cache.whole = whole
 cache.home = home
 cache.engineVersion = engineVersion
