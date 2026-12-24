@@ -65,12 +65,12 @@ By default, ONLR reopens your last project, panel layout, and open files. When n
 
 When no project is open, the **Start** panel is visible. You can also open it via **File › New project** or **Panel › onlr › Project › Start**.
 
+Under **Open**, click **Open project…** or pick a recent project (**File › Open recent** also lists them). Each recent project shows its folder name above its full path.
+
 1. Under **New project**, set **Name** and **Location**: type a folder, or click **…** to choose one. The line below shows the project's folder, which must be empty.
 2. Set initial **Window** size (default `1280 × 720`, changeable later in **Project settings**). New projects default to `nearest` texture filtering for pixel art; switch **Default filter** to `linear` for smooth scaling.
-3. Under **Packages**, pick what to include from **Built-in (LÖVE)** (`audio`, `particles`, `physics` checked by default), **First-party**, and **User's** (when present). You can add or remove packages anytime in **Packages** (section 7). New projects generate a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/`, and record selected packages with their `version` and `source` in `manifest.lua` so fresh git clones offer to restore them.
+3. Expand **Packages** (folded at first, showing how many are ticked) to pick what to include from **Built-in (LÖVE)** (`audio`, `particles`, `physics` checked by default), **First-party**, and **User's** (when present). You can add or remove packages anytime in **Packages** (section 7). New projects generate a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/`, and record selected packages with their `version` and `source` in `manifest.lua` so fresh git clones offer to restore them.
 4. Click **Create**.
-
-Under **Open**, click **Open project…** or pick a recent project (**File › Open recent** also lists them).
 
 Project layout (DESIGN 3.1):
 

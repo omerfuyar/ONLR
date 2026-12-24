@@ -346,8 +346,10 @@ local function knownType(typeName)
   return false
 end
 
-local function collectWarnings(files)
+local function collectIssues(files, errors)
   local warnings = {}
+  local manifest = project.file("manifest.lua")
+  local startNode = manifest and type(manifest.data) == "table" and manifest.data.startNode or nil
   for _, file in ipairs(files) do
     local t = project.tree(file)
     if t and not t.error then
@@ -361,13 +363,15 @@ local function collectWarnings(files)
         for _, typeName in ipairs(names) do
           for _, entry in ipairs(project.componentNeeds(file, { node }, typeName)) do
             if #entry.lacking > 0 then
-              warnings[#warnings + 1] = {
+              local isStartError = entry.where == "tree" and file == startNode
+              local target = isStartError and errors or warnings
+              target[#target + 1] = {
                 file = file,
                 node = node.path,
                 component = typeName,
                 kind = "need",
                 where = entry.where,
-                severity = entry.severity,
+                severity = isStartError and "error" or entry.severity,
                 message = entry.message,
               }
             end
@@ -416,8 +420,11 @@ local function check(file, onDone)
   end
   runners.askCheck(files, function(answer)
     local checked = answer.checked or files
-    local errors = answer.errors or {}
-    local warnings = collectWarnings(checked)
+    local errors = {}
+    for _, err in ipairs(answer.errors or {}) do
+      errors[#errors + 1] = err
+    end
+    local warnings = collectIssues(checked, errors)
     onDone({ ok = #errors == 0, checked = checked, errors = errors, warnings = warnings })
   end)
 end

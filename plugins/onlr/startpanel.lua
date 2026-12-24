@@ -28,9 +28,16 @@ local function firstLocation()
 end
 
 
+-- The project folder's name, shown above its full path in the recent projects list.
+local function projectName(folder)
+  local clean = paths.normal(folder):gsub("/+$", "")
+  return clean:match("([^/]+)$") or clean
+end
+
 ---@class onlr.editor.Start
 ---@field panel ecs.Panel
 ---@field form { name: string, location: string, width: integer, height: integer, windowLinked: boolean, packages: table<string, boolean> }
+---@field packagesOpen boolean
 ---@field message string? why the last Create was refused
 local Start = {}
 Start.__index = Start
@@ -44,6 +51,7 @@ function Start.create(panel)
   end
   return setmetatable({
     panel = panel,
+    packagesOpen = false,
     form = { name = "My game", location = firstLocation(), width = 1280, height = 720, windowLinked = false, packages = packages },
   }, Start)
 end
@@ -173,7 +181,14 @@ function Start:newProject()
         end),
       }),
     }),
-    ui.section(("Packages, %d of %d"):format(count, all), { id = "packages", icon = "folderPackage" }, packageSections),
+    ui.section(("Packages, %d of %d"):format(count, all), {
+      id = "packages",
+      open = self.packagesOpen,
+      onChange = function(open)
+        self.packagesOpen = open
+      end,
+      icon = "folderPackage",
+    }, packageSections),
     self.message and ui.notice("error", self.message) or false,
     -- the form's action is as wide as the panel, as every panel's main action is, such as the inspector's Add component
     ui.button("Create", { id = "create", stretch = true, disabled = form.name == "" or form.location == "", onClick = function()
@@ -184,26 +199,38 @@ end
 
 function Start:view()
   local out = {}
-  out[#out + 1] = self:newProject()
   local open = {
     ui.button("Open project\u{2026}", { id = "open", stretch = true, onClick = function()
       project.openProject()
     end }),
   }
   for i, folder in ipairs(project.recent()) do
-    open[#open + 1] = ui.button(folder, { id = "recent" .. i, stretch = true, align = "start", tooltip = "Open this project again",
+    open[#open + 1] = ui.column({
+      id = "recent" .. i,
+      stretch = true,
+      padding = 8,
+      gap = 2,
+      background = "panel",
+      hoverBackground = "hover",
+      border = "frame",
+      tooltip = "Open this project again",
       onClick = function()
         project.open(folder)
-      end })
+      end,
+    }, {
+      ui.text(projectName(folder), {}),
+      ui.text(paths.normal(folder), { style = STYLES.note }),
+    })
   end
   out[#out + 1] = ui.section("Open", { id = "openSection", fold = false, icon = "folder" }, open)
+  out[#out + 1] = self:newProject()
   return ui.scroll({ id = "start", padding = 8, gap = 8 }, out)
 end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Start:testState()
-  local ids = { "name", "location", "location:browse", "width", "height", "windowLink", "all", "none", "create", "open", "recent1",
-    "packages:builtin", "packages:firstParty", "packages:user" }
+  local ids = { "openSection", "new", "packages", "name", "location", "location:browse", "width", "height", "windowLink", "all", "none",
+    "create", "open", "recent1", "packages:builtin", "packages:firstParty", "packages:user" }
   for name in pairs(self.form.packages) do
     ids[#ids + 1] = "package:" .. name
   end
