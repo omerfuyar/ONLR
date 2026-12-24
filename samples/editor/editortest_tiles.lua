@@ -164,8 +164,7 @@ local function paintTest(test)
   save()
   check(read("nodes/level.lua") == level, "the middle button's pans paint nothing:\n" .. read("nodes/level.lua"))
   -- F glides to the chosen ground, 48 by 32 at the world's start, over timers; a frame asked before the preview's bounds came does
-  -- nothing, so it is asked again once the view stands still away from the ground's middle
-  local last
+  -- nothing, so it is asked again once the view stood still for a moment away from the ground's middle
   test.call("onlr.frame")
   test.waitUntil(function()
     local s = test.panel(viewId).test
@@ -173,11 +172,11 @@ local function paintTest(test)
     if math.abs(mx - 24) < 0.5 and math.abs(my - 16) < 0.5 then
       return true
     end
-    local now = s.x .. " " .. s.y .. " " .. s.zoom
-    if now == last then
+    test.wait(0.1)
+    local now = test.panel(viewId).test
+    if now.x == s.x and now.y == s.y and now.zoom == s.zoom then
       test.call("onlr.frame")
     end
-    last = now
   end, 10, "F frames the ground")
   local state = test.panel(viewId).test
   local function cell(column, row)
