@@ -344,38 +344,15 @@ local function newProjectTest(test, save, waitUntil)
   save()
   do
     local savedStart = read(made .. "nodes/start.lua")
-    check(savedStart:find("body = {", 1, true) and savedStart:find("collider = {", 1, true) and savedStart:find("shape = {", 1, true),
-      "adding physics.body auto-adds physics.collider and onlr.shape:\n" .. savedStart)
+    check(savedStart:find("body = {", 1, true) and not savedStart:find("collider = {", 1, true),
+      "adding physics.body does not auto-add physics.collider:\n" .. savedStart)
   end
   local inspId = assert(shown("onlr.inspector"), "Inspector is shown")
   check(waitUntil(function()
     local r = test.panel(inspId).test.rects
     return r and r[rootId .. ":bump.body:conflicts"] ~= nil and r[rootId .. ":physics.body:conflicts"] ~= nil
-  end), "Inspector shows conflicts notices on bump.body and physics.body")
-  local remRes = test.call("onlr.removeComponent", "nodes/start.lua", { rootId }, "physics.collider")
-  check(remRes and remRes.ok, "remove physics.collider")
-  check(waitUntil(function()
-    local r = test.panel(inspId).test.rects
-    return r and r[rootId .. ":physics.body:addCollider"] ~= nil
-  end), "Inspector warns and offers Add collider when physics.body lacks physics.collider")
-  do
-    local ir = test.rect(inspId)
-    local btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
-    for _ = 1, 15 do
-      if btn and btn.y >= 0 and btn.y + btn.height <= ir.height then
-        break
-      end
-      test.wheel(ir.x + ir.width / 2, ir.y + ir.height / 2, (btn and btn.y < 0) and 3 or -3)
-      test.wait(0.05)
-      btn = test.panel(inspId).test.rects[rootId .. ":physics.body:addCollider"]
-    end
-    check(btn ~= nil, "Add collider button has a rect")
-    test.click(ir.x + btn.x + btn.width / 2, ir.y + btn.y + btn.height / 2)
-  end
-  check(waitUntil(function()
-    local r = test.panel(inspId).test.rects
-    return r and r[rootId .. ":physics.body:addCollider"] == nil and r[rootId .. ":physics.collider:enabled"] ~= nil
-  end), "clicking Add collider restores physics.collider")
+      and r[rootId .. ":physics.body:addCollider"] == nil
+  end), "Inspector shows conflicts notices on bump.body and physics.body without missing-collider warning")
   save()
 
   -- Closing and reopening after deleting packages/bump prompts to restore missing declared packages.

@@ -138,11 +138,14 @@ return {
     check(blockedRemove and blockedRemove.ok == false and tostring(blockedRemove.error):find("bump.body", 1, true) ~= nil,
       "removeComponent refuses component needed by another")
 
-    -- add physics.body (auto-adds physics.collider) then remove collider to trigger conflict + missing-collider + missing-world warnings
+    -- add physics.body (does not auto-add physics.collider) to trigger conflict + missing-world warnings only
     local addPhys = test.call("onlr.addComponent", "nodes/start.lua", targetNode, "physics.body")
     check(addPhys and addPhys.ok == true, "addComponent adds physics.body")
-    local remCol = test.call("onlr.removeComponent", "nodes/start.lua", targetNode, "physics.collider")
-    check(remCol and remCol.ok == true, "removeComponent removes physics.collider")
+    local physAddedSet = {}
+    for _, name in ipairs(addPhys.added or {}) do
+      physAddedSet[name] = true
+    end
+    check(physAddedSet["physics.body"] and not physAddedSet["physics.collider"], "physics.body does not auto-add physics.collider")
 
     local warned = runCheck("nodes/start.lua")
     check(warned and warned.ok == true and #(warned.errors or {}) == 0, "warnings do not fail preview load")
@@ -158,7 +161,7 @@ return {
     end
     check(sawNeed, "onlr.check reports missing tree need for bump.body")
     check(sawConflict, "onlr.check reports bump.body / physics.body conflict")
-    check(sawCollider, "onlr.check reports missing physics.collider")
+    check(not sawCollider, "onlr.check does not emit hardcoded missing physics.collider warning")
 
     -- Parses a node file's current editor text and returns the node table with id, or nil.
     local function nodeIn(file, id)

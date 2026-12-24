@@ -556,25 +556,8 @@ local function conflictsOf(node, typeName)
   return out
 end
 
--- True when node has physics.collider on itself or on any child before another physics.body.
-local function hasPhysicsCollider(node)
-  if not node then
-    return false
-  end
-  if node.components and node.components["physics.collider"] ~= nil then
-    return true
-  end
-  for _, child in ipairs(node.children or {}) do
-    if not (child.components and child.components["physics.body"] ~= nil) and hasPhysicsCollider(child) then
-      return true
-    end
-  end
-  return false
-end
-
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
--- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs. Also attaches physics.collider to a new physics.body
--- when neither the node nor its children already have one.
+-- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
 ---@return boolean changed
 ---@return string[] added
 local function addComponent(file, paths, typeName)
@@ -615,9 +598,6 @@ local function addComponent(file, paths, typeName)
       end
       local seen = {}
       add(typeName, seen)
-      if typeName == "physics.body" and cache.P and cache.P.types["physics.collider"] ~= nil and not hasPhysicsCollider(node) then
-        add("physics.collider", seen)
-      end
     end
   end)
   -- what the editor adds on its own, it says in the console (DESIGN 6.6, 13.6)
@@ -1500,7 +1480,6 @@ local edits = {
   neededBy = neededBy,
   needApplies = needApplies,
   conflictsOf = conflictsOf,
-  hasPhysicsCollider = hasPhysicsCollider,
   addComponent = addComponent,
   removeComponent = removeComponent,
   moveComponent = moveComponent,

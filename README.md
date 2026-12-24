@@ -42,8 +42,8 @@ or
 
 ``` shell
 git clone https://github.com/omerfuyar/ONLR
-git submodule update --init --recursive
 cd ONLR/
+git submodule update --init --recursive
 ```
 
 ### Running

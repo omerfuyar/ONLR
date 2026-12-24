@@ -19,7 +19,7 @@ local replaceFolder, whole, home, engineVersion = cache.replaceFolder, cache.who
 local forget = cache.forget
 local mergeKey, setField, setFields, setProperty = edits.mergeKey, edits.setField, edits.setFields, edits.setProperty
 local setValues, pasteValues, neededBy, conflictsOf = edits.setValues, edits.pasteValues, edits.neededBy, edits.conflictsOf
-local hasPhysicsCollider, addComponent, removeComponent = edits.hasPhysicsCollider, edits.addComponent, edits.removeComponent
+local addComponent, removeComponent = edits.addComponent, edits.removeComponent
 local moveComponent, giveValues, dropChange, addNode = edits.moveComponent, edits.giveValues, edits.dropChange, edits.addNode
 local addInstance, deleteNodes, duplicate, copyNodes = edits.addInstance, edits.deleteNodes, edits.duplicate, edits.copyNodes
 local paste, moveNodes, saveAsNodeFile, newNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile, edits.newNodeFile
@@ -331,6 +331,96 @@ local function typeOfFile(path)
   end
 end
 
+local function inTree(file, types)
+  local list = type(types) == "table" and types or { types }
+  -- the tree that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
+  local manifest = getFile("manifest.lua")
+  local top = manifest and manifest.data and manifest.data.topNode
+  for _, path in ipairs({ file, type(top) == "string" and getFile(top) and top or nil }) do
+    for _, node in pairs(tree(path).index or {}) do
+      if node.components then
+        for _, typeName in ipairs(list) do
+          if node.components[typeName] ~= nil then
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function above(file, path, types)
+  local list = type(types) == "table" and types or { types }
+  -- the root runs as the top node's last child (DESIGN 5), so above a node of the node file are its parents there, then the top node
+  local node = tree(file).index[path]
+  while node do
+    if node.components then
+      for _, typeName in ipairs(list) do
+        if node.components[typeName] ~= nil then
+          return true
+        end
+      end
+    end
+    node = node.parent
+  end
+  local manifest = getFile("manifest.lua")
+  local top = manifest and manifest.data and manifest.data.topNode
+  local first = type(top) == "string" and top ~= file and getFile(top) and tree(top).first
+  if first and first.components then
+    for _, typeName in ipairs(list) do
+      if first.components[typeName] ~= nil then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- Evaluates every declared need of typeName on the given resolved nodes in file (DESIGN 6.6, 13.4).
+-- Shared by the Inspector and services.check so both report the same scopes, severities, and messages.
+local function componentNeeds(file, nodes, typeName)
+  local out = {}
+  local info = cache.P and cache.P.types[typeName]
+  for _, rawNeed in ipairs(info and info.needs or {}) do
+    local need = type(rawNeed) == "table" and rawNeed.types and rawNeed or { types = type(rawNeed) == "table" and rawNeed or { rawNeed }, where = "node" }
+    local types, where = need.types, need.where or "node"
+    local lacking = {}
+    for _, node in ipairs(nodes) do
+      if edits.needApplies(node, typeName, info, need) then
+        local met = false
+        if where == "node" then
+          for _, one in ipairs(types) do
+            if node.components and node.components[one] ~= nil then
+              met = true
+              break
+            end
+          end
+        elseif where == "above" then
+          met = above(file, node.path, types)
+        else
+          met = inTree(file, types)
+        end
+        if not met then
+          lacking[#lacking + 1] = node.path
+        end
+      end
+    end
+    local label = table.concat(types, " or ")
+    local severity = where == "node" and "error" or "warning"
+    local message
+    if where == "node" then
+      message = ("The node has no %s, which %s needs. The game stops until it is added."):format(label, typeName)
+    elseif where == "above" then
+      message = ("Neither this node nor one above it has a %s, which %s needs."):format(label, typeName)
+    else
+      message = ("No node has a %s, which %s needs."):format(label, typeName)
+    end
+    out[#out + 1] = { types = types, where = where, label = label, lacking = lacking, severity = severity, message = message }
+  end
+  return out
+end
+
 local functions = {
   open = { sig = "void(string folder)", doc = "Open a project's folder", fn = function(folder)
     open(folder)
@@ -523,52 +613,9 @@ local functions = {
     doc = "Move the nodes' component of a type up, with negative steps, or down in their order", fn = moveComponent },
   neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it (DESIGN 6.6)", fn = neededBy },
   conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
-  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node (DESIGN 6.6)", fn = function(file, types)
-    local list = type(types) == "table" and types or { types }
-    -- the tree that plays is the top node file's nodes and the node file's (DESIGN 5), so a world on either counts
-    local manifest = getFile("manifest.lua")
-    local top = manifest and manifest.data and manifest.data.topNode
-    for _, path in ipairs({ file, type(top) == "string" and getFile(top) and top or nil }) do
-      for _, node in pairs(tree(path).index or {}) do
-        if node.components then
-          for _, typeName in ipairs(list) do
-            if node.components[typeName] ~= nil then
-              return true
-            end
-          end
-        end
-      end
-    end
-    return false
-  end },
+  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node (DESIGN 6.6)", fn = inTree },
   above = { sig = "bool(string file, string path, value types)",
-    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list) (DESIGN 6.6)", fn = function(file, path, types)
-    local list = type(types) == "table" and types or { types }
-    -- the root runs as the top node's last child (DESIGN 5), so above a node of the node file are its parents there, then the top node
-    local node = tree(file).index[path]
-    while node do
-      if node.components then
-        for _, typeName in ipairs(list) do
-          if node.components[typeName] ~= nil then
-            return true
-          end
-        end
-      end
-      node = node.parent
-    end
-    local manifest = getFile("manifest.lua")
-    local top = manifest and manifest.data and manifest.data.topNode
-    local first = type(top) == "string" and top ~= file and getFile(top) and tree(top).first
-    if first and first.components then
-      for _, typeName in ipairs(list) do
-        if first.components[typeName] ~= nil then
-          return true
-        end
-      end
-    end
-    return false
-  end },
-  hasPhysicsCollider = { sig = "bool(value node)", doc = "Whether a node or its children hold physics.collider", fn = hasPhysicsCollider },
+    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list) (DESIGN 6.6)", fn = above },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
@@ -690,6 +737,7 @@ ecs.plugin.register({
 local part = { functions = functions }
 -- One change of the history, for a part that edits a file of its own kind, as the graph panel does its graph (DESIGN 13.6, 13.9).
 part.edit = edit
+part.componentNeeds = componentNeeds
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

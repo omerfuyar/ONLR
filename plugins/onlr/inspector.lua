@@ -1480,7 +1480,6 @@ function Inspector:fileSubject(out)
     local neededBy = project.neededBy(first, typeName, file)
     local on = valueOf("enabled", true) == true
     local body = {}
-    local allNeeds = info and info.needs or {}
     local needLines, needTargets, needSeverity = {}, {}, nil
     local function jumpTo(name)
       self.folded[name] = nil
@@ -1488,42 +1487,9 @@ function Inspector:fileSubject(out)
       ui.reveal(self.panel, "inspector", key .. ":" .. name)
     end
     -- one unified loop for all dependency scopes: "node", "above", and "tree" (DESIGN 6.6, 13.4)
-    for _, rawNeed in ipairs(allNeeds) do
-      local need = type(rawNeed) == "table" and rawNeed.types and rawNeed or { types = type(rawNeed) == "table" and rawNeed or { rawNeed }, where = "node" }
-      local names, where = need.types, need.where or "node"
-      local label = table.concat(names, " or ")
+    for _, entry in ipairs(project.componentNeeds(file, nodes, typeName)) do
+      local names, where, label, lacking = entry.types, entry.where, entry.label, entry.lacking
       local firstType = names[1]
-      local lacking = {}
-      for i, path in ipairs(paths) do
-        local own = (nodes[i].components[typeName] or {}).values or {}
-        local needed = matchesWhen(need.when, function(propName)
-          local v = own[propName]
-          if v == nil then
-            for _, decl in ipairs(info and info.properties or {}) do
-              if decl.name == propName then
-                v = decl.default
-                break
-              end
-            end
-          end
-          return v
-        end)
-        if needed then
-          local met = false
-          if where == "node" then
-            for _, one in ipairs(names) do
-              met = met or nodes[i].components[one] ~= nil
-            end
-          elseif where == "above" then
-            met = project.above(file, path, names)
-          else
-            met = project.inTree(file, names)
-          end
-          if not met then
-            lacking[#lacking + 1] = path
-          end
-        end
-      end
       local scope = where ~= "node" and (" (" .. where .. ")") or ""
       needLines[#needLines + 1] = label .. scope .. (#lacking > 0 and " (missing)" or "")
       for _, one in ipairs(names) do
@@ -1534,16 +1500,16 @@ function Inspector:fileSubject(out)
       if #lacking > 0 then
         if where == "node" then
           needSeverity = "error"
-          body[#body + 1] = ui.notice("error", ("The node has no %s, which %s needs. The game stops until it is added."):format(label, typeName),
+          body[#body + 1] = ui.notice(entry.severity, entry.message,
             { id = cid .. ":need:" .. firstType }, {
             ui.button("Add", { id = cid .. ":addNeeds:" .. firstType, tooltip = "Add " .. firstType .. " to selected nodes", onClick = function()
               services.addComponent(file, lacking, firstType)
             end }),
           })
         elseif where == "tree" and tree.first then
-          needSeverity = needSeverity or "warning"
+          needSeverity = needSeverity or entry.severity
           local rootOnly = #lacking == 1 and lacking[1] == tree.first.path
-          body[#body + 1] = ui.notice("warning", ("No node has a %s, which %s needs."):format(label, typeName),
+          body[#body + 1] = ui.notice(entry.severity, entry.message,
             { id = cid .. ":tree:" .. firstType }, {
             ui.button(rootOnly and "Add" or "Add on root", { id = cid .. ":addTree:" .. firstType,
               tooltip = ("Add %s to %s"):format(firstType, tree.first.name or "the root node"),
@@ -1552,7 +1518,7 @@ function Inspector:fileSubject(out)
               end }),
           })
         elseif where == "above" and tree.first then
-          needSeverity = needSeverity or "warning"
+          needSeverity = needSeverity or entry.severity
           local nonRoot = false
           for _, pth in ipairs(lacking) do
             if pth ~= tree.first.path then
@@ -1579,7 +1545,7 @@ function Inspector:fileSubject(out)
                 services.addComponent(file, { tree.first.path }, firstType)
               end })
           end
-          body[#body + 1] = ui.notice("warning", ("Neither this node nor one above it has a %s, which %s needs."):format(label, typeName),
+          body[#body + 1] = ui.notice(entry.severity, entry.message,
             { id = cid .. ":above:" .. firstType }, buttons)
         end
       end
@@ -1612,19 +1578,6 @@ function Inspector:fileSubject(out)
     if #clashes > 0 then
       table.sort(clashes)
       body[#body + 1] = ui.notice("warning", ("Conflicts with %s on this node."):format(table.concat(clashes, ", ")), { id = cid .. ":conflicts" })
-    end
-    if typeName == "physics.body" and known["physics.collider"] then
-      local missingCollider = false
-      for _, node in ipairs(nodes) do
-        missingCollider = missingCollider or not project.hasPhysicsCollider(node)
-      end
-      if missingCollider then
-        body[#body + 1] = ui.notice("warning", "Add a physics.collider on this node or a child for it to collide.", nil, {
-          ui.button("Add collider", { id = cid .. ":addCollider", tooltip = "Add physics.collider to selected nodes", onClick = function()
-            services.addComponent(file, paths, "physics.collider")
-          end }),
-        })
-      end
     end
     local declared = {}
     if not known[typeName] then
