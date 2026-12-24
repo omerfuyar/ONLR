@@ -134,7 +134,7 @@ end
 ---@field width number the panel's size, in layout units
 ---@field height number
 ---@field asked string? what it asked of the preview last, so it asks again only when that changes
----@field openNotes table<string, true> property names whose Note description field is expanded
+---@field openDescriptions table<string, true> property names whose Description field is expanded
 ---@field descOpen boolean? whether the Description section is open; nil defaults to open only when non-empty
 ---@field liveCalls table<string, onlr.Call>? each call block's function as the calls give it now, with its doc and line (DESIGN 13.9)
 ---@field folded table<string, boolean> each block's picture as its arrow left it, folded or not; a block of none is folded by default when its value is one for every pixel
@@ -164,7 +164,7 @@ local function graphOf(path)
 end
 
 function Graph.create(panel, saved)
-  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {}, openNotes = {} }, Graph)
+  local self = setmetatable({ panel = panel, chosen = {}, scale = 1, kind = "script", pictures = {}, folded = {}, openDescriptions = {} }, Graph)
   if type(saved) == "table" then
     -- a panel without a graph keeps the kind of its workspace, as the preset gives it (DESIGN 13.1)
     if saved.kind == "script" or saved.kind == "shader" then
@@ -1537,9 +1537,9 @@ function Graph:renameProperty(index, name)
       end
     end
   end)
-  if self.openNotes[old] then
-    self.openNotes[name] = true
-    self.openNotes[old] = nil
+  if self.openDescriptions[old] then
+    self.openDescriptions[name] = true
+    self.openDescriptions[old] = nil
   end
 end
 
@@ -1596,7 +1596,7 @@ function Graph:removeProperty(index)
     end
   end)
   if removed and removed.name then
-    self.openNotes[removed.name] = nil
+    self.openDescriptions[removed.name] = nil
   end
 end
 
@@ -1657,13 +1657,15 @@ local function valueField(id, kind, value, set, width, choices, range, setRange)
     return ui.field(tostring(value or ""), { id = id, width = width or 96, onSubmit = set })
   elseif kind == "vector" or kind == "vector3" then
     local v = type(value) == "table" and value or {}
+    local fill = type(value) == "number" and value or 0
     local parts = {}
-    for i, axis in ipairs(kind == "vector" and { "x", "y" } or { "x", "y", "z" }) do
-      parts[i] = ui.number(tonumber(v[axis]) or 0, { id = id .. ":" .. axis, width = 48, onSubmit = function(n)
+    local axes = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
+    for i, axis in ipairs(axes) do
+      parts[i] = ui.number(tonumber(v[axis]) or fill, { id = id .. ":" .. axis, width = 48, onSubmit = function(n)
         local new = format.copy(v)
         new[axis] = n
-        for _, other in ipairs(kind == "vector" and { "x", "y" } or { "x", "y", "z" }) do
-          new[other] = new[other] or 0
+        for _, other in ipairs(axes) do
+          new[other] = new[other] or fill
         end
         set(new)
       end })
@@ -1671,7 +1673,10 @@ local function valueField(id, kind, value, set, width, choices, range, setRange)
     return ui.row({ gap = 4 }, parts)
   elseif kind == "color" then
     -- as wide as the other fields where a width is given, the swatch taking what the code leaves; else at its own width
-    return ui.color(hex(type(value) == "table" and value or { 1, 1, 1, 1 }), { id = id, alpha = true, width = width, onChange = function(text)
+    local rgba = type(value) == "table" and value
+      or type(value) == "number" and { value, value, value, value }
+      or { 1, 1, 1, 1 }
+    return ui.color(hex(rgba), { id = id, alpha = true, width = width, onChange = function(text)
       set(unhex(text))
     end })
   elseif kind == "gradient" then
@@ -1800,8 +1805,12 @@ function Graph:pinRow(data, kind, types, kinds, block, t, side, pin)
   elseif side == "in" then
     -- a curve's range is in the block's values beside it, curveRange (DESIGN 13.9)
     local rangeKey = pin.name .. "Range"
+    local rawValue = block.values and block.values[pin.name]
+    if rawValue == nil then
+      rawValue = pin.default
+    end
     local field = not wired and valueField(block.id .. ":value:" .. pin.name, pinKind == "any" and "number" or pinKind,
-      block.values and block.values[pin.name], function(value)
+      rawValue, function(value)
         self:change("Change " .. pin.name, function(d)
           local b = blockOf(d, block.id)
           if b then
@@ -2570,7 +2579,7 @@ function Graph:propertiesList(data, kind)
     end
     local desc = type(p.options) == "table" and type(p.options.description) == "string" and p.options.description or ""
     local hasDesc = desc ~= ""
-    local noteOpen = self.openNotes[p.name] == true
+    local descOpen = self.openDescriptions[p.name] == true
     properties[#properties + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
       tooltip = kind == "script" and "Drag onto the graph to get (hold Alt to set)"
         or "Drag onto the graph to get",
@@ -2583,10 +2592,10 @@ function Graph:propertiesList(data, kind)
             self:renameProperty(i, name)
           end }),
         ui.button({ { icon = "info", color = hasDesc and "accent" or "textDim" } }, {
-          id = pid .. ":noteToggle",
+          id = pid .. ":descToggle",
           tooltip = hasDesc and (desc .. " (click to edit)") or "Add description shown in Inspector tooltip",
           onClick = function()
-            self.openNotes[p.name] = not self.openNotes[p.name] or nil
+            self.openDescriptions[p.name] = not self.openDescriptions[p.name] or nil
             self.panel:redraw()
           end,
         }),
@@ -2611,13 +2620,14 @@ function Graph:propertiesList(data, kind)
       }),
       -- a colour's, a gradient's, a curve's and an image's default is under its label, as wide as the list, as it does not fit beside it
       UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
-      noteOpen and ui.row({ gap = 4, align = "center" }, {
-        ui.text("Note", { style = STYLES.note, width = LABEL_WIDTH }),
-        ui.field(desc, { id = pid .. ":note", grow = 1, placeholder = "Inspector tooltip",
+      descOpen and ui.column({ gap = 4 }, {
+        ui.text("Description", { style = STYLES.note }),
+        ui.field(desc, { id = pid .. ":desc", stretch = true, placeholder = "Inspector tooltip",
           tooltip = "Shown in the Inspector tooltip for this property",
           onSubmit = function(value)
             self:setPropertyDescription(i, value)
           end }),
+        desc ~= "" and ui.text(desc, { style = STYLES.note, wrap = true }) or false,
       }) or false,
     })
   end
@@ -2631,23 +2641,26 @@ function Graph:propertiesList(data, kind)
     rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
     return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
   end
-  -- an ira-script's type description, folded while empty so the sidebar stays compact (DESIGN 6.8, 13.9)
-  if kind == "script" then
+  -- type/shader description, folded while empty so the sidebar stays compact (DESIGN 6.8, 13.9)
+  do
     local typeDesc = type(data.description) == "string" and data.description or ""
     local descOpen = self.descOpen
     if descOpen == nil then
       descOpen = typeDesc ~= ""
     end
+    local placeholder = kind == "script" and "Short summary shown in Inspector" or "Short summary for this shader"
+    local tip = kind == "script" and "Shown in the Inspector heading tooltip" or "Saved as a comment in Copy as GLSL"
     rows[#rows + 1] = ui.section("Description", { id = "description", open = descOpen,
       onChange = function(open)
         self.descOpen = open
         self.panel:redraw()
       end }, {
-      ui.field(typeDesc, { id = "description:text", placeholder = "Short summary shown in Inspector",
-        tooltip = "Shown in the Inspector heading tooltip",
+      ui.field(typeDesc, { id = "description:text", stretch = true, placeholder = placeholder,
+        tooltip = tip,
         onSubmit = function(value)
           self:setDescription(value)
         end }),
+      typeDesc ~= "" and ui.text(typeDesc, { style = STYLES.note, wrap = true }) or false,
     })
   end
   rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
@@ -3177,6 +3190,8 @@ function Graph:show(path)
     self:dropPictures()
     self.problem = nil
     self.inside = nil
+    self.descOpen = nil
+    self.openDescriptions = {}
   end
   self.file = path
   self.kind = path and project.graphKind(path) or self.kind

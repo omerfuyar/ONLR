@@ -89,13 +89,13 @@ check.run(function()
 
   -- A size that follows the window: window divided by 4 makes the game 160 by 90, which the engine's screen and push take, and the red
   -- square of 10 is the window's 40.
-  screen.size, screen.divide = "window", 4
+  screen.mode, screen.divide = "window", 4
   check.frames(1)
   check.equal({ screen:getGameSize() }, { 160, 90 }, "the game's size follows the window")
   check.equal({ onlr.getScreenSize() }, { 160, 90 }, "and the engine's screen")
   shot = capture()
   check.equal({ color(shot, 38, 38), color(shot, 42, 42) }, { "1 0 0", "0 0 0" }, "the game scaled 4 times")
-  screen.size, screen.divide = "fixed", 1
+  screen.mode, screen.divide = "fixed", 1
   check.frames(1)
 
   -- A second screen is an error that names the first one's node.
