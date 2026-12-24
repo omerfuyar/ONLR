@@ -82,7 +82,15 @@ local function build()
         for _, node in ipairs(tree.order or {}) do
           if node.own then
             local nodePath = node.path
-            items[#items + 1] = { kind = "Node", label = node.name or "(no name)", detail = path, open = function()
+            local detail = path
+            if node.tags and #node.tags > 0 then
+              local tagged = {}
+              for _, tag in ipairs(node.tags) do
+                tagged[#tagged + 1] = "#" .. tag
+              end
+              detail = path .. "  " .. table.concat(tagged, " ")
+            end
+            items[#items + 1] = { kind = "Node", label = node.name or "(no name)", detail = detail, open = function()
               nodeview.showNodes(path, { nodePath })
             end }
           end

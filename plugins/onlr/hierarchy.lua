@@ -38,13 +38,22 @@ local function say(_, message)
 end
 
 -- Whether a node matches a search: its name holds each word of the text, as every search of the tool matches
--- (ui.matches), or with "t:" first, the name of one of its components' types holds them (similar to Unity's search).
+-- (ui.matches); with "t:" first, one of its components' types holds them; with "#" first, one of its tags holds them.
 -- Case does not count.
 local function matches(node, search)
   local typeName = search:match("^t:%s*(.*)$")
   if typeName then
     for name in pairs(node.components or {}) do
       if ui.matches(typeName, name) then
+        return true
+      end
+    end
+    return false
+  end
+  local tagName = search:match("^#%s*(.*)$")
+  if tagName then
+    for _, tag in ipairs(node.tags or {}) do
+      if ui.matches(tagName, tag) then
         return true
       end
     end
@@ -427,7 +436,7 @@ function Hierarchy:fileTree(file, children)
   end
   local paths = chosen.file == file and chosen.paths or {}
   children[#children + 1] = ui.search(self.search or "", {
-    placeholder = "Search nodes", tooltip = "Filter by node name, or t:type for components", keys = "Ctrl+F",
+    placeholder = "Search nodes", tooltip = "Filter by node name, t:type for components, or #tag for tags", keys = "Ctrl+F",
     onChange = function(text)
       self.search = text ~= "" and text or nil
     end,

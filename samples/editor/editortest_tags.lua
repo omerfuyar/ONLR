@@ -97,6 +97,41 @@ local function tagsTest(test)
   _, count = saved("nodes/start.lua"):gsub('tags = { "enemy", "flying", }', "")
   check(count == 1, "one undo takes it off again: " .. read("nodes/start.lua"))
 
+  -- Node hierarchy filters by #tag, and Search (Ctrl+K) finds nodes by tag with #tag in their detail.
+  test.click(tree.x + 60, tree.y + 10)
+  test.key("Ctrl+F")
+  test.text("#flying")
+  check(help.waitUntil(test, function()
+    local marks = test.panel(panelOf(test, "onlr.hierarchy")).test.marks or {}
+    return marks["aaaaaa:hidden"] ~= nil and marks["bbbbbb:hidden"] == nil
+  end, 4), "hierarchy #flying shows A and hides B")
+  test.key("Escape")
+  test.key("Escape")
+  test.call("onlr.search")
+  local searchId = panelOf(test, "onlr.search")
+  test.text("#flying")
+  check(help.waitUntil(test, function()
+    local shown = test.panel(searchId).test.shown or {}
+    local sawA, sawB = false, false
+    for _, line in ipairs(shown) do
+      if line:find("Node A ", 1, true) and line:find("#flying", 1, true) then sawA = true end
+      if line:find("Node B ", 1, true) then sawB = true end
+    end
+    return sawA and not sawB
+  end, 4), "Search finds A by #flying with tag in detail")
+  test.key("Ctrl+A")
+  test.text("#enemy")
+  check(help.waitUntil(test, function()
+    local shown = test.panel(searchId).test.shown or {}
+    local sawA, sawB = false, false
+    for _, line in ipairs(shown) do
+      if line:find("Node A ", 1, true) and line:find("#enemy", 1, true) then sawA = true end
+      if line:find("Node B ", 1, true) and line:find("#enemy", 1, true) then sawB = true end
+    end
+    return sawA and sawB
+  end, 4), "Search finds both A and B by #enemy")
+  test.call("ecs.layout.close")
+
   -- the running game's node shows its tags, and a change goes to the game (DESIGN 12.6)
   test.key("F5")
   local function running(tag)
