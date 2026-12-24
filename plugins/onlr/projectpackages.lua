@@ -18,60 +18,202 @@ local function userPackagesFolder()
   return tool and (tool .. "packages/") or nil
 end
 
--- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
-local function packageSource(name)
+-- A package's manifest, read as data, or nil.
+local function packageManifest(folder)
+  if folder:sub(-1) ~= "/" then
+    folder = folder .. "/"
+  end
+  local text = format.readFile(folder .. "manifest.lua")
+  local ok, data = pcall(format.read, text or "", "manifest.lua")
+  return ok and type(data) == "table" and data or nil
+end
+
+-- Resolves the upstream folder, source ("onlr" or "user"), and manifest of a package by name.
+---@return string? dir
+---@return string? source
+---@return table? manifest
+local function packageOrigin(name)
   if type(name) ~= "string" or name == "onlr" or not name:match("^[%w_]+$") then
     return nil
   end
-  if fs.info(home() .. "packages/" .. name .. "/manifest.lua") then
-    return home() .. "packages/" .. name
+  local ours = home() .. "packages/" .. name
+  if fs.info(ours .. "/manifest.lua") then
+    return ours, "onlr", packageManifest(ours)
   end
   local user = userPackagesFolder()
   if user and fs.info(user .. name .. "/manifest.lua") then
-    return user .. name
+    return user .. name, "user", packageManifest(user .. name)
   end
 end
 
--- Offers to copy ONLR packages declared in manifest.packages when their folders are missing from packages/, e.g. in a freshly cloned git repo.
+-- Resolves the upstream folder of a package by name (ONLR's built-in/first-party first, then the user's packages folder).
+local function packageSource(name)
+  return (packageOrigin(name))
+end
+
+-- Converts manifest.packages into a map of name -> { version?, source? }, accepting legacy string lists too.
+---@param raw any
+---@return table<string, { version?: string, source?: string }>
+local function normalizeManifestPackages(raw)
+  local out = {}
+  if type(raw) ~= "table" then
+    return out
+  end
+  if raw[1] ~= nil then
+    for _, name in ipairs(raw) do
+      if type(name) == "string" and name ~= "onlr" then
+        out[name] = {}
+      end
+    end
+    return out
+  end
+  for name, entry in pairs(raw) do
+    if type(name) == "string" and name ~= "onlr" and type(entry) == "table" then
+      out[name] = {
+        version = type(entry.version) == "string" and entry.version or nil,
+        source = type(entry.source) == "string" and entry.source or nil,
+      }
+    end
+  end
+  return out
+end
+
+-- Builds the manifest.packages record for a package name using installed or upstream metadata.
+local function packageEntryFor(name, existing, folder)
+  local installed = folder and packageManifest(folder .. "packages/" .. name) or nil
+  local _, originSource, upstream = packageOrigin(name)
+  local manifest = installed or upstream
+  local version = manifest and type(manifest.version) == "string" and manifest.version or (existing and existing.version) or nil
+  local source = originSource or (existing and existing.source) or "local"
+  return { version = version, source = source }
+end
+
+-- Builds the initial manifest.packages map when creating a new project.
+---@param names string[]?
+---@return table<string, { version?: string, source?: string }>?
+local function manifestPackagesFor(names)
+  local out = {}
+  for _, name in ipairs(names or {}) do
+    if type(name) == "string" and name ~= "onlr" then
+      out[name] = packageEntryFor(name, nil, nil)
+    end
+  end
+  return next(out) ~= nil and out or nil
+end
+
+-- Offers to copy packages declared in manifest.packages when their folders are missing from packages/, e.g. in a freshly cloned git repo.
+-- Reports version mismatches against the recorded manifest entry and warns explicitly about packages not found locally.
 local function restoreMissingPackages(folder)
   local manifestText = format.readFile(folder .. "manifest.lua")
   local okRead, manifest = pcall(format.read, manifestText or "", folder .. "manifest.lua")
   if not okRead or type(manifest) ~= "table" or type(manifest.packages) ~= "table" then
     return
   end
-  local missing = {}
-  for _, name in ipairs(manifest.packages) do
-    if type(name) == "string" and name ~= "onlr" and not fs.info(folder .. "packages/" .. name .. "/manifest.lua") and packageSource(name) then
-      missing[#missing + 1] = name
+  local declared = normalizeManifestPackages(manifest.packages)
+  local names = {}
+  for name in pairs(declared) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+
+  local restorable, unavailable = {}, {}
+  for _, name in ipairs(names) do
+    if not fs.info(folder .. "packages/" .. name .. "/manifest.lua") then
+      local want = declared[name]
+      local src, source, upstream = packageOrigin(name)
+      if src then
+        local haveVersion = upstream and type(upstream.version) == "string" and upstream.version or nil
+        restorable[#restorable + 1] = {
+          name = name, dir = src, source = source,
+          wantVersion = want.version, haveVersion = haveVersion,
+        }
+      else
+        unavailable[#unavailable + 1] = {
+          name = name, version = want.version, source = want.source,
+        }
+      end
     end
   end
-  if #missing == 0 then
+
+  local function formatItem(item)
+    local sourceLabel = item.source == "user" and "user" or "ONLR"
+    if item.wantVersion and item.haveVersion and item.wantVersion ~= item.haveVersion then
+      return ("%s (manifest %s → %s %s)"):format(item.name, item.wantVersion, sourceLabel, item.haveVersion)
+    elseif item.haveVersion then
+      return ("%s (%s)"):format(item.name, item.haveVersion)
+    end
+    return item.name
+  end
+  local function formatUnavailable(item)
+    local parts = {}
+    if item.version then parts[#parts + 1] = item.version end
+    if item.source then parts[#parts + 1] = item.source end
+    return #parts > 0 and ("%s (%s)"):format(item.name, table.concat(parts, ", ")) or item.name
+  end
+
+  if #unavailable > 0 then
+    local list = {}
+    for _, item in ipairs(unavailable) do
+      list[#list + 1] = formatUnavailable(item)
+    end
+    ecs.log.warn(("Missing packages not found locally (install manually): %s."):format(table.concat(list, ", ")))
+  end
+
+  if #restorable == 0 then
+    if #unavailable > 0 then
+      local list = {}
+      for _, item in ipairs(unavailable) do
+        list[#list + 1] = formatUnavailable(item)
+      end
+      ecs.dialog.showMessage("Missing packages",
+        ("The project lists these packages in manifest.lua, which are missing from packages/ and not found locally:\n\n%s"):format(table.concat(list, ", ")),
+        { "OK" })
+    end
     return
   end
-  local answer = ecs.dialog.showMessage("Restore packages",
-    ("The project lists %s in manifest.lua, which %s missing from packages/. Restore from ONLR?"):format(
-      table.concat(missing, ", "), #missing == 1 and "is" or "are"),
-    { "Restore", "Skip" })
+
+  local restoreLabels = {}
+  for _, item in ipairs(restorable) do
+    restoreLabels[#restoreLabels + 1] = formatItem(item)
+  end
+  local message = ("The project lists %s in manifest.lua, which %s missing from packages/. Restore now?"):format(
+    table.concat(restoreLabels, ", "), #restorable == 1 and "is" or "are")
+  if #unavailable > 0 then
+    local unavailLabels = {}
+    for _, item in ipairs(unavailable) do
+      unavailLabels[#unavailLabels + 1] = formatUnavailable(item)
+    end
+    message = message .. ("\n\nNot found locally (install manually): %s."):format(table.concat(unavailLabels, ", "))
+  end
+  local answer = ecs.dialog.showMessage("Restore packages", message, { "Restore", "Skip" })
   if answer ~= 1 then
     return
   end
-  local restored = {}
-  for _, name in ipairs(missing) do
-    local src = assert(packageSource(name))
-    local ok, why = copyFolder(src, folder .. "packages/" .. name)
+  local restored, manifestChanged = {}, false
+  for _, item in ipairs(restorable) do
+    local ok, why = copyFolder(item.dir, folder .. "packages/" .. item.name)
     if not ok then
       ecs.dialog.showMessage("Restore packages",
-        ("The package %s could not be copied: %s"):format(name, tostring(why)), { "OK" })
+        ("The package %s could not be copied: %s"):format(item.name, tostring(why)), { "OK" })
     else
-      restored[#restored + 1] = name
+      restored[#restored + 1] = item.name
+      local prev = declared[item.name]
+      if prev.version ~= item.haveVersion or prev.source ~= item.source then
+        declared[item.name] = { version = item.haveVersion, source = item.source }
+        manifestChanged = true
+      end
     end
   end
+  if manifestChanged then
+    manifest.packages = next(declared) ~= nil and declared or nil
+    format.writeFile(folder .. "manifest.lua", format.write(manifest, "manifest"))
+  end
   if #restored > 0 then
-    cache.say(("Restored ONLR's %s in packages/."):format(table.concat(restored, ", ")))
+    cache.say(("Restored %s in packages/."):format(table.concat(restored, ", ")))
   end
 end
 
--- The manifest's packages, with the names of adds put in and those of removes taken out (DESIGN 3.2).
+-- Syncs manifest.packages map entries for added/updated and removed packages (DESIGN 3.2).
 ---@param adds string[]
 ---@param removes string[]
 ---@return boolean changed
@@ -80,28 +222,20 @@ local function syncManifestPackages(adds, removes)
   if not (file and file.data) then
     return false
   end
-  local list, has, gone = {}, {}, {}
+  local map = normalizeManifestPackages(file.data.packages)
   for _, name in ipairs(removes) do
-    gone[name] = true
-  end
-  for _, name in ipairs(type(file.data.packages) == "table" and file.data.packages or {}) do
-    if name ~= "onlr" and not gone[name] and not has[name] then
-      has[name] = true
-      list[#list + 1] = name
-    end
+    map[name] = nil
   end
   for _, name in ipairs(adds) do
-    if name ~= "onlr" and not has[name] then
-      has[name] = true
-      list[#list + 1] = name
+    if name ~= "onlr" then
+      map[name] = packageEntryFor(name, map[name], cache.P and cache.P.folder or nil)
     end
   end
-  table.sort(list)
-  local nextList = #list > 0 and list or nil
-  if format.same(file.data.packages, nextList) then
+  local nextMap = next(map) ~= nil and map or nil
+  if format.same(file.data.packages, nextMap) then
     return false
   end
-  file.data.packages = nextList
+  file.data.packages = nextMap
   local text = format.write(file.data, "manifest")
   file.text = text
   if not file.dirty then
@@ -195,13 +329,6 @@ end
 
 -- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, and what of the project uses one.
 
--- A package's manifest, read as data, or nil.
-local function packageManifest(folder)
-  local text = format.readFile(folder .. "manifest.lua")
-  local ok, data = pcall(format.read, text or "", "manifest.lua")
-  return ok and type(data) == "table" and data or nil
-end
-
 -- Whether a version, "1.2.3", is older than another.
 local function older(a, b)
   local x, y = {}, {}
@@ -235,8 +362,8 @@ local function folders(dir)
 end
 
 -- The packages that ONLR ships, but the engine, and the project's, by name: each with ONLR's manifest, the project's, whether
--- the project's is older than ONLR's, and the component types that the project's holds.
----@return { name: string, group: "builtin"|"firstParty"|"user", ours: table?, user: table?, theirs: table?, older: boolean, types: string[] }[]
+-- the project's is older than ONLR's or has differing files, its source, and the component types that the project's holds.
+---@return { name: string, group: "builtin"|"firstParty"|"user", source: string, ours: table?, user: table?, theirs: table?, older: boolean, changed: boolean, types: string[] }[]
 local function packages()
   if packagesFound then
     return packagesFound
@@ -247,7 +374,7 @@ local function packages()
       return
     end
     if not byName[name] then
-      byName[name] = { name = name, older = false, group = "user" }
+      byName[name] = { name = name, older = false, changed = false, group = "user", source = "local" }
       list[#list + 1] = byName[name]
     end
     byName[name][key] = manifest
@@ -263,7 +390,10 @@ local function packages()
       end
     end
   end
+  local manifestPkgs = {}
   if cache.P then
+    local mf = getFile("manifest.lua")
+    manifestPkgs = normalizeManifestPackages(mf and mf.data and mf.data.packages)
     for _, name in ipairs(folders(absolute("packages"))) do
       add(name, "theirs", packageManifest(absolute("packages/" .. name .. "/")) or { name = name })
     end
@@ -280,12 +410,16 @@ local function packages()
       table.sort(entry.types)
     end
     local upstream = entry.ours or entry.user
+    local upstreamDir, originSource = packageOrigin(entry.name)
     if entry.ours then
       entry.group = type(entry.ours.library) == "table" and "firstParty" or "builtin"
     else
       entry.group = "user"
     end
+    entry.source = originSource or (manifestPkgs[entry.name] and manifestPkgs[entry.name].source) or "local"
     entry.older = upstream ~= nil and entry.theirs ~= nil and older(entry.theirs.version, upstream.version)
+    entry.changed = upstream ~= nil and entry.theirs ~= nil and not entry.older and upstreamDir ~= nil
+      and not cache.foldersMatch(upstreamDir, absolute("packages/" .. entry.name))
   end
   table.sort(list, function(a, b)
     return a.name < b.name
@@ -395,7 +529,7 @@ local function updatePackage(name)
   if not cache.P or not name:match("^[%w_]+$") or name == "onlr" then
     return false, "No such package."
   end
-  local src = packageSource(name)
+  local src, source, upstream = packageOrigin(name)
   if not src then
     return false, ("ONLR has no package %s; it is the project's own."):format(name)
   end
@@ -403,6 +537,9 @@ local function updatePackage(name)
   if not done then
     return false, ("%s could not be copied, so the project keeps its own: %s"):format(name, tostring(why))
   end
+  syncManifestPackages({ name }, {})
+  local ver = upstream and type(upstream.version) == "string" and (" " .. upstream.version) or ""
+  cache.say(("Updated %s%s from %s in packages/%s/."):format(name, ver, source == "user" and "your packages folder" or "ONLR", name))
   packagesChanged()
   return true
 end
@@ -570,6 +707,7 @@ end)
 
 local packaging = {
   packageSource = packageSource,
+  manifestPackagesFor = manifestPackagesFor,
   restoreMissingPackages = restoreMissingPackages,
   addPackage = addPackage,
   missingPackageTypes = missingPackageTypes,

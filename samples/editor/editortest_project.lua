@@ -164,10 +164,10 @@ local function newProjectTest(test, save, waitUntil)
   end), "Create makes the project and opens it: " .. tostring(test.call("onlr.folder")))
   local manifest = read(made .. "manifest.lua")
   for _, line in ipairs({ 'name = "New Game 2"', 'id = "newgame2"', 'startNode = "nodes/start.lua"', 'defaultFilter = "nearest"', "width = 1280",
-    "height = 720", 'packages = {', '"flux"' }) do
+    "height = 720", "packages = {", "flux = {", 'source = "onlr",' }) do
     check(manifest:find(line, 1, true), "the new project's manifest holds " .. line .. ":\n" .. manifest)
   end
-  check(not manifest:find('"onlr"', 1, true), "manifest packages excludes onlr engine")
+  check(not manifest:find("onlr = {", 1, true), "manifest packages excludes onlr engine")
   local gitignore = read(made .. ".gitignore")
   for _, line in ipairs({ ".onlr/", "out/", "packages/" }) do
     check(gitignore:find(line, 1, true), ".gitignore ignores " .. line .. ":\n" .. gitignore)
@@ -252,7 +252,7 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local m = read(made .. "manifest.lua")
     return read(made .. "packages/bump/manifest.lua") ~= "" and read(made .. "packages/binser/manifest.lua") ~= ""
-      and m:find('"bump"', 1, true) ~= nil and m:find('"binser"', 1, true) ~= nil
+      and m:find("bump = {", 1, true) ~= nil and m:find("binser = {", 1, true) ~= nil
   end), "Apply copies bump and binser into the project, and manifest.packages lists them")
   test.match(panelState().want, {}, "Apply leaves no tick waiting")
   -- a node with bump.body uses bump, so its tick cannot be unticked, and Remove is refused
@@ -284,6 +284,18 @@ local function newProjectTest(test, save, waitUntil)
     return entry("flux").older and panelState().rects.Updateflux ~= nil
   end), "an older copy is told, with Update on its row")
   check(test.call("onlr.updatePackage", "flux") and read(made .. "packages/flux/manifest.lua") == fluxManifest, "Update puts ONLR's copy back")
+  -- a same-version file change inside flux is detected by folder comparison and offers Update
+  local fluxInit = read(made .. "packages/flux/init.lua")
+  file = assert(io.open(made .. "packages/flux/init.lua", "w"))
+  file:write(fluxInit .. "\n-- local edit\n")
+  file:close()
+  check(waitUntil(function()
+    return entry("flux").changed and not entry("flux").older and panelState().rects.Updateflux ~= nil
+  end), "a same-version changed copy marks changed with Update on its row")
+  check(test.call("onlr.updatePackage", "flux") and read(made .. "packages/flux/init.lua") == fluxInit, "Update restores same-version changed package")
+  check(waitUntil(function()
+    return not entry("flux").changed
+  end), "changed clears after Update")
   -- the chosen package's Show uses lists the files that use it in a menu, under a heading by kind
   do
     local r, p = panelState().rects["tick:bump"], test.rect(packagesId)
@@ -315,7 +327,7 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local m = read(made .. "manifest.lua")
     return read(made .. "packages/flux/manifest.lua") == "" and read(made .. "packages/binser/manifest.lua") == ""
-      and read(made .. "packages/bump/manifest.lua") ~= "" and m:find('"bump"', 1, true) ~= nil and not m:find('"flux"', 1, true)
+      and read(made .. "packages/bump/manifest.lua") ~= "" and m:find("bump = {", 1, true) ~= nil and not m:find("flux = {", 1, true)
   end), "Apply takes binser and flux, keeps bump, and syncs manifest.packages")
 
   -- Physics + collider ergonomics and component conflicts in Inspector (DESIGN 11.4, 13.4)
@@ -375,6 +387,14 @@ local function newProjectTest(test, save, waitUntil)
   end), "Start panel offers recent project")
   os.execute(("rm -rf '%spackages/bump'"):format(made))
   do
+    local m = read(made .. "manifest.lua")
+    m = m:gsub('(bump = {.-version = )"[^"]+"', '%1"0.0.1"', 1)
+    m = m:gsub("(bump = {)", 'missingpkg = {\n      source = "user",\n      version = "1.2.3",\n    },\n    %1', 1)
+    local mf = assert(io.open(made .. "manifest.lua", "w"))
+    mf:write(m)
+    mf:close()
+  end
+  do
     local sid = shown("onlr.start")
     local sp = test.rect(sid)
     local r1 = test.panel(sid).test.rects.recent1
@@ -391,12 +411,58 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     return test.dialog() ~= nil
   end, 6), "opening a project with missing declared packages asks to restore them")
-  check(test.dialog().title == "Restore packages" and test.dialog().message:find("bump", 1, true),
-    "Restore packages dialog names bump: " .. tostring(test.dialog().message))
+  check(test.dialog().title == "Restore packages"
+    and test.dialog().message:find("bump", 1, true)
+    and test.dialog().message:find("0.0.1", 1, true)
+    and test.dialog().message:find("missingpkg", 1, true),
+    "Restore packages dialog names bump version mismatch and missingpkg: " .. tostring(test.dialog().message))
   test.key("Return")
   check(waitUntil(function()
+    local m = read(made .. "manifest.lua")
     return test.call("onlr.folder") == made and read(made .. "packages/bump/manifest.lua") ~= ""
-  end, 8), "Restore copies missing bump package back into the project")
+      and not m:find('bump = {%s*source = "onlr",%s*version = "0.0.1"', 1)
+  end, 8), "Restore copies missing bump package back and updates its manifest version")
+
+  -- Same-version modified packages/onlr/ prompts Update the engine on reopen
+  test.call("onlr.newProject")
+  check(waitUntil(function()
+    local s = shown("onlr.start")
+    local p = s and test.panel(s)
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects.recent1 ~= nil
+  end), "project closes before modifying packages/onlr/")
+  local onlrInitPath = made .. "packages/onlr/init.lua"
+  local onlrInit = read(onlrInitPath)
+  file = assert(io.open(onlrInitPath, "w"))
+  file:write(onlrInit .. "\n-- local engine edit\n")
+  file:close()
+  do
+    local sid = shown("onlr.start")
+    local sp = test.rect(sid)
+    local r1 = test.panel(sid).test.rects.recent1
+    for _ = 1, 15 do
+      if r1 and r1.y + r1.height <= sp.height then
+        break
+      end
+      test.wheel(sp.x + sp.width / 2, sp.y + sp.height / 2, -5)
+      test.wait(0.05)
+      r1 = test.panel(sid).test.rects.recent1
+    end
+    test.click(sp.x + r1.x + r1.width / 2, sp.y + r1.y + r1.height / 2)
+  end
+  check(waitUntil(function()
+    return test.dialog() ~= nil
+  end, 6), "opening a project with same-version changed packages/onlr/ asks to update")
+  check(test.dialog().title == "Update the engine" and test.dialog().message:find("differs", 1, true),
+    "Update the engine dialog reports differing files: " .. tostring(test.dialog().message))
+  test.key("Return")
+  check(waitUntil(function()
+    return test.dialog() ~= nil and test.dialog().title == "Missing packages"
+  end, 6), "Missing packages dialog still warns about missingpkg")
+  check(test.dialog().message:find("missingpkg", 1, true), "Missing packages dialog names missingpkg")
+  test.key("Return")
+  check(waitUntil(function()
+    return test.call("onlr.folder") == made and read(onlrInitPath) == onlrInit
+  end, 8), "Update restores packages/onlr/")
 
   test.call("onlr.open", here)
   test.wait(0.5)

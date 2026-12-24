@@ -56,23 +56,39 @@ local function uses()
   return usesCache
 end
 
--- What a row says of a package: its version, or the project's and ONLR's newer one with Update, or that it is the project's own.
+-- What a row says of a package: its version, or the project's and ONLR's newer/changed copy with Update, or that it is the project's own.
 local function version(entry)
   local upstream = entry.ours or entry.user
   if not entry.theirs then
     return upstream and upstream.version or ""
   elseif entry.older then
     return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), true
+  elseif entry.changed then
+    return ("%s · changed"):format(entry.theirs.version or "?"), true
   elseif not upstream then
     return (entry.theirs.version or "") .. "  the project's own"
   end
   return entry.theirs.version or ""
 end
 
+-- Human-readable label for a package's recorded source.
+local function sourceLabel(entry)
+  if entry.source == "onlr" then
+    return "ONLR"
+  elseif entry.source == "user" then
+    return "User's"
+  end
+  return tostring(entry.source or "local")
+end
+
 -- The question before an update, which replaces the package's folder, so an edit made in it is lost.
-local function update(self, name)
-  local answer = ecs.dialog.showMessage("Update " .. name,
-    ("The project's packages/%s/ is replaced with ONLR's. Changes made to its files are lost."):format(name), { "Update", "Cancel" })
+local function update(self, entry)
+  local name = entry.name
+  local from = entry.user and "your packages folder" or "ONLR"
+  local message = entry.changed
+    and ("The files in packages/%s/ differ from %s's copy. Updating replaces the folder, and changes made inside it are lost."):format(name, from)
+    or ("The project's packages/%s/ is replaced with %s's. Changes made to its files are lost."):format(name, from)
+  local answer = ecs.dialog.showMessage("Update " .. name, message, { "Update", "Cancel" })
   if answer == 1 then
     local ok, why = project.updatePackage(name)
     self.message = not ok and why or nil
@@ -152,6 +168,7 @@ function Packages:details(entry)
   local out = {}
   out[#out + 1] = ui.text(manifest.description or "No description.", { wrap = true })
   out[#out + 1] = ui.property("Version", nil, { ui.text(tostring(manifest.version or "?"), {}) })
+  out[#out + 1] = ui.property("Source", nil, { ui.text(sourceLabel(entry), {}) })
   if manifest.license then
     out[#out + 1] = ui.property("Licence", nil, { ui.text(manifest.license, {}) })
   end
@@ -216,10 +233,11 @@ function Packages:view()
       ui.text(entry.name, { grow = 1, width = 0, style = on and nil or STYLES.note }),
       mark and ui.text(mark, { style = STYLES.note }) or false,
       ui.text(text, { style = STYLES.note }),
-      newer and ui.button("Update", { id = "Update" .. entry.name, tooltip = "Replace the project's copy with the newer one",
+      newer and ui.button("Update", { id = "Update" .. entry.name,
+        tooltip = entry.changed and "Files differ from the source copy; click to replace" or "Replace the project's copy with the newer one",
         onClick = function()
           self.chosen = entry.name
-          update(self, entry.name)
+          update(self, entry)
         end }) or false,
     })
   end
