@@ -333,7 +333,7 @@ end
 ---text is as large as the other panels' (DESIGN 13.1).
 ---@return number text, number note
 function fields.textSizes()
-  return ecs.setting.get("ecs.fontSize") or 14, STYLES.note.size or 12
+  return ui.textSize(1), ui.textSize(STYLES.note.textScale or 1)
 end
 
 ---How far a step of the wheel scrolls, ui's, for a panel that scrolls itself on the GPU, as the node view and the palette do, so the

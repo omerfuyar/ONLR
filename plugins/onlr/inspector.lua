@@ -140,6 +140,11 @@ local function number(id, value, set, decl, width)
   })
 end
 
+-- A number of a row of several with its label, such as X, which stay beside each other when the row goes on to a next line (DESIGN 13.4).
+local function labelled(label, tooltip, control)
+  return ui.row({ gap = 4, grow = 1, align = "center" }, { ui.text(label, { color = "textDim", tooltip = tooltip }), control })
+end
+
 local function round(n)
   return n and math.floor(n * 1000 + 0.5) / 1000
 end
@@ -789,12 +794,12 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
           if fieldValue ~= MIXED and field.default ~= nil and not format.same(fieldValue, field.default) then
             differs = true
           end
-          parts[#parts + 1] = ui.text(shortLabel(field.name), { color = "textDim", tooltip = (field.options and field.options.description) or shared.words(field.name) })
-          parts[#parts + 1] = number(id .. "." .. field.name, fieldValue, function(new, live)
+          local tip = field.options and field.options.description or shared.words(field.name)
+          parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, function(new, live)
             local whole = copy(group)
             whole[field.name] = new
             set(whole, live)
-          end, field)
+          end, field))
         end
         local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
         if lock and lock.on then
@@ -841,10 +846,10 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
             end
           end
           local parts = {
-            ui.text(shortLabel(field.name), { color = "textDim", tooltip = (field.options and field.options.description) or shared.words(field.name) }),
-            number(id .. "." .. field.name, v1, setPairField(field, nextField), field),
-            ui.text(shortLabel(nextField.name), { color = "textDim", tooltip = (nextField.options and nextField.options.description) or shared.words(nextField.name) }),
-            number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField),
+            labelled(shortLabel(field.name), field.options and field.options.description or shared.words(field.name),
+              number(id .. "." .. field.name, v1, setPairField(field, nextField), field)),
+            labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or shared.words(nextField.name),
+              number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
           }
           if spec.link then
             parts[#parts + 1] = fields.linkButton(id .. ":" .. spec.label .. "Link", linked, function()
@@ -1398,10 +1403,8 @@ function Inspector:fileSubject(out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
-      if row[i][3] then
-        parts[#parts + 1] = ui.text(row[i][3], { color = "textDim", tooltip = row[i][4] })
-      end
-      parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
+      local control = number(key .. ":" .. name, value, set, decl)
+      parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
     end
     if isScale then
       parts[#parts + 1] = fields.linkButton(key .. ":scaleLink", scaleLinked, function()
@@ -1679,10 +1682,10 @@ function Inspector:fileSubject(out)
           end
         end
         local parts = {
-          ui.text(shortLabel(aName), { color = "textDim", tooltip = opts.description or shared.words(aName) }),
-          number(cid .. ":" .. aName, aVal, setPair(aName), decl),
-          ui.text(shortLabel(bName), { color = "textDim", tooltip = nextOpts.description or shared.words(bName) }),
-          number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl),
+          labelled(shortLabel(aName), opts.description or shared.words(aName),
+            number(cid .. ":" .. aName, aVal, setPair(aName), decl)),
+          labelled(shortLabel(bName), nextOpts.description or shared.words(bName),
+            number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl)),
         }
         if spec.link then
           parts[#parts + 1] = fields.linkButton(cid .. ":" .. spec.label:lower() .. "Link", linked, function()
@@ -2031,10 +2034,8 @@ function Inspector:runningSubject(out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
-      if row[i][3] then
-        parts[#parts + 1] = ui.text(row[i][3], { color = "textDim", tooltip = row[i][4] })
-      end
-      parts[#parts + 1] = number(key .. ":" .. name, value, set, decl)
+      local control = number(key .. ":" .. name, value, set, decl)
+      parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
     end
     own[#own + 1] = property(row[1], nil, { #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1] })
   end

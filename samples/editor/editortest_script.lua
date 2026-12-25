@@ -163,10 +163,14 @@ local function scriptTest(test)
   local descField = rects()["description:text"]
   test.click(board.x + descField.x + descField.width / 2, board.y + descField.y + descField.height / 2)
   test.text("Opens a door.")
+  -- the field holds several lines, and shows them all
+  test.key("Shift+Return")
+  test.text("Slowly.")
   test.key("Return")
   check(waitUntil(function()
-    return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Opens a door."', 1, true) ~= nil
+    return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Opens a door.\\nSlowly."', 1, true) ~= nil
   end, 4), "type description is stored in the ira-script file")
+  check(rects()["description:text"].height > descField.height * 1.5, "the field is as tall as its two lines")
 
   local descToggle = rects()["property:1:descToggle"]
   check(descToggle, "each property card has a description toggle button")
@@ -221,7 +225,7 @@ local function scriptTest(test)
     return read(target):find("keypressed", 1, true) ~= nil
   end, 4), "Copy as Lua script writes the built script:\n" .. read(target))
   check(read(target):find("Do not rename it to door.lua", 1, true), "and warns against the graph's name:\n" .. read(target))
-  check(read(target):find('Door.description = "Opens a door."', 1, true), "Copy as Lua script emits type description:\n" .. read(target))
+  check(read(target):find('Door.description = "Opens a door.\\nSlowly."', 1, true), "Copy as Lua script emits type description:\n" .. read(target))
   check(read(target):find('description = "Door speed."', 1, true), "Copy as Lua script emits property description:\n" .. read(target))
   os.remove(target)
   -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
