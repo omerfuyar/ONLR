@@ -226,9 +226,13 @@ function Action.create(panel)
   return setmetatable({ panel = panel }, Action)
 end
 
+local function actionCount(history)
+  return ("%d of %d steps%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
+end
+
 function Action:view()
   local history = project.historyState()
-  local count = ("%d of %d changes%s"):format(history.position, history.count, project.isDirty() and ", not saved" or "")
+  local count = actionCount(history)
   return bar({
     ui.button("Undo", { id = "undo", tooltip = "Undo", keys = "Ctrl+Z", onClick = project.undo }),
     ui.button("Redo", { id = "redo", tooltip = "Redo", keys = "Ctrl+Y", onClick = project.redo }),
@@ -246,6 +250,7 @@ function Action:testState()
   return {
     position = history.position,
     count = history.count,
+    text = actionCount(history),
     undo = ui.rect(self.panel, "undo"),
     redo = ui.rect(self.panel, "redo"),
     countRect = ui.rect(self.panel, "count"),

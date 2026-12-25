@@ -2098,10 +2098,11 @@ return {
     waitUntil(function() return not hasPanel("onlr.search") end, 2)
 
 
-    -- the Action bar's count of changes, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)
+    -- the Action bar's count of steps, many by now, stays on its one line, cut with an ellipsis (DESIGN 13.1)
     local action = test.panel(panelOf(test, "onlr.action")).test
-    check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height,
-      "the Action bar's count fits its line: " .. action.count .. " changes")
+    check(action.count >= 10 and action.countRect.y + action.countRect.height <= test.rect(panelOf(test, "onlr.action")).height
+      and action.text:find(" of " .. action.count .. " steps", 1, true),
+      "the Action bar's count fits its line: " .. action.count .. " steps")
     -- a node file's getmetatable gives nothing for a text, so the file cannot reach the strings' table, which is the editor's
     -- string, and change it for the whole editor (DESIGN 4.1)
     local upper, partBefore = string.upper, read("nodes/part.lua")

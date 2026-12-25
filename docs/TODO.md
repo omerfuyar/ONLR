@@ -376,6 +376,8 @@ Kept as they are, by the owner's choice:
 - **A warning when a popup opens.** On the owner's computer, a dropdown logs "[ecs] The GPU cannot present to a window (The GPU API doesn't support transparent windows)". It is OpenECS's, not ONLR's: its popups ask for a transparent window.
 - **Pick lists open at one click.** Every tree and list follows one rule since 2026-12-01 (OpenECS-std DESIGN 5): a click chooses, a double click or Return goes to it. Lists of choices that do one thing keep opening at one click: the launcher, the panel list, the plugin list, Add component and the search. To ask the owner whether they should follow the rule too.
 - **Rulesets.** `.github/rulesets/` holds the rules of `dev` and `main`. The owner imports them in the repository's settings.
+- **OpenECS:** `std/plugins/image/Image.c:375` (`ImageGiveThumbnail` -> `ImageMake` -> `DrawNewImage`) leaks SDL surfaces when run during `ECSITasks_Stop` on shutdown (seen in ONLR's graph and shader editor tests under AddressSanitizer).
+- **OpenECS:** `OpenECS --test` (`src/app/App.c:223`) overwrites `XDG_DATA_HOME` with a shared `test-home/data` beside the executable instead of respecting a caller-provided `XDG_DATA_HOME`, so parallel and repeated editor tests share and accumulate files such as `recent.lua`.
 
 ## Review
 
@@ -384,7 +386,6 @@ Recommendations from the reviews of 2026-11-24, 2026-12-15 (reviewed at `686ec4c
 **Engine**
 
 - **P2 · Design · Typing names things its own way.** `onlr.typing.playOnStart` (`typing.lua:21`) is `autoPlay` in `audio.source` and `particles.emitter`, and its message `finished` (`typing.lua:55`) says nothing of who finished, beside `animationEnd`, `soundEnd` and `particlesEnd` (11.3). Rename them `autoPlay` and `typingEnd`, or keep `finished` and rename nothing but the property. `autoPlay` also starts off for a sound and on for particles: a sound that is off by default is the exception to keep, or both start on. Size: S.
-- **P3 · Design · `node:getChildren()` gives the engine's own list, and `getTags()` a copy** (`node.lua:357`, `375`), so a loop that moves children to another node passes over every second one: 2 of 4 moved in a try. Give a copy, at the cost of garbage in each call; or keep the list, and add `node:eachChild()` for loops that change it; or make `setParent` within a loop safe by making a new list when the children change. Size: S.
 - **P3 · Design · `text-effects/` loads only from the project, not from `packages/`.** `packages/onlr/library/richtext.lua:112-135` reads project-root `text-effects/` alone, whereas components, graphs, nodes and tilesets load from `packages/<pkg>/` too (11.2). Document in 10.1 and 11.2 that `text-effects/` belongs to the game alone (recommended), or scan `packages/<pkg>/text-effects/` too as `[pkg.name]`. Size: S.
 
 **Runner and link**
@@ -392,7 +393,6 @@ Recommendations from the reviews of 2026-11-24, 2026-12-15 (reviewed at `686ec4c
 **Editor**
 
 - **P2 · Fields too narrow for their values.** In the preset's right column, the size of `onlr.text`'s font shows "…" in place of 12, and Project settings' window width "12…" in place of 1280 (`inspector.lua:599`, `settings.lua:129`). Both are std's `ui.number`, so the choice is in OpenECS's TODO (Review, std: ui, "A number field in a narrow row hides the number"); look at the two rows after it. Size: S.
-- **P3 · Design · Choosing a node counts as a change.** A project just made, in which one node was chosen, says "1 of 1 changes" (`tools.lua:231`), as the history holds choices too (13.6). Count the changes alone there, or say "step 1 of 1". Size: S.
 - **P3 · Design · A preset cannot set its component up.** moonshine's Glow says "needs Covers set to picture" (`packages/moonshine/manifest.lua:39`), as a preset adds items to its list and sets nothing else (`inspector.lua:927`), so the game warns until the user does it. Let a preset hold other properties, `set = { covers = "picture" }`, in the same record of the history; or let `onlr.shader` take the picture by itself when its first pass needs it. Size: S.
 - **P3 · Five files are over 1200 lines:** `graph.lua` 3454, `nodeview.lua` 2735, `inspector.lua` 2330, `projectedits.lua` 1530, `runners.lua` 1239. Take a part out when it is next changed: a graph's sidebar and its functions, the node view's tools, the inspector's lists. Size: L.
 

@@ -342,6 +342,27 @@ check.run(function()
   check.equal({ children[#children - 1], children[#children] }, { kept, tree.root }, "a node kept without a place goes before the root")
   kept:destroy()
 
+  -- getChildren: returns a copy so moving children during a loop visits all of them, and mutating the list does not change the node.
+  local src = tree.newNode("Src")
+  local dst = tree.newNode("Dst")
+  for i = 1, 4 do
+    tree.newNode("C" .. i, src)
+  end
+  for _, child in ipairs(src:getChildren()) do
+    child:setParent(dst)
+  end
+  check.equal(#src:getChildren(), 0, "moving every child inside ipairs(getChildren()) leaves none behind")
+  local movedNames = {}
+  for i, child in ipairs(dst:getChildren()) do
+    movedNames[i] = child.name
+  end
+  check.equal(movedNames, { "C1", "C2", "C3", "C4" }, "all four children moved in order")
+  local dstCopy = dst:getChildren()
+  dstCopy[1] = nil
+  check.equal(#dst:getChildren(), 4, "changing the list that getChildren gives does not change the node")
+  src:destroy()
+  dst:destroy()
+
   -- tags: a node's own words, which a script asks for, changes and finds nodes by (DESIGN 5, 7.2)
   local function names(list)
     local out = {}
