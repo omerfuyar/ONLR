@@ -2744,6 +2744,13 @@ function Graph:propertiesList(data, kind)
   return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
 end
 
+-- Draws the panel again after an answer that comes later, such as the preview's, unless the panel closed meanwhile.
+function Graph:redrawOpen()
+  if graphs[self.panel] == self then
+    self.panel:redraw()
+  end
+end
+
 ---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
 ---graph unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
 function Graph:copyAsGlsl()
@@ -2756,7 +2763,7 @@ function Graph:copyAsGlsl()
       local problem = answer.error or {}
       self.problem = { block = problem.block, message = tostring(problem.message) }
       console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
-      self.panel:redraw()
+      self:redrawOpen()
       return
     end
     local code = answer.code
@@ -2792,7 +2799,7 @@ function Graph:builtLua(done)
       local problem = answer.error or {}
       self.problem = { block = problem.block, message = tostring(problem.message) }
       console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
-      self.panel:redraw()
+      self:redrawOpen()
       return
     end
     done(answer.code)
