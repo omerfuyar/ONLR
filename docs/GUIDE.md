@@ -81,7 +81,6 @@ mygame/
   manifest.lua      project configuration
   components/       component scripts
   shared/           shared Lua modules
-  text-effects/     your own text effects (6.4), if you make any
   nodes/            node files (start.lua is the default start node)
   packages/         the onlr engine plus installed packages
 ```
@@ -533,9 +532,9 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 - **From scripts:** Update uniforms via `self.node.components.onlr.shader.passes[1].values.amount = 1`.
 - **`extern number time`** animates automatically (`Motion` overlay toggles preview animation).
-- **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. It needs **Covers** set to `picture`.
+- **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. Whenever any pass reads `nodes`, `onlr.shader` draws the nodes into a picture automatically.
 - **Many nodes, one shader:** put one `onlr.shader` on their parent, with **Covers** set to `draws`. LÖVE then draws them together, which is much faster than a script on each node that calls `love.graphics.setShader`.
-- **Add effect**, beside the passes list's **+**, adds an effect of your project's packages, such as moonshine's **Blur** or **Glow**, with all the passes it needs. Screen effects want **Covers** set to `picture`.
+- **Screen effects (`moonshine`):** pick `.glsl` files from `packages/moonshine/effects/` on `onlr.shader`'s passes (with **Covers** set to `picture`), or use the ready-made multi-pass node files in `packages/moonshine/nodes/` (`blur.lua`, `boxblur.lua`, `glow.lua`).
 - **Blend:** each pass mixes its result with what is under it. `normal` shows the result as it is; `add`, `subtract`, `multiply`, `screen`, `lighten` and `darken` mix it with the picture before it, as LÖVE's blend modes do.
 - Invalid shaders or shaders incompatible with mobile GLSL ES log warnings in **Console** and **Inspector**. See the **Shaders** and **Ira-shaders** rooms in `samples/gallery`.
 
@@ -557,22 +556,34 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 Combine attributes inside tags (e.g. `[wave amplitude=6 frequency=2]`, `[shake=3]`), nest tags, and escape literal brackets as `[[`. See `DESIGN 10.1` for all options.
 
-**Your own effects:** make a folder `text-effects/` with one Lua file per effect. The file's name is the tag, so this is `text-effects/ghost.lua`:
+**Your own effects:** register custom tags with `onlr.richtext.register(name, effect)` in a component's `load` and `loadEditor` callbacks (put it on your top node so it applies in every node file and in the node view, or on the text's node):
 
 ``` lua
----@class ghost : onlr.TextEffect
-local Ghost = {}
+local onlr = require("onlr")
+---@class text_effects : onlr.Component
+local Effects = {}
 
-Ghost.values = { height = 5, speed = 1.5 } -- what a tag can set, with defaults
-Ghost.main = "height"                      -- what [ghost=8] sets
-
--- Called for each letter, each frame.
-function Ghost.apply(letter, values, time)
-  letter.y = letter.y + math.sin(time * values.speed + letter.index) * values.height
-  letter.a = letter.a * 0.6
+local function register()
+  onlr.richtext.register("ghost", {
+    values = { height = 5, speed = 1.5 }, -- what a tag can set, with defaults
+    main = "height",                      -- what [ghost=8] sets
+    -- Called for each letter, each frame.
+    apply = function(letter, values, time)
+      letter.y = letter.y + math.sin(time * values.speed + letter.index) * values.height
+      letter.a = letter.a * 0.6
+    end,
+  })
 end
 
-return Ghost
+function Effects:load()
+  register()
+end
+
+function Effects:loadEditor()
+  register()
+end
+
+return Effects
 ```
 
 Write `[ghost]Boo![/ghost]` or `[ghost height=10]Boo![/ghost]` in any text. An effect can change a letter's place (`x`, `y`), color (`r`, `g`, `b`, `a`), turn (`rot`) and size (`sclX`, `sclY`), and read its `text`, `index` and `age`, the seconds since it was shown. Add to a value instead of setting it, so nested tags work together. Select the text in the node view to see its effects play.
@@ -624,7 +635,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`                                                                                                         |
 | `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
 | `flux`         | Property tweening                         | `flux.tweens`                                                                                                                            |
-| `moonshine`    | Screen effects as shader files            | none: **Add effect** on `onlr.shader`                                                                                                    |
+| `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
 | `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |

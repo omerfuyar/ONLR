@@ -137,7 +137,7 @@ check.run(function()
       check.frames(2)
       check.ok(line.components.onlr.text.text:find("^Marks"), "Space at the end goes to the next line")
       check.equal(assert(tree.find("Own marks")).components.onlr.text:rich().plain, "a ghost of your own   and a wilder one",
-        "ghost is a mark, from text-effects/ghost.lua")
+        "ghost is a mark, registered by components/text_effects.lua")
     elseif root.name == "Save" then
       -- S saves, the player walks onto a coin and takes it, and L puts the place and the coins back, with the coin
       love.event.push("keypressed", "r", "r", false)

@@ -22,7 +22,7 @@ return {
       local ok, manifest = pcall(assert(chunk, name .. "'s manifest loads"))
       check(ok and type(manifest) == "table" and manifest.name == name and manifest.source == nil, name .. "'s manifest")
       check(type(manifest.version) == "string" and manifest.version:match("^%d+%.%d+%.%d+$"), name .. "'s version is the package's own")
-      local wraps = name ~= "onlr" and (read("../../../../packages/" .. name .. "/init.lua") ~= "" or manifest.effects ~= nil)
+      local wraps = name ~= "onlr" and (read("../../../../packages/" .. name .. "/init.lua") ~= "" or read("../../../../packages/" .. name .. "/library/ONLR.md") ~= "")
       check((manifest.library ~= nil) == wraps, name .. (wraps and " names its library" or " names no library"))
       check(not wraps or (manifest.library.version and manifest.library.source and manifest.library.license), name .. "'s library")
     end
@@ -2069,26 +2069,6 @@ return {
     test.key("Ctrl+Z")
     save()
     check(read("nodes/shaded.lua") == shaded, "and its undo takes it out")
-    -- Add effect, beside the list's +, offers the effects of the project's packages, moonshine's here, and adds each one's passes
-    -- at once, as one change: a blur is two (DESIGN 6.2, 11.11)
-    test.click(inspected("sh4d00:onlr.shader:passes:presets"))
-    waitUntil(function() return test.menu() ~= nil end, 2)
-    local offered = {}
-    for _, entry in ipairs(test.menu() or {}) do
-      offered[#offered + 1] = entry.label
-    end
-    check(table.concat(offered, ","):find("Blur,Box blur,Glow", 1, true) ~= nil, "Add effect offers moonshine's effects: " .. table.concat(offered, ","))
-    test.choose("Blur")
-    waitUntil(function()
-      local _, c = test.call("onlr.text", "nodes/shaded.lua"):gsub('packages/moonshine/effects/blur%.glsl', "")
-      return c == 2
-    end, 2)
-    save()
-    local _, blurs = read("nodes/shaded.lua"):gsub('packages/moonshine/effects/blur%.glsl', "")
-    check(blurs == 2, "a blur adds its two passes:\n" .. read("nodes/shaded.lua"))
-    test.key("Ctrl+Z")
-    save()
-    check(read("nodes/shaded.lua") == shaded, "and one undo takes both out")
     -- Panel's Search opens the Search panel, which stays open, and shows what was opened last too, the newest first
     test.call("onlr.search")
     waitUntil(function() return hasPanel("onlr.search") end, 2)

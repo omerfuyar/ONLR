@@ -131,7 +131,7 @@ check.run(function()
   ground:destroy()
   check.frames(1)
 
-  -- a first pass that shades each draw gets no picture of the nodes, which a warning says once
+  -- a pass that declares extern Image nodes automatically draws into a picture even when covers is draws, with no warning (DESIGN 10)
   local said = {}
   local print0 = print
   print = function(text)
@@ -139,12 +139,16 @@ check.run(function()
   end
   local early = tree.newNode("Early")
   early:addComponent("onlr.shader", { passes = { { shader = shaders.load("effects/nodes.glsl") } } })
+  local earlyBox = tree.newNode("Early box", early)
+  earlyBox.posX, earlyBox.posY = 200, 100
+  earlyBox:addComponent("onlr.shape", { width = 8, height = 8 })
+  earlyBox:addComponent("onlr.paint")
   check.frames(2)
-  draw()
+  at = draw()
   draw()
   print = print0
-  check.equal(said, { "Warning: onlr.shader on Early: The first pass shades each draw, so it gets no picture of the nodes: set Covers to picture" },
-    "a first pass of draws that reads nodes is warned of, once")
+  check.equal(said, {}, "a first pass reading nodes warns nothing")
+  check.equal(at(203, 103), "255 255 255", "and automatically renders the nodes into a picture")
   early:destroy()
   check.frames(1)
 

@@ -83,13 +83,6 @@
 ---@field license string the licence of ONLR's files in the package, such as its components
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
 ---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
----@field effects onlr.PackagePreset[]? the effects that onlr.shader's Add effect offers, each the passes that it adds (DESIGN 11.11)
-
----What a list's button of presets adds, as the field of a package's manifest that the list names gives it (DESIGN 6.2).
----@class (exact) onlr.PackagePreset
----@field name string as the menu shows it, such as "Glow"
----@field description string? the menu's tooltip
----@field items table[] the items that it adds at once, as a node file holds them
 
 ---A message that a package's components send to their node (DESIGN 6.8, 11.3).
 ---@class (exact) onlr.PackageMessage

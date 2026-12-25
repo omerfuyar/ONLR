@@ -20,8 +20,9 @@ Text.align = onlr.property.choice("left", { choices = { "left", "center", "right
 ---The text parsed, with its marks (onlr.richtext): made again when the text changes.
 ---@return onlr.RichText
 function Text:rich()
-  if self.parsed == nil or self.parsed.source ~= self.text then
+  if self.parsed == nil or self.parsed.source ~= self.text or self.parsedVersion ~= onlr.richtext.version then
     self.parsed = onlr.richtext.parse(self.text)
+    self.parsedVersion = onlr.richtext.version
     self.appeared, self.counted = nil, 0
   end
   return self.parsed

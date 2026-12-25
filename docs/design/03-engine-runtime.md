@@ -51,7 +51,7 @@ These are the engine's functions for scripts. The rest is LÖVE. The engine's so
 | `node:toWorld(x, y)`, `node:toLocal(x, y)`                                                                              | Turn a point of the node's space into the world's, and back.                                                                                                                                                           |
 | `node:setWorldPosition(x, y)`                                                                                           | Moves the node to a point of the world, whatever its parents' places are.                                                                                                                                              |
 | `component:isEnabled()`, `component:setEnabled(enabled)`                                                                | Whether the component is on (6.4), and turns it on or off.                                                                                                                                                             |
-| `onlr.richtext.parse(text)`, `rich:draw(font, limit, align, scale, time, shown, appeared)`, `onlr.richtext.plain(text)` | A text's marks, parsed once, and drawing it with them; its text without them (10.1).                                                                                                                                   |
+| `onlr.richtext.parse(text)`, `rich:draw(font, limit, align, scale, time, shown, appeared)`, `onlr.richtext.plain(text)`, `onlr.richtext.register(name, effect)`, `onlr.richtext.unregister(name)` | A text's marks, parsed once, and drawing it with them; its text without them; registering and removing custom marks (10.1). |
 | `onlr.font.sharp(font)`, `onlr.font.apply(font)`                                                                        | The font at the size that the drawing shows it, and the scale to draw it at; `apply` also sets that scale (10).                                                                                                        |
 | `onlr.save.snapshot()`, `onlr.save.restore(snapshot)`                                                                   | What the game's `onlr.saved` components keep now, as a plain table, and putting it back (7.3).                                                                                                                         |
 | `onlr.translate(id, ...)`, `onlr.setTranslator(fn)`                                                                     | The text of an id in the game's language; and what a package of translation gives the engine (7.4).                                                                                                                    |
@@ -435,7 +435,7 @@ Their properties use LÖVE's names wherever LÖVE has one:
 - A shader reads a picture's colours as the nodes drew them, as it reads an image's, so one shader looks right with `draws` and with `picture`. A canvas holds colours multiplied by their alpha, and LÖVE's blending multiplies what a shader gives, so before each pass the engine draws the picture into another with its colours divided by their alpha. Before, each shader had to divide by itself, and one that did not gave soft edges a grey ring; the owner chose on 2026-12-23 that the engine does it. A transparent pixel takes the colour of those around it, with an alpha of 0, so a shader that reads between two pixels, as a ripple does, darkens no edge.
 - The result is drawn with LÖVE's own blending: a shader that gives a colour to a transparent pixel, as a tint does, leaves it transparent. A shader that mixes several pixels, as a blur does, multiplies each by its alpha and divides the mean, as `blur.glsl` does (11.11), so transparent ones do not count.
 - A pass's `blend`, as the owner chose on 2026-12-22, mixes its result with what is under it: for a later pass, or the first under `picture`, the picture before it, which the pass's picture starts as, and its result then draws onto it by LÖVE's blend mode of that name; for a first pass under `draws`, what each draw lands on. `normal` is as it was: the result alone, or each draw by LÖVE's `alpha`. A last pass that mixes does so in another picture, which then draws onto what the drawing goes into. LÖVE's blends want colours multiplied by their alpha, so a pass that mixes draws into a picture first, which then mixes. LÖVE's `add` keeps the alpha of what is under it, so what a pass adds where the picture is empty would only brighten the ground, and vanish on a light one; so the added picture's alpha goes over the other's too, and a glow keeps its nodes' colours on any ground. Under `draws`, `multiply`, `lighten` and `darken` take each draw's colours as they are.
-- `nodes` is the engine's, as `time` is (6.7), and the owner chose it on 2026-12-22: a pass's shader that declares `extern Image nodes` gets the picture of the component's nodes as they drew, before any later pass, so a glow's last pass adds its blur onto them. Under `draws`, that picture is the nodes drawn through the first pass. While a pass reads it, it has a canvas of its own. A first pass under `draws` that declares it shades each draw before any picture is made, so it gets none, and `onlr.warn` says to set `covers` to `picture` (7.2).
+- `nodes` is the engine's, as `time` is (6.7), and the owner chose it on 2026-12-22: a pass's shader that declares `extern Image nodes` gets the picture of the component's nodes as they drew, before any pass, so a glow's last pass adds its blur onto them. Whenever any pass reads `nodes`, `onlr.shader` draws the nodes into a picture first automatically, even if `covers` is `draws`, and keeps `nodes` in a canvas of its own.
 - In the node view, `onlr.shader` draws as in the game, through `drawTreeEditor` (6.5), with `time` at 0. While its node is chosen, its `updateEditor` moves `time`, so a shader that moves with it plays, as an animation does.
 - The limits of `onlr.shader`, as they are now:
   - Each `draws` sets its shader twice, and each set ends a batch of LÖVE's draws. So many nodes with a shader each cost many draws; one shader on their parent shades them all at the cost of one.
@@ -480,23 +480,35 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
 | `speed`   | `speed`     | 1                                                          | Its letters type that many times as fast.                                                        |
 | `voice`   | `sound`     |                                                            | Its letters play that sound file, such as `sounds/king.wav`, in place of the typing's `sound`.   |
 
-- A game writes effects of its own, planned with the owner on 2026-12-23, who chose a file for each over a function that registers one: a file has nothing to register, so its mark works in every text and in the node view. `text-effects/ghost.lua` is the mark `[ghost]`, and returns a table, an `onlr.TextEffect`:
+- A game or a package registers custom marks with `onlr.richtext.register(name, effect)` and removes them with `onlr.richtext.unregister(name)` (similar to `onlr.setTranslator`, 7.4). To show them in the editor's node view too, register them in a component's `load` and `loadEditor` callbacks (6.5) on the top node (12.3) or on the text's node:
 
   ``` lua
-  -- text-effects/ghost.lua
-  ---@class ghost : onlr.TextEffect
-  local Ghost = {}
+  -- components/text_effects.lua
+  local onlr = require("onlr")
+  ---@class text_effects : onlr.Component
+  local Effects = {}
 
-  Ghost.values = { height = 5, speed = 1.5 }
-  Ghost.main = "height"
-
-  function Ghost.apply(letter, values, time)
-    local t = time * values.speed - letter.index * 0.4
-    letter.y = letter.y + math.sin(t) * values.height
-    letter.a = letter.a * 0.6
+  local function register()
+    onlr.richtext.register("ghost", {
+      values = { height = 5, speed = 1.5 },
+      main = "height",
+      apply = function(letter, values, time)
+        local t = time * values.speed - letter.index * 0.4
+        letter.y = letter.y + math.sin(t) * values.height
+        letter.a = letter.a * 0.6
+      end,
+    })
   end
 
-  return Ghost
+  function Effects:load()
+    register()
+  end
+
+  function Effects:loadEditor()
+    register()
+  end
+
+  return Effects
   ```
 
   | Field                         | Holds                                                                                                                                        |
@@ -513,8 +525,8 @@ Welcome, [color=#ffd040]traveller[/color]![pause=0.4] The door is [shake]locked[
   | `rot`, `sclX`, `sclY`   | Its turn, in radians, and its size, both around its middle, named as a node's (5). The letters beside it keep their places. |
 
   - Marks add up in the order they opened, so an effect changes what it finds, `letter.y = letter.y + 2`, and does not set it, or it undoes the marks around it.
-  - The file's name is a name in Lua, read in any letters, large or small, as the engine's marks are. A name of the engine's marks, such as `wave.lua`, is an error that says so, and so is a file without `apply`, when a text names it. A file in a folder of `text-effects/` is no effect, and a package has none of its own.
-  - `onlr.richtext` reads the folder once, when it first meets a mark that is not the engine's, and each file when a text first names it, with `require`. The editor starts the preview again when one changes, as for every script (12.5).
+  - The tag's name is a Lua identifier, read in any letters, large or small, as the engine's marks are. A name of the engine's marks, such as `"wave"`, or an effect without `apply`, or a `main` that `values` does not hold, is an error at `register`.
+  - Calling `register` or `unregister` clears the parse cache and bumps `onlr.richtext.version`, so every `onlr.text` re-parses right away. In the editor, the preview loads `manifest.topNode` and runs its components' `loadEditor` callbacks (12.3), and starts again when a script changes (12.5).
   - An error in `apply` is the text's: it names the effect's file and line, then `onlr.text` and the node (8.1).
 - The names of the values are the camera's shake's, `amplitude` and `frequency` (0.1, principle 13), and offsets are in the node's pixels, so a text's shake and a camera's are set alike.
 - `onlr.richtext` is the shared part, so whatever draws a text reads its marks in one way: `onlr.text`, a script's own dialogue box, and a translated text, whose translations keep their marks. `onlr.richtext.parse(text)` gives an `onlr.RichText`: the text's letters as UTF-8 characters, its `plain` text, each letter's colour and effects, and what typing does before each letter, its `stops`, `speeds` and `voices`. A text is parsed once, and the same text gives the same table while something holds it, so a text that is drawn at each frame makes no garbage. `rich:draw(font, limit, align, scale, time, shown, appeared)` sets the font and draws it as `love.graphics.printf` would, in the colour that is set. `onlr.richtext.plain(text)` gives the text without its marks, which `onlr.text`'s `bounds` measures.

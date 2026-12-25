@@ -1,8 +1,9 @@
 -- onlr.richtext: a text with marks, as onlr.text draws it and onlr.typing types it (DESIGN 10.1). A mark is a tag in square
 -- brackets: [wave]sing[/wave], [color=#ff4040]red[/color], [shake amplitude=2]scared[/shake], [pause=0.5], [wait]. A tag
 -- has a main value after =, and named values after it, each optional. [[ is a plain [, and a tag that is not one of these
--- is plain text, as [1] is. A game's own effects are the files of its text-effects/, each named as its tag. What reads a text with marks, onlr.text, a SUIT label or a translated text, parses it here and
--- draws it with its draw, so the marks mean the same everywhere.
+-- is plain text, as [1] is. A game or package registers custom effects with onlr.richtext.register(name, effect). What reads a
+-- text with marks, onlr.text, a SUIT label or a translated text, parses it here and draws it with its draw, so the marks mean
+-- the same everywhere.
 
 ---What a parsed text holds. The engine makes it once for each text, and a script reads it and does not change it.
 ---@class onlr.RichText
@@ -39,14 +40,15 @@ RichText.__index = RichText
 ---@field sclX number its size, around its middle; the letters beside it keep their places
 ---@field sclY number
 
----A text effect: what a file of the game's text-effects/ returns, whose name is the tag. text-effects/ghost.lua is [ghost].
+---A custom text effect passed to onlr.richtext.register(name, effect).
 ---@class onlr.TextEffect
 ---@field apply fun(letter: onlr.TextLetter, values: table, time: number) changes a letter; time is the seconds that the text has run
 ---@field values? table<string, number|string> what a tag can set, as [ghost height=4], with their defaults
 ---@field main? string the value that [ghost=4] sets
 
 ---@class onlr.richtext
-local richtext = {}
+---@field version integer bumped whenever custom effects change, so texts re-parse
+local richtext = { version = 0 }
 
 local utf8
 
@@ -104,58 +106,72 @@ for name, effect in pairs(EFFECTS) do
   SPANS[name] = effect.main
 end
 
--- The game's own effects, by their tags' names in small letters: the path of each file of text-effects/, then what it returns,
--- which is read when a text first names it.
----@type table<string, string|onlr.TextEffect>?
-local own
+-- Custom effects registered with onlr.richtext.register, by their tags' names in small letters.
+---@type table<string, onlr.TextEffect>
+local registered = {}
 
-local FOLDER = "text-effects"
+-- Parses a text with marks. Each text is parsed once, and the same text gives the same table while something holds it.
+local cache = setmetatable({}, { __mode = "v" })
 
-local function readOwn(path)
-  local effect = require((path:gsub("%.lua$", ""):gsub("/", ".")))
+local function invalidate()
+  cache = setmetatable({}, { __mode = "v" })
+  richtext.version = richtext.version + 1
+end
+
+---Registers a custom rich-text mark, such as "ghost" for [ghost]...[/ghost] (DESIGN 10.1).
+---@param name string tag name (Lua identifier, case-insensitive)
+---@param effect onlr.TextEffect
+function richtext.register(name, effect)
+  if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
+    error("onlr.richtext.register takes a tag name such as \"ghost\"", 2)
+  end
+  local key = name:lower()
+  if SPANS[key] ~= nil or SINGLES[key] ~= nil then
+    error(("onlr.richtext.register: [%s] is a mark of the engine's, so give the effect another name"):format(key), 2)
+  end
   if type(effect) ~= "table" or type(effect.apply) ~= "function" then
-    error(path .. ": a text effect returns a table with a function apply(letter, values, time)", 0)
+    error(("onlr.richtext.register(%s): a text effect is a table with a function apply(letter, values, time)"):format(name), 2)
   end
   if effect.values ~= nil and type(effect.values) ~= "table" then
-    error(path .. ": values is a table of what the tag can set, such as { height = 4 }", 0)
+    error(("onlr.richtext.register(%s): values is a table of what the tag can set, such as { height = 4 }"):format(name), 2)
   end
-  for key, v in pairs(effect.values or {}) do
+  for k, v in pairs(effect.values or {}) do
     if type(v) ~= "number" and type(v) ~= "string" then
-      error(("%s: the value %s is a number or a text"):format(path, tostring(key)), 0)
+      error(("onlr.richtext.register(%s): the value %s is a number or a text"):format(name, tostring(k)), 2)
     end
   end
   if effect.main ~= nil and (effect.values or {})[effect.main] == nil then
-    error(("%s: main names %s, which values does not hold"):format(path, tostring(effect.main)), 0)
+    error(("onlr.richtext.register(%s): main names %s, which values does not hold"):format(name, tostring(effect.main)), 2)
   end
-  return effect
+  registered[key] = effect
+  invalidate()
 end
 
--- The effect of a tag's name, the engine's or the game's own, or nil.
+---Removes a custom rich-text mark registered with onlr.richtext.register (DESIGN 10.1).
+---@param name string tag name
+function richtext.unregister(name)
+  if type(name) ~= "string" or name == "" then
+    error("onlr.richtext.unregister takes a tag name such as \"ghost\"", 2)
+  end
+  local key = name:lower()
+  if registered[key] ~= nil then
+    registered[key] = nil
+    invalidate()
+  end
+end
+
+---Drops all custom registered marks; used by the editor preview when reloading top-node setup.
+function richtext.clear()
+  if next(registered) ~= nil then
+    registered = {}
+    invalidate()
+  end
+end
+
+-- The effect of a tag's name, the engine's or a registered one, or nil.
 ---@return onlr.TextEffect?
 local function effectOf(name)
-  if EFFECTS[name] then
-    return EFFECTS[name]
-  end
-  if not own then
-    local found = {}
-    for _, item in ipairs(love.filesystem.getDirectoryItems(FOLDER)) do
-      local file = item:match("^([%a_][%w_]*)%.lua$")
-      if file then
-        local path = FOLDER .. "/" .. item
-        if SPANS[file:lower()] ~= nil or SINGLES[file:lower()] ~= nil then
-          error(("%s: [%s] is a mark of the engine's, so give the effect another name"):format(path, file:lower()), 0)
-        end
-        found[file:lower()] = path
-      end
-    end
-    own = found
-  end
-  local effect = own[name]
-  if type(effect) == "string" then
-    effect = readOwn(effect)
-    own[name] = effect
-  end
-  return effect --[[@as onlr.TextEffect?]]
+  return EFFECTS[name] or registered[name]
 end
 
 -- The name of the main value of a tag that spans letters, false when it has none, or nil when no such tag is.
@@ -244,9 +260,6 @@ local function withDefaults(effect, values)
   end
   return all
 end
-
--- Parses a text with marks. Each text is parsed once, and the same text gives the same table while something holds it.
-local cache = setmetatable({}, { __mode = "v" })
 
 ---A text with marks, parsed: its letters, and what the marks do to them (DESIGN 10.1). The same text gives the same table.
 ---@param source string
