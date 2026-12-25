@@ -1085,7 +1085,7 @@ local function newNodeFile(path, base)
   end
   local name = path:match("([^/]*)%.lua$")
   local data = { format = format.FORMAT, id = format.newId({}) }
-  if base then
+  if base and base ~= "" then
     -- A variant: a node file whose first node is an instance of another (DESIGN 9).
     data.instance = { base = base }
   else

@@ -148,20 +148,39 @@ return {
     check(physAddedSet["physics.body"] and not physAddedSet["physics.collider"], "physics.body does not auto-add physics.collider")
 
     local warned = runCheck("nodes/start.lua")
-    check(warned and warned.ok == true and #(warned.errors or {}) == 0, "warnings do not fail preview load")
-    local sawNeed, sawConflict, sawCollider = false, false, false
+    check(warned and warned.ok == false, "missing tree need on startNode fails onlr.check")
+    local sawNeedErr, sawConflict, sawCollider = false, false, false
+    for _, e in ipairs(warned.errors or {}) do
+      if e.node == targetNode and e.kind == "need" and e.where == "tree" and e.component == "bump.body" then
+        sawNeedErr = true
+      end
+    end
     for _, w in ipairs(warned.warnings or {}) do
-      if w.node == targetNode and w.kind == "need" and w.where == "tree" and w.component == "bump.body" then
-        sawNeed = true
-      elseif w.node == targetNode and w.kind == "conflict" then
+      if w.node == targetNode and w.kind == "conflict" then
         sawConflict = true
       elseif w.node == targetNode and w.kind == "collider" and w.component == "physics.body" then
         sawCollider = true
       end
     end
-    check(sawNeed, "onlr.check reports missing tree need for bump.body")
+    check(sawNeedErr, "onlr.check reports missing tree need on startNode as an error")
     check(sawConflict, "onlr.check reports bump.body / physics.body conflict")
     check(not sawCollider, "onlr.check does not emit hardcoded missing physics.collider warning")
+
+    -- On a non-startNode file, missing tree need stays a warning (ok = true)
+    test.call("onlr.newNodeFile", "nodes/other.lua", "")
+    check(waitUntil(function()
+      return test.call("onlr.text", "nodes/other.lua") ~= nil
+    end, 10), "created nodes/other.lua")
+    local otherTree = assert(load(test.call("onlr.text", "nodes/other.lua"), "nodes/other.lua", "t", {}))()
+    check(test.call("onlr.addComponent", "nodes/other.lua", otherTree.id, "bump.body").ok, "add bump.body to non-startNode")
+    local otherCheck = runCheck("nodes/other.lua")
+    local sawOtherWarn = false
+    for _, w in ipairs(otherCheck.warnings or {}) do
+      if w.node == otherTree.id and w.kind == "need" and w.where == "tree" and w.component == "bump.body" then
+        sawOtherWarn = true
+      end
+    end
+    check(otherCheck and otherCheck.ok == true and sawOtherWarn, "missing tree need on non-startNode is a warning")
 
     -- Parses a node file's current editor text and returns the node table with id, or nil.
     local function nodeIn(file, id)

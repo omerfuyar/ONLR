@@ -106,7 +106,8 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     local s = shown("onlr.start")
     local p = s and test.panel(s)
-    return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects["package:audio"] ~= nil
+    return test.call("onlr.folder") == "" and p and p.test and p.test.rects
+      and p.test.rects.open ~= nil and p.test.rects.create ~= nil and p.test.rects.packages ~= nil
   end), "New project closes the project and shows the Start panel")
   local id = shown("onlr.start")
   local panel = test.rect(id)
@@ -116,6 +117,17 @@ local function newProjectTest(test, save, waitUntil)
   end
   do
     local st = test.panel(id).test
+    check(st.rects.openSection.y < st.rects.new.y, "Start puts Open above New project")
+    check(st.rects["packages:builtin"] == nil, "Start folds Packages by default")
+    check(st.rects.create.y + st.rects.create.height <= panel.height, "Start shows Create without scrolling when Packages is folded")
+    -- expand Packages section by clicking its heading row
+    local pkgRect = assert(st.rects.packages, "Start shows Packages section")
+    test.click(panel.x + pkgRect.x + pkgRect.width / 2, panel.y + pkgRect.y + 12)
+    check(waitUntil(function()
+      local r = test.panel(id).test.rects
+      return r and r["package:audio"] ~= nil and r["packages:builtin"] ~= nil
+    end), "clicking Packages expands its sections")
+    st = test.panel(id).test
     check(st.rects["packages:builtin"] and st.rects["packages:firstParty"], "Start groups packages into sections")
     check(st.rects["package:audio"].y == st.rects["package:particles"].y, "Start wraps package cards into rows")
     check(st.packages.audio == true and st.packages.particles == true and st.packages.physics == true
@@ -152,12 +164,23 @@ local function newProjectTest(test, save, waitUntil)
   test.click(at("location"))
   test.key("Ctrl+A")
   test.text(beside)
+  local function scrollTo(name)
+    for _ = 1, 20 do
+      local r = test.panel(id).test.rects[name]
+      if r and r.y >= 0 and r.y + r.height <= panel.height then
+        return
+      end
+      test.wheel(panel.x + panel.width / 2, panel.y + panel.height / 2, (r and r.y < 0) and 5 or -5)
+      test.wait(0.05)
+    end
+  end
+  scrollTo("none")
   test.click(at("none"))
   test.wait(0.1)
+  scrollTo("package:flux")
   test.click(at("package:flux"))
   test.wait(0.1)
-  test.wheel(panel.x + panel.width / 2, panel.y + panel.height / 2, -15)
-  test.wait(0.2)
+  scrollTo("create")
   test.click(at("create"))
   check(waitUntil(function()
     return test.call("onlr.folder") == made

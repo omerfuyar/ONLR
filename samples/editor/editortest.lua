@@ -598,9 +598,9 @@ return {
     -- change, and its Name, which has no default, has none (DESIGN 13.4)
     do
       local rects = test.panel(panelOf(test, "onlr.inspector")).test.rects
-      -- Position's x, y and z are one row, as Scale's x and y are (DESIGN 13.4)
+      -- Position's x, y and z are a vector row (z wraps to a second line when the column is narrow, OpenECS-std DESIGN 5), as Scale's x and y are (DESIGN 13.4)
       check(rects["aaaaaa:posX"] and rects["aaaaaa:posY"] and rects["aaaaaa:z"] and rects["aaaaaa:posX"].y == rects["aaaaaa:posY"].y
-        and rects["aaaaaa:posY"].y == rects["aaaaaa:z"].y and rects["aaaaaa:sclX"].y == rects["aaaaaa:sclY"].y, "a node's vectors are rows")
+        and rects["aaaaaa:z"].y >= rects["aaaaaa:posY"].y and rects["aaaaaa:sclX"].y == rects["aaaaaa:sclY"].y, "a node's vectors are rows")
       local reset = rects["aaaaaa:posX:default"]
       check(reset ~= nil and rects["aaaaaa:name:default"] == nil and rects["aaaaaa:rot:default"] == nil, "Position has a reset, and Rotation and Name none")
       test.click(inspector.x + reset.x + reset.width / 2, inspector.y + reset.y + reset.height / 2)
