@@ -204,7 +204,7 @@ The **Git** tab (requires `git` in PATH) manages commits, branches, remotes, and
 
 1. **Initialize:** Enter a remote URL (optional) and click **Make a repository**.
 2. **Commit:** Review **M**/**A**/**D**/**?** entries in **Changes**, check files to stage, write a message, and click **Commit** (prompts to save unsaved files first; **Discard** reverts a file).
-3. **Sync:** Use **Fetch**, **Pull**, and **Push** under **Incoming** (uses your system `git` credentials/SSH agent).
+3. **Sync:** Use **Fetch**, **Pull**, and **Push** under **Remote** (uses your system `git` credentials/SSH agent).
 4. **History & Branches:** Browse commits in **History**, create/switch branches under **Branches**.
 5. **Conflicts:** Resolve with **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit** (or **Abort**).
 
