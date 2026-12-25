@@ -19,7 +19,7 @@ A build is made from the `.love` file and LÖVE's runtime for the platform (15.2
 
 | Target         | The build                                                                                                                                                                                                                                                   |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Linux x86_64   | LÖVE's files, with the `.love` file joined to the end of LÖVE's executable, in a `.tar.gz` archive that keeps the files' permissions. A launcher named after the game starts it: the launcher of LÖVE's AppImage, which tells LÖVE where its libraries are. |
+| Linux x86_64   | LÖVE's files, with the `.love` file joined to the end of LÖVE's executable, in a `.tar.gz` archive, which marks the launcher, the files of `bin/` and the libraries as programs, by their names, as a computer with Windows keeps no such marks to read. A launcher named after the game starts it: the launcher of LÖVE's AppImage, which tells LÖVE where its libraries are. |
 | Windows x86_64 | `love.exe` with the game's icon and details, and the `.love` file joined to its end, named after the game, beside LÖVE's libraries, in a zip archive.                                                                                                       |
 
 - LÖVE runs a `.love` file that is joined to the end of its executable.

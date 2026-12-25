@@ -3469,6 +3469,10 @@ local WORKSPACES = { script = "Script", shader = "Shader" }
 ---shows it, else a new one opens as a tab beside the panel of the kind focused last, else in the kind's workspace (DESIGN 13.9).
 ---@param path string
 function part.openFile(path)
+  -- a headless run has no panels (OpenECS DESIGN 13.6)
+  if ecs.app.isHeadless() then
+    return
+  end
   local kind = project.graphKind(path)
   local g, beside = graphOf(path), nil
   for _, other in pairs(graphs) do

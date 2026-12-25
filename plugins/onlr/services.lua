@@ -647,8 +647,8 @@ end
 
 local functions = {
   check = {
-    sig = "void(string file, keep fn<void(value)> onDone)",
-    doc = "Load node files in the preview and return errors and Inspector warnings\n@param file A node file path, or empty for every node file\n@param onDone Receives { ok, checked, errors, warnings }",
+    sig = "void(string file, keep fn<void(value result)> done)",
+    doc = "Load node files in the preview and return errors and Inspector warnings\n@param file A node file path, or empty for every node file\n@param done Gets { ok, checked, errors, warnings }",
     fn = check,
   },
   addNode = {

@@ -244,6 +244,26 @@ local function componentsTest(test)
     test.setSetting("console.editor", nil)
     settle()
 
+    -- Open opens a file with the program that the user chose for its ending, as its tooltip says, in place of the asset viewer
+    -- (DESIGN 13.7)
+    test.setSetting("process.programs", { png = "touch {file}.opened" })
+    test.call("onlr.setProperty", "nodes/start.lua", { "aaaaaa" }, "thing", "picture", "images/coin.png")
+    settle()
+    test.move(inspected("aaaaaa:thing:picture:open", 0.5))
+    check(waitUntil(function()
+      local tip = test.tooltip()
+      return tip ~= nil and tip.text == "Open in touch"
+    end, 4), "Open names the user's program: " .. tostring(test.tooltip() and test.tooltip().text))
+    test.click(inspected("aaaaaa:thing:picture:open", 0.5))
+    check(waitUntil(function()
+      return io.open("images/coin.png.opened") ~= nil
+    end, 4), "and opens the image with it")
+    os.remove("images/coin.png.opened")
+    test.setSetting("process.programs", nil)
+    test.key("Ctrl+Z")
+    save()
+    check(read("nodes/start.lua") == start, "the picture is undone")
+
     -- a type of a package that the project lacks is under Packages, marked so; choosing it copies the package in and says so,
     -- then adds the component and what it needs, once the preview has read the package (DESIGN 11.2, 13.4)
     local manifest = read("manifest.lua")
