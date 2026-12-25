@@ -429,6 +429,13 @@ local function openFile(file, paths)
     ecs.layout.focus(view.panel)
     return
   end
+  -- a headless run, as a script's, has no panels (OpenECS DESIGN 13.6)
+  if ecs.app.isHeadless() then
+    if paths then
+      project.choose(file, paths)
+    end
+    return
+  end
   local target = main and views[main.panel] and main.panel or nil
   for panel, other in pairs(views) do
     if not target and not other.picker then
