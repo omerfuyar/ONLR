@@ -3,6 +3,7 @@
 local ecs = require("ecs")
 local project = require("project")
 local fs = require("fs")
+local process = require("process")
 local runners = require("runners")
 -- the engine's own file, as graph.lua loads it
 local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
@@ -69,13 +70,19 @@ end
 
 ---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
 ---file of one of ONLR's kinds with its kind's opener, which panels.lua gives fs (a node file in a node view, a graph in a graph panel,
----a tileset in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; any other
----Lua or GLSL file in the user's code editor, and any other file in the asset viewer (DESIGN 13.7).
+---a tileset in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; a file whose
+---ending the user chose a program for in it (OpenECS-std DESIGN 20); any other Lua or GLSL file in the user's code editor, and any other
+---file in the asset viewer (DESIGN 13.7).
 ---@param path string The file's path in the project, such as ira-scripts/door.lua.
 function shared.openFile(path)
   local kind = fs.kindOf(path)
   if kind and kind.opens and kind.name:match("^onlr%.") then
     fs.openFile(path)
+  elseif process.programOf(path) ~= "" then
+    local opened, why = process.openPath(project.folder() .. path)
+    if not opened then
+      require("console").add(("%s did not open: %s"):format(path, tostring(why)), "warn", nil, "onlr")
+    end
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     require("console").open(path, 1)
   else

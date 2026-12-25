@@ -127,7 +127,7 @@ Tooltips show bound shortcuts dimmed at the end.
 Common workflows:
 
 - **Shared selection:** Selecting a node in **Node hierarchy**, **Node view**, or **Inspector** updates all three.
-- **Lists and trees:** Click to select, double-click or press `Enter` to open/focus, and use arrow keys or disclosure triangles to expand/collapse. Double-clicking a node in **Node hierarchy** frames it; double-clicking a folder shows it in **Files**; double-clicking a `.lua`/`.glsl` opens your code editor; clicking a Console link jumps to that line or setting.
+- **Lists and trees:** Click to select, double-click or press `Enter` to open/focus, and use arrow keys or disclosure triangles to expand/collapse. Double-clicking a node in **Node hierarchy** frames it; double-clicking a folder shows it in **Files**; double-clicking a `.lua`/`.glsl` opens your code editor; to open images or other files in a program of your own, such as `png` in `gimp`, add it in **Settings** › `process.programs`; clicking a Console link jumps to that line or setting.
 - **Inspector numbers:** Drag horizontally on number fields (or sliders) for live preview in Node view as a single undoable step (`Escape` cancels mid-drag). Or type a value and press `Enter`/`Tab` to commit (up to 3 decimals shown at rest, full precision when editing). During Play, changes apply to the running game on release.
 - **Resetting modified values:** Modified values highlight their label in the accent color and show a reset icon at the end of the row.
 - **Locking values:** Click the lock icon at the left of an Inspector row to prevent accidental Inspector edits (does not affect scripts or runtime).
