@@ -6,11 +6,7 @@ local wires = require("onlr.library.wires")
 
 local PATTERN = "(%a+)"
 
----@param code string
----@return string
-local function quoted(code)
-  return (("%q"):format(code):gsub("\\\n", "\\n"))
-end
+local quoted = wires.quoted
 
 ---@type onlr.BlockType[]
 local types = {

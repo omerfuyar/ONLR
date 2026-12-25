@@ -708,6 +708,13 @@ for word in ([[and break do else elseif end false for function goto if in local 
   KEYWORDS[word] = true
 end
 
+---A text as built Lua writes it, on one line whatever its new lines, as each line of the built code names its block (DESIGN 6.8).
+---@param text string
+---@return string
+function wires.quoted(text)
+  return (("%q"):format(text):gsub("\\\n", "\\n"))
+end
+
 ---Whether a text is a name in Lua, as a property's, a message's and each part of a type's name are (DESIGN 6.1).
 ---@param text any
 ---@return boolean

@@ -2622,12 +2622,11 @@ function Graph:propertiesList(data, kind)
       UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
       descOpen and ui.column({ gap = 4 }, {
         ui.text("Description", { style = STYLES.note }),
-        ui.field(desc, { id = pid .. ":desc", stretch = true, placeholder = "Inspector tooltip",
+        ui.field(desc, { id = pid .. ":desc", stretch = true, wrap = true, placeholder = "Inspector tooltip",
           tooltip = "Shown in the Inspector tooltip for this property",
           onSubmit = function(value)
             self:setPropertyDescription(i, value)
           end }),
-        desc ~= "" and ui.text(desc, { style = STYLES.note, wrap = true }) or false,
       }) or false,
     })
   end
@@ -2655,12 +2654,11 @@ function Graph:propertiesList(data, kind)
         self.descOpen = open
         self.panel:redraw()
       end }, {
-      ui.field(typeDesc, { id = "description:text", stretch = true, placeholder = placeholder,
+      ui.field(typeDesc, { id = "description:text", stretch = true, wrap = true, placeholder = placeholder,
         tooltip = tip,
         onSubmit = function(value)
           self:setDescription(value)
         end }),
-      typeDesc ~= "" and ui.text(typeDesc, { style = STYLES.note, wrap = true }) or false,
     })
   end
   rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)

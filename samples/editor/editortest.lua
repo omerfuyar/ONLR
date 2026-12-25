@@ -714,7 +714,7 @@ return {
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = true })
     save()
     local dropped = read("nodes/start.lua")
-    check(dropped:find('name = "Coin",\n      posX = 100,\n      posY = %d+,'), "the dropped image is a node:\n" .. dropped)
+    check(dropped:find('name = "Coin",\n      posX = 100,\n      posY = 150,'), "the dropped image is a node:\n" .. dropped)
     check(dropped:find('image = "images/coin.png"'), "with a sprite of the image")
     do
       -- the image field's dialog starts at the image that the field holds, in the project (DESIGN 13.4)
@@ -1405,12 +1405,11 @@ return {
     save()
     check(read("nodes/start.lua") == start, "the points and the kind are undone:\n" .. read("nodes/start.lua"))
 
-    -- F2 renames the chosen node in a field above the tree, and Return takes the name
+    -- F2 renames the chosen node in its row, whose field has the whole name selected, and Return takes the name
     rx, ry = row(2)
     test.click(rx, ry)
     test.key("F2")
     test.wait()
-    test.key("Ctrl+A")
     test.text("Lead")
     test.key("Return")
     waitText('name = "Lead"')
@@ -1423,7 +1422,6 @@ return {
     test.key("Down")
     test.key("Return")
     test.wait()
-    test.key("Ctrl+A")
     test.text("Head")
     test.key("Return")
     waitText('name = "Head"')
@@ -1431,6 +1429,14 @@ return {
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Head"'), "the menu renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save()
+    -- Escape leaves the name as it was
+    test.click(rx, ry)
+    test.key("F2")
+    test.wait()
+    test.text("Gone")
+    test.key("Escape")
+    save()
+    check(read("nodes/start.lua") == start, "Escape leaves the node's name:\n" .. read("nodes/start.lua"))
 
     -- a node dragged in the node hierarchy moves in the tree: onto the upper quarter of a row before that node, and onto its middle into it
     -- (DESIGN 13.4); each move is one change
