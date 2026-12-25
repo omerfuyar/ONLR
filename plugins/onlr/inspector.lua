@@ -501,7 +501,7 @@ function Inspector:control(subject, id, decl, value, set)
     local missing = options.required == true and (value == "" or value == nil)
     return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
       valid = not missing,
-      tooltip = missing and "Required: translation key in languages/ files (e.g. menu.start)" or "Translation key in languages/ files (e.g. menu.start)",
+      tooltip = missing and "Required: translation key in languages/ files (such as menu.start)" or "Translation key in languages/ files (such as menu.start)",
       onSubmit = function(new)
         set(new)
       end })

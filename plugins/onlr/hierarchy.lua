@@ -346,7 +346,7 @@ function Hierarchy:menu(file, id, x, y)
     { label = "Select with children", keys = "Shift+A", onClick = nodeview.selectWithChildren },
     { label = "Select all", keys = "Ctrl+A", onClick = nodeview.selectAll },
     { line = true },
-    { label = "Hide in the view", keys = "H", onClick = nodeview.hideChosen },
+    { label = "Hide in Node view", keys = "H", onClick = nodeview.hideChosen },
     { label = "Lock in the view", keys = "L", onClick = nodeview.lockChosen },
     { line = true },
     -- the moves take one node, in a submenu as OpenECS's panel menu has its Move (DESIGN 13.4)

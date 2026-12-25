@@ -25,7 +25,7 @@ Screen.height = onlr.property.number(180, { min = 1, when = { mode = { ["not"] =
 Screen.divide = onlr.property.integer(1, { min = 1, when = { mode = "window" }, description = "Integer divisor for window mode (such as 2 to double pixel size)" })
 Screen.pixelPerfect = onlr.property.bool(false, { description = "Scale only by integer multiples for crisp pixels" })
 Screen.stretched = onlr.property.bool(false, { description = "Stretch to fill the entire window without letterboxing" })
-Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "Letterbox bar colour" })
+Screen.borderColor = onlr.property.color({ 0, 0, 0, 1 }, { when = { stretched = false }, description = "Letterbox bar color" })
 Screen.scaling = onlr.property.choice("draw", {
   choices = { "draw", "canvas" },
   description = "Scaling method: transform draws at full resolution (draw), or render into a fixed-size canvas (canvas)",

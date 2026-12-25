@@ -6,7 +6,7 @@ local onlr = require("onlr")
 ---@field shown integer? how many letters show, from the first: all when nil. onlr.typing sets it; it is not a property.
 local Text = {}
 
-Text.description = "Renders text with optional rich-text tags (eg. [color=#ff4040], [wave], [shake])."
+Text.description = "Renders text with optional rich-text tags (such as [color=#ff4040], [wave], [shake])."
 
 ---Text content with optional rich-text markup
 Text.text = onlr.property.string("", { translate = true, description = "Text content with optional rich-text markup" })

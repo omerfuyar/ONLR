@@ -184,7 +184,7 @@ check.run(function()
   typing:advance()
   check.frames(30)
   check.ok(typing:isFinished(), "typed on after advance, the [speed=2] letters faster")
-  check.equal({ view.shown, heard.finishes, table.concat(heard.letters) }, { nil, 1, "Hi you. Bye!" }, "finished() once")
+  check.equal({ view.shown, heard.finishes, table.concat(heard.letters) }, { nil, 1, "Hi you. Bye!" }, "typingEnd() once")
   typing:advance()
   check.equal(heard.finishes, 1, "advance after the end does nothing")
 

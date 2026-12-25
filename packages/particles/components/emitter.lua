@@ -72,13 +72,13 @@ Emitter.look = onlr.property.group({
   }),
   sizeVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random size variation across particles (0..1)" }),
   colors = onlr.property.gradient({ { position = 0, color = { 1, 1, 1, 1 } }, { position = 1, color = { 1, 1, 1, 1 } } }, {
-    description = "Particle colour and alpha over lifetime (sampled at 8 stops)",
+    description = "Particle color and alpha over lifetime (sampled at 8 stops)",
   }),
   rotation = range(0, 0, { description = "Initial rotation range in degrees" }, true),
   spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true),
   spinVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random spin variation across particles (0..1)" }),
   relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" }),
-}, { description = "Size, colour, rotation, and spin over particle lifetime." })
+}, { description = "Size, color, rotation, and spin over particle lifetime." })
 
 ---Sprite-sheet frame settings (optional).
 Emitter.frames = onlr.property.group({

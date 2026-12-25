@@ -34,7 +34,7 @@ function Dialogue:waiting()
   self:showHint(true)
 end
 
-function Dialogue:finished()
+function Dialogue:typingEnd()
   self:showHint(true)
 end
 
