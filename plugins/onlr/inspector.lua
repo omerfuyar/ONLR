@@ -415,6 +415,7 @@ end
 
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
+---@field inBase boolean?
 ---@field showing {file: string, paths: string[]}? the node file and the nodes that the inspector shows, where a dropped script goes
 ---@field panel ecs.Panel
 ---@field folded table<string, boolean> the folded components and sections, by type and by row: true folded and false open, and
@@ -807,7 +808,8 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
           end)
         end
         self.locked = wasLocked
-        local label = reset and { { text = name, color = "accent" } } or name
+        local highlight = mark ~= nil or (not self.inBase and reset ~= false)
+        local label = highlight and { { text = name, color = "accent" } } or name
         out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset })
         return
       end
@@ -962,7 +964,7 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
     if lock and lock.on then
       inner = { ui.column({ gap = 6, stretch = true, disabled = true }, inner) }
     end
-    local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
+    local section = ui.section(mark and { { text = name, color = "accent" } } or name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
       onChange = function(open)
         self.folded[foldKey] = not open
         self.panel:redraw()
@@ -991,7 +993,8 @@ function Inspector:rows(subject, out, id, decl, value, set, title, mark, remove,
         set(format.copy(default))
       end)
     end
-    local label = reset and { { text = name, color = "accent" } } or name
+    local highlight = mark ~= nil or (not self.inBase and reset ~= false)
+    local label = highlight and { { text = name, color = "accent" } } or name
     out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) },
       drop and self:dropProps(drop))
   end
@@ -1319,7 +1322,15 @@ function Inspector:fileSubject(out)
       end
       project.setFields(file, changes, "Reset " .. title)
     end)
-    own[#own + 1] = property(reset and { { text = title, color = "accent" } } or title, nil, {
+    local inBase = false
+    for _, other in ipairs(nodes) do
+      if not other.own then
+        inBase = true
+        break
+      end
+    end
+    local highlight = mark ~= nil or (not inBase and reset ~= false)
+    own[#own + 1] = property(highlight and { { text = title, color = "accent" } } or title, nil, {
       lock.element, control, atEnd(mark), reset or false,
     })
   end
@@ -1611,6 +1622,16 @@ function Inspector:fileSubject(out)
       end)
     end
     local props = info and info.properties or {}
+    local compInBase = false
+    for _, node in ipairs(nodes) do
+      local c = node.components[typeName]
+      if c and c.base ~= nil then
+        compInBase = true
+        break
+      end
+    end
+    local wasInBase = self.inBase
+    self.inBase = compInBase
     local i = 1
     while i <= #props do
       local decl = props[i]
@@ -1732,7 +1753,8 @@ function Inspector:fileSubject(out)
           end)
         end
         local description = opts.description or nextOpts.description
-        body[#body + 1] = property(reset and { { text = spec.label, color = "accent" } } or spec.label, description, {
+        local highlight = mark ~= nil or (not compInBase and reset ~= false)
+        body[#body + 1] = property(highlight and { { text = spec.label, color = "accent" } } or spec.label, description, {
           pairLock.element, control, atEnd(mark), reset or false,
         })
         i = i + 2
@@ -1749,6 +1771,7 @@ function Inspector:fileSubject(out)
         i = i + 1
       end
     end
+    self.inBase = wasInBase
     -- Values of properties that the type does not declare, as the node file writes them.
     local extra = {}
     for _, node in ipairs(nodes) do

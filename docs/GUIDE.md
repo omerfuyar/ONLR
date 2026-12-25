@@ -120,7 +120,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes, files, components, graph blocks, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                          |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -412,7 +412,7 @@ Notes on property options:
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
-**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script:
+**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script:
 
 ``` lua
 function Coin:contact(other)
