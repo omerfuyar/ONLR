@@ -782,13 +782,6 @@ static void AddSampleTests(const char *path, SHUFileType type, void *data)
 static void RunTests(void)
 {
     SHU_UtilDeleteFile("build/tests/home/");
-
-    // the home that OpenECS gives its tests, so the projects that an earlier run opened are not in Start's list
-    if (OpenECS() != NULL)
-    {
-        SHU_UtilDeleteFile(SHU_UtilFormat("%stest-home/", CONFIG.FLAGS.openecs));
-    }
-
     SHU_UtilCreateDirectory("build/tests/work/");
     SHU_UtilCreateDirectory("build/tests/home/");
     SHU_UtilListDirectory("samples/", false, AddSampleTests, NULL);
