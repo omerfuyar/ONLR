@@ -453,7 +453,6 @@ local function errors()
   check.ok(err.stack and err.stack:find("components/failing.lua:6", 1, true), "its stack")
   check.equal(err.source, { type = "failing", name = "Failing", file = "nodes/failing.lua", id = "f411ng" },
     "the component that raised it, and its node")
-  check.ok(runner.printed():find("this component fails in load", 1, true), "what the game prints reaches the editor's console")
 
   -- The game stops at its error, and still answers: its running tree is as the error left it, until Stop.
   assert(runner.expect("halted", 5), "the game says that it stopped at the error:\n" .. runner.printed())
@@ -464,6 +463,10 @@ local function errors()
     names[#names + 1] = node.name
   end
   check.ok(table.concat(names, ","):find("Failing", 1, true), "the tree holds the node that failed: " .. table.concat(names, ","))
+  -- the game answers once LÖVE's handler has printed the error too
+  local printed = runner.printed()
+  check.ok(not printed:gsub("\27onlr mute.-\27onlr unmute", ""):find("this component fails in load", 1, true),
+    "the link told the error, so what is printed of it is marked for the editor to leave out:\n" .. printed)
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "Stop ends the game at its error")
 

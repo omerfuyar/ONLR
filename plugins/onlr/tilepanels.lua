@@ -17,17 +17,17 @@ local part = { functions = {} }
 
 -- The functions of the tools and the stamp, which the Tiles bar's keys and the node view's call (DESIGN 13.10)
 for _, t in ipairs(tile.TOOLS) do
-  part.functions["tile" .. t.label] = { sig = "void()", doc = "Choose the tile tool " .. t.label .. ", which paints the chosen grid", fn = function()
+  part.functions["tile" .. t.label] = { sig = "void()", doc = t.label .. " tool, for painting tiles", fn = function()
     tile.setTool(t.id)
   end }
 end
-part.functions.flipStampX = { sig = "void()", doc = "Flip the stamp across, as Tiled's X", fn = function()
+part.functions.flipStampX = { sig = "void()", doc = "Flip the stamp left to right", fn = function()
   tile.transformStamp("x")
 end }
-part.functions.flipStampY = { sig = "void()", doc = "Flip the stamp down, as Tiled's Y", fn = function()
+part.functions.flipStampY = { sig = "void()", doc = "Flip the stamp upside down", fn = function()
   tile.transformStamp("y")
 end }
-part.functions.turnStamp = { sig = "void()", doc = "Rotate the stamp 90 degrees clockwise, like Tiled's Z", fn = function()
+part.functions.turnStamp = { sig = "void()", doc = "Rotate the stamp 90 degrees clockwise", fn = function()
   tile.transformStamp("turn")
 end }
 

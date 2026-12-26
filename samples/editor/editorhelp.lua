@@ -36,13 +36,13 @@ function help.here(test)
 end
 
 -- A path in full, since a relative one starts at the test's folder for Lua's io and at OpenECS's for fs.
-local function full(test, path)
+function help.full(test, path)
   return (path:find("^/") or path:find("^%a:")) and path or help.here(test) .. path
 end
 
 -- Makes a folder, with those above it. fs makes and removes them on every system, where a shell's commands differ (DESIGN 16).
 function help.makeFolder(test, path)
-  assert(test.call("fs.makeFolder", full(test, path)))
+  assert(test.call("fs.makeFolder", help.full(test, path)))
 end
 
 -- Removes a file, or a folder with all in it, if it is there. Windows removes no file that a program has open, as the preview has a
@@ -50,11 +50,11 @@ end
 function help.remove(test, path)
   local reason
   for _ = 1, 50 do
-    if not test.call("fs.info", full(test, path)) then
+    if not test.call("fs.info", help.full(test, path)) then
       return
     end
     local removed
-    removed, reason = test.call("fs.remove", full(test, path))
+    removed, reason = test.call("fs.remove", help.full(test, path))
     if removed then
       return
     end

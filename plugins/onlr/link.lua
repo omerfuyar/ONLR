@@ -8,6 +8,7 @@ local link = {}
 -- how a message is written and read, which the runner's end shares
 local wire = assert(loadfile(require("ecs").plugin.folder .. "runner/wire.lua"))()
 link.write, link.pack = wire.write, wire.pack
+link.MUTE, link.UNMUTE = wire.MUTE, wire.UNMUTE
 local HEADER = wire.HEADER
 -- the memory that a runner shares, where its views' frames lie (DESIGN 12.4)
 local memory = assert(loadfile(require("ecs").plugin.folder .. "runner/memory.lua"))()

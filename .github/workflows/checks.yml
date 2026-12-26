@@ -273,7 +273,7 @@ jobs:
           { echo '### The tests'"'"' times'; echo; echo '```'; echo "$times"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   # the samples' tests on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console, on Mesa's software OpenGL, llvmpipe, as
-  # the runner has no OpenGL; the editor's tests run too, but for the export's, whose stand-ins are POSIX scripts (DESIGN.md, section 16)
+  # the runner has no OpenGL; the editor's tests run too, but for the Android export's, whose stand-ins are POSIX scripts (DESIGN.md, section 16)
   test-windows:
     name: Test (Windows)
     runs-on: windows-2025

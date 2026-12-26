@@ -43,10 +43,8 @@ Pending areas, planned with the owner before building:
 - **Look, feel and platform reports (open):**
   - Changing the pointer shape while dragging a number field in Inspector (waits on OpenECS pointer shapes).
   - Cards' color in light themes: a raised-surface theme color in OpenECS core (owner's choice).
-  - Holding a list's scrollbar thumb and leaving the panel scrolls past the end and blanks console/hierarchy (OpenECS-std `ui.range` clamp, left for later).
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland.
-  - Shift-lock across drags is not covered by automated tests (test pointer moves hold no modifier keys).
 - **The Shape tool's limits (DESIGN 13.3):** resizing multiple selected nodes as one box; Shift aspect lock; circles resizing `radius` and texts resizing `width` instead of scaling.
 - **Dragging components in Inspector:** reordering cards by drag-and-drop (needs drag/drop support on `ui.section` in OpenECS-std).
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
@@ -62,7 +60,7 @@ Pending areas, planned with the owner before building:
   - Running game: keeping runtime edits made during Play; Shape tool handles in running view (DESIGN 12.6).
   - Search: matching `X.y = function(` declarations and text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
-- **Hot parts of the editor in C (undecided):** measure first (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
+- **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 - **Project-specific script template (for later, DESIGN 13.4).**
@@ -117,9 +115,9 @@ Pending areas, planned with the owner before building:
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **More console links (to choose with the owner):** link export's `Wrote` (open file), missing export folder (open Export panel), unsaved project notice (save), copied/unsaved files (reveal in Files), duplicate node IDs and missing-component references (select node).
-- **OpenECS follow-ups:** profile a large node file with `ecs.profile` Functions tab; ensure game errors/prints use project-relative paths (`components/player.lua:12:`) for Console double-click; give ONLR functions user-friendly names in Keys; consider `ui.graph` for running-game frame times.
+- **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI), OpenECS CI build caching.
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
-- **The export's test on Windows:** it runs on Linux only (DESIGN 16): its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell, and it needs `zip` and `tar`. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
+- **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
 - **Pick lists open at one click:** ask the owner whether single-click pick lists (launcher, panel list, plugin list, Add component, Search) should stay one-click or follow the double-click/Return rule.
 - **Rulesets:** owner imports `.github/rulesets/` in repository settings.

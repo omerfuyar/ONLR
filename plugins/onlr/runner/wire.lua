@@ -8,6 +8,9 @@ local wire = {}
 -- The most that a message's first line takes: two numbers and a space and a line's end.
 wire.HEADER = 48
 
+-- The runner prints these around what the editor leaves out of the console: LÖVE's own copy of an error that the link carried (DESIGN 12.1).
+wire.MUTE, wire.UNMUTE = "\27onlr mute", "\27onlr unmute"
+
 local function escape(c)
   return ("\\%03d"):format(c:byte())
 end

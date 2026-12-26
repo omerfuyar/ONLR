@@ -10,6 +10,7 @@ local runnerlink = require("runnerlink")
 
 local start, send, cleanup, stop = runnerlink.start, runnerlink.send, runnerlink.cleanup, runnerlink.stop
 local sayError, sayWarning, pixelsOf, read = runnerlink.sayError, runnerlink.sayWarning, runnerlink.pixelsOf, runnerlink.read
+local readPrinted = runnerlink.readPrinted
 
 local runners = {}
 
@@ -681,7 +682,7 @@ end
 
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError("preview", where .. tostring(message.message), nil, message.source, message.graph or message.file, message.block)
+  sayError("preview", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
   if message.view then
     assert(preview).owed[message.view] = nil
     runners.onView("error", message)
@@ -746,11 +747,14 @@ function fromGame.halted()
   ecs.event.emit("onlr.state")
 end
 
+-- What the game printed before a warning or an error comes before it in the console, though the link is read sooner (DESIGN 12.1).
 function fromGame.warning(message)
+  readPrinted(assert(game))
   sayWarning("game", message)
 end
 
 function fromGame.error(message)
+  readPrinted(assert(game))
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
   sayError("game", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
 end
