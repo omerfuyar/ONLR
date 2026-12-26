@@ -8,6 +8,7 @@ local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
 local property = require("onlr.library.property")
+local checks = require("onlr.library.checks")
 local nodes = require("onlr.library.node")
 local instances = require("onlr.library.instances")
 local translate = require("onlr.library.translate")
@@ -28,48 +29,11 @@ local function note(node, ctx, message)
   error(message, 0)
 end
 
-local function isFiniteNumber(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
-local function isList(t)
-  if type(t) ~= "table" then
-    return false
-  end
-  local n = #t
-  for k in pairs(t) do
-    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
-      return false
-    end
-  end
-  return true
-end
-
-local function isNonEmptyStringList(v)
-  if not isList(v) then
-    return false
-  end
-  for i = 1, #v do
-    if type(v[i]) ~= "string" or v[i] == "" then
-      return false
-    end
-  end
-  return true
-end
-
 local function nodeLabel(node)
   if node.name and node.name ~= "" then
     return node.name
   end
   return tostring(node._id or "")
-end
-
-local function unknownHint(key, candidates)
-  local found = property.closest(tostring(key), candidates)
-  if #found > 0 and #found <= 3 then
-    return (": did you mean %s?"):format(table.concat(found, " or "))
-  end
-  return ""
 end
 
 local function sortedKeys(t)
@@ -101,7 +65,24 @@ local CHANGE_CANDIDATES = {
 }
 local INSTANCE_ALLOWED = { id = true, instance = true, format = true }
 local INSTANCE_CANDIDATES = { "id", "instance", "format" }
-local NUMBER_FIELDS = { "posX", "posY", "rot", "sclX", "sclY", "z" }
+-- a node's field for each of a file's, in the order that errors name them
+local NODE_FIELDS = {
+  { "name", "name" }, { "posX", "posX" }, { "posY", "posY" }, { "rot", "rot" }, { "sclX", "sclX" }, { "sclY", "sclY" }, { "z", "_z" },
+  { "active", "_active" }, { "componentOrder", "_componentOrder" },
+}
+
+-- Whether a node's entry has a field that a node can hold; one that it cannot is noted.
+local function has(node, entry, field, scope, ctx)
+  local value = entry[field]
+  if value == nil then
+    return false
+  end
+  local wrong = checks.field(field, value)
+  if wrong then
+    note(node, ctx, ("%s, node %s: %s"):format(scope.file, nodeLabel(node), wrong))
+  end
+  return not wrong
+end
 
 -- Lays the fields of a node's entry, or of a change, over a node, and notes its components' values.
 local function lay(node, entry, scope, change, ctx)
@@ -114,74 +95,22 @@ local function lay(node, entry, scope, change, ctx)
   local candidates = change and CHANGE_CANDIDATES or ENTRY_CANDIDATES
   for _, k in ipairs(sortedKeys(entry)) do
     if not allowed[k] then
-      note(node, ctx, ("%s, node %s: unknown field %s%s"):format(scope.file, label, tostring(k), unknownHint(k, candidates)))
+      note(node, ctx, ("%s, node %s: unknown field %s%s"):format(scope.file, label, tostring(k), checks.hint(k, candidates)))
     end
   end
-  if entry.name ~= nil then
-    if type(entry.name) == "string" then
-      node.name = entry.name
-      label = nodeLabel(node)
-    else
-      note(node, ctx, ("%s, node %s: field name must be a text, not %s"):format(scope.file, label, type(entry.name)))
+  for _, field in ipairs(NODE_FIELDS) do
+    if has(node, entry, field[1], scope, ctx) then
+      node[field[2]] = entry[field[1]]
     end
   end
-  for _, field in ipairs(NUMBER_FIELDS) do
-    local v = entry[field]
-    if v ~= nil then
-      if isFiniteNumber(v) then
-        if field == "z" then
-          node._z = v
-        else
-          node[field] = v
-        end
-      else
-        note(node, ctx, ("%s, node %s: field %s must be a number, not %s"):format(scope.file, label, field, tostring(v)))
-      end
-    end
+  if has(node, entry, "tags", scope, ctx) then
+    -- a list of the node's own, as every instance shares the file's; a change's takes the place of the base's (DESIGN 9)
+    node._tags = property.copy(entry.tags)
   end
-  if entry.active ~= nil then
-    if type(entry.active) == "boolean" then
-      node._active = entry.active
-    else
-      note(node, ctx, ("%s, node %s: field active must be true or false, not %s"):format(scope.file, label, type(entry.active)))
-    end
+  if has(node, entry, "components", scope, ctx) then
+    node._layers[#node._layers + 1] = { components = entry.components, scope = scope }
   end
-  if entry.tags ~= nil then
-    if isNonEmptyStringList(entry.tags) then
-      -- a list of the node's own, as every instance shares the file's; a change's takes the place of the base's (DESIGN 9)
-      node._tags = {}
-      for i, tag in ipairs(entry.tags) do
-        node._tags[i] = tag
-      end
-    else
-      note(node, ctx, ("%s, node %s: field tags must be a list of non-empty texts"):format(scope.file, label))
-    end
-  end
-  if entry.componentOrder ~= nil then
-    if isNonEmptyStringList(entry.componentOrder) then
-      node._componentOrder = entry.componentOrder
-    else
-      note(node, ctx, ("%s, node %s: field componentOrder must be a list of non-empty texts"):format(scope.file, label))
-    end
-  end
-  if entry.components ~= nil then
-    if type(entry.components) == "table" then
-      node._layers[#node._layers + 1] = { components = entry.components, scope = scope }
-    else
-      note(node, ctx, ("%s, node %s: field components must be a table, not %s"):format(scope.file, label, type(entry.components)))
-    end
-  end
-  if entry.children ~= nil then
-    if not isList(entry.children) then
-      note(node, ctx, ("%s, node %s: field children must be a list of nodes"):format(scope.file, label))
-    else
-      for i = 1, #entry.children do
-        if type(entry.children[i]) ~= "table" then
-          note(node, ctx, ("%s, node %s: children[%d] must be a node table, not %s"):format(scope.file, label, i, type(entry.children[i])))
-        end
-      end
-    end
-  end
+  has(node, entry, "children", scope, ctx)
 end
 
 -- The engine's maker of nodes for the walk over a file's instances (instances.lua): nodes with their fields, whose components
@@ -213,7 +142,7 @@ local function maker(ctx)
       local label = nodeLabel(node)
       for _, k in ipairs(sortedKeys(entry)) do
         if not INSTANCE_ALLOWED[k] then
-          note(node, ctx, ("%s, instance %s: unknown field %s%s"):format(scope.file, tostring(entry.id), tostring(k), unknownHint(k, INSTANCE_CANDIDATES)))
+          note(node, ctx, ("%s, instance %s: unknown field %s%s"):format(scope.file, tostring(entry.id), tostring(k), checks.hint(k, INSTANCE_CANDIDATES)))
         end
       end
       if entry.instance.changes ~= nil and type(entry.instance.changes) ~= "table" then
@@ -397,10 +326,10 @@ local function assign(node, ctx)
     local info, name = r.type, r.type.name
     local c = r.component
     ---@type onlr.ValueContext
-    local vctx = { file = node._file, node = node.name, holds = r.holds, lenient = ctx.lenient }
-    vctx.preload = function(path)
+    local vctx = { file = node._file, node = node.name, component = name, holds = r.holds, lenient = ctx.lenient }
+    vctx.preload = function(path, propName)
       build.files(path, function(kind, file, option)
-        return property.load(vctx, name, kind, file, option)
+        return property.load(vctx, propName, kind, file, option)
       end)
     end
     for _, p in ipairs(info.properties) do

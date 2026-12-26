@@ -331,11 +331,11 @@ check.run(function()
   -- an ira-shader that cannot be built is an error that names its file and its block, and the node and the property
   check.fails(function()
     tree.spawn("nodes/brokengraph.lua")
-  end, "nodes/brokengraph.lua, node Broken graph, property passes[1].shader: ira-shaders/broken.lua: block g0n300: the graph has no property gone",
+  end, "nodes/brokengraph.lua, node Broken graph, component onlr.shader, property passes[1].shader: ira-shaders/broken.lua: block g0n300: the graph has no property gone",
     "an ira-shader that cannot be built")
 
   -- a shader that does not compile is an error that names its file and line, and the node and the property that name it
   check.fails(function()
     tree.spawn("nodes/broken.lua")
-  end, "nodes/broken.lua, node Broken, property passes[1].shader: effects/broken.glsl:4: ", "a shader that does not compile")
+  end, "nodes/broken.lua, node Broken, component onlr.shader, property passes[1].shader: effects/broken.glsl:4: ", "a shader that does not compile")
 end)

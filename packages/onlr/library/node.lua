@@ -10,6 +10,7 @@ local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
 local property = require("onlr.library.property")
+local checks = require("onlr.library.checks")
 local translate = require("onlr.library.translate")
 
 ---@class onlr.Node
@@ -146,9 +147,7 @@ local function prepareValues(nodeName, info, values)
     end
     for k in pairs(values) do
       if not declared[k] then
-        local found = property.closest(tostring(k), candidates)
-        local hint = (#found > 0 and #found <= 3) and (": did you mean %s?"):format(table.concat(found, " or ")) or ""
-        return nil, nil, ("node %s, component %s: no property %s%s"):format(tostring(nodeName), info.name, tostring(k), hint)
+        return nil, nil, ("node %s, component %s: no property %s%s"):format(tostring(nodeName), info.name, tostring(k), checks.hint(k, candidates))
       end
     end
     if values.enabled ~= nil and _G.type(values.enabled) ~= "boolean" then
@@ -156,7 +155,7 @@ local function prepareValues(nodeName, info, values)
     end
   end
   local holds, converted = {}, {}
-  local ctx = { file = "a script", node = tostring(nodeName), holds = holds, live = true, isNode = nodes.isNode }
+  local ctx = { file = "a script", node = tostring(nodeName), component = info.name, holds = holds, live = true, isNode = nodes.isNode }
   local ok, err = pcall(function()
     for _, p in ipairs(info.properties) do
       local decl, raw = p.decl, values and values[p.name]
