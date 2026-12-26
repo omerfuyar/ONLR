@@ -95,28 +95,11 @@ local function outline(surface, view, node, color, thickness)
   gpu.line(surface, dx, dy, ax, ay, thickness, color)
 end
 
--- A message's lines at a width, in layout units: each of its own lines, split between words where the next word does not fit, so a
--- long message is read whole in a narrow view (DESIGN 13.3). A word wider than the view keeps a line of its own.
----@param font draw.font
----@param text string
----@param size number
----@param width number
----@param scale number the surface's
----@return string[]
-local function wrapped(font, text, size, width, scale)
-  local lines = {}
-  for own in (text .. "\n"):gmatch("(.-)\n") do
-    local line = ""
-    for gap, word in own:gmatch("(%s*)(%S+)") do
-      if line ~= "" and font:measure(line .. gap .. word, size, scale) > width then
-        lines[#lines + 1], line = line, word
-      else
-        line = line .. gap .. word
-      end
-    end
-    lines[#lines + 1] = line
-  end
-  return lines
+-- A sentence about what the view does now, at its bottom left: the lines that do not fit go up.
+local function drawNote(surface, sentence, w, h)
+  local size = fields.textSizes()
+  local text, height = fields.breakText(sentence, size, w - 24, surface.scale)
+  gpu.text(surface, draw.font("ui"), text, 12, h - height - 6, size, "accent")
 end
 
 -- The tile tools' marks: the cells that a click would change, the stamp's tiles over them, and the rectangle of a drag, each cell's
@@ -183,8 +166,10 @@ local function drawPicker(self, surface, w)
   frameRect(surface, 6, 4, box, HEADER - 8, 1, "frame")
   local name = self.file or "No node file"
   local text = self.follow and ("Follow Node workspace · " .. name) or name
-  local font = draw.font("ui")
-  gpu.text(surface, font, text, 14, 9, (fields.textSizes()), "text")
+  -- a long path is cut before the arrow
+  gpu.clip(surface, 6, 4, box - 24, HEADER - 8, function()
+    gpu.text(surface, draw.font("ui"), text, 14, 9, (fields.textSizes()), "text")
+  end)
   -- the arrow of a dropdown, a small triangle that points down
   local ax, ay = 6 + box - 18, HEADER / 2 - 2
   for i = 0, 4 do
@@ -350,11 +335,11 @@ function viewdraw.draw(self, surface, picking)
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
   if picking and self.file == picking.file then
-    gpu.text(surface, draw.font("ui"), ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), 12, h - 22, fields.textSizes(), "accent")
+    drawNote(surface, ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), w, h)
   end
 
   if self.live then
-    gpu.text(surface, draw.font("ui"), "The running game. A change here is gone at Stop.", 12, h - 22, fields.textSizes(), "accent")
+    drawNote(surface, "The running game. A change here is gone at Stop.", w, h)
   end
 
   local message = self.error or (not self.live and runners.down) or nil
@@ -369,27 +354,25 @@ function viewdraw.draw(self, surface, picking)
     drawPicker(self, surface, w)
   end
   if message then
-    local font = draw.font("ui")
     local y = self.picker and viewdraw.HEADER + 12 or 12
-    local lines = wrapped(font, message, (fields.textSizes()), w - 24, surface.scale)
+    local size = fields.textSizes()
+    local text, height = fields.breakText(message, size, w - 24, surface.scale)
     -- a view of a file may show its screen's frame and marks here, which would run through the text
     if self.file then
-      gpu.fill(surface, 0, y - 6, w, #lines * 18 + 10, "panel")
+      gpu.fill(surface, 0, y - 6, w, height + 12, "panel")
     end
-    for _, line in ipairs(lines) do
-      gpu.text(surface, font, line, 12, y, (fields.textSizes()), self.file and "error" or "textDim")
-      y = y + 18
-    end
+    gpu.text(surface, draw.font("ui"), text, 12, y, size, self.file and "error" or "textDim")
   end
   if self.externalDrop then
     frameRect(surface, 1, 1, w - 2, h - 2, 3, "accent")
-    local font = draw.font("ui")
-    local bannerH = 28
-    local bannerY = h - bannerH - 12
     local bannerW = math.max(120, w - 24)
+    local size = fields.textSizes()
+    local text, height = fields.breakText("Drop images to copy into images/ and add sprites", size, bannerW - 20, surface.scale)
+    local bannerH = height + 14
+    local bannerY = h - bannerH - 12
     gpu.fill(surface, 12, bannerY, bannerW, bannerH, "panel")
     frameRect(surface, 12, bannerY, bannerW, bannerH, 1, "accent")
-    gpu.text(surface, font, "Drop images to copy into images/ and add sprites", 22, bannerY + 7, (fields.textSizes()), "accent")
+    gpu.text(surface, draw.font("ui"), text, 22, bannerY + 7, size, "accent")
   end
 end
 
