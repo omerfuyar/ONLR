@@ -632,7 +632,7 @@ function fromPreview.answer(message)
   assert(preview).owed[message.name] = nil
   project.setTypeInfo(message.name, message)
   if message.error then
-    sayError("preview", tostring(message.error))
+    sayError("preview", tostring(message.error), {})
   end
 end
 
@@ -682,7 +682,7 @@ end
 
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError("preview", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
+  sayError("preview", where .. tostring(message.message), message)
   -- only the error that ends the preview has a stack
   if message.stack then
     assert(preview).told = true
@@ -760,7 +760,7 @@ end
 function fromGame.error(message)
   readPrinted(assert(game))
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
-  sayError("game", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
+  sayError("game", where .. tostring(message.message), message)
 end
 
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).

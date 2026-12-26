@@ -1,5 +1,6 @@
 -- What the error screen says (DESIGN 8.1): LÖVE's message, with the node whose component failed, and in place of a line of an
 -- ira-script's built Lua, which its author never sees, the block that the line came from.
+---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 local life = require("onlr.library.life")
 
 local errors = {}
@@ -31,6 +32,15 @@ function errors.source(message)
     level = level + 1
   end
   return innermost or called and life.current or nil
+end
+
+---The node whose entry in its node file is wrong, when the message is the build's of it (build.lua). life.building stays when a script caught
+---a build's error, so the message must name the node's file.
+---@param message any
+---@return onlr.Node?
+function errors.broken(message)
+  local node = life.building
+  return node and node._file and tostring(message):find(node._file .. ", ", 1, true) and node or nil
 end
 
 -- The engine's files that call the components' functions: a frame's, and node:send's.

@@ -10,6 +10,7 @@ local console = require("console")
 local link = require("link")
 local stringBuffer = require("string.buffer")
 local hints = require("hints")
+local links = require("links")
 local runtimes = require("runtimes")
 
 local runnerlink = {}
@@ -149,45 +150,55 @@ function runnerlink.start(mode, startPath)
   }
 end
 
--- Goes where a link of the console's entries below leads: to a block of a graph, or to a node, which its file's opener, which ONLR's panels
--- give fs, opens in a node view (DESIGN 13.7).
-local function followLink(entry)
-  if entry.graph then
-    ecs.event.emit("onlr.graphError", { file = entry.graph, block = entry.block, text = entry.text, open = true })
-  else
-    fs.openFile(entry.file)
-    project.choose(entry.file, { entry.node })
-  end
-end
-
--- Adds an error of the game or the preview, its source in the console, with its stack and a hint when the error is one that the hints know (DESIGN 13.1).
--- An error that a component raised names it and its node; when a node file wrote the node, the name is a link, and a click
--- opens the file and chooses the node.
--- An error that names a block of a graph, as an ira-script's does, marks the block red, and its link opens the graph with the block
--- chosen (DESIGN 6.8, 13.9).
-local function sourceLinks(text, source, links, what)
+-- Adds to a line's links the node whose component said it, or the text that names it when code made the node.
+local function sourceLinks(text, source, list, what)
   if type(source) == "table" then
     local name = ("%s on %s"):format(tostring(source.type), source.name ~= "" and tostring(source.name) or "a node")
     if source.file and source.id then
-      links = links or {}
-      links[#links + 1] = { text = name, tooltip = ("Select the node that %s"):format(what), link = { file = source.file, node = source.id } }
+      list = list or {}
+      list[#list + 1] = { node = source, text = name, tooltip = ("Select the node that %s"):format(what) }
     else
       text = text .. "\nIn " .. name .. ", which code made."
     end
   end
-  return text, links
+  return text, list
 end
 
-function runnerlink.sayError(from, text, stack, source, graphFile, block)
-  local links
-  if type(graphFile) == "string" and project.graphKind(graphFile) then
-    local named = { file = graphFile, block = type(block) == "string" and block or nil, text = text }
-    ecs.event.emit("onlr.graphError", named)
-    links = { { text = named.block and ("Block " .. named.block .. " of " .. graphFile) or graphFile,
-      tooltip = "Open graph at the error block", link = { graph = named.file, block = named.block, text = text } } }
+-- Whether a stack names a line of the project's own, not the engine's, LÖVE's or main.lua's, which start the game.
+local function ofProject(stack)
+  for line in stack:gmatch("[^\n]+") do
+    local file = line:match("^%s*([%w_%-./]+%.%a+):%d+:")
+    if file and not file:match("^packages/onlr/") and file ~= "main.lua" then
+      return true
+    end
   end
-  text, links = sourceLinks(text, source, links, "raised the error")
-  console.add(stack and (text .. "\n" .. stack) or text, "error", links, from, followLink)
+  return false
+end
+
+---Adds an error of the game or the preview, its source in the console, with its stack and a hint when the error is one that the hints know
+---(DESIGN 13.1). An error that a component raised names it and its node; when a node file wrote the node, the name is a link, and a click
+---opens the file and chooses the node. An error of a node file names the node whose entry is wrong the same way, without its stack when that
+---names only the engine's lines, which say nothing to the game's author.
+---An error that names a block of a graph, as an ira-script's does, marks the block red, and its link opens the graph with the block
+---chosen (DESIGN 6.8, 13.9).
+---@param from "game"|"preview"
+---@param text string
+---@param message table what the runner sent of it: stack, source, broken, graph, file and block, each when the error has one
+function runnerlink.sayError(from, text, message)
+  local list
+  local graphFile, broken, stack = message.graph or message.file, message.broken, message.stack
+  if type(graphFile) == "string" and project.graphKind(graphFile) then
+    local named = { file = graphFile, block = type(message.block) == "string" and message.block or nil, text = text }
+    ecs.event.emit("onlr.graphError", named)
+    list = { { graph = named } }
+  end
+  if type(broken) == "table" and broken.file and broken.id then
+    list = list or {}
+    list[#list + 1] = { node = broken, tooltip = "Select the node with the error" }
+    stack = stack and ofProject(stack) and stack or nil
+  end
+  text, list = sourceLinks(text, message.source, list, "raised the error")
+  links.say(stack and (text .. "\n" .. stack) or text, "error", list, from)
   local hint = hints.of(text)
   if hint then
     console.add("Hint: " .. hint, "info", nil, from)
@@ -196,8 +207,8 @@ end
 
 -- A warning of the game's, onlr.warn's: the console shows it as a warning, with a link to the node whose component said it (DESIGN 12.2).
 function runnerlink.sayWarning(from, message)
-  local text, links = sourceLinks(tostring(message.message), message.source, nil, "gave the warning")
-  console.add(text, "warn", links, from, followLink)
+  local text, list = sourceLinks(tostring(message.message), message.source, nil, "gave the warning")
+  links.say(text, "warn", list, from)
 end
 
 function runnerlink.send(runner, message, block)
