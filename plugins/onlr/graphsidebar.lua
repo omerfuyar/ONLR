@@ -76,7 +76,7 @@ function sidebar.valueField(id, kind, value, set, width, choices, range, setRang
     local parts = {}
     local axes = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
     for i, axis in ipairs(axes) do
-      parts[i] = ui.number(tonumber(v[axis]) or fill, { id = id .. ":" .. axis, width = 48, onSubmit = function(n)
+      parts[i] = ui.number(tonumber(v[axis]) or fill, { id = id .. ":" .. axis, width = 48, tooltip = axis:upper(), onSubmit = function(n)
         local new = format.copy(v)
         new[axis] = n
         for _, other in ipairs(axes) do

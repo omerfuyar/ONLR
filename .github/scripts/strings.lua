@@ -179,6 +179,13 @@ for _, path in ipairs(files) do
       entries[#entries + 1] = { line = lineOf(text, i), kind = kind, text = value }
     end
   end
+  if path:match("/library/blocks/") then
+    -- what each block does stands in one table, by the blocks' names (DESIGN 6.8)
+    local start, docs = text:match("()local DOCS = (%b{})")
+    for at, value in (docs or ""):gmatch('()\n%s*[%w_%.%[%]"]+ = "([^\n]*)",') do
+      add(start + at + 14, "block", (value:gsub('\\"', '"')))
+    end
+  end
   if path:match("icons%.lua$") then
     for start, name in text:gmatch("()\n%s*([%w_]+)%s*=%s*%[%[<svg") do
       add(start + 1, "icon", name)

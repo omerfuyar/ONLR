@@ -539,15 +539,15 @@ function rows.control(self, subject, id, decl, value, set)
     local vector = type(value) == "table" and value or {}
     local parts = {}
     for i, field in ipairs(axes) do
-      parts[i] = number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
+      parts[i] = labelled(field:upper(), nil, number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
         local new = {}
         for _, other in ipairs(axes) do
           new[other] = other == field and n or vector[other] or 0
         end
         set(new, live)
-      end)
+      end))
     end
-    return ui.row({ gap = 4, grow = 1 }, parts)
+    return ui.row({ gap = 4, grow = 1, align = "center" }, parts)
   elseif kind == "sound" then
     -- A sound is a file and whether LÖVE streams it. The node file keeps a path alone while stream is the type's.
     local path, stream = value, options.stream or false

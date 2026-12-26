@@ -390,6 +390,9 @@ end
 ---@param paths string[]?
 local function openFile(file, paths)
   local view = viewOf(file, true)
+  if not view and shared.isGone(file) then
+    return
+  end
   if not view then
     -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
     for _, other in pairs(views) do

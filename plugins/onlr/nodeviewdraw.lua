@@ -222,7 +222,7 @@ function viewdraw.draw(self, surface, picking)
   -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
   -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10).
   local x0, y0 = self:toScreen(0, 0)
-  if self:shows("frame") then
+  if self:shows("frame") and (self.file or self.live) then
     local name, fw, fh = gameFrame()
     frameRect(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
     gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, select(2, fields.textSizes()), "textDim")
@@ -339,7 +339,7 @@ function viewdraw.draw(self, surface, picking)
   end
 
   if self.live then
-    drawNote(surface, "The running game. A change here is gone at Stop.", w, h)
+    drawNote(surface, fields.RUNNING, w, h)
   end
 
   local message = self.error or (not self.live and runners.down) or nil

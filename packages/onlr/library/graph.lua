@@ -1415,7 +1415,7 @@ function graph.glsl(g)
       return shaderOf(g, types, block, nil)
     end
   end
-  return nil, { message = "an ira-shader needs an Output block, whose colour it gives" }
+  return nil, { message = "an ira-shader needs an Output block, whose color it gives" }
 end
 
 ---Builds a shader that gives one block's value as its colour (DESIGN 6.8, 13.9): a number grey, a vector's x red and y green, a

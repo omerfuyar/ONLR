@@ -137,8 +137,13 @@ local function load(view)
       loadEditor(entry.node)
     end
   else
-    local file, line, rest = tostring(root):match("^([^:\n]+):(%d+): (.*)$")
-    send({ type = "error", view = view.id, message = rest or tostring(root), file = file or view.path, line = tonumber(line) })
+    -- the editor names the file and the line itself, so the message has neither
+    local message, at = tostring(root), view.path .. ": "
+    local file, line, rest = message:match("^([^:\n]+):(%d+): (.*)$")
+    if not rest and message:sub(1, #at) == at then
+      rest = message:sub(#at + 1)
+    end
+    send({ type = "error", view = view.id, message = rest or message, file = file or view.path, line = tonumber(line) })
   end
   view.dirty = true
   view.boundsDue = true

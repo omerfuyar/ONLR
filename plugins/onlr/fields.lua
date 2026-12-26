@@ -390,6 +390,9 @@ function fields.empty(text, button)
   })
 end
 
+-- What the node view, the node hierarchy and the inspector say while they show the running game (DESIGN 12.6).
+fields.RUNNING = "This is the running game: a change here is gone at Stop."
+
 ---The empty state of a panel that shows a part of the project, while none is open (DESIGN 13.1): one sentence for every panel, and a
 ---button that shows Start, which makes and opens projects (DESIGN 13.2).
 ---@return ui.Element

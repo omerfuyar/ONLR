@@ -17,8 +17,8 @@ Emitter.description = "2D particle emitter."
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
 local function range(min, max, options, angle)
   return onlr.property.group({
-    min = onlr.property.number(min, { angle = angle, description = "Minimum value" }),
-    max = onlr.property.number(max, { angle = angle, description = "Maximum value" }),
+    min = onlr.property.number(min, { angle = angle, description = "The least that a particle gets" }),
+    max = onlr.property.number(max, { angle = angle, description = "The most that a particle gets" }),
   }, options)
 end
 

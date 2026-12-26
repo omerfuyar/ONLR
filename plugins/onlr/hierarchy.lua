@@ -518,7 +518,7 @@ function Hierarchy:view()
   end
 
   if shared.running and running.playing then
-    children[#children + 1] = ui.notice("info", "Viewing running game (changes are discarded on Stop).")
+    children[#children + 1] = ui.notice("info", fields.RUNNING)
     children[#children + 1] = ui.tree(runningNodes(running.tree, self.openRunning, self.seenRunning), {
       id = "running", open = self.openRunning, selected = shared.runningNode, grow = 1,
       onSelect = shared.chooseRunning,

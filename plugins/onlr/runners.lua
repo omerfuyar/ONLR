@@ -793,6 +793,19 @@ function runners.stop()
   stop(game)
 end
 
+---Whether one of the game's functions can run now: true, or why not, which the Game bar's tooltips and the menu Game say.
+---@param what "play"|"pause"|"step"|"stop"
+---@return true|string
+function runners.can(what)
+  local running = runners.running
+  if what == "play" then
+    return project.folder() ~= "" or "no project is open"
+  elseif not running.playing then
+    return "no game is playing"
+  end
+  return what == "stop" or not running.halted or "the game stopped at an error"
+end
+
 ---@param paused boolean
 function runners.pause(paused)
   if game then

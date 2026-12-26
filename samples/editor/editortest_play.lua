@@ -42,6 +42,12 @@ local function playTest(test)
       test.choose(title)
       test.wait(0.2)
     end
+    -- a file that is gone, as a link of the console may name one, opens no panel
+    local views = count("onlr.view")
+    test.call("onlr.openFile", "nodes/gone.lua")
+    test.call("onlr.openGraph", "ira-scripts/gone.lua")
+    test.wait(0.2)
+    check(count("onlr.view") == views and count("onlr.graph") == 0, "a file that is gone opens no panel")
     fromPanelMenu("Debug", "Console")
     check(count("console.log") == 1 and pcall(test.rect, panelOf(test, "console.log")), "Panel's Console shows the open console")
     fromPanelMenu("Project", "Files")
@@ -96,6 +102,12 @@ local function playTest(test)
     test.wait(0.1)
   end
   check(warned, "the game's warning is in the console")
+  -- the Game bar says the frames a second on its first line, in place of a second line that nobody sees, and what cannot run is dimmed
+  check(help.waitUntil(test, function()
+    return test.panel(panelOf(test, "onlr.game")).test.note:find("^%d+ fps$") ~= nil
+  end, 10), "the Game bar shows the frames a second")
+  local stats = test.panel(panelOf(test, "onlr.game")).test.stats
+  check(stats.width > 30 and stats.y + stats.height <= game.height, ("on its first line: %d wide at %d"):format(stats.width, stats.y))
   -- At Play the node view, the node hierarchy and the inspector show the running game (DESIGN 12.6): the view draws the running
   -- tree, a click there chooses a running node, and a drag moves it in the game alone, which Stop takes back
   -- the node view that shows, as another may be a tab behind it

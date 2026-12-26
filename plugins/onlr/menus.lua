@@ -4,12 +4,22 @@
 
 local ecs = require("ecs")
 local project = require("project")
+local runners = require("runners")
 
 ---@param name string a bool setting that the editor sets for the run
 ---@return fun(): boolean
 local function setting(name)
   return function()
     return ecs.setting.get(name) == true
+  end
+end
+
+---@param what "play"|"pause"|"step"|"stop"
+---@return fun(): boolean|string whether the game's function can run now, or why not, as the entry's tooltip says it
+local function can(what)
+  return function()
+    local why = runners.can(what)
+    return why == true or (why:gsub("^%l", string.upper) .. ".")
   end
 end
 
@@ -61,11 +71,11 @@ add("Edit", "select", {
 })
 add("Edit", "search", { { "onlr.palette", label = "Search" } })
 add("Game", "play", {
-  { "onlr.play", label = "Play", checked = setting("onlr.playing") },
-  { "onlr.playFile", label = "Play this node" },
-  { "onlr.pause", label = "Pause", checked = setting("onlr.paused") },
-  { "onlr.step", label = "Step" },
-  { "onlr.stop", label = "Stop" },
+  { "onlr.play", label = "Play", checked = setting("onlr.playing"), enabled = can("play") },
+  { "onlr.playFile", label = "Play this node", enabled = can("play") },
+  { "onlr.pause", label = "Pause", checked = setting("onlr.paused"), enabled = can("pause") },
+  { "onlr.step", label = "Step", enabled = can("step") },
+  { "onlr.stop", label = "Stop", enabled = can("stop") },
 })
 add("Game", "preview", { { "onlr.restart", label = "Restart LÖVE link" } })
 

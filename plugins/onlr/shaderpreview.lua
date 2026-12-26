@@ -9,6 +9,7 @@ local draw = require("draw")
 local ffi = require("ffi")
 local buffer = require("string.buffer")
 local project = require("project")
+local fields = require("fields")
 local runners = require("runners")
 local graph = require("graph")
 
@@ -128,8 +129,8 @@ function Preview:view(surface)
       runners.setShaderView(self.id, nil)
       self.asked = nil
     end
-    return ui.column({ id = "root", grow = 1, padding = 16 }, {
-      ui.text("Open an ira-shader in Graph to preview it here.", { color = "textDim", wrap = true }),
+    return ui.column({ id = "root", grow = 1, padding = 8 }, {
+      project.folder() == "" and fields.noProject() or fields.empty("Open an ira-shader from Files to preview it."),
     })
   end
   local width = math.max(1, math.floor(surface.width))

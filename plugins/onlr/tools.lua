@@ -96,15 +96,29 @@ function Transform:testState()
   return { step = ui.rect(self.panel, "step") }
 end
 
--- The game's count: frames a second, and the time of update and draw, which a game with its own love.run does not send.
-local function stats(s)
-  local text = ("%d frames a second"):format(s.fps or 0)
-  if s.update and s.draw then
-    text = text .. ("   update %.2f ms   draw %.2f ms"):format(s.update, s.draw)
+-- What the Game bar says of the game while it plays: its state, or its frames a second once the game sent them; and its tooltip, with the
+-- time of update and draw, which a game with its own love.run does not send (DESIGN 12.6).
+local function gameNote(s)
+  if not s.playing then
+    return "", nil
+  elseif s.halted then
+    return "Stopped at an error", "The game stopped at an error: its nodes show as it left them"
+  elseif s.paused then
+    return "Paused", nil
+  elseif not s.stats then
+    return "Playing", nil
   end
-  return text
+  local tooltip = ("%d frames per second"):format(s.stats.fps or 0)
+  if s.stats.update and s.stats.draw then
+    tooltip = tooltip .. ("\nUpdate %.2f ms, draw %.2f ms"):format(s.stats.update, s.stats.draw)
+  end
+  return ("%d fps"):format(s.stats.fps or 0), tooltip
 end
 
+-- a button of a function that cannot run now is dimmed, and its tooltip says why
+local function dimmed(tooltip, can)
+  return can ~= true, can == true and tooltip or ("%s: %s"):format(tooltip, can)
+end
 
 -- the place of the project's Play size in runners.SIZES; a size that the list lacks shows as the manifest's
 local function sizeIndex()
@@ -132,7 +146,7 @@ function Game:view()
   local missing, downloading = runners.loveMissing()
   local known = runtimes.KNOWN[runtimes.OWN] or {}
   local size = known.size and ("%.1f MB"):format(known.size / 1000000) or "a few MB"
-  local note = running.playing and (running.halted and "Stopped at an error: its nodes show as it left them" or running.paused and "Paused" or "Playing") or ""
+  local note, noteTooltip = gameNote(running)
   if missing then
     -- no LÖVE yet: nothing plays, so the bar holds only its download, which nothing starts by itself (DESIGN 15.2)
     return bar({
@@ -146,12 +160,16 @@ function Game:view()
   for i, each in ipairs(runners.SIZES) do
     labels[i] = each.label
   end
+  local function action(id, tooltip, keys, icon, run, needs)
+    local off, said = dimmed(tooltip, runners.can(needs or id))
+    return ui.button({ ui.icon(icon) }, { id = id, disabled = off, tooltip = said, keys = keys, onClick = run })
+  end
   return bar({
-    ui.button({ ui.icon("play") }, { id = "play", tooltip = "Play", keys = "F5", onClick = nodeview.play }),
-    ui.button({ ui.icon("playNode") }, { id = "playFile", tooltip = "Play this node", keys = "F6", onClick = nodeview.playFile }),
-    ui.button({ ui.icon(running.paused and "play" or "pause") }, { id = "pause", tooltip = running.paused and "Resume" or "Pause", keys = "F7", onClick = nodeview.pause }),
-    ui.button({ ui.icon("step") }, { id = "step", tooltip = "Step one frame", keys = "F8", onClick = nodeview.step }),
-    ui.button({ ui.icon("stop") }, { id = "stop", tooltip = "Stop", keys = "Shift+F5", onClick = nodeview.stop }),
+    action("play", "Play", "F5", "play", nodeview.play),
+    action("playFile", "Play this node", "F6", "playNode", nodeview.playFile, "play"),
+    action("pause", running.paused and "Resume" or "Pause", "F7", running.paused and "play" or "pause", nodeview.pause),
+    action("step", "Step one frame", "F8", "step", nodeview.step),
+    action("stop", "Stop", "Shift+F5", "stop", nodeview.stop),
     -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as icons lit while on, on
     -- the same row, which act at the next Play, as the owner chose on 2026-12-04 and 2026-12-05 (DESIGN 14.3)
     ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
@@ -166,18 +184,15 @@ function Game:view()
       "Simulate touch input with the mouse when playing", function(on)
         project.setSetting("playTouch", on or nil)
       end),
-    ui.text(note, { style = STYLES.note, color = running.halted and "error" or nil }),
-
-    running.playing and running.stats and ui.text(stats(running.stats), {
-      id = "stats", style = STYLES.note, tooltip = "Frames per second, update time, and draw time",
-    }) or false,
+    -- on the room left of the bar's first line, as the Action bar's count is
+    ui.text(note, { id = "stats", style = STYLES.note, color = running.halted and "error" or nil, width = 0, grow = 1, tooltip = noteTooltip }),
   })
 end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Game:testState()
   -- not read back; a test finds the window dropdown, Turn and Touch here
-  return { playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
+  return { note = gameNote(nodeview.running()), stats = ui.rect(self.panel, "stats"), playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
     playTouch = ui.rect(self.panel, "playTouch") }
 end
 
@@ -233,10 +248,14 @@ end
 function Action:view()
   local history = project.historyState()
   local count = actionCount(history)
+  local function action(id, label, tooltip, keys, can, run)
+    local off, said = dimmed(tooltip, can)
+    return ui.button(label, { id = id, disabled = off, tooltip = said, keys = keys, onClick = run })
+  end
   return bar({
-    ui.button("Undo", { id = "undo", tooltip = "Undo", keys = "Ctrl+Z", onClick = project.undo }),
-    ui.button("Redo", { id = "redo", tooltip = "Redo", keys = "Ctrl+Y", onClick = project.redo }),
-    ui.button("Save", { id = "save", tooltip = "Save all", keys = "Ctrl+S", onClick = project.save }),
+    action("undo", "Undo", "Undo", "Ctrl+Z", history.position > 0 or "nothing to undo", project.undo),
+    action("redo", "Redo", "Redo", "Ctrl+Y", history.position < history.count or "nothing to redo", project.redo),
+    action("save", "Save", "Save all", "Ctrl+S", project.folder() ~= "" or "no project is open", project.save),
     -- the count takes the room left on the bar's first line, and a narrow bar cuts it with an ellipsis; its tooltip shows it whole
     -- (DESIGN 13.1)
     ui.text(count, { id = "count", style = STYLES.note, width = 0, grow = 1, tooltip = count }),

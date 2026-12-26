@@ -19,7 +19,7 @@ local types = {
 
 -- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
 local DOCS = {
-  color = "The colour that the shader draws for each pixel: every ira-shader ends here",
+  color = "The color that the shader draws for each pixel: every ira-shader ends here",
 }
 for _, t in ipairs(types) do
   t.doc = t.doc or DOCS[t.name]

@@ -107,8 +107,8 @@ end
 ---@return table? data, string? kind, table? types, string? why
 function Graph:graph()
   if not self.file then
-    return nil, nil, nil, self.kind == "shader" and "Open an ira-shader from the files panel, or make one with its New menu."
-      or "Open an ira-script from the files panel, or make one with its New menu."
+    return nil, nil, nil, self.kind == "shader" and "Open an ira-shader from Files, or make one with its New menu."
+      or "Open an ira-script from Files, or make one with its New menu."
   end
   local file = project.file(self.file)
   if not file or file.missing then
@@ -333,7 +333,7 @@ function Graph:view(surface)
   local data, kind, types, why = self:graph()
   if not data then
     self:dropPictures()
-    return ui.column({ id = "root", grow = 1, padding = 8 }, { fields.empty(why or "") })
+    return ui.column({ id = "root", grow = 1, padding = 8 }, { project.folder() == "" and fields.noProject() or fields.empty(why or "") })
   end
   ---@cast kind string
   ---@cast types table
@@ -502,9 +502,7 @@ function Graph:event(event)
   elseif event.type == "focused" then
     focused = self
     if lastOf[self.kind] ~= self then
-      lastOf[self.kind] = self
-      -- the Preview panel shows the ira-shader of the graph panel that had the focus last (DESIGN 13.9)
-      ecs.event.emit("onlr.shaderGraph")
+      self:setLast()
       self:goToHolder()
     end
   elseif event.type == "unfocused" then
@@ -533,6 +531,12 @@ function Graph:event(event)
   end
 end
 
+-- Makes the panel the last of its kind that had the focus, whose ira-shader the Preview panel shows (DESIGN 13.9).
+function Graph:setLast()
+  lastOf[self.kind] = self
+  ecs.event.emit("onlr.shaderGraph")
+end
+
 -- The inspector and the Script workspace's node view go to a node that holds the graph, so its values and what it does show beside it
 -- (DESIGN 13.9); a graph that no node holds leaves them where they are.
 function Graph:goToHolder()
@@ -546,7 +550,7 @@ end
 ---@param path string?
 function Graph:show(path)
   local other = path ~= self.file
-  if path ~= self.file then
+  if other then
     self:dropPictures()
     self.problem = nil
     self.inside = nil
@@ -556,6 +560,9 @@ function Graph:show(path)
   end
   self.file = path
   self.kind = path and project.graphKind(path) or self.kind
+  if other and (focused == self or lastOf[self.kind] == self) then
+    self:setLast()
+  end
   self.chosen = {}
   self:title()
   self.panel:redraw()
@@ -633,10 +640,11 @@ function Graph:destroy()
   if focused == self then
     focused = nil
   end
+  graphs[self.panel] = nil
   if lastOf[self.kind] == self then
     lastOf[self.kind] = nil
+    ecs.event.emit("onlr.shaderGraph")
   end
-  graphs[self.panel] = nil
   -- OpenECS closes a panel with unsaved work only after the user chose Save or Discard: a graph still unsaved was discarded, so the
   -- editor reads it back from disk, unless another graph panel shows it (DESIGN 13.6)
   if self.file then
@@ -831,6 +839,9 @@ function part.openFile(path)
   end
   local kind = project.graphKind(path)
   local g, beside = graphOf(path), nil
+  if not g and shared.isGone(path) then
+    return
+  end
   for _, other in pairs(graphs) do
     if not g and not other.file and other.kind == kind then
       other:show(path)

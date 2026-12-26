@@ -4,6 +4,7 @@ local ecs = require("ecs")
 local project = require("project")
 local fs = require("fs")
 local process = require("process")
+local console = require("console")
 local runners = require("runners")
 -- the engine's own file, as graph.lua loads it
 local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
@@ -66,6 +67,19 @@ function shared.chooseRunning(n)
   shared.runningNode = n
   runners.watch(true, n and { n } or {})
   ecs.event.emit("onlr.shown")
+end
+
+---Whether the project has no such file any more, such as one that a link of the console names, which the console then says.
+---@param path string
+---@return boolean
+function shared.isGone(path)
+  local file = project.file(path)
+  -- a file that just came back is there before its folder's watch tells it
+  if file and file.missing and not fs.info(project.folder() .. path) then
+    console.add(path .. ": no such file", "warn", nil, "onlr")
+    return true
+  end
+  return false
 end
 
 ---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a

@@ -4,7 +4,7 @@
 local onlr = require("onlr")
 local mix = require("audio.mix")
 
----Master volume and named sound categories (eg. music, sfx).
+---Master volume and named sound categories such as music and sfx.
 ---@class audio.mixer : onlr.Component
 ---@field master number
 ---@field kinds {name: string, volume: number}[]
