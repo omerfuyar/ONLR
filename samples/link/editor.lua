@@ -101,7 +101,7 @@ function editor.start(sample, mode, more)
       memory.close(regions[message.name])
       regions[message.name] = nil
     end
-    if message.type ~= "frame" or not message.memory then
+    if message.type ~= "frame" or not message.memory or runner.stopping then
       return block
     end
     local region = regions[message.memory] or assert(memory.open(message.memory, message.memorySize), "the frame's memory does not open")
@@ -162,8 +162,10 @@ function editor.start(sample, mode, more)
     end
   end
 
-  -- Whether the runner closed the link, which it does when it ends.
+  -- Whether the runner closed the link, which it does when it ends. A frame that it sent before is not read: on Windows, its memory goes
+  -- with the runner, and the editor reads nothing more of a runner that it stops either (DESIGN 12.4).
   function runner.stopped(seconds)
+    runner.stopping = true
     local deadline = socket.gettime() + (seconds or 5)
     while not runner.closed and socket.gettime() < deadline do
       runner.receive(0.1)
