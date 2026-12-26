@@ -27,7 +27,7 @@ end }
 part.functions.flipStampY = { sig = "void()", doc = "Flip the stamp down, as Tiled's Y", fn = function()
   tile.transformStamp("y")
 end }
-part.functions.turnStamp = { sig = "void()", doc = "Turn the stamp a quarter clockwise, as Tiled's Z", fn = function()
+part.functions.turnStamp = { sig = "void()", doc = "Rotate the stamp 90 degrees clockwise, like Tiled's Z", fn = function()
   tile.transformStamp("turn")
 end }
 
@@ -53,7 +53,7 @@ function TilesBar:view()
   local grid = tile.chosenGrid()
   local note
   if not grid then
-    note = "Choose a node with onlr › grid to paint on it"
+    note = "Select a node with onlr.grid to paint on it"
   elseif not stamp then
     note = "No stamp: choose tiles in the palette"
   else
@@ -194,7 +194,7 @@ function TilesetBar:view()
     labels[i] = path:match("^tilesets/(.*)$") or path
   end
   return fields.bar({
-    #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The chosen grid's tileset",
+    #paths > 0 and ui.dropdown(at, labels, { id = "tileset", width = 0, grow = 1, placeholder = "The selected grid's tileset",
       tooltip = "Tileset displayed in the palette", onChange = function(choice)
         tile.setPaletteTileset(paths[choice])
       end }) or ui.text(project.folder() == "" and "No project is open." or "The project has no tileset", { style = STYLES.note, grow = 1, width = 0 }),

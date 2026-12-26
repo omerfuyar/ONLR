@@ -12,7 +12,7 @@ return {
   messages = {
     { name = "typed", arguments = "letter: string", doc = "Typing showed a letter" },
     { name = "waiting", arguments = "", doc = "Typing reached a [wait]" },
-    { name = "finished", arguments = "", doc = "Typing showed the whole text" },
+    { name = "typingEnd", arguments = "", doc = "Typing showed the whole text" },
     { name = "tileChanged", arguments = "column: integer, row: integer", doc = "A tile of the grid changed" },
   },
 }

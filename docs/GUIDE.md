@@ -99,7 +99,7 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 - **Phone:** **Faces** (`Landscape`, `Portrait`, or `Follow the phone`) and **Microphone** (`t.audio.mic`, requests audio recording permission on mobile).
 - **Graphics:** **Default filter** (`nearest` or `linear`).
 - **Logic:** **Fixed rate** (`fixedUpdate` steps per second, default `50`).
-- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Turn step**, and **Scale step** (section 2.1).
+- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
 
 ## 2. The editor
 
@@ -588,7 +588,7 @@ return Effects
 
 Write `[ghost]Boo![/ghost]` or `[ghost height=10]Boo![/ghost]` in any text. An effect can change a letter's place (`x`, `y`), color (`r`, `g`, `b`, `a`), turn (`rot`) and size (`sclX`, `sclY`), and read its `text`, `index` and `age`, the seconds since it was shown. Add to a value instead of setting it, so nested tags work together. Select the text in the node view to see its effects play.
 
-**Dialogue (`onlr.typing`):** Pair `onlr.text` with `onlr.typing`, disable **Play on start**, call `:play(text)` / `:advance()` / `:skip()`, and handle `typed(letter)`, `waiting()`, and `finished()` callbacks on the node (see `samples/gallery` **Text** room):
+**Dialogue (`onlr.typing`):** Pair `onlr.text` with `onlr.typing`, disable **Auto play**, call `:play(text)` / `:advance()` / `:skip()`, and handle `typed(letter)`, `waiting()`, and `typingEnd()` callbacks on the node (see `samples/gallery` **Text** room):
 
 ``` lua
 ---@class talk : onlr.Component

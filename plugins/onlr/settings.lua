@@ -15,8 +15,8 @@ local EDITOR = {
   { setting = "grid", title = "Grid", default = 32, min = 1, unit = "px", tooltip = "Grid snap size in pixels" },
   { setting = "gridX", title = "X multiplier", default = 1, min = 0.01, step = 0.01, tooltip = "Horizontal grid scale multiplier" },
   { setting = "gridY", title = "Y multiplier", default = 1, min = 0.01, step = 0.01,
-    tooltip = "Vertical grid scale multiplier (e.g. 0.5 halves cell height)" },
-  { setting = "turnStep", title = "Turn step", default = 15, min = 1, step = 1, unit = "°", tooltip = "Rotation snap step in degrees" },
+    tooltip = "Vertical grid scale multiplier (such as 0.5 to halve cell height)" },
+  { setting = "turnStep", title = "Rotate step", default = 15, min = 1, step = 1, unit = "°", tooltip = "Rotation snap step in degrees" },
   { setting = "scaleStep", title = "Scale step", default = 0.1, min = 0.01, step = 0.01, tooltip = "Scale snap step" },
 }
 

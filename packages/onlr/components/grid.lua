@@ -29,7 +29,7 @@ Grid.rows = onlr.property.integer(15, { min = 1, description = "Number of tile r
 Grid.cells = onlr.property.list(onlr.property.string(""), {
   description = "Tile rows with space-separated tile IDs (0 = empty; append h, v, d flags to flip)",
 })
-Grid.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Tint colour for all tiles in the grid" })
+Grid.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Tint color for all tiles in the grid" })
 
 local FLIP_H, FLIP_V, FLIP_D = 1, 2, 4
 local LETTERS = { [0] = "", "h", "v", "hv", "d", "hd", "vd", "hvd" }

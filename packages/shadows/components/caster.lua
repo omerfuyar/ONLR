@@ -23,7 +23,7 @@ Caster.description = "Shadow-casting obstacle using the node's onlr.shape."
 Caster.needs = { "onlr.shape", { "shadows.world", where = "above" } }
 
 Caster.transmission = onlr.property.color({ 0, 0, 0, 1 }, {
-  description = "Light colour transmitted through the caster (black blocks all light)",
+  description = "Light color transmitted through the caster (black blocks all light)",
 })
 Caster.group = onlr.property.integer(1, {
   min = 1,

@@ -21,10 +21,10 @@ Typing.pitch = onlr.property.group({
   max = onlr.property.number(1.1, { min = 0.01, description = "Highest pitch multiplier" }),
 }, { description = "Random pitch range for typing sounds" })
 ---Start typing automatically when the node loads
-Typing.playOnStart = onlr.property.bool(true, { description = "Start typing automatically when the node loads" })
+Typing.autoPlay = onlr.property.bool(true, { description = "Start typing automatically when the node loads" })
 
 function Typing:start()
-  if self.playOnStart then
+  if self.autoPlay then
     self:play()
   end
 end
@@ -55,7 +55,7 @@ end
 function Typing:finish()
   self:stopTyping()
   self.done = true
-  self.node:send("finished")
+  self.node:send("typingEnd")
 end
 
 local SILENT = "^[%s%p]$"

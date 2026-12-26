@@ -54,7 +54,7 @@ function Body:_box()
   local x2, y2 = math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
   -- turned when a side of the shape is not straight in the world
   if math.abs(ay - by) > 1e-6 or math.abs(ax - cx) > 1e-6 then
-    onlr.warn("The node is turned, but bump's boxes do not turn, so it collides as the straight box around its shape")
+    onlr.warn("The node is rotated, but bump's boxes do not rotate, so it collides as the straight box around its shape")
   end
   local nx, ny = node:toWorld(0, 0)
   return x1, y1, x2 - x1, y2 - y1, x1 - nx, y1 - ny

@@ -14,7 +14,7 @@ function Listener:waiting()
   self.waits = self.waits + 1
 end
 
-function Listener:finished()
+function Listener:typingEnd()
   self.finishes = self.finishes + 1
 end
 
