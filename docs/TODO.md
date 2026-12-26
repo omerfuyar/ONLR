@@ -11,8 +11,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
 2. **Support for agents and headless services** (under [Tasks](#tasks)).
-3. **Remaining [Review](#review) items** (P2 before P3).
-4. **Open package limits, editor polish and later platforms** (sections below).
+3. **Open package limits, editor polish and later platforms** (sections below).
 
 ## Engine
 
@@ -126,11 +125,3 @@ Pending areas, planned with the owner before building:
 - **Pick lists open at one click:** ask the owner whether single-click pick lists (launcher, panel list, plugin list, Add component, Search) should stay one-click or follow the double-click/Return rule.
 - **Rulesets:** owner imports `.github/rulesets/` in repository settings.
 - **OpenECS:** `std/plugins/image/Image.c:375` (`ImageGiveThumbnail` -> `ImageMake` -> `DrawNewImage`) leaks SDL surfaces when run during `ECSITasks_Stop` on shutdown (seen in ONLR's graph and shader editor tests under AddressSanitizer).
-
-## Review
-
-Remaining recommendations from the reviews of 2026-11-24, 2026-12-15 and 2026-12-23. One marked Design is the owner's choice: ask before writing code.
-
-**Editor**
-
-- **P3 · Five files are over 1200 lines:** `graph.lua` 3454, `nodeview.lua` 2735, `inspector.lua` 2330, `projectedits.lua` 1530, `runners.lua` 1239. Take a part out when it is next changed: a graph's sidebar and its functions, the node view's tools, the inspector's lists. Size: L.

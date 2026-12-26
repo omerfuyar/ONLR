@@ -8,6 +8,7 @@ local format = require("format")
 local history = require("history")
 local cache = require("projectfiles")
 local edits = require("projectedits")
+local assets = require("projectassets")
 local packaging = require("projectpackages")
 local say, absolute, there, bringIn, isNodeFile = cache.say, cache.absolute, cache.there, cache.bringIn, cache.isNodeFile
 local graphKind, graphType, eachNodeFile, getFile = cache.graphKind, cache.graphType, cache.eachNodeFile, cache.getFile
@@ -22,10 +23,10 @@ local setValues, pasteValues, neededBy, conflictsOf = edits.setValues, edits.pas
 local addComponent, removeComponent = edits.addComponent, edits.removeComponent
 local moveComponent, giveValues, dropChange, addNode = edits.moveComponent, edits.giveValues, edits.dropChange, edits.addNode
 local addInstance, deleteNodes, duplicate, copyNodes = edits.addInstance, edits.deleteNodes, edits.duplicate, edits.copyNodes
-local paste, moveNodes, saveAsNodeFile, newNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile, edits.newNodeFile
-local newGraph, newTileset, newScript, renameFile = edits.newGraph, edits.newTileset, edits.newScript, edits.renameFile
-local nodeFiles, filesEnding, nodeFilesUsing = edits.nodeFiles, edits.filesEnding, edits.nodeFilesUsing
-local nodeFilesWith, holderOf, usersOf = edits.nodeFilesWith, edits.holderOf, edits.usersOf
+local paste, moveNodes, saveAsNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile
+local newNodeFile, newGraph, newTileset, newScript = assets.newNodeFile, assets.newGraph, assets.newTileset, assets.newScript
+local renameFile, nodeFiles, filesEnding, nodeFilesUsing = assets.renameFile, assets.nodeFiles, assets.filesEnding, assets.nodeFilesUsing
+local nodeFilesWith, holderOf, usersOf = assets.nodeFilesWith, assets.holderOf, assets.usersOf
 local packageSource, restoreMissingPackages = packaging.packageSource, packaging.restoreMissingPackages
 local addPackage, scaleToWindow = packaging.addPackage, packaging.scaleToWindow
 local packages, packageUses, updatePackage = packaging.packages, packaging.packageUses, packaging.updatePackage
@@ -638,7 +639,7 @@ local functions = {
   newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
   newComponent = { sig = "value(string kind, string name, string file, value paths)",
     doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
-    fn = edits.newComponent },
+    fn = assets.newComponent },
   addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as bump, into the project when it lacks it", fn = function(name)
     local ok, why = addPackage(name)
     if ok then

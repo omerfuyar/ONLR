@@ -7,10 +7,11 @@ local format = require("format")
 local resolve = require("resolve")
 local cache = require("projectfiles")
 local edits = require("projectedits")
+local assets = require("projectassets")
 local absolute, writeFile, walk, getFile, tree = cache.absolute, cache.writeFile, cache.walk, cache.getFile, cache.tree
 local forgetTypes, scanTypes, edit, copyFolder = cache.forgetTypes, cache.scanTypes, cache.edit, cache.copyFolder
 local replaceFolder, home = cache.replaceFolder, cache.home
-local target, newNodeFile, nodeFiles = edits.target, edits.newNodeFile, edits.nodeFiles
+local target, newNodeFile, nodeFiles = edits.target, assets.newNodeFile, assets.nodeFiles
 
 -- Where user-added packages live outside projects, when OpenECS has a tool folder.
 local function userPackagesFolder()
