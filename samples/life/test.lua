@@ -391,12 +391,19 @@ check.run(function()
   list[1] = "changed"
   check.ok(bat:hasTag("enemy"), "the list that getTags gives is the script's own")
   check.equal(tree.spawn("nodes/bat.lua", 0, 0, cave):getTags(), { "enemy", "flying" }, "a node's change of its tags reaches no other of its file")
+  -- a tag property set to None gives an empty text, which no node has
+  check.equal({ bat:hasTag(""), tree.findAllByTag("") }, { false, {} }, "no node has an empty tag")
   check.fails(function()
-    bat:hasTag("")
-  end, 'node:hasTag takes a tag, a text such as "enemy"', "an empty tag")
+    bat:addTag("")
+  end, 'node:addTag takes a tag, a text such as "enemy"', "an empty tag to add")
   check.fails(function()
-    tree.findAllByTag("")
-  end, 'onlr.tree.findAllByTag takes a tag', "an empty tag to find")
+    ---@diagnostic disable-next-line: param-type-mismatch
+    bat:hasTag(nil)
+  end, 'node:hasTag takes a tag, a text such as "enemy"', "no tag")
+  check.fails(function()
+    ---@diagnostic disable-next-line: param-type-mismatch
+    tree.findAllByTag(nil)
+  end, 'onlr.tree.findAllByTag takes a tag', "no tag to find")
   bat:destroy()
   check.frames(1)
   check.equal(names(tree.findAllByTag("angry")), {}, "a destroyed node is not found once the frame ends")
