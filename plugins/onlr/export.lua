@@ -14,6 +14,7 @@ local image = require("image")
 local android = require("android")
 local runners = require("runners")
 local fields = require("fields")
+local links = require("links")
 
 local STYLES = ui.styles()
 
@@ -28,10 +29,22 @@ local activeTemps = nil ---@type string[]?
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
--- Says what the export did, in the panel and the console, whose entry links to a setting that it names (DESIGN 12.1).
-local function say(text, isError)
+local statusTargets ---@type onlr.editor.Target[]? where status leads to
+local PANEL = { panel = { type = "onlr.export", name = "Export" } }
+
+-- Says what the export did, in the panel and the console, whose line links to a setting that it names (DESIGN 12.1) and to its targets: the
+-- Export panel for a problem, which is solved there, unless the line gives others.
+---@param text string?
+---@param isError boolean?
+---@param targets onlr.editor.Target[]?
+local function say(text, isError, targets)
+  text = tostring(text)
+  -- an export may end on a problem that it said already, which leads where it led
+  if text ~= status or targets then
+    statusTargets = targets or isError and { PANEL } or nil
+  end
   status = text
-  console.add(text, isError and "error" or "info", nil, "export")
+  links.say(text, isError and "error" or "info", statusTargets, "export")
   ecs.event.emit("onlr.exported", text)
 end
 
@@ -59,7 +72,7 @@ local function removeTemps(temps)
 end
 
 -- Ends the long export: it says how it ended, and the panel's controls work again.
-local function ended(text, isError)
+local function ended(text, isError, targets)
   task = nil
   activeWorker = nil
   activeTemps = nil
@@ -67,7 +80,12 @@ local function ended(text, isError)
     ticker:stop()
     ticker = nil
   end
-  say(text, isError)
+  say(text, isError, targets)
+end
+
+-- Ends the long export with the file that it wrote, which its line shows where it lies.
+local function endedWith(path)
+  ended("Wrote " .. path, false, { { written = path } })
 end
 
 -- Stops a running export worker and removes any partial output files.
@@ -302,7 +320,7 @@ end
 -- Makes ready for an export: saves the project, and gives the export's folder.
 local function prepare()
   if project.folder() == "" then
-    say("No project is open.", true)
+    say("No project is open.", true, {})
     return nil
   end
   local folder = exportFolder()
@@ -316,7 +334,7 @@ local function prepare()
     return nil
   end
   if not project.saveAll() then
-    say("The project is not saved, so nothing is exported.", true)
+    say("The project is not saved, so nothing is exported.", true, { { save = true } })
     return nil
   end
   fs.makeFolder(folder)
@@ -344,7 +362,7 @@ local function exportLove()
       if not ok then
         return ended("The .love file was not written: " .. tostring(result), true)
       end
-      ended("Wrote " .. path)
+      endedWith(path)
     end)
 end
 
@@ -408,7 +426,7 @@ local function exportLinux()
     if not ok then
       return ended("The Linux build was not written: " .. tostring(result), true)
     end
-    ended("Wrote " .. path)
+    endedWith(path)
   end)
 end
 
@@ -499,7 +517,7 @@ local function exportWindows()
     if not ok then
       return ended("The Windows build was not written: " .. tostring(result), true)
     end
-    ended("Wrote " .. path)
+    endedWith(path)
   end)
 end
 
@@ -730,12 +748,15 @@ local function exportAndroid(password)
             if not write(path, read(made) or "") then
               return ended("The .apk could not be written to " .. path, true)
             end
-            return ended("Wrote " .. path)
+            return endedWith(path)
           end
           step()
           say("Signing with the key " .. tostring(key))
           android.sign(found.jdk, found.sdk, tostring(key), tostring(alias), tostring(password), made, path, function(signed, signError)
-            ended(signed and ("Wrote " .. path) or signError, not signed)
+            if not signed then
+              return ended(signError, true)
+            end
+            endedWith(path)
           end)
         end)
       end, true)
@@ -774,7 +795,7 @@ local function makeAndroidKey(path, name, password)
       end
       project.setSetting("androidKey", file)
       say("Made the key " .. file .. ". Keep it, and its password, safe, and copies of both: an app on Google Play is updated only "
-        .. "with the same key, and Google can reset a lost upload key, but other stores cannot.")
+        .. "with the same key, and Google can reset a lost upload key, but other stores cannot.", false, { { written = file } })
     end)
   end
   if path then

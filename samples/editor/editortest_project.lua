@@ -72,6 +72,58 @@ local function errorOnceTest(test, waitUntil)
   help.write("components/thing.lua", before)
 end
 
+-- The console's lines lead to what they name: a node whose id was there twice, and one whose reference finds no component (DESIGN 13.1).
+local function linksTest(test, waitUntil)
+  local before = read("nodes/start.lua")
+  local function line(text)
+    for _, entry in ipairs(test.call("console.entries")) do
+      if entry.text:find(text, 1, true) then
+        return entry
+      end
+    end
+  end
+  local function chosen()
+    return (test.call("onlr.chosen").paths or {})[1]
+  end
+  -- goes where the console's newest line leads, as a double click on it does
+  local function follow()
+    local box = help.showTab(test, "console.log", "files.tree", 120)
+    test.wait(0.3)
+    local clear = test.panel(panelOf(test, "console.log")).test.rects.clear
+    local x, y = box.x + 300, box.y + clear.y + clear.height + 60
+    test.click(x, y)
+    test.click(x, y)
+  end
+  help.write("nodes/start.lua", (before:gsub("bbbbbb", "aaaaaa")))
+  check(waitUntil(function()
+    return line("the id aaaaaa was there twice") ~= nil
+  end), "the console says that an id was there twice")
+  local twice = assert(line("the id aaaaaa was there twice"))
+  check(twice.level == "warn" and twice.count == 1 and twice.links and twice.links[1].text == "Node B", "its link names the node with the new id")
+  test.call("onlr.save")
+  test.wait(0.3)
+  -- A's friend is B's thing, which B no longer has
+  help.write("nodes/start.lua", (before:gsub("thing = {},", "")))
+  test.wait(0.8)
+  test.call("onlr.play")
+  check(waitUntil(function()
+    return line("the node B has no component thing") ~= nil
+  end, 15), "the console says that a reference finds no component")
+  local lacking = assert(line("the node B has no component thing"))
+  check(lacking.links and lacking.links[1].text == "Node A", "its link names the node of the reference")
+  check(not lacking.text:find("stack traceback", 1, true), "it has no stack, which holds the engine's lines alone")
+  follow()
+  check(waitUntil(function()
+    return chosen() == "aaaaaa"
+  end), "the link chooses the node")
+  for _, panel in ipairs(test.panels()) do
+    check(panel.title ~= "Running game", "the panels show the node file, not the game that the error ended")
+  end
+  test.call("onlr.stop")
+  help.write("nodes/start.lua", before)
+  test.wait(0.8)
+end
+
 local function panelsAlikeTest(test, save, waitUntil)
   check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EC5AA4",
     "ONLR starts on the dark love theme: " .. tostring(test.setting("ecs.theme")) .. " " .. tostring(test.setting("ecs.colorAccent")))
@@ -585,6 +637,7 @@ return {
     end
     playStopTest(test, waitUntil)
     errorOnceTest(test, waitUntil)
+    linksTest(test, waitUntil)
     panelsAlikeTest(test, function()
       help.save(test)
     end, waitUntil)

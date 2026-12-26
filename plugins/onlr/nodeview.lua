@@ -385,13 +385,16 @@ function View:openPicker()
 end
 
 ---Opens a node file in a node view, or shows the view that has it. With paths, the view chooses those nodes, which it keeps when it
----gets the focus.
+---gets the focus. The panels turn from the running game to the node file, as the hierarchy's Node file does (DESIGN 12.6).
 ---@param file string
 ---@param paths string[]?
 local function openFile(file, paths)
   local view = viewOf(file, true)
   if not view and shared.isGone(file) then
     return
+  end
+  if shared.running then
+    shared.setRunning(false)
   end
   if not view then
     -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).

@@ -9,6 +9,7 @@ local runners = require("runners")
 local console = require("console")
 local shared = require("shared")
 local fields = require("fields")
+local links = require("links")
 local model = require("graphmodel")
 
 local STYLES = ui.styles()
@@ -928,7 +929,7 @@ function sidebar.copyAsGlsl(self)
       end
       out:write("// Copied from " .. path .. " by Copy as GLSL: this file is yours now, and the graph does not change it\n", code, "\n")
       out:close()
-      console.add("Wrote " .. target, "info", nil, "onlr")
+      links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
     end)
   end)
 end
@@ -987,7 +988,7 @@ function sidebar.copyAsLua(self)
         "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
         code, "\n")
       out:close()
-      console.add("Wrote " .. target, "info", nil, "onlr")
+      links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
     end)
   end)
 end
@@ -1031,7 +1032,7 @@ function sidebar.convertToScript(self, closePath)
       return
     end
     closePath(path)
-    console.add(("Converted %s into %s"):format(path, relative), "info", nil, "onlr")
+    links.say(("Converted %s into %s"):format(path, relative), "info", { { written = folder .. relative } }, "onlr")
   end)
 end
 

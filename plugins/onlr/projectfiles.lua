@@ -77,9 +77,16 @@ ecs.event.declare("settings", "A setting of the project changed")
 ecs.event.declare("renamed", "A file of the project was renamed")
 ecs.event.declare("picking", "A row of the inspector started or ended picking a node")
 
-local function say(text)
-  ecs.log.info(text)
-  ecs.event.emit("onlr.said", text)
+-- A line for the console, with links to what it names; one that says what went wrong is a warning.
+---@param text string
+---@param targets onlr.editor.Target[]? as links.lua takes them
+---@param level "info"|"warn"|nil "info" when nil
+local function say(text, targets, level)
+  -- a headless run has no console panel, so its line goes to the log
+  if ecs.app.isHeadless() then
+    return ecs.log[level or "info"](text)
+  end
+  ecs.event.emit("onlr.said", { text = text, targets = targets, level = level or "info" })
 end
 
 local function absolute(path)
@@ -288,7 +295,8 @@ local function fixIds(file)
     local old = e.id
     e.id = format.newId(taken)
     taken[e.id] = true
-    say(("%s: the id %s was there twice, so one node is now %s"):format(file.path, old, e.id))
+    say(("%s: the id %s was there twice, so one node is now %s"):format(file.path, old, e.id),
+      { { node = { file = file.path, id = e.id, name = type(e.name) == "string" and e.name or nil }, tooltip = "Select the node with the new id" } }, "warn")
   end
 end
 
@@ -667,7 +675,7 @@ local function saveFile(file)
   end
   local ok, err = writeFile(file.path, text)
   if not ok then
-    say(("%s is not saved: %s"):format(file.path, tostring(err)))
+    say(("%s is not saved: %s"):format(file.path, tostring(err)), { { save = true } }, "warn")
     return false
   end
   file.disk, file.saved, file.dirty, file.handwritten, file.text = text, text, false, false, text

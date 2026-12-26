@@ -22,7 +22,6 @@ Pending areas, planned with the owner before building:
   - Shaded filled `onlr.shape` batching: rectangles as a white image's quads if mesh draw calls ever hurt.
   - Gradients and noise: per-stop blend, linear-light blending, gradients declared and read in ira-scripts, and 3D or auto-animated noise.
 - **Marks of a text, for later (DESIGN 10.1):** marks that change font, size, bold/italic, or embed inline images (`[font]`, `[scale]`, `[image]`).
-- **Tags, what is left (DESIGN 5, 13.4):** a `tag` property kind using the Tags row's menu, and the same menu on graph inputs taking a tag.
 - **Loading ahead, ideas for later (DESIGN 7.5):** spreading node creation of a large root across frames, and preloading dynamic file lists not named in node files.
 
 ## Runner and link
@@ -113,7 +112,6 @@ Pending areas, planned with the owner before building:
 - **Package managers (after 1.0.0 of ONLR and OpenECS):**
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
-- **More console links (to choose with the owner):** link export's `Wrote` (open file), missing export folder (open Export panel), unsaved project notice (save), copied/unsaved files (reveal in Files), duplicate node IDs and missing-component references (select node).
 - **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI), OpenECS CI build caching.
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).

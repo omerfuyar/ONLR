@@ -355,7 +355,7 @@ Declare Inspector-editable properties with `onlr.property` and read them via `se
 | ------------------------ | ------------------------------------------------------- | ---------------------------------------- |
 | `bool`                   | Checkbox/toggle                                         | `boolean`                                |
 | `integer`, `number`      | Number field (plus slider when `min` and `max` are set) | `number`                                 |
-| `string`                 | Text field                                              | `string`                                 |
+| `string`                 | Text field; with `pick = "tag"`, a dropdown of tags     | `string`                                 |
 | `choice`                 | Dropdown of `choices`                                   | Selected `string`                        |
 | `color`                  | Color swatch/picker                                     | `{ r, g, b, a }`                         |
 | `image`, `sound`, `font` | Asset picker + preview                                  | Loaded LÖVE `Image`, `Source`, or `Font` |
@@ -411,15 +411,19 @@ Notes on property options:
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
-**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script:
+**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script. A property with `pick = "tag"` lets you choose the tag in the Inspector, from the same list:
 
 ``` lua
+Coin.takenBy = onlr.property.string("player", { pick = "tag" })
+
 function Coin:contact(other)
-  if other:hasTag("player") then
+  if other:hasTag(self.takenBy) then
     self.node:destroy()
   end
 end
 ```
+
+With **None** chosen, the property is an empty text, which no node has as a tag. For several tags, declare a list: `onlr.property.list(onlr.property.string("", { pick = "tag" }))`.
 
 **Loading ahead.** `loadRoot` stops the game while the new level's images and sounds load, which you notice when they are large. `loadAhead` loads them while the game goes on, so you can show a progress bar, or load the next room while the player is still in this one:
 
@@ -663,7 +667,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
 - While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
 - The **Game** toolbar shows the frames per second; its tooltip adds the `update` and `draw` times.
-- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
+- **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. A line links to what it names: the node with the error, the graph's block, the file that an export wrote, the Export panel for an export's problem, or **Save** for a file that is not saved; a double click follows the first link. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
 
 ## 9. Export
