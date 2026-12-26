@@ -37,7 +37,7 @@ function Palette:draw(surface)
     local text = project.folder() == "" and "No project is open." or path and why
       or "The palette shows the selected grid's tileset, or the one that the Tileset bar selects."
     local _, note = fields.textSizes()
-    gpu.text(surface, draw.font("ui"), tostring(text), 12, 12, note, "textDim")
+    gpu.text(surface, draw.font("ui"), (fields.breakText(tostring(text), note, self.width - 24, surface.scale)), 12, 12, note, "textDim")
     return
   end
   local t = ts.texture

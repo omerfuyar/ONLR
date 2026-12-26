@@ -4,6 +4,7 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local draw = require("draw")
 local fs = require("fs")
 local process = require("process")
 local project = require("project")
@@ -343,6 +344,32 @@ end
 ---@return number text, number note
 function fields.textSizes()
   return ui.textSize(1), ui.textSize(STYLES.note.textScale or 1)
+end
+
+---Breaks a text at spaces, so that each line fits a width, for a panel that draws its own text on the GPU, as the node view and the palette
+---do: a sentence there is never cut at the panel's edge (DESIGN 13.1). A word wider than the width stays on a line of its own.
+---@param text string
+---@param size number one of fields.textSizes
+---@param width number
+---@param scale number the surface's
+---@return string text with its breaks, as gpu.text draws it
+---@return number height the lines' height
+function fields.breakText(text, size, width, scale)
+  local font = draw.font("ui")
+  local _, lineHeight = font:measure(" ", size, scale)
+  local lines = {}
+  for own in (text .. "\n"):gmatch("(.-)\n") do
+    local line = ""
+    for gap, word in own:gmatch("(%s*)(%S+)") do
+      if line ~= "" and font:measure(line .. gap .. word, size, scale) > width then
+        lines[#lines + 1], line = line, word
+      else
+        line = line .. gap .. word
+      end
+    end
+    lines[#lines + 1] = line
+  end
+  return table.concat(lines, "\n"), #lines * lineHeight
 end
 
 ---How far a step of the wheel scrolls, ui's, for a panel that scrolls itself on the GPU, as the node view and the palette do, so the
