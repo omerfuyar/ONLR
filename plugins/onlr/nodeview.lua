@@ -1735,11 +1735,11 @@ function View:menu(event, x, y)
     { label = "Select with children", keys = "Shift+A", onClick = functions.selectWithChildren.fn },
     { label = "Select all", keys = "Ctrl+A", onClick = functions.selectAll.fn },
     { line = true },
-    { label = "Frame chosen", keys = "F", onClick = function()
+    { label = "Frame selected", keys = "F", onClick = function()
       self:fit()
     end },
     { line = true },
-    { label = "Hide in the view", keys = "H", onClick = functions.hideChosen.fn },
+    { label = "Hide in Node view", keys = "H", onClick = functions.hideChosen.fn },
     { label = "Lock in the view", keys = "L", onClick = functions.lockChosen.fn },
   })
 end
@@ -2600,10 +2600,10 @@ functions = {
       tile.setTool("pick")
     end
   end },
-  keyE = { sig = "void()", doc = "In the node view: the turn tool, or Erase while a tile tool is chosen in the Tile workspace", fn = function()
+  keyE = { sig = "void()", doc = "In the node view: the rotate tool, or Erase while a tile tool is selected in the Tile workspace", fn = function()
     project.setTool(paints(focused) and "erase" or "turn")
   end },
-  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is chosen in the Tile workspace", fn = function()
+  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is selected in the Tile workspace", fn = function()
     project.setTool(paints(focused) and "rectangle" or "scale")
   end },
   keyF = { sig = "void()", doc = "Frame selected nodes (or Fill with a tile tool active in the Tile workspace)", fn = function()
@@ -2613,7 +2613,7 @@ functions = {
       functions.frame.fn()
     end
   end },
-  toolTurn = { sig = "void()", doc = "The turn tool", fn = function()
+  toolTurn = { sig = "void()", doc = "The rotate tool", fn = function()
     project.setTool("turn")
   end },
   toolScale = { sig = "void()", doc = "The scale tool", fn = function()

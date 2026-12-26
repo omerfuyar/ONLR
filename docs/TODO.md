@@ -131,10 +131,6 @@ Pending areas, planned with the owner before building:
 
 Remaining recommendations from the reviews of 2026-11-24, 2026-12-15 and 2026-12-23. One marked Design is the owner's choice: ask before writing code.
 
-**Engine**
-
-- **P2 · Design · Typing names things its own way.** `onlr.typing.playOnStart` (`typing.lua:21`) is `autoPlay` in `audio.source` and `particles.emitter`, and its message `finished` (`typing.lua:55`) says nothing of who finished, beside `animationEnd`, `soundEnd` and `particlesEnd` (11.3). Rename them `autoPlay` and `typingEnd`, or keep `finished` and rename nothing but the property. `autoPlay` also starts off for a sound and on for particles: a sound that is off by default is the exception to keep, or both start on. Size: S.
-
 **Editor**
 
 - **P3 · Design · Set Property shows two numbers, and says of neither which it is.** Under the property's name is its default (DESIGN 13.9), as on Get Property, and above it the value that the block sets, so a Set of a new property shows 0 twice (`graph.lua`, the block's `t.property`). To fix: show the default on Get only, or name it Default as the properties' list does. Size: S.
@@ -143,7 +139,3 @@ Remaining recommendations from the reviews of 2026-11-24, 2026-12-15 and 2026-12
 **Samples and build**
 
 - **P2 · `samples/editor/editortest.lua` is still the longest test, about 80 seconds.** Its parts that need nothing of the rest run beside it since 2026-12-15, and `components` and `play` since 2026-12-23 (DESIGN 16); what it holds is a chain of sections, each working on what the one before left, the node view, the inspector, the hierarchy, the files and the history. Splitting it more needs each section to set up its own project state. Size: L.
-
-**Documents**
-
-- **P2 · One word for one thing.** The texts that users see (`strings.lua`) mix colour and color, "eg.", "e.g." and "such as", chosen and selected, turn and rotate ("Turn step", but Rotate's tooltip), "Hide in Node view" and "Hide in the view" (`hierarchy.lua:66`, `340`), "Copy as Lua script" and "Convert to script" (`plugins/onlr/graph.lua:2644`, `2649`), and `onlr › grid` for `onlr.grid` (`tilepanels.lua:56`). "Export for .love file" (`export.lua:1050`) reads badly. The owner chooses the words; recommended are color, as LÖVE spells it, such as, selected and rotate; then a list of the refused words in `check.sh` keeps them out. Size: S.

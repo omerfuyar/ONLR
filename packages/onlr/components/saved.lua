@@ -17,6 +17,6 @@ Saved.tags = onlr.property.bool(false, { description = "Save the tags that scrip
 ---Remember whether this node was destroyed or dynamically spawned
 Saved.exists = onlr.property.bool(true, { description = "Remember whether this node was destroyed or dynamically spawned" })
 ---Component properties to include in save files (eg. player.coins)
-Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }), { description = "Component properties to include in save files (eg. player.coins)" })
+Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }), { description = "Component properties to include in save files (such as player.coins)" })
 
 return Saved

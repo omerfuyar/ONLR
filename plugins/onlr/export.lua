@@ -973,7 +973,7 @@ local function targetSettings(target)
     local id = type(manifest.android) == "table" and manifest.android.packageId or nil
     local suggested = android.suggestId(manifest.id)
     rows[#rows + 1] = ui.property("Package id", {
-      tooltip = "Application package ID (e.g. com.mystudio.coinrun); cannot change after publishing to Google Play" }, {
+      tooltip = "Application package ID (such as com.mystudio.coinrun); cannot change after publishing to Google Play" }, {
       ui.field(id or "", { id = "packageId", valid = id == nil or android.validId(id), placeholder = suggested or "com.yourname.game",
         onSubmit = function(text)
           project.setManifest("android.packageId", text ~= "" and text or nil)
@@ -998,7 +998,7 @@ local function targetSettings(target)
       local key = chosenKey()
       rows[#rows + 1] = ui.property("Key", { tooltip = "Signing keystore file (must stay the same across store updates)" }, {
         ui.path(key or "", { id = "androidKey", dialog = "openFile", pattern = "jks;keystore;p12", valid = key == nil or fs.info(key) ~= nil,
-          placeholder = "Keystore file (e.g. upload.jks)", onSubmit = function(text)
+          placeholder = "Keystore file (such as upload.jks)", onSubmit = function(text)
             -- kept with / between its folders, as every path that the editor shows (DESIGN 13.1)
             project.setSetting("androidKey", text ~= "" and paths.normal(text) or nil)
           end }),
@@ -1047,7 +1047,7 @@ function Export:view(surface)
     children[#children + 1] = ui.section("Settings", { id = "settings" }, settings)
   end
   -- dimmed while a need is missing, its tooltip saying which (DESIGN 14.4)
-  children[#children + 1] = ui.button("Export for " .. target.label, { id = "export", stretch = true, disabled = missingText ~= nil,
+  children[#children + 1] = ui.button("Export " .. target.label, { id = "export", stretch = true, disabled = missingText ~= nil,
     tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
   -- while a long export or a download runs, the panel's controls wait, so another export cannot change its settings or start beside
   -- it, and its steps show under them (DESIGN 14.4)

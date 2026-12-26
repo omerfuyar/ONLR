@@ -1003,11 +1003,11 @@ function Graph:makeFunction(name)
     end
   end
   if next(starts, next(starts)) then
-    console.add("Make Function: the flow enters the chosen blocks at more than one block, and a function has one flow in", "warn",
+    console.add("Make Function: the flow enters the selected blocks at more than one block, and a function has one flow in", "warn",
       nil, "onlr")
     return
   elseif next(ends, next(ends)) then
-    console.add("Make Function: the flow leaves the chosen blocks to more than one block, and a function has one flow out", "warn",
+    console.add("Make Function: the flow leaves the selected blocks to more than one block, and a function has one flow out", "warn",
       nil, "onlr")
     return
   end
