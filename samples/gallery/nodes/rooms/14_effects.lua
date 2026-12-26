@@ -17,7 +17,7 @@ return {
       },
     },
     room = {
-      about = "onlr.shader draws the room through moonshine's effects, a pass each, which Add effect adds. Each checkbox turns one on or off.",
+      about = "onlr.shader draws the room through moonshine's shader files, one pass each. Each checkbox turns one on or off.",
       title = "Screen effects (moonshine)",
     },
   },

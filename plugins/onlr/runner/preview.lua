@@ -16,6 +16,7 @@ local component = require("onlr.library.component")
 local shaders = require("onlr.library.shader")
 local graph = require("onlr.library.graph")
 local save = require("onlr.library.save")
+local richtext = require("onlr.library.richtext")
 
 local preview = {}
 
@@ -146,6 +147,38 @@ end
 local function loadAll()
   for _, view in pairs(views) do
     load(view)
+  end
+end
+
+-- Project-wide preview setup from manifest.topNode (DESIGN 12.3): builds the top node file, calls loadEditor on each of its
+-- components (for example, components that register custom rich-text marks), and finishes the tree immediately so no extra resources
+-- stay allocated. Re-runs when manifest.lua or the top node file (or any of its instance bases) changes.
+local topLoaded = false
+---@type table<string, boolean>?
+local topFiles
+
+local function loadTop()
+  topLoaded = true
+  topFiles = { ["manifest.lua"] = true }
+  local okManifest, manifest = pcall(data.read, "manifest.lua")
+  local path = okManifest and type(manifest) == "table" and type(manifest.topNode) == "string" and manifest.topNode ~= "" and manifest.topNode or nil
+  if not path then
+    return
+  end
+  topFiles[path] = true
+  local ok, root = pcall(build.file, path, true)
+  if ok then
+    for _, entry in ipairs(ordered(root)) do
+      topFiles[entry.node._file or path] = true
+      loadEditor(entry.node)
+    end
+    life.finish(root, data)
+  end
+end
+
+local function ensureTop()
+  if not topLoaded then
+    loadTop()
   end
 end
 
@@ -313,6 +346,7 @@ end
 -- Checks node files by building them with build.file(path, true) and calling loadEditor on each component, collecting errors as
 -- plain values without leaving any node alive (DESIGN 12.5).
 local function answerCheck(files, id)
+  ensureTop()
   local errors = {}
   local list = type(files) == "table" and files or {}
   for _, path in ipairs(list) do
@@ -362,6 +396,13 @@ function handlers.file(message, block)
     if graph.kind(message.path) == "shader" then
       loadAll()
     end
+    return
+  end
+  -- manifest.lua or topNode (or one of its bases): re-run topNode's loadEditor before rebuilding views (DESIGN 12.3)
+  if message.path == "manifest.lua" or (topFiles and topFiles[message.path]) then
+    richtext.clear()
+    loadTop()
+    loadAll()
     return
   end
   -- another file that a component reads, such as a tileset that the Tile workspace's inspector changed: every view is made again, as the
@@ -488,6 +529,7 @@ function handlers.view(message)
     end
   end
   -- a view is made again only for another file, so a file that does not load is not read again at each pan and zoom
+  ensureTop()
   if view.path ~= view.loaded then
     load(view)
   end
@@ -544,6 +586,8 @@ end
 function handlers.reload(message)
   data.forget(message.path)
   shaderview.changed(message.path)
+  richtext.clear()
+  loadTop()
   loadAll()
 end
 

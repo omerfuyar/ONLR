@@ -530,6 +530,26 @@ local function reading()
     "a first line, one on its way, and what is never one")
 end
 
+-- Top node loadEditor (DESIGN 12.3): the preview loads manifest.topNode and runs its components' loadEditor callbacks before
+-- building views, so custom rich-text marks registered there ([ghost]) parse in every node view, and drop when removed from topNode.
+local function topNodeEffectsView()
+  local runner = editor.start("gallery", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/rooms/20_text.lua", x = 0, y = 0, zoom = 1, width = 320, height = 180 })
+  runner.expect("frame", 10)
+  local bounds = assert(runner.expect("bounds", 10), "no bounds for gallery text room")
+  local withGhost = assert(nodeOf(bounds, "0wn020"), "Own marks node bounds").rect[3]
+  runner.send({ type = "shown", id = 1 })
+  -- sending an edited topNode without text_effects clears custom marks so [ghost] becomes wider raw text
+  runner.send({ type = "file", path = "nodes/top.lua" }, [[return { format = 1, id = "t0p000", name = "Top" }]])
+  runner.expect("frame", 10)
+  bounds = assert(runner.expect("bounds", 10), "no bounds after topNode edit")
+  local withoutGhost = assert(nodeOf(bounds, "0wn020"), "Own marks node bounds after edit").rect[3]
+  check.ok(withGhost < withoutGhost - 100,
+    ("topNode loadEditor parsed [ghost] in preview (width %.0f vs raw %.0f)"):format(withGhost, withoutGhost))
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 check.run(function()
   reading()
   touch()
@@ -539,6 +559,7 @@ check.run(function()
   keptView()
   slowEditor()
   animationView()
+  topNodeEffectsView()
   game()
   errors()
 end)
