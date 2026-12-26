@@ -599,7 +599,6 @@ return {
   - A Message's and a Send's arguments are of the kind `value`, which joins any pin, as the engine does not know what a message carries: a wire of another kind than the value that comes is an error at run time, as in a script.
   - A touch's `id`, which no kind of pin carries, is an argument of the touch's events and no output.
   - A Get Component of a node without the component gives `nil`, and a Get, a Set or a call of a method on it is an error at run time, which names that block, as indexing `nil` is in a script. The engine does not check a type's or a property's name before the game runs, as it does not load the other type; Get and Set keep the other type's property's kind as the editor chose it, which a change of that type does not follow.
-  - `forEach` goes over the node's list of children as it stands, as `ipairs` over `node:getChildren()` does in a script: a child that its `do` moves away with `node:setParent` makes it pass over the next.
   - A block that many flow outputs lead on to is built in each of their places, so its lines repeat in the built Lua.
   - An event whose `out` leads on to nothing builds no function, so the engine calls nothing for it.
   - An ira-script's property is of a kind that `onlr.property` declares with a default or with options alone: not a `group`, a `list`, a `component` or `values`. The graph panel offers `bool`, `integer`, `number`, `string`, `vector` and `color` (13.9).
