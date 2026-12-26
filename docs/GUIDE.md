@@ -355,7 +355,7 @@ Declare Inspector-editable properties with `onlr.property` and read them via `se
 | ------------------------ | ------------------------------------------------------- | ---------------------------------------- |
 | `bool`                   | Checkbox/toggle                                         | `boolean`                                |
 | `integer`, `number`      | Number field (plus slider when `min` and `max` are set) | `number`                                 |
-| `string`                 | Text field                                              | `string`                                 |
+| `string`                 | Text field; with `pick = "tag"`, a dropdown of tags     | `string`                                 |
 | `choice`                 | Dropdown of `choices`                                   | Selected `string`                        |
 | `color`                  | Color swatch/picker                                     | `{ r, g, b, a }`                         |
 | `image`, `sound`, `font` | Asset picker + preview                                  | Loaded LÖVE `Image`, `Source`, or `Font` |
@@ -411,15 +411,19 @@ Notes on property options:
 | Broadcast message         | `node:send("hit", 10)` (calls `hit(10)` on components that define it)                  |
 | Transform point to world  | `node:toWorld(0, 0)`                                                                   |
 
-**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script:
+**Tags** are words that mark a node, such as `enemy`. Add them in the Inspector's **Tags** row: `+` lists the tags your project uses, and **New tag** makes one named as you type. A click on a tag removes it. Filter by `#tag` in **Node hierarchy** or search by `#tag` in **Search** (`Ctrl+K`). An instance that changes its tags keeps its own list. To keep the tags that a script gave or took in a save, turn on **Tags** in the node's `onlr.saved`. Use tags to tell nodes apart in a script. A property with `pick = "tag"` lets you choose the tag in the Inspector, from the same list:
 
 ``` lua
+Coin.takenBy = onlr.property.string("player", { pick = "tag" })
+
 function Coin:contact(other)
-  if other:hasTag("player") then
+  if other:hasTag(self.takenBy) then
     self.node:destroy()
   end
 end
 ```
+
+With **None** chosen, the property is an empty text, which no node has as a tag. For several tags, declare a list: `onlr.property.list(onlr.property.string("", { pick = "tag" }))`.
 
 **Loading ahead.** `loadRoot` stops the game while the new level's images and sounds load, which you notice when they are large. `loadAhead` loads them while the game goes on, so you can show a progress bar, or load the next room while the player is still in this one:
 
