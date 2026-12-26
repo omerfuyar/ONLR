@@ -567,6 +567,10 @@ local function scriptTest(test)
   test.wait(0.2)
   save()
   check(count('name = "by"') == 0, "Undo gives the block its pins back")
+  -- and they stay so: a save, which looks at the functions again, gives the block no pins that the undo took away
+  test.wait(0.3)
+  save()
+  check(count('name = "by"') == 0, "the block keeps what Undo gave it after a save")
   os.remove("shared/calc.lua")
   -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
   local convert = rects().convertLua

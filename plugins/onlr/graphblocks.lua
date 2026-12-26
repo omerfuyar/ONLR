@@ -108,7 +108,8 @@ end
 
 -- Gives each call's block of the shown ira-script its function's pins as the annotations give them now, as one change that
 -- can be undone, whose wires to pins that are gone drop, and says in the console which blocks changed; a block whose function
--- is gone is red, with why (DESIGN 6.8, 13.9).
+-- is gone is red, with why (DESIGN 6.8, 13.9). A block takes them when its graph opens and when its function changes since then, so
+-- one whose new pins Undo took away keeps the old ones when a file is saved.
 ---@param self onlr.editor.Graph
 function gblocks.refreshCalls(self)
   local data, kind, types = self:graph()
@@ -133,17 +134,21 @@ function gblocks.refreshCalls(self)
     byKey[model.callKey(entry.call)] = byKey[model.callKey(entry.call)] or entry.call
   end
   local changed = {}
+  local seen = self.seenCalls or {}
+  self.seenCalls = seen
   for _, block in ipairs(data.blocks or {}) do
     if block.type == "call.function" then
       local now = byKey[model.callKey(block.call)]
+      local kept = now and model.kept(now)
       -- what only the editor shows of the call, its doc and its file's line, for the block's tooltip and Go to Function
       self.liveCalls[block.id] = now
       if not now then
         self.gone[block.id] = ("%s is no longer a function that a graph can call: its annotations, or its file, are gone")
           :format(tostring(type(block.call) == "table" and block.call.label))
-      elseif not format.same(model.kept(now), block.call) then
+      elseif not format.same(kept, block.call) and not format.same(kept, seen[block.id]) then
         changed[#changed + 1] = { id = block.id, call = now }
       end
+      seen[block.id] = kept
     end
   end
   if not changed[1] then
