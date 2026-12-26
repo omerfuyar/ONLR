@@ -254,6 +254,15 @@ function treeview.boundsInView(view, root, chosen)
   return nodes
 end
 
+---A canvas of a view, with one pixel for each of the panel's, as the editor asks for its size in the panel's pixels. LÖVE makes one as
+---dense as the game's window, which has several pixels for each unit on a scaled display with the manifest's highdpi (DESIGN 12.4).
+---@param w integer
+---@param h integer
+---@return love.Canvas
+function treeview.canvas(w, h)
+  return love.graphics.newCanvas(w, h, { dpiscale = 1 })
+end
+
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
 ---(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
@@ -276,8 +285,8 @@ function treeview.draw(view, root, hidden, chosen)
     return nil, false
   end
   if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
-    view.canvas = love.graphics.newCanvas(w, h)
-    view.swapped = love.graphics.newCanvas(w, h)
+    view.canvas = treeview.canvas(w, h)
+    view.swapped = treeview.canvas(w, h)
   end
   swap = swap or swapShader()
 
@@ -406,7 +415,7 @@ function treeview.draw(view, root, hidden, chosen)
   -- half seen over the nodes, so its own parts do not show through each other (DESIGN 13.3)
   if view.ghost and root then
     if not view.ghostCanvas or view.ghostCanvas:getWidth() ~= w or view.ghostCanvas:getHeight() ~= h then
-      view.ghostCanvas = love.graphics.newCanvas(w, h)
+      view.ghostCanvas = treeview.canvas(w, h)
     end
     love.graphics.push("all")
     love.graphics.setCanvas(view.ghostCanvas)

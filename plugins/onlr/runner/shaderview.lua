@@ -211,8 +211,8 @@ local function draw(view)
     return
   end
   if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
-    view.canvas = love.graphics.newCanvas(w, h)
-    view.swapped = love.graphics.newCanvas(w, h)
+    view.canvas = treeview.canvas(w, h)
+    view.swapped = treeview.canvas(w, h)
   end
   view.timed = false
   love.graphics.push("all")
