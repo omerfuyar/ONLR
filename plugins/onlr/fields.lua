@@ -5,6 +5,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
+local process = require("process")
 local project = require("project")
 local shared = require("shared")
 
@@ -145,7 +146,8 @@ end
 local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
 
 -- Where shared.openFile opens a file, for the Open button's tooltip (DESIGN 13.7): a node file in the Node workspace, a graph in Script or Shader,
--- a Lua script or a GLSL file in the code editor, and any other file in the asset viewer.
+-- a tileset in Tile, a file whose ending the user chose a program for in it, a Lua script or a GLSL file in the code editor, and any other
+-- file in the asset viewer.
 local function placeOf(path)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if project.isNodeFile(path) then
@@ -154,6 +156,13 @@ local function placeOf(path)
     return "Script"
   elseif inner:match("^ira%-shaders/.+%.lua$") then
     return "Shader"
+  elseif inner:match("^tilesets/.+%.lua$") then
+    return "Tile"
+  end
+  local kind = fs.kindOf(path)
+  local program = not (kind and kind.opens) and process.words(process.programOf(path))[1]
+  if program then
+    return program:match("[^/\\]*$")
   elseif path:match("%.lua$") or path:match("%.glsl$") then
     return "the code editor"
   end
@@ -333,7 +342,7 @@ end
 ---text is as large as the other panels' (DESIGN 13.1).
 ---@return number text, number note
 function fields.textSizes()
-  return ecs.setting.get("ecs.fontSize") or 14, STYLES.note.size or 12
+  return ui.textSize(1), ui.textSize(STYLES.note.textScale or 1)
 end
 
 ---How far a step of the wheel scrolls, ui's, for a panel that scrolls itself on the GPU, as the node view and the palette do, so the

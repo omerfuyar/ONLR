@@ -32,8 +32,6 @@ Shader.passes = onlr.property.list(onlr.property.group({
   values = onlr.property.values({ description = "Shader uniform overrides" }),
 }), {
   description = "Shader passes applied in order",
-  -- the packages' effects, such as moonshine's glow, each the passes that it needs (DESIGN 11.11)
-  presets = { field = "effects", label = "Add effect" },
 })
 
 -- The pictures that the passes draw into, by their names, kept while the size of what they draw into stays: one and two, which the
@@ -182,19 +180,18 @@ function Shader:drawTree(draw)
   end
   local first = passes[1]
   local blend = first.blend or "normal"
+  local picture = self.covers == "picture" or reads
   -- components that name one file share its shader, so each pass sends its values before it draws
   shaders.send(first.shader, first.values)
-  if self.covers ~= "picture" and shaders.has(first.shader, "nodes") then
-    onlr.warn("The first pass shades each draw, so it gets no picture of the nodes: set Covers to picture")
-  end
-  if #passes == 1 and self.covers ~= "picture" then
+  if #passes == 1 and not picture then
     through(first.shader, blend, draw)
     return
   end
-  -- the nodes go into the first picture: with draws through the first shader, which then is done
+  -- the nodes go into the first picture: with draws through the first shader, which then is done;
+  -- if any pass declares extern Image nodes, the nodes always draw into the picture first (DESIGN 10)
   local one = self:_canvas("one")
   local canvas, rest = one, 1
-  if self.covers == "picture" then
+  if picture then
     into(one, draw)
   else
     into(one, function()

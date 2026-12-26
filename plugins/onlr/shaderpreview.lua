@@ -107,12 +107,13 @@ function Preview:ask(path, width, height)
   end)
 end
 
--- Opens the system's dialog for an image of the project to draw the shader on.
+-- Opens the system's dialog for an image of the project to draw the shader on. No code can close that dialog, so the panel may be gone when
+-- the answer comes, which then goes nowhere.
 function Preview:choose()
   local folder = project.folder()
   ecs.dialog.show({ type = "openFile", filters = { { name = "Images", pattern = "png;jpg;jpeg;bmp;tga" } }, location = folder }, function(files)
     local path = files and files[1]
-    if path and path:sub(1, #folder) == folder then
+    if not self.closed and path and path:sub(1, #folder) == folder then
       self.image = path:sub(#folder + 1)
       self.panel:redraw()
     end
@@ -187,10 +188,12 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Preview:testState()
-  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop, problem = self.problem, shown = self.picture ~= nil }
+  return { image = self.image, paused = self.paused, time = self.time, loop = self.loop, problem = self.problem, shown = self.picture ~= nil,
+    choose = ui.rect(self.panel, "image") }
 end
 
 function Preview:destroy()
+  self.closed = true
   runners.setShaderView(self.id, nil)
   if self.picture then
     draw.freeImage(self.picture)
