@@ -1,5 +1,6 @@
 // A box blur along one direction, from moonshine's boxblur by Matthias Richter (MIT, library/LICENSE.txt): each pixel the mean of
 // those around it. A blur is two passes of it: one across, direction 1 0, and one down, direction 0 1.
+extern number dpiscale;
 extern vec2 direction; // default 1 0: the way it blurs, in pixels a step
 extern number radius;  // 0 to 20, default 3: how many pixels on each side
 
@@ -14,7 +15,7 @@ vec4 straight(vec4 c) {
 
 vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
   float r = floor(radius + 0.5);
-  vec2 d = direction / love_ScreenSize.xy;
+  vec2 d = direction * dpiscale / love_ScreenSize.xy;
   vec4 c = vec4(0.0);
   for (int i = -20; i <= 20; i++) {
     float f = float(i);

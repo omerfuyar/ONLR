@@ -9,8 +9,8 @@ What changed from moonshine's code:
 
 1. Each effect is one GLSL file of the shader that moonshine built, with its parameters as externs whose notes give the
    inspector their ranges and defaults (DESIGN.md, section 6.7). The parameters that moonshine's setters turned into other
-   values are the values themselves: a blur's `direction` in pixels, as `love_ScreenSize` measures the picture, and a
-   colour from 0 to 1.
+   values are the values themselves: a blur's `direction` in the game's pixels, which are the screen's divided by the
+   engine's `dpiscale` (DESIGN.md, section 6.7), and a colour from 0 to 1.
 2. The blurs, whose loops moonshine unrolled from Lua for each `sigma` or `radius`, loop up to a fixed number and pass over
    the steps beyond it, as GLSL ES needs: `blur.glsl` up to a `sigma` of 10, `boxblur.glsl` up to a `radius` of 20. God
    rays loop up to 100 `samples`.

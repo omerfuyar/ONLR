@@ -214,7 +214,7 @@ check.run(function()
   -- hold it until the next collection: sending time skips it, and forgets it (DESIGN 10)
   shaders.load("effects/clock.glsl")
   collectgarbage("collect")
-  shaders.sendTime()
+  shaders.fillAll()
   check.ok(true, "time is sent after a timed shader was collected")
 
   -- the values that a GLSL file declares, read from its text: time is the engine's, and not among them

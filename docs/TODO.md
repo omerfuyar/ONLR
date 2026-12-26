@@ -20,7 +20,6 @@ Pending areas, planned with the owner before building:
   - `time` precision on phones whose pixel shaders lack high precision (wrapping period vs jump).
   - A `bool` pin kind in ira-shaders (currently `number` 1 or 0).
   - Shaded filled `onlr.shape` batching: rectangles as a white image's quads if mesh draw calls ever hurt.
-  - **Design:** a length in pixels inside a shader, such as pixelate's squares, a blur's reach or a graph's Screen block, counts the screen's real pixels, so it covers less of the picture on a phone than on the computer, half of it at a density of 2 (DESIGN 11.11). Ways: the engine gives a shader the density as it gives `time`, and ONLR's effects and the Screen block use it, as an author's own GLSL must too; or the picture that a pass draws into has one pixel for each of the game's, the same everywhere with nothing to write, but less sharp on a phone.
   - Gradients and noise: per-stop blend, linear-light blending, gradients declared and read in ira-scripts, and 3D or auto-animated noise.
 - **Marks of a text, for later (DESIGN 10.1):** marks that change font, size, bold/italic, or embed inline images (`[font]`, `[scale]`, `[image]`).
 - **Tags, what is left (DESIGN 5, 13.4):** a `tag` property kind using the Tags row's menu, and the same menu on graph inputs taking a tag.

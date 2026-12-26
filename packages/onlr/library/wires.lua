@@ -722,9 +722,9 @@ function wires.isName(text)
   return type(text) == "string" and text:match("^[%a_][%w_]*$") ~= nil and not KEYWORDS[text]
 end
 
--- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time, LÖVE's words and GLSL's.
+-- The names that a property of an ira-shader cannot have: effect's arguments, the engine's time and dpiscale, LÖVE's words and GLSL's.
 local RESERVED = {}
-for word in ([[color tex uv screen time effect extern number Image Texel attribute const uniform varying break continue do
+for word in ([[color tex uv screen time dpiscale effect extern number Image Texel attribute const uniform varying break continue do
   for while if else in out inout float int void bool true false lowp mediump highp precision invariant discard return mat2
   mat3 mat4 vec2 vec3 vec4 ivec2 ivec3 ivec4 bvec2 bvec3 bvec4 sampler2D samplerCube struct]]):gmatch("%S+") do
   RESERVED[word] = true

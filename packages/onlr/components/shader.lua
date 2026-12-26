@@ -43,11 +43,13 @@ Shader._canvases = nil
 -- premultiplied colours.
 local ALPHA = { multiply = "premultiplied", lighten = "premultiplied", darken = "premultiplied" }
 
--- Draws with a shader and a blend, and sets back the shader and the blend that were set before.
+-- Draws with a shader and a blend, and sets back the shader and the blend that were set before. As shade does, it fills the shader's
+-- dpiscale, since what a pass draws into can have another density than the window (DESIGN 6.7).
 local function through(s, blend, draw)
   local before = love.graphics.getShader()
   local mode, alpha = love.graphics.getBlendMode()
   love.graphics.setShader(s)
+  shaders.fill(s)
   if blend ~= "normal" then
     love.graphics.setBlendMode(blend, ALPHA[blend] or "alphamultiply")
   end
@@ -126,6 +128,7 @@ local function shade(canvas, s)
   love.graphics.push("all")
   love.graphics.origin()
   love.graphics.setShader(s)
+  shaders.fill(s)
   love.graphics.setColor(1, 1, 1, 1)
   -- LÖVE's own blending: a shader that gives a colour to a transparent pixel, as a tint does, leaves it transparent
   love.graphics.setBlendMode("alpha", "alphamultiply")

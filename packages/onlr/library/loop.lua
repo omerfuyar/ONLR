@@ -58,7 +58,7 @@ end
 
 ---Calls the components' draw in the order of drawing, and each group's drawTree in its place. Called before love.draw.
 function loop.draw()
-  shaders.sendTime()
+  shaders.fillAll()
   life.draw()
 end
 

@@ -448,6 +448,8 @@ check.run(function()
   check.ok(picture and picture:find("return vec4(vec3(y), 1.0);", 1, true), "a named output's picture")
   check.ok(picture and not picture:find("time", 1, true), "declares no time when it needs none")
   check.ok(picture and picture:find("float y = position.y;", 1, true), "screen is LÖVE's screen")
+  check.ok(picture and picture:find("vec2 position = (screen / dpiscale);", 1, true) and picture:find("extern number dpiscale;", 1, true),
+    "in the game's pixels (DESIGN 6.7): " .. tostring(picture))
   compiles(picture, "a split's picture")
   check.equal(graph.blockGlsl(wave, "uv0000"):match("return ([^;]*);"), "vec4(uvValue, 0.0, 1.0)", "a vector shows red and green")
   check.equal(graph.blockGlsl(wave, "c0mb1n", "xyz"):match("return ([^;]*);"), "vec4(xyz, 1.0)",
