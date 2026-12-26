@@ -33,6 +33,7 @@ local wires = model.wires
 ---@field asked string? what it asked of the preview last, so it asks again only when that changes
 ---@field openDescriptions table<string, true> property names whose Description field is expanded
 ---@field descOpen boolean? whether the Description section is open; nil defaults to open only when non-empty
+---@field seenCalls table<string, table>? each call block's function as the block was last held against it, since its graph opened (DESIGN 13.9)
 ---@field liveCalls table<string, onlr.Call>? each call block's function as the calls give it now, with its doc and line (DESIGN 13.9)
 ---@field gone table<string, string>? error message per call block whose function is no longer available
 ---@field messages table<string, string>? cached package message descriptions by message name
@@ -551,6 +552,7 @@ function Graph:show(path)
     self.inside = nil
     self.descOpen = nil
     self.openDescriptions = {}
+    self.seenCalls = nil
   end
   self.file = path
   self.kind = path and project.graphKind(path) or self.kind
