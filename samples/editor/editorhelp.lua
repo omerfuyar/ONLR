@@ -98,6 +98,60 @@ function help.ready(test)
   test.wait(0.5)
 end
 
+-- Waits until the preview has answered the declarations of the named component types.
+function help.waitTypes(test, names, seconds)
+  help.check(help.waitUntil(test, function()
+    for _, name in ipairs(names) do
+      if not test.call("onlr.typeAnswered", name) then
+        return false
+      end
+    end
+    return true
+  end, seconds or 20), "the preview answers " .. table.concat(names, ", "))
+end
+
+function help.hasPanel(test, typeName)
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == typeName then
+      return true
+    end
+  end
+  return false
+end
+
+-- Closes the asset viewer under the inspector so the inspector gets the whole column.
+function help.closeViewer(test)
+  local viewer = test.rect(help.panelOf(test, "viewer.file"))
+  test.click(viewer.x + viewer.width / 2, viewer.y + viewer.height / 2)
+  test.call("ecs.layout.close")
+  help.waitUntil(test, function()
+    return not help.hasPanel(test, "viewer.file")
+  end, 2)
+end
+
+-- Waits until the editor's in-memory text of a node file (nodes/start.lua by default) holds needle.
+function help.waitText(test, needle, seconds, file)
+  return help.waitUntil(test, function()
+    return test.call("onlr.text", file or "nodes/start.lua"):find(needle, 1, true) ~= nil
+  end, seconds or 4)
+end
+
+-- Lets the editor read a change on disk that nothing shows, such as a file put back as the editor holds it: fs's watch reads
+-- changes ten times a second, and the editor reads them 0.05 seconds after the first (DESIGN 13.6).
+function help.settle(test)
+  test.wait(0.5)
+end
+
+-- Types text into an inspected field, confirms with Return and saves.
+function help.typeInto(test, id, typed)
+  test.click(help.inspected(test, id, 0.3))
+  test.key("Ctrl+A")
+  test.text(typed)
+  test.key("Return")
+  test.wait()
+  help.save(test)
+end
+
 -- The inspector's rows are found by their ids, whose rectangles the inspector saves (DESIGN 16), as A's "aaaaaa:thing:speed".
 -- A row outside the inspector's view is brought into it with the wheel, as a user scrolls. It gives the place across and down the row,
 -- its middle when left out.

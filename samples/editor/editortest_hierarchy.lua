@@ -1,0 +1,411 @@
+-- The editor's test of the node hierarchy (DESIGN 16): instance changes, delete cleanup, duplication, selection history, hide/lock marks,
+-- search, inline rename, drag reorder, Save as Node File, drag onto Files and Open Base.
+-- Runs beside editortest.lua on a copy of the sample of its own.
+
+local help = dofile("editorhelp.lua")
+local read, check, panelOf, showTab, waitUntil, save = help.read, help.check, help.panelOf, help.showTab, help.waitUntil, help.save
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    local start, outer = read("nodes/start.lua"), read("nodes/outer.lua")
+    local view = test.rect(panelOf(test, "onlr.view"))
+    local tree = test.rect(panelOf(test, "onlr.hierarchy"))
+    local function at(x, y)
+      return view.x + x + 40, view.y + y + 40
+    end
+    local function row(i)
+      return tree.x + 60, tree.y + 71 + 21 * (i - 1)
+    end
+    local function chosen()
+      return test.panel(panelOf(test, "onlr.hierarchy")).test.chosen
+    end
+    local function waitText(needle, seconds)
+      return help.waitText(test, needle, seconds)
+    end
+
+    help.ready(test)
+    help.waitTypes(test, { "thing", "onlr.shape" })
+    test.call("onlr.pivotOwn")
+
+    -- a node of an instance's base is changed by a change of the instance
+    local x, y = at(208, 112)
+    test.drag(x, y, x + 10, y + 20)
+    waitText('["t1p000"] = {\n            posX = 10,\n            posY = 84,\n          },')
+    save(test)
+    local changed = read("nodes/start.lua")
+    check(changed:find('%["t1p000"%] = {\n            posX = 10,\n            posY = 84,\n          },'), "the instance holds the change:\n" .. changed)
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the change of the instance is undone, and its table with it")
+
+    -- deleting a node clears what names it, in every node file, as one change
+    x, y = at(136, 56)
+    test.click(x, y)
+    test.key("Delete")
+    waitUntil(test, function() return not test.call("onlr.text", "nodes/start.lua"):find("bbbbbb", 1, true) end, 2)
+    save(test)
+    local deleted = read("nodes/start.lua")
+    check(not deleted:find("bbbbbb"), "the node is gone, and the properties that named it:\n" .. deleted)
+    check(deleted:find("speed = 25"), "the node's other values stay")
+    local outerNow = read("nodes/outer.lua")
+    check(not outerNow:find("bbbbbb"), "another file's change and property that named the node are gone:\n" .. outerNow)
+    check(outerNow:find('%["p4rt01/t1p000"%]'), "its other change stays")
+    test.key("Ctrl+Z")
+    waitText("bbbbbb")
+    save(test)
+    check(read("nodes/start.lua") == start and read("nodes/outer.lua") == outer, "one undo puts both files back")
+    -- undoing it opens a view of the file that the change was made in when none shows it, and not of the files that it kept right
+    -- (DESIGN 13.6)
+    local opened = false
+    for _, panel in ipairs(test.panels()) do
+      opened = opened or (panel.type == "onlr.view" and panel.title == "outer.lua")
+    end
+    check(not opened, "the undo opens no view of the other file that it changed")
+
+    -- Ctrl+D duplicates the chosen node: the copy has a new id, and names what the first one names
+    x, y = at(70, 70)
+    test.click(x, y)
+    test.key("Ctrl+D")
+    waitUntil(test, function()
+      local _, c = test.call("onlr.text", "nodes/start.lua"):gsub('name = "A"', "")
+      return c == 2
+    end, 2)
+    save(test)
+    local doubled = read("nodes/start.lua")
+    local _, count = doubled:gsub('name = "A"', "")
+    check(count == 2, "the node is there twice:\n" .. doubled)
+    _, count = doubled:gsub('id = "aaaaaa"', "")
+    check(count == 1, "the copy has an id of its own")
+    _, count = doubled:gsub('target = "bbbbbb"', "")
+    check(count == 2, "the copy names the node that the first one names")
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the copy is undone")
+
+    -- choosing is a record of the history, which marks no file unsaved: after A and then B are chosen, undo chooses A again,
+    -- so Delete deletes A; and the copy that Duplicate chose is one record with the copy, so one undo takes both (DESIGN 13.6)
+    test.click(x, y)
+    local bx, by = at(136, 56)
+    test.click(bx, by)
+    test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = false }, "choosing marks nothing unsaved")
+    test.key("Ctrl+Z")
+    test.key("Delete")
+    waitUntil(test, function() return not test.call("onlr.text", "nodes/start.lua"):find('id = "aaaaaa"', 1, true) end, 2)
+    save(test)
+    deleted = read("nodes/start.lua")
+    check(not deleted:find('id = "aaaaaa"') and deleted:find('id = "bbbbbb"'), "undo chose A again, which Delete deleted:\n" .. deleted)
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the delete is undone")
+    -- the undo chooses A again, as it was chosen before the delete; redo chooses nothing, and undo A again (DESIGN 13.6)
+    test.match(chosen(), { "aaaaaa" }, "undo chooses the deleted node again")
+    test.key("Ctrl+Y")
+    test.match(chosen(), {}, "redo of the delete chooses nothing")
+    test.key("Ctrl+Z")
+    test.match(chosen(), { "aaaaaa" }, "and undo chooses it again")
+    test.click(x, y)
+    test.key("Ctrl+D")
+    test.key("Ctrl+Z")
+    -- Backspace deletes as Delete does (DESIGN 13.9)
+    test.key("Backspace")
+    save(test)
+    deleted = read("nodes/start.lua")
+    check(not deleted:find('id = "aaaaaa"'), "one undo took the copy and its choice, so A was chosen, and Backspace deleted it:\n" .. deleted)
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the delete is undone")
+
+    -- in the node hierarchy, a click chooses a node alone, Ctrl adds a node or takes it out, and Shift chooses the shown nodes from
+    -- the last one clicked; the rows are Start, A, B and Part (DESIGN 13.4)
+    local rx, ry = row(2)
+    test.click(rx, ry)
+    test.match(chosen(), { "aaaaaa" }, "a click chooses A")
+    rx, ry = row(3)
+    test.click(rx, ry, nil, "Ctrl")
+    test.match(chosen(), { "bbbbbb", "aaaaaa" }, "Ctrl adds B")
+    rx, ry = row(2)
+    test.click(rx, ry, nil, "Ctrl")
+    test.match(chosen(), { "bbbbbb" }, "Ctrl takes A out")
+    rx, ry = row(4)
+    test.click(rx, ry, nil, "Shift")
+    check(#chosen() == 2 and chosen()[1] == "bbbbbb", "Shift chooses B and Part: " .. table.concat(chosen(), ", "))
+    -- Shift+A adds every node under the chosen ones, Part's Tip too, and Ctrl+A chooses every node of the file (DESIGN 13.4)
+    test.key("Shift+A")
+    local function has(list, path)
+      for _, p in ipairs(list) do
+        if p == path then
+          return true
+        end
+      end
+    end
+    local with = chosen()
+    check(#with == 3 and has(with, "bbbbbb") and has(with, "p4rt01") and has(with, "p4rt01/t1p000"),
+      "Shift+A chooses B, Part and Tip: " .. table.concat(with, ", "))
+    test.key("Ctrl+A")
+    local all = chosen()
+    check(has(all, "aaaaaa") and has(all, "p4rt01/t1p000") and #all > #with, "Ctrl+A chooses every node: " .. table.concat(all, ", "))
+    -- Duplicate takes the topmost of the chosen nodes, with all under them, once: with every node chosen that is Start, which is the file's
+    -- first node and is not duplicated, so the file stays as it was, and A, B and Part are not copied apart from it
+    test.key("Ctrl+D")
+    test.wait()
+    save(test)
+    check(read("nodes/start.lua") == start, "Duplicate copies a chosen node's chosen children with it, not again:\n" .. read("nodes/start.lua"))
+
+    -- as in every tree (OpenECS-std DESIGN 5), Right opens the chosen node and Left closes it: Part shows Tip under it
+    rx, ry = row(4)
+    test.click(rx, ry)
+    test.key("Right")
+    test.match(test.panel(panelOf(test, "onlr.hierarchy")).test.open, { p4rt01 = true }, "Right opens Part")
+    test.key("Left")
+    check(not test.panel(panelOf(test, "onlr.hierarchy")).test.open.p4rt01, "Left closes it")
+    test.wait(0.5)
+
+    -- H hides the chosen node in the node view, and L locks it there: a click in the view chooses neither. The marks are the
+    -- project's settings, not the node file's, and H and L again take them off (DESIGN 13.3, 13.4)
+    local function settings()
+      return read(".onlr/editor.lua")
+    end
+    rx, ry = row(2)
+    test.click(rx, ry)
+    test.key("H")
+    waitUntil(test, function() return settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') ~= nil end, 2)
+    check(settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true'), "H hides A:\n" .. settings())
+    local vx, vy = at(70, 70)
+    test.click(vx, vy)
+    test.match(chosen(), {}, "a hidden node is not chosen in the view: " .. table.concat(chosen(), ","))
+    test.click(rx, ry)
+    test.key("H")
+    test.key("L")
+    waitUntil(test, function() return settings():find('locked = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') ~= nil end, 2)
+    check(settings():find('locked = {%s*%["nodes/start.lua"%] = {%s*aaaaaa = true') and not settings():find("hidden = {%s*%["),
+      "H shows A again, and L locks it:\n" .. settings())
+    test.click(vx, vy)
+    test.match(chosen(), {}, "a locked node is not chosen in the view")
+    test.click(rx, ry)
+    test.key("L")
+    waitUntil(test, function() return not settings():find('aaaaaa = true', 1, true) end, 2)
+    test.click(vx, vy)
+    test.match(chosen(), { "aaaaaa" }, "an unlocked node is chosen again")
+    -- each row has an eye and a lock at its end, which a click turns as H and L do, and which choose nothing; they are icons, as
+    -- square as the row is high, not words
+    local function markAt(id)
+      local r = assert(test.panel(panelOf(test, "onlr.hierarchy")).test.marks[id], "the node hierarchy shows " .. id)
+      return tree.x + r.x + r.width / 2, tree.y + r.y + r.height / 2
+    end
+    for _, mark in ipairs({ "hidden", "locked" }) do
+      local r = test.panel(panelOf(test, "onlr.hierarchy")).test.marks["bbbbbb:" .. mark]
+      check(r.width <= r.height + 1, "B's " .. mark .. " mark is an icon, " .. r.width .. " wide and " .. r.height .. " high")
+    end
+    test.click(markAt("bbbbbb:hidden"))
+    waitUntil(test, function() return settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*bbbbbb = true') ~= nil end, 2)
+    check(settings():find('hidden = {%s*%["nodes/start.lua"%] = {%s*bbbbbb = true'), "a click on B's eye hides it:\n" .. settings())
+    test.match(chosen(), { "aaaaaa" }, "and chooses nothing")
+    test.click(markAt("bbbbbb:hidden"))
+    waitUntil(test, function() return not settings():find("bbbbbb = true", 1, true) end, 2)
+    check(not settings():find("bbbbbb = true"), "another click shows it again:\n" .. settings())
+    check(read("nodes/start.lua") == start, "the marks leave the node file as it was")
+
+    -- the search shows the nodes whose name holds the text, and with t:, those with a component of a type: thing is on A, B
+    -- and Part's Tip, so Start, A, B, Part and Tip show, opened
+    test.click(tree.x + 150, tree.y + 42)
+    test.text("t:thing")
+    test.wait()
+    rx, ry = row(5)
+    test.click(rx, ry)
+    test.match(chosen(), { "p4rt01/t1p000" }, "the search shows Tip, under Part, opened")
+    test.click(tree.x + 150, tree.y + 42)
+    test.key("Ctrl+A")
+    test.key("Backspace")
+    test.key("Return")
+    test.wait()
+
+    -- F2 renames the chosen node in its row, whose field has the whole name selected, and Return takes the name
+    rx, ry = row(2)
+    test.click(rx, ry)
+    test.key("F2")
+    test.wait()
+    test.text("Lead")
+    test.key("Return")
+    waitText('name = "Lead"')
+    save(test)
+    check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Lead"'), "F2 renames the node:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    save(test)
+    -- so does Rename, the second entry of the node's menu, after Add child
+    test.click(rx, ry, 3)
+    test.key("Down")
+    test.key("Return")
+    test.wait()
+    test.text("Head")
+    test.key("Return")
+    waitText('name = "Head"')
+    save(test)
+    check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Head"'), "the menu renames the node:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    save(test)
+    -- Escape leaves the name as it was
+    test.click(rx, ry)
+    test.key("F2")
+    test.wait()
+    test.text("Gone")
+    test.key("Escape")
+    save(test)
+    check(read("nodes/start.lua") == start, "Escape leaves the node's name:\n" .. read("nodes/start.lua"))
+
+    -- a node dragged in the node hierarchy moves in the tree: onto the upper quarter of a row before that node, and onto its middle into it
+    -- (DESIGN 13.4); each move is one change
+    local fromX, fromY = row(3)
+    local toX, toY = row(2)
+    test.drag(fromX, fromY, toX, toY - 8)
+    waitUntil(test, function()
+      local t = test.call("onlr.text", "nodes/start.lua")
+      local b, a = t:find('"bbbbbb"', 1, true), t:find('"aaaaaa"', 1, true)
+      return b and a and b < a
+    end, 2)
+    save(test)
+    local moved = read("nodes/start.lua")
+    check(moved:find('"bbbbbb"', 1, true) < moved:find('"aaaaaa"', 1, true), "B moves before A:\n" .. moved)
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the move is undone")
+    fromX, fromY = row(2)
+    toX, toY = row(3)
+    test.drag(fromX, fromY, toX, toY)
+    waitUntil(test, function()
+      return test.call("onlr.text", "nodes/start.lua"):find('name = "B",.-children = {%s*{%s*id = "aaaaaa"') ~= nil
+    end, 2)
+    save(test)
+    moved = read("nodes/start.lua")
+    check(moved:find('name = "B",.-children = {%s*{%s*id = "aaaaaa"'), "A moves into B:\n" .. moved)
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start, "the move into B is undone")
+
+    -- while a node is dragged, the tree marks where it lands, and never a landing inside the node itself: B held over A's middle draws a
+    -- box around A, and Start held there, A's parent, draws none, so A's row differs between the two; it would be the same with a box in
+    -- both (DESIGN 13.4)
+    local ax, ay = row(2)
+    local function held(i)
+      local hx, hy = row(i)
+      test.press(hx, hy)
+      test.move(hx, hy + 12)
+      test.move(ax, ay)
+      local pixels = {}
+      for px = tree.x + 2, tree.x + tree.width - 2 do
+        pixels[#pixels + 1] = test.pixel(px, ay)
+      end
+      test.key("Escape")
+      test.release(ax, ay)
+      return pixels
+    end
+    local boxed, refused = held(3), held(1)
+    local differs = false
+    for i, pixel in ipairs(boxed) do
+      differs = differs or pixel ~= refused[i]
+    end
+    check(differs, "a node held over its own child draws no box, as one held over another node does")
+    save(test)
+    check(read("nodes/start.lua") == start, "a drag that Escape ends moves nothing")
+    test.wait(0.2)
+
+    -- Save as Node File, the last entry of a node's menu in the node hierarchy that A can use, writes the node to a new node file named after it, and
+    -- puts an instance of it in its place; Up goes round from the menu's first entry to its last
+    test.click(at(70, 70))
+    waitUntil(test, function() return chosen()[1] == "aaaaaa" end, 2)
+    rx, ry = row(2)
+    test.click(rx, ry, 3)
+    test.key("Up")
+    test.key("Return")
+    waitUntil(test, function() return read("nodes/a.lua") ~= "" end, 2)
+    local hero = read("nodes/a.lua")
+    check(hero:find('id = "aaaaaa"') and hero:find("speed = 25"), "the new node file holds the node:\n" .. hero)
+    check(not hero:find("bbbbbb"), "without the values that name a node outside it")
+    test.click(at(70, 70))
+    save(test)
+    local heldText = read("nodes/start.lua")
+    check(heldText:find('base = "nodes/a.lua"'), "an instance is in the node's place:\n" .. heldText)
+    check(heldText:find('%["aaaaaa"%] = {\n            components = {\n              thing = {\n                friend = "bbbbbb",\n                target = "bbbbbb",'),
+      "and its change sets the values that name the node outside")
+    -- the click chose the instance, a record of its own, so the second undo takes the node file back
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+    save(test)
+    check(read("nodes/start.lua") == start and read("nodes/a.lua") == "", "undoing it puts the node back, and deletes the new file")
+    -- wait past the 50 ms folder watch so a deletion from the undo itself never drops its redo record before Ctrl+Y
+    test.wait(0.1)
+    -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
+    do
+      local function becomes(key, text)
+        for _ = 1, 3 do
+          test.key(key)
+          for _ = 1, 30 do
+            if read("nodes/a.lua") == text then
+              return true
+            end
+            test.wait(0.1)
+          end
+        end
+        return false
+      end
+      check(becomes("Ctrl+Y", hero), "a redo writes the new file again:\n" .. read("nodes/a.lua"))
+      check(becomes("Ctrl+Z", ""), "the undo deletes it again")
+    end
+
+    -- a node dragged onto the files panel is saved as a node file in the folder that it lands on, or in nodes/ when that folder is outside
+    -- it, as Save as node file does, and an instance takes its place, as one change (DESIGN 13.5)
+    do
+      local filesRect = showTab(test, "files.tree", "console.log", 30)
+      fromX, fromY = row(3)
+      -- dropped on the tree's top, the project's folder, it goes to nodes/
+      local choiceBefore = test.call("onlr.chosen")
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      waitUntil(test, function() return read("nodes/b.lua") ~= "" end, 2)
+      save(test)
+      check(read("nodes/b.lua") ~= "" and read("nodes/start.lua"):find('base = "nodes/b.lua"', 1, true),
+        "B dropped on the files panel becomes nodes/b.lua, an instance in its place:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save(test)
+      check(read("nodes/start.lua") == start, "one change takes the drop back:\n" .. read("nodes/start.lua"))
+      check(read("nodes/b.lua") == "", "the undo deletes nodes/b.lua")
+      -- the undo opens no view of outer.lua, which the change kept right (DESIGN 13.6)
+      for _, panel in ipairs(test.panels()) do
+        check(not (panel.type == "onlr.view" and test.panel(panel.id).test.file == "nodes/outer.lua"), "the undo opens no view of outer.lua")
+      end
+      -- with A and B chosen, a drag of B saves each of them, as one change
+      test.call("onlr.choose", "nodes/start.lua", { "aaaaaa", "bbbbbb" })
+      test.wait(0.1)
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      waitUntil(test, function() return read("nodes/a.lua") ~= "" and read("nodes/b.lua") ~= "" end, 2)
+      save(test)
+      local both = read("nodes/start.lua")
+      check(read("nodes/a.lua"):find('id = "aaaaaa"', 1, true) and read("nodes/b.lua"):find('id = "bbbbbb"', 1, true)
+        and both:find('base = "nodes/a.lua"', 1, true) and both:find('base = "nodes/b.lua"', 1, true),
+        "a drag of B with A chosen saves both, an instance in each one's place:\n" .. both)
+      test.key("Ctrl+Z")
+      save(test)
+      check(read("nodes/start.lua") == start and read("nodes/a.lua") == "" and read("nodes/b.lua") == "",
+        "one change takes both back, and deletes their files:\n" .. read("nodes/start.lua"))
+      test.wait(0.1)
+      test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
+    end
+
+    -- Open Base, the last entry of an instance's menu in the node hierarchy, opens its base in a node view
+    rx, ry = row(4)
+    test.click(rx, ry, 3)
+    test.key("Up")
+    test.key("Return")
+    local openedBase = waitUntil(test, function()
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == "onlr.view" and test.panel(panel.id).title == "part.lua" then
+          return true
+        end
+      end
+      return false
+    end, 2)
+    check(openedBase, "Open Base opens part.lua")
+
+    help.noFault(test)
+  end,
+}
