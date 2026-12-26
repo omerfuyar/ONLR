@@ -58,7 +58,7 @@ local function gitTest(test)
   file:write(start)
   file:close()
   test.wait(1)
-  os.execute(("rm -rf '%s.git'"):format(here))
+  help.remove(test, ".git")
 end
 
 return {

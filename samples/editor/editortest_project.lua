@@ -91,10 +91,10 @@ end
 -- A function of its own, as the test's run holds as many locals as Lua allows.
 local function newProjectTest(test, save, waitUntil)
   save()
-  local here = assert(os.getenv("PWD"), "the test runs in a folder")
+  local here = help.here(test)
   local beside = here:match("^(.*/)[^/]+/?$")
   local made = beside .. "new-game-2/"
-  os.execute(("rm -rf '%s'"):format(made))
+  help.remove(test, made)
   local function shown(type)
     for _, panel in ipairs(test.panels()) do
       if panel.type == type and pcall(test.rect, panel.id) then
@@ -199,11 +199,7 @@ local function newProjectTest(test, save, waitUntil)
   check(read(made .. "packages/onlr/manifest.lua"):find('name = "onlr"', 1, true), "the new project holds the engine")
   check(read(made .. "packages/flux/manifest.lua") ~= "" and read(made .. "packages/bump/manifest.lua") == "", "the new project holds the ticked package only")
   for _, dir in ipairs({ "components", "shared", "ira-scripts", "ira-shaders" }) do
-    local handle = io.popen(("test -d '%s%s' && echo yes"):format(made, dir))
-    check(handle and handle:read("*a"):find("yes", 1, true), "the new project has the folder " .. dir)
-    if handle then
-      handle:close()
-    end
+    test.match(test.call("fs.info", made .. dir), { type = "folder" }, "the new project has the folder " .. dir)
   end
   check(not shown("onlr.start"), "the Start panel goes when a project opens")
   -- the menu Panel's Start shows it with a project open too, with its form and the projects opened last, to make or open another
@@ -385,7 +381,7 @@ local function newProjectTest(test, save, waitUntil)
     local p = s and test.panel(s)
     return test.call("onlr.folder") == "" and p and p.test and p.test.rects and p.test.rects.recent1 ~= nil
   end), "Start panel offers recent project")
-  os.execute(("rm -rf '%spackages/bump'"):format(made))
+  help.remove(test, made .. "packages/bump")
   do
     local m = read(made .. "manifest.lua")
     m = m:gsub('(bump = {.-version = )"[^"]+"', '%1"0.0.1"', 1)
@@ -466,7 +462,7 @@ local function newProjectTest(test, save, waitUntil)
 
   test.call("onlr.open", here)
   test.wait(0.5)
-  os.execute(("rm -rf '%s'"):format(made))
+  help.remove(test, made)
 end
 
 local function filesAndBackTest(test, waitUntil)

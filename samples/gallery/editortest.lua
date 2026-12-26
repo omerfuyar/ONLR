@@ -6,13 +6,18 @@ local help = dofile("../../../../samples/editor/editorhelp.lua")
 local check, panelOf = help.check, help.panelOf
 
 -- The .lua files of a folder of the project and its subfolders, sorted.
-local function files(folder)
+local function files(test, folder)
   local found = {}
-  local list = assert(io.popen(("find %s -name '*.lua'"):format(folder)))
-  for path in list:lines() do
-    found[#found + 1] = path
+  local function gather(path)
+    for _, entry in ipairs(assert(test.call("fs.list", help.here(test) .. path, ""))) do
+      if entry.type == "folder" then
+        gather(path .. entry.name .. "/")
+      elseif entry.name:find("%.lua$") then
+        found[#found + 1] = path .. entry.name
+      end
+    end
   end
-  list:close()
+  gather(folder .. "/")
   table.sort(found)
   check(#found > 0, folder .. " holds files")
   return found
@@ -53,7 +58,7 @@ return {
       return test.call("onlr.previewReady")
     end, 60), "the preview runs")
 
-    for _, path in ipairs(files("nodes")) do
+    for _, path in ipairs(files(test, "nodes")) do
       test.call("onlr.openFile", path)
       check(help.waitUntil(test, function()
         local view = showing(test, "onlr.view", path)
@@ -66,7 +71,7 @@ return {
 
     local lying = {}
     for _, folder in ipairs({ "ira-scripts", "ira-shaders" }) do
-      for _, path in ipairs(files(folder)) do
+      for _, path in ipairs(files(test, folder)) do
         local blocks = dofile(path).blocks
         test.call("onlr.openGraph", path)
         check(help.waitUntil(test, function()

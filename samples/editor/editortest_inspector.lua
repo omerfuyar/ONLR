@@ -280,7 +280,7 @@ return {
     local opened = false
     for _ = 1, 20 do
       test.wait(0.1)
-      opened = io.open("components/thing.lua.opened") ~= nil
+      opened = help.exists("components/thing.lua.opened")
       if opened then
         break
       end
@@ -407,7 +407,7 @@ return {
     -- folder, and one outside it is refused (DESIGN 13.4)
     test.click(inspected("aaaaaa:thing:picture:path", 0.3))
     test.key("Ctrl+A")
-    test.text(os.getenv("PWD") .. "/images/coin.png")
+    test.text(help.here(test) .. "images/coin.png")
     test.key("Return")
     waitText('picture = "images/coin.png"')
     save(test)
@@ -424,7 +424,7 @@ return {
     check(read("nodes/start.lua") == start, "a path outside the project is refused")
     -- a file from outside the project dropped on a file's row is copied into the project first, after asking, as a drop on a node
     -- view is (DESIGN 13.4)
-    local gem = os.getenv("PWD") .. "/../gem_inspector.png"
+    local gem = help.here(test) .. "../gem_inspector.png"
     local gemFile = assert(io.open(gem, "wb"))
     gemFile:write(read("images/coin.png"))
     gemFile:close()
