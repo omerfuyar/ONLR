@@ -1,0 +1,396 @@
+-- The editor's test of files, disk watching and history (DESIGN 16): folder replacement, History panel, Action bar, Files icons and rename,
+-- external changes and conflict prompts, broken node files and unused instance changes.
+-- Runs beside editortest.lua on a copy of the sample of its own.
+
+local help = dofile("editorhelp.lua")
+local read, check, panelOf, showTab, waitUntil, save, settle = help.read, help.check, help.panelOf, help.showTab, help.waitUntil, help.save, help.settle
+
+return {
+  preset = "../../../../preset.lua",
+  files = { "manifest.lua" },
+  run = function(test)
+    local start = read("nodes/start.lua")
+    local view = test.rect(panelOf(test, "onlr.view"))
+    local tree = test.rect(panelOf(test, "onlr.hierarchy"))
+    local function at(x, y)
+      return view.x + x + 40, view.y + y + 40
+    end
+    local function row(i)
+      return tree.x + 60, tree.y + 71 + 21 * (i - 1)
+    end
+    local function chosen()
+      return test.panel(panelOf(test, "onlr.hierarchy")).test.chosen
+    end
+    local function has(list, path)
+      for _, p in ipairs(list) do
+        if p == path then
+          return true
+        end
+      end
+    end
+    local function waitText(needle, seconds)
+      return help.waitText(test, needle, seconds)
+    end
+
+    help.ready(test)
+    help.waitTypes(test, { "thing", "onlr.shape" })
+    -- with Own place, the move gizmo sits at A's corner, leaving A's middle pixel red
+    test.call("onlr.pivotOwn")
+    help.closeViewer(test)
+    local inspector = test.rect(panelOf(test, "onlr.inspector"))
+
+    -- a folder that is moved away and made again with other files in it, before the editor reads the changes, as git can do when it
+    -- changes branches: the editor reads the files that the new folder holds, so the node that part.lua gains shows in its instance, and
+    -- the old folder brought back takes it away again (DESIGN 13.6). The editor runs only while the test waits, so it sees all at once.
+    -- its clicks on A are apart, so no two make a double click, which would frame A (OpenECS-std DESIGN 5)
+    local function instanceHasNew()
+      test.wait(0.6)
+      test.click(row(2))
+      test.key("Ctrl+A")
+      local all = chosen()
+      test.wait(0.6)
+      test.click(row(2))
+      return has(all, "p4rt01/n3w000") == true
+    end
+    check(not instanceHasNew(), "Part's instance holds Tip only")
+    assert(os.rename("nodes", "nodes.away"))
+    os.execute("mkdir nodes")
+    for _, name in ipairs({ "start.lua", "outer.lua", "part.lua" }) do
+      local text = read("nodes.away/" .. name)
+      if name == "part.lua" then
+        text = text:gsub("\n  children = {\n", '\n  children = {\n    {\n      id = "n3w000",\n      name = "New",\n    },\n', 1)
+      end
+      local made = assert(io.open("nodes/" .. name, "wb"))
+      made:write(text)
+      made:close()
+    end
+    check(waitUntil(test, instanceHasNew, 10), "the files of a folder made again are read: Part's instance holds its new node")
+    os.execute("rm -rf nodes && mv nodes.away nodes")
+    check(waitUntil(test, function()
+      return not instanceHasNew()
+    end, 10), "the folder brought back is read again")
+
+    -- a deleted base breaks only its instance: the rest of the file still shows in the node hierarchy, and A is chosen there; the base back
+    -- gives the instance back (DESIGN 9)
+    local partText = read("nodes/part.lua")
+    test.click(row(3))
+    os.remove("nodes/part.lua")
+    settle(test)
+    test.click(row(2))
+    test.match(chosen(), { "aaaaaa" }, "the node hierarchy works without the instance's base")
+    test.wait(0.5)
+    do
+      local nodeView = test.panel(panelOf(test, "onlr.view", 1)).test
+      check(nodeView.error == nil, "the node view draws the rest of the file without the instance's base: " .. tostring(nodeView.error))
+    end
+    local back = assert(io.open("nodes/part.lua", "wb"))
+    back:write(partText)
+    back:close()
+    test.wait(0.5)
+
+    -- build enough history records (10+) to exercise scrolling in History and the Action bar's step count
+    local action = panelOf(test, "onlr.action")
+    local function done()
+      return test.panel(action).test.position
+    end
+    for _ = 1, 6 do
+      test.click(row(3))
+      test.click(row(2))
+    end
+    save(test)
+    local before = read("nodes/start.lua")
+    local held = done()
+    check(held >= 10, "the history holds at least 10 records: " .. held)
+    -- the Action bar's count of steps stays on its one line, cut with an ellipsis (DESIGN 13.1)
+    do
+      local actionState = test.panel(action).test
+      check(actionState.count >= 10 and actionState.countRect.y + actionState.countRect.height <= test.rect(action).height
+        and actionState.text:find(" of " .. actionState.count .. " steps", 1, true),
+        "the Action bar's count fits its line: " .. actionState.count .. " steps")
+    end
+
+    -- OpenECS-std's History panel, the tab beside the inspector, lists every record, the newest first: a click on its last row, before
+    -- every change, undoes them all, and Redo brings them back (DESIGN 13.6)
+    local history = panelOf(test, "history.list")
+    local list = showTab(test, "history.list", "onlr.inspector", 150)
+    -- the History panel shows the project's history, the default, as no panel with one of its own has had the focus (DESIGN 13.6)
+    test.match(test.panel(history).test.shown, "onlr", "the History panel shows the project's history")
+    do
+      local records = test.panel(history).test.records
+      -- the last row may be below the list's end, so the wheel brings it into view
+      for _ = 1, 40 do
+        if test.panel(history).test.before then
+          break
+        end
+        test.wheel(list.x + records.x + 60, list.y + records.y + records.height / 2, -3)
+        test.wait(0.05)
+      end
+      local beforeAll = test.panel(history).test.before
+      check(beforeAll ~= nil, "the History panel shows its last row, before every change")
+      test.click(list.x + beforeAll.x + 60, list.y + beforeAll.y + beforeAll.height / 2)
+      waitUntil(test, function() return done() == 0 end, 2)
+      check(done() == 0, "a click on the last row undoes every record: " .. done())
+    end
+    check(read("nodes/start.lua") == before, "undoing gives no unsaved file a new text on disk")
+    for _ = 1, held do
+      test.key("Ctrl+Y")
+    end
+    waitUntil(test, function() return done() == held end, 2)
+    check(done() == held, "Ctrl+Y in the History panel brings them back: " .. done())
+    save(test)
+    check(read("nodes/start.lua") == before, "as they were:\n" .. read("nodes/start.lua"))
+    -- the Action bar's Undo and Redo act on the same history
+    local function press(id)
+      local bar, button = test.rect(action), test.panel(action).test[id]
+      test.click(bar.x + button.x + button.width / 2, bar.y + button.y + button.height / 2)
+    end
+    press("undo")
+    waitUntil(test, function() return done() == held - 1 end, 2)
+    check(done() == held - 1, "the Action bar's Undo undoes one record: " .. done())
+    press("redo")
+    waitUntil(test, function() return done() == held end, 2)
+    check(done() == held, "and its Redo redoes it: " .. done())
+    -- the inspector shows again, for the rest of the test
+    showTab(test, "onlr.inspector", "history.list", 40)
+
+    -- a file that goes back to what is on disk takes out every record that changed it: after a change of start.lua is saved and the
+    -- file is written outside the editor, undo does not change it (DESIGN 13.6)
+    local x, y = at(56, 56)
+    test.drag(x, y, x + 32, y)
+    waitUntil(test, function() return test.call("onlr.text", "nodes/start.lua") ~= before end, 2)
+    save(test)
+    local outside = read("nodes/start.lua") .. "-- written outside the editor\n"
+    local file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(outside)
+    file:close()
+    settle(test)
+    for _ = 1, done() do
+      test.key("Ctrl+Z")
+    end
+    waitUntil(test, function() return done() == 0 end, 2)
+    check(done() == 0, "every record left is undone: " .. done())
+    test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = false }, "no undo changed start.lua")
+    check(read("nodes/start.lua") == outside, "start.lua is as it was written")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(before)
+    file:close()
+    settle(test)
+
+    -- the files panel renames a file: every path that names it changes with it, and the files are saved (DESIGN 13.7)
+    local files = showTab(test, "files.tree", "console.log", 30)
+    -- the grid's tiles show pictures of their kinds, which fs keeps: ONLR's for a shader, a package, a script, a node file and the manifest,
+    -- by its name, and syntax's Lua source for the rest (DESIGN 13.7)
+    do
+      local function icons(path)
+        test.call("files.reveal", path)
+        waitUntil(test, function()
+          local ic = test.panel(panelOf(test, "files.tree")).test.icons
+          return ic and ic[path] ~= nil
+        end, 2)
+        return test.panel(panelOf(test, "files.tree")).test.icons or {}
+      end
+      test.match(icons("manifest.lua"), { ["manifest.lua"] = "fileSettings", ["fade.glsl"] = "fileCode", ["main.lua"] = "fileCode", nodes = "folder" },
+        "the top folder's pictures")
+      test.match(icons("packages/check.lua"), { ["packages/onlr"] = "folderPackage", ["packages/check.lua"] = "fileCode" }, "a package's folder")
+      test.match(icons("components/thing.lua"), { ["components/thing.lua"] = "fileCode" }, "a component's script")
+      test.match(icons("nodes/part.lua"), { ["nodes/part.lua"] = "fileNode" }, "a node file")
+    end
+    -- the grid shows nodes/ when the panel followed the chosen nodes to their file; otherwise a click on nodes shows it (OpenECS-std DESIGN 29)
+    if test.panel(panelOf(test, "files.tree")).test.dir ~= "nodes/" then
+      test.click(files.x + 60, files.y + 49 + 22 * 3)
+      waitUntil(test, function() return test.panel(panelOf(test, "files.tree")).test.dir == "nodes/" end, 2)
+    end
+    test.match(test.panel(panelOf(test, "files.tree")).test, { dir = "nodes/" }, "the files panel's grid shows nodes/")
+    -- part.lua is the second tile of the grid, which starts beside the tree, 160 wide, and its divider
+    local partX, partY = files.x + 216 + 88, files.y + 96
+    -- a click on a file shows it in the inspector, and a second click soon after opens it (DESIGN 13.7)
+    test.click(partX, partY)
+    test.match(test.panel(panelOf(test, "onlr.inspector")).test, { file = "nodes/part.lua" }, "the inspector shows the clicked file")
+    test.click(partX, partY)
+    -- F2, as the menu's Rename, shows a field with the chosen file's name, which the new name replaces (OpenECS-std DESIGN 29); the
+    -- second click opened the file, which gave a node view the focus, so a click later gives it back to the files panel
+    test.wait(0.6)
+    test.click(partX, partY)
+    test.key("F2")
+    test.wait()
+    test.key("Ctrl+A")
+    test.text("piece.lua")
+    test.key("Return")
+    test.wait(0.5)
+    check(read("nodes/piece.lua") ~= "" and read("nodes/part.lua") == "", "the file has its new name")
+    check(read("nodes/start.lua") == start:gsub("nodes/part.lua", "nodes/piece.lua"), "the instance names the file by its new name")
+    -- the second click opened the file in a node view, which follows it to its new name
+    local followed = false
+    for _, panel in ipairs(test.panels()) do
+      followed = followed or (panel.type == "onlr.view" and panel.title == "piece.lua")
+    end
+    check(followed, "the node view shows the file under its new name")
+    -- the click owes a frame from the view, which closes at once, mostly before its frame comes; the preview draws no closed view,
+    -- so the view owes it no more, and the preview, idle, is not ended after two seconds (DESIGN 12.1)
+    test.click(at(300, 300))
+    test.call("ecs.layout.close")
+    test.wait(2.5)
+    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+      check(not line:find("did not answer", 1, true), "a view closed while it waits for a frame does not end the preview: " .. line)
+    end
+    os.rename("nodes/piece.lua", "nodes/part.lua")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(start)
+    file:close()
+    test.wait(0.5)
+
+    -- a file that changes on disk is read again
+    local part = read("nodes/part.lua"):gsub('name = "Part"', 'name = "Piece"')
+    file = assert(io.open("nodes/part.lua", "wb"))
+    file:write(part)
+    file:close()
+    test.wait(0.5)
+    -- the inspector's Name field, found by its id, as each row starts with its value's lock (DESIGN 13.4); left, its left part
+    local function nameField(left)
+      for id, rect in pairs(test.panel(panelOf(test, "onlr.inspector")).test.rects) do
+        if id:match(":name$") and not id:find("%.") then
+          return inspector.x + rect.x + (left and 20 or rect.width / 2), inspector.y + rect.y + rect.height / 2
+        end
+      end
+      error("the inspector shows no Name field")
+    end
+    -- the instance's first node has the base's new name: renaming it writes a change over that name
+    x, y = at(216, 56)
+    test.click(x, y)
+    waitUntil(test, function()
+      for id in pairs(test.panel(panelOf(test, "onlr.inspector")).test.rects or {}) do
+        if id:match(":name$") and not id:find("%.") then
+          return true
+        end
+      end
+      return false
+    end, 2)
+    test.click(nameField())
+    test.key("Ctrl+A")
+    test.text("Mine")
+    test.key("Return")
+    waitText('name = "Mine"')
+    test.click(x, y)
+    save(test)
+    check(read("nodes/start.lua"):find('%["p4rt00"%] = {\n            name = "Mine",'), "the instance's change holds the name:\n" .. read("nodes/start.lua"))
+    -- typing the base's name again takes the change out: a value that equals its default is left out
+    test.click(nameField())
+    test.key("Ctrl+A")
+    test.text("Piece")
+    test.key("Return")
+    waitUntil(test, function() return not test.call("onlr.text", "nodes/start.lua"):find('name = "Mine"', 1, true) end, 2)
+    test.click(x, y)
+    save(test)
+    check(read("nodes/start.lua") == start, "the base's own name leaves no change")
+
+    -- a file with changes that are not saved asks when it is deleted on disk, and when the editor's are kept, a save writes it again
+    -- (DESIGN 13.6)
+    local function rename(name)
+      test.click(x, y)
+      test.wait()
+      -- the field's left part: once the name differs from the base's, the inspector's Reset mark takes the field's right (DESIGN 13.5)
+      test.click(nameField(true))
+      test.key("Ctrl+A")
+      test.text(name)
+      test.key("Return")
+      waitText('name = "' .. name .. '"')
+    end
+    local function answer(title)
+      local asked
+      waitUntil(test, function()
+        asked = test.dialog()
+        return asked ~= nil
+      end, 4)
+      test.match(asked and asked.title, title, "the editor asks")
+      test.key("Return")
+      waitUntil(test, function() return test.dialog() == nil end, 2)
+    end
+    rename("Kept")
+    os.remove("nodes/start.lua")
+    answer("nodes/start.lua was deleted")
+    save(test)
+    check(read("nodes/start.lua"):find('name = "Kept"'), "the editor's changes are written again:\n" .. read("nodes/start.lua"))
+    -- a person's comment that came while the editor held changes is the person's: the save asks before it writes over it (DESIGN 4.2)
+    rename("Twice")
+    local noted = read("nodes/start.lua") .. "-- a person's note\n"
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(noted)
+    file:close()
+    answer("nodes/start.lua changed on disk")
+    test.key("Ctrl+S")
+    answer("Save nodes/start.lua")
+    check(read("nodes/start.lua"):find('name = "Twice"') and not read("nodes/start.lua"):find("a person's note"), "Replace writes the editor's")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(start)
+    file:close()
+    settle(test)
+
+    -- a node file that does not load, such as one with git's conflict marks, shows in its view with its error; a right click on it,
+    -- Select all and Paste do nothing, and raise no error (DESIGN 4.2)
+    test.click(at(56, 56))
+    test.key("Ctrl+C")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write("<<<<<<< HEAD\n" .. start .. "=======\n" .. start .. ">>>>>>> other\n")
+    file:close()
+    -- the preview gets the text that fails too, so the view goes empty, not on with the nodes that the file no longer holds (DESIGN 12.2)
+    local function redShows()
+      return test.pixel(at(56, 56)) == "#FF0000"
+    end
+    local function waitFor(wanted)
+      return waitUntil(test, function()
+        return redShows() == wanted
+      end, 4)
+    end
+    check(waitFor(false), "a node file that does not load empties its view")
+    local errorsBefore = #test.errors()
+    local ex, ey = at(300, 300)
+    test.click(ex, ey, 3)
+    waitUntil(test, function() return test.menu() ~= nil end, 2)
+    test.key("Escape")
+    test.click(ex, ey)
+    test.key("Ctrl+A")
+    test.key("Ctrl+V")
+    test.wait()
+    test.match(test.errors()[errorsBefore + 1], nil, "a node file that does not load raises nothing")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(start)
+    file:close()
+    check(waitFor(true), "the file written again on disk shows again")
+
+    -- an instance's change that names no node is marked in the inspector, which offers to clear it; an instance whose base does not
+    -- load is a node with an error, and the rest of the file loads (DESIGN 9, 13.6)
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write((start:gsub('%["p4rt00"%] = {', '["ghost"] = {\n            posX = 1,\n          },\n          ["p4rt00"] = {', 1)))
+    file:close()
+    settle(test)
+    test.click(at(210, 50))
+    local ghost
+    waitUntil(test, function()
+      ghost = test.panel(panelOf(test, "onlr.inspector")).test.rects["unused:ghost"]
+      return ghost ~= nil
+    end, 4)
+    check(ghost, "the inspector marks the change that names no node")
+    test.click(help.inspected(test, "unused:ghost"))
+    save(test)
+    check(read("nodes/start.lua") == start, "Clear takes the change out:\n" .. read("nodes/start.lua"))
+    errorsBefore = #test.errors()
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write((start:gsub('base = "nodes/part.lua"', 'base = "nodes/gone.lua"', 1)))
+    file:close()
+    settle(test)
+    local rx, ry = row(4)
+    test.click(rx, ry)
+    test.match(chosen(), { "p4rt01" }, "the node hierarchy shows Part, whose base does not load, among the file's nodes")
+    test.match(test.errors()[errorsBefore + 1], nil, "a base that does not load raises nothing")
+    file = assert(io.open("nodes/start.lua", "wb"))
+    file:write(start)
+    file:close()
+    settle(test)
+    check(read("nodes/start.lua") == start, "the file is left as it was")
+    check(waitUntil(test, function()
+      return test.pixel(at(56, 56)) == "#FF0000"
+    end, 10), "node A shows again after restoring start.lua")
+
+    help.noFault(test)
+  end,
+}

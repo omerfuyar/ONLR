@@ -55,7 +55,7 @@ Pending areas, planned with the owner before building:
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).
   - The Script workspace's node view dropdown bar covers the top of the view (needs title-bar dropdown support in OpenECS).
   - Engine/compiler limits listed in DESIGN 6.8 (60-character Lua path truncation, untyped Message/Send arguments, touch `id`, runtime `nil` Get Component, static property kind on Get/Set, duplicated multi-flow blocks, unsupported `group`/`list`/`component`/`values` properties).
-  - Investigate flaky turn-snap check in `samples/editor/editortest.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
+  - Investigate flaky turn-snap check in `samples/editor/editortest_nodeview.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
 - **Candidate editor ideas (from Unity, undecided):**
   - Node view: toggleable markers for non-drawing nodes; camera preview inset.
   - Inspector: color-picker eyedropper; summary list of an instance's overrides.
@@ -134,7 +134,3 @@ Remaining recommendations from the reviews of 2026-11-24, 2026-12-15 and 2026-12
 **Editor**
 
 - **P3 · Five files are over 1200 lines:** `graph.lua` 3454, `nodeview.lua` 2735, `inspector.lua` 2330, `projectedits.lua` 1530, `runners.lua` 1239. Take a part out when it is next changed: a graph's sidebar and its functions, the node view's tools, the inspector's lists. Size: L.
-
-**Samples and build**
-
-- **P2 · `samples/editor/editortest.lua` is still the longest test, about 80 seconds.** Its parts that need nothing of the rest run beside it since 2026-12-15, and `components` and `play` since 2026-12-23 (DESIGN 16); what it holds is a chain of sections, each working on what the one before left, the node view, the inspector, the hierarchy, the files and the history. Splitting it more needs each section to set up its own project state. Size: L.
