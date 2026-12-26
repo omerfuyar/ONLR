@@ -398,8 +398,10 @@ static void SetTestVariables(const Test *test)
         {"ONLR_RUNTIMES", SHU_UtilFormat("%sruntimes.lua", home)},
         {"ALSOFT_DRIVERS", "null"},
 #if SHUM_HOST_WINDOWS
-        // LÖVE keeps a game's data in APPDATA on Windows; the window shows on the computer's own desktop
+        // LÖVE keeps a game's data in APPDATA on Windows. Its window shows on the computer's own desktop, as its SDL 2 has no offscreen driver
+        // there; the editor's SDL 3, which reads this name, has one
         {"APPDATA", SHU_UtilFormat("%sdata", home)},
+        {"SDL_VIDEO_DRIVER", "offscreen"},
 #else
         {"SDL_VIDEODRIVER", "offscreen"},
 #endif
@@ -690,7 +692,8 @@ static void PrintTest(const Test *test)
 }
 
 /// @brief Adds a test of the editor of a sample: editortest.lua, or editortest_<part>.lua, a part that runs beside the others. Each is an
-/// OpenECS test, which runs on a copy of the sample of its own, since it writes the sample's files.
+/// OpenECS test, which runs on a copy of the sample of its own, since it writes the sample's files. The export's test runs on Linux only:
+/// its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell.
 static void AddEditorTest(const char *path, SHUFileType type, void *data)
 {
     const char *name = data;
@@ -719,6 +722,12 @@ static void AddEditorTest(const char *path, SHUFileType type, void *data)
 
     // the part's name, such as git of editortest_git.lua; editortest.lua has none
     char *part = length > 14 ? SHU_UtilFormat("%.*s", (int)(length - 15), file + 11) : "";
+
+    if (SHUM_HOST_WINDOWS && strcmp(part, "export") == 0)
+    {
+        return;
+    }
+
     char *id = part[0] != '\0' ? SHU_UtilFormat("%s-%s", name, part) : SHU_UtilFormat("%s", name);
     char *work = SHU_UtilFormat("build/tests/work/%s/", id);
     CopyFolder(SHU_UtilFormat("samples/%s/", name), work);
@@ -736,8 +745,7 @@ static void AddEditorTest(const char *path, SHUFileType type, void *data)
 }
 
 /// @brief Adds a sample's tests. Its test of the engine is its test.lua: LÖVE runs the sample with --test, and the sample checks itself.
-/// Its tests of the editor are its editortest.lua and editortest_<part>.lua files. On Windows only the test of the engine runs: the
-/// editor's tests use a POSIX shell, as Linux has it.
+/// Its tests of the editor are its editortest.lua and editortest_<part>.lua files.
 static void AddSampleTests(const char *path, SHUFileType type, void *data)
 {
     (void)data;
@@ -763,10 +771,7 @@ static void AddSampleTests(const char *path, SHUFileType type, void *data)
         return;
     }
 
-    if (!SHUM_HOST_WINDOWS)
-    {
-        SHU_UtilListDirectory(path, false, AddEditorTest, name);
-    }
+    SHU_UtilListDirectory(path, false, AddEditorTest, name);
 
     if (SHU_UtilFileExists(SHU_UtilFormat("%stest.lua", path)) == SHUFileType_Regular)
     {

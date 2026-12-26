@@ -120,6 +120,6 @@ Pending areas, planned with the owner before building:
 - **OpenECS follow-ups:** profile a large node file with `ecs.profile` Functions tab; ensure game errors/prints use project-relative paths (`components/player.lua:12:`) for Console double-click; give ONLR functions user-friendly names in Keys; consider `ui.graph` for running-game frame times.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI), OpenECS CI build caching.
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
-- **Editor tests on Windows:** remove POSIX dependencies (`sh -c`, `tar`, `chmod`, `XDG_DATA_HOME`) from editor tests so they run on Windows CI too.
+- **The export's test on Windows:** it runs on Linux only (DESIGN 16): its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell, and it needs `zip` and `tar`. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
 - **Pick lists open at one click:** ask the owner whether single-click pick lists (launcher, panel list, plugin list, Add component, Search) should stay one-click or follow the double-click/Return rule.
 - **Rulesets:** owner imports `.github/rulesets/` in repository settings.

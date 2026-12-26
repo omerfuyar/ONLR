@@ -538,7 +538,7 @@ local function scriptTest(test)
   test.key("Escape")
   test.wait(0.1)
   -- a call's block follows its function's annotations when they change on disk, as one change that is undone (DESIGN 13.9)
-  os.execute("mkdir shared")
+  help.makeFolder(test, "shared")
   local calc = assert(io.open("shared/calc.lua", "wb"))
   calc:write("local calc = {}\n---Twice a number.\n---@param x number # The number to double\n---@return number value\n---@pure\n"
     .. "function calc.twice(x)\n  return x * 2\nend\nreturn calc\n")

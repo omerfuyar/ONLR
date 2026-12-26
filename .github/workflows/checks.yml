@@ -1,7 +1,7 @@
 # Checks every change to dev and main: the Lua annotations of every Lua file, and the samples' tests.
 # The samples are the tests (DESIGN.md, section 16): a sample's test of the engine runs it in LÖVE with SDL's offscreen driver,
 # and its tests of the editor are OpenECS tests, which a Debug build of OpenECS runs: of its dev, or of a pull request's branch of the same name, when there is one.
-# Windows runs the samples' tests of the engine in LÖVE's own Windows build, on Mesa's software OpenGL.
+# Windows runs them too, in LÖVE's own Windows build, on Mesa's software OpenGL, and in a Release build of OpenECS.
 # A change of documents alone, the .md files, skips them all; a run by hand runs everything.
 name: Checks
 
@@ -146,6 +146,86 @@ jobs:
           path: openecs.tar.gz
           retention-days: 1
 
+  # OpenECS for Windows, of the same commit, in Release, as those who use ONLR there have it: Linux runs the editor's tests in Debug
+  openecs-windows:
+    name: OpenECS (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      BRANCH: ${{ needs.changes.outputs.openecs || 'dev' }}
+    steps:
+      - name: Name OpenECS's commit
+        id: commit
+        run: echo "sha=$(git ls-remote https://github.com/omerfuyar/OpenECS "refs/heads/$BRANCH" | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore OpenECS
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: OpenECS
+          key: openecs-release-windows-${{ steps.commit.outputs.sha }}
+
+      - uses: actions/checkout@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: omerfuyar/OpenECS
+          ref: ${{ steps.commit.outputs.sha }}
+          submodules: recursive
+          path: source
+
+      - name: Install the build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: source/.github/scripts/install-windows.ps1
+
+      # the dependencies and std's C++ libraries are kept apart from OpenECS's commits, as on Linux
+      - name: Name the dependencies' versions
+        id: dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: source
+        run: |
+          echo "key=$( (git submodule status --recursive dependencies; sha256sum shuild.c dependencies/other/*/*) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "cpp=$( (git -C std submodule status --recursive dependencies/SDL dependencies/SDL_ttf dependencies/glslang dependencies/SPIRV-Cross; sha256sum std/shuild.c) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the built dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: source/.shu/Release/dependencies
+          key: release-windows-${{ steps.dependencies.outputs.key }}
+
+      - name: Restore the C++ libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: source/std/.shu/Release/cmake
+          key: cpp-release-windows-${{ steps.dependencies.outputs.cpp }}
+
+      - name: Build OpenECS
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: source
+        run: |
+          clang shuild.c -o shuild.ignore.exe -O3 -Wno-format-truncation
+          ./shuild.ignore.exe -b release -c clang > build.log 2>&1 || true
+          test -x build/Release/bin/OpenECS.exe || (tail -n 40 build.log && exit 1)
+
+      - name: Lay out OpenECS as a release
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir OpenECS
+          cp -r source/build/Release/bin/. OpenECS/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openecs-windows
+          path: OpenECS
+          retention-days: 1
+
   test-linux:
     name: Test (Linux)
     runs-on: ubuntu-24.04
@@ -192,13 +272,13 @@ jobs:
           echo "$times"
           { echo '### The tests'"'"' times'; echo; echo '```'; echo "$times"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-  # the samples' tests of the engine on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console, on Mesa's software
-  # OpenGL, llvmpipe, as the runner has no OpenGL; the editor's tests use a POSIX shell, so they run on Linux only (DESIGN.md, section 16)
+  # the samples' tests on Windows, in LÖVE's Windows build, whose lovec.exe writes to the console, on Mesa's software OpenGL, llvmpipe, as
+  # the runner has no OpenGL; the editor's tests run too, but for the export's, whose stand-ins are POSIX scripts (DESIGN.md, section 16)
   test-windows:
     name: Test (Windows)
     runs-on: windows-2025
     timeout-minutes: 30
-    needs: changes
+    needs: [changes, openecs-windows]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     defaults:
       run:
@@ -207,6 +287,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: openecs-windows
+          path: OpenECS
 
       - name: Install LÖVE
         run: |

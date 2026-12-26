@@ -1,0 +1,3 @@
+# Text ends its lines with \n on every system, as the editor writes a project's files; the libraries' files stay as their authors wrote them.
+* text=auto eol=lf
+packages/*/library/** -text

@@ -391,7 +391,7 @@ return {
 
     -- an image dropped into the node view makes a node with a sprite of it
     x, y = at(100, 150)
-    local folder = os.getenv("PWD") .. "/"
+    local folder = help.here(test)
     test.dropFiles(x, y, { folder .. "images/coin.png" })
     waitUntil(test, function() return test.panel(panelOf(test, "onlr.view")).unsaved == true end, 2)
     test.match(test.panel(panelOf(test, "onlr.view")), { unsaved = true })

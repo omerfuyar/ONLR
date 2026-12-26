@@ -8,7 +8,7 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 
-# On Windows, in Git Bash, shuild is an .exe, and only the samples' tests of the engine run (DESIGN 16); CC names the compiler, gcc if it is not set.
+# On Windows, in Git Bash, whose git and touch the editor's tests use, shuild is an .exe; CC names the compiler, gcc if it is not set.
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*) extension=.exe ;;
 *) extension= ;;

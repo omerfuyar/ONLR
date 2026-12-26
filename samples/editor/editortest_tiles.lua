@@ -8,7 +8,7 @@ local read, check, panelOf = help.read, help.check, help.panelOf
 -- whose object names a node file and is an instance of it. Its tileset comes in once, as a tileset of tilesets/ with its tile's
 -- properties and its image named where it is in the project; the map's properties are told as left. New tileset makes one.
 local function importTest(test)
-  local here = assert(os.getenv("PWD"), "the test runs in a folder") .. "/"
+  local here = help.here(test)
   check(test.call("onlr.importMapFile", here .. "tiled/level.tmx") == "nodes/level.lua", "the .tmx comes in as nodes/level.lua")
   check(test.call("onlr.importMapFile", here .. "tiled/level.tmj") == "nodes/level 2.lua", "the .tmj comes in beside it")
   local level = read("nodes/level.lua")
@@ -290,7 +290,7 @@ end
 -- A package's nodes/ holds node files as the project's does (DESIGN 11.2), and its kind's opener opens one in a node view, not in the
 -- code editor (DESIGN 13.7)
 local function packageNodeTest(test)
-  os.execute("mkdir -p packages/extra/nodes")
+  help.makeFolder(test, "packages/extra/nodes")
   local file = assert(io.open("packages/extra/nodes/thing.lua", "wb"))
   file:write(read("nodes/part.lua"))
   file:close()

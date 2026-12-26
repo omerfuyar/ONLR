@@ -445,7 +445,7 @@ return {
   -- 13. Refuse Apply to base when base is inside packages/, while keeping Open base and Reset working
   saveAll()
   resetFiles(origStart, origPart, origOuter)
-  os.execute('mkdir -p "packages/demo/nodes"')
+  help.makeFolder(test, "packages/demo/nodes")
   local pkgNode = [[---@type onlr.NodeFile
 return {
   format = 1,
@@ -490,7 +490,7 @@ return {
   end), "reset still works on an instance of a package base")
   saveAll()
   resetFiles(origStart, origPart, origOuter)
-  os.execute('rm -rf "packages/demo"')
+  help.remove(test, "packages/demo")
 end
 
 return {

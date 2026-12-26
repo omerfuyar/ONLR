@@ -54,7 +54,7 @@ return {
     end
     check(not instanceHasNew(), "Part's instance holds Tip only")
     assert(os.rename("nodes", "nodes.away"))
-    os.execute("mkdir nodes")
+    help.makeFolder(test, "nodes")
     for _, name in ipairs({ "start.lua", "outer.lua", "part.lua" }) do
       local text = read("nodes.away/" .. name)
       if name == "part.lua" then
@@ -65,7 +65,8 @@ return {
       made:close()
     end
     check(waitUntil(test, instanceHasNew, 10), "the files of a folder made again are read: Part's instance holds its new node")
-    os.execute("rm -rf nodes && mv nodes.away nodes")
+    help.remove(test, "nodes")
+    assert(os.rename("nodes.away", "nodes"))
     check(waitUntil(test, function()
       return not instanceHasNew()
     end, 10), "the folder brought back is read again")
