@@ -6,6 +6,7 @@
 
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
+local checks = require("onlr.library.checks")
 
 local component = {}
 
@@ -217,9 +218,9 @@ local function meant(name)
         if inside and last == ownLast then
           same[#same + 1] = full
         else
-          local d = property.distance(own, full:lower())
+          local d = checks.distance(own, full:lower())
           if inside then
-            d = math.min(d, property.distance(ownLast, last))
+            d = math.min(d, checks.distance(ownLast, last))
           end
           if d < best then
             near, best = {}, d
@@ -242,9 +243,9 @@ end
 ---@return string
 function component.unknown(name)
   local text = "no component type " .. name
-  local found = meant(name)
-  if #found > 0 and #found <= 3 then
-    return ("%s: did you mean %s?"):format(text, table.concat(found, " or "))
+  local hint = checks.meant(meant(name))
+  if hint ~= "" then
+    return text .. hint
   end
   local first, rest = name:match("^([^.]*)%.(.+)$")
   local entry = component.space().names[first or name]

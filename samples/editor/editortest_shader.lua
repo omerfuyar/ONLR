@@ -13,8 +13,12 @@ local function shaderTest(test)
     return help.waitUntil(test, condition, seconds)
   end
   test.call("onlr.newGraph", "ira-shaders/glow.lua")
-  test.call("onlr.openGraph", "ira-shaders/glow.lua")
+  -- as a user does it: the Shader workspace first, whose empty graph panel has the focus when a file opens in it
+  test.call("ecs.workspace.switch3")
   local graphPanel, previewPanel = panelOf(test, "onlr.graph", 3), panelOf(test, "onlr.preview", 3)
+  local empty = test.rect(graphPanel)
+  test.click(empty.x + empty.width / 2, empty.y + empty.height / 2)
+  test.call("onlr.openGraph", "ira-shaders/glow.lua")
   local function state()
     return test.panel(graphPanel).test
   end

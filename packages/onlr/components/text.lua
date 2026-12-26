@@ -1,7 +1,7 @@
 -- The component type onlr.text: a text in a font, with marks (DESIGN 10, 10.1).
 local onlr = require("onlr")
 
----Renders text with optional rich-text tags (eg. [color=#ff4040], [wave], [shake]).
+---Renders text with optional rich-text tags, such as [color=#ff4040], [wave] and [shake].
 ---@class onlr.text : onlr.Component
 ---@field shown integer? how many letters show, from the first: all when nil. onlr.typing sets it; it is not a property.
 local Text = {}

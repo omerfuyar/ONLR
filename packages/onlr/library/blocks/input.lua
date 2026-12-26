@@ -48,12 +48,12 @@ local types = {
 
 -- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
 local DOCS = {
-  image = "The colour of the sprite's pixel being drawn, or white on a shape. LÖVE gives it for each pixel: nothing sets it",
+  image = "The color of the sprite's pixel being drawn, or white on a shape. LÖVE gives it for each pixel: nothing sets it",
   uv = "Where in the sprite the pixel being drawn is, from 0, 0 at its top left to 1, 1 at its bottom right",
-  color = "The colour that the game draws with, love.graphics.setColor's or the node's tint. LÖVE gives it: nothing in the graph sets it",
+  color = "The color that the game draws with, love.graphics.setColor's or the node's tint. LÖVE gives it: nothing in the graph sets it",
   screen = "Where on the screen the pixel being drawn is, in pixels from the top left",
   time = "The seconds since the game started: with Sin, something that moves",
-  sample = "The colour of an image at a place: the drawn one when no wire gives one, so a moved UV makes waves, shakes and outlines",
+  sample = "The color of an image at a place: the drawn one when no wire gives one, so a moved UV makes waves, shakes and outlines",
 }
 for _, t in ipairs(types) do
   t.doc = t.doc or DOCS[t.name]

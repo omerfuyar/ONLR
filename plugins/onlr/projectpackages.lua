@@ -52,20 +52,12 @@ local function packageSource(name)
   return (packageOrigin(name))
 end
 
--- Converts manifest.packages into a map of name -> { version?, source? }, accepting legacy string lists too.
+-- The packages that a manifest names, without what is none: name -> { version?, source? }.
 ---@param raw any
 ---@return table<string, { version?: string, source?: string }>
-local function normalizeManifestPackages(raw)
+local function packagesOf(raw)
   local out = {}
   if type(raw) ~= "table" then
-    return out
-  end
-  if raw[1] ~= nil then
-    for _, name in ipairs(raw) do
-      if type(name) == "string" and name ~= "onlr" then
-        out[name] = {}
-      end
-    end
     return out
   end
   for name, entry in pairs(raw) do
@@ -110,7 +102,7 @@ local function restoreMissingPackages(folder)
   if not okRead or type(manifest) ~= "table" or type(manifest.packages) ~= "table" then
     return
   end
-  local declared = normalizeManifestPackages(manifest.packages)
+  local declared = packagesOf(manifest.packages)
   local names = {}
   for name in pairs(declared) do
     names[#names + 1] = name
@@ -223,7 +215,7 @@ local function syncManifestPackages(adds, removes)
   if not (file and file.data) then
     return false
   end
-  local map = normalizeManifestPackages(file.data.packages)
+  local map = packagesOf(file.data.packages)
   for _, name in ipairs(removes) do
     map[name] = nil
   end
@@ -394,7 +386,7 @@ local function packages()
   local manifestPkgs = {}
   if cache.P then
     local mf = getFile("manifest.lua")
-    manifestPkgs = normalizeManifestPackages(mf and mf.data and mf.data.packages)
+    manifestPkgs = packagesOf(mf and mf.data and mf.data.packages)
     for _, name in ipairs(folders(absolute("packages"))) do
       add(name, "theirs", packageManifest(absolute("packages/" .. name .. "/")) or { name = name })
     end

@@ -1,7 +1,9 @@
 -- The editor's project services (DESIGN 13.1): plain-value actions that panels and outside callers share, so a click and a call run
 -- one code path and each edit is one change that Ctrl+Z undoes.
 
+local ecs = require("ecs")
 local project = require("project")
+local source = require("projectfiles").source
 local edits = require("projectedits")
 local resolve = require("resolve")
 local runners = require("runners")
@@ -11,272 +13,8 @@ for _, field in ipairs(resolve.FIELDS) do
   FIELDS[field] = true
 end
 
-local NUMBER_FIELDS = { posX = true, posY = true, rot = true, sclX = true, sclY = true, z = true }
-local LIST_STRING_FIELDS = { tags = true, componentOrder = true }
-local VECTOR_KEYS = { x = true, y = true }
-local VECTOR3_KEYS = { x = true, y = true, z = true }
-local SOUND_KEYS = { path = true, stream = true }
-local FONT_KEYS = { path = true, size = true }
-local CURVE_POINT_KEYS = { x = true, y = true, blend = true, slope = true }
-local CURVE_BLENDS = { smooth = true, linear = true, steps = true }
-local GRADIENT_KEYS = { stops = true, blend = true }
-local GRADIENT_STOP_KEYS = { position = true, color = true }
-local GRADIENT_BLENDS = { smooth = true, steps = true }
-
-local function isFiniteNumber(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
-local function isList(t)
-  if type(t) ~= "table" then
-    return false
-  end
-  local n = #t
-  for k in pairs(t) do
-    if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
-      return false
-    end
-  end
-  return true
-end
-
-local function isValidColor(v)
-  if not isList(v) or (#v ~= 3 and #v ~= 4) then
-    return false
-  end
-  for i = 1, #v do
-    if not isFiniteNumber(v[i]) then
-      return false
-    end
-  end
-  return true
-end
-
-local function hasOnlyKeys(t, allowed)
-  for k in pairs(t) do
-    if not allowed[k] then
-      return false, k
-    end
-  end
-  return true
-end
-
-local function validateField(field, value)
-  if value == nil then
-    return true
-  end
-  if field == "name" then
-    if type(value) ~= "string" then
-      return false, "Field name expects a string."
-    end
-  elseif NUMBER_FIELDS[field] then
-    if not isFiniteNumber(value) then
-      return false, ("Field %s expects a finite number."):format(field)
-    end
-  elseif field == "active" then
-    if type(value) ~= "boolean" then
-      return false, "Field active expects a boolean."
-    end
-  elseif LIST_STRING_FIELDS[field] then
-    if not isList(value) then
-      return false, ("Field %s expects a list of non-empty strings."):format(field)
-    end
-    for i = 1, #value do
-      if type(value[i]) ~= "string" or value[i] == "" then
-        return false, ("Field %s expects a list of non-empty strings."):format(field)
-      end
-    end
-  end
-  return true
-end
-
-local function findGroupField(decl, key)
-  for _, field in ipairs(decl.fields or {}) do
-    if field.name == key then
-      return field
-    end
-  end
-end
-
-local function validateProperty(decl, value, path)
-  local kind = decl.kind
-  if kind == "bool" then
-    if type(value) ~= "boolean" then
-      return false, ("Property %s expects a boolean."):format(path)
-    end
-  elseif kind == "integer" then
-    if not isFiniteNumber(value) or value ~= math.floor(value) then
-      return false, ("Property %s expects an integer."):format(path)
-    end
-  elseif kind == "number" then
-    if not isFiniteNumber(value) then
-      return false, ("Property %s expects a finite number."):format(path)
-    end
-  elseif kind == "string" then
-    if type(value) ~= "string" then
-      return false, ("Property %s expects a string."):format(path)
-    end
-  elseif kind == "choice" then
-    if type(value) ~= "string" then
-      return false, ("Property %s expects a choice string."):format(path)
-    end
-    local choices = decl.options and decl.options.choices or {}
-    for _, choice in ipairs(choices) do
-      if value == choice then
-        return true
-      end
-    end
-    return false, ("Property %s value %q is not one of: %s."):format(path, value, table.concat(choices, ", "))
-  elseif kind == "color" then
-    if not isValidColor(value) then
-      return false, ("Property %s expects a color list of 3 or 4 finite numbers."):format(path)
-    end
-  elseif kind == "vector" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a vector { x, y }."):format(path)
-    end
-    local okKeys, badKey = hasOnlyKeys(value, VECTOR_KEYS)
-    if not okKeys then
-      return false, ("Property %s has unknown vector field %s."):format(path, tostring(badKey))
-    end
-    if not isFiniteNumber(value.x) or not isFiniteNumber(value.y) then
-      return false, ("Property %s expects numeric x and y."):format(path)
-    end
-  elseif kind == "vector3" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a vector3 { x, y, z }."):format(path)
-    end
-    local okKeys, badKey = hasOnlyKeys(value, VECTOR3_KEYS)
-    if not okKeys then
-      return false, ("Property %s has unknown vector3 field %s."):format(path, tostring(badKey))
-    end
-    if not isFiniteNumber(value.x) or not isFiniteNumber(value.y) or not isFiniteNumber(value.z) then
-      return false, ("Property %s expects numeric x, y and z."):format(path)
-    end
-  elseif kind == "curve" then
-    if not isList(value) or #value < 2 then
-      return false, ("Property %s expects a curve list with at least 2 points."):format(path)
-    end
-    for i, pt in ipairs(value) do
-      if type(pt) ~= "table" or not isFiniteNumber(pt.x) or not isFiniteNumber(pt.y) then
-        return false, ("Property %s[%d] expects numeric x and y."):format(path, i)
-      end
-      local okKeys, badKey = hasOnlyKeys(pt, CURVE_POINT_KEYS)
-      if not okKeys then
-        return false, ("Property %s[%d] has unknown point field %s."):format(path, i, tostring(badKey))
-      end
-      if pt.blend ~= nil and not CURVE_BLENDS[pt.blend] then
-        return false, ("Property %s[%d] blend must be smooth, linear or steps."):format(path, i)
-      end
-      if pt.slope ~= nil and not isFiniteNumber(pt.slope) then
-        return false, ("Property %s[%d] slope must be a finite number."):format(path, i)
-      end
-    end
-  elseif kind == "gradient" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a gradient table { stops, blend }."):format(path)
-    end
-    local okKeys, badKey = hasOnlyKeys(value, GRADIENT_KEYS)
-    if not okKeys then
-      return false, ("Property %s has unknown gradient field %s."):format(path, tostring(badKey))
-    end
-    if value.blend ~= nil and not GRADIENT_BLENDS[value.blend] then
-      return false, ("Property %s blend must be smooth or steps."):format(path)
-    end
-    if not isList(value.stops) or #value.stops < 2 then
-      return false, ("Property %s expects at least 2 gradient stops."):format(path)
-    end
-    for i, stop in ipairs(value.stops) do
-      if type(stop) ~= "table" then
-        return false, ("Property %s.stops[%d] expects a table."):format(path, i)
-      end
-      local okStopKeys, badStopKey = hasOnlyKeys(stop, GRADIENT_STOP_KEYS)
-      if not okStopKeys then
-        return false, ("Property %s.stops[%d] has unknown field %s."):format(path, i, tostring(badStopKey))
-      end
-      if not isFiniteNumber(stop.position) or not isValidColor(stop.color) then
-        return false, ("Property %s.stops[%d] expects numeric position and a color list."):format(path, i)
-      end
-    end
-  elseif kind == "image" or kind == "shader" or kind == "tileset" or kind == "file" or kind == "nodeFile" or kind == "node" or kind == "component" then
-    if type(value) ~= "string" then
-      return false, ("Property %s expects a string."):format(path)
-    end
-  elseif kind == "sound" then
-    if type(value) == "table" then
-      local okKeys, badKey = hasOnlyKeys(value, SOUND_KEYS)
-      if not okKeys then
-        return false, ("Property %s has unknown sound field %s."):format(path, tostring(badKey))
-      end
-      if value.path ~= nil and type(value.path) ~= "string" then
-        return false, ("Property %s.path expects a string."):format(path)
-      end
-      if value.stream ~= nil and type(value.stream) ~= "boolean" then
-        return false, ("Property %s.stream expects a boolean."):format(path)
-      end
-    elseif type(value) ~= "string" then
-      return false, ("Property %s expects a sound path string or { path, stream }."):format(path)
-    end
-  elseif kind == "font" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a font table { path, size }."):format(path)
-    end
-    local okKeys, badKey = hasOnlyKeys(value, FONT_KEYS)
-    if not okKeys then
-      return false, ("Property %s has unknown font field %s."):format(path, tostring(badKey))
-    end
-    if value.path ~= nil and type(value.path) ~= "string" then
-      return false, ("Property %s.path expects a string."):format(path)
-    end
-    if value.size ~= nil and (not isFiniteNumber(value.size) or value.size <= 0) then
-      return false, ("Property %s.size expects a positive finite number."):format(path)
-    end
-  elseif kind == "values" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a table of shader values."):format(path)
-    end
-    for k, v in pairs(value) do
-      local tv = type(v)
-      if tv == "table" then
-        if not isList(v) then
-          return false, ("Property %s.%s expects a list of finite numbers."):format(path, tostring(k))
-        end
-        for i = 1, #v do
-          if not isFiniteNumber(v[i]) then
-            return false, ("Property %s.%s[%d] expects a finite number."):format(path, tostring(k), i)
-          end
-        end
-      elseif tv ~= "string" and tv ~= "boolean" and not isFiniteNumber(v) then
-        return false, ("Property %s.%s expects a finite number, boolean, string or number list."):format(path, tostring(k))
-      end
-    end
-  elseif kind == "list" then
-    if not isList(value) then
-      return false, ("Property %s expects a list."):format(path)
-    end
-    for i = 1, #value do
-      local ok, err = validateProperty(decl.item, value[i], ("%s[%d]"):format(path, i))
-      if not ok then
-        return false, err
-      end
-    end
-  elseif kind == "group" then
-    if type(value) ~= "table" then
-      return false, ("Property %s expects a table."):format(path)
-    end
-    for k, v in pairs(value) do
-      local fieldDecl = findGroupField(decl, k)
-      if not fieldDecl then
-        return false, ("Unknown field %s in property %s."):format(tostring(k), path)
-      end
-      local ok, err = validateProperty(fieldDecl, v, ("%s.%s"):format(path, tostring(k)))
-      if not ok then
-        return false, err
-      end
-    end
-  end
-  return true
-end
+-- What a node file may hold, by the engine's own rules (DESIGN 6.2).
+local checks = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/checks.lua"))()
 
 local function fail(message)
   return { ok = false, error = message }
@@ -344,6 +82,122 @@ local function knownType(typeName)
     end
   end
   return false
+end
+
+-- A declaration of a list by its name, or nil and what an error says of the name, with the names that it may mean.
+local function findDecl(list, name, owner)
+  local names = {}
+  for i, decl in ipairs(list or {}) do
+    if decl.name == name then
+      return decl
+    end
+    names[i] = decl.name
+  end
+  return nil, ("%s has no property %s%s."):format(owner, tostring(name), checks.hint(name, names))
+end
+
+-- What is wrong with a value of a property, at every depth of it; nil when nothing is. A number stays between its least and most value,
+-- as the inspector keeps it (DESIGN 6.2).
+local function valueProblem(decl, value, path)
+  local wrong, at = checks.value(decl, value)
+  if wrong then
+    return ("Property %s%s: %s."):format(path, at or "", wrong)
+  end
+  local kind, options = decl.kind, decl.options or {}
+  if kind == "number" or kind == "integer" then
+    if options.min and value < options.min or options.max and value > options.max then
+      return ("Property %s: %s is not between %s and %s."):format(path, value, options.min or "any number", options.max or "any number")
+    end
+  elseif kind == "list" then
+    for i, item in ipairs(value) do
+      local problem = valueProblem(decl.item, item, ("%s[%d]"):format(path, i))
+      if problem then
+        return problem
+      end
+    end
+  elseif kind == "group" then
+    for name, item in pairs(value) do
+      local field, unknown = findDecl(decl.fields, name, "Property " .. path)
+      local problem = field and valueProblem(field, item, path .. "." .. name) or unknown
+      if problem then
+        return problem
+      end
+    end
+  elseif kind == "values" then
+    for name, item in pairs(value) do
+      local problem = checks.shaderValue(item)
+      if problem then
+        return ("Property %s.%s: %s."):format(path, tostring(name), problem)
+      end
+    end
+  end
+end
+
+-- What is wrong with a value for a property of a component type; nil when nothing is, or with nil, which takes the property's value away.
+local function propertyProblem(typeName, name, value)
+  if name == "enabled" then
+    return value ~= nil and type(value) ~= "boolean" and ("Property enabled: it takes true or false, not %s."):format(checks.told(value)) or nil
+  end
+  local info = project.typeInfo(typeName)
+  if not info then
+    return ("The component %s is not read yet. Try again."):format(typeName)
+  elseif info.error then
+    return tostring(info.error)
+  end
+  local decl, unknown = findDecl(info.properties, name, "The component " .. typeName)
+  if not decl then
+    return unknown
+  end
+  return value ~= nil and valueProblem(decl, value, name) or nil
+end
+
+-- What is wrong with a new node's components, tables in tables by the dots of their names, as a node file holds them; nil when nothing is.
+local function componentsProblem(components, space, prefix)
+  for key, values in pairs(components) do
+    local typeName, entry = prefix .. tostring(key), space[key]
+    if entry == nil then
+      return "Unknown component type: " .. typeName
+    elseif type(values) ~= "table" then
+      return ("%s: it takes a table, not %s."):format(typeName, checks.told(values))
+    elseif type(entry) == "table" then
+      local problem = componentsProblem(values, entry, typeName .. ".")
+      if problem then
+        return problem
+      end
+    else
+      for name, value in pairs(values) do
+        local problem = propertyProblem(typeName, name, value)
+        if problem then
+          return ("%s: %s"):format(typeName, problem)
+        end
+      end
+    end
+  end
+end
+
+-- What is wrong with the fields of a new node, its components and its children; nil when nothing is.
+local function nodeProblem(entry)
+  for name, value in pairs(entry) do
+    if name == "id" then
+      return "A new node gets its id from the editor."
+    elseif not FIELDS[name] and name ~= "components" and name ~= "children" then
+      return "Unknown node field: " .. tostring(name)
+    end
+    local wrong = checks.field(name, value)
+    if wrong then
+      return ("The %s."):format(wrong)
+    end
+  end
+  local problem = componentsProblem(entry.components or {}, source.space, "")
+  if problem then
+    return problem
+  end
+  for i, child in ipairs(entry.children or {}) do
+    problem = nodeProblem(child)
+    if problem then
+      return ("children[%d]: %s"):format(i, problem)
+    end
+  end
 end
 
 local function collectIssues(files, errors)
@@ -429,7 +283,7 @@ local function check(file, onDone)
   end)
 end
 
----Adds a node under a parent (or the root when parent is empty/nil).
+---Adds a node, with its components and children when props gives them, under a parent (or the root when parent is empty/nil).
 ---@param file string
 ---@param parent string?
 ---@param props table?
@@ -450,23 +304,9 @@ local function addNode(file, parent, props)
     if type(props) ~= "table" then
       return fail("Node properties must be a table.")
     end
-    for k, v in pairs(props) do
-      if FIELDS[k] then
-        local ok, fieldErr = validateField(k, v)
-        if not ok then
-          return fail(fieldErr)
-        end
-      elseif k == "components" then
-        if type(v) ~= "table" then
-          return fail("Field components expects a table.")
-        end
-      elseif k == "children" then
-        if type(v) ~= "table" then
-          return fail("Field children expects a list of nodes.")
-        end
-      else
-        return fail("Unknown node field: " .. tostring(k))
-      end
+    local problem = nodeProblem(props)
+    if problem then
+      return fail(problem)
     end
   end
   local id = edits.addNode(file, parentPath, props)
@@ -572,9 +412,9 @@ local function setField(file, node, field, value)
   if type(field) ~= "string" or not FIELDS[field] then
     return fail("Unknown node field: " .. tostring(field))
   end
-  local ok, fieldErr = validateField(field, value)
-  if not ok then
-    return fail(fieldErr)
+  local wrong = value ~= nil and checks.field(field, value)
+  if wrong then
+    return fail(("The %s."):format(wrong))
   end
   edits.setField(file, paths, field, value)
   return { ok = true }
@@ -612,34 +452,9 @@ local function setProperty(file, node, typeName, property, value)
   if type(property) ~= "string" or property == "" then
     return fail("No property name was given.")
   end
-  if property == "enabled" then
-    if value ~= nil and type(value) ~= "boolean" then
-      return fail("Property enabled expects a boolean.")
-    end
-  else
-    local info = project.typeInfo(typeName)
-    if not info then
-      return fail("Component type info is not loaded yet: " .. typeName)
-    end
-    if info.error then
-      return fail(tostring(info.error))
-    end
-    local decl
-    for _, p in ipairs(info.properties or {}) do
-      if p.name == property then
-        decl = p
-        break
-      end
-    end
-    if not decl then
-      return fail(("Unknown property %s on %s."):format(property, typeName))
-    end
-    if value ~= nil then
-      local ok, propErr = validateProperty(decl, value, property)
-      if not ok then
-        return fail(propErr)
-      end
-    end
+  local problem = propertyProblem(typeName, property, value)
+  if problem then
+    return fail(problem)
   end
   edits.setProperty(file, paths, typeName, property, value)
   return { ok = true }
@@ -653,7 +468,7 @@ local functions = {
   },
   addNode = {
     sig = "value(string file, string parent, value props)",
-    doc = "Add a node under a parent node\n@param file Node file path\n@param parent Parent node id or path, or empty for the root\n@param props Optional node entry fields\n@return { ok, id } or { ok = false, error }",
+    doc = "Add a node under a parent node\n@param file Node file path\n@param parent Parent node id or path, or empty for the root\n@param props Optional fields of the node, as a node file holds them, without ids: its components and its children too\n@return { ok, id } or { ok = false, error }",
     fn = addNode,
   },
   removeNode = {

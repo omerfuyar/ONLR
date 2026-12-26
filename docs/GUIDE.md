@@ -661,7 +661,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
 - While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
-- The **Game** toolbar displays live FPS plus `update` and `draw` timings.
+- The **Game** toolbar shows the frames per second; its tooltip adds the `update` and `draw` times.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
 

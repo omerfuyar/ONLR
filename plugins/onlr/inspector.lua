@@ -64,7 +64,7 @@ function Inspector:runningSubject(out)
       node = n
     end
   end
-  out[#out + 1] = ui.notice("info", "Inspecting running game (changes are discarded on Stop).")
+  out[#out + 1] = ui.notice("info", fields.RUNNING)
   if not node then
     out[#out + 1] = fields.empty("No running node selected.")
     return

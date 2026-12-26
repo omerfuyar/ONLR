@@ -190,8 +190,8 @@ local DOCS = {
   noise = "Smooth noise from 0 to 1, as clouds or smoke: Scale is how many bumps across the sprite, and each octave adds finer ones",
   valueNoise = "Blockier noise from 0 to 1, a value of its own at each whole place blended between them",
   cells = "Cells, as stones or scales: Distance to the nearest cell's middle, and a number of each cell's own from 0 to 1",
-  checkers = "A checkerboard of two colours, Count squares across",
-  gradient = "A colour ramp: the colour at a place along its Shape, or at Value, from 0 to 1, when a wire gives one",
+  checkers = "A checkerboard of two colors, Count squares across",
+  gradient = "A color ramp: the color at a place along its Shape, or at Value, from 0 to 1, when a wire gives one",
 }
 for _, t in ipairs(types) do
   t.doc = t.doc or DOCS[t.name]

@@ -208,8 +208,8 @@ local function apply(node, state, file)
   for _, name in ipairs(names) do
     local value = state.values[name]
     local c, prop, decl = named(node, name, "onlr.save.restore")
-    local ctx = { file = file, node = node.name, holds = {} }
-    c[prop] = property.convert(decl, value, ctx, name, function()
+    local ctx = { file = file, node = node.name, component = name:match("^(.+)%.[^.]+$"), holds = {} }
+    c[prop] = property.convert(decl, value, ctx, prop, function()
       return nil
     end)
   end

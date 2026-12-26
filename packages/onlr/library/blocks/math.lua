@@ -533,9 +533,9 @@ local types = {
 
 -- what each type does, which the editor shows as its block's tooltip and its entry's in the list of blocks (DESIGN 13.9)
 local DOCS = {
-  add = "Adds a and b: numbers, or vectors and colours part by part",
+  add = "Adds a and b: numbers, or vectors and colors part by part",
   subtract = "Takes b from a",
-  multiply = "Multiplies a by b; a colour times a colour tints it",
+  multiply = "Multiplies a by b; a color times a color tints it",
   divide = "Divides a by b",
   min = "The smaller of a and b",
   max = "The larger of a and b",
@@ -560,8 +560,8 @@ local DOCS = {
   normalize = "The same direction at length 1, so moving diagonally is no faster; a vector of length 0 stays 0",
   angle = "The direction of a vector, in radians: 0 points right, and it grows clockwise on the screen",
   rotate = "Turns a vector by an angle in radians, clockwise on the screen as a node's rotation turns",
-  split = "Takes a vector or a colour apart into its numbers: x, y, z and w, which are a colour's red, green, blue and alpha",
-  combine = "Makes a vector or a colour from numbers",
+  split = "Takes a vector or a color apart into its numbers: x, y, z and w, which are a color's red, green, blue and alpha",
+  combine = "Makes a vector or a color from numbers",
   curve = "Gives the curve's y at Value's x, from 0 to 1: the drawn place's x when no wire gives one. Shape the curve in the block, "
     .. "or give it a curve property with a wire",
 }

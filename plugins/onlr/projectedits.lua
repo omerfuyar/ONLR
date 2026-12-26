@@ -725,8 +725,16 @@ local function addNode(file, parentPath, entry)
     local list, t = nodesOf(file, { parentPath })
     local parent = list[1] or t.first
     entry = format.copy(entry or {})
-    entry.id = format.newId(ids(data))
-    entry.name = entry.name or (not entry.instance and "Node" or nil)
+    local taken = ids(data)
+    local function complete(e) -- the node and its children get ids of their own, and a name
+      e.id = format.newId(taken)
+      taken[e.id] = true
+      e.name = e.name or (not e.instance and "Node" or nil)
+      for _, child in ipairs(e.children or {}) do
+        complete(child)
+      end
+    end
+    complete(entry)
     id = entry.id
     table.insert(childrenOf(parent), entry)
   end)
