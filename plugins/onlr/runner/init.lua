@@ -72,40 +72,77 @@ local function report(message, traceback)
   })
 end
 
--- An error goes to the editor, with its file, line and stack (DESIGN 12.2). In the game LÖVE's own handler then shows it;
--- the preview ends, and the editor starts it again at the next change.
--- The game stops at its error, and keeps answering the link while LÖVE's handler shows it, so the editor reads the running tree and
--- its values as the error left them, until Stop (DESIGN 12.6).
--- LÖVE 11.5's own handler is love.errhand, which it calls when the game sets no love.errorhandler.
+-- What the runner keeps of LÖVE's, whatever main.lua sets after onlr.start: LÖVE finds the runner's, and what the game sets goes to take.
+local kept, takes = {}, {}
+setmetatable(love, {
+  __index = kept,
+  __newindex = function(t, key, value)
+    if takes[key] then
+      takes[key](value)
+    else
+      rawset(t, key, value)
+    end
+  end,
+})
+
+---@param name string such as "run", for love.run
+---@param value function
+---@param take fun(value: any) gets what the game sets in its place
+local function keep(name, value, take)
+  rawset(love, name, nil)
+  kept[name], takes[name] = value, take
+end
+
+-- LÖVE 11.5's error screen is love.errhand, which it calls when the game sets no love.errorhandler. It prints the error too, with a print
+-- of its own, so the editor is told to leave that out once the link carried the error (DESIGN 12.1).
+local sent = false
 ---@diagnostic disable-next-line: undefined-field
-local shown = love.errorhandler or love.errhand
-function love.errorhandler(message)
+local screenOf = love.errhand
+function love.errhand(message)
+  local wire = part("wire")
+  if sent then
+    print(wire.MUTE)
+  end
+  local ok, result = pcall(screenOf, message)
+  if sent then
+    print(wire.UNMUTE)
+  end
+  if not ok then
+    error(result, 0)
+  end
+  return result
+end
+
+-- An error goes to the editor, with its file, line and stack (DESIGN 12.2). In the game LÖVE's own handler then shows it, or the game's
+-- love.errorhandler; the preview ends, and the editor starts it again at the next change.
+-- The game stops at its error, and keeps answering the link while the handler shows it, so the editor reads the running tree and
+-- its values as the error left them, until Stop (DESIGN 12.6).
+local own -- the game's love.errorhandler
+local handling = false
+keep("errorhandler", function(message)
+  -- a handler of the game's may call the one that it replaced, which is this: LÖVE's comes after it
+  if handling then
+    return love.errhand(message)
+  end
+  handling = true
   local traceback = debug.traceback("", 2):gsub("^\n", "")
   report(message, traceback)
   -- the preview ends now, and LÖVE's screen may read no link: the error goes before, waiting at most two seconds
-  local sent = link.flush(2) and not link.closed
+  sent = link.flush(2) and not link.closed
   -- the console shows an error once: it is printed only when the link did not carry it (DESIGN 12.1)
   if not sent then
     print("Error: " .. tostring(message) .. "\n" .. traceback)
   end
-  if options.mode == "game" and shown then
+  if options.mode == "game" then
     link.send({ type = "halted" })
     local engine = package.loaded["onlr"]
     local runnerState = engine and engine.loop and engine.loop._runner
     -- LÖVE's screen says what an exported game's does: the node, and an ira-script's block (DESIGN 8.1)
     local errors = package.loaded["onlr.library.errors"]
-    -- LÖVE's handler prints the error too, with a print of its own, so the editor is told to leave that out
-    local wire = part("wire")
-    if sent then
-      print(wire.MUTE)
-    end
-    local ok, result = pcall(shown, errors and errors.explain(message) or message)
-    if sent then
-      print(wire.UNMUTE)
-    end
+    local ok, result = pcall(own or love.errhand, not own and errors and errors.explain(message) or message)
     local screen = ok and type(result) == "function" and result or nil ---@type function?
     if not ok then
-      print("Error: LÖVE's error handler failed: " .. tostring(result))
+      print("Error: the error handler failed: " .. tostring(result))
     end
     if not runnerState or not runnerState.frame then
       return screen
@@ -128,7 +165,9 @@ function love.errorhandler(message)
   return function()
     return 1
   end
-end
+end, function(value)
+  own = value
+end)
 
 local runner = { options = options, report = report }
 
@@ -174,7 +213,7 @@ end
 function runner.start(onlr)
   link.send({ type = "hello", mode = options.mode, engine = require("onlr.library.data").read("packages/onlr/manifest.lua").version })
   if options.mode == "preview" then
-    part("preview").start(onlr)
+    part("preview").start(keep)
   else
     if options.touch then
       part("touch")()

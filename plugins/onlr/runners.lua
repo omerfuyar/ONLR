@@ -683,6 +683,10 @@ end
 function fromPreview.error(message)
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
   sayError("preview", where .. tostring(message.message), message.stack, message.source, message.graph or message.file, message.block)
+  -- only the error that ends the preview has a stack
+  if message.stack then
+    assert(preview).told = true
+  end
   if message.view then
     assert(preview).owed[message.view] = nil
     runners.onView("error", message)
@@ -830,9 +834,9 @@ local function poll()
     if preview == runner then
       local exited = runner.process:exited()
       if exited and not runner.stopping then
-        -- What it printed tells why, such as an error in main.lua before the engine loaded.
+        -- What it printed tells why, such as an error in conf.lua before the runner loaded, unless the link told the error that ended it.
         for _, line in ipairs(runner.output) do
-          console.add(line, "error", nil, "preview")
+          console.add(line, runner.told and "info" or "error", nil, "preview")
         end
         previewEnded("The preview ended.")
       elseif overdue(runner) then

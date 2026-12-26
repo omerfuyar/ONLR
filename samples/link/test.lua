@@ -470,6 +470,20 @@ local function errors()
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "Stop ends the game at its error")
 
+  -- A game's own love.errorhandler shows the error in place of LÖVE's, and the editor still hears of it, and of the stop. It may call the
+  -- handler that it replaced, the runner's, which gives LÖVE's screen then, and prints nothing that the editor shows (DESIGN 12.6).
+  runner = editor.start("life", "game", "--onlr-start=nodes/ownhandler.lua")
+  err = assert(runner.expect("error", 10), "no error from a game with a handler of its own")
+  check.equal(err.message, "this component fails with a handler", "the error, though the game has a handler of its own")
+  assert(runner.expect("halted", 5), "the game with its own handler says that it stopped:\n" .. runner.printed())
+  runner.send({ type = "watch", tree = true })
+  assert(runner.expect("tree", 5), "the tree after its error")
+  local shown = runner.printed():gsub("\27onlr mute.-\27onlr unmute", "")
+  local _, times = shown:gsub("this component fails with a handler", "")
+  check.ok(times == 1 and shown:find("the game's own handler: ", 1, true), "its handler ran, and nothing else prints the error:\n" .. runner.printed())
+  runner.send({ type = "stop" })
+  check.equal(runner.stopped(), true, "Stop ends it")
+
   -- A node file that lacks what one of its components needs is an error when it loads, which the editor shows as any other:
   -- the game adds no need (DESIGN 6.6).
   runner = editor.start("life", "game", "--onlr-start=nodes/lacking.lua")

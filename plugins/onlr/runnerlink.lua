@@ -26,6 +26,7 @@ local runnerlink = {}
 ---@field connection any? the link's connection, once the runner gave the token
 ---@field ready boolean it sent hello
 ---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
+---@field told boolean? the link told the error that ends the preview, so what it printed is no error (DESIGN 12.1)
 ---@field partial string the start of a line that it has not ended yet
 ---@field muted boolean? what it prints now is LÖVE's own copy of an error that the link told, which the console leaves out (DESIGN 12.1)
 ---@field sent table<string, string> the node files' texts that it was sent

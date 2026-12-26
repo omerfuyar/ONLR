@@ -34,10 +34,18 @@ local function recoveryTest(test)
 
   -- one stop: the game's code fails before the engine loads, and the change that mends it starts the preview again
   local main = read("main.lua")
-  write("main.lua", 'error("the preview ends here")\n')
+  write("main.lua", 'print("before it ends")\nerror("the preview ends here")\n')
   check(waitUntil(function()
     return said("The preview ended.") > 0 and not ready()
   end, 20), "the console says that the preview ended:\n" .. table.concat(lines(), "\n"))
+  -- the error is one entry, with its stack, and what main.lua printed before it is no error (DESIGN 12.1)
+  local told = {}
+  for _, entry in ipairs(test.call("console.entries")) do
+    if entry.source == "preview" and (entry.text:find("ends here", 1, true) or entry.text:find("before it ends", 1, true)) then
+      told[#told + 1] = entry.level .. (entry.text:find("stack traceback", 1, true) and " with its stack" or "")
+    end
+  end
+  check(table.concat(told, ", ") == "error with its stack, info", "the console tells the error once: " .. table.concat(told, ", "))
   write("main.lua", main)
   help.ready(test)
   check(said(TWICE) == 0, "one stop does not hold the preview back:\n" .. table.concat(lines(), "\n"))
