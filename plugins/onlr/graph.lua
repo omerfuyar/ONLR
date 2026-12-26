@@ -2104,8 +2104,8 @@ function Graph:blockElement(data, kind, types, kinds, block)
           end
         end)
       end })
-    -- a property of the graph's own shows its default under its name, as the properties' list does, and either edits it (DESIGN 13.9)
-    local index = not other and block.values and block.values.name
+    -- a property of the graph's own shows its default under its name on Get Property, as the properties' list does, and either edits it (DESIGN 13.9)
+    local index = block.type == "property.get" and not other and block.values and block.values.name
     for i, p in ipairs(index and data.properties or {}) do
       if p.name == index then
         rows[#rows + 1] = self:defaultField(i, p, block.id .. ":default", 160) or false
