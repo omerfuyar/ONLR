@@ -133,7 +133,6 @@ Remaining recommendations from the reviews of 2026-11-24, 2026-12-15 and 2026-12
 
 **Editor**
 
-- **P3 · Design · Set Property shows two numbers, and says of neither which it is.** Under the property's name is its default (DESIGN 13.9), as on Get Property, and above it the value that the block sets, so a Set of a new property shows 0 twice (`graph.lua`, the block's `t.property`). To fix: show the default on Get only, or name it Default as the properties' list does. Size: S.
 - **P3 · Five files are over 1200 lines:** `graph.lua` 3454, `nodeview.lua` 2735, `inspector.lua` 2330, `projectedits.lua` 1530, `runners.lua` 1239. Take a part out when it is next changed: a graph's sidebar and its functions, the node view's tools, the inspector's lists. Size: L.
 
 **Samples and build**

@@ -137,6 +137,21 @@ local function scriptTest(test)
       set = block
     end
   end
+  check(set ~= nil and rects()[set .. ":default"] == nil, "Set Property shows no default field under its property name")
+  -- dragging the property without Alt makes a Get Property block, which keeps the editable default field (DESIGN 13.9)
+  fromX, fromY = centre("property:1")
+  test.drag(fromX, fromY, board.x + math.min(380, board.width - 280), board.y + 300)
+  test.wait(0.2)
+  local getBlock
+  for id in pairs(rects()) do
+    local block = id:match("^([^:]+):default$")
+    if block then
+      getBlock = block
+    end
+  end
+  check(getBlock ~= nil and getBlock ~= set, "Get Property still shows the property's editable default field")
+  test.key("Ctrl+Z")
+  test.wait(0.2)
   -- the key, a string, cannot feed the Set of a number: the wire is refused, and the console says why
   if set then
     fromX, fromY = centre(key .. ":out:key")
