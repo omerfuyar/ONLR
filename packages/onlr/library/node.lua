@@ -441,11 +441,15 @@ function Node:getParent()
   return self._parent
 end
 
----The node's children, in their order. The list is the engine's own: read it, do not change it.
+---The node's children, in their order, as a list of its own to change as you like.
 ---@return onlr.Node[]
 ---@pure
 function Node:getChildren()
-  return self._children
+  local children = {}
+  for i, child in ipairs(self._children) do
+    children[i] = child
+  end
+  return children
 end
 
 ---Moves the node, with all that is under it, to the end of another node's children, or to index among them.

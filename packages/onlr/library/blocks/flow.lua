@@ -40,7 +40,8 @@ local types = {
     end,
   },
   -- runs do once for each child of a node, its own when no wire gives one, with the child and its index, from 1, then done.
-  -- It goes over the node's list of children as it stands, as ipairs over node:getChildren() in a script does (DESIGN 7.2).
+  -- node:getChildren() gives a copy of the list as it stood when the loop started, so moving a child with node:setParent
+  -- during do still visits every child (DESIGN 7.2).
   {
     name = "forEach",
     label = "For Each Child",
