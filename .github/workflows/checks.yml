@@ -95,12 +95,12 @@ jobs:
           path: source/.shu/Debug/dependencies
           key: debug-linux-${{ steps.dependencies.outputs.key }}
 
-      # std builds glslang and SPIRV-Cross with CMake only when their archives are missing
+      # std builds SDL, SDL_ttf, glslang and SPIRV-Cross with CMake only when their archives are missing
       - name: Name the C++ libraries' versions
         id: cpp
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: source
-        run: echo "key=$( (git -C std submodule status dependencies/glslang dependencies/SPIRV-Cross; sha256sum std/shuild.c) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$( (git -C std submodule status --recursive dependencies/SDL dependencies/SDL_ttf dependencies/glslang dependencies/SPIRV-Cross; sha256sum std/shuild.c) | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       - name: Restore the C++ libraries
         if: steps.cache.outputs.cache-hit != 'true'
