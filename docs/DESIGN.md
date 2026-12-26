@@ -29,7 +29,7 @@ This document explains how ONLR is built: its parts, the project's files, the en
 | 9. Instances                | [design/03-engine-runtime.md](design/03-engine-runtime.md#9-instances)                  | `packages/onlr/library/instances.lua`                                         |
 | 10. The engine's components | [design/03-engine-runtime.md](design/03-engine-runtime.md#10-the-engines-components)    | `packages/onlr/components/`                                                   |
 | 11. Libraries               | [design/04-packages.md](design/04-packages.md#11-libraries)                             | `packages/`                                                                   |
-| 12. The runner and the link | [design/05-runner.md](design/05-runner.md#12-the-runner-and-the-link)                   | `plugins/onlr/runner/`, `plugins/onlr/link.lua`, `runners.lua`                |
+| 12. The runner and the link | [design/05-runner.md](design/05-runner.md#12-the-runner-and-the-link)                   | `plugins/onlr/runner/`, `plugins/onlr/link.lua`, `runnerlink.lua`, `runners.lua` |
 | 13. The editor              | [design/06-editor.md](design/06-editor.md#13-the-editor)                                | `plugins/onlr/`, `preset.lua`                                                 |
 | 14. Export                  | [design/07-export-and-tests.md](design/07-export-and-tests.md#14-export)                | `plugins/onlr/export.lua`, `android.lua`, `exe.lua`                           |
 | 15. LÖVE                    | [design/07-export-and-tests.md](design/07-export-and-tests.md#15-löve)                  | `plugins/onlr/runtimes.lua`, `.github/scripts/package.sh`                     |

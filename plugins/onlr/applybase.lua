@@ -8,6 +8,7 @@ local format = require("format")
 local resolve = require("resolve")
 local cache = require("projectfiles")
 local edits = require("projectedits")
+local assets = require("projectassets")
 
 local applybase = {}
 
@@ -231,7 +232,7 @@ local function buildHeldBy()
       scanEntry(file, child)
     end
   end
-  for _, path in ipairs(edits.nodeFiles()) do
+  for _, path in ipairs(assets.nodeFiles()) do
     local f = cache.getFile(path)
     if f and f.data then
       scanEntry(path, f.data)
