@@ -9,7 +9,7 @@ local Text = {}
 Text.description = "Renders text with optional rich-text tags (such as [color=#ff4040], [wave], [shake])."
 
 ---Text content with optional rich-text markup
-Text.text = onlr.property.string("", { translate = true, description = "Text content with optional rich-text markup" })
+Text.text = onlr.property.string("Text", { translate = true, description = "Text content with optional rich-text markup" })
 ---Font file and size (uses default font if no file is set)
 Text.font = onlr.property.font({ description = "Font file and size (uses default font if no file is set)" })
 Text.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Default text color" })

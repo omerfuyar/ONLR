@@ -79,6 +79,9 @@ check.run(function()
   -- Each letter drawn on its own lies where LÖVE's printf puts it: a wave of 0 draws as the plain text, in every align.
   local node = tree.newNode("Measure")
   local text = node:addComponent("onlr.text", { width = 60 })
+  check.equal(text.text, "Text", "a new onlr.text starts with Text")
+  local _, _, bw, bh = text:bounds()
+  check.ok(bw > 0 and bh > 0, "a new onlr.text has visible bounds")
   local words = "aa bb cc dd ee ff gg hh"
   for _, align in ipairs({ "left", "center", "right", "justify" }) do
     text.align = align
