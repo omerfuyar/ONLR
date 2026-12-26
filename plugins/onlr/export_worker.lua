@@ -31,6 +31,8 @@ if isWindows then
     int fclose(FILE *stream);
     int _wremove(const wchar_t *path);
     int MoveFileExW(const wchar_t *lpExistingFileName, const wchar_t *lpNewFileName, unsigned long dwFlags);
+    unsigned long GetLastError(void);
+    void Sleep(unsigned long dwMilliseconds);
   ]]
 end
 
@@ -40,6 +42,8 @@ local fsIO = {}
 if isWindows then
   local CP_UTF8 = 65001
   local MOVEFILE_REPLACE_EXISTING = 1
+  -- what Windows says of a file that a program has open: access denied, a sharing violation or a lock violation
+  local IN_USE = { [5] = true, [32] = true, [33] = true }
   local C = ffi.C
 
   local function toWide(text)
@@ -118,10 +122,18 @@ if isWindows then
     if not wo or not wn then
       return false, "invalid path encoding"
     end
-    if C.MoveFileExW(wo, wn, MOVEFILE_REPLACE_EXISTING) == 0 then
-      return false, "cannot move " .. oldPath .. " to " .. newPath
+    -- a virus scanner has each new file open for a moment, and a program may have the last export open (DESIGN 14.1)
+    for wait = 0, 20 do
+      if C.MoveFileExW(wo, wn, MOVEFILE_REPLACE_EXISTING) ~= 0 then
+        return true
+      end
+      local why = tonumber(C.GetLastError())
+      if not IN_USE[why] then
+        return false, ("Windows cannot write %s (error %d)"):format(newPath, why)
+      end
+      C.Sleep(wait * 10)
     end
-    return true
+    return false, ("%s is open in another program. Close it there, and export again."):format(newPath:match("[^/\\]*$"))
   end
 else
   function fsIO.open(path, mode)

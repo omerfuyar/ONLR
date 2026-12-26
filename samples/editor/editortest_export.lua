@@ -138,6 +138,19 @@ local function exportTest(test)
     check(read("out/Editor.love.part") == "", "no .part file left after large export")
     local bigList = listZip("out/Editor.love")
     check(bigList:find("4194304", 1, true) and bigList:find(" big.bin\n", 1, true), "large streamed file is whole in zip:\n" .. bigList)
+    -- a program has the last export open: Windows refuses to replace it, and the panel says why; Linux replaces it
+    local before = read("out/Editor.love")
+    local held = assert(io.open("out/Editor.love", "rb"))
+    test.call("onlr.exportLove")
+    local heldState = waitExport("exportLove over an open file")
+    held:close()
+    if jit.os == "Windows" then
+      check(heldState.status:find("Editor.love is open in another program. Close it there, and export again.", 1, true) ~= nil,
+        "the export says that the last one is open: " .. tostring(heldState.status))
+      check(read("out/Editor.love") == before and read("out/Editor.love.part") == "", "the last export stays whole, with no .part file beside it")
+    else
+      check(heldState.status:find("Wrote ", 1, true) == 1, "an open file is replaced: " .. tostring(heldState.status))
+    end
     -- a file that is read is checked against its checksum
     check(#(test.call("compress.zip.read", help.full(test, "out/Editor.love"), "big.bin") or "") == 4194304, "the large file reads whole from the zip")
     os.remove("big.bin")
