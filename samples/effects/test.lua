@@ -1,7 +1,7 @@
 -- Checks the moonshine package (DESIGN 11.11): its effects are shader files that onlr.shader's passes name, which each make
 -- a shader on the computer and in GLSL ES, as a phone runs them (check.lua); desaturate greys the square where its node is;
--- a blur spreads it; a glow adds the bright nodes back over their blur; a vignette darkens the corners; and each effect of
--- the manifest, which the inspector's Add effect adds, names files that load.
+-- a blur spreads it; a glow adds the bright nodes back over their blur (automatically using a picture canvas even when covers
+-- is draws); a vignette darkens the corners; and moonshine's multi-pass node files in packages/moonshine/nodes/ spawn cleanly.
 local check = require("check")
 local onlr = require("onlr")
 local shaders = require("onlr.library.shader")
@@ -83,6 +83,19 @@ check.run(function()
   check.equal(color(44, 35), "255 255 255", "a glow keeps its nodes whole")
   check.ok(soft(35) >= 4, "and shines beyond them: " .. soft(35))
 
+  -- glow also works automatically when covers is "draws" (onlr.shader renders into a picture whenever a pass reads nodes)
+  local warned = {}
+  local realWarn = onlr.warn
+  onlr.warn = function(msg)
+    warned[#warned + 1] = msg
+  end
+  shader.covers = "draws"
+  check.equal(color(44, 35), "255 255 255", "a glow with covers = draws still keeps its nodes whole")
+  check.ok(soft(35) >= 4, "and shines beyond them automatically: " .. soft(35))
+  check.equal(#warned, 0, "and logs no Covers warning")
+  onlr.warn = realWarn
+  shader.covers = "picture"
+
   -- over a light ground, a glow keeps its nodes too, those that are not bright enough to glow as well (DESIGN 10)
   love.graphics.setBackgroundColor(1, 1, 1)
   square.components.onlr.paint.color = { 0, 0, 1, 1 }
@@ -102,12 +115,16 @@ check.run(function()
   check.equal(color(80, 60), "255 255 255", "and leaves the middle")
   big:destroy()
 
-  -- each effect of the manifest names files that load, and a glow's last pass adds
-  local manifest = onlr.readData("packages/moonshine/manifest.lua")
-  for _, effect in ipairs(manifest.effects) do
-    for _, item in ipairs(effect.items) do
-      check.ok(love.filesystem.getInfo(item.shader) ~= nil, ("%s names %s"):format(effect.name, item.shader))
+  -- multi-pass node files in packages/moonshine/nodes/ spawn with valid shaders and covers = "picture"
+  for _, name in ipairs({ "blur", "boxblur", "glow" }) do
+    local spawned = onlr.tree.spawn("packages/moonshine/nodes/" .. name .. ".lua")
+    local comp = spawned.components.onlr.shader
+    check.equal(comp.covers, "picture", name .. " node sets covers to picture")
+    check.ok(#comp.passes >= 2, name .. " node has its passes: " .. #comp.passes)
+    for i, item in ipairs(comp.passes) do
+      check.ok(item.shader ~= nil, ("%s pass %d loaded"):format(name, i))
     end
+    spawned:destroy()
   end
-  check.ok(#manifest.effects >= 15, "the manifest offers every effect: " .. #manifest.effects)
+  check.frames(1)
 end)

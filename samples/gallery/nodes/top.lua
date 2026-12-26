@@ -18,6 +18,7 @@ return {
       about = "b4r0ab",
       title = "b4r0t1",
     },
+    text_effects = {},
     onlr = {
       screen = {
         height = 360,

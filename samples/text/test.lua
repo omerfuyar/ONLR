@@ -112,26 +112,55 @@ check.run(function()
   local _, whole = lit(pixels(function() text:draw() end), 0, 0, 60, 20)
   check.ok(at0 < 0.05 and half > 0.3 and half < 0.7 and whole > 0.95, ("faded: %.2f, %.2f, %.2f"):format(at0, half, whole))
 
-  -- The game's own effects, the files of text-effects/, each named as its tag (DESIGN 10.1).
-  local probe = require("text-effects.Probe") --[[@as probe]]
-  check.equal(parse("[Probe]ab[/probe]c").plain, "abc", "a file's name is a tag, in any letters")
-  check.equal(parse("[nothing]a[/nothing]").plain, "[nothing]a[/nothing]", "a tag without a file is plain text")
+  -- Custom effects registered with onlr.richtext.register / unregister (DESIGN 10.1).
+  local seen = {}
+  local probe = {
+    values = { x = 0, y = 0, turn = 0, label = "none" },
+    apply = function(letter, values, time)
+      seen[#seen + 1] = { text = letter.text, index = letter.index, age = letter.age, time = time, label = values.label }
+      letter.x, letter.y = letter.x + values.x, letter.y + values.y
+      letter.g, letter.b = 0, 0
+      letter.rot = letter.rot + values.turn
+    end,
+  }
+  local pop = {
+    values = { time = 0.5 },
+    main = "time",
+    apply = function(letter, values)
+      local size = math.min(letter.age / values.time, 1)
+      letter.sclX, letter.sclY = size, size
+    end,
+  }
+  check.fails(function()
+    onlr.richtext.register("bad name", probe)
+  end, "onlr.richtext.register takes a tag name", "invalid tag name")
+  check.fails(function()
+    onlr.richtext.register("wave", probe)
+  end, "onlr.richtext.register: [wave] is a mark of the engine's, so give the effect another name", "a taken engine mark")
+  check.fails(function()
+    onlr.richtext.register("broken", {} --[[@as any]])
+  end, "onlr.richtext.register(broken): a text effect is a table with a function apply(letter, values, time)", "no apply")
+  check.fails(function()
+    onlr.richtext.register("lost", { main = "height", values = { time = 1 }, apply = function() end })
+  end, "onlr.richtext.register(lost): main names height, which values does not hold", "a main that is no value")
+
+  -- registering an effect after a text was already parsed invalidates cached parses immediately
+  text.text = "[Probe]ab[/probe]c"
+  check.equal(text:rich().plain, "[Probe]ab[/probe]c", "before register, an unknown tag is plain text")
+  onlr.richtext.register("Probe", probe)
+  onlr.richtext.register("pop", pop)
+  check.equal(text:rich().plain, "abc", "registering invalidates cached parses and matches any letter case")
+  check.equal(parse("[nothing]a[/nothing]").plain, "[nothing]a[/nothing]", "an unregistered tag is plain text")
   check.equal(parse("[probe=3]a").plain, "[probe=3]a", "an effect without a main value takes none after =")
   check.equal(parse("[pop=2]a").effects[1][1][2], { time = 2 }, "main names the value after =")
   check.equal(parse("[probe x=5 label=7 y=no]a").effects[1][1][2], { x = 5, y = 0, turn = 0, label = "7" },
     "a value is of its default's kind, or the default")
-  check.fails(function()
-    parse("[broken]a")
-  end, "text-effects/broken.lua: a text effect returns a table with a function apply(letter, values, time)", "no apply")
-  check.fails(function()
-    parse("[lost]a")
-  end, "text-effects/lost.lua: main names height, which values does not hold", "a main that is no value")
   text.text, text.time = "[probe x=100 y=40 label=hey]M[/probe]M", 0
   pixels(function() text:draw() end)
   text.time = 0.5
-  probe.seen = {}
+  seen = {}
   data = pixels(function() text:draw() end)
-  check.equal(probe.seen, { { text = "M", index = 1, age = 0.5, time = 0.5, label = "hey" } }, "what apply gets, for its letters alone")
+  check.equal(seen, { { text = "M", index = 1, age = 0.5, time = 0.5, label = "hey" } }, "what apply gets, for its letters alone")
   count, red, green = lit(data, 95, 36, 30, 24)
   check.ok(count > 0 and red > 0.9 and green < 0.1, "it moves and colours its letter")
   count, _, green = lit(data, 0, 0, 40, 24)
@@ -156,15 +185,12 @@ check.run(function()
   check.ok(lit(pixels(function() text:drawEditor() end), 0, 0, 60, 30) > 0, "a still text shows its letters")
   text.text = "[fade]MM"
   check.ok(lit(pixels(function() text:drawEditor() end), 0, 0, 60, 30) > 0, "with a fade too")
-  -- a file with the name of a mark of the engine's is refused, by a fresh copy of the reader
-  local items = love.filesystem.getDirectoryItems
-  love.filesystem.getDirectoryItems = function()
-    return { "wave.lua" }
-  end
-  local fresh = assert(love.filesystem.load("packages/onlr/library/richtext.lua"))() --[[@as onlr.richtext]]
-  local ok, why = pcall(fresh.parse, "[ghost]a")
-  love.filesystem.getDirectoryItems = items
-  check.equal({ ok, why }, { false, "text-effects/wave.lua: [wave] is a mark of the engine's, so give the effect another name" }, "a taken name")
+  -- unregistering removes the custom tag and invalidates cached parses immediately
+  text.text = "[probe]M[/probe]"
+  check.equal(text:rich().plain, "M", "registered before unregister")
+  onlr.richtext.unregister("probe")
+  check.equal(text:rich().plain, "[probe]M[/probe]", "unregistered tag returns to plain text")
+  onlr.richtext.unregister("pop")
   node:destroy()
 
   -- Typing: 10 letters a second, a pause of half a second before the third letter, and a wait after "you.".

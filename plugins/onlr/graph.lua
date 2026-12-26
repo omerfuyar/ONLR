@@ -2622,12 +2622,11 @@ function Graph:propertiesList(data, kind)
       UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", LIST_WIDTH - 40) or false,
       descOpen and ui.column({ gap = 4 }, {
         ui.text("Description", { style = STYLES.note }),
-        ui.field(desc, { id = pid .. ":desc", stretch = true, placeholder = "Inspector tooltip",
+        ui.field(desc, { id = pid .. ":desc", stretch = true, wrap = true, placeholder = "Inspector tooltip",
           tooltip = "Shown in the Inspector tooltip for this property",
           onSubmit = function(value)
             self:setPropertyDescription(i, value)
           end }),
-        desc ~= "" and ui.text(desc, { style = STYLES.note, wrap = true }) or false,
       }) or false,
     })
   end
@@ -2655,12 +2654,11 @@ function Graph:propertiesList(data, kind)
         self.descOpen = open
         self.panel:redraw()
       end }, {
-      ui.field(typeDesc, { id = "description:text", stretch = true, placeholder = placeholder,
+      ui.field(typeDesc, { id = "description:text", stretch = true, wrap = true, placeholder = placeholder,
         tooltip = tip,
         onSubmit = function(value)
           self:setDescription(value)
         end }),
-      typeDesc ~= "" and ui.text(typeDesc, { style = STYLES.note, wrap = true }) or false,
     })
   end
   rows[#rows + 1] = ui.section("Properties", { id = "properties" }, properties)
@@ -2744,6 +2742,13 @@ function Graph:propertiesList(data, kind)
   return ui.scroll({ id = "list", width = LIST_WIDTH, grow = 0, padding = 8, gap = 8 }, rows)
 end
 
+-- Draws the panel again after an answer that comes later, such as the preview's, unless the panel closed meanwhile.
+function Graph:redrawOpen()
+  if graphs[self.panel] == self then
+    self.panel:redraw()
+  end
+end
+
 ---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
 ---graph unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
 function Graph:copyAsGlsl()
@@ -2756,7 +2761,7 @@ function Graph:copyAsGlsl()
       local problem = answer.error or {}
       self.problem = { block = problem.block, message = tostring(problem.message) }
       console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
-      self.panel:redraw()
+      self:redrawOpen()
       return
     end
     local code = answer.code
@@ -2792,7 +2797,7 @@ function Graph:builtLua(done)
       local problem = answer.error or {}
       self.problem = { block = problem.block, message = tostring(problem.message) }
       console.add(path .. " cannot be built: " .. tostring(problem.message), "error", nil, "onlr")
-      self.panel:redraw()
+      self:redrawOpen()
       return
     end
     done(answer.code)
@@ -3464,6 +3469,10 @@ local WORKSPACES = { script = "Script", shader = "Shader" }
 ---shows it, else a new one opens as a tab beside the panel of the kind focused last, else in the kind's workspace (DESIGN 13.9).
 ---@param path string
 function part.openFile(path)
+  -- a headless run has no panels (OpenECS DESIGN 13.6)
+  if ecs.app.isHeadless() then
+    return
+  end
   local kind = project.graphKind(path)
   local g, beside = graphOf(path), nil
   for _, other in pairs(graphs) do

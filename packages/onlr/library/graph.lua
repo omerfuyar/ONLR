@@ -185,7 +185,7 @@ local function literal(value, kind, graphKind)
   elseif kind == "number" or kind == "integer" then
     return luaNumber(tonumber(value) or numbersOf(value, 1)[1])
   elseif kind == "string" then
-    return ("%q"):format(tostring(value or ""))
+    return wires.quoted(tostring(value or ""))
   elseif kind == "vector" then
     local n = numbersOf(value, 2)
     return ("{ x = %s, y = %s }"):format(luaNumber(n[1]), luaNumber(n[2]))
@@ -783,7 +783,7 @@ local function luaValue(value)
   if kind == "number" then
     return luaNumber(value)
   elseif kind == "string" then
-    return ("%q"):format(value)
+    return wires.quoted(value)
   elseif kind == "boolean" or kind == "nil" then
     return tostring(value)
   elseif kind ~= "table" then

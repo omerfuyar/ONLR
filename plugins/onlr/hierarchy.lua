@@ -25,7 +25,7 @@ local STATE_VERSION = 1
 ---@field openRunning table<integer, true> the open nodes of the running game, by number
 ---@field seenRunning table<integer, true> the running game's nodes shown once, which open the first time
 ---@field search string? the search's text
----@field renaming { file: string, path: string, text: string }? the node whose name the field above the tree asks for
+---@field renaming { file: string, path: string }? the node whose name is typed in its row
 ---@field rows table? the kept rows: the tree's nodes, the shown ones' paths, and what they were made from
 local Hierarchy = {}
 Hierarchy.__index = Hierarchy
@@ -94,7 +94,7 @@ local function treeNodes(node, open, search, opened, marked)
     opened[node.path] = true
   end
   local color = #node.errors > 0 and "error" or (not node.active or hidden) and "textDim" or not node.own and "accent" or nil
-  return { id = node.path, label = label, color = color, children = children, marks = marks }
+  return { id = node.path, label = label, name = node.name or "", color = color, children = children, marks = marks }
 end
 
 -- The running game's nodes, as the game sent them.
@@ -272,14 +272,26 @@ local function dropped(file, id, where, dataType, value)
   say(project.moveNodes(file, paths, target.parent.path, index))
 end
 
--- Asks for a node's new name in the field above the tree, which gets the keys.
+-- Asks for a node's new name in its row, whose parents open and whose search ends when they hide it.
 function Hierarchy:rename(file, path)
   local node = project.tree(file).index[path]
-  if node then
-    self.renaming = { file = file, path = path, text = node.name or "" }
-    ui.edit(self.panel, "rename")
-    self.panel:redraw()
+  if not node then
+    return
   end
+  local shown = false
+  for _, id in ipairs(self.rows and self.rows.shown or {}) do
+    shown = shown or id == path
+  end
+  local parent = not shown and node.parent or nil
+  if not shown then
+    self.search = nil
+  end
+  while parent do
+    self:setOpen(parent.path, true)
+    parent = parent.parent
+  end
+  self.renaming = { file = file, path = path }
+  self.panel:redraw()
 end
 
 -- Opens or closes a node of the file.
@@ -442,20 +454,10 @@ function Hierarchy:fileTree(file, children)
     end,
   })
   local rows = self:rowsOf(file, tree)
+  -- a node that is gone, or another file, ends the typing of a name
   local renaming = self.renaming
-  if renaming and renaming.file == file then
-    children[#children + 1] = ui.row({ gap = 4, align = "center" }, {
-      ui.field(renaming.text, { id = "rename", grow = 1, tooltip = "Node name", onChange = function(text)
-        renaming.text = text
-      end, onSubmit = function(text)
-        self.renaming = nil
-        local res = services.setField(file, { renaming.path }, "name", text)
-        say(res.ok, res.error)
-      end }),
-      ui.button("Cancel", { id = "cancel", tooltip = "Cancel", keys = "Escape", onClick = function()
-        self.renaming = nil
-      end }),
-    })
+  if renaming and (renaming.file ~= file or not tree.index[renaming.path]) then
+    self.renaming, renaming = nil, nil
   end
   -- the tree builds only the rows in view
   children[#children + 1] = ui.tree(rows.nodes, {
@@ -467,6 +469,14 @@ function Hierarchy:fileTree(file, children)
     -- a click on a node's eye or lock turns that mark alone, and chooses nothing
     onMark = function(id, mark)
       nodeview.toggleMarks(mark, file, { id })
+    end,
+    renaming = renaming and renaming.path or nil,
+    onRename = function(id, name)
+      self.renaming = nil
+      if name then
+        local res = services.setField(file, { id }, "name", name)
+        say(res.ok, res.error)
+      end
     end,
     onToggle = function(id, open)
       if not self.search then

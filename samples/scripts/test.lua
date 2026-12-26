@@ -144,6 +144,8 @@ check.run(function()
 
   -- the whole Lua, as Copy as Lua script writes it: the type, a line for each block, each with its block
   local g = graph.read("ira-scripts/door.lua")
+  -- a text of several lines stays on one, so each line after it still names its block
+  g.description = "Opens a door.\nSlowly."
   local source, lines = graph.lua(g, "door")
   check.ok(source, "the ira-script builds: " .. tostring(type(lines) == "table" and lines.message))
   local text = {}

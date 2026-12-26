@@ -1,5 +1,5 @@
 -- Text with marks, and dialogue that types itself: onlr.text's marks, onlr.typing's speed, pauses, waits and sounds, and a
--- script that moves the lines on with Space. [ghost] and [pop] are the gallery's own, the files of text-effects/.
+-- script that moves the lines on with Space. [ghost] and [pop] are registered by components/text_effects.lua on the top node.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +7,7 @@ return {
   name = "Text",
   components = {
     room = {
-      about = "Marks colour and move parts of a text; ghost and pop are this project's own, in text-effects/. onlr.typing types the box's lines, with [pause] and [wait]; Space moves on.",
+      about = "Marks colour and move parts of a text; ghost and pop are registered by components/text_effects.lua. onlr.typing types the box's lines, with [pause] and [wait]; Space moves on.",
       title = "Text with marks, and typing",
     },
   },
