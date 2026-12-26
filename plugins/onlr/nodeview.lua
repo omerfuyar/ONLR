@@ -933,7 +933,7 @@ functions = {
   set = { sig = "void(value message)", doc = "Set a value of a running node", fn = runners.set },
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
   view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
-  deleteChosen = { sig = "void()", doc = "Delete selected nodes (or active Shape point)", fn = function()
+  deleteChosen = { sig = "void()", doc = "Delete the selected nodes, blocks or Shape point", fn = function()
     if graphFocused("deleteChosen") then
       return
     end
@@ -946,14 +946,14 @@ functions = {
       say(res.ok, res.error)
     end)()
   end },
-  duplicateChosen = { sig = "void()", doc = "Duplicate selected nodes", fn = onGraph("duplicateChosen", function(file, paths)
+  duplicateChosen = { sig = "void()", doc = "Duplicate the selected nodes or blocks", fn = onGraph("duplicateChosen", function(file, paths)
     local made = project.duplicate(file, paths)
     if #made > 0 then
       project.choose(file, made)
     end
   end) },
-  copyChosen = { sig = "void()", doc = "Copy selected nodes", fn = onGraph("copyChosen", project.copyNodes) },
-  pasteChosen = { sig = "void()", doc = "Paste the copied nodes", fn = function()
+  copyChosen = { sig = "void()", doc = "Copy the selected nodes or blocks", fn = onGraph("copyChosen", project.copyNodes) },
+  pasteChosen = { sig = "void()", doc = "Paste the copied nodes or blocks", fn = function()
     if graphFocused("paste") then
       return
     end
@@ -965,19 +965,19 @@ functions = {
       end
     end
   end },
-  frame = { sig = "void()", doc = "Frame selected nodes (or all nodes when none are selected)", fn = function()
+  frame = { sig = "void()", doc = "Frame the selected nodes, or all nodes when none is selected", fn = function()
     local view = current()
     if view then
       view:fit()
     end
   end },
-  cancelPick = { sig = "void()", doc = "End a pick of a node for a reference, setting nothing, and painting, which gives the move tool", fn = function()
+  cancelPick = { sig = "void()", doc = "Stop picking a node for a property, or painting tiles", fn = function()
     if tile.tool() then
       tile.setTool(nil)
     end
     startPick(nil)
   end },
-  selectAll = { sig = "void()", doc = "Choose every node of the node file, or every block of the focused graph", fn = function()
+  selectAll = { sig = "void()", doc = "Select every node of the node file, or every block of the graph", fn = function()
     if graphFocused("selectAll") then
       return
     end
@@ -987,7 +987,7 @@ functions = {
       project.choose(file, withChildren(top, {}, {}))
     end
   end },
-  selectWithChildren = { sig = "void()", doc = "Select nodes along with all their children", fn = onGraph("selectWithChildren", function(file, paths)
+  selectWithChildren = { sig = "void()", doc = "Select the children of the selected nodes too", fn = onGraph("selectWithChildren", function(file, paths)
     local tree, out, seen = project.tree(file), {}, {}
     for _, path in ipairs(paths) do
       local node = tree.index[path]
@@ -997,10 +997,10 @@ functions = {
     end
     project.choose(file, out)
   end) },
-  hideChosen = { sig = "void()", doc = "Toggle visibility of selected nodes in Node view", fn = onChosen(function(file, paths)
+  hideChosen = { sig = "void()", doc = "Hide or show the selected nodes in the node view", fn = onChosen(function(file, paths)
     toggleMarks("hidden", file, paths)
   end) },
-  lockChosen = { sig = "void()", doc = "Toggle selection lock on selected nodes in Node view", fn = onChosen(function(file, paths)
+  lockChosen = { sig = "void()", doc = "Lock or unlock the selected nodes in the node view", fn = onChosen(function(file, paths)
     toggleMarks("locked", file, paths)
   end) },
   toggleOverlay = { sig = "void(string id)", doc = "Show or hide an overlay of the node view that had the focus last: grid, frame, gizmos, marks, shaders or motion",
@@ -1010,41 +1010,41 @@ functions = {
         setOverlay(id, not view:shows(id))
       end
     end },
-  toolMove = { sig = "void()", doc = "The move tool", fn = function()
+  toolMove = { sig = "void()", doc = "Move tool", fn = function()
     project.setTool("move")
   end },
   -- the node view's B and I, which start painting in the Tile workspace's view only, and E, R and F, which are the tile tools Erase,
   -- Rectangle and Fill while it paints (DESIGN 13.10)
-  keyB = { sig = "void()", doc = "In the Tile workspace's node view: the tile tool Brush", fn = function()
+  keyB = { sig = "void()", doc = "Brush tool, in the Tile workspace", fn = function()
     if focused and focused.pickerKind == "tile" then
       tile.setTool("brush")
     end
   end },
-  keyI = { sig = "void()", doc = "In the Tile workspace's node view: the tile tool Pick", fn = function()
+  keyI = { sig = "void()", doc = "Pick tool, in the Tile workspace", fn = function()
     if focused and focused.pickerKind == "tile" then
       tile.setTool("pick")
     end
   end },
-  keyE = { sig = "void()", doc = "In the node view: the rotate tool, or Erase while a tile tool is selected in the Tile workspace", fn = function()
+  keyE = { sig = "void()", doc = "Rotate tool, or Erase while painting tiles", fn = function()
     project.setTool(tools.paints(focused) and "erase" or "turn")
   end },
-  keyR = { sig = "void()", doc = "In the node view: the scale tool, or Rectangle while a tile tool is selected in the Tile workspace", fn = function()
+  keyR = { sig = "void()", doc = "Scale tool, or Rectangle while painting tiles", fn = function()
     project.setTool(tools.paints(focused) and "rectangle" or "scale")
   end },
-  keyF = { sig = "void()", doc = "Frame selected nodes (or Fill with a tile tool active in the Tile workspace)", fn = function()
+  keyF = { sig = "void()", doc = "Frame the selected nodes, or the Fill tool while painting tiles", fn = function()
     if tools.paints(focused) then
       project.setTool("fill")
     else
       functions.frame.fn()
     end
   end },
-  toolTurn = { sig = "void()", doc = "The rotate tool", fn = function()
+  toolTurn = { sig = "void()", doc = "Rotate tool", fn = function()
     project.setTool("turn")
   end },
-  toolScale = { sig = "void()", doc = "The scale tool", fn = function()
+  toolScale = { sig = "void()", doc = "Scale tool", fn = function()
     project.setTool("scale")
   end },
-  toolShape = { sig = "void()", doc = "The Shape tool, which drags a shape's corners and edges, a node's bounds and the points of a property", fn = function()
+  toolShape = { sig = "void()", doc = "Shape tool, which drags a shape's corners and edges, and a property's points", fn = function()
     project.setTool("shape")
   end },
   pivotOwn = { sig = "void()", doc = "Rotate and scale each node around its own origin", fn = function()

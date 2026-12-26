@@ -43,6 +43,35 @@ local function playStopTest(test, waitUntil)
   check(chooseA(), "after Stop, a click in the node view chooses A again")
 end
 
+-- A game's error is one entry of the console, with its stack, after what the game printed before it, though the link tells it and LÖVE's
+-- own handler prints it too (DESIGN 12.1, 13.1).
+local function errorOnceTest(test, waitUntil)
+  local before = read("components/thing.lua")
+  help.write("components/thing.lua", (before:gsub("return Thing", 'function Thing:start()\n  print("before the error")\n  local x\n  print(x.y)\nend\n\nreturn Thing', 1)))
+  test.wait(0.5)
+  test.call("onlr.play")
+  local function entries(text)
+    local found = {}
+    for i, entry in ipairs(test.call("console.entries")) do
+      if entry.source == "game" and entry.text:find(text, 1, true) then
+        found[#found + 1] = i
+      end
+    end
+    return found
+  end
+  check(waitUntil(function()
+    return #entries("attempt to index local 'x'") > 0 and test.call("onlr.running").halted == true
+  end, 15), "the console tells the game's error")
+  test.wait(0.5)
+  local errors, stacks, said = entries("attempt to index local 'x'"), entries("in function"), entries("before the error")
+  check(#errors == 1 and #stacks == 1 and errors[1] == stacks[1],
+    ("the error is one entry, with its stack: %d entries tell it, %d hold a stack"):format(#errors, #stacks))
+  check(test.call("console.entries")[errors[1]].level == "error", "it shows as an error")
+  check(#said == 1 and said[1] < errors[1], "what the game printed before its error comes before it")
+  test.call("onlr.stop")
+  help.write("components/thing.lua", before)
+end
+
 local function panelsAlikeTest(test, save, waitUntil)
   check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EC5AA4",
     "ONLR starts on the dark love theme: " .. tostring(test.setting("ecs.theme")) .. " " .. tostring(test.setting("ecs.colorAccent")))
@@ -555,6 +584,7 @@ return {
       return help.waitUntil(test, condition, seconds)
     end
     playStopTest(test, waitUntil)
+    errorOnceTest(test, waitUntil)
     panelsAlikeTest(test, function()
       help.save(test)
     end, waitUntil)

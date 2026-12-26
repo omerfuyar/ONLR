@@ -693,6 +693,8 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 
 ## 10. Keys
 
+**Panel › std › Tool › Keys** shows every key, and changes them: click a key, then press the new one.
+
 | Key                                       | Where                       | Action                                             |
 | ----------------------------------------- | --------------------------- | -------------------------------------------------- |
 | `Ctrl+Z`                                  | Everywhere                  | Undo                                               |

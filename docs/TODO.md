@@ -117,7 +117,7 @@ Pending areas, planned with the owner before building:
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **More console links (to choose with the owner):** link export's `Wrote` (open file), missing export folder (open Export panel), unsaved project notice (save), copied/unsaved files (reveal in Files), duplicate node IDs and missing-component references (select node).
-- **OpenECS follow-ups:** profile a large node file with `ecs.profile` Functions tab; ensure game errors/prints use project-relative paths (`components/player.lua:12:`) for Console double-click; give ONLR functions user-friendly names in Keys; consider `ui.graph` for running-game frame times.
+- **OpenECS follow-ups:** profile a large node file with `ecs.profile` Functions tab; consider `ui.graph` for running-game frame times.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI), OpenECS CI build caching.
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
 - **The export's test on Windows:** it runs on Linux only (DESIGN 16): its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell, and it needs `zip` and `tar`. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.

@@ -27,6 +27,7 @@ local runnerlink = {}
 ---@field ready boolean it sent hello
 ---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
 ---@field partial string the start of a line that it has not ended yet
+---@field muted boolean? what it prints now is LÖVE's own copy of an error that the link told, which the console leaves out (DESIGN 12.1)
 ---@field sent table<string, string> the node files' texts that it was sent
 ---@field owed table<any, number> the answers that it owes, such as a type's name or a view's number, each with when it was first
 ---owed, by the clock below
@@ -322,7 +323,8 @@ local function readLink(runner, c, handlers)
   end
 end
 
-function runnerlink.read(runner, handlers)
+-- Reads what a runner printed since the last time: the game's lines go to the console, and the preview's are kept until it ends (DESIGN 12.1).
+function runnerlink.readPrinted(runner)
   local text = runner.process:read() .. runner.process:readErrors()
   if text ~= "" then
     text = runner.partial .. text
@@ -332,7 +334,16 @@ function runnerlink.read(runner, handlers)
       -- OpenAL Soft says on every start that it found no sound device, which says nothing of the game.
       if not line:match("^%[ALSOFT%]") then
         if runner.mode == "game" then
-          console.add(line, "info", nil, "game")
+          -- a mark of the runner's may follow what the game printed with no line's end
+          local said = line:gsub("\27onlr %a+$", "")
+          if not runner.muted and (said ~= "" or said == line) then
+            console.add(said, "info", nil, "game")
+          end
+          if line:find(link.MUTE, 1, true) then
+            runner.muted = true
+          elseif line:find(link.UNMUTE, 1, true) then
+            runner.muted = nil
+          end
         else
           runner.output[#runner.output + 1] = line
           if #runner.output > KEEP then
@@ -343,6 +354,10 @@ function runnerlink.read(runner, handlers)
     end
     runner.partial = text:sub(last)
   end
+end
+
+function runnerlink.read(runner, handlers)
+  runnerlink.readPrinted(runner)
   -- every connection is taken until one gives the runner's token, so another program that connects first does not keep the runner out
   while runner.server do
     local connection = runner.server:accept()

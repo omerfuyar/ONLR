@@ -81,17 +81,28 @@ end
 local shown = love.errorhandler or love.errhand
 function love.errorhandler(message)
   local traceback = debug.traceback("", 2):gsub("^\n", "")
-  print("Error: " .. tostring(message) .. "\n" .. traceback)
   report(message, traceback)
   -- the preview ends now, and LÖVE's screen may read no link: the error goes before, waiting at most two seconds
-  link.flush(2)
+  local sent = link.flush(2) and not link.closed
+  -- the console shows an error once: it is printed only when the link did not carry it (DESIGN 12.1)
+  if not sent then
+    print("Error: " .. tostring(message) .. "\n" .. traceback)
+  end
   if options.mode == "game" and shown then
     link.send({ type = "halted" })
     local engine = package.loaded["onlr"]
     local runnerState = engine and engine.loop and engine.loop._runner
     -- LÖVE's screen says what an exported game's does: the node, and an ira-script's block (DESIGN 8.1)
     local errors = package.loaded["onlr.library.errors"]
+    -- LÖVE's handler prints the error too, with a print of its own, so the editor is told to leave that out
+    local wire = part("wire")
+    if sent then
+      print(wire.MUTE)
+    end
     local ok, result = pcall(shown, errors and errors.explain(message) or message)
+    if sent then
+      print(wire.UNMUTE)
+    end
     local screen = ok and type(result) == "function" and result or nil ---@type function?
     if not ok then
       print("Error: LÖVE's error handler failed: " .. tostring(result))
