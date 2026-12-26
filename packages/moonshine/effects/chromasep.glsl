@@ -1,4 +1,5 @@
 // Splits red and blue apart, as a cheap lens does, from moonshine's chromasep by Matthias Richter (MIT, library/LICENSE.txt).
+extern number dpiscale;
 extern number angle;  // default 0: the way the colours split, in radians
 extern number radius; // 0 to 20, default 2: how far apart, in pixels
 
@@ -12,7 +13,7 @@ vec4 straight(vec4 c) {
 }
 
 vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
-  vec2 d = vec2(cos(angle), sin(angle)) * radius / love_ScreenSize.xy;
+  vec2 d = vec2(cos(angle), sin(angle)) * radius * dpiscale / love_ScreenSize.xy;
   vec4 c = whole(Texel(tex, uv));
   return color * straight(vec4(whole(Texel(tex, uv - d)).r, c.g, whole(Texel(tex, uv + d)).b, c.a));
 }

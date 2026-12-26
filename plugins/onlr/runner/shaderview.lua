@@ -112,8 +112,8 @@ local function send(message, block)
   link.send(message, block)
 end
 
--- Sends each value's start, its default or the engine's, and time, to a built shader, as the engine does for a component that sets
--- none (DESIGN 6.7): the values are read from the graph's externs, so the two never disagree.
+-- Sends each value's start, its default or the engine's, and what the engine fills, to a built shader, as the engine does for a
+-- component that sets none (DESIGN 6.7): the values are read from the graph's externs, so the two never disagree. Gives whether it has time.
 local function sendValues(s, g, time)
   for _, value in ipairs(shaders.values(graph.externs(g))) do
     local start = shaders.start(value)
@@ -121,11 +121,8 @@ local function sendValues(s, g, time)
       pcall(shaders.sendValue, s, value, start)
     end
   end
-  if s:hasUniform("time") then
-    s:send("time", time)
-    return true
-  end
-  return false
+  shaders.fill(s, time)
+  return shaders.has(s, "time")
 end
 
 -- The block that a line of LÖVE's message names, through the lines that graph.glsl gave.

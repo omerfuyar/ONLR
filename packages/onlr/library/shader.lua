@@ -1,4 +1,5 @@
--- Shaders (DESIGN 6.7): loading a GLSL file or an ira-shader, reading its values from its text, sending values, and time.
+-- Shaders (DESIGN 6.7): loading a GLSL file or an ira-shader, reading its values from its text, sending values, and what
+-- the engine fills, time and dpiscale.
 -- data.load("shader", path) loads a file once, and the components that name it share it. An ira-shader is the GLSL that
 -- graph.glsl builds from its graph (DESIGN 6.8), whose externs' notes give its properties as values.
 
@@ -23,10 +24,10 @@ local shader = {}
 ---The seconds that the game has run, the sum of its frames' dt. A shader's extern number time gets it before each frame draws.
 shader.time = 0
 
--- The loaded shaders that have time, and the names that each has, which LÖVE leaves out of a shader when its code does not use
+-- The loaded shaders that have time or dpiscale, and the names that each has, which LÖVE leaves out of a shader when its code does not use
 -- them, so a value of such a name is not sent.
 ---@type table<love.Shader, boolean>
-local timed = setmetatable({}, { __mode = "k" })
+local filled = setmetatable({}, { __mode = "k" })
 ---@type table<love.Shader, table<string, boolean>>
 local names = setmetatable({}, { __mode = "k" })
 -- The values that each loaded shader's file declares, with their notes.
@@ -45,8 +46,8 @@ local defaultImagePaths = setmetatable({}, { __mode = "k" })
 local NONE = {}
 
 -- The types whose values the inspector shows (DESIGN 6.7); another type, such as a matrix, a script sends itself.
--- The values that the engine fills, which the inspector does not show: time, and an onlr.shader pass's nodes (DESIGN 6.7, 10).
-local ENGINE = { time = true, nodes = true }
+-- The values that the engine fills, which the inspector does not show: time, dpiscale, and an onlr.shader pass's nodes (DESIGN 6.7, 10).
+local ENGINE = { time = true, dpiscale = true, nodes = true }
 
 local SHOWN = {
   float = true, number = true, int = true, bool = true, vec2 = true, vec3 = true, vec4 = true, Image = true, sampler2D = true,
@@ -152,7 +153,7 @@ end
 ---The values that a shader's text declares, in their order: each extern or uniform outside its functions, of a type that the
 ---inspector shows, with its note, each array of gradient.SIZE vec4s whose note says gradient, as a gradient, and each of curve.SIZE
 ---vec4s whose note says curve, as a curve (DESIGN 6.7).
----time and nodes are the engine's, and not among them.
+---Those that the engine fills, time, dpiscale and nodes, are not among them.
 ---@param text string
 ---@return onlr.ShaderValue[]
 function shader.values(text)
@@ -333,9 +334,9 @@ function shader.load(path)
     defaultImages[made] = imgs
     defaultImagePaths[made] = imgPaths
   end
-  if made:hasUniform("time") then
-    timed[made] = true
-    made:send("time", shader.time)
+  if shader.has(made, "time") or shader.has(made, "dpiscale") then
+    filled[made] = true
+    shader.fill(made, shader.time)
   end
   return made
 end
@@ -346,18 +347,33 @@ function shader.advance(dt)
   shader.time = shader.time + dt
 end
 
----Sends time to every loaded shader that has it. The loop calls it before each frame draws. A shader that the game dropped is
+---Gives a shader what the engine fills of what it declares: time, when it is given, and dpiscale, the real pixels in each of the
+---game's, across and down, of what the drawing goes into: 1 on most computers, 2 or 3 on a phone (DESIGN 6.7). LÖVE's screen_coords and
+---love_ScreenSize count the real ones, so a shader's length in the game's pixels is multiplied by it.
+---@param s love.Shader
+---@param time number?
+function shader.fill(s, time)
+  if time and shader.has(s, "time") then
+    s:send("time", time)
+  end
+  if shader.has(s, "dpiscale") then
+    local target = love.graphics.getCanvas()
+    s:send("dpiscale", target and target:getDPIScale() or love.graphics.getDPIScale())
+  end
+end
+
+---Fills time and dpiscale of every loaded shader that has them. The loop calls it before each frame draws. A shader that the game dropped is
 ---released by LÖVE's finalizer when it is collected, but LuaJIT keeps a finalized key in a weak-keyed table until the next
 ---collection, so pairs can still give it: it is skipped, and forgotten. The other tables are only read by a shader that is in
 ---use, which is never released.
-function shader.sendTime()
-  for s in pairs(timed) do
-    local ok, err = pcall(s.send, s, "time", shader.time)
+function shader.fillAll()
+  for s in pairs(filled) do
+    local ok, err = pcall(shader.fill, s, shader.time)
     if not ok then
       if not tostring(err):find("released", 1, true) then
         error(err, 0)
       end
-      timed[s] = nil
+      filled[s] = nil
     end
   end
 end

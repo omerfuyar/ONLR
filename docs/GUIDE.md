@@ -532,6 +532,7 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 - **From scripts:** Update uniforms via `self.node.components.onlr.shader.passes[1].values.amount = 1`.
 - **`extern number time`** animates automatically (`Motion` overlay toggles preview animation).
+- **`extern number dpiscale`** is how many of the screen's pixels each of the game's is: 1 on most computers, 2 or 3 on a phone. LÖVE's `screen_coords` and `love_ScreenSize` count the screen's, so multiply a length by it, `width * dpiscale / love_ScreenSize.x`, and divide a place, `screen.y / dpiscale`, to look the same everywhere. ONLR's effects and a graph's **Screen** block do.
 - **`extern Image nodes`** holds the picture of the nodes as they drew, before the passes changed it, so a later pass can add a blur back onto them, as a glow does. Whenever any pass reads `nodes`, `onlr.shader` draws the nodes into a picture automatically.
 - **Many nodes, one shader:** put one `onlr.shader` on their parent, with **Covers** set to `draws`. LÖVE then draws them together, which is much faster than a script on each node that calls `love.graphics.setShader`.
 - **Screen effects (`moonshine`):** pick `.glsl` files from `packages/moonshine/effects/` on `onlr.shader`'s passes (with **Covers** set to `picture`), or use the ready-made multi-pass node files in `packages/moonshine/nodes/` (`blur.lua`, `boxblur.lua`, `glow.lua`).

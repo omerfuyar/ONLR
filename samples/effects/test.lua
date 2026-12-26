@@ -71,6 +71,29 @@ check.run(function()
   r = rgb(45, 35)
   check.ok(r > 128, "and keeps the middle red: " .. r)
 
+  -- a length in pixels is the game's: drawn at twice the density, as on a phone, the blur covers the same part of the picture, so
+  -- twice the screen's pixels (DESIGN 6.7)
+  shader.passes = { pass("boxblur", { direction = { 1, 0 }, radius = 4 }) }
+  local function spread(density)
+    local canvas = love.graphics.newCanvas(love.graphics.getWidth(), love.graphics.getHeight(), { dpiscale = density })
+    love.graphics.push("all")
+    love.graphics.setCanvas({ canvas, stencil = true })
+    love.graphics.clear(0, 0, 0, 1)
+    require("onlr.library.loop").draw()
+    love.graphics.pop()
+    local shot, shades = canvas:newImageData(), 0
+    for x = 0, shot:getWidth() - 1 do
+      local v = math.floor(shot:getPixel(x, 35 * density) * 255 + 0.5)
+      if v > 5 and v < 250 then
+        shades = shades + 1
+      end
+    end
+    canvas:release()
+    return shades
+  end
+  local once, twice = spread(1), spread(2)
+  check.ok(once >= 6 and math.abs(twice - 2 * once) <= 4, ("a blur reaches as far at twice the density: %d and %d pixels"):format(once, twice))
+
   -- glow: the bright square stays whole, and its blur shines beyond it, added back over it by nodes.glsl's add
   local square = assert(onlr.tree.find("Square"))
   square.components.onlr.paint.color = { 1, 1, 1, 1 }
