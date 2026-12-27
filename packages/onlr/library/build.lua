@@ -26,6 +26,7 @@ local function note(node, ctx, message)
     node._errors[#node._errors + 1] = message
     return
   end
+  life.building = node
   error(message, 0)
 end
 
@@ -371,12 +372,16 @@ function build.file(path, lenient)
   ---@type onlr.BuildContext
   local ctx = { lenient = lenient or life.mode == "preview", todo = {} }
   local first, scope = instances.walk(path, maker(ctx))
+  -- the node that is made is known, so an error in its entry leads to it (errors.lua)
   for _, node in ipairs(ctx.todo) do
+    life.building = node
     make(node, ctx)
   end
   for _, node in ipairs(ctx.todo) do
+    life.building = node
     assign(node, ctx)
   end
+  life.building = nil
   return first, scope
 end
 

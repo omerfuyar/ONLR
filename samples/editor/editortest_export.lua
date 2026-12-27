@@ -77,6 +77,17 @@ local function exportTest(test)
   test.call("onlr.exportLove")
   local loveState = waitExport("exportLove")
   check(loveState.status:find("Wrote ", 1, true) == 1, "exportLove reports status: " .. tostring(loveState.status))
+  -- its line in the console shows the file where it lies, and a problem's opens the Export panel (DESIGN 14.4)
+  local function linkOf(text)
+    for _, entry in ipairs(test.call("console.entries")) do
+      if entry.source == "export" and entry.text:find(text, 1, true) then
+        return entry.links and entry.links[1] or nil
+      end
+    end
+  end
+  local wrote = linkOf("Wrote ")
+  check(wrote and wrote.text == "Show in file manager" and wrote.tooltip == loveState.status:sub(#"Wrote " + 1),
+    "Wrote leads to the file: " .. tostring(wrote and wrote.tooltip))
   check(read("out/Editor.love.part") == "", "no leftover .part file after .love export")
   local love = listZip("out/Editor.love")
   check(love:find(" main.lua\n") and love:find(" nodes/start.lua\n") and love:find(" packages/onlr/init.lua\n"), "the .love file holds the project:\n" .. love)
@@ -121,6 +132,8 @@ local function exportTest(test)
   test.call("onlr.exportLove")
   local refused = waitExport("exportLove to project folder")
   check(read("Editor.love") == "", "no export into the project's own full path")
+  local problem = linkOf("cannot be the project's own folder")
+  check(problem and problem.text == "Open Export", "a problem of the export leads to the Export panel")
   check(refused.status:find("cannot be the project's own folder", 1, true) ~= nil, "refused status shown: " .. tostring(refused.status))
   exportTo("out")
   -- streaming a multi-megabyte file succeeds with no leftover temp files and valid zip contents

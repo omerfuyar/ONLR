@@ -41,6 +41,10 @@ life.top = nil
 ---@type onlr.Record?
 life.current = nil
 
+---The node that build.lua makes now from its entry in a node file, or made when an error ended the build, which the error names (DESIGN 12.2).
+---@type onlr.Node?
+life.building = nil
+
 ---"game", or "preview" in the node view, where nothing changes the tree (DESIGN 6.5).
 life.mode = "game"
 

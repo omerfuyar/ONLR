@@ -39,13 +39,18 @@ if options.port then
   link.connect(tonumber(options.port), os.getenv("ONLR_LINK_TOKEN") or "")
 end
 
--- A component and its node, which the editor names and chooses.
+-- A node, which the editor names and chooses.
+local function placed(node)
+  return node and { name = node.name, file = node._file, id = node._id } or nil
+end
+
+-- A component and its node.
 local function named(r)
-  if not r then
-    return nil
+  local at = r and placed(r.node)
+  if at then
+    at.type = r.type.name
   end
-  local node = r.node
-  return { type = r.type.name, name = node.name, file = node._file, id = node._id }
+  return at
 end
 
 -- Splits an error's message into its file, its line and the rest.
@@ -67,6 +72,7 @@ local function report(message, traceback)
     line = tonumber(line),
     stack = traceback,
     source = named(errors and errors.source(message)),
+    broken = placed(errors and errors.broken(message)),
     graph = graphFile,
     block = block,
   })

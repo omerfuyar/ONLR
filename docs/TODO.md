@@ -112,7 +112,6 @@ Pending areas, planned with the owner before building:
 - **Package managers (after 1.0.0 of ONLR and OpenECS):**
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
-- **More console links (to choose with the owner):** link export's `Wrote` (open file), missing export folder (open Export panel), unsaved project notice (save), copied/unsaved files (reveal in Files), duplicate node IDs and missing-component references (select node).
 - **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI), OpenECS CI build caching.
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).

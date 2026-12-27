@@ -54,6 +54,11 @@ function shared.show(typeName)
   end
 end
 
+-- links.lua, which shared's own parts need, shows a panel through this
+ecs.event.subscribe("onlr.showPanel", function(_, typeName)
+  shared.show(typeName)
+end)
+
 ---Shows the running game, or the node file again.
 ---@param running boolean
 function shared.setRunning(running)

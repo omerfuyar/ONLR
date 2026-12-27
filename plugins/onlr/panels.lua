@@ -8,6 +8,7 @@ local nodeview = require("nodeview")
 local fs = require("fs")
 local files = require("files")
 local git = require("git")
+local links = require("links")
 local viewer = require("viewer")
 local shared = require("shared")
 local graph = require("graph")
@@ -18,8 +19,8 @@ require("tools")
 require("settings")
 
 -- What the project says shows in the console.
-ecs.event.subscribe("onlr.said", function(_, text)
-  console.add(text, "info", nil, "onlr")
+ecs.event.subscribe("onlr.said", function(_, line)
+  links.say(line.text, line.level, line.targets, "onlr")
 end)
 
 -- Save, the search and the game's keys act on the whole project, so the plugin binds them for the whole editor, below the preset and
