@@ -209,6 +209,11 @@ check.run(function()
       check.equal(finder:isOpen(2, 1), false, "a right click puts a wall")
       walls:send("mousepressed", rx, ry, 2)
       check.equal(finder:isOpen(2, 1), true, "and takes it")
+      local big = assert(tree.find("Big walker"))
+      local btx, bty = finder:toWorld(18, 4, 2, 2)
+      local bcx, bcy = screen:toReal(btx, bty)
+      big:send("mousepressed", bcx, bcy, 1)
+      check.ok(big.components.astar.mover:getPath() ~= nil, "the 2x2 unit finds a wide path")
     elseif root.name == "Together" then
       -- the button takes the pointer where it shows, through the top node's screen, a camera, shadows.world and onlr.shader
       -- SUIT reads the mouse itself, so the test gives it one, as the interface sample's does, at a place of the game

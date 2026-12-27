@@ -16,6 +16,7 @@ local onlr = require("onlr")
 ---@field private _batch love.SpriteBatch? the cells, drawn
 ---@field private _batchOf onlr.Tileset? the tileset that the batch draws
 ---@field private _dirty boolean the batch is made again before the next draw
+---@field private _version integer incremented whenever the grid's cells or size change
 ---@field private _changed integer[]? the cells that update gathers, column and row after each other, kept between frames
 ---@field private _moving {index: integer, column: integer, row: integer, tile: integer, shown: integer}[] the animated cells in the batch
 ---@field private _time number the seconds that its animations have played
@@ -78,6 +79,7 @@ function Grid:_fresh(changed)
       self._read[r] = cells[r]
     end
     self._dirty = true
+    self._version = (self._version or 0) + 1
     if changed and old then
       local oldRows = size and size[2] or 0
       local oldColumns = size and size[1] or 0
@@ -109,6 +111,7 @@ function Grid:_fresh(changed)
       self._values[r], self._flips[r] = values, flips
       read[r] = cells[r]
       self._dirty = true
+      self._version = (self._version or 0) + 1
     end
   end
 end
@@ -529,7 +532,15 @@ function Grid:set(column, row, tile, flips)
   local text = table.concat(words, " ")
   self.cells[row], self._read[row] = text, text
   self._dirty = true
+  self._version = (self._version or 0) + 1
   self.node:send("tileChanged", column, row)
+end
+
+---Monotonic revision counter incremented whenever cells or grid dimensions change.
+---@return integer
+---@pure
+function Grid:getVersion()
+  return self._version or 0
 end
 
 ---Convert a world position to 1-based grid cell coordinates.

@@ -16,29 +16,48 @@
 --   weight.
 -- - mouse: the other body is pulled, by the point where the joint's node was when joined, towards where its node is now, on a
 --   spring, as a hand that drags it. Its node needs no body: a script moves the node, such as to the mouse.
+-- - gear: couples two existing hinge or prismatic joints with a ratio (negative reverses direction). Its node needs no body.
 -- Before each step, a joint whose node moved under its body, or whose kind, bodies or anchors changed, is made again; a value
 -- that tunes it, such as a motor's speed, is set (DESIGN 11.4).
 local onlr = require("onlr")
 local find = require("physics.find")
 
----Connects two physics.body components with a constraint.
+---Connects two physics.body components (or two hinge/prismatic joints for a gear) with a constraint.
 ---@class physics.joint : onlr.Component
----@field owner physics.body? the body of its node or above it; none for a mouse joint
+---@field owner physics.body? the body of its node or above it; none for a mouse or gear joint
 ---@field private held physics.body? the other body, while it runs
 ---@field private mouse boolean? it was a mouse joint when it started
+---@field private gear boolean? it was a gear joint when it started
+---@field private held1 physics.joint? the first geared joint, while it runs
+---@field private held2 physics.joint? the second geared joint, while it runs
+---@field private gears physics.joint[]? gear joints coupled to this joint
 ---@field joint love.Joint?
 ---@field private seen any[]? what it was made from, at the last check
 ---@field private applied table<string, any> the values that tune it, as they were last set
 local Joint = {}
 
-Joint.description = "Connects two physics.body components with a constraint."
+Joint.description = "Connects two physics.body components (or two hinge/prismatic joints for a gear) with a constraint."
 
 Joint.kind = onlr.property.choice("hinge", {
-  choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse" },
-  description = "Type of joint connecting the bodies",
+  choices = { "hinge", "weld", "distance", "rope", "prismatic", "wheel", "friction", "motor", "pulley", "mouse", "gear" },
+  description = "Type of joint connecting the bodies or joints",
 })
-Joint.other = onlr.property.component("physics.body", { description = "Target physics.body to connect to" })
-Joint.collide = onlr.property.bool(false, { description = "Allow connected bodies to collide with each other" })
+Joint.other = onlr.property.component("physics.body", {
+  when = { kind = { ["not"] = "gear" } },
+  description = "Target physics.body to connect to",
+})
+Joint.joint1 = onlr.property.component("physics.joint", {
+  when = { kind = "gear" },
+  description = "First hinge or prismatic joint connected by the gear",
+})
+Joint.joint2 = onlr.property.component("physics.joint", {
+  when = { kind = "gear" },
+  description = "Second hinge or prismatic joint connected by the gear",
+})
+Joint.collide = onlr.property.bool(false, {
+  when = { kind = { ["not"] = "mouse" } },
+  description = "Allow connected bodies to collide with each other",
+})
 Joint.otherAnchor = onlr.property.vector(0, 0, {
   when = { kind = { "distance", "rope", "pulley" } },
   description = "Local anchor point on the other body",
@@ -61,14 +80,47 @@ Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "fricti
 Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "Error correction factor (0..1)" })
 Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on this body" })
 Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on the other body" })
-Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "Pulley ratio between sides" })
+Joint.ratio = onlr.property.number(1, { when = { kind = { "pulley", "gear" } }, description = "Ratio between pulley sides or geared joints (negative reverses a gear)" })
 
--- the body that it holds, on its node or above it, but for a mouse joint (DESIGN 6.6)
-Joint.needs = { { "physics.body", where = "above", when = { kind = { ["not"] = "mouse" } } } }
+-- the body that it holds, on its node or above it, except for a mouse or gear joint (DESIGN 6.6)
+Joint.needs = { { "physics.body", where = "above", when = { kind = { ["not"] = { "mouse", "gear" } } } } }
+
+function Joint:_holdGear(gear)
+  self.gears = self.gears or {}
+  self.gears[#self.gears + 1] = gear
+end
+
+function Joint:_releaseGear(gear)
+  for i, other in ipairs(self.gears or {}) do
+    if other == gear then
+      table.remove(self.gears, i)
+      return
+    end
+  end
+end
 
 function Joint:enable()
-  -- a mouse joint holds one body, the other, and its node needs none
+  self.gear = self.kind == "gear"
   self.mouse = self.kind == "mouse"
+  if self.gear then
+    if not self.joint1 or not self.joint2 or self.joint1 == self.joint2 or self.joint1 == self or self.joint2 == self then
+      error(("physics.joint on %s needs two distinct hinge or prismatic joints for a gear joint"):format(self.node.name), 0)
+    end
+    local k1, k2 = self.joint1.kind, self.joint2.kind
+    if (k1 ~= "hinge" and k1 ~= "prismatic") or (k2 ~= "hinge" and k2 ~= "prismatic") then
+      error(("physics.joint on %s: a gear joint connects only hinge or prismatic joints, not %s and %s"):format(
+        self.node.name, tostring(k1), tostring(k2)), 0)
+    end
+    if self.ratio == 0 then
+      error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(self.node.name), 0)
+    end
+    self.held1, self.held2 = self.joint1, self.joint2
+    self.held1:_holdGear(self)
+    self.held2:_holdGear(self)
+    self:_join()
+    return
+  end
+  -- a mouse joint holds one body, the other, and its node needs none
   self.owner = not self.mouse and find.bodyOf(self.node) or nil
   if not self.owner and not self.mouse then
     error(("physics.joint on %s has no physics.body on its node or above it"):format(self.node.name), 0)
@@ -86,6 +138,16 @@ end
 
 function Joint:disable()
   self:_unjoin()
+  if self.gear then
+    if self.held1 then
+      self.held1:_releaseGear(self)
+    end
+    if self.held2 then
+      self.held2:_releaseGear(self)
+    end
+    self.held1, self.held2, self.gear = nil, nil, nil
+    return
+  end
   if self.held then
     if self.owner then
       self.owner:_release(self)
@@ -93,6 +155,7 @@ function Joint:disable()
     self.held:_release(self)
     self.owner, self.held = nil, nil
   end
+  self.mouse = nil
 end
 
 -- Not called by scripts: the body that steps the joint, which calls _sync before each step: its own, or a mouse joint's other.
@@ -138,6 +201,9 @@ function Joint:_make(a, b, x, y)
   if kind == "distance" then
     return love.physics.newDistanceJoint(a, b, x, y, bx, by, self.collide)
   elseif kind == "pulley" then
+    if self.ratio <= 0 then
+      error(("physics.joint on %s: a pulley joint's ratio must be above 0"):format(self.node.name), 0)
+    end
     local gx, gy = self.node:toWorld(self.groundAnchor.x, self.groundAnchor.y)
     local hx, hy = other:toWorld(self.otherGroundAnchor.x, self.otherGroundAnchor.y)
     return love.physics.newPulleyJoint(a, b, gx, gy, hx, hy, x, y, bx, by, self.ratio, self.collide)
@@ -199,6 +265,14 @@ local TUNING = {
   },
   weld = {},
   pulley = {},
+  gear = {
+    ratio = function(j, v, c)
+      if v == 0 then
+        error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(c.node.name), 0)
+      end
+      j:setRatio(v)
+    end,
+  },
 }
 
 -- Sets the values that tune the joint and differ from those set last.
@@ -219,6 +293,8 @@ function Joint:_changed()
   find.start(self.seen)
   find.note(self.kind)
   find.note(self.other)
+  find.note(self.joint1)
+  find.note(self.joint2)
   find.note(self.collide)
   find.note(a.x)
   find.note(a.y)
@@ -228,7 +304,7 @@ function Joint:_changed()
   find.note(g.y)
   find.note(h.x)
   find.note(h.y)
-  find.note(self.ratio)
+  find.note(self.kind == "pulley" and self.ratio or nil)
   find.note(self.kind == "rope" and self.length > 0)
   if self.owner then
     find.place(self.node, self.owner.node)
@@ -236,11 +312,23 @@ function Joint:_changed()
   return find.finish()
 end
 
--- Not called by scripts: the body calls it before each step. A joint whose key changed is made again, which Box2D needs for
--- its anchors; else what a script changed in the values that tune it is set.
+-- Not called by scripts: the body (or target joint, for a gear) calls it before each step. A joint whose key changed is made
+-- again, which Box2D needs for its anchors; else what a script changed in the values that tune it is set.
 function Joint:_sync()
-  if (self.kind == "mouse") ~= self.mouse or self.other ~= self.held then
-    -- a joint that becomes a mouse joint, or stops being one, or that names another body, holds other bodies
+  if self.gear then
+    if self.kind ~= "gear" or self.joint1 ~= self.held1 or self.joint2 ~= self.held2 then
+      self:disable()
+      self:enable()
+    elseif self:_changed() then
+      self:_unjoin()
+      self:_join()
+    elseif self.joint then
+      self:_apply()
+    end
+    return
+  end
+  if self.kind == "gear" or (self.kind == "mouse") ~= self.mouse or self.other ~= self.held then
+    -- a joint that changes between gear/mouse/body modes, or that names another body, holds other targets
     self:disable()
     self:enable()
   elseif self:_changed() then
@@ -249,10 +337,36 @@ function Joint:_sync()
   elseif self.joint then
     self:_apply()
   end
+  if self.gears then
+    for i = #self.gears, 1, -1 do
+      local g = self.gears[i]
+      if g and (g.held1 == self or not (g.held1 and g.held1.joint)) then
+        g:_sync()
+      end
+    end
+  end
 end
 
--- Not called by scripts: the bodies call them when they start and stop.
+-- Not called by scripts: the bodies (or target joints, for a gear) call them when they start and stop.
 function Joint:_join()
+  if self.gear then
+    if self.joint or not (self.held1 and self.held1.joint and self.held2 and self.held2.joint) then
+      return
+    end
+    local k1, k2 = self.held1.kind, self.held2.kind
+    if (k1 ~= "hinge" and k1 ~= "prismatic") or (k2 ~= "hinge" and k2 ~= "prismatic") then
+      error(("physics.joint on %s: a gear joint connects only hinge or prismatic joints, not %s and %s"):format(
+        self.node.name, tostring(k1), tostring(k2)), 0)
+    end
+    if self.ratio == 0 then
+      error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(self.node.name), 0)
+    end
+    self:_changed()
+    self.joint = love.physics.newGearJoint(self.held1.joint, self.held2.joint, self.ratio, self.collide)
+    self.applied = {}
+    self:_apply()
+    return
+  end
   if self.joint or not ((self.owner and self.owner.b or self.mouse) and self.held and self.held.b) then
     return
   end
@@ -261,19 +375,35 @@ function Joint:_join()
   self.joint = self:_make(self.owner and self.owner.b, self.held.b, ax, ay)
   self.applied = {}
   self:_apply()
+  for _, g in ipairs(self.gears or {}) do
+    g:_join()
+  end
 end
 
 function Joint:_unjoin()
+  for _, g in ipairs(self.gears or {}) do
+    g:_unjoin()
+  end
   if self.joint and not self.joint:isDestroyed() then
     self.joint:destroy()
   end
   self.joint = nil
 end
 
--- In the node view: a ring at the joint's place, and a line to the other body's node, or to its anchor.
+-- In the node view: a ring at the joint's place, and lines to the other body's anchor (or both geared joints).
 function Joint:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.8, 1, chosen and 1 or 0.5)
   love.graphics.circle("line", 0, 0, 4)
+  if self.kind == "gear" then
+    for _, target in ipairs({ self.joint1, self.joint2 }) do
+      local targetNode = target and target.node
+      if targetNode then
+        local x, y = self.node:toLocal(targetNode:toWorld(0, 0))
+        love.graphics.line(0, 0, x, y)
+      end
+    end
+    return
+  end
   local other = self.other and self.other.node
   if other then
     local anchor = (self.kind == "distance" or self.kind == "rope" or self.kind == "pulley") and self.otherAnchor or { x = 0, y = 0 }

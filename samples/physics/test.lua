@@ -239,6 +239,89 @@ check.run(function()
   local _, ay = assert(hinge:get()):getAnchors()
   near(ay, 20, "a joint's node that moves under its body moves the joint")
 
+  -- Gear joint (DESIGN 11.4): couples two hinge or prismatic joints, with negative ratio reversing direction and live ratio tuning.
+  local gearBase = tree.newNode("GearBase")
+  gearBase.posX, gearBase.posY = 11000, 0
+  gearBase:addComponent("physics.body", { type = "static" })
+  local gearA = tree.newNode("GearA")
+  gearA.posX, gearA.posY = 11000, 0
+  gearA:addComponent("onlr.shape", { kind = "circle", radius = 20 })
+  local bodyA = gearA:addComponent("physics.body", { gravityScale = 0 })
+  gearA:addComponent("physics.collider")
+  local gearB = tree.newNode("GearB")
+  gearB.posX, gearB.posY = 11080, 0
+  gearB:addComponent("onlr.shape", { kind = "circle", radius = 20 })
+  local bodyB = gearB:addComponent("physics.body", { gravityScale = 0 })
+  gearB:addComponent("physics.collider")
+  local axleA = tree.newNode("AxleA", gearBase)
+  local jointA = axleA:addComponent("physics.joint", { kind = "hinge", other = bodyA, motor = true, motorSpeed = 2, motorTorque = 50000 })
+  local axleB = tree.newNode("AxleB", gearBase)
+  axleB.posX = 80
+  local jointB = axleB:addComponent("physics.joint", { kind = "hinge", other = bodyB })
+  local gearNode = tree.newNode("GearLink")
+  local gear = gearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, ratio = 2 })
+  check.frames(1)
+  check.equal(gear:get() and gear:get():getType(), "gear", "a gear joint runs on a node with no body")
+  check.frames(30)
+  -- Box2D gear constraint: angle1 + ratio * angle2 = const, so positive ratio turns B opposite to A at half speed.
+  check.ok(gearA.rot > 0.5, "driven gear A turns clockwise: " .. gearA.rot)
+  check.ok(gearB.rot < -0.2, "positive ratio turns coupled gear B counter-clockwise: " .. gearB.rot)
+  near(gearA.rot + 2 * gearB.rot, 0, "ratio 2 keeps angleA + 2 * angleB near 0")
+  -- Live ratio update via setRatio without recreating the joint, flipping direction with negative ratio.
+  local beforeGearObj = gear:get()
+  gear.ratio = -1
+  check.frames(1)
+  check.equal(gear:get(), beforeGearObj, "changing gear ratio tunes live without recreating the joint")
+  check.equal((gear:get() --[[@as love.GearJoint]]):getRatio(), -1, "setRatio updates the gear ratio")
+  local rotBStart = gearB.rot
+  check.frames(25)
+  check.ok(gearB.rot > rotBStart + 0.3, "negative ratio turns coupled gear B in the same direction as A")
+  -- Disabling and re-enabling a target body destroys and recreates the gear joint cleanly.
+  gearB:setActive(false)
+  check.frames(1)
+  check.equal(gear:get(), nil, "gear joint unjoins when a target body stops")
+  gearB:setActive(true)
+  check.frames(1)
+  check.ok(gear:get() ~= nil and gear:get():getType() == "gear", "and rejoins when the target body returns")
+  -- Gear joint linking a hinge and a prismatic joint (rack and pinion).
+  local rack = tree.newNode("Rack")
+  rack.posX, rack.posY = 11160, 0
+  rack:addComponent("onlr.shape", { width = 20, height = 20 })
+  local rackBody = rack:addComponent("physics.body", { gravityScale = 0 })
+  rack:addComponent("physics.collider")
+  local rail = tree.newNode("Rail", gearBase)
+  rail.posX = 160
+  local slideJoint = rail:addComponent("physics.joint", { kind = "prismatic", other = rackBody, axis = { x = 0, y = 1 } })
+  local rackGearNode = tree.newNode("RackGear")
+  local rackGear = rackGearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = slideJoint, ratio = 1 })
+  check.frames(20)
+  check.ok(rackGear:get() ~= nil and math.abs(rack.posY) > 10, "gear joint drives a prismatic slider from a hinge: " .. rack.posY)
+  -- Invalid gear joint errors: missing target, non-hinge/prismatic target, and ratio 0.
+  local badGear = tree.newNode("BadGear")
+  check.fails(function()
+    badGear:addComponent("physics.joint", { kind = "gear", joint1 = jointA })
+  end, "needs two distinct hinge or prismatic joints", "gear joint without two targets fails clearly")
+  local badGear2 = tree.newNode("BadGear2")
+  local weldTarget = tree.newNode("WeldTarget", gearBase)
+  local weldJ = weldTarget:addComponent("physics.joint", { kind = "weld", other = bodyA })
+  check.fails(function()
+    badGear2:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = weldJ })
+  end, "connects only hinge or prismatic joints", "gear joint on a weld joint fails clearly")
+  local badGear3 = tree.newNode("BadGear3")
+  check.fails(function()
+    badGear3:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, ratio = 0 })
+  end, "ratio cannot be 0", "gear joint with ratio 0 fails clearly")
+  gearNode:destroy()
+  rackGearNode:destroy()
+  badGear:destroy()
+  badGear2:destroy()
+  badGear3:destroy()
+  gearBase:destroy()
+  gearA:destroy()
+  gearB:destroy()
+  rack:destroy()
+  check.frames(1)
+
   -- A body in a tree without a physics.world is an error that names it, as a missing need is: the game adds none (DESIGN 6.6,
   -- 11.4). The tree here finds none for a moment, as a tree without one would.
   local findComponent = tree.findComponent
