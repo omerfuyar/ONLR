@@ -173,6 +173,19 @@ local function exportTest(test)
       part:close()
       local waited = waitExport("exportLove over a scanned file")
       check(waited.status:find("Wrote ", 1, true) == 1, "the export goes on once the file is closed: " .. tostring(waited.status))
+      -- a program that starts while the export writes does not get its file, which it would keep open: these run while hold.txt is there
+      help.write("hold.txt", "")
+      test.call("onlr.exportLove")
+      local started = 0
+      while started < 40 and test.panel(panelOf(test, "onlr.export")).test.busy do
+        started = started + 1
+        test.call("process.launch", { "cmd", "/c", "for /l %i in (1,1,100) do @if exist hold.txt ping -n 2 127.0.0.1 >nul" }, help.here(test), {})
+        test.wait()
+      end
+      local beside = waitExport("exportLove while programs start")
+      os.remove("hold.txt")
+      check(started > 1, "programs start while the export writes")
+      check(beside.status:find("Wrote ", 1, true) == 1, "an export goes on beside programs that start: " .. tostring(beside.status))
     end
     -- a file that is read is checked against its checksum
     check(#(test.call("compress.zip.read", help.full(test, "out/Editor.love"), "big.bin") or "") == 4194304, "the large file reads whole from the zip")
