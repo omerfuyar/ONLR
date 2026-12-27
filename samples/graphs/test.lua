@@ -762,7 +762,7 @@ check.run(function()
   blockOf(twice, "m3ss00").values.arguments = "a, a"
   check.equal(wires.check(twice, types, "script")[1].block, "m3ss00", "an argument named twice is the block's problem")
   check.equal(types["event.keypressed"].group, "Keyboard", "an event is in its submenu")
-  check.ok(types["node.root"] and types["node.top"] and types["node.setName"], "the tree's root and top, and a node's name")
+  check.ok(types["node.root"] and types["node.rootFile"] and types["node.top"] and types["node.setName"], "the tree's root, its file and top, and a node's name")
   check.equal(#wires.typesFor(types, "shader")["property.get"].inputs, 0, "an ira-shader's Get has no component")
   check.equal(wires.typesFor(types, "script")["property.get"].inputs[1].name, "component", "an ira-script's has")
 

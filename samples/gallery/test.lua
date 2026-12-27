@@ -333,7 +333,11 @@ check.run(function()
   check.equal(tree.root.name, "Nodes", "the rooms go round")
   love.event.push("keypressed", "pageup", "pageup", false)
   check.frames(3)
-  check.equal(gallery.index, #gallery.rooms, "Page Up goes to the last room")
+  check.equal(gallery:place(), #gallery.rooms, "Page Up goes to the last room")
+  -- a room that a save, or the editor's Play this node, loads has its own number too
+  tree.loadRoot(gallery.rooms[5])
+  check.frames(2)
+  check.ok(title.text:find("^5 of %d+   "), "the bar has the number of a room that another script loaded: " .. title.text)
 
   -- Every engine and package component type and declared property has a description (DESIGN 6.2).
   local component = require("onlr.library.component")

@@ -404,6 +404,7 @@ Notes on property options:
 | Spawn node file instance  | `onlr.tree.spawn("nodes/coin.lua", x, y)`                                              |
 | Destroy node              | `node:destroy()` (check `node:isDestroyed()` on cached references)                     |
 | Switch the root node file | `onlr.tree.loadRoot("nodes/level2.lua")`                                               |
+| Start the level again     | `onlr.tree.loadRoot(onlr.tree.rootFile)`                                               |
 | Load a node file ahead    | `onlr.tree.loadAhead("nodes/level2.lua")` (below)                                      |
 | Enable / disable          | `node:setActive(false)`, `component:setEnabled(false)`                                 |
 | Tag a node                | `node:hasTag("enemy")`, `node:addTag("angry")`, `node:removeTag("angry")`              |

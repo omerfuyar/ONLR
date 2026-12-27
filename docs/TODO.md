@@ -131,7 +131,3 @@ Recommendations from a review of what was merged since 2026-12-23, `853b381` to 
 **Runner and link**
 
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
-
-**Samples and build**
-
-- **P3 · The gallery's bar counts from room 1 when one room is played alone.** `samples/gallery/components/gallery.lua:61` Play this node on room 19 says "1 of 24". Find the root's file in the list at the start. Size: S.

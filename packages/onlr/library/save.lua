@@ -183,7 +183,7 @@ function save.snapshot()
   if not tree.root then
     error("onlr.save.snapshot: the root is not loaded yet", 2)
   end
-  return { format = FORMAT, root = tree.root._file, top = snapScope(tree.top), main = snapScope(tree.root) }
+  return { format = FORMAT, root = tree.rootFile, top = snapScope(tree.top), main = snapScope(tree.root) }
 end
 
 -- Lays a saved state over a node, as a script would set it.
