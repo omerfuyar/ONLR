@@ -59,19 +59,8 @@ local function exportTest(test)
   test.key("Return")
   test.wait(0.2)
 
-  local function exportState()
-    return test.panel(panelOf(test, "onlr.export")).test
-  end
-  -- as long as an export may wait for a virus scanner on Windows, and more
   local function waitExport(what)
-    for _ = 1, 900 do
-      local st = exportState()
-      if not st.busy then
-        return st
-      end
-      test.wait(0.1)
-    end
-    error((what or "export") .. " did not finish in 90 seconds")
+    return exporthelp.finish(test, what)
   end
 
   -- the .love file is a zip archive of the project, without what starts with a dot and without the export's folder
@@ -415,14 +404,8 @@ local function newProjectTest(test)
   check(not manifest:find('"packages/onlr/library/component.lua"', 1, true), "the engine's code is not left out")
   test.call("onlr.setSetting", "exportFolder", "out")
   test.call("onlr.exportLove")
-  for _ = 1, 900 do
-    test.wait(0.1)
-    if not test.panel(panelOf(test, "onlr.export")).test.busy then
-      break
-    end
-  end
-  check(tostring(test.panel(panelOf(test, "onlr.export")).test.status):find("Wrote ", 1, true) == 1,
-    "the new project is exported: " .. tostring(test.panel(panelOf(test, "onlr.export")).test.status))
+  local status = tostring(exporthelp.finish(test, "the new project's export").status)
+  check(status:find("Wrote ", 1, true) == 1, "the new project is exported: " .. status)
   local list = exporthelp.listZip(test, made .. "out/Fresh.love")
   -- the engine's screen, and push's code and licence, which it wraps, are in every export (DESIGN 11.10)
   check(list:find(" packages/onlr/components/screen.lua\n", 1, true) and list:find(" packages/onlr/library/push/push.lua\n", 1, true)

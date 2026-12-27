@@ -244,8 +244,8 @@ end
 ---@param size boolean whether it takes a width and a height
 function widget.declare(Type, size)
   if size then
-    Type.width = onlr.property.number(0, { min = 0, description = "In pixels. 0 fits the text" })
-    Type.height = onlr.property.number(0, { min = 0, description = "In pixels. 0 fits the text" })
+    Type.width = onlr.property.number(0, { min = 0, handles = "width", description = "In pixels. 0 fits the text" })
+    Type.height = onlr.property.number(0, { min = 0, handles = "height", description = "In pixels. 0 fits the text" })
   end
   for key, value in pairs(Widget) do
     if Type[key] == nil then

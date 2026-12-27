@@ -73,19 +73,18 @@ local function androidTest(test)
   end
   test.setSetting("onlr.jdk", server .. "jdk")
   test.setSetting("onlr.androidSdk", server .. "sdk")
+  -- the Export panel tells when a build ends
+  test.call("onlr.showExport")
+  test.wait(0.2)
   test.call("onlr.exportAndroid")
-  test.wait(0.3)
+  exporthelp.finish(test)
   check(read("out/Editor-android.apk") == "" and read(server .. "log.txt") == "",
     "an Android build without love-android downloads nothing")
   test.call("onlr.downloadAndroid")
   local androidSource = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/android/11.5a/love-android/"
-  for _ = 1, 100 do
-    test.wait(0.1)
-    if read(androidSource .. "app/build.gradle") ~= "" then
-      break
-    end
-  end
-  check(read(androidSource .. "love/src/jni/love/src/love.cpp") ~= "", "LÖVE's source is love-android's submodule")
+  check(help.waitUntil(test, function()
+    return read(androidSource .. "app/build.gradle") ~= "" and read(androidSource .. "love/src/jni/love/src/love.cpp") ~= ""
+  end, 60), "love-android downloads, with LÖVE's source as its submodule")
   -- the project settings' Phone faces and Window icon
   test.call("onlr.setManifest", "orientation", "any")
   test.call("onlr.setManifest", "window.icon", "images/coin.png")
@@ -98,14 +97,15 @@ local function androidTest(test)
   end
   -- a phone runs shaders as GLSL ES: the sample's fade.glsl fails as it, so the build is refused; with 1.0, it is made (DESIGN 6.7)
   test.call("onlr.exportAndroid")
-  test.wait(2)
-  check(read("out/Editor-android.apk") == "", "a shader that fails as GLSL ES refuses the Android build")
+  local refused = tostring(exporthelp.finish(test).status)
+  check(read("out/Editor-android.apk") == "" and refused:find("fade.glsl", 1, true), "a shader that fails as GLSL ES refuses the Android build: " .. refused)
   local fade = read("fade.glsl")
   help.write("fade.glsl", (fade:gsub("float one = 1;", "float one = 1.0;")))
-  test.wait(0.5)
-  test.call("onlr.exportAndroid")
-  for _ = 1, 200 do
-    test.wait(0.1)
+  -- the preview checks the new shader once the editor saw it change on disk, which a busy computer tells later
+  for _ = 1, 10 do
+    help.settle(test)
+    test.call("onlr.exportAndroid")
+    exporthelp.finish(test)
     if read("out/Editor-android.apk") ~= "" then
       break
     end
@@ -124,30 +124,24 @@ local function androidTest(test)
   -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
   -- microphone, which the game's settings ask for, signed with jarsigner, and a release .apk aligned and signed with apksigner
   do
+    -- the file shows before its program ends, after which the next build may start
     local function waitFor(path)
-      for _ = 1, 100 do
-        test.wait(0.1)
-        if read(path) ~= "" then
-          break
-        end
-      end
-      -- the file shows before its program ends, after which the next build may start
-      test.wait(0.5)
+      exporthelp.finish(test, path)
       return read(path)
     end
     test.call("onlr.makeAndroidKey", server .. "keys/short", "Ann", "five5")
-    test.wait(0.5)
+    exporthelp.finish(test)
     check(read(server .. "keys/short.jks") == "", "a key's password needs 6 characters or more")
     test.call("onlr.makeAndroidKey", server .. "keys/upload", 'Ann, "Studio"', "secret1")
     check(waitFor(server .. "keys/upload.jks") == 'key secret1 CN=Ann\\, \\"Studio\\"\n',
       "Make a key makes a .jks, whose certificate names the author:\n" .. read(server .. "keys/upload.jks"))
     test.call("onlr.makeAndroidKey", server .. "keys/upload.jks", "Bob", "secret2")
-    test.wait(0.5)
+    exporthelp.finish(test)
     check(read(server .. "keys/upload.jks"):find("secret1", 1, true), "a key is never written over")
     test.call("onlr.setManifest", "audio.mic", true)
     test.call("onlr.setSetting", "androidBuild", "play")
     test.call("onlr.exportAndroidSigned", "wrong1")
-    test.wait(1)
+    exporthelp.finish(test)
     check(read("out/Editor-android.aab") == "", "a wrong password builds nothing")
     test.call("onlr.exportAndroidSigned", "secret1")
     local aab = waitFor("out/Editor-android.aab")

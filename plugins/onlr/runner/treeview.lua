@@ -102,10 +102,25 @@ function treeview.mark(node, message)
   return true
 end
 
--- The rectangle of a node's bounds in its own space, all its components' together, as left, top, right and bottom, or nothing for a
--- node with none. A bounds that fails marks the node.
-local function rectOf(node)
+-- Whether a component type has a number that is a size of what it draws (DESIGN 6.2), kept for each type.
+local sized = setmetatable({}, { __mode = "k" })
+
+local function isSized(info)
+  if sized[info] == nil then
+    sized[info] = false
+    for _, p in ipairs(info.properties) do
+      sized[info] = sized[info] or type(p.decl.options.handles) == "string"
+    end
+  end
+  return sized[info]
+end
+
+-- The rectangle of a node's bounds in its own space, all its components' together, as left, top, right and bottom, or nil for a node
+-- with none, and how many components have bounds. A bounds that fails marks the node. parts gets the bounds of each component with a
+-- size of its own, by its type.
+local function rectOf(node, parts)
   local x1, y1, x2, y2
+  local count = 0
   for _, r in ipairs(node._records) do
     local c = r.component
     if c.bounds then
@@ -113,17 +128,24 @@ local function rectOf(node)
       if ok and type(x) == "number" and type(h) == "number" then
         x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
         x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
+        count = count + 1
+        if parts and isSized(r.type) then
+          parts[r.type.name] = { x, y, w, h }
+        end
       elseif not ok then
         treeview.mark(node, tostring(x))
       end
     end
   end
-  return x1, y1, x2, y2
+  return x1, y1, x2, y2, count
 end
 
--- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3).
+-- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); and as
+-- parts, those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has
+-- bounds too.
 local function boundsOf(node, active, idOf)
-  local x1, y1, x2, y2 = rectOf(node)
+  local parts = {}
+  local x1, y1, x2, y2, count = rectOf(node, parts)
   local a, b, c, d, tx, ty = node:_world()
   return {
     path = idOf(node),
@@ -133,6 +155,7 @@ local function boundsOf(node, active, idOf)
     active = active,
     place = { a, b, c, d, tx, ty },
     rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
+    parts = count > 1 and next(parts) and parts or nil,
     errors = node._errors,
     posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
   }

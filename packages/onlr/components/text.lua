@@ -14,7 +14,7 @@ Text.text = onlr.property.string("Text", { translate = true, multiline = true, d
 Text.font = onlr.property.font({ description = "Font file and size (uses default font if no file is set)" })
 Text.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Default text color" })
 ---Text alignment within the wrap width
-Text.width = onlr.property.number(0, { min = 0, description = "Maximum line width in pixels before wrapping (0 disables wrapping)" })
+Text.width = onlr.property.number(0, { min = 0, handles = "width", description = "Maximum line width in pixels before wrapping (0 disables wrapping)" })
 Text.align = onlr.property.choice("left", { choices = { "left", "center", "right", "justify" }, when = { width = { min = 0.001 } }, description = "Text alignment within the wrap width" })
 
 ---The text parsed, with its marks (onlr.richtext): made again when the text changes.

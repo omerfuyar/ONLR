@@ -8,6 +8,7 @@ local runners = require("runners")
 local console = require("console")
 local fields = require("fields")
 local tools = require("nodeviewtools")
+local shapetool = require("shapetool")
 
 local viewinput = {}
 
@@ -255,16 +256,18 @@ function viewinput.pointer(self, event, picking, pick)
       self.clearing:stop()
       self.clearing = nil
     end
-    if event.button == 2 or (event.button == 1 and event.alt) then
+    local panning = event.button == 2 or event.button == 1 and event.alt
+    local handle = event.button == 1 and not panning and shapetool.handleAt(self, x, y) or nil
+    if panning then
       self.drag = { kind = "pan", startX = x, startY = y, viewX = self.x, viewY = self.y }
-    elseif event.button == 1 and self.file and not self.live and self:toolHandleAt(x, y) then
+    elseif handle then
       -- a handle of the Shape tool is above the nodes, and drags its point, edge or radius
-      local h = assert(self:toolHandleAt(x, y))
-      self.press = { x = x, y = y, found = {}, handle = h, wasChosen = true }
-      self.point = h.index and h or nil
+      self.press = { x = x, y = y, found = {}, handle = handle, wasChosen = true }
+      self.point = handle.index and handle or nil
       self.panel:redraw()
     elseif event.button == 1 and self.file and not self.live and project.tool() == "shape" and self.lastDown
-      and (event.clicks or 1) >= 2 and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3 and self:addPoint(x, y, event.ctrl) then
+      and (event.clicks or 1) >= 2 and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3
+      and shapetool.addPoint(self, x, y, event.ctrl) then
       -- a second press there, which the system counts as a double click (OpenECS DESIGN 8), added a point
       self.lastDown = nil
     elseif event.button == 1 and (self.file or self.live) and self:handleAt(x, y) then
@@ -286,16 +289,8 @@ function viewinput.pointer(self, event, picking, pick)
   elseif event.type == "pointerMove" then
     local d, press = self.drag, self.press
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
-      if press.handle and press.handle.scales then
-        -- the Shape tool on a node's bounds scales it from where the node was at the press
-        local path = self.chosen[1]
-        local node, placed = project.tree(self.file).index[path], self.byPath[path]
-        self.drag = {
-          kind = "bounds", handle = press.handle, path = path, fields = nil, place = { table.unpack(placed.place) },
-          posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        }
-      elseif press.handle then
-        self.drag = { kind = "handle", handle = press.handle, path = self.chosen[1], changed = {} }
+      if press.handle then
+        shapetool.start(self, press.handle)
       elseif press.found[1] and (not press.shift or press.wasChosen) then
         -- Shift on a chosen node drags it on one axis; on another node, or on empty space, it adds a rectangle to the choice (DESIGN 13.3)
         self:startToolDrag(press.x, press.y)
@@ -311,14 +306,8 @@ function viewinput.pointer(self, event, picking, pick)
       self:sync()
     elseif d and d.kind == "tool" then
       self:toolDrag(x, y, event.ctrl, event.shift)
-    elseif d and d.kind == "bounds" then
-      local nx, ny = tools.worldToNode(d.place, self:toWorld(x, y))
-      d.fields = tools.boundsFields(d, nx, ny, event.ctrl, event.shift)
-      runners.change(self.file, d.path, d.fields)
-    elseif d and d.kind == "handle" and self.byPath[d.path] then
-      local nx, ny = tools.worldToNode(self.byPath[d.path].place, self:toWorld(x, y))
-      d.changed = tools.handleValues(d.handle, nx, ny, event.ctrl, event.shift)
-      runners.change(self.file, d.path, nil, { [d.handle.type] = d.changed })
+    elseif d and d.kind == "shape" then
+      shapetool.move(self, x, y, event.ctrl, event.shift)
     elseif d and d.kind == "rectangle" then
       d.x, d.y = x, y
     end
@@ -337,14 +326,8 @@ function viewinput.pointer(self, event, picking, pick)
           self.keptPivot = { key = self:placesKey(), x = d.centerX, y = d.centerY }
         end
       end
-    elseif d and d.kind == "bounds" then
-      if d.fields then
-        project.setFields(self.file, { [d.path] = d.fields }, "Size")
-      end
-    elseif d and d.kind == "handle" then
-      if next(d.changed) then
-        project.setValues(self.file, { d.path }, d.handle.type, d.changed, d.handle.index and "Move a point" or "Change " .. d.handle.type)
-      end
+    elseif d and d.kind == "shape" then
+      shapetool.drop(self, d)
     elseif d and d.kind == "rectangle" then
       -- Every node whose place or bounds' middle is in the rectangle.
       local x1, y1 = math.min(d.startX, d.x), math.min(d.startY, d.y)

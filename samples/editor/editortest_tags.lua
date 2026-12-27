@@ -182,8 +182,10 @@ local function tagsTest(test)
     end
   end
   local node
+  local view, shown = test.rect(panelOf(test, "onlr.view")), test.panel(panelOf(test, "onlr.view")).test
   check(help.waitUntil(test, function()
-    test.click(tree.x + 60, tree.y + 71 + 21 * 3)
+    -- A's square, 32 pixels wide from its place, 40, 40
+    test.click(view.x + (56 - shown.x) * shown.zoom, view.y + (56 - shown.y) * shown.zoom)
     test.wait(0.3)
     node = running("enemy")
     return node ~= nil

@@ -113,7 +113,8 @@ local function carried(decl, value)
   return value
 end
 
--- The watched nodes' places and their components' values.
+-- The watched nodes' places and their components' values, and for a node that a node file made, that file and the node's path of ids
+-- in it, where the inspector's Keep writes a value (DESIGN 12.6).
 local function values()
   local list = {}
   for _, n in ipairs(watched) do
@@ -128,7 +129,7 @@ local function values()
         components[r.type.name] = held
       end
       list[#list + 1] = {
-        n = n, name = node.name, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+        n = n, file = node._from, path = node._path, name = node.name, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
         z = node._z, active = node._active, tags = node:getTags(), components = components,
       }
     end

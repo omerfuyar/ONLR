@@ -278,27 +278,6 @@ local function setField(file, paths, field, value)
   end, mergeKey(file, paths, field))
 end
 
--- Sets fields of many nodes as one change, such as the places of the nodes that a drag moved.
-local function setFields(file, changes, label)
-  local paths = {}
-  for path in pairs(changes) do
-    paths[#paths + 1] = path
-  end
-  return edit(label or "Change", function(touch, keep)
-    touch(file)
-    local inPlace = true
-    for _, node in ipairs((nodesOf(file, paths))) do
-      for field, value in pairs(changes[node.path]) do
-        inPlace = setNodeField(node, field, value) and inPlace
-      end
-      prune(node)
-    end
-    if inPlace then
-      keep(file)
-    end
-  end)
-end
-
 -- Sets a value of a node's component, or its default with nil, inside an edit.
 local function setValue(node, typeName, name, value)
   local c = node.components[typeName]
@@ -326,6 +305,44 @@ local function setValue(node, typeName, name, value)
   end
 end
 
+-- Sets fields and components' values of many nodes as one change, such as the places and sizes of the nodes that the Shape tool sizes as
+-- one (DESIGN 13.3): changes holds for each node's path its fields, and its values by their components' types.
+local function setNodes(file, changes, label)
+  local paths = {}
+  for path in pairs(changes) do
+    paths[#paths + 1] = path
+  end
+  return edit(label or "Change", function(touch, keep)
+    touch(file)
+    local inPlace = true
+    for _, node in ipairs((nodesOf(file, paths))) do
+      local change = changes[node.path]
+      for field, value in pairs(change.fields or {}) do
+        inPlace = setNodeField(node, field, value) and inPlace
+      end
+      for typeName, values in pairs(change.values or {}) do
+        for name, value in pairs(values) do
+          setValue(node, typeName, name, value)
+          inPlace = false
+        end
+      end
+      prune(node)
+    end
+    if inPlace then
+      keep(file)
+    end
+  end)
+end
+
+-- Sets fields of many nodes as one change, such as the places of the nodes that a drag moved.
+local function setFields(file, changes, label)
+  local nodes = {}
+  for path, fields in pairs(changes) do
+    nodes[path] = { fields = fields }
+  end
+  return setNodes(file, nodes, label)
+end
+
 local function setProperty(file, paths, typeName, name, value)
   return edit("Change " .. name, function(touch)
     touch(file)
@@ -335,8 +352,8 @@ local function setProperty(file, paths, typeName, name, value)
   end, mergeKey(file, paths, typeName, name))
 end
 
--- Sets some values of the nodes' components of a type as one change, such as a rectangle's origin and width that the Shape tool's
--- drag of its left edge changes (DESIGN 13.3).
+-- Sets some values of the nodes' components of a type as one change, such as the points of a list that the Shape tool changes
+-- (DESIGN 13.3).
 local function setValues(file, paths, typeName, values, label, merge)
   return edit(label or ("Change " .. typeName), function(touch)
     touch(file)
@@ -371,68 +388,13 @@ local function pasteValues(file, paths, typeName, values)
   end)
 end
 
--- Evaluates a need's when table against a component's values and type defaults (DESIGN 6.2, 6.6).
+-- Whether a need holds for a node's component, by its option when (DESIGN 6.6).
 local function needApplies(node, typeName, info, need)
-  if not need.when then
-    return true
-  end
   local comp = node and node.components and node.components[typeName]
-  local own = comp and comp.values or {}
-  local function valueOf(propName)
-    if own[propName] ~= nil then
-      return own[propName]
-    end
-    for _, decl in ipairs(info and info.properties or {}) do
-      if decl.name == propName then
-        return decl.default
-      end
-    end
-  end
-  for propName, want in pairs(need.when) do
-    local have = valueOf(propName)
-    local wt = type(want)
-    if wt == "boolean" or wt == "number" or wt == "string" then
-      if have ~= want then
-        return false
-      end
-    elseif wt == "table" then
-      if want[1] ~= nil then
-        local found = false
-        for _, v in ipairs(want) do
-          if have == v then
-            found = true
-            break
-          end
-        end
-        if not found then
-          return false
-        end
-      else
-        if want["not"] ~= nil then
-          local banned = want["not"]
-          if type(banned) == "table" then
-            for _, v in ipairs(banned) do
-              if have == v then
-                return false
-              end
-            end
-          elseif have == banned then
-            return false
-          end
-        end
-        if want.set ~= nil and ((have ~= nil and have ~= "") ~= want.set) then
-          return false
-        end
-        if want.min ~= nil and (type(have) ~= "number" or have < want.min) then
-          return false
-        end
-        if want.max ~= nil and (type(have) ~= "number" or have > want.max) then
-          return false
-        end
-      end
-    end
-  end
-  return true
+  local values = need.when and resolve.withDefaults(comp and comp.values, info)
+  return resolve.matchesWhen(need.when, function(name)
+    return values[name]
+  end)
 end
 
 -- Whether any ancestor strictly above node (in the file or top node) holds any of types.
@@ -1061,6 +1023,7 @@ local edits = {
   mergeKey = mergeKey,
   setField = setField,
   setFields = setFields,
+  setNodes = setNodes,
   setProperty = setProperty,
   setValues = setValues,
   pasteValues = pasteValues,

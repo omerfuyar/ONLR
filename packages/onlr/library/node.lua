@@ -35,6 +35,7 @@ local translate = require("onlr.library.translate")
 ---@field package _gone boolean? it was taken out of the tree
 ---@field package _id string? its id in its node file
 ---@field package _path string? its path of ids from the node file that was loaded
+---@field package _from string? the node file that was loaded, which _path starts in: the editor's Keep writes there (DESIGN 12.6)
 ---@field package _file string? the node file that wrote it
 ---@field package _spawned string? the node file that onlr.tree.spawn made it of, as a whole: a save's scope (DESIGN 7.3)
 ---@field package _componentOrder string[]? the types that its components run in the order of, from its node file (DESIGN 5)

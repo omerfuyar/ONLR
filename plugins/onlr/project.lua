@@ -18,7 +18,8 @@ local saveAll, unsavedFiles, isDirty, readSettings = cache.saveAll, cache.unsave
 local writeSettings, watchProject, copyFolder = cache.writeSettings, cache.watchProject, cache.copyFolder
 local replaceFolder, whole, home, engineVersion = cache.replaceFolder, cache.whole, cache.home, cache.engineVersion
 local forget = cache.forget
-local mergeKey, setField, setFields, setProperty = edits.mergeKey, edits.setField, edits.setFields, edits.setProperty
+local mergeKey, setField, setFields, setNodes = edits.mergeKey, edits.setField, edits.setFields, edits.setNodes
+local setProperty = edits.setProperty
 local setValues, pasteValues, neededBy, conflictsOf = edits.setValues, edits.pasteValues, edits.neededBy, edits.conflictsOf
 local addComponent, removeComponent = edits.addComponent, edits.removeComponent
 local moveComponent, giveValues, dropChange, addNode = edits.moveComponent, edits.giveValues, edits.dropChange, edits.addNode
@@ -607,6 +608,8 @@ local functions = {
   end },
   setFields = { sig = "bool(string file, value changes, string label)",
     doc = "Set fields of many nodes as one change: changes holds each node's fields by its path", fn = setFields },
+  setNodes = { sig = "bool(string file, value changes, string label)",
+    doc = "Set fields and components' values of many nodes as one change: changes holds for each node's path its fields, and its values by type", fn = setNodes },
   pasteValues = { sig = "bool(string file, value paths, string type, value values)", doc = "Give the nodes' components of a type the values of another, as one change", fn = pasteValues },
   setValues = { sig = "bool(string file, value paths, string type, value values, string label, string merge)",
     doc = "Set some values of the nodes' components of a type, as one change; the changes of one merge, such as a stroke of the Brush, are one", fn = setValues },

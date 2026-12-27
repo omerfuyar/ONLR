@@ -266,8 +266,8 @@ local function declared(name, decl)
   return out
 end
 
--- Answers what a component type declares: its properties in their order, with whether a save keeps each, and the types that it needs
--- (DESIGN 12.5).
+-- Answers what a component type declares: its properties in their order, with whether a save keeps each, the types that it needs, and
+-- whether its components show something in the node view, and have bounds there (DESIGN 12.5).
 local function answer(name)
   local ok, info = pcall(component.type, name)
   if not ok then
@@ -288,6 +288,7 @@ local function answer(name)
     needs = info.needs,
     conflicts = info.conflicts,
     shows = info.table.drawEditor ~= nil or info.table.drawMarks ~= nil,
+    bounds = info.table.bounds ~= nil,
   })
 end
 

@@ -51,6 +51,59 @@ local resolve = {}
 
 local FIELDS = { "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "tags", "componentOrder" }
 
+-- Whether a value is the wanted one, or one of a list of them.
+local function isOneOf(value, wanted)
+  if type(wanted) ~= "table" then
+    return value == wanted
+  end
+  for _, each in ipairs(wanted) do
+    if value == each then
+      return true
+    end
+  end
+  return false
+end
+
+---Whether properties' values satisfy the conditions of an option when, or of a need's (DESIGN 6.2, 6.6): for each property, a value, a
+---list of values, or a table with not, set, min and max.
+---@param conditions table<string, any>?
+---@param get fun(name: string): any a property's value
+---@param any any a value that satisfies every condition, as the inspector's of chosen nodes whose values differ; none when left out
+---@return boolean
+function resolve.matchesWhen(conditions, get, any)
+  for name, wanted in pairs(conditions or {}) do
+    local value = get(name)
+    if any ~= nil and value == any then
+      -- it may be the wanted one
+    elseif type(wanted) ~= "table" or wanted[1] ~= nil then
+      if not isOneOf(value, wanted) then
+        return false
+      end
+    elseif wanted["not"] ~= nil and isOneOf(value, wanted["not"])
+      or wanted.set ~= nil and (value ~= nil and value ~= "") ~= wanted.set
+      or wanted.min ~= nil and (type(value) ~= "number" or value < wanted.min)
+      or wanted.max ~= nil and (type(value) ~= "number" or value > wanted.max) then
+      return false
+    end
+  end
+  return true
+end
+
+---A component's values, with its type's defaults for those that it lacks.
+---@param values table<string, any>?
+---@param info table? what the preview answered of its type
+---@return table<string, any>
+function resolve.withDefaults(values, info)
+  local whole = {}
+  for _, decl in ipairs(info and info.properties or {}) do
+    whole[decl.name] = decl.default
+  end
+  for name, value in pairs(values or {}) do
+    whole[name] = value
+  end
+  return whole
+end
+
 ---Splits a node file's components, tables in tables by the dots of their names, into tables by type name.
 ---A name that the project does not know is taken for a type, so its values are kept.
 ---@param components table
