@@ -266,6 +266,8 @@ local function isLocked(file, paths, key)
   return false
 end
 
+rows.isLocked = isLocked
+
 -- Whether lock key k belongs to a field or item strictly inside prefix (using "." for group fields and "#" for list items).
 local function isDescendantKey(k, prefix)
   local n = #prefix

@@ -188,8 +188,15 @@ local function playTest(test)
   for _, name in ipairs({ "ecs.colorPanel", "ecs.colorTabRow", "ecs.colorBackground" }) do
     tinted[name] = test.setting(name)
   end
-  test.key("Shift+F5")
-  test.wait(0.5)
+  -- the game is a program of its own, which ends when it has read that it should
+  local function stop()
+    test.key("Shift+F5")
+    check(help.waitUntil(test, function()
+      return not test.call("onlr.running").playing
+    end, 20), "the game stops")
+    test.wait(0.1)
+  end
+  stop()
   for name, color in pairs(tinted) do
     test.match(test.setting(name) ~= color, true, name .. " takes the tint while the game plays, and loses it at Stop")
   end
@@ -207,8 +214,7 @@ local function playTest(test)
       end
     end
     check(read("played.txt") == "Start", "the game plays with LÖVE's path in quotes")
-    test.key("Shift+F5")
-    test.wait(0.5)
+    stop()
     -- a LÖVE that does not start says so in the console, with a link that opens the setting that names it (DESIGN 12.1)
     test.setSetting("onlr.love", "/no/such/love")
     test.key("F5")

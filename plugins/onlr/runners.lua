@@ -38,8 +38,9 @@ ecs.timer.start(0.1, true, function()
   clock = clock + 0.1
 end)
 
----The running game: whether it is paused, or halted at an error, and what the game sent of it.
-runners.running = { playing = false, paused = false, tree = nil, values = nil }
+---The running game: whether it is paused, or halted at an error, what the game sent of it, and what the user changed in its nodes, by
+---their numbers as text.
+runners.running = { playing = false, paused = false, tree = nil, values = nil, changed = nil }
 
 ---Called with each message of the preview for a view: its type, the message, and its block with its size in bytes. The block
 ---lies in the runner's buffer, and is read during the call only.
@@ -835,11 +836,51 @@ function runners.watch(tree, nodes)
   send(game, runners.watching)
 end
 
----Sets a value of a running node.
+-- What the user changed in a running node, which the inspector's Keep writes into its node file (DESIGN 12.6): its fields, its
+-- components' values by type, and its tags, those put on it as true and those taken off as false, as a script may have changed others.
+---@class onlr.editor.RunningChange
+---@field fields table<string, any>
+---@field tags table<string, boolean>
+---@field values table<string, table<string, any>>
+
+-- Notes a value that the user set. A set of tags is noted as what it changes of those that the game sent last.
+local function noteChange(message)
+  local running, id = runners.running, tostring(message.node)
+  running.changed = running.changed or {}
+  local change = running.changed[id] or { fields = {}, tags = {}, values = {} } ---@type onlr.editor.RunningChange
+  running.changed[id] = change
+  if message.component then
+    change.values[message.component] = change.values[message.component] or {}
+    change.values[message.component][message.property] = message.value
+  elseif message.field == "tags" then
+    local had, has = {}, {}
+    for _, node in ipairs(running.values or {}) do
+      for _, tag in ipairs(node.n == message.node and node.tags or {}) do
+        had[tag] = true
+      end
+    end
+    for _, tag in ipairs(message.value) do
+      has[tag] = true
+      if not had[tag] then
+        change.tags[tag] = true
+      end
+    end
+    for tag in pairs(had) do
+      if not has[tag] then
+        change.tags[tag] = false
+      end
+    end
+  else
+    change.fields[message.field] = message.value
+  end
+end
+
+---Sets a value of a running node, and notes it, so the user can keep it.
 ---@param message table the node's number, and a field, or a component and a property, with the value
 function runners.set(message)
   message.type = "set"
   send(game, message)
+  noteChange(message)
 end
 
 -- Reading both runners

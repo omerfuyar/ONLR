@@ -374,6 +374,7 @@ function build.file(path, lenient)
   local first, scope = instances.walk(path, maker(ctx))
   -- the node that is made is known, so an error in its entry leads to it (errors.lua)
   for _, node in ipairs(ctx.todo) do
+    node._from = path
     life.building = node
     make(node, ctx)
   end
