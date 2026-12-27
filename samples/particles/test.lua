@@ -1,6 +1,6 @@
 -- Checks the particles package (DESIGN 11.6): an emitter emits at its rate, follows its node in the world, emits at
--- once, tells its node when its particles end, takes changed properties with apply, stays at its node in local space,
--- and stands still while its node is turned off.
+-- once, tells its node when its particles end, takes changed properties, starts its particles in its node's onlr.shape, stays at its
+-- node in local space, and stands still while its node is turned off.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -85,10 +85,60 @@ check.run(function()
   check.frames(6)
   check.ok(puff.components.particles.emitter:getCount() > 0, "play emits again")
 
-  -- In local space the system stays at the node's own place, and the node's transform moves it.
+  -- Its particles start everywhere in its node's shape, a rectangle around the node: LÖVE takes half its width and height. In the world
+  -- the area lies where the shape does, so it turns and grows with the node.
+  local area = assert(puff.components.particles.emitter:get())
+  local function areaIs(distribution, x, y, dx, dy, angle, what)
+    local kind, ax, ay, turned = area:getEmissionArea()
+    local px, py = area:getPosition()
+    check.equal(kind, distribution, what)
+    near(px, x, what .. ": its middle's x")
+    near(py, y, what .. ": its middle's y")
+    near(ax, dx, what .. ": half its width")
+    near(ay, dy, what .. ": half its height")
+    near(turned, angle, what .. ": its angle")
+  end
+  areaIs("uniform", 120, 60, 10, 6, 0, "a rectangle")
+  local shape = assert(puff.components.onlr.shape)
+  shape.origin.x = 0
+  check.frames(1)
+  areaIs("uniform", 130, 60, 10, 6, 0, "a rectangle to the right of its node, as a script puts it")
+  puff.rot, puff.sclX = math.pi / 2, 2
+  check.frames(1)
+  areaIs("uniform", 120, 80, 20, 6, math.pi / 2, "one of a node that is turned a quarter and twice as wide")
+  puff.rot, puff.sclX = 0, 1
+  shape.origin.x, shape.width = 20, 40
+  puff.components.particles.emitter.area = "normal"
+  check.frames(1)
+  areaIs("normal", 120, 60, 10, 3, 0, "mostly in the middle, half of the half away")
+  puff.components.particles.emitter.area = "border"
+  check.frames(1)
+  areaIs("borderrectangle", 120, 60, 20, 6, 0, "on the edge")
+  puff.components.particles.emitter.area = "none"
+  check.frames(1)
+  areaIs("none", 120, 60, 0, 0, 0, "at the node")
+  shape.kind = "line"
+  check.frames(1)
+  puff.components.particles.emitter.area = "uniform"
+  check.fails(function()
+    puff.components.particles.emitter:update(0)
+  end, "particles.emitter on Puff starts its particles in a rectangle or a circle, and its node has an onlr.shape that is a line", "a line")
+  puff.components.particles.emitter.area = "none"
+  burst.components.particles.emitter.area = "uniform"
+  check.fails(function()
+    burst.components.particles.emitter:update(0)
+  end, "and its node has no onlr.shape", "a script's area on a node without a shape")
+  burst.components.particles.emitter.area = "none"
+
+  -- In local space the system stays at the node's own place, on its circle's edge, and the node's transform moves it.
   local ring = assert(tree.find("Ring"))
-  local rx, ry = ring.components.particles.emitter:get():getPosition()
-  check.equal(rx + ry, 0, "a local system stays at its node's own place")
+  local system2 = assert(ring.components.particles.emitter:get())
+  check.equal({ system2:getPosition() }, { 0, 0 }, "a local system stays at its node's own place")
+  check.equal({ system2:getEmissionArea() }, { "borderellipse", 12, 12, 0, true }, "its particles start on the circle, and fly away from its middle")
+  ring.components.onlr.shape.origin.x = 5
+  check.frames(1)
+  check.equal({ system2:getPosition() }, { -5, 0 }, "around the circle's middle")
+  ring.components.onlr.shape.origin.x = 0
 
   -- A node turned off: its emitter stands still.
   local count = ring.components.particles.emitter:getCount()

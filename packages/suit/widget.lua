@@ -1,6 +1,7 @@
 -- What suit's widgets share. SUIT is immediate: a game asks for each widget every frame, and SUIT answers whether it
 -- was clicked. Each widget component asks SUIT for itself in its update, with the pointer in its node's own space, and
 -- draws what SUIT would have drawn in its draw, at its node, so a node's place, a camera and an onlr.screen hold for it.
+-- A widget is as large as its node's onlr.shape, or fits what it holds without one (DESIGN 11.13).
 local onlr = require("onlr")
 local suit = require("suit")
 
@@ -29,12 +30,11 @@ local top, drawnTop
 ---@field font love.Font?
 ---@field align string?
 ---@field valign string?
----@field width number
----@field height number
 ---@field drawn table? what SUIT would draw: the theme's arguments
 ---@field space number[]? the node's space, from the drawing's, as it was last drawn: ox, oy, xx, xy, yx, yy
 ---@field result table? what SUIT answered this frame
----@field _ask fun(self: suit.widget, core: suit.Core, opt: table): table asks SUIT for the widget
+---@field _ask fun(self: suit.widget, core: suit.Core, opt: table, x: number, y: number, width: number?, height: number?): table asks SUIT for
+---the widget in a rectangle of its node's space, whose size SUIT fits to what the widget holds where it is nil
 ---@field _answer fun(self: suit.widget, result: table) acts on what SUIT answered
 ---@field _draw fun(self: suit.widget, ...) draws what SUIT would have drawn
 local Widget = {}
@@ -54,6 +54,19 @@ local function themeOf(node)
   end
 end
 
+---A widget's rectangle in its node's space: the one around the node's onlr.shape. Without a shape it starts at the node, and has no size;
+---nor has it a size that is 0 in the shape. What has no size fits what the widget holds.
+---@param self suit.widget
+---@return number x, number y, number? width, number? height
+function widget.fromShape(self)
+  local shape = self.node.components.onlr.shape
+  if not shape then
+    return 0, 0
+  end
+  local x, y, w, h = shape:bounds()
+  return x or 0, y or 0, w and w > 0 and w or nil, h and h > 0 and h or nil
+end
+
 -- Asks SUIT for the widget on a SUIT, with the pointer at x, y in the node's space, and keeps what it would draw.
 ---@param self suit.widget
 local function ask(self, on, x, y, down)
@@ -67,7 +80,7 @@ local function ask(self, on, x, y, down)
   opt.draw = function(...)
     drawn = { n = select("#", ...), ... }
   end
-  local result = self:_ask(on, opt)
+  local result = self:_ask(on, opt, widget.fromShape(self))
   self.drawn = drawn
   return result
 end
@@ -196,8 +209,13 @@ function Widget:drawEditor()
   end
 end
 
--- The widget's rectangle, from what SUIT would draw: its x, y, width and height follow the theme's first argument.
+-- The widget's rectangle, from what SUIT would draw. One as large as its node's shape has none of its own, as the shape's is the same, so
+-- the node view sizes the node by its shape (DESIGN 13.3).
 function Widget:bounds()
+  local _, _, width, height = widget.fromShape(self)
+  if width and height then
+    return
+  end
   if not self.drawn then
     ask(self, still, math.huge, math.huge, false)
   end
@@ -207,6 +225,7 @@ function Widget:bounds()
   end
 end
 
+-- The rectangle in what SUIT would draw: its x, y, width and height follow the theme's first argument.
 function Widget:_rectangle(_, _, x, y, w, h)
   return x, y, w, h
 end
@@ -239,24 +258,14 @@ function Widget:get()
   return core
 end
 
--- Gives a type the properties that every widget has and the functions; the type's own come after them.
+-- Gives a type the functions that every widget has; the type's own come after them.
 ---@param Type table
----@param size boolean whether it takes a width and a height
-function widget.declare(Type, size)
-  if size then
-    Type.width = onlr.property.number(0, { min = 0, handles = "width", description = "In pixels. 0 fits the text" })
-    Type.height = onlr.property.number(0, { min = 0, handles = "height", description = "In pixels. 0 fits the text" })
-  end
+function widget.declare(Type)
   for key, value in pairs(Widget) do
     if Type[key] == nil then
       Type[key] = value
     end
   end
-end
-
--- A size, or nil to let SUIT fit it.
-function widget.size(n)
-  return n > 0 and n or nil
 end
 
 return widget

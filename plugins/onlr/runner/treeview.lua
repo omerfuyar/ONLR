@@ -3,7 +3,15 @@
 -- that shows the running game.
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
+local part = ...
+
 local treeview = {}
+
+-- the engine's types that have a size of their own, by their names
+local SIZED = {}
+for _, size in ipairs(part("sizes")) do
+  SIZED[size.type] = true
+end
 
 -- OpenECS's images hold a pixel as blue, green, red and alpha, and LÖVE as red, green, blue and alpha.
 -- The view is drawn once more through this shader, so the graphics card swaps red and blue (DESIGN 12.4).
@@ -102,34 +110,12 @@ function treeview.mark(node, message)
   return true
 end
 
--- Whether a component type has a number that is a size of what it draws, inside a group too (DESIGN 6.2), kept for each type.
-local sized = setmetatable({}, { __mode = "k" })
-
-local function hasSize(decl)
-  for _, field in pairs(decl.fields or {}) do
-    if hasSize(field) then
-      return true
-    end
-  end
-  return type(decl.options.handles) == "string"
-end
-
-local function isSized(info)
-  if sized[info] == nil then
-    sized[info] = false
-    for _, p in ipairs(info.properties) do
-      sized[info] = sized[info] or hasSize(p.decl)
-    end
-  end
-  return sized[info]
-end
-
 -- The rectangle of a node's bounds in its own space, all its components' together, as left, top, right and bottom, or nil for a node
--- with none, and how many components have bounds. A bounds that fails marks the node. parts gets the bounds of each component with a
--- size of its own, by its type.
+-- with none; how many components have bounds, and how many of those have a size of their own. A bounds that fails marks the node. parts
+-- gets the bounds of each component with a size, by its type.
 local function rectOf(node, parts)
   local x1, y1, x2, y2
-  local count = 0
+  local count, sized = 0, 0
   for _, r in ipairs(node._records) do
     local c = r.component
     if c.bounds then
@@ -138,23 +124,26 @@ local function rectOf(node, parts)
         x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
         x2, y2 = math.max(x2 or (x + w), x + w), math.max(y2 or (y + h), y + h)
         count = count + 1
-        if parts and isSized(r.type) then
-          parts[r.type.name] = { x, y, w, h }
+        if SIZED[r.type.name] then
+          sized = sized + 1
+          if parts then
+            parts[r.type.name] = { x, y, w, h }
+          end
         end
       elseif not ok then
         treeview.mark(node, tostring(x))
       end
     end
   end
-  return x1, y1, x2, y2, count
+  return x1, y1, x2, y2, count, sized
 end
 
--- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); and as
--- parts, those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has
--- bounds too.
+-- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); as parts,
+-- those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has bounds too;
+-- and as sized, whether all that has bounds has such a size.
 local function boundsOf(node, active, idOf)
   local parts = {}
-  local x1, y1, x2, y2, count = rectOf(node, parts)
+  local x1, y1, x2, y2, count, sized = rectOf(node, parts)
   local a, b, c, d, tx, ty = node:_world()
   return {
     path = idOf(node),
@@ -164,7 +153,8 @@ local function boundsOf(node, active, idOf)
     active = active,
     place = { a, b, c, d, tx, ty },
     rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
-    parts = count > 1 and next(parts) and parts or nil,
+    parts = count > 1 and sized > 0 and parts or nil,
+    sized = sized > 0 and sized == count or nil,
     errors = node._errors,
     posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
   }

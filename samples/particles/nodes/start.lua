@@ -1,5 +1,6 @@
 -- The particles package's sample: a fountain that sprays upwards and falls, in the world; a burst that a script
--- emits at once; a puff that emits for half a second; and a ring of sparks that turns with its node.
+-- emits at once; a puff that emits for half a second everywhere in its node's rectangle; and a ring of sparks on its node's circle,
+-- which turns with it.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -80,14 +81,13 @@ return {
       posX = 120,
       posY = 60,
       components = {
+        onlr = {
+          shape = { height = 12, origin = { x = 10, y = 6 }, width = 20 },
+        },
         particles = {
           emitter = {
+            area = "uniform",
             emission = {
-              area = {
-                distribution = "ellipse",
-                dx = 10,
-                dy = 6,
-              },
               lifetime = 0.5,
               particleLifetime = { max = 0.25, min = 0.25 },
             },
@@ -102,16 +102,13 @@ return {
       posX = 140,
       posY = 100,
       components = {
+        onlr = {
+          shape = { kind = "circle", radius = 12 },
+        },
         particles = {
           emitter = {
-            emission = {
-              area = {
-                distribution = "borderellipse",
-                directionRelativeToCenter = true,
-                dx = 12,
-                dy = 12,
-              },
-            },
+            area = "border",
+            directionRelativeToCenter = true,
             motion = {
               speed = { max = 10, min = 10 },
             },

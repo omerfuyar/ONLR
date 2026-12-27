@@ -219,7 +219,10 @@ check.run(function()
   -- there, which enable in no frame (DESIGN 6.5), and the runner's treeview.lua draws it (12.3)
   local life = require("onlr.library.life")
   local build = require("onlr.library.build")
-  local treeview = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/treeview.lua"))()
+  local function part(name)
+    return assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/" .. name .. ".lua"))(part)
+  end
+  local treeview = part("treeview")
   life.mode = "preview"
   local unrun = build.file("nodes/start.lua", true)
   local view = { x = 0, y = 0, zoom = 1, width = 160, height = 120, overlays = { marks = false } }

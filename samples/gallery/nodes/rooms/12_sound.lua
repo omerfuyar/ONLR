@@ -35,9 +35,12 @@ return {
         audio = {
           source = { kind = "effects", sound = "sounds/beep.wav" },
         },
+        onlr = {
+          shape = { height = 28, width = 140 },
+        },
         player = { sound = "b33p12" },
         suit = {
-          button = { height = 28, text = "Play a beep", width = 140 },
+          button = { text = "Play a beep" },
         },
       },
     },
@@ -62,8 +65,11 @@ return {
       posX = 60,
       posY = 130,
       components = {
+        onlr = {
+          shape = { height = 28, width = 140 },
+        },
         suit = {
-          checkbox = { checked = true, height = 28, text = "Music", width = 140 },
+          checkbox = { checked = true, text = "Music" },
         },
         switch = { target = "mus1c2" },
       },
@@ -74,8 +80,11 @@ return {
       posX = 220,
       posY = 136,
       components = {
+        onlr = {
+          shape = { height = 16, width = 160 },
+        },
         suit = {
-          slider = { value = 1, width = 160, height = 16 },
+          slider = { value = 1 },
         },
         volume = { kind = "music" },
       },
@@ -86,8 +95,11 @@ return {
       posX = 60,
       posY = 180,
       components = {
+        onlr = {
+          shape = { height = 28, width = 160 },
+        },
         suit = {
-          checkbox = { checked = false, height = 28, text = "Pause the hum", width = 160 },
+          checkbox = { checked = false, text = "Pause the hum" },
         },
         switch = { pause = true, target = "h0m012" },
       },

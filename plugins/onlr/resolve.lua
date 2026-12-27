@@ -105,7 +105,7 @@ function resolve.withDefaults(values, info)
   return whole
 end
 
----The key of a component's value: the names that lead to it, and the numbers of a list's items, such as emission.area.dx or points#2. A lock
+---The key of a component's value: the names that lead to it, and the numbers of a list's items, such as emission.lifetime or points#2. A lock
 ---has it after its type's name (DESIGN 13.4), and a change of the running game after its node's (12.6).
 ---@param path (string|integer)[] at least the property's name
 ---@return string

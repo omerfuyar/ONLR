@@ -46,8 +46,11 @@ return {
       posX = 40,
       posY = 240,
       components = {
+        onlr = {
+          shape = { height = 24, width = 260 },
+        },
         suit = {
-          label = { height = 24, text = "language.button", width = 260 },
+          label = { text = "language.button" },
         },
       },
     },
@@ -57,8 +60,9 @@ return {
       posX = 40,
       posY = 300,
       components = {
+        onlr = { shape = { height = 28, width = 120 } },
         speak = { language = "en" },
-        suit = { button = { height = 28, text = "English", width = 120 } },
+        suit = { button = { text = "English" } },
       },
     },
     {
@@ -67,8 +71,9 @@ return {
       posX = 170,
       posY = 300,
       components = {
+        onlr = { shape = { height = 28, width = 120 } },
         speak = { language = "de" },
-        suit = { button = { height = 28, text = "Deutsch", width = 120 } },
+        suit = { button = { text = "Deutsch" } },
       },
     },
     {
@@ -77,8 +82,9 @@ return {
       posX = 300,
       posY = 300,
       components = {
+        onlr = { shape = { height = 28, width = 120 } },
         speak = { language = "tr" },
-        suit = { button = { height = 28, text = "Türkçe", width = 120 } },
+        suit = { button = { text = "Türkçe" } },
       },
     },
   },
