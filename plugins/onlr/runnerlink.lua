@@ -335,7 +335,32 @@ local function readLink(runner, c, handlers)
   end
 end
 
--- Reads what a runner printed since the last time: the game's lines go to the console, and the preview's are kept until it ends (DESIGN 12.1).
+-- A line that a runner printed: the game's goes to the console, and the preview's is kept until it ends (DESIGN 12.1).
+local function printed(runner, line)
+  -- OpenAL Soft says on every start that it found no sound device, which says nothing of the game.
+  if line:match("^%[ALSOFT%]") then
+    return
+  end
+  if runner.mode == "game" then
+    -- a mark of the runner's may follow what the game printed with no line's end
+    local said = line:gsub("\27onlr %a+$", "")
+    if not runner.muted and (said ~= "" or said == line) then
+      console.add(said, "info", nil, "game")
+    end
+    if line:find(link.MUTE, 1, true) then
+      runner.muted = true
+    elseif line:find(link.UNMUTE, 1, true) then
+      runner.muted = nil
+    end
+  else
+    runner.output[#runner.output + 1] = line
+    if #runner.output > KEEP then
+      table.remove(runner.output, 1)
+    end
+  end
+end
+
+-- Reads what a runner printed since the last time.
 function runnerlink.readPrinted(runner)
   local text = runner.process:read() .. runner.process:readErrors()
   if text ~= "" then
@@ -343,28 +368,17 @@ function runnerlink.readPrinted(runner)
     local last = 1
     for line, after in text:gmatch("(.-)\r?\n()") do
       last = after
-      -- OpenAL Soft says on every start that it found no sound device, which says nothing of the game.
-      if not line:match("^%[ALSOFT%]") then
-        if runner.mode == "game" then
-          -- a mark of the runner's may follow what the game printed with no line's end
-          local said = line:gsub("\27onlr %a+$", "")
-          if not runner.muted and (said ~= "" or said == line) then
-            console.add(said, "info", nil, "game")
-          end
-          if line:find(link.MUTE, 1, true) then
-            runner.muted = true
-          elseif line:find(link.UNMUTE, 1, true) then
-            runner.muted = nil
-          end
-        else
-          runner.output[#runner.output + 1] = line
-          if #runner.output > KEEP then
-            table.remove(runner.output, 1)
-          end
-        end
-      end
+      printed(runner, line)
     end
     runner.partial = text:sub(last)
+  end
+end
+
+-- What a runner that ended printed last with no line's end, which is a line as any other.
+function runnerlink.printedLast(runner)
+  if runner.partial ~= "" then
+    printed(runner, runner.partial)
+    runner.partial = ""
   end
 end
 

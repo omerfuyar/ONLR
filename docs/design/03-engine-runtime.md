@@ -322,7 +322,7 @@ return {
   | `components`                                                                           | Is laid over the node's components, name by name: each value replaces that property's. A component that the node lacks is added to it. |
   | `children`                                                                             | Adds nodes under the node, after its own children. They are nodes of the file that writes them, with ids of that file.                 |
 
-- A value replaces a property whole. A group is the exception (6.2): it is laid over field by field.
+- A value replaces a property whole. A group is the exception (6.2): it is laid over field by field, and one that is no table is an error, as a value of any other kind that does not fit is.
 - So an instance changes values, and adds components and children. It removes nothing: what it does not want of its base, it turns off, with `active = false` for a node and `enabled = false` for a component, as the sample does with the glint. What is off still loads, and stays in the tree.
 - A node of the base may be an instance too. A change names a node inside it by a path: the inner instance's id, a slash, and the node's id in that instance's base, such as `ch3st9/g1nt4k`. The inner instance's own changes are laid over first, then the outer one's.
 - A node file cannot hold itself, directly or through another.

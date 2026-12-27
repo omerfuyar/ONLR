@@ -200,7 +200,7 @@ function Node:addComponent(type, values)
   if not converted or not holds then
     error(err, 2)
   end
-  local names = component.missingNeeds(self, { type })
+  local names = component.missingNeeds(self, { type }, { [type] = values })
   local made = {}
   for i = #names, 1, -1 do
     made[#made + 1] = component.make(self, component.type(names[i]))
@@ -264,7 +264,7 @@ end
 
 ---Takes the node's component of a type off it when the frame ends (DESIGN 6.4):
 ---until then it stays, and its functions are called; then its disable and destroy are called.
----Removing a component that another of the node needs is an error.
+---Removing a component that another of the node needs there is an error.
 ---@param type string a type's name, dots and all: "shield"
 function Node:removeComponent(type)
   check(self, "node:removeComponent")
@@ -279,7 +279,7 @@ function Node:removeComponent(type)
         local others = false
         local named = false
         for _, one in ipairs(component.oneOf(need)) do
-          if one == type then
+          if one == type and component.needsNow(r, need) then
             named = true
           elseif self._byType[one] and not life.records[self._byType[one]].removing then
             -- another that this frame already takes off meets nothing after the frame ends
