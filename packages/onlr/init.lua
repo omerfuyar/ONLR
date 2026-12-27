@@ -27,6 +27,8 @@ onlr.richtext = require("onlr.library.richtext")
 -- curve.new(points) makes a curve, as a curve property gives one, whose at(x) a script reads; an ira-script's Curve block makes its own
 -- so (DESIGN 6.2, 6.8)
 onlr.curve = require("onlr.library.curve")
+-- gradient.new(value) makes a gradient, as a gradient property gives one, whose at(t) a script reads (DESIGN 6.2)
+onlr.gradient = require("onlr.library.gradient")
 -- save.snapshot() gives what the onlr.saved components keep, as a plain table, and save.restore(snapshot) puts it back (DESIGN 7.3)
 onlr.save = require("onlr.library.save")
 

@@ -51,6 +51,41 @@ function save.exists(slot)
   return love.filesystem.getInfo(fileOf(slot), "file") ~= nil
 end
 
+---Info for one save slot, { slot, time } where time is Unix seconds, or nil when there is no such save.
+---@param slot string
+---@return {slot: string, time: integer}?
+---@pure
+function save.info(slot)
+  local info = love.filesystem.getInfo(fileOf(slot), "file")
+  if not info then
+    return nil
+  end
+  return { slot = slot, time = info.modtime or 0 }
+end
+
+---Lists every save in LÖVE's save folder, newest first, each { slot, time } (time in Unix seconds).
+---@return {slot: string, time: integer}[]
+---@pure
+function save.list()
+  local out = {}
+  for _, name in ipairs(love.filesystem.getDirectoryItems("")) do
+    local slot = name:match("^(.+)%.sav$")
+    if slot and slot ~= "" then
+      local info = love.filesystem.getInfo(name, "file")
+      if info then
+        out[#out + 1] = { slot = slot, time = info.modtime or 0 }
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.time ~= b.time then
+      return a.time > b.time
+    end
+    return a.slot < b.slot
+  end)
+  return out
+end
+
 ---Deletes a save. Nothing happens when there is none.
 ---@param slot string
 function save.remove(slot)

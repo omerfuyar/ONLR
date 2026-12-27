@@ -74,7 +74,7 @@ Pending areas, planned with the owner before building:
 
 - **SUIT widgets and rich-text marks (DESIGN 10.1, 11.13):** drawing SUIT labels and buttons with `onlr.richtext` (plan with the owner).
 - **Open package limits (DESIGN 11.4–11.18):**
-  - `binser`: saving curves, gradients, references and `newNode` nodes; save list with timestamps; threaded writes.
+  - `binser`: threaded writes.
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
   - `statemachine`: `stateChanged` for the initial state; state diagram in Node view.
   - `astar`: repathing when a cell changes underneath; Jump Point Search and clearance for large units.
