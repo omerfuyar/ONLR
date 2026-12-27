@@ -54,7 +54,8 @@ return {
       posY = 80,
       components = {
         effect = { pass = 1 },
-        suit = { checkbox = { checked = true, height = 24, text = "pixelate", width = 160 } },
+        onlr = { shape = { height = 24, width = 160 } },
+        suit = { checkbox = { checked = true, text = "pixelate" } },
       },
     },
     {
@@ -64,7 +65,8 @@ return {
       posY = 116,
       components = {
         effect = { pass = 2 },
-        suit = { checkbox = { checked = true, height = 24, text = "crt", width = 160 } },
+        onlr = { shape = { height = 24, width = 160 } },
+        suit = { checkbox = { checked = true, text = "crt" } },
       },
     },
     {
@@ -74,7 +76,8 @@ return {
       posY = 152,
       components = {
         effect = { pass = 3 },
-        suit = { checkbox = { checked = true, height = 24, text = "scanlines", width = 160 } },
+        onlr = { shape = { height = 24, width = 160 } },
+        suit = { checkbox = { checked = true, text = "scanlines" } },
       },
     },
     {
@@ -84,7 +87,8 @@ return {
       posY = 188,
       components = {
         effect = { pass = 4 },
-        suit = { checkbox = { checked = true, height = 24, text = "vignette", width = 160 } },
+        onlr = { shape = { height = 24, width = 160 } },
+        suit = { checkbox = { checked = true, text = "vignette" } },
       },
     },
   },

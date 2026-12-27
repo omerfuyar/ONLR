@@ -12,9 +12,12 @@ return {
       posX = 10,
       posY = 10,
       components = {
+        onlr = {
+          shape = { height = 20, width = 60 },
+        },
         probe = {},
         suit = {
-          button = { height = 20, text = "Play", width = 60 },
+          button = { text = "Play" },
         },
       },
     },
@@ -24,9 +27,12 @@ return {
       posX = 10,
       posY = 40,
       components = {
+        onlr = {
+          shape = { height = 20, width = 80 },
+        },
         probe = {},
         suit = {
-          checkbox = { checked = true, height = 20, text = "Sound", width = 80 },
+          checkbox = { checked = true, text = "Sound" },
         },
       },
     },
@@ -36,9 +42,12 @@ return {
       posX = 10,
       posY = 70,
       components = {
+        onlr = {
+          shape = { height = 16, width = 100 },
+        },
         probe = {},
         suit = {
-          slider = { value = 0.5, width = 100, height = 16 },
+          slider = { value = 0.5 },
         },
       },
     },
@@ -48,9 +57,12 @@ return {
       posX = 10,
       posY = 95,
       components = {
+        onlr = {
+          shape = { height = 20, width = 100 },
+        },
         probe = {},
         suit = {
-          input = { text = "ab", width = 100, height = 20 },
+          input = { text = "ab" },
         },
       },
     },
@@ -72,9 +84,12 @@ return {
           id = "qu1t00",
           name = "Quit",
           components = {
+            onlr = {
+              shape = { height = 20, width = 60 },
+            },
             probe = {},
             suit = {
-              button = { height = 20, text = "Quit", width = 60 },
+              button = { text = "Quit" },
             },
           },
         },

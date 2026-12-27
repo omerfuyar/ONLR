@@ -1,7 +1,8 @@
 -- Checks the suit package (DESIGN 11.13): a button tells its node when it is clicked; a checkbox, a slider and a text
 -- field change their properties and tell their nodes; a widget draws at its node; a script's change of a property shows; a widget under a camera
 -- takes the pointer in its own space, as one under an onlr.screen does; a suit.theme colours the widgets under it; of two
--- widgets under the pointer, the one drawn on top takes it; and the node view draws a widget still.
+-- widgets under the pointer, the one drawn on top takes it; a widget is as large as its node's onlr.shape, or fits what it holds; and the
+-- node view draws a widget still.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -125,7 +126,8 @@ check.run(function()
   local small = tree.newNode("Small", game)
   small.posX, small.posY = 60, 50
   small:addComponent("probe")
-  small:addComponent("suit.button", { text = "Go", width = 20, height = 10 })
+  small:addComponent("onlr.shape", { width = 20, height = 10 })
+  small:addComponent("suit.button", { text = "Go" })
   check.frames(2)
   click(140, 110)
   check.equal(small.components.probe.told, { "clicked" }, "a widget under an onlr.screen takes the game's pointer")
@@ -150,11 +152,13 @@ check.run(function()
   local under = tree.newNode("Under")
   under.posX, under.posY = 120, 40
   under:addComponent("probe")
-  under:addComponent("suit.button", { text = "Under", width = 60, height = 20 })
+  under:addComponent("onlr.shape", { width = 60, height = 20 })
+  under:addComponent("suit.button", { text = "Under" })
   local over = tree.newNode("Over")
   over.posX, over.posY = 140, 50
   over:addComponent("probe")
-  over:addComponent("suit.button", { text = "Over", width = 40, height = 20 })
+  over:addComponent("onlr.shape", { width = 40, height = 20 })
+  over:addComponent("suit.button", { text = "Over" })
   check.frames(2)
   click(150, 55)
   check.equal(over.components.probe.told, { "clicked" }, "the widget drawn on top takes the click")
@@ -170,7 +174,8 @@ check.run(function()
   -- and not past its right edge.
   local big = tree.newNode("Big")
   big.posX, big.posY, big.sclX, big.sclY = 10, 120, 2, 2
-  big:addComponent("suit.input", { text = "WWWWWWWWWWWWWWWW", width = 40, height = 14 })
+  big:addComponent("onlr.shape", { width = 40, height = 14 })
+  big:addComponent("suit.input", { text = "WWWWWWWWWWWWWWWW" })
   check.frames(2)
   local shot
   love.graphics.captureScreenshot(function(data)
@@ -199,10 +204,43 @@ check.run(function()
   big:destroy()
   check.frames(1)
 
-  -- The node view draws a widget with no pointer over it, and knows its rectangle.
+  -- The node view draws a widget with no pointer over it, and knows its rectangle: its node's shape's, or its own without one, which fits
+  -- its text, as a size of 0 in the shape does.
   love.graphics.push("all")
   button:drawEditor(false)
   love.graphics.pop()
-  check.equal({ button:bounds() }, { 0, 0, 60, 20 }, "the button's rectangle")
-  check.equal({ coin.components.suit.imagebutton:bounds() }, { 0, 0, 16, 16 }, "the image button's is its image's")
+  check.equal({ button:bounds() }, {}, "a button as large as its node's shape has no rectangle of its own")
+  local fits = tree.newNode("Fits")
+  fits.posX, fits.posY = 10, 120
+  local font = fits:addComponent("suit.label", { text = "Fits" }).font
+  local width, height = font:getWidth("Fits") + 4, font:getHeight() + 4
+  check.frames(2)
+  check.equal({ fits.components.suit.label:bounds() }, { 0, 0, width, height }, "a label without a shape fits its text")
+  local shape = fits:addComponent("onlr.shape", { width = 100, height = 0, origin = { x = 50, y = 0 } })
+  check.frames(2)
+  check.equal({ fits.components.suit.label:bounds() }, { -50, 0, 100, height }, "one of no height in its shape fits its text in height alone")
+  shape.height = 30
+  check.equal({ fits.components.suit.label:bounds() }, {}, "and a shape with both sizes says all")
+  fits:destroy()
+  local lone = tree.newNode("Lone")
+  local slider, field = lone:addComponent("suit.slider"), lone:addComponent("suit.input")
+  check.equal({ slider:bounds() }, { 0, 0, 100, 16 }, "a slider without a shape")
+  slider.direction, slider.drawn = "vertical", nil
+  check.equal({ slider:bounds() }, { 0, 0, 16, 100 }, "one that stands")
+  check.equal({ field:bounds() }, { 0, 0, 100, field.font:getHeight() + 4 }, "and a field fits its font")
+  lone:destroy()
+
+  -- An image button is as large as its image, or as its node's shape, which it fills: where the image has grown to, it takes the click.
+  local picture = coin.components.suit.imagebutton
+  check.equal({ picture:bounds() }, { 0, 0, 16, 16 }, "the image button's rectangle is its image's")
+  coin:addComponent("onlr.shape", { width = 40, height = 20, origin = { x = 20, y = 0 } })
+  check.frames(2)
+  local told = #coin.components.probe.told
+  -- the coin at 30, 10 of the world is at 160, 95 of the window, and twice as large
+  click(125, 100)
+  click(195, 130)
+  check.equal(#coin.components.probe.told, told + 2, "a click on either side of the node, in its shape")
+  click(210, 100)
+  click(160, 140)
+  check.equal(#coin.components.probe.told, told + 2, "and none beside it")
 end)

@@ -1,4 +1,4 @@
--- The node view's Shape tool (DESIGN 13.3): the handles of the chosen nodes, what a drag of one changes, and the points of a list.
+-- The node view's Shape tool (DESIGN 13.3): the handles of the chosen nodes, what a drag of one changes, and the points of a shape.
 -- One chosen node has its handles in its own space. Several have one box around them, in the world, whose handles size them as one.
 
 local format = require("format")
@@ -7,35 +7,26 @@ local resolve = require("resolve")
 local runners = require("runners")
 local tools = require("nodeviewtools")
 
+-- the engine's types that have a size, with the properties that the tool drags, which the preview reads too
+local SIZES = assert(loadfile(require("ecs").plugin.folder .. "runner/sizes.lua"))()
+
 local shapetool = {}
 
----A property that the tool drags, of a component or inside its groups (DESIGN 6.2).
----@class onlr.editor.Dragged
----@field decl table its declaration
----@field path string[] the names that lead to its value from the component's, such as "emission", "area" and "dx"
----@field name string the same with dots between
----@field value any
----@field on string|false|nil for points on another node: that node's path, or false while none is named
+---A component of the engine's with a size of its own, as onlr.shape (runner/sizes.lua).
+---@class onlr.editor.Sized
+---@field type string
+---@field values table<string, any> the component's values, its defaults for those that it lacks
+---@field decls table<string, table> the declarations of the properties that the tool drags, by their names, so far as they show with the
+---values: a circle's radius, and not its width
 
----An ellipse, or a rectangle by its halves, around the middle of a component's bounds: the properties of one group that make it.
----@class onlr.editor.Ellipse
----@field name string the group's path, with dots between; empty for a component's own properties
----@field radiusX onlr.editor.Dragged?
----@field radiusY onlr.editor.Dragged?
----@field angle onlr.editor.Dragged? how far it is turned
-
----A handle: a point of a property, a circle's radius, or the edges of a rectangle, in the space of what it is on.
+---A handle: a point of a shape, a circle's radius, or the edges of a rectangle, in the space of what it is on.
 ---@class onlr.editor.Handle
----@field type string? the component's type; nil on a node's bounds, which it scales, and on the box around several nodes
----@field values table<string, any>? the component's values, its defaults for those that it lacks
----@field name string? the name of the point's or the radius's property, or of the ellipse
----@field property onlr.editor.Dragged? the point's property, or the radius's
----@field index integer? the point's place in a list
+---@field sized onlr.editor.Sized? the component that it sizes; nil on a node's bounds, which it scales, and on the box around several nodes
+---@field name "radius"|"points"|nil the property of the radius or the point
+---@field index integer? the point's place in the list
 ---@field middle number[]? a circle's middle, whose radius it sets
 ---@field edges {x: "l"|"r"|nil, y: "t"|"b"|nil}? the edges of rect that it moves
 ---@field rect number[]? the rectangle that it is on: its left, top, width and height
----@field sizes table<string, onlr.editor.Dragged>? the sizes that the rectangle has, by their roles; none for one that is scaled
----@field ellipse onlr.editor.Ellipse? the ellipse that the rectangle is around
 ---@field placed table what x and y are in: a node, or anything else with a place in the world
 ---@field x number
 ---@field y number
@@ -57,205 +48,80 @@ function shapetool.setInspected(file, typeName, name, value)
   inspected = file and { file = file, type = typeName, name = name, value = value } or nil
 end
 
--- what the option handles calls the sizes of a rectangle
-local OF_RECT = { width = true, height = true, radiusX = true, radiusY = true }
-
--- Adds to a component what the tool drags of some of its properties, and of the groups in them, by what the option handles calls each
--- (DESIGN 6.2), so far as they show with its values: sizes, those of its bounds by their roles; radii, of its circles; ellipses, each of
--- one group's properties; and points. sized is which sizes the type has, shown or not: "rect" for a rectangle's, else "radius".
-local function gather(component, decls, values, path, shown)
-  local function valueOf(name)
-    local value = values[name]
-    for _, decl in ipairs(value == nil and decls or {}) do
-      if decl.name == name then
-        return decl.default
-      end
-    end
-    return value
-  end
-  local function under(name)
-    local at = format.copy(path)
-    at[#at + 1] = name
-    return at
-  end
-  local ellipse = {} ---@type table<string, onlr.editor.Dragged>
-  for _, decl in ipairs(decls) do
-    local options = decl.options or {}
-    local role, value = options.handles, valueOf(decl.name)
-    local shows = shown and type(value) == type(decl.default) and resolve.matchesWhen(options.when, valueOf)
-    if decl.kind == "group" then
-      gather(component, decl.fields or {}, type(value) == "table" and value or {}, under(decl.name), shows)
-    elseif role ~= nil then
-      local at = under(decl.name)
-      local property = { decl = decl, path = at, name = table.concat(at, "."), value = value } ---@type onlr.editor.Dragged
-      if OF_RECT[role] then
-        component.sized = "rect"
-      elseif role == "radius" then
-        component.sized = component.sized or "radius"
-      end
-      component.shows = component.shows or shows
-      if not shows then
-        -- it has no handle now
-      elseif role == true or type(role) == "table" then
-        if role ~= true then
-          property.on = valueOf(role.on) or false
-        end
-        component.points[#component.points + 1] = property
-      elseif role == "radius" then
-        component.radii[#component.radii + 1] = property
-      elseif role == "radiusX" or role == "radiusY" or role == "angle" then
-        ellipse[role] = property
-      else
-        component.sizes[role] = property
-      end
-    end
-  end
-  if ellipse.radiusX or ellipse.radiusY then
-    component.ellipses[#component.ellipses + 1] = {
-      name = table.concat(path, "."), radiusX = ellipse.radiusX, radiusY = ellipse.radiusY, angle = ellipse.angle,
-    }
-  end
-end
-
--- Sets a dragged property in the values that a change gives a component.
-local function put(values, had, property, new)
-  resolve.put(values, had, property.path, new)
-end
-
--- The points of a property: a list's, or the one of a vector.
-local function pointsOf(property)
-  if property.decl.kind == "list" then
-    return property.value
-  end
-  return { property.value }
-end
-
--- The components of a node, in the order of their types' names, each { type, info, values } with what the tool drags of it (gather); the one
--- that a drag changes, here or in the inspector, with its values of now, which the history gets at the release.
+-- The components of a node that the tool sizes, in the order of SIZES; the one that a drag changes, here or in the inspector, with its
+-- values of now, which the history gets at the release.
 ---@param self onlr.editor.View
-local function componentsOf(self, node, path)
+---@return onlr.editor.Sized[]
+local function sizedOf(self, node, path)
   local list = {}
-  for typeName, component in pairs(node.components) do
-    local info = project.typeInfo(typeName)
-    local values = resolve.withDefaults(component.values, info)
-    local change = self.drag and self.drag.kind == "shape" and self.drag.changes[path]
-    for name, value in pairs(change and change.values and change.values[typeName] or {}) do
-      values[name] = value
+  for _, size in ipairs(SIZES) do
+    local typeName = size.type
+    local component, info = node.components[typeName], project.typeInfo(typeName)
+    if component and info then
+      local values, decls = resolve.withDefaults(component.values, info), {}
+      local change = self.drag and self.drag.kind == "shape" and self.drag.changes[path]
+      for name, value in pairs(change and change.values and change.values[typeName] or {}) do
+        values[name] = value
+      end
+      if inspected and inspected.file == self.file and inspected.type == typeName then
+        values[inspected.name] = inspected.value
+      end
+      for _, decl in ipairs(info.properties) do
+        if size[decl.name] and resolve.matchesWhen((decl.options or {}).when, function(name) return values[name] end) then
+          decls[decl.name] = decl
+        end
+      end
+      list[#list + 1] = { type = typeName, values = values, decls = decls }
     end
-    if inspected and inspected.file == self.file and inspected.type == typeName then
-      values[inspected.name] = inspected.value
-    end
-    local one = { type = typeName, info = info, values = values, sizes = {}, radii = {}, ellipses = {}, points = {} }
-    gather(one, info and info.properties or {}, values, {}, true)
-    -- one whose sizes all hide, and which has no point, is scaled as one without sizes, such as an emitter without an area
-    if not one.shows then
-      one.sized = nil
-    end
-    list[#list + 1] = one
   end
-  table.sort(list, function(a, b)
-    return a.type < b.type
-  end)
   return list
 end
 
--- Adds the handles on a rectangle: on the edges that a drag may move, and at the corners between two of them. component is the one whose
--- sizes they set, none where they scale; ellipse, the one of it that the rectangle is around.
-local function onRect(handles, placed, rect, across, down, component, ellipse)
+-- Adds the handles on a rectangle: on the edges that a drag may move, and at the corners between two of them. sized is the component whose
+-- size they set, none where they scale.
+local function onRect(handles, placed, rect, across, down, sized)
   local at = { l = rect[1], r = rect[1] + rect[3], t = rect[2], b = rect[2] + rect[4] }
-  component = component or {}
   for _, e in ipairs(EDGES) do
     if (across or not e[1]) and (down or not e[2]) then
       handles[#handles + 1] = {
-        type = component.type, values = component.values, sizes = component.sizes, ellipse = ellipse, name = ellipse and ellipse.name,
-        placed = placed, edges = { x = e[1], y = e[2] }, rect = rect,
+        sized = sized, placed = placed, edges = { x = e[1], y = e[2] }, rect = rect,
         x = e[1] and at[e[1]] or (at.l + at.r) / 2, y = e[2] and at[e[2]] or (at.t + at.b) / 2,
       }
     end
   end
 end
 
--- Adds the handles of an ellipse around a point of a node, on the rectangle around it, in a space with that point in its middle, turned by
--- its angle. One of no size yet has its corner alone, which opens it both ways. The rectangle of a turned one goes to frames, which are
--- drawn, as the node's outline is a straight one.
-local function onEllipse(handles, frames, placed, x, y, component, ellipse)
-  local across, down = ellipse.radiusX, ellipse.radiusY
-  local w, h = across and across.value or 0, down and down.value or 0
-  local angle = ellipse.angle and ellipse.angle.value or 0
-  local p, cos, sin = placed.place, math.cos(angle), math.sin(angle)
-  local space = { place = {
-    p[1] * cos + p[3] * sin, p[2] * cos + p[4] * sin, p[3] * cos - p[1] * sin, p[4] * cos - p[2] * sin, tools.nodeToWorld(placed, x, y),
-  } }
-  local around = {}
-  onRect(around, space, { -w, -h, w * 2, h * 2 }, across ~= nil, down ~= nil, component, ellipse)
-  for _, handle in ipairs(around) do
-    if w > 0 or h > 0 or not (across and down) or handle.edges.x == "r" and handle.edges.y == "b" then
-      handles[#handles + 1] = handle
-    end
-  end
-  if angle ~= 0 and w > 0 and h > 0 then
-    frames[#frames + 1] = {
-      placed = space, points = { { x = -w, y = -h }, { x = w, y = -h }, { x = w, y = h }, { x = -w, y = h }, { x = -w, y = -h } },
-    }
-  end
-end
-
--- The handles of the one chosen node, in its space, and its lists of points, to which a double click adds one. A component whose type
--- marks the sizes of what it draws has handles on those: the sides of its bounds, or a circle's edge and the rectangle around an ellipse,
--- both around the middle of its bounds. A node that shows something without a size, such as a sprite, has them on its bounds, which scale
--- it, unless a component of it has a width or a height: two rectangles would have their handles at one place.
----@return onlr.editor.Handle[] handles, table[] lists, table[] frames
+-- The handles of the one chosen node, in its space, and its shape while it has points, to which a double click adds one. Of a component
+-- with a size of its own, they set that size: the sides of its bounds, a circle's edge, or each point. A node with none, such as a
+-- sprite's, has them on its bounds, which scale it.
+---@return onlr.editor.Handle[] handles, onlr.editor.Sized? pointed
 local function nodeHandles(self, path)
   local placed = self.byPath[path]
   local node = placed and project.tree(self.file).index[path]
   if not node then
-    return {}, {}, {}
+    return {}
   end
-  local handles, lists, frames, onPoints = {}, {}, {}, {}
-  local scaled, ownRect = false, false
-  for _, component in ipairs(componentsOf(self, node, path)) do
-    local typeName, values, sizes = component.type, component.values, component.sizes
-    local bounds = component.info ~= nil and component.info.bounds == true
-    scaled, ownRect = scaled or bounds and not component.sized, ownRect or bounds and component.sized == "rect"
-    local rect = bounds and (placed.parts and placed.parts[typeName] or placed.rect) or nil
-    local x, y = rect and rect[1] + rect[3] / 2 or 0, rect and rect[2] + rect[4] / 2 or 0
-    if rect and (sizes.width or sizes.height) then
-      onRect(handles, placed, rect, sizes.width ~= nil, sizes.height ~= nil, component)
-    end
-    for _, ellipse in ipairs(component.ellipses) do
-      onEllipse(handles, frames, placed, x, y, component, ellipse)
-    end
-    for _, radius in ipairs(component.radii) do
-      handles[#handles + 1] = {
-        type = typeName, name = radius.name, property = radius, values = values, placed = placed, middle = { x, y }, x = x + radius.value, y = y,
-      }
-    end
-    for _, property in ipairs(component.points) do
-      -- a point on another node has its handle there, while the view shows that node
-      local on = placed
-      if property.on ~= nil then
-        on = property.on and self.byPath[property.on]
-      end
-      local points = on and pointsOf(property) or {}
-      for i, point in ipairs(points) do
-        onPoints[#onPoints + 1] = {
-          type = typeName, name = property.name, property = property, index = property.decl.kind == "list" and i or nil, values = values,
-          placed = on, x = point.x or 0, y = point.y or 0,
-        }
-      end
-      if on and property.decl.kind == "list" then
-        lists[#lists + 1] = { type = typeName, property = property, values = values, points = points, placed = on }
+  local handles, pointed = {}, nil
+  local list = sizedOf(self, node, path)
+  for _, sized in ipairs(list) do
+    local decls, values = sized.decls, sized.values
+    local rect = placed.parts and placed.parts[sized.type] or placed.rect
+    if decls.width and rect then
+      onRect(handles, placed, rect, true, decls.height ~= nil, sized)
+    elseif decls.radius then
+      local x, y = -values.origin.x, -values.origin.y
+      handles[#handles + 1] = { sized = sized, name = "radius", placed = placed, middle = { x, y }, x = x + values.radius, y = y }
+    elseif decls.points then
+      pointed = sized
+      for i, point in ipairs(values.points) do
+        handles[#handles + 1] = { sized = sized, name = "points", index = i, placed = placed, x = point.x or 0, y = point.y or 0 }
       end
     end
   end
-  if scaled and not ownRect and placed.rect then
+  if not list[1] and placed.rect then
     onRect(handles, placed, placed.rect, true, true)
   end
-  -- the points are drawn last, over the others, and take the press before them
-  for _, h in ipairs(onPoints) do
-    handles[#handles + 1] = h
-  end
-  return handles, lists, frames
+  return handles, pointed
 end
 
 ---The box around the chosen nodes in the world, while they are more than one: its left, top, width and height, which a drag of its
@@ -274,14 +140,13 @@ function shapetool.box(self)
   return x1 and { x1, y1, x2 - x1, y2 - y1 } or nil
 end
 
----The Shape tool's handles, the last drawn first under the pointer; the lists of points; and the rectangles of handles that are turned in
----their node. A list and a rectangle have points, and are placed as a handle is. A view of the running game has none, as the tool writes
----the node file.
+---The Shape tool's handles, the last drawn first under the pointer, and the chosen node's shape while it has points. A view of the running
+---game has none, as the tool writes the node file.
 ---@param self onlr.editor.View
----@return onlr.editor.Handle[] handles, table[] lists, table[] frames
+---@return onlr.editor.Handle[] handles, onlr.editor.Sized? pointed
 function shapetool.handles(self)
   if self.live or not self.file then
-    return {}, {}, {}
+    return {}
   elseif #self.chosen == 1 then
     return nodeHandles(self, self.chosen[1])
   end
@@ -289,7 +154,7 @@ function shapetool.handles(self)
   if box then
     onRect(handles, { place = tools.IDENTITY }, box, box[3] > 0, box[4] > 0)
   end
-  return handles, {}, {}
+  return handles
 end
 
 ---The Shape tool's handle under a point of the panel: the nearest, since a small node's handles are near each other, and of two as
@@ -312,23 +177,25 @@ function shapetool.handleAt(self, sx, sy)
 end
 
 ---Whether two handles are one: the same point, edges or radius of the same component.
+---@param a onlr.editor.Handle?
+---@param b onlr.editor.Handle?
 function shapetool.sameHandle(a, b)
-  if not a or not b or a.type ~= b.type or a.name ~= b.name or a.index ~= b.index then
+  if not a or not b or (a.sized and a.sized.type) ~= (b.sized and b.sized.type) or a.name ~= b.name or a.index ~= b.index then
     return false
   end
   return (a.edges and a.edges.x) == (b.edges and b.edges.x) and (a.edges and a.edges.y) == (b.edges and b.edges.y)
 end
 
 ---Where the handles are in the panel, by a name for each, for a test: "onlr.text:r" for the right edge of a text, "bounds:lt" for the left
----top corner of a node's bounds, "box:b" for the bottom of the box around several nodes, "onlr.shape:points:2" for a point, and
----"particles.emitter:emission.area:r" for the right edge of an ellipse in a group.
+---top corner of a node's bounds, "box:b" for the bottom of the box around several nodes, "onlr.shape:radius" for a circle's edge, and
+---"onlr.shape:points:2" for a point.
 ---@param self onlr.editor.View
 ---@return table<string, {x: number, y: number}>
 function shapetool.places(self)
   local places = {}
   for _, h in ipairs((shapetool.handles(self))) do
-    local name = h.type or shapetool.box(self) and "box" or "bounds"
-    name = name .. (h.name and h.name ~= "" and ":" .. h.name or "")
+    local name = h.sized and h.sized.type or shapetool.box(self) and "box" or "bounds"
+    name = name .. (h.name and ":" .. h.name or "")
     name = name .. (h.edges and ":" .. (h.edges.x or "") .. (h.edges.y or "") or h.index and ":" .. h.index or "")
     local x, y = self:toScreen(tools.nodeToWorld(h.placed, h.x, h.y))
     places[name] = { x = x, y = y }
@@ -338,28 +205,11 @@ end
 
 -- Dragging a handle
 
--- A size that a property takes: between its least and its most, and never below one pixel, or least, as 0 may mean another thing, such as
--- a text that does not break its lines; whole for an integer.
-local function fitted(decl, value, least)
+-- A size that a property takes: between its least and its most, and never below one pixel, as 0 may mean another thing, such as a text
+-- that does not break its lines.
+local function fitted(decl, value)
   local options = decl.options or {}
-  value = math.max(value, options.min or 0, least or 1)
-  value = math.min(value, options.max or value)
-  return decl.kind == "integer" and math.floor(value + 0.5) or value
-end
-
--- Whether the Shape tool sizes a node by its components' own sizes: each component that has bounds has one. A node with another, such as
--- a sprite, is scaled, so its picture and its shape stay together.
-local function sizedNode(components)
-  local any = false
-  for _, component in ipairs(components) do
-    if component.info and component.info.bounds then
-      if not component.sized then
-        return false
-      end
-      any = true
-    end
-  end
-  return any
+  return math.min(math.max(value, options.min or 0, 1), options.max or math.huge)
 end
 
 -- How much longer a direction gets, a unit of x and y, as what holds it grows by a factor along each axis.
@@ -368,48 +218,33 @@ local function longer(fx, fy, x, y)
 end
 
 -- The sizes and points of a node's components, larger by a factor along each of the node's axes: a circle takes the smaller of the two,
--- so it stays in the box, an ellipse grows along its own, and a size of 0, as a text's that fits its letters, stays. A point on another
--- node stays too.
-local function grown(components, fx, fy)
+-- so it stays in the box, and a size of 0, as a text's that fits its letters, stays.
+---@param list onlr.editor.Sized[]
+local function grown(list, fx, fy)
   local values = {}
-  for _, component in ipairs(components) do
-    local new = {}
-    local function grow(property, factor)
-      if property and property.value > 0 then
-        put(new, component.values, property, fitted(property.decl, property.value * factor))
+  for _, sized in ipairs(list) do
+    local decls, had, new = sized.decls, sized.values, {}
+    local function grow(name, factor)
+      if decls[name] and had[name] > 0 then
+        new[name] = fitted(decls[name], had[name] * factor)
       end
     end
-    local sizes = component.sizes
-    grow(sizes.width, fx)
-    grow(sizes.height, fy)
-    for role, factor in pairs({ x = fx, y = fy }) do
-      if sizes[role] then
-        put(new, component.values, sizes[role], sizes[role].value * factor)
+    grow("width", fx)
+    grow("height", fy)
+    grow("radius", math.min(fx, fy))
+    if decls.x then
+      new.x, new.y = had.x * fx, had.y * fy
+    end
+    if decls.origin then
+      new.origin = { x = had.origin.x * fx, y = had.origin.y * fy }
+    end
+    if decls.points then
+      new.points = {}
+      for i, point in ipairs(had.points) do
+        new.points[i] = { x = (point.x or 0) * fx, y = (point.y or 0) * fy }
       end
     end
-    if sizes.origin then
-      put(new, component.values, sizes.origin, { x = sizes.origin.value.x * fx, y = sizes.origin.value.y * fy })
-    end
-    for _, radius in ipairs(component.radii) do
-      grow(radius, math.min(fx, fy))
-    end
-    for _, ellipse in ipairs(component.ellipses) do
-      local angle = ellipse.angle and ellipse.angle.value or 0
-      grow(ellipse.radiusX, longer(fx, fy, math.cos(angle), math.sin(angle)))
-      grow(ellipse.radiusY, longer(fx, fy, -math.sin(angle), math.cos(angle)))
-    end
-    for _, property in ipairs(component.sized and component.points or {}) do
-      if property.on == nil then
-        local points = {}
-        for i, point in ipairs(pointsOf(property)) do
-          points[i] = { x = point.x * fx, y = point.y * fy }
-        end
-        put(new, component.values, property, property.decl.kind == "list" and points or points[1])
-      end
-    end
-    if next(new) then
-      values[component.type] = new
-    end
+    values[sized.type] = next(new) and new or nil
   end
   return next(values) and values or nil
 end
@@ -452,9 +287,10 @@ function shapetool.start(self, handle)
         holder = movedBy[above.path]
         above = above.parent
       end
-      local components = componentsOf(self, node, path)
       local n = {
-        path = path, components = components, sized = sizedNode(components),
+        path = path, list = sizedOf(self, node, path),
+        -- a node that shows more than its components with a size, such as a sprite beside its shape, is scaled, so they stay together
+        sized = placed.sized == true,
         -- a node that shows nothing and holds nothing, such as a place where enemies start, only moves
         scaled = placed.rect ~= nil or #node.children > 0,
         holder = holder, carried = holder ~= nil and (holder.carried or not holder.sized),
@@ -496,56 +332,41 @@ local function scales(size)
   end
 end
 
--- The drag of one node's edges, in its space at the press. The node's own sizes change, or its scale when it has none; and its place, so
--- the edges across stay where they are, unless a property says where the rectangle lies from the node, as a shape's origin does.
+-- The drag of one node's edges, in its space at the press. The component's size changes, or the node's scale where it has none; and what
+-- says where the rectangle lies, so the edges across stay where they are.
 local function sizeNode(d, x, y, ctrl, shift)
   local h, n, rect = d.handle, d.nodes[1], d.handle.rect --[[@as table]]
-  local sizes = h.sizes or {}
+  local decls, had = h.sized and h.sized.decls or {}, h.sized and h.sized.values or {}
   local fields, values = {}, {}
-  -- how much larger the bounds are than a size, such as by a border; a size of 0 fits what it holds, so it starts from the bounds
-  local function of(property, size)
-    return property and property.value > 0 and size - property.value or 0
-  end
-  local overW, overH = of(sizes.width, rect[3]), of(sizes.height, rect[4])
-  local function fit(property, over, size)
-    return property and function(new)
-      return fitted(property.decl, new - over) + over
+  local function fit(name, size)
+    return decls[name] and function(new)
+      return fitted(decls[name], new)
     end or scales(size)
   end
-  local l, t, w, tall = movedRect(rect, h.edges, x, y, ctrl, shift, fit(sizes.width, overW, rect[3]), fit(sizes.height, overH, rect[4]))
-  local moved = { x = l - rect[1], y = t - rect[2] }
-  if h.edges.x and sizes.width then
-    put(values, h.values, sizes.width, fitted(sizes.width.decl, w - overW))
+  local l, t, w, tall = movedRect(rect, h.edges, x, y, ctrl, shift, fit("width", rect[3]), fit("height", rect[4]))
+  if h.edges.x and decls.width then
+    values.width = w
   elseif h.edges.x and rect[3] > 0 then
     fields.sclX = n.sclX * w / rect[3]
   end
-  if h.edges.y and sizes.height then
-    put(values, h.values, sizes.height, fitted(sizes.height.decl, tall - overH))
+  if h.edges.y and decls.height then
+    values.height = tall
   elseif h.edges.y and rect[4] > 0 then
     fields.sclY = n.sclY * tall / rect[4]
   end
-  -- The node's place stays as far along the rectangle as it was, so the place moves by what is left of the edges' move.
-  local dx = l + (rect[3] > 0 and -rect[1] / rect[3] or 0) * w
-  local dy = t + (rect[4] > 0 and -rect[2] / rect[4] or 0) * tall
-  if sizes.origin then
-    local origin = sizes.origin.value
-    put(values, h.values, sizes.origin, { x = origin.x - moved.x, y = origin.y - moved.y })
-    dx, dy = 0, 0
-  end
-  if sizes.x then
-    put(values, h.values, sizes.x, sizes.x.value + moved.x)
-    dx = 0
-  end
-  if sizes.y then
-    put(values, h.values, sizes.y, sizes.y.value + moved.y)
-    dy = 0
-  end
-  if dx ~= 0 or dy ~= 0 then
+  if decls.origin then
+    -- the node's place stays where it is in the shape
+    values.origin = { x = had.origin.x - (l - rect[1]), y = had.origin.y - (t - rect[2]) }
+  elseif decls.x then
+    values.x, values.y = had.x + l - rect[1], had.y + t - rect[2]
+  else
+    -- the node's place stays as far along the rectangle as it was, so it moves by what is left of the edges' move
+    local dx = (l + (rect[3] > 0 and -rect[1] / rect[3] or 0) * w) * n.sclX
+    local dy = (t + (rect[4] > 0 and -rect[2] / rect[4] or 0) * tall) * n.sclY
     local cos, sin = math.cos(n.rot), math.sin(n.rot)
-    dx, dy = dx * n.sclX, dy * n.sclY
     fields.posX, fields.posY = n.posX + dx * cos - dy * sin, n.posY + dx * sin + dy * cos
   end
-  d.changes[n.path] = { fields = fields, values = h.type and { [h.type] = values } or nil }
+  d.changes[n.path] = { fields = fields, values = h.sized and { [h.sized.type] = values } or nil }
 end
 
 -- The drag of the box around several nodes: each keeps its place in it, and grows as it does. A node that is turned grows along its own
@@ -566,7 +387,7 @@ local function sizeBox(d, x, y, ctrl, shift)
     local fx, fy = longer(kx, ky, ux, uy), longer(kx, ky, vx, vy)
     local change = { fields = { posX = n.posX + moveX, posY = n.posY + moveY } }
     if n.sized then
-      change.values = grown(n.components, fx, fy)
+      change.values = grown(n.list, fx, fy)
     elseif n.scaled then
       change.fields.sclX, change.fields.sclY = n.sclX * fx, n.sclY * fy
     end
@@ -574,41 +395,16 @@ local function sizeBox(d, x, y, ctrl, shift)
   end
 end
 
--- The drag of an ellipse's edges, in its own space: those across go with them, as its middle stays, so it may be flat, but never less.
--- Shift on a corner keeps its proportions.
-local function sizeEllipse(d, x, y, ctrl, shift)
-  local h, values = d.handle, {}
-  local across, down = h.edges.x and h.ellipse.radiusX, h.edges.y and h.ellipse.radiusY
-  local newX, newY = math.abs(tools.snap(x, ctrl, "x")), math.abs(tools.snap(y, ctrl, "y"))
-  if shift and across and down and across.value > 0 and down.value > 0 then
-    local factor = math.max(newX / across.value, newY / down.value)
-    newX, newY = across.value * factor, down.value * factor
-  end
-  if across then
-    put(values, h.values, across, fitted(across.decl, newX, 0))
-  end
-  if down then
-    put(values, h.values, down, fitted(down.decl, newY, 0))
-  end
-  d.changes[d.nodes[1].path] = { values = { [h.type] = values } }
-end
-
 -- The drag of a point, to the grid's nearest while it snaps, or of a circle's edge, in steps of the grid's width.
 local function movePoint(d, x, y, ctrl)
-  local h, values = d.handle, {}
-  local value
+  local h, value = d.handle, nil
   if h.middle then
-    value = fitted(h.property.decl, tools.snap(math.sqrt((x - h.middle[1]) ^ 2 + (y - h.middle[2]) ^ 2), ctrl, "x"))
+    value = fitted(h.sized.decls.radius, tools.snap(math.sqrt((x - h.middle[1]) ^ 2 + (y - h.middle[2]) ^ 2), ctrl, "x"))
   else
-    value = { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") }
+    value = format.copy(h.sized.values.points)
+    value[h.index] = { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") }
   end
-  if h.index then
-    local list = format.copy(h.property.value)
-    list[h.index] = value
-    value = list
-  end
-  put(values, h.values, h.property, value)
-  d.changes[d.nodes[1].path] = { values = { [h.type] = values } }
+  d.changes[d.nodes[1].path] = { values = { [h.sized.type] = { [h.name] = value } } }
 end
 
 ---The drag's step to a point of the panel, which the preview draws; the history gets it at the release.
@@ -618,8 +414,6 @@ function shapetool.move(self, sx, sy, ctrl, shift)
   local x, y = tools.worldToNode(d.place, self:toWorld(sx, sy))
   if d.box then
     sizeBox(d, x, y, ctrl, shift)
-  elseif d.handle.ellipse then
-    sizeEllipse(d, x, y, ctrl, shift)
   elseif d.handle.edges then
     sizeNode(d, x, y, ctrl, shift)
   else
@@ -639,41 +433,38 @@ function shapetool.drop(self, d)
   end
 end
 
--- The points of a list
+-- The points of a shape
 
--- Sets the points of a list of the chosen node, as one change.
-local function setPoints(self, list, points, label)
-  local values = {}
-  put(values, list.values, list.property, points)
-  project.setValues(self.file, { self.chosen[1] }, list.type, values, label)
+-- Sets the points of the chosen node's shape, as one change.
+---@param sized onlr.editor.Sized
+local function setPoints(self, sized, points, label)
+  project.setValues(self.file, { self.chosen[1] }, sized.type, { points = points }, label)
 end
 
--- A double click adds a point to a list: between the two neighbouring points whose line is under the pointer, or after the last, which
--- closes a polygon between its last corner and its first.
+-- A double click adds a point to the chosen node's shape: between the two neighbouring points whose line is under the pointer, or after
+-- the last, which closes a polygon between its last corner and its first.
 ---@param self onlr.editor.View
 function shapetool.addPoint(self, sx, sy, ctrl)
-  local _, lists = shapetool.handles(self)
-  if #lists == 0 then
+  local _, sized = shapetool.handles(self)
+  if not sized then
     return false
   end
-  local list, at = lists[1], #lists[1].points + 1
-  for _, each in ipairs(lists) do
-    for i = 2, #each.points do
-      local ax, ay = self:toScreen(tools.nodeToWorld(each.placed, each.points[i - 1].x or 0, each.points[i - 1].y or 0))
-      local bx, by = self:toScreen(tools.nodeToWorld(each.placed, each.points[i].x or 0, each.points[i].y or 0))
-      local dx, dy = bx - ax, by - ay
-      local length = dx * dx + dy * dy
-      local f = length > 0 and math.max(0, math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / length)) or 0
-      if math.sqrt((ax + dx * f - sx) ^ 2 + (ay + dy * f - sy) ^ 2) <= 6 then
-        list, at = each, i
-      end
+  local placed, points = self.byPath[self.chosen[1]], format.copy(sized.values.points)
+  local at = #points + 1
+  for i = 2, #points do
+    local ax, ay = self:toScreen(tools.nodeToWorld(placed, points[i - 1].x or 0, points[i - 1].y or 0))
+    local bx, by = self:toScreen(tools.nodeToWorld(placed, points[i].x or 0, points[i].y or 0))
+    local dx, dy = bx - ax, by - ay
+    local length = dx * dx + dy * dy
+    local f = length > 0 and math.max(0, math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / length)) or 0
+    if math.sqrt((ax + dx * f - sx) ^ 2 + (ay + dy * f - sy) ^ 2) <= 6 then
+      at = i
     end
   end
-  local x, y = tools.worldToNode(list.placed.place, self:toWorld(sx, sy))
-  local points = format.copy(list.points)
+  local x, y = tools.worldToNode(placed.place, self:toWorld(sx, sy))
   table.insert(points, at, { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") })
-  setPoints(self, list, points, "Add a point")
-  self.point = { type = list.type, name = list.property.name, index = at }
+  setPoints(self, sized, points, "Add a point")
+  self.point = { sized = sized, name = "points", index = at }
   return true
 end
 
@@ -681,17 +472,15 @@ end
 ---@param self onlr.editor.View
 function shapetool.removePoint(self)
   local p = self.point
-  local _, lists = shapetool.handles(self)
-  for _, list in ipairs(lists) do
-    if p and list.type == p.type and list.property.name == p.name and list.points[p.index] then
-      local points = format.copy(list.points)
-      table.remove(points, p.index)
-      setPoints(self, list, points, "Remove a point")
-      self.point = nil
-      return true
-    end
+  local _, sized = shapetool.handles(self)
+  if not (p and sized and p.name == "points" and sized.values.points[p.index]) then
+    return false
   end
-  return false
+  local points = format.copy(sized.values.points)
+  table.remove(points, p.index)
+  setPoints(self, sized, points, "Remove a point")
+  self.point = nil
+  return true
 end
 
 return shapetool

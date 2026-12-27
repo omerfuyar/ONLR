@@ -60,7 +60,6 @@ Joint.collide = onlr.property.bool(false, {
 })
 Joint.otherAnchor = onlr.property.vector(0, 0, {
   when = { kind = { "distance", "rope", "pulley" } },
-  handles = { on = "other" },
   description = "Local anchor point on the other body",
 })
 Joint.axis = onlr.property.vector(1, 0, { when = { kind = { "prismatic", "wheel" } }, description = "Local sliding axis vector" })
@@ -79,8 +78,8 @@ Joint.length = onlr.property.number(0, { min = 0, when = { kind = "rope" }, desc
 Joint.maxForce = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor", "mouse" } }, description = "Maximum joint force" })
 Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "friction", "motor" } }, description = "Maximum joint torque" })
 Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "Error correction factor (0..1)" })
-Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, handles = true, description = "Local pulley anchor point on this body" })
-Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, handles = { on = "other" }, description = "Local pulley anchor point on the other body" })
+Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on this body" })
+Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on the other body" })
 Joint.ratio = onlr.property.number(1, { when = { kind = { "pulley", "gear" } }, description = "Ratio between pulley sides or geared joints (negative reverses a gear)" })
 
 -- the body that it holds, on its node or above it, except for a mouse or gear joint (DESIGN 6.6)

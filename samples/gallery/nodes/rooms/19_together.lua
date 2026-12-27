@@ -83,8 +83,11 @@ return {
                   posX = 100,
                   posY = 280,
                   components = {
+                    onlr = {
+                      shape = { height = 30, width = 120 },
+                    },
                     suit = {
-                      button = { height = 30, text = "Press", width = 120 },
+                      button = { text = "Press" },
                     },
                     tally = {},
                   },

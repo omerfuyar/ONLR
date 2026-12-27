@@ -49,11 +49,14 @@ return {
           posX = 6,
           posY = 14,
           components = {
+            onlr = {
+              shape = { height = 24, width = 28 },
+            },
             step = {
               by = -1,
             },
             suit = {
-              button = { height = 24, text = "<", width = 28 },
+              button = { text = "<" },
             },
           },
         },
@@ -63,9 +66,12 @@ return {
           posX = 38,
           posY = 14,
           components = {
+            onlr = {
+              shape = { height = 24, width = 28 },
+            },
             step = {},
             suit = {
-              button = { height = 24, text = ">", width = 28 },
+              button = { text = ">" },
             },
           },
         },
@@ -75,8 +81,11 @@ return {
           posX = 74,
           posY = 4,
           components = {
+            onlr = {
+              shape = { height = 18, width = 560 },
+            },
             suit = {
-              label = { height = 18, width = 560 },
+              label = {},
             },
           },
         },
@@ -86,8 +95,11 @@ return {
           posX = 74,
           posY = 22,
           components = {
+            onlr = {
+              shape = { height = 30, width = 560 },
+            },
             suit = {
-              label = { height = 30, valign = "top", width = 560 },
+              label = { valign = "top" },
             },
           },
         },

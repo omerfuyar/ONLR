@@ -32,7 +32,7 @@ Pending areas, planned with the owner before building:
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
 - **Node view culling and macOS shared memory (left, DESIGN 12.4):**
-  - Unchosen emitters' particles that extend past their emission area do not show when the area leaves the view.
+  - Unchosen emitters' particles that fly past their node's shape do not show when the shape leaves the view.
   - `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
 
 ## Editor
@@ -60,7 +60,6 @@ Pending areas, planned with the owner before building:
   - Many nodes chosen: the items of lists that differ cannot be edited together (13.4).
   - Instances: a node that an instance adds cannot go to the base, and no one button puts all changes back (13.5).
   - Running game, in the inspector (12.6): a drag of a slider or of a number reaches the game at its release, where a drag in the node view goes along; a Keep button that comes up in mid-drag would make the slider narrower, so its place must be kept. A list's items cannot be added or taken out.
-  - Shape tool: a handle that turns an emitter's area (13.3).
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
