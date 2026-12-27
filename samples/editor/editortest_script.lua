@@ -243,15 +243,20 @@ local function scriptTest(test)
   check(read(target):find('Door.description = "Opens a door.\\nSlowly."', 1, true), "Copy as Lua script emits type description:\n" .. read(target))
   check(read(target):find('description = "Door speed."', 1, true), "Copy as Lua script emits property description:\n" .. read(target))
   os.remove(target)
-  -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading
+  -- the graph's own name is refused, as a script and an ira-script of one name stop the project loading, also in a path as Windows' dialog
+  -- gives it
   test.click(board.x + copy.x + copy.width / 2, board.y + copy.y + copy.height / 2)
   check(waitUntil(function()
     return test.fileDialog() ~= nil
   end, 8), "Copy as Lua script asks again")
   local clash = target:gsub("door_generated%.lua$", "door.lua")
-  test.fileDialog({ clash })
+  test.fileDialog({ (clash:gsub("/", "\\")) })
   test.wait(0.3)
-  check(read(clash) == "", "Copy as Lua script does not write the graph's name")
+  local refused = false
+  for _, entry in ipairs(test.call("console.entries")) do
+    refused = refused or entry.text:find("Copy as Lua script does not write components/door.lua", 1, true) ~= nil
+  end
+  check(read(clash) == "" and refused, "Copy as Lua script does not write the graph's name, and says why")
 
   -- the Script workspace's node view follows the Node workspace at first; its dropdown chooses a node file of its own, which F5 plays alone,
   -- with the ira-script on its node (DESIGN 13.9)
@@ -571,6 +576,56 @@ local function scriptTest(test)
   test.wait(0.3)
   save()
   check(count('name = "by"') == 0, "the block keeps what Undo gave it after a save")
+  -- what changes every block of a graph reaches those in its functions, whichever the panel shows: a call there takes its new pins when the
+  -- graph opens, and a property's new name goes into each block that reads the graph's own, and into none that reads another component's
+  local call = read("ira-scripts/door.lua"):match("call = (%b{})")
+  check(call, "the graph keeps the call's pins")
+  help.write("ira-scripts/scopes.lua", ([[
+---@type onlr.Graph
+return {
+  format = 1,
+  properties = { { name = "value", kind = "number", default = 1 } },
+  blocks = { { id = "use001", type = "function.fun001", x = 0, y = 0 } },
+  functions = { { id = "fun001", name = "Inner", flow = true, blocks = {
+    { id = "cal001", type = "call.function", x = 200, y = 200, call = %s },
+    { id = "get001", type = "component.get", x = 0, y = 200, values = { type = "thing" } },
+    { id = "inn001", type = "function.in", x = 0, y = 0 },
+    { id = "oth001", type = "property.get", x = 200, y = 400, inputs = { component = "get001.component" }, values = { kind = "number", name = "value" } },
+    { id = "out001", type = "function.out", x = 400, y = 0 },
+    { id = "own001", type = "property.get", x = 0, y = 400, values = { name = "value" } },
+  } } },
+}
+]]):format(call))
+  test.wait(0.5)
+  test.call("onlr.openGraph", "ira-scripts/scopes.lua")
+  check(waitUntil(function()
+    return (test.call("onlr.text", "ira-scripts/scopes.lua") or ""):find('name = "by"', 1, true) ~= nil
+  end, 6), "a call in a function takes its new pins as the graph opens:\n" .. tostring(test.call("onlr.text", "ira-scripts/scopes.lua")))
+  -- it opened in a graph panel of its own, beside the other
+  local scoped
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.graph" and test.panel(panel.id).test.file == "ira-scripts/scopes.lua" then
+      scoped = panel.id
+    end
+  end
+  check(scoped, "the graph shows")
+  local area, field = test.rect(scoped), test.panel(scoped).test.rects["property:1:name"]
+  test.click(area.x + field.x + field.width / 2, area.y + field.y + field.height / 2)
+  test.key("Ctrl+A")
+  test.text("speed")
+  test.key("Return")
+  test.wait(0.2)
+  local scopes = test.call("onlr.text", "ira-scripts/scopes.lua")
+  local function blockText(id)
+    return scopes:match('id = "' .. id .. '".-\n      },') or ""
+  end
+  check(blockText("own001"):find('name = "speed"', 1, true), "a property's new name reaches a block in a function:\n" .. scopes)
+  check(blockText("oth001"):find('name = "value"', 1, true), "and not one that reads another component's:\n" .. scopes)
+  test.call("onlr.discard", "ira-scripts/scopes.lua")
+  test.call("ecs.layout.close")
+  test.call("onlr.openGraph", "ira-scripts/door.lua")
+  test.wait(0.3)
+  os.remove("ira-scripts/scopes.lua")
   os.remove("shared/calc.lua")
   -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
   local convert = rects().convertLua

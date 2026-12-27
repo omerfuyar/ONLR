@@ -108,14 +108,14 @@ function Preview:ask(path, width, height)
   end)
 end
 
--- Opens the system's dialog for an image of the project to draw the shader on. No code can close that dialog, so the panel may be gone when
--- the answer comes, which then goes nowhere.
+-- Opens the system's dialog for an image to draw the shader on, one from outside the project copied into it first, after asking, as every
+-- row of a file does. No code can close that dialog, so the panel may be gone when the answer comes, which then goes nowhere.
 function Preview:choose()
   local folder = project.folder()
   ecs.dialog.show({ type = "openFile", filters = { { name = "Images", pattern = "png;jpg;jpeg;bmp;tga" } }, location = folder }, function(files)
-    local path = files and files[1]
-    if not self.closed and path and path:sub(1, #folder) == folder then
-      self.image = path:sub(#folder + 1)
+    local path = not self.closed and files and files[1] and project.bringIn(files[1])
+    if path then
+      self.image = path
       self.panel:redraw()
     end
   end)
