@@ -313,11 +313,11 @@ function viewinput.pointer(self, event, picking, pick)
       self:toolDrag(x, y, event.ctrl, event.shift)
     elseif d and d.kind == "bounds" then
       local nx, ny = tools.worldToNode(d.place, self:toWorld(x, y))
-      d.fields = tools.boundsFields(d, nx, ny, event.ctrl)
+      d.fields = tools.boundsFields(d, nx, ny, event.ctrl, event.shift)
       runners.change(self.file, d.path, d.fields)
     elseif d and d.kind == "handle" and self.byPath[d.path] then
       local nx, ny = tools.worldToNode(self.byPath[d.path].place, self:toWorld(x, y))
-      d.changed = tools.handleValues(d.handle, nx, ny, event.ctrl)
+      d.changed = tools.handleValues(d.handle, nx, ny, event.ctrl, event.shift)
       runners.change(self.file, d.path, nil, { [d.handle.type] = d.changed })
     elseif d and d.kind == "rectangle" then
       d.x, d.y = x, y

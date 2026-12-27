@@ -562,9 +562,10 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
 end
 
 -- The Shape tool's drag: the values that a handle moved to a point of its node's space gives its component. A point snaps to the grid
--- cell in the node's space, and a radius in steps of the cell's width; a rectangle's edge stops at the edge across from it.
+-- cell in the node's space, and a radius in steps of the cell's width; a rectangle's edge stops at the edge across from it. Shift on a
+-- corner keeps the proportions that the rectangle had at the press: both sides grow by as much as the one that grew more.
 ---@param h onlr.editor.Handle
-function tools.handleValues(h, nx, ny, ctrl)
+function tools.handleValues(h, nx, ny, ctrl, shift)
   local v = h.values
   local origin = type(v.origin) == "table" and v.origin or { x = 0, y = 0 }
   if h.radius then
@@ -584,6 +585,20 @@ function tools.handleValues(h, nx, ny, ctrl)
     elseif h.edges.y == "b" then
       b = math.max(ny, t)
     end
+    local w, tall = v.width or 0, v.height or 0
+    if shift and h.edges.x and h.edges.y and w > 0 and tall > 0 then
+      local factor = math.max((r - l) / w, (b - t) / tall)
+      if h.edges.x == "l" then
+        l = r - w * factor
+      else
+        r = l + w * factor
+      end
+      if h.edges.y == "t" then
+        t = b - tall * factor
+      else
+        b = t + tall * factor
+      end
+    end
     return { origin = { x = -l, y = -t }, width = r - l, height = b - t }
   elseif h.index then
     local list = {}
@@ -597,8 +612,9 @@ function tools.handleValues(h, nx, ny, ctrl)
 end
 
 -- The Shape tool's drag on a node's bounds: the scale and place that put the dragged edges at a point of the node's space, as it
--- was at the press, while the edges across stay where they were. An edge stops just before the one across from it.
-function tools.boundsFields(d, nx, ny, ctrl)
+-- was at the press, while the edges across stay where they were. An edge stops just before the one across from it. Shift on a corner
+-- scales both ways by the larger of the two, so the node keeps its proportions.
+function tools.boundsFields(d, nx, ny, ctrl, shift)
   local h, r = d.handle, d.handle.rect
   local kx, ky, ax, ay = 1, 1, 0, 0
   if h.edges.x and r[3] > 0 then
@@ -614,6 +630,9 @@ function tools.boundsFields(d, nx, ny, ctrl)
     else
       ky, ay = math.max(r[2] + r[4] - tools.snap(ny, ctrl, "y"), r[4] / 100) / r[4], r[2] + r[4]
     end
+  end
+  if shift and h.edges.x and h.edges.y and r[3] > 0 and r[4] > 0 then
+    kx, ky = math.max(kx, ky), math.max(kx, ky)
   end
   -- the edge across, at ax and ay, stays: the place moves by what the new scale would move it, turned by the node's angle
   local lx, ly = d.sclX * ax * (1 - kx), d.sclY * ay * (1 - ky)

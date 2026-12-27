@@ -49,7 +49,14 @@ local function openFile(path)
   shared.openFile(path)
 end
 
--- The functions that a script defines, `function Player:jump(` and `local function step(`, with their lines.
+-- The ways to define a function on a line, each with its name.
+local DEFINITIONS = {
+  "^%s*function%s+([%w_.:]+)%s*%(", "^%s*local%s+function%s+([%w_]+)%s*%(",
+  "^%s*([%w_.]+)%s*=%s*function%s*%(", "^%s*local%s+([%w_]+)%s*=%s*function%s*%(",
+}
+
+-- The functions that a script defines, such as `function Player:jump(`, `local function step(` and `Player.jump = function(`, with
+-- their lines.
 local function functionsOf(path, out)
   local whole = fs.read(project.folder() .. path)
   if not whole then
@@ -58,7 +65,10 @@ local function functionsOf(path, out)
   local line = 0
   for text in (whole .. "\n"):gmatch("([^\r\n]*)\r?\n") do
     line = line + 1
-    local name = text:match("^%s*function%s+([%w_.:]+)%s*%(") or text:match("^%s*local%s+function%s+([%w_]+)%s*%(")
+    local name
+    for _, definition in ipairs(DEFINITIONS) do
+      name = name or text:match(definition)
+    end
     if name then
       local at = line
       out[#out + 1] = { kind = "Function", label = name, detail = path .. ":" .. at, open = function()

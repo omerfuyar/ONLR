@@ -147,12 +147,12 @@ Common workflows:
 
 The **Transform** toolbar controls mouse actions in **Node view**:
 
-| Tool       | Key | Behavior                                                                                    |
-| ---------- | --- | ------------------------------------------------------------------------------------------- |
-| **Move**   | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis. |
-| **Rotate** | `E` | Rotate selected nodes around the active pivot.                                              |
-| **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                  |
-| **Shape**  | `T` | Resize shapes or bounds from corners/edges, and drag custom script point handles (4.3).     |
+| Tool       | Key | Behavior                                                                                                                        |
+| ---------- | --- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Move**   | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis.                                     |
+| **Rotate** | `E` | Rotate selected nodes around the active pivot.                                                                                  |
+| **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                                                      |
+| **Shape**  | `T` | Resize shapes or bounds from corners/edges (`Shift` on a corner keeps proportions), and drag custom script point handles (4.3). |
 
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.

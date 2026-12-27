@@ -44,7 +44,7 @@ Pending areas, planned with the owner before building:
   - Cards' color in light themes: a raised-surface theme color in OpenECS core (owner's choice).
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland.
-- **The Shape tool's limits (DESIGN 13.3):** resizing multiple selected nodes as one box; Shift aspect lock; circles resizing `radius` and texts resizing `width` instead of scaling.
+- **The Shape tool's limits (DESIGN 13.3):** resizing multiple selected nodes as one box; circles resizing `radius` and texts resizing `width` instead of scaling.
 - **Dragging components in Inspector:** reordering cards by drag-and-drop (needs drag/drop support on `ui.section` in OpenECS-std).
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
@@ -57,7 +57,7 @@ Pending areas, planned with the owner before building:
   - Inspector: color-picker eyedropper; summary list of an instance's overrides.
   - Files: favorite folders; Find references to this file.
   - Running game: keeping runtime edits made during Play; Shape tool handles in running view (DESIGN 12.6).
-  - Search: matching `X.y = function(` declarations and text inside files.
+  - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.

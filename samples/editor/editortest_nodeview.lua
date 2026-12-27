@@ -375,6 +375,15 @@ return {
     check(shape.width == 64 and shape.height == 64 and shape.origin and shape.origin.x == 32 and shape.origin.y == 32,
       "the top left corner moves the origin:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
+    -- Shift on a corner keeps the proportions: the height grows by as much as the width, which grew more
+    fx, fy = at(72, 72)
+    tx, ty = at(104, 80)
+    test.drag(fx, fy, tx, ty, "Shift")
+    waitText("width = 64,")
+    save(test)
+    shape = shapeOf("aaaaaa")
+    check(shape.width == 64 and shape.height == 64 and shape.origin == nil, "Shift keeps the shape's proportions:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
     -- the Shape tool on a node whose shape is a rectangle drags the shape's edges
     test.call("onlr.toolShape")
     fx, fy = at(72, 56)
@@ -441,6 +450,14 @@ return {
     save(test)
     check(read("nodes/start.lua"):find('name = "Coin",\n      posX = 84,\n      posY = ' .. coinY .. ',\n      sclX = 2,'),
       "the left edge doubles the coin's width:\n" .. read("nodes/start.lua"))
+    test.key("Ctrl+Z")
+    fx, fy = at(116, coinY + 16)
+    tx, ty = at(132, coinY + 20)
+    test.drag(fx, fy, tx, ty, "Shift")
+    waitText("sclX = 2,")
+    save(test)
+    check(read("nodes/start.lua"):find('name = "Coin",\n      posX = 100,\n      posY = ' .. coinY .. ',\n      sclX = 2,\n      sclY = 2,'),
+      "Shift scales the coin alike on both axes:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     test.call("onlr.toolMove")
     test.key("Ctrl+Z")
