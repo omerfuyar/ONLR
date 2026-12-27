@@ -600,9 +600,9 @@ function inspectorfile.build(self, out)
           end
         end
         local parts = {
-          labelled(shortLabel(aName), opts.description or shared.words(aName),
+          labelled(shortLabel(aName), opts.description or format.words(aName),
             number(cid .. ":" .. aName, aVal, setPair(aName), decl)),
-          labelled(shortLabel(bName), nextOpts.description or shared.words(bName),
+          labelled(shortLabel(bName), nextOpts.description or format.words(bName),
             number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl)),
         }
         if spec.link then

@@ -52,7 +52,7 @@ Pending areas, planned with the owner before building:
 - **Candidate editor ideas (from Unity, undecided):**
   - Node view: toggleable markers for non-drawing nodes; camera preview inset.
   - Inspector: color-picker eyedropper; summary list of an instance's overrides.
-  - Files: favorite folders; Find references to this file.
+  - Files: favorite folders.
   - Running game: Shape tool handles in running view (DESIGN 12.6).
   - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.

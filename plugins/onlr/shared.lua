@@ -6,8 +6,8 @@ local fs = require("fs")
 local process = require("process")
 local console = require("console")
 local runners = require("runners")
--- the engine's own file, as graph.lua loads it
-local wires = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/wires.lua"))()
+local model = require("graphmodel")
+local wires = model.wires
 
 local shared = {}
 
@@ -198,16 +198,6 @@ ecs.event.subscribe("onlr.state", function()
   end
 end)
 
----A name in words, as the inspector shows a property: cellSize as "Cell size".
----@param name string
----@return string
-function shared.words(name)
-  local text = name:gsub("(%l)(%u)", function(a, b)
-    return a .. " " .. b:lower()
-  end):gsub("_", " ")
-  return text:sub(1, 1):upper() .. text:sub(2)
-end
-
 -- The functions that show the editor's panels (DESIGN 13.2): each gives the focus to the open one of the shown workspace, or opens one
 -- there, beside its inspector. ONLR's panel types name theirs as their `open`, which the core's Panel menu runs.
 local PANELS = {
@@ -243,6 +233,27 @@ end
 function shared.blockLabel(block, types)
   local label, named = wires.blockLabel(block, types)
   return named and label .. "  " .. named or label
+end
+
+---The blocks of a graph's file, those of its functions too, as a search lists them (DESIGN 13.7, 13.8).
+---@param path string
+---@return { id: string, label: string, inside: string? }[] each with its label (shared.blockLabel), and the name of the function that holds it
+function shared.graphBlocks(path)
+  local out = {}
+  local file, kind = project.file(path), project.graphKind(path)
+  local data, types = file and file.data, project.blockTypes()
+  if not (data and kind) then
+    return out
+  end
+  for i, holder in ipairs(model.holders(data)) do
+    local f = i > 1 and holder or nil
+    -- a block that uses a function is called by the function's name, which the graph's own file gives (DESIGN 6.8)
+    local known = types and wires.withFunctions(types, data, f, kind)
+    for _, block in ipairs(type(holder.blocks) == "table" and holder.blocks or {}) do
+      out[#out + 1] = { id = block.id, label = shared.blockLabel(block, known), inside = f and tostring(f.name) or nil }
+    end
+  end
+  return out
 end
 
 ---Where a component type comes from (DESIGN 13.4): its file, the picture that the inspector shows before its name, which is that of

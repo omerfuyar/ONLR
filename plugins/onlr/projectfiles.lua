@@ -872,7 +872,8 @@ local function diskChanged()
       code = code or path:match("^components") ~= nil or path:match("^packages") ~= nil or path:match("^ira%-scripts") ~= nil
     elseif isEditorsFile(path) then
       local file = p.files[path]
-      local text = format.readFile(absolute(path))
+      -- fs is not asked for a file that is gone, as one that was renamed or deleted, so it does not warn of it in the console
+      local text = info and format.readFile(absolute(path)) or nil
       if graphKind(path) == "script" and (text ~= nil) ~= (typeFile[path] == true) then
         code = true
       end
@@ -1056,6 +1057,7 @@ cache.makeFolder = makeFolder
 cache.writeFile = writeFile
 cache.bringIn = bringIn
 cache.isNodeFile = isNodeFile
+cache.isEditorsFile = isEditorsFile
 cache.graphKind = graphKind
 cache.graphType = graphType
 cache.walk = walk

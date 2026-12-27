@@ -303,6 +303,7 @@ end
 Graph.defaultField = sidebar.defaultField
 Graph.enter = sidebar.enter
 Graph.leave = sidebar.leave
+Graph.showBlock = sidebar.showBlock
 Graph.addFunction = sidebar.addFunction
 Graph.removeFunction = sidebar.removeFunction
 Graph.makeFunction = sidebar.makeFunction
@@ -743,9 +744,7 @@ part.functions = {
     part.openFile(path)
     for _, g in pairs(graphs) do
       if g.file == path then
-        g:choose({ block })
-        ui.fit(g.panel, "board", { block })
-        g.panel:redraw()
+        g:showBlock(block)
       end
     end
   end },
@@ -916,8 +915,7 @@ local function showError(path, block, message, open)
     if g.file == path then
       g.problem = { block = block, message = message }
       if open and block then
-        g:choose({ block })
-        ui.fit(g.panel, "board", { block })
+        g:showBlock(block)
       end
       g.panel:redraw()
     end

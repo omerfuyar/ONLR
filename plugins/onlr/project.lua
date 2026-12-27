@@ -10,6 +10,7 @@ local cache = require("projectfiles")
 local edits = require("projectedits")
 local assets = require("projectassets")
 local packaging = require("projectpackages")
+local uses = require("projectuses")
 local say, absolute, there, bringIn, isNodeFile = cache.say, cache.absolute, cache.there, cache.bringIn, cache.isNodeFile
 local graphKind, graphType, eachNodeFile, getFile = cache.graphKind, cache.graphType, cache.eachNodeFile, cache.getFile
 local tree, scanTypes, emitChanged, dropHistory = cache.tree, cache.scanTypes, cache.emitChanged, cache.dropHistory
@@ -27,7 +28,7 @@ local addInstance, deleteNodes, duplicate, copyNodes = edits.addInstance, edits.
 local paste, moveNodes, saveAsNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile
 local newNodeFile, newGraph, newTileset, newScript = assets.newNodeFile, assets.newGraph, assets.newTileset, assets.newScript
 local renameFile, nodeFiles, filesEnding, nodeFilesUsing = assets.renameFile, assets.nodeFiles, assets.filesEnding, assets.nodeFilesUsing
-local nodeFilesWith, holderOf, usersOf = assets.nodeFilesWith, assets.holderOf, assets.usersOf
+local nodeFilesWith, holderOf = assets.nodeFilesWith, assets.holderOf
 local packageSource, restoreMissingPackages = packaging.packageSource, packaging.restoreMissingPackages
 local addPackage, scaleToWindow = packaging.addPackage, packaging.scaleToWindow
 local packages, packageUses, updatePackage = packaging.packages, packaging.packageUses, packaging.updatePackage
@@ -654,13 +655,13 @@ local functions = {
   addPackageComponent = { sig = "bool(string file, value paths, string type, string package)",
     doc = "Add a component of a package that the project lacks: the package, then the component", fn = addPackageComponent },
   packages = { sig = "value()", doc = "ONLR's packages and the project's: name, ours and theirs, their manifests, and whether the project's is older", fn = packages },
-  packageUses = { sig = "value(string name)", doc = "What of the project uses a package: a list of file and how", fn = packageUses },
+  packageUses = { sig = "value(string name)", doc = "Every place of the project that uses a package, as usesOf gives them", fn = packageUses },
   updatePackage = { sig = "bool(string name)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },
   removePackage = { sig = "bool(string name)", doc = "Remove a package from the project, refused while anything uses it", fn = removePackage },
   changePackages = { sig = "bool(value adds, value removes)",
     doc = "Add packages of ONLR's to the project and move others to the trash, in one step; a package that anything uses stays", fn = changePackages },
   unusedPackages = { sig = "value()", doc = "The project's packages that nothing uses", fn = unusedPackages },
-  usesOfPackages = { sig = "value()", doc = "What of the project uses each of its packages, by name: a list of file and how", fn = usesOfPackages },
+  usesOfPackages = { sig = "value()", doc = "Every place of the project that uses each of its packages, by name, as usesOf gives them", fn = usesOfPackages },
   manifests = { sig = "value()", doc = "The manifests of the project's packages, each with its folder's name, by name", fn = packaging.manifests },
   added = { sig = "void(string path)", doc = "Tell that a part of the editor wrote a new data file, such as a node file or a tileset that Import made, so it is read and shown", fn = function(path)
     getFile(path)
@@ -680,7 +681,10 @@ local functions = {
     end
   end },
   renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
-  usersOf = { sig = "value(string path)", doc = "The data files that name a file", fn = usersOf },
+  usesOf = { sig = "value(string path)",
+    doc = "Every place of the project that names a file, or a file in a folder: its file, how it names it, and the node, the block or the line",
+    fn = uses.of },
+  usersOf = { sig = "value<string[]>(string path)", doc = "The files that name a file, or a file in a folder", fn = uses.files },
   isDirty = { sig = "bool()", doc = "Whether a file has changes that are not saved", fn = isDirty },
   unsavedFiles = { sig = "value<string[]>()", doc = "The files with changes that are not saved\n@return Their paths in the project's folder, by name", fn = unsavedFiles },
   save = { sig = "void()", doc = "Save", fn = function()

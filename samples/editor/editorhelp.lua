@@ -32,7 +32,7 @@ end
 
 -- The folder that the test runs in, the copy of the sample, with / between its folders and at its end.
 function help.here(test)
-  return assert(test.call("fs.currentFolder"), "the test runs in a folder")
+  return (assert(test.call("fs.currentFolder"), "the test runs in a folder"))
 end
 
 -- A path in full, since a relative one starts at the test's folder for Lua's io and at OpenECS's for fs.

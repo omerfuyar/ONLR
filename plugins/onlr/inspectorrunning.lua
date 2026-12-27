@@ -221,7 +221,7 @@ function inspectorrunning.build(self, out)
         local parts, names = {}, {}
         for _, one in ipairs({ decl, props[i + 1] }) do
           names[#names + 1] = one.name
-          parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or shared.words(one.name),
+          parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or format.words(one.name),
             number(cid .. ":" .. one.name, values[one.name], setProperty(one.name), one))
         end
         local title, kept = keep(id, spec.label, names, typeName)
@@ -229,13 +229,13 @@ function inspectorrunning.build(self, out)
         i = i + 1
       elseif VALUES[decl.kind] then
         -- a translated text's node file holds a key, such as menu.start, where the game has the language's text (DESIGN 7.4)
-        local title, kept = keep(id, shared.words(decl.name), { decl.name }, typeName,
+        local title, kept = keep(id, format.words(decl.name), { decl.name }, typeName,
           (decl.options or {}).translate and node.file and ("%s has a translation key here, not a text"):format(node.file) or nil)
         body[#body + 1] = property(title, description, {
           rows.control(self, { tree = { index = {} } }, id, decl, value, setProperty(decl.name)), kept,
         })
       else
-        body[#body + 1] = property(shared.words(decl.name), description, { ui.text(shownAs(decl, value), { grow = 1 }) })
+        body[#body + 1] = property(format.words(decl.name), description, { ui.text(shownAs(decl, value), { grow = 1 }) })
       end
       i = i + 1
     end
