@@ -7,21 +7,22 @@ local widget = require("suit.widget")
 ---@field private field table? SUIT's own: the text, the cursor and how far the text is moved
 local Input = {}
 
-Input.description = "Single-line text input field."
+Input.description = "Single-line text input field, 100 pixels wide or as large as its node's onlr.shape."
 
 Input.text = onlr.property.string("", { description = "Input text" })
 Input.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
-Input.width = onlr.property.number(100, { min = 1, handles = "width", description = "Field width in pixels" })
-Input.height = onlr.property.number(0, { min = 0, handles = "height", description = "Field height in pixels (0 fits the font)" })
-widget.declare(Input, false)
+widget.declare(Input)
 
-function Input:_ask(core, opt)
+-- How wide a field is without a shape to say so: a text of any length goes in it, so it does not fit its text.
+local WIDTH = 100
+
+function Input:_ask(core, opt, x, y, w, h)
   local field = self.field or {}
   self.field = field
   if field.text ~= self.text then
     field.text, field.cursor = self.text, nil
   end
-  return core:Input(field, opt, 0, 0, self.width, widget.size(self.height))
+  return core:Input(field, opt, x, y, w or WIDTH, h)
 end
 
 function Input:_answer(result)

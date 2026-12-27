@@ -32,9 +32,12 @@ return {
       posX = 60,
       posY = 80,
       components = {
+        onlr = {
+          shape = { height = 20, width = 200 },
+        },
         relay = { call = "grow", to = "sh0wn3" },
         suit = {
-          slider = { max = 80, min = 5, value = 30, width = 200, height = 20 },
+          slider = { max = 80, min = 5, value = 30 },
         },
       },
     },
@@ -44,9 +47,12 @@ return {
       posX = 60,
       posY = 120,
       components = {
+        onlr = {
+          shape = { height = 24, width = 200 },
+        },
         relay = { call = "show", to = "sh0wn3" },
         suit = {
-          checkbox = { checked = true, height = 24, text = "Show the circle", width = 200 },
+          checkbox = { checked = true, text = "Show the circle" },
         },
       },
     },
@@ -56,9 +62,12 @@ return {
       posX = 60,
       posY = 160,
       components = {
+        onlr = {
+          shape = { height = 26, width = 200 },
+        },
         relay = { call = "say", to = "sh0wn3" },
         suit = {
-          input = { height = 26, text = "Hello", width = 200 },
+          input = { text = "Hello" },
         },
       },
     },
@@ -68,9 +77,12 @@ return {
       posX = 60,
       posY = 200,
       components = {
+        onlr = {
+          shape = { height = 28, width = 200 },
+        },
         relay = { call = "say", to = "sh0wn3" },
         suit = {
-          button = { height = 28, text = "Say nothing", width = 200 },
+          button = { text = "Say nothing" },
           theme = {
             active = { bg = { 0.9, 0.9, 0.3, 1 }, fg = { 0.1, 0.1, 0.1, 1 } },
             hovered = { bg = { 0.75, 0.45, 0.9, 1 }, fg = { 1, 1, 1, 1 } },

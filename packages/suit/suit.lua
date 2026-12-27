@@ -33,6 +33,11 @@ local Core = {}
 ---@param down? boolean whether the mouse's button is down
 function Core:updateMouse(x, y, down) end
 
+---The pointer as updateMouse gave it.
+---@return number x
+---@return number y
+function Core:getMousePosition() end
+
 ---Ends a frame: reads the mouse's button and forgets the keys. A game that uses SUIT alone does it in suit.draw.
 function Core:enterFrame() end
 

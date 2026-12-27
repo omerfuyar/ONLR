@@ -243,7 +243,10 @@ check.run(function()
   -- the components that a script adds draw from the frame after the next, once they have started
   check.frames(2)
   check.equal(wraps(), { "a tree", "b tree", "b tree end", "a tree end" }, "the game chains drawTree, the first outermost")
-  local treeview = assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/treeview.lua"))()
+  local function part(name)
+    return assert(loadfile(love.filesystem.getSource() .. "/../../plugins/onlr/runner/" .. name .. ".lua"))(part)
+  end
+  local treeview = part("treeview")
   local pixels = treeview.draw({ x = 0, y = 0, zoom = 1, width = 8, height = 8 }, wrapped, nil, function()
     return false
   end)

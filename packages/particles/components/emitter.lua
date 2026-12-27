@@ -1,5 +1,6 @@
--- The component type particles.emitter: one of LÖVE's particle systems, at its node.
--- Its properties are the system's settings, named as LÖVE's setters name them: emissionRate is setEmissionRate.
+-- The component type particles.emitter: one of LÖVE's particle systems, at its node (DESIGN 11.6).
+-- Its properties are the system's settings, named as LÖVE's setters name them. Its particles start at its node, or in its node's
+-- onlr.shape, as the node has one outline, which the user sizes once.
 -- It makes the system, updates it each frame and draws it, which a game does by hand with love.graphics.newParticleSystem.
 local onlr = require("onlr")
 
@@ -13,6 +14,9 @@ local onlr = require("onlr")
 local Emitter = {}
 
 Emitter.description = "2D particle emitter."
+
+-- the outline that its particles start in
+Emitter.needs = { { "onlr.shape", when = { area = { ["not"] = "none" } } } }
 
 -- A range, as LÖVE's setters take two numbers: each particle gets a value between min and max.
 local function range(min, max, options, angle)
@@ -30,23 +34,21 @@ Emitter.space = onlr.property.choice("world", {
 Emitter.autoPlay = onlr.property.bool(true, { description = "Start emitting automatically when loaded" })
 Emitter.bufferSize = onlr.property.integer(256, { min = 1, description = "Maximum active particles" })
 Emitter.insertMode = onlr.property.choice("top", { choices = { "top", "bottom", "random" }, description = "Draw order when spawning new particles" })
+Emitter.area = onlr.property.choice("none", {
+  choices = { "none", "uniform", "normal", "border" },
+  description = "Where particles start: at the node (none), or in its onlr.shape: everywhere (uniform), mostly in the middle (normal) or on its edge (border)",
+})
+Emitter.directionRelativeToCenter = onlr.property.bool(false, {
+  when = { area = { ["not"] = "none" } },
+  description = "Particles fly away from the middle of the shape, turned by Direction",
+})
 
----Emission timing, rate, and spawn shape.
+---Emission timing and rate.
 Emitter.emission = onlr.property.group({
   rate = onlr.property.number(20, { min = 0, description = "Emission rate in particles per second" }),
   lifetime = onlr.property.number(-1, { description = "Emission duration in seconds (-1 for continuous)" }),
   particleLifetime = range(1, 1, { description = "Particle lifetime range in seconds" }),
-  area = onlr.property.group({
-    distribution = onlr.property.choice("none", {
-      choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" },
-      description = "Spawn distribution shape around the node",
-    }),
-    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, handles = "radiusX", description = "Horizontal half-size of the spawn area in pixels" }),
-    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, handles = "radiusY", description = "Vertical half-size of the spawn area in pixels" }),
-    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } }, handles = "angle", description = "Rotation angle of the spawn area" }),
-    directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } }, description = "Aim particle direction away from the spawn area center" }),
-  }, { description = "Spawn shape around the node" }),
-}, { description = "Emission timing, rate, and spawn shape." })
+}, { description = "Emission timing and rate." })
 
 ---Direction, speed, acceleration, and damping.
 Emitter.motion = onlr.property.group({
@@ -157,8 +159,6 @@ local function settle(self, system)
   system:setEmissionRate(em.rate)
   system:setEmitterLifetime(em.lifetime)
   system:setParticleLifetime(em.particleLifetime.min, em.particleLifetime.max)
-  local area = em.area
-  system:setEmissionArea(area.distribution, area.dx, area.dy, area.angle, area.directionRelativeToCenter)
   system:setDirection(mo.direction)
   system:setSpread(mo.spread)
   system:setSpeed(mo.speed.min, mo.speed.max)
@@ -251,24 +251,71 @@ local function placeOf(node)
   return ox, oy, math.atan2(xy - oy, xx - ox), xx - ox, xy - oy, yx - ox, yy - oy
 end
 
--- Puts a world system at its node, and turns its direction with the node. LÖVE spreads the particles that a frame
--- emits along the way from the last place to this one, so a fast node leaves a line, not dots.
-function Emitter:_follow(jump)
-  local x, y, angle = placeOf(self.node)
-  if jump then
-    self.system:setPosition(x, y)
-  else
-    self.system:moveTo(x, y)
+-- LÖVE's name for how the particles start in a shape of each kind.
+local DISTRIBUTIONS = {
+  rectangle = { uniform = "uniform", normal = "normal", border = "borderrectangle" },
+  circle = { uniform = "ellipse", normal = "normal", border = "borderellipse" },
+}
+
+-- Where the particles start, in the node's space: LÖVE's distribution, the middle, and half the width and the height, as LÖVE takes
+-- them. It reads the shape's values without its outline's tables, as it runs each frame.
+---@param self particles.emitter
+---@return love.AreaSpreadDistribution distribution, number x, number y, number dx, number dy
+local function areaOf(self)
+  if self.area == "none" then
+    return "none", 0, 0, 0, 0
   end
-  self.system:setDirection(self.motion.direction + angle)
+  local shape = self.node.components.onlr.shape
+  local names = shape and DISTRIBUTIONS[shape.kind]
+  if not shape or not names then
+    error(("particles.emitter on %s starts its particles in a rectangle or a circle, and its node has %s"):format(self.node.name,
+      shape and "an onlr.shape that is a " .. shape.kind or "no onlr.shape"), 0)
+  end
+  local x, y, dx, dy = -shape.origin.x, -shape.origin.y, shape.radius, shape.radius
+  if shape.kind == "rectangle" then
+    dx, dy = shape.width / 2, shape.height / 2
+    x, y = x + dx, y + dy
+  end
+  if self.area == "normal" then
+    -- LÖVE's normal takes the deviation: with half of the half, 19 of 20 start inside the shape along each axis
+    dx, dy = dx / 2, dy / 2
+  end
+  return names[self.area], x, y, dx, dy
+end
+
+-- Puts a system at its node, with its area in the node's shape. One in the world takes the node's place there, and its direction and its
+-- area turn with the node, and the area grows with it. LÖVE spreads the particles that a frame emits along the way from the last place
+-- to this one, so a fast node leaves a line, not dots; a jump leaves none.
+---@param self particles.emitter
+---@param system love.ParticleSystem
+---@param world boolean
+---@param jump boolean
+local function place(self, system, world, jump)
+  local distribution, x, y, dx, dy = areaOf(self)
+  local angle = 0
+  if world then
+    local ox, oy, turned, ax, ay, bx, by = placeOf(self.node)
+    x, y, angle = ox + x * ax + y * bx, oy + x * ay + y * by, turned
+    dx, dy = dx * math.sqrt(ax * ax + ay * ay), dy * math.sqrt(bx * bx + by * by)
+    system:setDirection(self.motion.direction + angle)
+  end
+  system:setEmissionArea(distribution, dx, dy, angle, self.directionRelativeToCenter)
+  if jump then
+    system:setPosition(x, y)
+  else
+    system:moveTo(x, y)
+  end
+end
+
+-- The game's own system, where the property space says.
+function Emitter:_place(jump)
+  place(self, assert(self.system), self.space == "world", jump)
 end
 
 function Emitter:load()
   self.system = newSystem(self)
   self:_keep()
-  if self.space == "world" then
-    self:_follow(true)
-  end
+  self:_place(true)
   if self.autoPlay then
     self.system:start()
   else
@@ -290,11 +337,7 @@ function Emitter:_fresh()
       system:setTexture(self.image or dotImage())
       settle(self, system)
       self:_keep()
-      if self.space == "world" then
-        self:_follow(true)
-      else
-        system:setPosition(0, 0)
-      end
+      self:_place(true)
       return
     end
   end
@@ -320,9 +363,7 @@ function Emitter:emit(count)
   self.ended = false
   local system = assert(self.system)
   self:_fresh()
-  if self.space == "world" then
-    self:_follow(true)
-  end
+  self:_place(true)
   -- LÖVE's emit does nothing while the system is stopped, so a stopped one runs for the moment of the emit.
   if system:isActive() then
     system:emit(count)
@@ -356,9 +397,8 @@ function Emitter:update(dt)
     return
   end
   self:_fresh()
-  if self.space == "world" then
-    self:_follow(false)
-  end
+  -- also where the node stands still, as a script may size its shape
+  self:_place(false)
   system:update(dt)
   if not self.ended and not system:isActive() and system:getCount() == 0 then
     self.ended = true
@@ -368,8 +408,8 @@ end
 
 -- After it or its node was turned off, the emitter goes on from its node's place, with no line from where it was.
 function Emitter:enable()
-  if self.system and self.space == "world" then
-    self:_follow(true)
+  if self.system then
+    self:_place(true)
   end
 end
 
@@ -403,6 +443,7 @@ end
 function Emitter:drawEditor()
   if not self.shown then
     local system = newSystem(self)
+    place(self, system, false, true)
     system:start()
     local em = self.emission
     local seconds = math.min(math.max(em.particleLifetime.min, em.particleLifetime.max), 5)
@@ -418,23 +459,14 @@ function Emitter:drawEditor()
   love.graphics.draw(self.shown)
 end
 
--- The emitter's place and its emission area, which only the editor shows (DESIGN 6.5).
+-- The emitter's place, which only the editor shows (DESIGN 6.5). Its area is its node's onlr.shape, which draws its own outline.
 function Emitter:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.9, 1, chosen and 1 or 0.5)
   love.graphics.line(-6, 0, 6, 0)
   love.graphics.line(0, -6, 0, 6)
-  local area = self.emission.area
-  if area.distribution ~= "none" then
-    love.graphics.rotate(area.angle)
-    if area.distribution == "ellipse" or area.distribution == "borderellipse" or area.distribution == "normal" then
-      love.graphics.ellipse("line", 0, 0, area.dx, area.dy)
-    else
-      love.graphics.rectangle("line", -area.dx, -area.dy, area.dx * 2, area.dy * 2)
-    end
-  end
 end
 
--- In the node view: a changed value makes the picture again (DESIGN 6.5).
+-- In the node view: a changed value of the node's components makes the picture again, the shape's too (DESIGN 6.5).
 function Emitter:loadEditor()
   self.shown = nil
 end
@@ -446,12 +478,12 @@ function Emitter:updateEditor(dt)
   end
 end
 
--- The rectangle that holds the emission area, turned by its angle, or a small square at the node, for choosing it in the node view.
+-- A small square at the node, for choosing it in the node view. With an area there is its node's onlr.shape to choose, whose bounds are
+-- the area's.
 function Emitter:bounds()
-  local area = self.emission.area
-  local cos, sin = math.abs(math.cos(area.angle)), math.abs(math.sin(area.angle))
-  local w, h = math.max(area.dx * cos + area.dy * sin, 8), math.max(area.dx * sin + area.dy * cos, 8)
-  return -w, -h, w * 2, h * 2
+  if self.area == "none" then
+    return -8, -8, 16, 16
+  end
 end
 
 return Emitter

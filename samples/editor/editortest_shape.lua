@@ -1,73 +1,37 @@
--- The editor's test of the Shape tool (DESIGN 13.3, 16): handles that set a component's own sizes, and the box around several nodes.
--- Runs beside editortest.lua on a copy of the sample of its own. editortest_nodeview.lua tests a shape's edges, a node's bounds and points.
+-- The editor's test of the Shape tool (DESIGN 13.3, 16): handles that set the sizes of the engine's own components, and the box around
+-- several nodes. Runs beside editortest.lua on a copy of the sample of its own. editortest_nodeview.lua tests a shape's edges, a node's
+-- bounds and points.
 
 local help = dofile("editorhelp.lua")
 local read, check, panelOf, waitUntil = help.read, help.check, help.panelOf, help.waitUntil
 
 local FILE = "nodes/shapes.lua"
 
--- a component of the project's own with sizes: its bounds are around its node, with a border of 2 that no size counts
+-- a component of the project's own with a size that the tool does not know: its bounds are a rectangle to the right of its node
 help.write("components/zone.lua", [[
 local onlr = require("onlr")
 
 local Zone = {}
 
-Zone.wide = onlr.property.integer(40, { handles = "width", min = 16, max = 100 })
-Zone.tall = onlr.property.number(20, { handles = "height" })
-Zone.reach = onlr.property.number(30, { handles = "radius" })
+Zone.wide = onlr.property.integer(40)
 
 function Zone:bounds()
-  return -self.wide / 2 - 2, -self.tall / 2 - 2, self.wide + 4, self.tall + 4
+  return 0, 0, self.wide, 20
 end
 
 return Zone
 ]])
--- a component that draws nothing, whose reach is a circle around its node
-help.write("components/reach.lua", [[
-local onlr = require("onlr")
+-- one that takes its node's onlr.shape for its size, so it has no bounds of its own while there is one
+help.write("components/board.lua", [[
+local Board = {}
 
-local Reach = {}
-
-Reach.reach = onlr.property.number(30, { handles = "radius" })
-
-return Reach
-]])
--- sizes inside groups: an area by its halves, turned by its angle, which hides while on is false
-help.write("components/spot.lua", [[
-local onlr = require("onlr")
-
-local Spot = {}
-
-Spot.area = onlr.property.group({
-  on = onlr.property.bool(true),
-  round = onlr.property.group({
-    dx = onlr.property.number(20, { handles = "radiusX" }),
-    dy = onlr.property.integer(10, { handles = "radiusY", max = 30 }),
-    turn = onlr.property.number(0, { angle = true, handles = "angle" }),
-    speed = onlr.property.number(5),
-  }, { when = { on = true } }),
-})
-
-function Spot:bounds()
-  return -8, -8, 16, 16
+function Board:bounds()
+  if not self.node.components.onlr.shape then
+    return 0, 0, 10, 10
+  end
 end
 
-return Spot
-]])
--- two circles of one component, and a point on another node
-help.write("components/voice.lua", [[
-local onlr = require("onlr")
-
-local Voice = {}
-
-Voice.heard = onlr.property.group({
-  near = onlr.property.number(30, { handles = "radius" }),
-  far = onlr.property.number(60, { handles = "radius" }),
-})
-Voice.other = onlr.property.node()
-Voice.tie = onlr.property.vector(0, 0, { handles = { on = "other" } })
-
-return Voice
+return Board
 ]])
 help.write(FILE, [[
 return {
@@ -87,15 +51,27 @@ return {
     { id = "c01n00", name = "Coin", posX = 120, posY = 200, rot = math.pi / 2, components = { onlr = { sprite = { image = "images/coin.png" } } } },
     { id = "sqr000", name = "Square", posX = 200, posY = 200, rot = math.pi / 2, components = { onlr = { shape = {}, paint = {} } } },
     { id = "m4rk00", name = "Mark", posX = 160, posY = 180 },
-    { id = "sp0t00", name = "Spot", posX = 160, posY = 60, components = { spot = {} } },
-    { id = "v01ce0", name = "Voice", posX = 160, posY = 120, components = { voice = { other = "sqr000" } } },
-    { id = "b0th00", name = "Both", posX = 240, posY = 120, components = { spot = {}, voice = {}, onlr = { sprite = { image = "images/coin.png" } } } },
+    { id = "b04rd0", name = "Board", posX = 160, posY = 60, components = { board = {}, onlr = { shape = { width = 40, height = 20 } } } },
     {
       id = "gu4rd0",
       name = "Guard",
       posX = 280,
       posY = 200,
-      components = { reach = {}, onlr = { sprite = { image = "images/coin.png" } } },
+      components = { onlr = { shape = { kind = "circle", radius = 30, origin = { x = 0, y = 10 } }, sprite = { image = "images/coin.png" } } },
+    },
+    {
+      id = "b0x000",
+      name = "Box",
+      posX = 240,
+      posY = 120,
+      components = { onlr = { shape = { width = 40, height = 10, origin = { x = 20, y = 5 } }, sprite = { image = "images/coin.png" } } },
+    },
+    {
+      id = "p4th00",
+      name = "Path",
+      posX = 20,
+      posY = 20,
+      components = { onlr = { shape = { kind = "line", points = { { x = 0, y = 0 }, { x = 40, y = 0 } } }, sprite = { image = "images/coin.png" } } },
     },
   },
 }
@@ -210,7 +186,7 @@ return {
       return false
     end, 10), "a view shows " .. FILE)
     view = test.rect(viewId)
-    help.waitTypes(test, { "zone", "reach", "spot", "voice", "onlr.text", "onlr.shape", "onlr.sprite", "onlr.camera.view", "onlr.camera.limits" })
+    help.waitTypes(test, { "zone", "board", "onlr.text", "onlr.shape", "onlr.sprite", "onlr.camera.view", "onlr.camera.limits" })
 
     -- a text has its sides, which set Width: from the width of its letters when it had none, and the left one moves the node
     choose({ "l4bel0" }, "onlr.text:l onlr.text:r")
@@ -225,20 +201,11 @@ return {
     check(near(nodeOf("w1de00").components.onlr.text.width, 80) and near(nodeOf("w1de00").posX, 60), "the left side moves the text:" .. text())
     undo(before)
 
-    -- a component of the project's own: its bounds are around the node, so the node's place moves by half; a whole number stays whole; and
-    -- a size stays between its min and its max
-    choose({ "z0ne00" }, "zone:b zone:l zone:lb zone:lt zone:r zone:rb zone:reach zone:rt zone:t")
-    before = drag("zone:r", 11, 0)
-    check(nodeOf("z0ne00").components.zone.wide == 51 and near(nodeOf("z0ne00").posX, 245.5), "the right edge widens it, and the left one stays:" .. text())
-    undo(before)
-    before = drag("zone:r", 180, 0)
-    check(nodeOf("z0ne00").components.zone.wide == 100 and near(nodeOf("z0ne00").posX, 270), "at most its max:" .. text())
-    undo(before)
-    before = drag("zone:l", 100, 0)
-    check(nodeOf("z0ne00").components.zone.wide == 16 and near(nodeOf("z0ne00").posX, 252), "at least its min, and the right edge stays:" .. text())
-    undo(before)
-    before = drag("zone:reach", 0, 40)
-    check(near(nodeOf("z0ne00").components.zone.reach, 50), "the handle of a radius sets it by its distance from the middle:" .. text())
+    -- a component of the project's own marks no size: its node, which has no shape, is scaled by its bounds
+    local BOUNDS = "bounds:b bounds:l bounds:lb bounds:lt bounds:r bounds:rb bounds:rt bounds:t"
+    choose({ "z0ne00" }, BOUNDS)
+    before = drag("bounds:r", 40, 0)
+    check(nodeOf("z0ne00").components.zone.wide == nil and near(nodeOf("z0ne00").sclX, 2) and near(nodeOf("z0ne00").posX, 240), "the bounds scale it:" .. text())
     undo(before)
 
     -- a camera's limits set where they are too, and the node, whose camera has bounds without a size, stays
@@ -251,85 +218,47 @@ return {
     undo(before)
 
     -- a turned shape: its right edge is its lowest one in the world
-    choose({ "sqr000" }, "onlr.shape:b onlr.shape:l onlr.shape:lb onlr.shape:lt onlr.shape:r onlr.shape:rb onlr.shape:rt onlr.shape:t")
+    local SHAPE = "onlr.shape:b onlr.shape:l onlr.shape:lb onlr.shape:lt onlr.shape:r onlr.shape:rb onlr.shape:rt onlr.shape:t"
+    choose({ "sqr000" }, SHAPE)
     before = drag("onlr.shape:r", 0, 16)
     check(near(nodeOf("sqr000").components.onlr.shape.width, 48) and near(nodeOf("sqr000").posX, 200), "a turned shape widens along its own side:" .. text())
     undo(before)
 
-    -- a sprite is scaled by its bounds, and a circle of a script beside it, which draws nothing, has its handle too
-    choose({ "gu4rd0" }, "bounds:b bounds:l bounds:lb bounds:lt bounds:r bounds:rb bounds:rt bounds:t reach:reach")
-    before = drag("reach:reach", 15, 0)
-    check(near(nodeOf("gu4rd0").components.reach.reach, 45) and nodeOf("gu4rd0").sclX == nil, "the circle's edge sets the reach:" .. text())
-    undo(before)
-    before = drag("bounds:r", 16, 0)
-    check(nodeOf("gu4rd0").components.reach.reach == nil and near(nodeOf("gu4rd0").sclX, 2), "and the bounds scale the node:" .. text())
+    -- a size is at least one pixel, and the edge across stays
+    before = drag("onlr.shape:l", 0, 60)
+    check(near(nodeOf("sqr000").components.onlr.shape.width, 1) and near(nodeOf("sqr000").components.onlr.shape.origin.x, -31), "at least a pixel:" .. text())
     undo(before)
 
-    -- the halves of an area inside a group: the edges across move together, as the node stays, and the file holds the changed fields alone
-    local AREA = "spot:area.round:b spot:area.round:l spot:area.round:lb spot:area.round:lt spot:area.round:r spot:area.round:rb spot:area.round:rt "
-      .. "spot:area.round:t"
-    local function round()
-      local area = nodeOf("sp0t00").components.spot.area
-      return area and area.round
-    end
-    local function area(wanted, what)
-      test.match(round(), wanted, what .. ":" .. text())
-      check(near(nodeOf("sp0t00").posX, 160) and nodeOf("sp0t00").sclX == nil, "the area's node stays as it is:" .. text())
-    end
-    choose({ "sp0t00" }, AREA)
-    before = drag("spot:area.round:r", 10, 40)
-    area({ dx = 30 }, "an edge sets its half alone")
+    -- a sprite beside a shape: the node has the shape's handles alone, on the shape's own rectangle, not on the bounds of both
+    choose({ "b0x000" }, SHAPE)
+    check(near(handles()["onlr.shape:r"].x - handles()["onlr.shape:l"].x, 40) and near(handles()["onlr.shape:b"].y - handles()["onlr.shape:t"].y, 10),
+      "the handles are on the shape")
+    before = drag("onlr.shape:r", 10, 0)
+    check(near(nodeOf("b0x000").components.onlr.shape.width, 50) and nodeOf("b0x000").sclX == nil, "and size it:" .. text())
     undo(before)
-    before = drag("spot:area.round:lb", -10, 5)
-    area({ dx = 30, dy = 15 }, "a corner sets both")
+    -- a circle's edge sets its radius, by its distance from the circle's middle, which its origin moves
+    choose({ "gu4rd0" }, "onlr.shape:radius")
+    before = drag("onlr.shape:radius", 15, 0)
+    test.match(nodeOf("gu4rd0").components.onlr.shape, { radius = 45, origin = { x = 0, y = 10 } }, "the circle's edge sets the radius alone:" .. text())
+    check(nodeOf("gu4rd0").sclX == nil and near(nodeOf("gu4rd0").posX, 280), "and the node stays:" .. text())
     undo(before)
-    before = drag("spot:area.round:rb", 40, 5, "Shift")
-    area({ dx = 60, dy = 30 }, "Shift keeps the proportions, up to the max")
+    before = drag("onlr.shape:radius", -30, 0)
+    check(near(nodeOf("gu4rd0").components.onlr.shape.radius, 1), "at least a pixel:" .. text())
     undo(before)
-    before = drag("spot:area.round:t", 0, 10)
-    area({ dy = 0 }, "an area may be flat")
+    -- a line's points, beside a sprite
+    choose({ "p4th00" }, "onlr.shape:points:1 onlr.shape:points:2")
+    before = drag("onlr.shape:points:2", 10, 20)
+    test.match(nodeOf("p4th00").components.onlr.shape.points, { { x = 0, y = 0 }, { x = 50, y = 20 } }, "a point moves alone:" .. text())
     undo(before)
-    -- turned a quarter, its right edge is its lowest one, and in a box twice as wide it is dy that lies across
-    local function set(node, component, name, value)
-      before = test.call("onlr.text", file)
-      test.call("onlr.setProperty", file, { node }, component, name, value)
-      check(waitUntil(test, function() return test.call("onlr.text", file) ~= before end, 4), "the file has the new value of " .. name)
-      test.wait(0.3)
-    end
-    set("sp0t00", "spot", "area", { round = { turn = math.pi / 2 } })
-    before = drag("spot:area.round:r", 0, 10)
-    check(near(round().dx, 30) and round().dy == nil and near(round().turn, math.pi / 2), "a turned area's edge:" .. text())
-    undo(before)
-    choose({ "m4rk00", "sp0t00" }, BOX)
-    local across = handles()["box:r"].x - handles()["box:l"].x
-    before = drag("box:r", across, 0)
-    check(round().dx == nil and round().dy == 20 and nodeOf("sp0t00").sclX == nil, "in a box, a turned area grows along its own sides:" .. text())
-    undo(before)
-    -- one of no size has a corner alone, which opens it; one that hides leaves its node to be scaled
-    set("sp0t00", "spot", "area", { round = { dx = 0, dy = 0 } })
-    choose({ "sp0t00" }, "spot:area.round:rb")
-    drag("spot:area.round:rb", -12, 9)
-    area({ dx = 12, dy = 9 }, "a drag to any side opens an area")
-    set("sp0t00", "spot", "area", { on = false })
-    choose({ "sp0t00" }, "bounds:b bounds:l bounds:lb bounds:lt bounds:r bounds:rb bounds:rt bounds:t")
 
-    -- two circles of one component each have their handle; a point on another node lies in that node's space, which is turned a quarter
-    choose({ "v01ce0" }, "voice:heard.far voice:heard.near voice:tie")
-    before = drag("voice:heard.far", 20, 0)
-    test.match(nodeOf("v01ce0").components.voice.heard, { far = 80 }, "the farther circle's edge sets it alone:" .. text())
+    -- in the box, a component that takes its node's shape grows with it, and one that shows more than the shape, as a sprite, is scaled
+    choose({ "b04rd0", "gu4rd0" }, BOX)
+    before = drag("box:r", handles()["box:r"].x - handles()["box:l"].x, 0)
+    local board, guard = nodeOf("b04rd0"), nodeOf("gu4rd0")
+    check(near(board.components.onlr.shape.width, 80) and near(board.components.onlr.shape.height or 20, 20) and board.sclX == nil,
+      "a script's component grows by its node's shape:" .. text())
+    check(near(guard.components.onlr.shape.radius, 30) and near(guard.sclX, 2), "a sprite and its shape stay together:" .. text())
     undo(before)
-    check(near(handles()["voice:tie"].x - handles()["voice:heard.near"].x, 200 - 190) and near(handles()["voice:tie"].y - handles()["voice:heard.near"].y, 80),
-      "the point is on the other node")
-    before = drag("voice:tie", 0, 10)
-    local tie = nodeOf("v01ce0").components.voice.tie
-    check(near(tie.x, 10) and near(tie.y, 0) and near(nodeOf("sqr000").posY, 200), "and is moved in its space:" .. text())
-    undo(before)
-    set("v01ce0", "voice", "other", "")
-    choose({ "v01ce0" }, "voice:heard.far voice:heard.near")
-    -- beside a sprite, an area is around the middle of its own component's bounds, here the node's place, where the circles are too
-    choose({ "b0th00" }, AREA .. " voice:heard.far voice:heard.near")
-    local edge, circle = handles()["spot:area.round:r"], handles()["voice:heard.near"]
-    check(near(edge.x - circle.x, 20 - 30) and near(edge.y, circle.y), "an area has its place beside a sprite")
 
     -- a sprite has no size of its own, so in the box it is scaled, along its own axes: turned a quarter, it is wider across by its Y. The
     -- square's height is what is across, and a node that shows nothing only moves

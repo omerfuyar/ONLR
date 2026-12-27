@@ -10,10 +10,10 @@ Limits.description = "Clamps the camera view inside a rectangular boundary."
 
 Limits.needs = { "onlr.camera.view" }
 
-Limits.x = onlr.property.number(0, { handles = "x", description = "Left boundary edge" })
-Limits.y = onlr.property.number(0, { handles = "y", description = "Top boundary edge" })
-Limits.width = onlr.property.number(640, { min = 0, handles = "width", description = "Boundary width in pixels" })
-Limits.height = onlr.property.number(360, { min = 0, handles = "height", description = "Boundary height in pixels" })
+Limits.x = onlr.property.number(0, { description = "Left boundary edge" })
+Limits.y = onlr.property.number(0, { description = "Top boundary edge" })
+Limits.width = onlr.property.number(640, { min = 0, description = "Boundary width in pixels" })
+Limits.height = onlr.property.number(360, { min = 0, description = "Boundary height in pixels" })
 
 -- One axis: the point between lo + half and hi - half, or the middle when the view is larger.
 local function keep(v, lo, size, half)

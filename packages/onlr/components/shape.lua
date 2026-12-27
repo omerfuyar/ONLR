@@ -26,17 +26,15 @@ Shape.kind = onlr.property.choice("rectangle", {
   choices = { "rectangle", "circle", "polygon", "line" },
   description = "Shape geometry kind",
 })
-Shape.width = onlr.property.number(32, { min = 0, when = { kind = "rectangle" }, handles = "width", description = "Rectangle width in pixels" })
-Shape.height = onlr.property.number(32, { min = 0, when = { kind = "rectangle" }, handles = "height", description = "Rectangle height in pixels" })
-Shape.radius = onlr.property.number(16, { min = 0, when = { kind = "circle" }, handles = "radius", description = "Circle radius in pixels" })
+Shape.width = onlr.property.number(32, { min = 0, when = { kind = "rectangle" }, description = "Rectangle width in pixels" })
+Shape.height = onlr.property.number(32, { min = 0, when = { kind = "rectangle" }, description = "Rectangle height in pixels" })
+Shape.radius = onlr.property.number(16, { min = 0, when = { kind = "circle" }, description = "Circle radius in pixels" })
 Shape.points = onlr.property.list(onlr.property.vector(), {
   when = { kind = { "polygon", "line" } },
-  handles = true,
   description = "Local vertices for polygons or lines",
 })
 Shape.origin = onlr.property.vector(0, 0, {
   when = { kind = { "rectangle", "circle" } },
-  handles = "origin",
   description = "Local origin offset of the shape",
 })
 
@@ -200,22 +198,23 @@ function Shape:drawMarks(chosen)
   love.graphics.setColor(r, g, b, a)
 end
 
--- The rectangle around the shape.
+-- The rectangle around the shape, or nothing without points. It makes no table, so a component may read it at each frame.
 function Shape:bounds()
-  local o = self:outline()
-  if o.kind == "rectangle" then
-    return o.x, o.y, o.width, o.height
-  elseif o.kind == "circle" then
-    return o.x - o.radius, o.y - o.radius, o.radius * 2, o.radius * 2
+  local ox, oy = self.origin.x, self.origin.y
+  if self.kind == "rectangle" then
+    return -ox, -oy, self.width, self.height
+  elseif self.kind == "circle" then
+    local radius = self.radius
+    return -ox - radius, -oy - radius, radius * 2, radius * 2
   end
-  local p = o.points
-  if #p == 0 then
+  local first = self.points[1]
+  if not first then
     return
   end
-  local x1, y1, x2, y2 = p[1], p[2], p[1], p[2]
-  for i = 1, #p, 2 do
-    x1, y1 = math.min(x1, p[i]), math.min(y1, p[i + 1])
-    x2, y2 = math.max(x2, p[i]), math.max(y2, p[i + 1])
+  local x1, y1, x2, y2 = first.x, first.y, first.x, first.y
+  for _, point in ipairs(self.points) do
+    x1, y1 = math.min(x1, point.x), math.min(y1, point.y)
+    x2, y2 = math.max(x2, point.x), math.max(y2, point.y)
   end
   return x1, y1, x2 - x1, y2 - y1
 end

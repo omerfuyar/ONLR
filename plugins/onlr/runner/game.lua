@@ -311,7 +311,7 @@ local PLACE = { name = true, posX = true, posY = true, rot = true, sclX = true, 
 -- What a shader's value is to setValue, which knows it by its name alone.
 local SHADERS = { kind = "value" }
 
--- Sets a component's value where a path of names, and of the numbers of a list's items, leads to, such as emission, area and dx: in place,
+-- Sets a component's value where a path of names, and of the numbers of a list's items, leads to, such as motion, speed and max: in place,
 -- as a script sets it, so whatever else holds the group or the list sees it too. A reference stays, and nothing is set where the game has
 -- no such value any more, as after a script took the item out of its list.
 local function setValue(c, properties, path, value)

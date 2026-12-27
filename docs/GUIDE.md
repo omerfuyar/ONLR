@@ -159,7 +159,7 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 | **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                                                      |
 | **Shape**  | `T` | Drag the corners and edges of a node, or of a box around several nodes, to size them (`Shift` on a corner keeps proportions).   |
 
-- **Shape:** A shape, a text, a camera's limits or a light changes its own size: **Width**, **Height** or **Radius**. So do an emitter's **Area** and the circles where a sound with a place starts and stops fading. Anything else, such as a sprite, changes its scale. A joint's anchors are points to drag, also the ones on the other body. Double-click adds a point to a polygon, a line or a path, and `Delete` removes the point you clicked. Your own components can have such handles too (4.3).
+- **Shape:** Sizes a node's `onlr.shape`, a text or a camera's limits: **Width**, **Height** or **Radius**. What uses the shape follows it, such as a collider, a `suit` button or the **Area** of an emitter. A node without one of these, such as a sprite's, changes its scale. Double-click adds a point to a polygon or a line, and `Delete` removes the point you clicked. Your own components can use a shape too (4.3).
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
@@ -394,13 +394,28 @@ Notes on property options:
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.
 - **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, evaluate with `gradient:at(t)`, or create one in code with `onlr.gradient.new(value)`.
-- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) gives the **Shape** tool (`T`) a point to drag. A number says which size it is: `"width"` or `"height"` of the rectangle that the component's `bounds()` gives, `"radius"` of a circle around its middle, or `"radiusX"` and `"radiusY"` of an ellipse there. They work inside a `group` too. `angle = true` edits degrees in the Inspector while passing radians to scripts:
+- **Areas and paths:** To give a component an area or a path that you can drag in Node view, let it read an `onlr.shape`, which the **Shape** tool (`T`) sizes. An area is the shape of its own node. A path is another node, whose shape has **Kind** line: choose that node in the Inspector.
 
   ``` lua
-  Guard.path = onlr.property.list(onlr.property.vector(), { handles = true }) -- a point for each corner of the path
-  Guard.reach = onlr.property.number(80, { handles = "radius" }) -- a circle around the node
-  Rope.other = onlr.property.node()
-  Rope.hook = onlr.property.vector(0, 0, { handles = { on = "other" } }) -- a point on the node that other names
+  Zone.needs = { "onlr.shape" } -- adding Zone to a node adds its shape
+
+  function Zone:holds(worldX, worldY) -- whether a place in the world is inside the zone
+    local x, y = self.node:toLocal(worldX, worldY)
+    local left, top, width, height = self.node.components.onlr.shape:bounds()
+    return x >= left and y >= top and x <= left + width and y <= top + height
+  end
+
+  Guard.path = onlr.property.component("onlr.shape") -- the line to walk along
+
+  function Guard:corner(i) -- where a corner of the path is in the world
+    local point = self.path.points[i]
+    return self.path.node:toWorld(point.x, point.y)
+  end
+  ```
+
+- **Angles:** `angle = true` edits degrees in the Inspector while passing radians to scripts:
+
+  ``` lua
   Turret.aim = onlr.property.number(math.pi / 2, { angle = true }) -- shown as 90 in Inspector
   ```
 
