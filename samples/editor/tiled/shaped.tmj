@@ -1,0 +1,9 @@
+{ "type": "map", "version": "1.10", "tiledversion": "1.10.2", "orientation": "orthogonal", "renderorder": "right-down",
+  "width": 3, "height": 1, "tilewidth": 16, "tileheight": 16, "parallaxoriginx": 100, "parallaxoriginy": 50, "infinite": false,
+  "nextlayerid": 3, "nextobjectid": 1,
+  "tilesets": [ { "firstgid": 1, "source": "shaped.tsx" } ],
+  "layers": [
+    { "type": "tilelayer", "id": 1, "name": "bg", "x": 0, "y": 0, "width": 3, "height": 1, "opacity": 1, "visible": true, "parallaxx": 0.5, "parallaxy": 0.75, "data": [1, 1, 2] },
+    { "type": "imagelayer", "id": 2, "name": "sky", "x": 0, "y": 0, "opacity": 1, "visible": true, "parallaxx": 0.25, "image": "tiles.png" }
+  ]
+}

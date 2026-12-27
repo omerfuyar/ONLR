@@ -78,7 +78,7 @@ Pending areas, planned with the owner before building:
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
   - `statemachine`: `stateChanged` for the initial state; state diagram in Node view.
   - `astar`: repathing when a cell changes underneath; Jump Point Search and clearance for large units.
-  - `onlr.grid` / Tiles: per-tile collision shapes and slopes from Tiled; merging neighboring collider boxes; partial batch rebuilds; parallax; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
+  - `onlr.grid` / Tiles: partial batch rebuilds; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
   - `particles`: image `offset` property (currently set via `get()`).

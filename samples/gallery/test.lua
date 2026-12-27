@@ -82,6 +82,8 @@ check.run(function()
       check.ok(tree.find("Goal") ~= nil and tree.find("Cloth") ~= nil, "the Goal is an instance of the flag")
       check.equal(tree.find("Goal").components.onlr.paint.color, { 1, 0.8, 0.2, 1 }, "whose change colours the pole")
       check.equal(#tree.findAll("Coin"), 2, "and the coins are instances too")
+      local roller = assert(tree.find("Roller"))
+      check.ok(roller.posX > 500, "the roller rolls down the slope tile: " .. roller.posX)
     elseif root.name == "Animation" then
       press(200, 200)
       check.frames(2)

@@ -39,6 +39,21 @@ local function importTest(test)
   local name = read("nodes/escape.lua"):match('tileset = "tilesets/([^"]+)%.lua"')
   check(name and not name:find("/", 1, true) and read("tilesets/" .. name .. ".lua"):find('image = "tiled/tiles.png"', 1, true),
     "its tileset is a file of tilesets/, whose image ..\\tiled\\tiles.png is the project's tiled/tiles.png: " .. tostring(name))
+  -- tile collision shapes (rectangles, circles, polygons, lines) and layer parallax import identically from .tmx and .tmj (DESIGN 11.7, 13.10)
+  check(test.call("onlr.importMapFile", here .. "tiled/shaped.tmx") == "nodes/shaped.lua", "shaped .tmx imports")
+  check(test.call("onlr.importMapFile", here .. "tiled/shaped.tmj") == "nodes/shaped 2.lua", "shaped .tmj imports")
+  local shapedNode = read("nodes/shaped.lua")
+  check(withoutIds(shapedNode) == withoutIds(read("nodes/shaped 2.lua")), "shaped .tmx and .tmj import identically:\n" .. shapedNode)
+  check(shapedNode:find("parallax = {", 1, true) and shapedNode:find("x = 0.5", 1, true) and shapedNode:find("y = 0.75", 1, true)
+    and shapedNode:find("origin = {", 1, true) and shapedNode:find("x = 100", 1, true) and shapedNode:find("y = 50", 1, true),
+    "layer parallax and map parallax origin become onlr.parallax:\n" .. shapedNode)
+  check(shapedNode:find("x = 0.25", 1, true) and shapedNode:find("sprite = {", 1, true),
+    "image layer keeps both onlr.parallax and onlr.sprite:\n" .. shapedNode)
+  local shapedTs = read("tilesets/shaped.lua")
+  check(shapedTs:find('kind = "rectangle"', 1, true) and shapedTs:find("height = 8", 1, true)
+    and shapedTs:find('kind = "circle"', 1, true) and shapedTs:find("radius = 2", 1, true)
+    and shapedTs:find('kind = "polygon"', 1, true) and shapedTs:find('kind = "line"', 1, true),
+    "tile collision shapes import into tilesets/shaped.lua:\n" .. shapedTs)
 end
 
 -- Painting (DESIGN 13.10): in the Tile workspace, a tile chosen in the palette and a click in the node view on the chosen grid paint it
@@ -284,6 +299,29 @@ local function paintTest(test)
     sizeLink = assert(test.panel(tileInspector).test.rects["tile:sizeLink"])
     test.click(inspRect.x + sizeLink.x + sizeLink.width / 2, inspRect.y + sizeLink.y + sizeLink.height / 2)
     test.wait(0.1)
+  end
+  -- Tileset Inspector Collision preset dropdown writes shapes and undoes in one step (DESIGN 11.7, 13.10)
+  do
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.2)
+    local tilesBefore = read("tilesets/tiles.lua")
+    local inspRect = test.rect(tileInspector)
+    local coll = assert(test.panel(tileInspector).test.rects["tile:collision"], "Tileset inspector shows Collision dropdown")
+    test.click(inspRect.x + coll.x + coll.width / 2, inspRect.y + coll.y + coll.height / 2)
+    test.wait(0.15)
+    -- Dropdown choices: 1=None, 2=Full box, 3=Top half, ... move down 2 steps from None (1 -> 3 = Top half)
+    test.key("Down")
+    test.key("Down")
+    test.key("Return")
+    test.wait(0.2)
+    save()
+    local after = read("tilesets/tiles.lua")
+    check(after:find('kind = "rectangle"', 1, true) and after:find("height = 8", 1, true),
+      "choosing Top half in Collision writes a half-tile shape:\n" .. after)
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "one Undo restores tile collision")
   end
 end
 
