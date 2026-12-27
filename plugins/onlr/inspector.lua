@@ -1,5 +1,6 @@
--- The inspector (DESIGN 13.4): the panel lifecycle, running-game and file subjects, and drag-and-drop handlers.
--- Node-file subjects live in inspectorfile.lua, and property controls, locks and rows in inspectorrows.lua.
+-- The inspector (DESIGN 13.4): the panel lifecycle, the files' subjects, and drag-and-drop handlers.
+-- Node-file subjects live in inspectorfile.lua, a running node in inspectorrunning.lua, and property controls, locks and rows in
+-- inspectorrows.lua.
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -11,18 +12,15 @@ local shared = require("shared")
 local fields = require("fields")
 local format = require("format")
 local tilepanels = require("tilepanels")
-local tags = require("tags")
 local rows = require("inspectorrows")
 local inspectorfile = require("inspectorfile")
+local inspectorrunning = require("inspectorrunning")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
 local CARD_GAP = 8
 
-local FIELDS = rows.FIELDS
-local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
-local property, number, labelled, inDegrees, text = rows.property, rows.number, rows.labelled, rows.inDegrees, rows.text
-local shortLabel, matchPair = rows.shortLabel, rows.matchPair
+local property = rows.property
 
 ---A panel of the inspector.
 ---@class onlr.editor.Inspector
@@ -53,110 +51,6 @@ function Inspector:lockToggle(file, paths)
       self.lock = on and { file = file, paths = format.copy(paths) } or nil
       self.panel:redraw()
     end })
-end
-
--- The running game's chosen node: a change is sent to the game, and is gone at Stop (DESIGN 12.6).
-function Inspector:runningSubject(out)
-  local running = nodeview.running()
-  local node
-  for _, n in ipairs(running.values or {}) do
-    if n.n == shared.runningNode then
-      node = n
-    end
-  end
-  out[#out + 1] = ui.notice("info", fields.RUNNING)
-  if not node then
-    out[#out + 1] = fields.empty("No running node selected.")
-    return
-  end
-  local key = "run" .. node.n
-  -- the running game takes a value at its release or Return, as before the preview followed drags (DESIGN 13.4)
-  local function setField(field)
-    return function(value, live)
-      if not live then
-        nodeview.set({ node = node.n, field = field, value = value })
-      end
-    end
-  end
-  out[#out + 1] = ui.text(node.name or "(no name)", { style = STYLES.title })
-  -- the node's own fields and each component are cards, as a node file's are
-  local own = {}
-  own[#own + 1] = property("Active", nil, {
-    ui.toggle(node.active == true, { id = key .. ":active", tooltip = "Enable or disable this node", onChange = setField("active") }),
-  })
-  own[#own + 1] = property("Name", nil, { text(key .. ":name", node.name, setField("name")) })
-  own[#own + 1] = property("Tags", nil, { tags.control(self.panel, key .. ":tags", { node }, function(tag, on)
-    nodeview.set({ node = node.n, field = "tags", value = tags.with(node, tag, on) })
-  end) })
-  -- each row of FIELDS, its label and its fields side by side, as a node file's (DESIGN 13.4)
-  for _, row in ipairs(FIELDS) do
-    local parts = {}
-    for i = 2, #row do
-      local name = row[i][1]
-      local decl, value, set = nil, node[name], setField(name)
-      if name == "rot" then
-        decl, value, set = inDegrees({ kind = "number" }, value, set)
-      end
-      local control = number(key .. ":" .. name, value, set, decl)
-      parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
-    end
-    own[#own + 1] = property(row[1], nil, { #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1] })
-  end
-  out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
-  local types = {}
-  for typeName in pairs(node.components or {}) do
-    types[#types + 1] = typeName
-  end
-  table.sort(types)
-  local VALUES = { bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true }
-  for _, typeName in ipairs(types) do
-    local values = node.components[typeName]
-    local info = project.typeInfo(typeName)
-    local cid = key .. ":" .. typeName
-    -- the component's on and off is in its heading, at the right
-    local neededBy = values.enabled == true and project.neededBy(node, typeName) or {}
-    local body = {
-      ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", disabled = #neededBy > 0,
-        tooltip = #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = function(on)
-        nodeview.set({ node = node.n, component = typeName, property = "enabled", value = on })
-      end }),
-    }
-    local props = info and info.properties or {}
-    local i = 1
-    while i <= #props do
-      local decl = props[i]
-      local value = values[decl.name]
-      -- a pair, such as width and height, shares one row, as in a node file's card (DESIGN 13.4); no link, as each value goes alone
-      local spec = matchPair(decl, props[i + 1], function() return true end)
-      if spec then
-        local parts = {}
-        for _, one in ipairs({ decl, props[i + 1] }) do
-          parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or shared.words(one.name),
-            number(cid .. ":" .. one.name, values[one.name], function(new, live)
-              if not live then
-                nodeview.set({ node = node.n, component = typeName, property = one.name, value = new })
-              end
-            end, one))
-        end
-        body[#body + 1] = property(spec.label, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
-        i = i + 1
-      elseif VALUES[decl.kind] then
-        body[#body + 1] = property(shared.words(decl.name), (decl.options or {}).description, {
-          rows.control(self, { tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
-            if not live then
-              nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
-            end
-          end),
-        })
-      else
-        local shown = type(value) == "table" and (value.path or "(a table)") or value == nil and "(none)" or tostring(value)
-        body[#body + 1] = property(shared.words(decl.name), (decl.options or {}).description, { ui.text(shown, { grow = 1 }) })
-      end
-      i = i + 1
-    end
-    table.insert(body, 1, openType(cid, typeName))
-    out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, tooltip = typeTooltip(typeName) }, body)
-  end
 end
 
 -- A file that the files panel chose: its name, its kind, as the files panel's icon and its New menu tell it, its size, and a node file's nodes (DESIGN 13.7).
@@ -215,7 +109,7 @@ function Inspector:view(surface)
   if self.lock then
     inspectorfile.build(self, out)
   elseif shared.running and nodeview.running().playing then
-    self:runningSubject(out)
+    inspectorrunning.build(self, out)
   elseif shared.chosenFiles and #shared.chosenFiles > 1 then
     chosenFilesSubject(out)
   elseif shared.chosenFile then

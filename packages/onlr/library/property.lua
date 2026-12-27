@@ -30,6 +30,8 @@ local checks = require("onlr.library.checks")
 ---@field angle? boolean|table<string, any> a number only: the value is an angle in radians, or radians a second, which the
 ---inspector shows and takes in degrees (DESIGN 6.2). A table in when's form, { kind = "hinge" }, makes it an angle only while
 ---the properties that it names have one of their values
+---@field handles? "width"|"height"|"radius"|"x"|"y" the node view's Shape tool sets it: a side of the component's bounds() sets their
+---width or height, and their x or y when the left or the top side moves; and the edge of a circle around their middle its radius
 
 ---@class onlr.CurveOptions : onlr.PropertyOptions
 ---@field min? number the y at the bottom of the inspector's curve, 0 when left out; its points stay between min and max
@@ -38,7 +40,9 @@ local checks = require("onlr.library.checks")
 ---puts a line at each of the 8 places where LÖVE reads it
 
 ---@class onlr.PointOptions : onlr.PropertyOptions
----@field handles? boolean the node view's Shape tool drags the point, or each point of a list, in the node's space
+---@field handles? true|"origin" true: the node view's Shape tool drags the point, or each point of a list, in the node's space;
+---"origin", on a vector: the point of what the component draws that lies at the node's place, which moves with the left and the top
+---side of its bounds(), so the node stays where it is
 
 ---@class onlr.ChoiceOptions : onlr.PropertyOptions
 ---@field choices string[] the texts to choose from
@@ -96,7 +100,7 @@ local TAKEN = {
   stream = { sound = true },
   size = { font = true },
   extensions = { file = true },
-  handles = { vector = true, list = true },
+  handles = { vector = true, list = true, number = true, integer = true },
   blend = { gradient = true },
   columns = { curve = true },
   preload = { nodeFile = true },
@@ -106,6 +110,17 @@ local TAKEN = {
   required = { string = true },
   multiline = { string = true },
 }
+
+-- What the option handles is on each kind that takes it (DESIGN 6.2), and how an error says it.
+local HANDLES = {
+  vector = { [true] = true, origin = true, says = 'the option handles of a vector is true or "origin"' },
+  list = { [true] = true, says = "the option handles of a list is true, on a list of vectors" },
+  number = {
+    width = true, height = true, radius = true, x = true, y = true,
+    says = 'the option handles of a number is "width", "height", "radius", "x" or "y"',
+  },
+}
+HANDLES.integer = HANDLES.number
 
 -- The kinds that name something else of the project (DESIGN 6.2).
 property.REFERENCES = { image = true, tileset = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
@@ -266,8 +281,8 @@ local function declare(kind, default, options, extra)
   for k, v in pairs(extra or {}) do
     d[k] = v
   end
-  if options.handles ~= nil and (options.handles ~= true or kind == "list" and d.item.kind ~= "vector") then
-    fail("the option handles is true, on a vector or a list of vectors")
+  if options.handles ~= nil and (not HANDLES[kind][options.handles] or kind == "list" and d.item.kind ~= "vector") then
+    fail(HANDLES[kind].says)
   end
   return d
 end

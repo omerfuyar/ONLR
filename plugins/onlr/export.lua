@@ -536,18 +536,13 @@ local function phoneShaders(files)
 end
 
 -- Asks the preview to check each shader as GLSL ES, and gives the ones that fail, once it answered for all, or nil and why when it
--- cannot (DESIGN 6.7, 12.5).
+-- cannot (DESIGN 6.7, 12.5). A preview that is starting, as after a save of the manifest, is asked once it has started.
 local function checkShaders(shaders, done)
   if #shaders == 0 then
     return done({})
   end
-  if not runners.previewReady() then
+  if not runners.ensurePreview() then
     return done(nil, "The shaders cannot be checked as GLSL ES, which a phone runs, since the node preview does not run.")
-  end
-  for _, path in ipairs(shaders) do
-    if not project.shaderInfo(path) then
-      runners.askShader(path)
-    end
   end
   local waited = 0
   local timer
@@ -558,6 +553,7 @@ local function checkShaders(shaders, done)
       local info = project.shaderInfo(path)
       if not info then
         missingAnswer = true
+        runners.askShader(path)
       elseif info.error or info.warning then
         failing[#failing + 1] = path
       end

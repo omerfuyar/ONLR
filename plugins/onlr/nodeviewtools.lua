@@ -1,5 +1,5 @@
--- The node view's tools, handles, snapping, transform drags and tile painting (DESIGN 13.3, 13.10).
--- Holds the geometry and editing math shared by the node view's drawing, pointer input and panel.
+-- The node view's tools, gizmo, snapping, transform drags and tile painting (DESIGN 13.3, 13.10).
+-- Holds the geometry and editing math shared by the node view's drawing, pointer input and panel; the Shape tool is shapetool.lua's.
 
 local project = require("project")
 local runners = require("runners")
@@ -20,18 +20,6 @@ tools.SQUARE, tools.SQUARE_SIZE = 10, 18
 -- half a Shape handle's size, in the panel
 tools.POINT = 5
 tools.IDENTITY = { 1, 0, 0, 1, 0, 0 }
-
--- the component value that the inspector drags, which the chosen node's handles show until the release (DESIGN 13.4)
-local inspected ---@type { file: string, type: string, name: string, value: any }?
-
----Sets or clears the component property value currently dragged in the inspector.
----@param file string?
----@param typeName string?
----@param name string?
----@param value any
-function tools.setInspected(file, typeName, name, value)
-  inspected = file and { file = file, type = typeName, name = name, value = value } or nil
-end
 
 -- Whether a drag snaps: the project's Snap, which Ctrl held in the drag flips (similar to Unity) (DESIGN 13.3).
 function tools.snapping(flip)
@@ -90,9 +78,11 @@ local function boundsMiddle(node)
   return node.place[5], node.place[6]
 end
 
--- The middle of the rectangle in the world that holds every chosen node: their bounds' corners, or their places.
+-- The rectangle in the world that holds every chosen node, their bounds' corners or their places, as left, top, right and bottom; nothing
+-- when none is chosen.
 ---@param self onlr.editor.View
-function tools.selectionMiddle(self)
+---@return number? left, number? top, number? right, number? bottom
+function tools.selectionRect(self)
   local x1, y1, x2, y2
   local function add(x, y)
     x1, y1 = math.min(x1 or x, x), math.min(y1 or y, y)
@@ -110,6 +100,13 @@ function tools.selectionMiddle(self)
       add(node.place[5], node.place[6])
     end
   end
+  return x1, y1, x2, y2
+end
+
+-- The middle of the rectangle in the world that holds every chosen node.
+---@param self onlr.editor.View
+function tools.selectionMiddle(self)
+  local x1, y1, x2, y2 = tools.selectionRect(self)
   if x1 then
     return (x1 + x2) / 2, (y1 + y2) / 2
   end
@@ -247,170 +244,6 @@ function tools.handleAt(self, sx, sy)
   elseif tool == "turn" and math.abs(sx - x) <= 16 and math.abs(sy - y) <= 16 then
     return lead.path, "both"
   end
-end
-
--- The Shape tool (DESIGN 13.3): handles of the one chosen node, in its own space. Each property that its type marks with the option
--- handles, a vector or a list of vectors, has one at each point; onlr.shape's rectangle has one at each corner and at each edge's
--- middle, and its circle one on its edge, to the right of its middle.
-
--- Whether a property shows by its option when, with the component's values (DESIGN 6.2), so a polygon's points have no handles
--- while the shape is a rectangle.
-local function shownWith(decl, values)
-  for other, wanted in pairs(decl.options and decl.options.when or {}) do
-    local found = false
-    for _, each in ipairs(type(wanted) == "table" and wanted or { wanted }) do
-      found = found or each == values[other]
-    end
-    if not found then
-      return false
-    end
-  end
-  return true
-end
-
----A handle of the Shape tool: a point of a property, an edge or a corner of a rectangle, or a circle's radius.
----@class onlr.editor.Handle
----@field type string the component's type
----@field name string? the property of a point
----@field index integer? the point's place in a list
----@field edges {x: "l"|"r"|nil, y: "t"|"b"|nil}? a rectangle's edges that it moves
----@field radius boolean? a circle's
----@field x number in the node's space
----@field y number
----@field values table the component's values, its defaults for those that it lacks
----@field scales boolean? the Shape tool's on a node's bounds, which scales the node
----@field rect number[]? the bounds that such a handle is on, in the node's space
-
--- The handles of the one chosen node, and its lists of points, to which a double click adds one. Nothing while more are chosen.
----@param self onlr.editor.View
----@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
-function tools.shapeHandles(self)
-  local path = #self.chosen == 1 and self.chosen[1] or nil
-  local placed = path and self.byPath[path]
-  local node = placed and self.file and project.tree(self.file).index[path]
-  if not node then
-    return {}, {}
-  end
-  local handles, lists = {}, {}
-  local typeNames = {}
-  for typeName in pairs(node.components) do
-    typeNames[#typeNames + 1] = typeName
-  end
-  table.sort(typeNames)
-  for _, typeName in ipairs(typeNames) do
-    local info = project.typeInfo(typeName)
-    local own = node.components[typeName].values or {}
-    local values = {}
-    for _, decl in ipairs(info and info.properties or {}) do
-      local value = own[decl.name]
-      if value == nil then
-        value = decl.default
-      end
-      values[decl.name] = value
-    end
-    -- while a handle is dragged, its component's handles show the dragged values, which the history gets at the release
-    local d = self.drag
-    if d and d.kind == "handle" and d.handle.type == typeName then
-      for name, value in pairs(d.changed) do
-        values[name] = value
-      end
-    end
-    -- and while the inspector drags one of its values (DESIGN 13.4)
-    if inspected and inspected.file == self.file and inspected.type == typeName then
-      values[inspected.name] = inspected.value
-    end
-    for _, decl in ipairs(info and info.properties or {}) do
-      local value = values[decl.name]
-      if decl.options and decl.options.handles and type(value) == "table" and shownWith(decl, values) then
-        if decl.kind == "vector" then
-          handles[#handles + 1] = { type = typeName, name = decl.name, x = value.x or 0, y = value.y or 0, values = values }
-        elseif decl.kind == "list" then
-          for i, point in ipairs(value) do
-            handles[#handles + 1] = { type = typeName, name = decl.name, index = i, x = point.x or 0, y = point.y or 0, values = values }
-          end
-          lists[#lists + 1] = { type = typeName, name = decl.name, points = value, values = values }
-        end
-      end
-    end
-    local origin = type(values.origin) == "table" and values.origin or { x = 0, y = 0 }
-    if typeName == "onlr.shape" and values.kind == "rectangle" then
-      local l, t = -origin.x, -origin.y
-      local at = { l = l, r = l + (values.width or 0), t = t, b = t + (values.height or 0) }
-      for _, e in ipairs({ { "l", "t" }, { "r", "t" }, { "r", "b" }, { "l", "b" }, { "l" }, { "r" }, { nil, "t" }, { nil, "b" } }) do
-        handles[#handles + 1] = {
-          type = typeName, edges = { x = e[1], y = e[2] }, values = values,
-          x = e[1] and at[e[1]] or (at.l + at.r) / 2, y = e[2] and at[e[2]] or (at.t + at.b) / 2,
-        }
-      end
-    elseif typeName == "onlr.shape" and values.kind == "circle" then
-      handles[#handles + 1] = { type = typeName, radius = true, x = -origin.x + (values.radius or 0), y = -origin.y, values = values }
-    end
-  end
-  return handles, lists, placed, path
-end
-
--- The Shape tool (DESIGN 13.3): the handles of the one chosen node, the last drawn first. A node with onlr.shape uses only the
--- shape's own handles (even while a polygon has no points yet, so stale bounds never catch a double click); a node without one has
--- handles at its bounds' corners and edges' middles too, which scale it, under its points.
----@param self onlr.editor.View
----@return onlr.editor.Handle[] handles, table[] lists, table? placed, string? path
-function tools.toolHandles(self)
-  local all, lists, placed, path = self:shapeHandles()
-  if not placed then
-    return {}, {}
-  end
-  local node = self.file and path and project.tree(self.file).index[path]
-  if node and node.components["onlr.shape"] ~= nil then
-    return all, lists, placed, path
-  end
-  for _, h in ipairs(all) do
-    if h.type == "onlr.shape" then
-      return all, lists, placed, path
-    end
-  end
-  local handles = {}
-  if placed.rect then
-    local r = placed.rect
-    local at = { l = r[1], r = r[1] + r[3], t = r[2], b = r[2] + r[4] }
-    for _, e in ipairs({ { "l", "t" }, { "r", "t" }, { "r", "b" }, { "l", "b" }, { "l" }, { "r" }, { nil, "t" }, { nil, "b" } }) do
-      handles[#handles + 1] = {
-        type = "", scales = true, edges = { x = e[1], y = e[2] }, values = {}, rect = r,
-        x = e[1] and at[e[1]] or (at.l + at.r) / 2, y = e[2] and at[e[2]] or (at.t + at.b) / 2,
-      }
-    end
-  end
-  for _, h in ipairs(all) do
-    handles[#handles + 1] = h
-  end
-  return handles, lists, placed, path
-end
-
--- The Shape tool's handle under a point of the panel: the nearest, since a small node's handles are near each other, and of two as
--- near, the one drawn last.
----@param self onlr.editor.View
----@return onlr.editor.Handle?
-function tools.toolHandleAt(self, sx, sy)
-  if project.tool() ~= "shape" then
-    return nil
-  end
-  local handles, _, placed = self:toolHandles()
-  local best, distance
-  for _, h in ipairs(handles) do
-    local x, y = self:toScreen(tools.nodeToWorld(placed, h.x, h.y))
-    local far = math.max(math.abs(sx - x), math.abs(sy - y))
-    if far <= tools.POINT + 3 and (not distance or far <= distance) then
-      best, distance = h, far
-    end
-  end
-  return best
-end
-
--- Whether two handles are one: the same point, edges or radius of the same component.
-function tools.sameHandle(a, b)
-  if not a or not b or a.type ~= b.type or a.name ~= b.name or a.index ~= b.index or a.radius ~= b.radius then
-    return false
-  end
-  return (a.edges and a.edges.x) == (b.edges and b.edges.x) and (a.edges and a.edges.y) == (b.edges and b.edges.y)
 end
 
 -- Dragging the chosen nodes with the tool
@@ -559,140 +392,6 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
       runners.change(self.file, n.path, fields)
     end
   end
-end
-
--- The Shape tool's drag: the values that a handle moved to a point of its node's space gives its component. A point snaps to the grid
--- cell in the node's space, and a radius in steps of the cell's width; a rectangle's edge stops at the edge across from it. Shift on a
--- corner keeps the proportions that the rectangle had at the press: both sides grow by as much as the one that grew more.
----@param h onlr.editor.Handle
-function tools.handleValues(h, nx, ny, ctrl, shift)
-  local v = h.values
-  local origin = type(v.origin) == "table" and v.origin or { x = 0, y = 0 }
-  if h.radius then
-    return { radius = tools.snap(math.sqrt((nx + origin.x) ^ 2 + (ny + origin.y) ^ 2), ctrl, "x") }
-  end
-  nx, ny = tools.snap(nx, ctrl, "x"), tools.snap(ny, ctrl, "y")
-  if h.edges then
-    local l, t = -origin.x, -origin.y
-    local r, b = l + (v.width or 0), t + (v.height or 0)
-    if h.edges.x == "l" then
-      l = math.min(nx, r)
-    elseif h.edges.x == "r" then
-      r = math.max(nx, l)
-    end
-    if h.edges.y == "t" then
-      t = math.min(ny, b)
-    elseif h.edges.y == "b" then
-      b = math.max(ny, t)
-    end
-    local w, tall = v.width or 0, v.height or 0
-    if shift and h.edges.x and h.edges.y and w > 0 and tall > 0 then
-      local factor = math.max((r - l) / w, (b - t) / tall)
-      if h.edges.x == "l" then
-        l = r - w * factor
-      else
-        r = l + w * factor
-      end
-      if h.edges.y == "t" then
-        t = b - tall * factor
-      else
-        b = t + tall * factor
-      end
-    end
-    return { origin = { x = -l, y = -t }, width = r - l, height = b - t }
-  elseif h.index then
-    local list = {}
-    for i, point in ipairs(v[h.name]) do
-      list[i] = { x = point.x, y = point.y }
-    end
-    list[h.index] = { x = nx, y = ny }
-    return { [h.name] = list }
-  end
-  return { [h.name] = { x = nx, y = ny } }
-end
-
--- The Shape tool's drag on a node's bounds: the scale and place that put the dragged edges at a point of the node's space, as it
--- was at the press, while the edges across stay where they were. An edge stops just before the one across from it. Shift on a corner
--- scales both ways by the larger of the two, so the node keeps its proportions.
-function tools.boundsFields(d, nx, ny, ctrl, shift)
-  local h, r = d.handle, d.handle.rect
-  local kx, ky, ax, ay = 1, 1, 0, 0
-  if h.edges.x and r[3] > 0 then
-    if h.edges.x == "r" then
-      kx, ax = math.max(tools.snap(nx, ctrl) - r[1], r[3] / 100) / r[3], r[1]
-    else
-      kx, ax = math.max(r[1] + r[3] - tools.snap(nx, ctrl), r[3] / 100) / r[3], r[1] + r[3]
-    end
-  end
-  if h.edges.y and r[4] > 0 then
-    if h.edges.y == "b" then
-      ky, ay = math.max(tools.snap(ny, ctrl, "y") - r[2], r[4] / 100) / r[4], r[2]
-    else
-      ky, ay = math.max(r[2] + r[4] - tools.snap(ny, ctrl, "y"), r[4] / 100) / r[4], r[2] + r[4]
-    end
-  end
-  if shift and h.edges.x and h.edges.y and r[3] > 0 and r[4] > 0 then
-    kx, ky = math.max(kx, ky), math.max(kx, ky)
-  end
-  -- the edge across, at ax and ay, stays: the place moves by what the new scale would move it, turned by the node's angle
-  local lx, ly = d.sclX * ax * (1 - kx), d.sclY * ay * (1 - ky)
-  local cos, sin = math.cos(d.rot), math.sin(d.rot)
-  return {
-    posX = d.posX + lx * cos - ly * sin, posY = d.posY + lx * sin + ly * cos, sclX = d.sclX * kx, sclY = d.sclY * ky,
-  }
-end
-
--- A double click with the Shape tool adds a point to a list: between the two neighbouring points whose line is under the pointer,
--- or after the last, which closes a polygon between its last corner and its first.
----@param self onlr.editor.View
-function tools.addPoint(self, sx, sy, ctrl)
-  local _, lists, placed, path = self:shapeHandles()
-  if #lists == 0 or not placed then
-    return false
-  end
-  local list, at = lists[1], #lists[1].points + 1
-  for _, each in ipairs(lists) do
-    for i = 2, #each.points do
-      local ax, ay = self:toScreen(tools.nodeToWorld(placed, each.points[i - 1].x or 0, each.points[i - 1].y or 0))
-      local bx, by = self:toScreen(tools.nodeToWorld(placed, each.points[i].x or 0, each.points[i].y or 0))
-      local dx, dy = bx - ax, by - ay
-      local length = dx * dx + dy * dy
-      local f = length > 0 and math.max(0, math.min(1, ((sx - ax) * dx + (sy - ay) * dy) / length)) or 0
-      if math.sqrt((ax + dx * f - sx) ^ 2 + (ay + dy * f - sy) ^ 2) <= 6 then
-        list, at = each, i
-      end
-    end
-  end
-  local nx, ny = tools.worldToNode(placed.place, self:toWorld(sx, sy))
-  local points = {}
-  for i, point in ipairs(list.points) do
-    points[i] = { x = point.x, y = point.y }
-  end
-  table.insert(points, at, { x = tools.snap(nx, ctrl, "x"), y = tools.snap(ny, ctrl, "y") })
-  project.setValues(self.file, { path }, list.type, { [list.name] = points }, "Add a point")
-  self.point = { type = list.type, name = list.name, index = at }
-  return true
-end
-
--- Delete with the Shape tool removes the point that the user clicked last.
----@param self onlr.editor.View
-function tools.removePoint(self)
-  local p = self.point
-  local _, lists, _, path = self:shapeHandles()
-  for _, list in ipairs(lists) do
-    if p and list.type == p.type and list.name == p.name and list.points[p.index] then
-      local points = {}
-      for i, point in ipairs(list.points) do
-        if i ~= p.index then
-          points[#points + 1] = { x = point.x, y = point.y }
-        end
-      end
-      project.setValues(self.file, { path }, list.type, { [list.name] = points }, "Remove a point")
-      self.point = nil
-      return true
-    end
-  end
-  return false
 end
 
 -- Painting tiles (DESIGN 13.10)

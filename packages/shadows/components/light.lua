@@ -17,7 +17,7 @@ local Lamp = {}
 Lamp.description = "Point or cone light at its node."
 Lamp.needs = { { "shadows.world", where = "above" } }
 
-Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels, scaled with the node" })
+Lamp.radius = onlr.property.number(200, { min = 1, handles = "radius", description = "Range of the light in pixels, scaled with the node" })
 Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
 Lamp.arc = onlr.property.number(2 * math.pi, {
   min = 0,

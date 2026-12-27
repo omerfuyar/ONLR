@@ -153,8 +153,9 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 | **Move**   | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis.                                     |
 | **Rotate** | `E` | Rotate selected nodes around the active pivot.                                                                                  |
 | **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                                                      |
-| **Shape**  | `T` | Resize shapes or bounds from corners/edges (`Shift` on a corner keeps proportions), and drag custom script point handles (4.3). |
+| **Shape**  | `T` | Drag the corners and edges of a node, or of a box around several nodes, to size them (`Shift` on a corner keeps proportions).   |
 
+- **Shape:** A shape, a text, a camera's limits or a light changes its own size: **Width**, **Height** or **Radius**. Anything else, such as a sprite, changes its scale. Double-click adds a point to a polygon, a line or a path, and `Delete` removes the point you clicked. Your own components can have such handles too (4.3).
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
@@ -386,9 +387,11 @@ Notes on property options:
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.
 - **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, and evaluate with `gradient:at(t)`.
-- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) exposes draggable handles for the **Shape** tool (`T`). `angle = true` edits degrees in the Inspector while passing radians to scripts:
+- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) gives the **Shape** tool (`T`) a point to drag. A number says which size it is: `"width"`, `"height"` or `"radius"`, of the rectangle that the component's `bounds()` gives. `angle = true` edits degrees in the Inspector while passing radians to scripts:
 
   ``` lua
+  Guard.path = onlr.property.list(onlr.property.vector(), { handles = true }) -- a point for each corner of the path
+  Guard.reach = onlr.property.number(80, { handles = "radius" }) -- a circle around the node
   Turret.aim = onlr.property.number(math.pi / 2, { angle = true }) -- shown as 90 in Inspector
   ```
 
@@ -667,7 +670,8 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 ## 8. Playing and debugging
 
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
-- While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Inspector**, and the **Node view** you used last show live objects—edits apply in memory until Stop. Other Node views keep their files, so you can edit one while the game runs: click it, and Hierarchy and Inspector show that file. The Hierarchy toggle (**Node file** / **Running game**) switches them too.
+- While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Inspector**, and the **Node view** you used last show live objects: a change there is gone at Stop, unless you keep it. Other Node views keep their files, so you can edit one while the game runs: click it, and Hierarchy and Inspector show that file. The Hierarchy toggle (**Node file** / **Running game**) switches them too.
+- **Keep a value you tuned:** change a value in the Inspector, or drag a node in the running view, until the game plays right. The changed row gets a **Keep** button, which writes the value into the node file as one undo step; save it with `Ctrl+S`, or let the next Play do it. What you do not keep is gone at Stop. A node of an instance keeps its value as a change of that instance, and a node that a script spawned in its own node file. A dimmed Keep says in its tooltip why it cannot, such as a node that a script made with `newNode`, which no file has.
 - The Node view's window frame has your game's background: black, or the color that `main.lua` sets with `love.graphics.setBackgroundColor`. A color that a component sets shows while the game plays.
 - The **Game** toolbar shows the frames per second; its tooltip adds the `update` and `draw` times.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. A line links to what it names: the node with the error, the graph's block, the file that an export wrote, the Export panel for an export's problem, or **Save** for a file that is not saved; a double click follows the first link. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
