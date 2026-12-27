@@ -593,6 +593,8 @@ end
 | `save.write(slot)`  | Keeps `onlr.save.snapshot()` as `<slot>.sav` in LÖVE's save folder, in place of a save of that name.                  |
 | `save.read(slot)`   | Puts the save back with `onlr.save.restore` (7.3), and returns true; false, with nothing changed, when there is none. |
 | `save.exists(slot)` | Whether there is a save of that name.                                                                                 |
+| `save.info(slot)`   | Info for one save, `{ slot, time }` (`time` in Unix seconds from file `modtime`), or `nil` when absent.               |
+| `save.list()`       | Lists every `.sav` file in the save folder, newest first, each `{ slot, time }` (reading file info only).             |
 | `save.remove(slot)` | Deletes it, when it is there.                                                                                         |
 
 - A save's name is a text without slashes, such as `slot1` or `auto`, so every save is a file of the save folder, which LÖVE keeps for each game by its `identity`, the manifest's `id` (3.2). A file of another game, or one that is no save, is an error that names it.
@@ -601,7 +603,6 @@ end
 - The limits, as they are now:
   - binser keeps a function as its bytecode, which a read loads and runs. A snapshot holds none, but a save file that someone else made is code: a game reads only its own saves.
   - A save is written at once, on the frame that asks: a large one waits for the disk.
-  - There is no list of the saves, nor a time of each: a script keeps them, such as with `love.filesystem.getDirectoryItems` and `getInfo`'s `modtime`.
 
 ### 11.16 Translation
 

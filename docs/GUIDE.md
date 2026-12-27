@@ -385,7 +385,7 @@ Notes on property options:
   ```
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.
-- **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, and evaluate with `gradient:at(t)`.
+- **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, evaluate with `gradient:at(t)`, or create one in code with `onlr.gradient.new(value)`.
 - **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) exposes draggable handles for the **Shape** tool (`T`). `angle = true` edits degrees in the Inspector while passing radians to scripts:
 
   ``` lua
@@ -639,7 +639,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `astar`        | Grid A* pathfinding                       | `astar.finder`, `astar.mover`                                                                                                            |
 | `audio`        | Positional audio sources, listener, mixer | `audio.listener`, `audio.mixer`, `audio.source`                                                                                          |
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
-| `binser`       | Save/load `onlr.saved` state              | module: `require("binser.save")`                                                                                                         |
+| `binser`       | Save/load `onlr.saved` state (`write`, `read`, `list`, `info`, `exists`, `remove`) | module: `require("binser.save")` |
 | `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
 | `flux`         | Property tweening                         | `flux.tweens`                                                                                                                            |
 | `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |

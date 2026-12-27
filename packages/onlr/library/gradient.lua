@@ -12,6 +12,7 @@
 local Gradient = {}
 Gradient.__index = Gradient
 
+---@class onlr.gradient
 local gradient = {}
 
 -- The most stops that a shader's gradient holds, and the size of the array of vec4s that holds them: the colours, the places, four

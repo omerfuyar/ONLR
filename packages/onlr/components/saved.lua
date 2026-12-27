@@ -14,8 +14,8 @@ Saved.place = onlr.property.bool(true, { description = "Save node transform (pos
 Saved.active = onlr.property.bool(false, { description = "Save whether the node is active" })
 ---Save the tags that scripts gave the node or took
 Saved.tags = onlr.property.bool(false, { description = "Save the tags that scripts gave the node or took" })
----Remember whether this node was destroyed or dynamically spawned
-Saved.exists = onlr.property.bool(true, { description = "Remember whether this node was destroyed or dynamically spawned" })
+---Remember whether this node was destroyed, spawned, or created at runtime
+Saved.exists = onlr.property.bool(true, { description = "Remember whether this node was destroyed, spawned, or created at runtime" })
 ---Component properties to include in save files, such as player.coins
 Saved.properties = onlr.property.list(onlr.property.string("", { pick = "property" }), { description = "Component properties to include in save files (such as player.coins)" })
 
