@@ -92,25 +92,57 @@ function shared.isGone(path)
   return false
 end
 
----Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
----file of one of ONLR's kinds with its kind's opener, which panels.lua gives fs (a node file in a node view, a graph in a graph panel,
----a tileset in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; a file whose
----ending the user chose a program for in it (OpenECS-std DESIGN 20); any other Lua or GLSL file in the user's code editor, and any other
----file in the asset viewer (DESIGN 13.7).
----@param path string The file's path in the project, such as ira-scripts/door.lua.
-function shared.openFile(path)
+-- Where ONLR's kinds of file open, by the kind that panels.lua gives fs with an opener (DESIGN 13.7). A script is code, as any Lua file.
+local PLACES = { ["onlr.node"] = "Node", ["onlr.irascript"] = "Script", ["onlr.irashader"] = "Shader", ["onlr.tileset"] = "Tile" }
+
+-- The place in ONLR that edits a file, or nil for a file that ONLR does not edit, such as a script.
+local function editorOf(path)
   local kind = fs.kindOf(path)
-  if kind and kind.opens and kind.name:match("^onlr%.") then
-    fs.openFile(path)
-  elseif process.programOf(path) ~= "" then
+  if kind and kind.name == "onlr.manifest" then
+    return path == "manifest.lua" and "Project settings" or path:match("^packages/[^/]+/manifest%.lua$") and "Packages" or nil
+  end
+  return kind and PLACES[kind.name]
+end
+
+local function isCode(path)
+  return path:match("%.lua$") ~= nil or path:match("%.glsl$") ~= nil
+end
+
+---Names the place where shared.openFile opens a file, such as Node or the code editor, for a tooltip.
+---@param path string
+---@return string
+function shared.placeOf(path)
+  local place = editorOf(path)
+  local program = not place and process.words(process.programOf(path))[1]
+  return place or program and program:match("[^/\\]*$") or isCode(path) and "the code editor" or "the asset viewer"
+end
+
+---Opens a file that ONLR does not edit: with the program that the user chose for its ending (OpenECS-std DESIGN 20), else a Lua or GLSL
+---file in the user's code editor, and any other file in the asset viewer (DESIGN 13.7).
+---@param path string
+function shared.openOther(path)
+  if process.programOf(path) ~= "" then
     local opened, why = process.openPath(project.folder() .. path)
     if not opened then
-      require("console").add(("%s did not open: %s"):format(path, tostring(why)), "warn", nil, "onlr")
+      console.add(("%s did not open: %s"):format(path, tostring(why)), "warn", nil, "onlr")
     end
-  elseif path:match("%.lua$") or path:match("%.glsl$") then
-    require("console").open(path, 1)
+  elseif isCode(path) then
+    console.open(path, 1)
   else
     require("viewer").open(project.folder() .. path)
+  end
+end
+
+---Opens a project's file where it is edited, as a double click in the files panel does, and as every other place that opens one: a
+---file that ONLR edits with its kind's opener, which panels.lua gives fs (a node file in a node view, a graph in a graph panel, a tileset
+---in the palette, a manifest where it is edited), so a package's nodes/ and ira-scripts/ open as the project's do; and any other as
+---shared.openOther does (DESIGN 13.7).
+---@param path string The file's path in the project, such as ira-scripts/door.lua.
+function shared.openFile(path)
+  if editorOf(path) then
+    fs.openFile(path)
+  else
+    shared.openOther(path)
   end
 end
 

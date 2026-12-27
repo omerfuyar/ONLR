@@ -200,6 +200,8 @@ local function nodeProblem(entry)
   end
 end
 
+-- Adds to the preview's errors what the editor alone knows of node files, and gives the warnings (DESIGN 6.6): needs that nothing above a
+-- node or in its tree meets, and components that conflict. What a node itself lacks is among the preview's errors already.
 local function collectIssues(files, errors)
   local warnings = {}
   local manifest = project.file("manifest.lua")
@@ -216,16 +218,14 @@ local function collectIssues(files, errors)
         local seenClashes = {}
         for _, typeName in ipairs(names) do
           for _, entry in ipairs(project.componentNeeds(file, { node }, typeName)) do
-            if #entry.lacking > 0 then
-              local isStartError = entry.where == "tree" and file == startNode
-              local target = isStartError and errors or warnings
+            if #entry.lacking > 0 and entry.where ~= "node" then
+              local target = entry.where == "tree" and file == startNode and errors or warnings
               target[#target + 1] = {
                 file = file,
                 node = node.path,
                 component = typeName,
                 kind = "need",
                 where = entry.where,
-                severity = isStartError and "error" or entry.severity,
                 message = entry.message,
               }
             end
