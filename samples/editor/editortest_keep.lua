@@ -160,6 +160,8 @@ return {
     test.wait(0.2)
     test.key("Return")
     check(hasKeep(a .. ":tags", true), "a new tag gives the tags a Keep")
+    -- the game's answer puts the tag's chip into the row, which moves its Keep
+    check(waitUntil(test, function() return rects()[a .. ":tags:boss"] ~= nil end, 4), "and the row shows the tag")
     keep(a .. ":tags")
     local kept = nodeOf("A").tags or {}
     check(#kept == 1 and kept[1] == "boss", "which writes the user's tag alone:" .. text())
