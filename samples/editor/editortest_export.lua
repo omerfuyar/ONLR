@@ -167,19 +167,13 @@ local function exportTest(test)
     end
     -- a program has the new file open, as a virus scanner has: the export waits for it, and says so
     if jit.os == "Windows" then
+      -- open before the export, which writes it as it is, since an export may be done before a test finds its new file
+      local part = assert(io.open("out/Editor.love.part", "wb"))
       test.call("onlr.exportLove")
-      local part
-      help.waitUntil(test, function()
-        part = io.open("out/Editor.love.part", "rb")
-        return part ~= nil
-      end, 10)
-      check(part ~= nil, "the test has the new file open")
       check(help.waitUntil(test, function()
         return tostring(test.panel(panelOf(test, "onlr.export")).test.line):find("Another program reads Editor.love", 1, true) ~= nil
       end, 20), "the panel says what the export waits for: " .. tostring(test.panel(panelOf(test, "onlr.export")).test.line))
-      if part then
-        part:close()
-      end
+      part:close()
       local waited = waitExport("exportLove over a scanned file")
       check(waited.status:find("Wrote ", 1, true) == 1, "the export goes on once the file is closed: " .. tostring(waited.status))
     end
