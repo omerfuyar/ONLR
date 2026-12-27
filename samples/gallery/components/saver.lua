@@ -11,7 +11,10 @@ Saver.status = onlr.property.component("onlr.text", { description = "The text th
 
 function Saver:keypressed(key)
   if key == "s" then
-    self.status.text = "Saved here: walk away, take coins, then press L"
+    save.write(self.slot)
+    local info = save.info(self.slot)
+    local when = info and os.date("%H:%M:%S", info.time) or ""
+    self.status.text = ("Saved (%s): walk away, take coins, then press L"):format(when)
     save.write(self.slot)
   elseif key == "l" then
     if not save.read(self.slot) then

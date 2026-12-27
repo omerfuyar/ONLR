@@ -3,23 +3,37 @@
 ---@diagnostic disable: invisible -- the engine reads the fields of its nodes that a script does not see
 
 local component = require("onlr.library.component")
-local property = require("onlr.library.property")
+local curve = require("onlr.library.curve")
+local data = require("onlr.library.data")
+local gradient = require("onlr.library.gradient")
 local life = require("onlr.library.life")
+local nodes = require("onlr.library.node")
+local property = require("onlr.library.property")
 
 local save = {}
 
 -- The format of a snapshot, which restore checks.
 local FORMAT = 1
 
--- The kinds of property that a save keeps: values, and the paths of a file and of a node file (DESIGN 6.2).
+-- The kinds of property that onlr.saved.properties keeps: values, paths, curves, gradients, and node/component references (DESIGN 6.2, 7.3).
 local KEPT = {
   bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true,
   group = true, list = true, file = true, nodeFile = true,
+  curve = true, gradient = true, node = true, component = true,
+}
+
+-- Asset property kinds whose source path data.paths remembers, used when recreating runtime newNode components (DESIGN 7.3).
+local ASSET = {
+  image = true, shader = true, tileset = true, sound = true, font = true, values = true,
 }
 
 -- The destroyed nodes whose saved component has exists, by the node file that they came from: the top node, the root, or a
 -- spawned node, which is the scope of every node of its file. A scope that ends is let go with its notes.
 local goneIn = setmetatable({}, { __mode = "k" })
+
+local function warn(text)
+  require("onlr").warn(text)
+end
 
 -- The scope of a node: the nearest node above it, or itself, that a file made as a whole, the top node, the root or a node that
 -- onlr.tree.spawn made. nil for a node that onlr.tree.newNode made, or one under it, which no file names.
@@ -87,8 +101,240 @@ end
 
 save._kept = kept
 
--- What a node's onlr.saved keeps of it now.
-local function stateOf(node, saved)
+-- Whether a declaration holds a node or component reference anywhere inside it.
+local function hasRef(decl)
+  if decl.kind == "node" or decl.kind == "component" then
+    return true
+  end
+  for _, field in pairs(decl.fields or {}) do
+    if hasRef(field) then
+      return true
+    end
+  end
+  return decl.item ~= nil and hasRef(decl.item)
+end
+
+-- Encodes a curve into a plain array of point tables with no metatable.
+local function plainCurve(value)
+  local out = {}
+  for i, p in ipairs(value) do
+    out[i] = curve.point(p)
+  end
+  return out
+end
+
+-- Encodes one component property value into plain tables/values for a snapshot.
+-- References encode as { ref = address } (or { ref = false } when nil/missing).
+local function encodeValue(decl, value, nodeToRef, where, allowAssets)
+  local kind = decl.kind
+  if kind == "node" then
+    if value == nil then
+      return { ref = false }
+    end
+    local addr = nodeToRef[value]
+    if not addr then
+      warn(("onlr.save.snapshot: %s points to an unsaved or destroyed node, so it is saved as nil"):format(where))
+      return { ref = false }
+    end
+    return { ref = addr }
+  elseif kind == "component" then
+    if value == nil then
+      return { ref = false }
+    end
+    local target = type(value) == "table" and value.node or nil
+    local addr = target and nodeToRef[target] or nil
+    if not addr then
+      warn(("onlr.save.snapshot: %s points to a component on an unsaved or destroyed node, so it is saved as nil"):format(where))
+      return { ref = false }
+    end
+    return { ref = addr }
+  end
+  if value == nil then
+    return nil
+  end
+  if kind == "curve" then
+    return plainCurve(value)
+  elseif kind == "gradient" then
+    return gradient.plain(value)
+  elseif kind == "group" then
+    local out = {}
+    for field, fieldDecl in pairs(decl.fields) do
+      local encoded = encodeValue(fieldDecl, value[field], nodeToRef, where .. "." .. field, allowAssets)
+      if encoded ~= nil then
+        out[field] = encoded
+      end
+    end
+    return out
+  elseif kind == "list" then
+    local out = {}
+    for i = 1, #value do
+      out[i] = encodeValue(decl.item, value[i], nodeToRef, where .. "[" .. i .. "]", allowAssets)
+    end
+    return out
+  elseif allowAssets and ASSET[kind] then
+    if kind == "values" then
+      local out = {}
+      for field, v in pairs(value) do
+        if curve.isCurve(v) then
+          out[field] = plainCurve(v)
+        elseif gradient.isGradient(v) then
+          out[field] = gradient.plain(v)
+        elseif type(v) == "userdata" then
+          local path = data.paths[v]
+          if path then
+            out[field] = property.copy(path)
+          else
+            warn(("onlr.save.snapshot: %s.%s holds a runtime asset with no project file path and is not saved"):format(where, tostring(field)))
+          end
+        else
+          out[field] = property.copy(v)
+        end
+      end
+      return out
+    end
+    local path = data.paths[value]
+    if path == nil then
+      warn(("onlr.save.snapshot: %s holds a runtime %s with no project file path and is not saved"):format(where, kind))
+      return nil
+    end
+    return property.copy(path)
+  end
+  return property.copy(value)
+end
+
+-- Decodes one saved value containing node/component references (top-level or nested in group/list) after all nodes exist.
+local function decodeRefValue(decl, raw, refToNode, ctx, prop, where)
+  local kind = decl.kind
+  if kind == "node" then
+    if type(raw) ~= "table" or raw.ref == false or raw.ref == nil then
+      return nil
+    end
+    local target = refToNode[raw.ref]
+    if not target or target._destroyed then
+      warn(("onlr.save.restore: %s refers to a node that is no longer in the tree, restored as nil"):format(where))
+      return nil
+    end
+    return target
+  elseif kind == "component" then
+    if type(raw) ~= "table" or raw.ref == false or raw.ref == nil then
+      return nil
+    end
+    local target = refToNode[raw.ref]
+    if not target or target._destroyed then
+      warn(("onlr.save.restore: %s refers to a node that is no longer in the tree, restored as nil"):format(where))
+      return nil
+    end
+    local comp = target._byType[decl.type]
+    if not comp then
+      warn(("onlr.save.restore: %s expects %s on node %s, which lacks it, restored as nil"):format(where, decl.type, target.name))
+      return nil
+    end
+    return comp
+  elseif kind == "group" then
+    local out = property.copy(decl.default)
+    raw = type(raw) == "table" and raw or {}
+    for field, fieldDecl in pairs(decl.fields) do
+      local v = raw[field]
+      if hasRef(fieldDecl) then
+        out[field] = decodeRefValue(fieldDecl, v, refToNode, ctx, prop .. "." .. field, where .. "." .. field)
+      elseif v ~= nil then
+        out[field] = property.convert(fieldDecl, v, ctx, prop .. "." .. field, function() return nil end)
+      else
+        out[field] = property.convert(fieldDecl, fieldDecl.default, ctx, prop .. "." .. field, function() return nil end)
+      end
+    end
+    return out
+  elseif kind == "list" then
+    local out = {}
+    for i = 1, type(raw) == "table" and #raw or 0 do
+      out[i] = decodeRefValue(decl.item, raw[i], refToNode, ctx, prop .. "[" .. i .. "]", where .. "[" .. i .. "]")
+    end
+    return out
+  end
+  return property.convert(decl, raw, ctx, prop, function() return nil end)
+end
+
+-- Whether a node is a direct runtime node created by onlr.tree.newNode (no file path and not spawned from a file).
+local function isCreated(node)
+  return node._path == nil and node._spawned == nil
+end
+
+-- The scope-local key of a node: its file path, or "" for a scope root with no file path (empty top node or newNode).
+local function keyOf(scope, node)
+  return node._path or (node == scope and "" or nil)
+end
+
+-- Every static node of a scope by its scope-local key (skipping tree.root when walking tree.top, and skipping spawned/newNode children).
+local function index(scope, out, order)
+  local tree = require("onlr.library.tree")
+  local root = scope == tree.top and tree.root or nil
+  local function walk(n)
+    local key = keyOf(scope, n)
+    if key ~= nil then
+      out[key] = n
+      if order then
+        order[#order + 1] = key
+      end
+    end
+    for _, child in ipairs(n._children) do
+      if child ~= root and not child._spawned and not isCreated(child) and not child._destroyed then
+        walk(child)
+      end
+    end
+  end
+  walk(scope)
+  return out
+end
+
+-- Direct dynamic children (spawned or newNode) under any static node of a scope, in tree order.
+local function dynamicIn(scope)
+  local tree = require("onlr.library.tree")
+  local root = scope == tree.top and tree.root or nil
+  local spawned, created = {}, {}
+  local function walk(n)
+    for _, child in ipairs(n._children) do
+      if child ~= root and not child._destroyed then
+        if child._spawned then
+          spawned[#spawned + 1] = child
+        elseif isCreated(child) then
+          created[#created + 1] = child
+        elseif child._path then
+          walk(child)
+        end
+      end
+    end
+  end
+  walk(scope)
+  return spawned, created
+end
+
+-- Pass 1 of snapshot: discovers every node that will survive restore and records its canonical snapshot address in nodeToRef.
+local function discoverScope(scope, prefix, nodeToRef)
+  local nodesMap = index(scope, {})
+  for key, node in pairs(nodesMap) do
+    nodeToRef[node] = prefix .. "|" .. key
+  end
+  local spawned, created = dynamicIn(scope)
+  local keptSpawned, keptCreated = {}, {}
+  for _, child in ipairs(spawned) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
+    if saved and saved.exists then
+      keptSpawned[#keptSpawned + 1] = child
+      discoverScope(child, prefix .. "|s" .. #keptSpawned, nodeToRef)
+    end
+  end
+  for _, child in ipairs(created) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
+    if saved and saved.exists then
+      keptCreated[#keptCreated + 1] = child
+      discoverScope(child, prefix .. "|n" .. #keptCreated, nodeToRef)
+    end
+  end
+  return keptSpawned, keptCreated
+end
+
+-- What a file or spawned node's onlr.saved keeps of it now.
+local function stateOf(node, saved, nodeToRef)
   local state = {}
   if saved.place then
     state.place = { node.posX, node.posY, node.rot, node.sclX, node.sclY, node._z }
@@ -103,9 +349,10 @@ local function stateOf(node, saved)
   for _, name in ipairs(saved.properties) do
     local c, prop, decl = named(node, name, "onlr.save.snapshot")
     if not kept(decl) then
-      error(("onlr.save.snapshot: the property %s of the node %s is of the kind %s, which a save does not keep: only values and paths"):format(name, node.name, decl.kind), 0)
+      error(("onlr.save.snapshot: the property %s of the node %s is of the kind %s, which a save does not keep: only values, paths, curves, gradients and references"):format(name, node.name, decl.kind), 0)
     end
-    values[name] = property.copy(c[prop])
+    local where = ("property %s of node %s"):format(name, node.name)
+    values[name] = encodeValue(decl, c[prop], nodeToRef, where, false)
   end
   if next(values) then
     state.values = values
@@ -113,81 +360,114 @@ local function stateOf(node, saved)
   return state
 end
 
--- Every node of a scope by its path, not those of a spawned node under it, which is a scope of its own.
-local function index(scope, out, order)
-  local function walk(n)
-    if n._path then
-      out[n._path] = n
-      if order then
-        order[#order + 1] = n._path
-      end
-    end
-    for _, child in ipairs(n._children) do
-      if not child._spawned and not child._destroyed then
-        walk(child)
-      end
-    end
-  end
-  walk(scope)
-  return out
-end
-
--- The spawned nodes whose parent is a node of the scope: each is a scope of its own.
-local function spawnedIn(scope, out)
-  local function walk(n)
-    for _, child in ipairs(n._children) do
-      if not child._destroyed then
-        if child._spawned then
-          out[#out + 1] = child
-        elseif child._path then
-          walk(child)
+-- Serializes all non-removing components of a runtime newNode so restore recreates it whole (DESIGN 7.3).
+local function componentsOf(node, nodeToRef)
+  local list = {}
+  for _, r in ipairs(node._records) do
+    if not r.removing then
+      local info = r.type
+      local c = r.component
+      local values, refs = {}, {}
+      for _, p in ipairs(info.properties) do
+        local where = ("property %s.%s of node %s"):format(info.name, p.name, node.name)
+        local encoded = encodeValue(p.decl, c[p.name], nodeToRef, where, true)
+        if encoded ~= nil then
+          if hasRef(p.decl) then
+            refs[p.name] = encoded
+          else
+            values[p.name] = encoded
+          end
         end
       end
+      local entry = { type = info.name }
+      if r.enabled == false then
+        entry.enabled = false
+      end
+      if next(values) then
+        entry.values = values
+      end
+      if next(refs) then
+        entry.refs = refs
+      end
+      list[#list + 1] = entry
     end
   end
-  walk(scope)
-  return out
+  return list
 end
 
--- A scope's part of a snapshot: its saved nodes, those destroyed, and its spawned nodes that are saved.
-local function snapScope(scope)
-  local part = { nodes = {}, gone = {}, spawned = {} }
-  for path, node in pairs(index(scope, {})) do
-    local saved = node._byType["onlr.saved"]
-    if saved then
-      part.nodes[path] = stateOf(node, saved)
+-- Pass 2 of snapshot: builds the plain-table snapshot for a scope using the full nodeToRef map.
+local function snapScope(scope, nodeToRef)
+  local part = { nodes = {}, gone = {}, spawned = {}, created = {} }
+  if not isCreated(scope) then
+    for key, node in pairs(index(scope, {})) do
+      local saved = node._byType["onlr.saved"] --[[@as onlr.saved?]]
+      if saved then
+        part.nodes[key] = stateOf(node, saved, nodeToRef)
+      end
     end
+    for path in pairs(goneIn[scope] or {}) do
+      part.gone[#part.gone + 1] = path
+    end
+    table.sort(part.gone)
   end
-  for path in pairs(goneIn[scope] or {}) do
-    part.gone[#part.gone + 1] = path
-  end
-  table.sort(part.gone)
-  for _, child in ipairs(spawnedIn(scope, {})) do
-    local saved = child._byType["onlr.saved"]
+  local spawned, created = dynamicIn(scope)
+  for _, child in ipairs(spawned) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
     if saved and saved.exists then
-      local inner = snapScope(child)
+      local inner = snapScope(child, nodeToRef)
       inner.file = child._spawned
-      inner.parent = child._parent._path
+      inner.parent = keyOf(scope, child._parent)
       part.spawned[#part.spawned + 1] = inner
     end
+  end
+  for _, child in ipairs(created) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
+    if saved and saved.exists then
+      local inner = snapScope(child, nodeToRef)
+      inner.name = child.name
+      inner.parent = keyOf(scope, child._parent)
+      if saved.place then
+        inner.place = { child.posX, child.posY, child.rot, child.sclX, child.sclY, child._z }
+      end
+      if saved.active then
+        inner.active = child._active
+      end
+      if saved.tags then
+        inner.tags = child:getTags()
+      end
+      inner.components = componentsOf(child, nodeToRef)
+      part.created[#part.created + 1] = inner
+    end
+  end
+  if #part.created == 0 then
+    part.created = nil
   end
   return part
 end
 
 ---What the game's onlr.saved components keep now, as a plain table of numbers, texts, booleans and tables, which a library
 ---such as binser turns into bytes: the root's node file, and for the top node and the root, each saved node's place, whether it
----is on, its tags and its properties, the nodes that were destroyed, and the spawned nodes that are saved (DESIGN 7.3).
+---is on, its tags and its properties (including curves, gradients and node/component references), the nodes that were destroyed,
+---the spawned nodes that are saved, and runtime nodes made with onlr.tree.newNode that are saved (DESIGN 7.3).
 ---@return table
 function save.snapshot()
   local tree = require("onlr.library.tree")
   if not tree.root then
     error("onlr.save.snapshot: the root is not loaded yet", 2)
   end
-  return { format = FORMAT, root = tree.rootFile, top = snapScope(tree.top), main = snapScope(tree.root) }
+  local nodeToRef = {}
+  discoverScope(tree.top, "top", nodeToRef)
+  discoverScope(tree.root, "main", nodeToRef)
+  return {
+    format = FORMAT,
+    root = tree.rootFile,
+    top = snapScope(tree.top, nodeToRef),
+    main = snapScope(tree.root, nodeToRef),
+  }
 end
 
--- Lays a saved state over a node, as a script would set it.
-local function apply(node, state, file)
+-- Lays a saved state over a static or spawned node; queues any reference-bearing properties into pendingRefs for Pass 2.
+local function apply(node, state, file, pendingRefs)
   local saved = node._byType["onlr.saved"]
   if state.place then
     local p = state.place
@@ -209,46 +489,123 @@ local function apply(node, state, file)
     local value = state.values[name]
     local c, prop, decl = named(node, name, "onlr.save.restore")
     local ctx = { file = file, node = node.name, component = name:match("^(.+)%.[^.]+$"), holds = {} }
-    c[prop] = property.convert(decl, value, ctx, prop, function()
-      return nil
-    end)
+    if hasRef(decl) then
+      pendingRefs[#pendingRefs + 1] = {
+        node = node, component = c, prop = prop, decl = decl, raw = value, ctx = ctx,
+        where = ("property %s of node %s"):format(name, node.name),
+      }
+    else
+      c[prop] = property.convert(decl, value, ctx, prop, function()
+        return nil
+      end)
+    end
   end
   if state.active ~= nil and saved then
     node:setActive(state.active)
   end
 end
 
-local function restoreScope(scope, part, file)
+-- Builds one runtime newNode detached (components assigned without calling life.enter yet), attaches it to parent,
+-- queues its references for Pass 2 and its component records for Pass 3, then recurses into its saved children.
+local restoreScope
+local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pendingEnter)
+  local node = nodes.new(entry.name or "")
+  if entry.place then
+    local p = entry.place
+    node.posX, node.posY, node.rot, node.sclX, node.sclY = p[1], p[2], p[3], p[4], p[5]
+    node._z = p[6] or 0
+  end
+  if entry.tags then
+    node._tags = property.copy(entry.tags)
+  end
+  if entry.active ~= nil then
+    node._active = entry.active and true or false
+  end
+  local made = {}
+  for _, compEntry in ipairs(entry.components or {}) do
+    local info = component.type(compEntry.type)
+    local r = component.make(node, info)
+    made[#made + 1] = r
+    local vals = compEntry.values and property.copy(compEntry.values) or {}
+    if compEntry.enabled == false then
+      vals.enabled = false
+    end
+    nodes.assign(r, vals)
+    if compEntry.refs then
+      local c = r.component
+      for _, p in ipairs(info.properties) do
+        local rawRef = compEntry.refs[p.name]
+        if rawRef ~= nil then
+          local ctx = { file = "a save", node = node.name, component = info.name, holds = r.holds }
+          pendingRefs[#pendingRefs + 1] = {
+            node = node, component = c, prop = p.name, decl = p.decl, raw = rawRef, ctx = ctx,
+            where = ("property %s.%s of node %s"):format(info.name, p.name, node.name),
+          }
+        end
+      end
+    end
+  end
+  nodes.attach(node, parent)
+  refToNode[prefix .. "|"] = node
+  if #made > 0 then
+    pendingEnter[#pendingEnter + 1] = { records = made, node = node }
+  end
+  restoreScope(node, entry, "a save", prefix, refToNode, pendingRefs, pendingEnter)
+end
+
+-- Pass 1 of restore: applies static states, removes destroyed nodes, recreates saved spawned and newNode children,
+-- and registers every surviving node in refToNode.
+function restoreScope(scope, part, file, prefix, refToNode, pendingRefs, pendingEnter)
   local tree = require("onlr.library.tree")
   local order = {}
-  local nodes = index(scope, {}, order)
-  -- what is saved of this scope replaces what the scope spawned and saves, so nothing is there twice
-  for _, child in ipairs(spawnedIn(scope, {})) do
-    local saved = child._byType["onlr.saved"]
+  local nodesMap = index(scope, {}, order)
+  for key, node in pairs(nodesMap) do
+    refToNode[prefix .. "|" .. key] = node
+  end
+  -- what is saved of this scope replaces what the scope dynamically created and saves, so nothing is there twice
+  local oldSpawned, oldCreated = dynamicIn(scope)
+  for _, child in ipairs(oldSpawned) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
+    if saved and saved.exists then
+      child:destroy()
+    end
+  end
+  for _, child in ipairs(oldCreated) do
+    local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
     if saved and saved.exists then
       child:destroy()
     end
   end
   -- in the tree's order, a parent before its children, so each restore calls enable and disable in the same order (DESIGN 7.3)
-  local states = part.nodes or {}
-  for _, path in ipairs(order) do
-    if states[path] then
-      apply(nodes[path], states[path], file)
+  if not isCreated(scope) then
+    local states = part.nodes or {}
+    for _, key in ipairs(order) do
+      if states[key] then
+        apply(nodesMap[key], states[key], file, pendingRefs)
+      end
+    end
+    for _, path in ipairs(part.gone or {}) do
+      local node = nodesMap[path]
+      if node and node ~= scope then
+        node:destroy()
+        goneIn[scope] = goneIn[scope] or {}
+        goneIn[scope][path] = true
+      end
     end
   end
-  for _, path in ipairs(part.gone or {}) do
-    local node = nodes[path]
-    if node and node ~= scope then
-      node:destroy()
-      goneIn[scope] = goneIn[scope] or {}
-      goneIn[scope][path] = true
-    end
-  end
-  for _, inner in ipairs(part.spawned or {}) do
-    local parent = nodes[inner.parent]
+  for i, inner in ipairs(part.spawned or {}) do
+    local parentKey = inner.parent ~= nil and inner.parent or ""
+    local parent = nodesMap[parentKey]
     if parent and not parent._destroyed then
       local node = tree.spawn(inner.file, nil, nil, parent)
-      restoreScope(node, inner, inner.file)
+      restoreScope(node, inner, inner.file, prefix .. "|s" .. i, refToNode, pendingRefs, pendingEnter)
+    end
+  end
+  for i, inner in ipairs(part.created or {}) do
+    local parentKey = inner.parent ~= nil and inner.parent or ""
+    local parent = nodesMap[parentKey]
+    if parent and not parent._destroyed then
+      restoreCreated(parent, inner, prefix .. "|n" .. i, refToNode, pendingRefs, pendingEnter)
     end
   end
 end
@@ -257,8 +614,8 @@ end
 local waiting
 
 ---Puts a snapshot back: loads its root's node file in place of the root when the frame ends, as onlr.tree.loadRoot does, then
----sets each saved node's place, whether it is on, its tags and its properties, destroys the nodes that were destroyed and spawns the saved
----spawned nodes again, before any of them starts. The top node stays, and gets what the snapshot keeps of it (DESIGN 7.3).
+---sets each saved node's place, whether it is on, its tags and its properties, destroys the nodes that were destroyed, spawns the saved
+---spawned nodes and recreates saved newNode nodes again, before any of them starts. The top node stays, and gets what the snapshot keeps of it (DESIGN 7.3).
 ---@param snapshot table what onlr.save.snapshot gave
 function save.restore(snapshot)
   life.guard("onlr.save.restore")
@@ -277,8 +634,20 @@ function save._rootLoaded()
   end
   waiting = nil
   local tree = require("onlr.library.tree")
-  restoreScope(tree.top, snapshot.top or {}, tree.top._file or "the top node")
-  restoreScope(tree.root, snapshot.main or {}, snapshot.root)
+  local refToNode, pendingRefs, pendingEnter = {}, {}, {}
+  restoreScope(tree.top, snapshot.top or {}, tree.top._file or "the top node", "top", refToNode, pendingRefs, pendingEnter)
+  restoreScope(tree.root, snapshot.main or {}, snapshot.root, "main", refToNode, pendingRefs, pendingEnter)
+  -- Pass 2: resolve every node/component reference now that all file, spawned, and newNode nodes exist
+  for _, item in ipairs(pendingRefs) do
+    item.component[item.prop] = decodeRefValue(item.decl, item.raw, refToNode, item.ctx, item.prop, item.where)
+  end
+  -- Pass 3: load and enable recreated newNode components now that all their values and references are in place
+  for _, item in ipairs(pendingEnter) do
+    if not item.node._destroyed then
+      life.inherit(item.node)
+      life.enter(item.records, item.node)
+    end
+  end
 end
 
 return save

@@ -9,7 +9,7 @@ local binser = require("binser")
 check.fixedTime(1 / 60)
 
 -- Each run starts without the saves of the last.
-for _, slot in ipairs({ "slot1", "slot2", "slot3" }) do
+for _, slot in ipairs({ "slot1", "slot2", "slot3", "slot_ext", "alpha", "beta" }) do
   save.remove(slot)
 end
 
@@ -141,5 +141,124 @@ check.run(function()
   check.equal(count, 2, "binser.readFile reads its values")
   check.equal(values[1].a, 1, "a table")
   check.equal(values[2], "two", "and a text")
+
+  -- Curves, gradients, references (node/component/list/nil/unsaved) and runtime newNode nodes (DESIGN 7.3).
+  onlr.tree.loadRoot("nodes/start.lua")
+  check.frames(2)
+  local root = onlr.tree.root
+  player = assert(onlr.tree.find("Player"))
+  local pcomp = player.components.player
+  local door = assert(onlr.tree.find("Door"))
+  local coinB = assert(onlr.tree.find("Coin B"))
+  local bullet = onlr.tree.spawn("nodes/bullet.lua", 44, 55, root)
+  onlr.tree.spawn("nodes/spark.lua", 1, 2, root)
+
+  -- Build a runtime newNode tree with components, tags, a disabled component, a nested newNode, and a nested spawn.
+  local beacon = onlr.tree.newNode("Beacon", root)
+  beacon.posX, beacon.posY, beacon.rot, beacon.sclX, beacon.sclY = 95, 42, 0.25, 2, 2
+  beacon:setZ(3)
+  beacon:addTag("custom")
+  beacon:addComponent("onlr.shape", { kind = "circle", radius = 9 })
+  beacon:addComponent("onlr.paint", { color = { 0.2, 0.9, 0.4, 1 }, enabled = false })
+  beacon:addComponent("onlr.text", { text = "Beacon", font = { size = 18 } })
+  local beaconPlayer = beacon:addComponent("player", { coins = 7 })
+  beacon:addComponent("onlr.saved", { place = true, active = true, tags = true, exists = true })
+  local sub = onlr.tree.newNode("SubBeacon", beacon)
+  sub.posX, sub.posY = 5, 6
+  sub:addComponent("onlr.saved", { place = true, exists = true })
+  onlr.tree.spawn("nodes/bullet.lua", 10, 20, beacon)
+  -- Unsaved newNode must not come back on restore.
+  local temp = onlr.tree.newNode("Temp", root)
+  temp.posX = 123
+  -- Saved newNode under tree.top must restore and not duplicate across reloads.
+  local topNote = onlr.tree.newNode("TopNote", onlr.tree.top)
+  topNote.posX = 77
+  topNote:addComponent("onlr.saved", { place = true, exists = true })
+
+  -- Set curves, gradients, and circular/cross-scope references.
+  local customCurve = onlr.curve.new({ { x = 0, y = 0.2, blend = "steps" }, { x = 0.5, y = 0.8, slope = 1.5 }, { x = 1, y = 1 } })
+  local expectedAt75 = customCurve:at(0.75)
+  pcomp.ease = customCurve
+  pcomp.ramp = onlr.gradient.new({ stops = { { position = 0, color = { 1, 0, 0, 1 } }, { position = 0.5, color = { 0, 1, 0, 1 } }, { position = 1, color = { 0, 0, 1, 1 } } }, blend = "steps" })
+  pcomp.target = beacon
+  pcomp.targetSwitch = door.components.switch
+  pcomp.allies = { coinB, bullet, sub }
+  beaconPlayer.target = player
+  player.components.onlr.saved.properties = { "player.coins", "player.ease", "player.ramp", "player.target", "player.targetSwitch", "player.allies" }
+  check.frames(1)
+
+  save.write("slot_ext")
+  onlr.tree.loadRoot("nodes/other.lua")
+  check.frames(1)
+  check.equal(save.read("slot_ext"), true, "reads extended save")
+  check.frames(1)
+
+  player = assert(onlr.tree.find("Player"))
+  pcomp = player.components.player
+  door = assert(onlr.tree.find("Door"))
+  coinB = assert(onlr.tree.find("Coin B"))
+  local restoredBeacon = assert(onlr.tree.find("Beacon"), "saved newNode is recreated")
+  local restoredSub = assert(onlr.tree.find("SubBeacon"), "nested saved newNode is recreated")
+  check.equal(onlr.tree.find("Temp"), nil, "unsaved newNode is not recreated")
+  check.equal(#onlr.tree.findAll("TopNote"), 1, "top-node saved newNode is not duplicated")
+  check.equal(assert(onlr.tree.find("TopNote")).posX, 77, "top-node saved newNode keeps its place")
+  check.equal({ restoredBeacon.posX, restoredBeacon.posY, restoredBeacon.rot, restoredBeacon.sclX, restoredBeacon:getZ() }, { 95, 42, 0.25, 2, 3 },
+    "newNode keeps its transform and z")
+  check.equal(restoredBeacon:getTags(), { "custom" }, "newNode keeps its tags")
+  check.equal(restoredBeacon.components.onlr.shape.kind, "circle", "newNode recreates its shape kind")
+  check.equal(restoredBeacon.components.onlr.shape.radius, 9, "newNode recreates its shape radius")
+  check.equal(restoredBeacon.components.onlr.paint:isEnabled(), false, "newNode keeps disabled component state")
+  check.equal(restoredBeacon.components.onlr.text.text, "Beacon", "newNode keeps text component values")
+  check.equal(restoredBeacon.components.onlr.text.font:getHeight(), love.graphics.newFont(18):getHeight(), "newNode restores font asset size via data.paths")
+  check.equal(restoredBeacon.components.player.coins, 7, "newNode keeps script component values")
+  check.equal(restoredBeacon.components.player.target, player, "newNode keeps reference back to file node")
+  check.equal(restoredSub:getParent(), restoredBeacon, "nested newNode keeps its parent")
+  check.equal(#onlr.tree.findAll("Bullet"), 2, "root spawn and spawn nested under newNode both restore")
+
+  -- Curves & gradients restore with working metatables and exact values.
+  check.ok(math.abs(pcomp.ease:at(0.25) - 0.2) < 1e-6, "saved curve restores steps segment")
+  check.ok(pcomp.ease[2].y == 0.8 and pcomp.ease[2].slope == 1.5 and math.abs(pcomp.ease:at(0.75) - expectedAt75) < 1e-6,
+    "saved curve restores point and slope")
+  local rr, rg, rb = pcomp.ramp:at(0.75)
+  check.equal({ rr, rg, rb }, { 0, 1, 0 }, "saved gradient restores stops and steps blend")
+
+  -- References restore across file, spawned, and newNode scopes.
+  check.equal(pcomp.target, restoredBeacon, "node reference restores across file -> newNode")
+  check.equal(pcomp.targetSwitch, door.components.switch, "component reference restores")
+  check.equal(#pcomp.allies, 3, "list of node references restores")
+  check.equal(pcomp.allies[1], coinB, "list ref 1 points to file node")
+  check.equal(pcomp.allies[3], restoredSub, "list ref 3 points to nested newNode")
+
+  -- Reference pointing to an unsaved node warns and restores cleanly as nil without crashing.
+  local ephemeral = onlr.tree.spawn("nodes/spark.lua", 3, 4, onlr.tree.root)
+  pcomp.target = ephemeral
+  pcomp.targetSwitch = nil
+  local snapWarn = onlr.save.snapshot()
+  onlr.save.restore(snapWarn)
+  check.frames(1)
+  player = assert(onlr.tree.find("Player"))
+  check.equal(player.components.player.target, nil, "unsaved node reference restores as nil")
+  check.equal(player.components.player.targetSwitch, nil, "nil component reference stays nil")
+  -- Clean up top-node test node.
+  assert(onlr.tree.find("TopNote")):destroy()
+  check.frames(1)
+
+  -- binser.save.list() and binser.save.info(slot) (DESIGN 11.15).
+  for _, slot in ipairs({ "slot1", "slot2", "slot3", "slot_ext", "alpha", "beta" }) do
+    save.remove(slot)
+  end
+  check.equal(#save.list(), 0, "save.list ignores non-.sav files like plain.bin")
+  check.equal(save.info("alpha"), nil, "save.info returns nil for missing slot")
+  save.write("beta")
+  save.write("alpha")
+  local info = save.info("alpha")
+  check.ok(info ~= nil and info.slot == "alpha" and type(info.time) == "number" and info.time > 0, "save.info returns slot and Unix modtime")
+  local list = save.list()
+  check.equal(#list, 2, "save.list returns all .sav slots")
+  check.ok(list[1].time >= list[2].time, "save.list is sorted newest first")
+  check.ok((list[1].slot == "alpha" and list[2].slot == "beta") or (list[1].slot == "beta" and list[2].slot == "alpha"),
+    "save.list names both saved slots")
+  save.remove("alpha")
+  save.remove("beta")
   love.filesystem.remove("plain.bin")
 end)
