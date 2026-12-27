@@ -5,7 +5,7 @@ local fs = require("fs")
 local format = require("format")
 local resolve = require("resolve")
 local cache = require("projectfiles")
-local absolute, makeFolder, writeFile, isNodeFile = cache.absolute, cache.makeFolder, cache.writeFile, cache.isNodeFile
+local absolute, isNodeFile = cache.absolute, cache.isNodeFile
 local getFile, source, dropTrees, tree = cache.getFile, cache.source, cache.dropTrees, cache.tree
 local edit, saveFile = cache.edit, cache.saveFile
 local eachReference = resolve.references
@@ -355,11 +355,22 @@ local function setFields(file, changes, label)
   return setNodes(file, nodes, label)
 end
 
+-- Sets a property of the nodes' components of a type as one change: value is every node's, or a function that gives each node's from its own
+-- (DESIGN 13.4).
 local function setProperty(file, paths, typeName, name, value)
   return edit("Change " .. name, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
-      setValue(node, typeName, name, value)
+      local new = value
+      if type(value) == "function" then
+        local c = node.components[typeName]
+        local own = c and c.values[name]
+        if own == nil then
+          own = defaultOf(declOf(typeName, name), name)
+        end
+        new = value(own)
+      end
+      setValue(node, typeName, name, new)
     end
   end, mergeKey(file, paths, typeName, name))
 end

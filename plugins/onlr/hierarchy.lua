@@ -9,7 +9,6 @@ local project = require("project")
 local services = require("services")
 local nodeview = require("nodeview")
 local console = require("console")
-local fs = require("fs")
 local shared = require("shared")
 local instanceChanges = require("changes")
 

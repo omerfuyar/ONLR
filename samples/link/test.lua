@@ -419,23 +419,25 @@ local function game()
   check.ok(has(again.nodes, tree.nodes[1].n, "path"), "fresh: all the bounds again")
   -- a view that grows a little keeps its memory, which has room to grow, as at each step of a divider's drag; one that outgrows it gets
   -- new memory (DESIGN 12.4)
-  local function frameOf(width, height)
+  -- its frames take the memory's two slots in turn, and how many it draws before it reads the new size is chance, so it is asked until
+  -- one of that size is in the slot
+  local function frameOf(width, height, slot)
     runner.send({ type = "view", id = 1, width = width, height = height })
     local frame
     repeat
       runner.send({ type = "shown", id = 1 })
       frame = assert(runner.expect("frame"), "no frame of the resized view")
-    until frame.width == width and frame.height == height
+    until frame.width == width and frame.height == height and frame.slot == slot
     return frame
   end
-  local first = frameOf(200, 100)
-  local grown = frameOf(210, 110)
-  local outgrown = frameOf(400, 300)
-  check.equal({ grown.memory == first.memory, outgrown.memory ~= first.memory, first.memorySize >= 200 * 100 * 4 * 2 * 1.5 },
-    { true, true, true }, "memory kept while the frames fit, and made again when they outgrow it")
+  local first = frameOf(200, 100, 0)
   -- each slot starts at a fixed place of the memory, whatever the frame's size, so a smaller frame in the second slot never writes over
   -- a larger one in the first, still on its way (DESIGN 12.4)
-  check.equal(grown.slot == 1 and grown.memorySize, first.memorySize, "the grown frame is in the second slot of the same memory")
+  local grown = frameOf(210, 110, 1)
+  local outgrown = frameOf(400, 300, 0)
+  check.equal({ grown.memory == first.memory, outgrown.memory ~= first.memory, first.memorySize >= 200 * 100 * 4 * 2 * 1.5 },
+    { true, true, true }, "memory kept while the frames fit, and made again when they outgrow it")
+  check.equal(grown.memorySize, first.memorySize, "the grown frame, in the second slot, is in a memory of the same size")
   runner.send({ type = "view", id = 1, closed = true })
 
   -- Stop ends the game.

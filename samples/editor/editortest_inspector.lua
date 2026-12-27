@@ -534,6 +534,101 @@ return {
     test.key("Ctrl+Z")
     test.key("Ctrl+Z")
 
+    -- chosen nodes whose values differ (DESIGN 13.4): a part that is the same on all of them shows, and another is empty; a change of a part
+    -- leaves each node the other parts of its own, a linked number follows by each node's ratio, and + gives each one's list an item
+    do
+      local START, BOTH = "nodes/start.lua", "aaaaaa,bbbbbb"
+      help.makeFolder(test, "sounds")
+      for _, name in ipairs({ "beep.wav", "hum.wav" }) do
+        help.write("sounds/" .. name, read("../../../../samples/audio/sounds/" .. name))
+      end
+      local function give(path, typeName, values)
+        for name, value in pairs(values) do
+          local ok = test.call("onlr.setProperty", START, { path }, typeName, name, value)
+          check(ok.ok, tostring(ok.error))
+        end
+      end
+      -- what the two nodes hold of a property, in one line each
+      local function held(typeName, name)
+        local function line(value)
+          if type(value) ~= "table" then
+            return tostring(value)
+          end
+          local keys, parts = {}, {}
+          for key in pairs(value) do
+            keys[#keys + 1] = key
+          end
+          table.sort(keys)
+          for i, key in ipairs(keys) do
+            parts[i] = (type(key) == "number" and "" or key .. " ") .. line(value[key])
+          end
+          return table.concat(parts, ", ")
+        end
+        local both = {}
+        for i = 1, 2 do
+          local values = assert(load(test.call("onlr.text", START), START, "t", {}))().children[i].components
+          for part in typeName:gmatch("[^.]+") do
+            values = values[part]
+          end
+          both[i] = line(values[name])
+        end
+        return table.concat(both, " | ")
+      end
+      local function waitHeld(typeName, name, wanted, what)
+        check(waitUntil(test, function()
+          return held(typeName, name) == wanted
+        end), ("%s: %s in place of %s"):format(what, held(typeName, name), wanted))
+      end
+      local function typed(id, text)
+        test.click(inspected(id, 0.4))
+        test.key("Ctrl+A")
+        test.text(text)
+        test.key("Return")
+      end
+      give("aaaaaa", "thing", { offset = { x = 1, y = 11 }, skin = { image = "images/coin.png", frame = 3 }, sound = "sounds/beep.wav", tags = { "one" } })
+      give("bbbbbb", "thing", { offset = { x = 2, y = 22 }, skin = { frame = 5 }, sound = "sounds/hum.wav", tags = { "two", "three" } })
+      give("aaaaaa", "onlr.shape", { width = 10, height = 20 })
+      give("bbbbbb", "onlr.shape", { width = 30, height = 90 })
+      test.call("onlr.choose", START, { "aaaaaa", "bbbbbb" })
+      check(waitUntil(test, function()
+        return test.panel(panelOf(test, "onlr.inspector")).test.rects[BOTH .. ":thing:offset:x"] ~= nil
+      end), "the inspector shows what both nodes have")
+
+      typed(BOTH .. ":thing:offset:x", "7")
+      waitHeld("thing", "offset", "x 7, y 11 | x 7, y 22", "a vector's x")
+      typed(BOTH .. ":thing:box.width", "50")
+      typed(BOTH .. ":thing:offset:y", "8")
+      waitHeld("thing", "offset", "x 7, y 8 | x 7, y 8", "and its y")
+      test.click(inspected(BOTH .. ":thing:sound:stream", 0.5))
+      waitHeld("thing", "sound", "path sounds/beep.wav, stream true | path sounds/hum.wav, stream true", "a sound's Stream")
+      test.click(inspected(BOTH .. ":thing:skin"))
+      typed(BOTH .. ":thing:skin.frame", "9")
+      waitHeld("thing", "skin", "frame 9, image images/coin.png | frame 9", "a group's field")
+      if not test.panel(panelOf(test, "onlr.inspector")).test.rects[BOTH .. ":thing:tags:add"] then
+        test.click(inspected(BOTH .. ":thing:tags"))
+      end
+      test.click(inspected(BOTH .. ":thing:tags:add"))
+      waitHeld("thing", "tags", "one,  | two, three, ", "a list's new item")
+      test.click(inspected(BOTH .. ":onlr.shape:sizeLink"))
+      typed(BOTH .. ":onlr.shape:width", "20")
+      waitHeld("onlr.shape", "height", "40 | 60", "a linked height")
+
+      -- the preview follows a drag of a part before the release, each node with the other parts of its own: B's origin keeps its y
+      give("bbbbbb", "onlr.shape", { origin = { x = 0, y = 20 } })
+      check(waitUntil(test, function()
+        return test.pixel(at(130, 25)) == "#00FF00"
+      end), "B stands higher by its origin")
+      local dragX, dragY = inspected(BOTH .. ":onlr.shape:origin:x", 0.4)
+      test.press(dragX, dragY)
+      test.move(dragX + 15, dragY)
+      test.move(dragX + 30, dragY)
+      check(waitUntil(test, function()
+        return test.pixel(at(100, 25)) == "#00FF00" and test.pixel(at(20, 45)) == "#FF0000"
+      end), "a drag of both origins' x moves both shapes to the left, and B stays higher")
+      test.release(dragX + 30, dragY)
+      waitHeld("onlr.shape", "origin", "x 30, y 0 | x 30, y 20", "the dragged x")
+    end
+
     help.noFault(test)
   end,
 }
