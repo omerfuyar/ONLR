@@ -66,38 +66,32 @@ function Body:_grid()
   return not components.shape and components.grid or nil
 end
 
--- Where a grid's cell 1, 1 is in the world, and the steps to the next column and row, to tell when the grid moved.
-local function cellFrame(node, w, h, out)
+-- Where a grid's local pixel axes lie in the world, to transform tile shapes and tell when the grid moved.
+local function pixelFrame(node, out)
   local x0, y0 = node:toWorld(0, 0)
-  local x1, y1 = node:toWorld(w, 0)
-  local x2, y2 = node:toWorld(0, h)
+  local x1, y1 = node:toWorld(1, 0)
+  local x2, y2 = node:toWorld(0, 1)
   out[1], out[2], out[3], out[4], out[5], out[6] = x0, y0, x1 - x0, y1 - y0, x2 - x0, y2 - y0
   return out
 end
 
--- The box of a grid's cell, when its tile collides: the straight rectangle around the cell in the world.
-function Body:_putCell(grid, column, row)
-  local key = row * 65536 + column
-  local old = self.boxes[key]
-  if old then
-    if self.world:hasItem(old) then
-      self.world:remove(old)
-    end
-    self.boxes[key] = nil
+-- Local axis-aligned bounding box of a tile collision shape.
+local function shapeBounds(s)
+  if s.kind == "rectangle" then
+    return s.x, s.y, s.width, s.height
+  elseif s.kind == "circle" then
+    return s.x - s.radius, s.y - s.radius, s.radius * 2, s.radius * 2
   end
-  if grid:getProperties(column, row).collidable ~= true then
-    return
+  local pts = s.points
+  local x1, y1, x2, y2 = pts[1].x, pts[1].y, pts[1].x, pts[1].y
+  for i = 2, #pts do
+    x1, y1 = math.min(x1, pts[i].x), math.min(y1, pts[i].y)
+    x2, y2 = math.max(x2, pts[i].x), math.max(y2, pts[i].y)
   end
-  local f = assert(self.cells)
-  local ox, oy = f[1] + (column - 1) * f[3] + (row - 1) * f[5], f[2] + (column - 1) * f[4] + (row - 1) * f[6]
-  local x1, y1 = math.min(ox, ox + f[3], ox + f[5], ox + f[3] + f[5]), math.min(oy, oy + f[4], oy + f[6], oy + f[4] + f[6])
-  local x2, y2 = math.max(ox, ox + f[3], ox + f[5], ox + f[3] + f[5]), math.max(oy, oy + f[4], oy + f[6], oy + f[4] + f[6])
-  local box = setmetatable({ node = self.node, column = column, row = row }, self.reads)
-  self.world:add(box, x1, y1, x2 - x1, y2 - y1)
-  self.boxes[key] = box
+  return x1, y1, x2 - x1, y2 - y1
 end
 
--- Puts a box for each collidable cell of the grid, where the grid is now.
+-- Puts a box for each merged collision rectangle and custom tile shape of the grid, where the grid is now (DESIGN 11.7).
 function Body:_putGrid(grid)
   self.boxes = self.boxes or {}
   self.reads = self.reads or { __index = function(_, key)
@@ -105,14 +99,37 @@ function Body:_putGrid(grid)
       return self.solid
     end
   end }
-  local w, h = grid:getCellSize()
+  local w = grid:getCellSize()
   if not w then
     return
   end
-  self.cells = cellFrame(self.node, w, h, self.cells or {})
-  for row = 1, grid.rows do
-    for column = 1, grid.columns do
-      self:_putCell(grid, column, row)
+  local f = pixelFrame(self.node, self.cells or {})
+  self.cells = f
+  local extra = 0
+  for _, s in ipairs(grid:getCollisionShapes()) do
+    if s.kind ~= "rectangle" then
+      onlr.warn(("tile %d has a %s shape, and bump collides with boxes only, so it uses its bounding box (use physics.collider for slopes and other shapes)"):format(
+        s.tile or 0, s.kind))
+    end
+    local lx, ly, lw, lh = shapeBounds(s)
+    local ax, ay = f[1] + lx * f[3] + ly * f[5], f[2] + lx * f[4] + ly * f[6]
+    local bx, by = ax + lw * f[3], ay + lw * f[4]
+    local cx, cy = ax + lh * f[5], ay + lh * f[6]
+    local dx, dy = bx + lh * f[5], by + lh * f[6]
+    local x1, y1 = math.min(ax, bx, cx, dx), math.min(ay, by, cy, dy)
+    local x2, y2 = math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
+    local bw, bh = x2 - x1, y2 - y1
+    if bw > 0 and bh > 0 then
+      local box = setmetatable({
+        node = self.node, column = s.column, row = s.row, columns = s.columns or 1, rows = s.rows or 1,
+      }, self.reads)
+      self.world:add(box, x1, y1, bw, bh)
+      local key = s.row * 65536 + s.column
+      if self.boxes[key] then
+        extra = extra + 1
+        key = -extra
+      end
+      self.boxes[key] = box
     end
   end
 end
@@ -149,12 +166,13 @@ function Body:disable()
   end
 end
 
--- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: that cell's box is made
--- again, so a wall that a script puts stops a body in the same frame (DESIGN 11.7).
-function Body:tileChanged(column, row)
+-- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: the grid's merged boxes are
+-- built again, so a wall that a script puts stops a body in the same frame (DESIGN 11.7).
+function Body:tileChanged()
   local grid = self:_grid()
   if grid and self.boxes and self.cells and self:isEnabled() and self.node:isActive() then
-    self:_putCell(grid, column, row)
+    self:_takeGrid()
+    self:_putGrid(grid)
   end
 end
 
@@ -206,10 +224,10 @@ function Body:update()
   local grid = self:_grid()
   if grid then
     -- a grid's boxes are put again when its node moved, turned or scaled, or its size or tileset changed
-    local w, h = grid:getCellSize()
+    local w = grid:getCellSize()
     local f = self.cells or {}
     local a, b, c, d, e, g = f[1], f[2], f[3], f[4], f[5], f[6]
-    local now = w and cellFrame(self.node, w, h, f)
+    local now = w and pixelFrame(self.node, f)
     if grid.columns ~= self.columns or grid.rows ~= self.rows or grid.tileset ~= self.tileset
       or (now and (now[1] ~= a or now[2] ~= b or now[3] ~= c or now[4] ~= d or now[5] ~= e or now[6] ~= g)) then
       self:_takeGrid()

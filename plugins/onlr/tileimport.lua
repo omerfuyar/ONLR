@@ -547,6 +547,194 @@ local function capital(text)
   return text:sub(1, 1):upper() .. text:sub(2)
 end
 
+-- Tile collision shapes from Tiled's collision editor (DESIGN 11.7, 13.10)
+
+local function cleanNum(v)
+  if math.abs(v) < 1e-9 then
+    return 0
+  end
+  local rounded = math.floor(v * 1e6 + 0.5) / 1e6
+  return rounded == 0 and 0 or rounded
+end
+
+local function rotPoint(ox, oy, dx, dy, rad)
+  if rad == 0 then
+    return cleanNum(ox + dx), cleanNum(oy + dy)
+  end
+  local c, s = math.cos(rad), math.sin(rad)
+  return cleanNum(ox + dx * c - dy * s), cleanNum(oy + dx * s + dy * c)
+end
+
+local function cross2(a, b, c)
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+end
+
+local function signedArea(pts)
+  local area = 0
+  local n = #pts
+  for i = 1, n do
+    local p, q = pts[i], pts[i % n + 1]
+    area = area + (p.x * q.y - q.x * p.y)
+  end
+  return area * 0.5
+end
+
+local function isConvex(pts)
+  local n = #pts
+  if n < 3 or math.abs(signedArea(pts)) < 1e-6 then
+    return false
+  end
+  local sign = 0
+  for i = 1, n do
+    local c = cross2(pts[i], pts[i % n + 1], pts[(i + 1) % n + 1])
+    if math.abs(c) > 1e-6 then
+      if sign == 0 then
+        sign = c > 0 and 1 or -1
+      elseif (c > 0 and 1 or -1) ~= sign then
+        return false
+      end
+    end
+  end
+  return sign ~= 0
+end
+
+local function pointInTriangle(p, a, b, c)
+  local c1 = cross2(a, b, p)
+  local c2 = cross2(b, c, p)
+  local c3 = cross2(c, a, p)
+  return (c1 >= -1e-9 and c2 >= -1e-9 and c3 >= -1e-9) or (c1 <= 1e-9 and c2 <= 1e-9 and c3 <= 1e-9)
+end
+
+-- Ear-clipping triangulation for concave or >8-vertex Tiled collision polygons so Box2D accepts every polygon cleanly.
+local function triangulate(pts)
+  local verts = {}
+  for i, p in ipairs(pts) do
+    verts[i] = { x = p.x, y = p.y }
+  end
+  if signedArea(verts) < 0 then
+    for i = 1, math.floor(#verts / 2) do
+      verts[i], verts[#verts - i + 1] = verts[#verts - i + 1], verts[i]
+    end
+  end
+  local tris = {}
+  local guard = #verts * #verts + 8
+  while #verts > 3 and guard > 0 do
+    guard = guard - 1
+    local clipped = false
+    local n = #verts
+    for i = 1, n do
+      local prev = verts[(i - 2) % n + 1]
+      local cur = verts[i]
+      local next = verts[i % n + 1]
+      if cross2(prev, cur, next) > 1e-6 then
+        local inside = false
+        for j = 1, n do
+          local v = verts[j]
+          if v ~= prev and v ~= cur and v ~= next and pointInTriangle(v, prev, cur, next) then
+            inside = true
+            break
+          end
+        end
+        if not inside then
+          tris[#tris + 1] = { prev, cur, next }
+          table.remove(verts, i)
+          clipped = true
+          break
+        end
+      end
+    end
+    if not clipped then
+      break
+    end
+  end
+  if #verts == 3 and math.abs(signedArea(verts)) > 1e-6 then
+    tris[#tris + 1] = { verts[1], verts[2], verts[3] }
+  end
+  return tris
+end
+
+-- Converts Tiled collision editor objects on one tile into onlr.TileShape entries (DESIGN 11.7).
+local function convertTileShapes(entry, tsName, leave)
+  local group = entry.objectGroup
+  local objects = group and group.objects
+  if not objects or #objects == 0 then
+    return nil
+  end
+  local out = {}
+  for _, o in ipairs(objects) do
+    if o.visible ~= false then
+      local ox, oy = o.x or 0, o.y or 0
+      local rad = math.rad(o.rotation or 0)
+      if o.shape == "rectangle" and (o.width or 0) > 0 and (o.height or 0) > 0 then
+        if rad == 0 then
+          out[#out + 1] = {
+            kind = "rectangle", x = cleanNum(ox), y = cleanNum(oy),
+            width = cleanNum(o.width), height = cleanNum(o.height),
+          }
+        else
+          local w, h = o.width, o.height
+          local x1, y1 = rotPoint(ox, oy, 0, 0, rad)
+          local x2, y2 = rotPoint(ox, oy, w, 0, rad)
+          local x3, y3 = rotPoint(ox, oy, w, h, rad)
+          local x4, y4 = rotPoint(ox, oy, 0, h, rad)
+          out[#out + 1] = {
+            kind = "polygon",
+            points = { { x = x1, y = y1 }, { x = x2, y = y2 }, { x = x3, y = y3 }, { x = x4, y = y4 } },
+          }
+        end
+      elseif o.shape == "ellipse" and (o.width or 0) > 0 and (o.height or 0) > 0 then
+        if math.abs(o.width - o.height) < 1e-6 then
+          local cx, cy = rotPoint(ox, oy, o.width / 2, o.height / 2, rad)
+          out[#out + 1] = { kind = "circle", x = cx, y = cy, radius = cleanNum(o.width / 2) }
+        else
+          -- 8 vertices fits Box2D's polygon limit directly
+          local pts = {}
+          for i = 0, 7 do
+            local a = i / 8 * 2 * math.pi
+            local px, py = rotPoint(ox, oy, o.width / 2 * (1 + math.cos(a)), o.height / 2 * (1 + math.sin(a)), rad)
+            pts[i + 1] = { x = px, y = py }
+          end
+          out[#out + 1] = { kind = "polygon", points = pts }
+        end
+      elseif o.shape == "polygon" and type(o.polygon) == "table" and #o.polygon >= 3 then
+        local pts = {}
+        for _, p in ipairs(o.polygon) do
+          local px, py = rotPoint(ox, oy, p.x or 0, p.y or 0, rad)
+          local prev = pts[#pts]
+          if not prev or math.abs(prev.x - px) > 1e-6 or math.abs(prev.y - py) > 1e-6 then
+            pts[#pts + 1] = { x = px, y = py }
+          end
+        end
+        if #pts >= 3 and math.abs(pts[1].x - pts[#pts].x) <= 1e-6 and math.abs(pts[1].y - pts[#pts].y) <= 1e-6 then
+          pts[#pts] = nil
+        end
+        if #pts >= 3 and #pts <= 8 and isConvex(pts) then
+          out[#out + 1] = { kind = "polygon", points = pts }
+        elseif #pts >= 3 then
+          local tris = triangulate(pts)
+          if #tris > 0 then
+            for _, tri in ipairs(tris) do
+              out[#out + 1] = { kind = "polygon", points = tri }
+            end
+          else
+            leave("tile %d of tileset %s has a degenerate polygon collision shape, which is skipped", entry.id + 1, tostring(tsName))
+          end
+        end
+      elseif o.shape == "polyline" and type(o.polyline) == "table" and #o.polyline >= 2 then
+        local pts = {}
+        for i, p in ipairs(o.polyline) do
+          local px, py = rotPoint(ox, oy, p.x or 0, p.y or 0, rad)
+          pts[i] = { x = px, y = py }
+        end
+        out[#out + 1] = { kind = "line", points = pts }
+      else
+        leave("tile %d of tileset %s has a collision object of kind %s, which is skipped", entry.id + 1, tostring(tsName), tostring(o.shape))
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
 ---Brings a map in (DESIGN 13.10): reads it, makes its tilesets tilesets of tilesets/ and copies their images into images/, and writes
 ---it as a node file of nodes/, whose layers are nodes: a layer of tiles a node with onlr.grid for each tileset that it paints, an object
 ---layer a node of its objects, a group a node of its layers, and an image layer a node with onlr.sprite. An object whose property node
@@ -641,7 +829,7 @@ function import.bringIn(path)
       leave("the tileset %s's own properties, %s, are left: a tileset's tiles have properties, the tileset none (DESIGN 11.7)",
         tostring(ts.name), names(ts.properties))
     end
-    local tiles, shaped = {}, {}
+    local tiles = {}
     for _, entry in ipairs(ts.tiles or {}) do
       local tile = { tile = entry.id + 1 }
       if entry.properties and next(entry.properties) then
@@ -653,10 +841,11 @@ function import.bringIn(path)
           tile.animation[i] = { tile = frame.tileid + 1, duration = (frame.duration or 100) / 1000 }
         end
       end
-      if entry.objectGroup and #(entry.objectGroup.objects or {}) > 0 then
-        shaped[#shaped + 1] = tostring(entry.id + 1)
+      local shapes = convertTileShapes(entry, ts.name, leave)
+      if shapes then
+        tile.shapes = shapes
       end
-      if tile.properties or tile.animation then
+      if tile.properties or tile.animation or tile.shapes then
         tiles[#tiles + 1] = tile
       end
     end
@@ -665,10 +854,6 @@ function import.bringIn(path)
     end)
     if #tiles > 0 then
       out.tiles = tiles
-    end
-    if #shaped > 0 then
-      leave("the shapes of the tiles %s of the tileset %s are left: only whole cells collide; a node with onlr.shape is a slope or half a tile (DESIGN 11.7)",
-        table.concat(shaped, ", "), tostring(ts.name))
     end
     local text = "---@type onlr.TilesetFile\n" .. format.write(out, "data"):gsub("^return", "return", 1)
     local to, same = freePath("tilesets/" .. fileName(ts.name, name) .. ".lua", text)
@@ -701,7 +886,12 @@ function import.bringIn(path)
       node.active = false
     end
     if (l.parallaxx or 1) ~= 1 or (l.parallaxy or 1) ~= 1 then
-      leave("the parallax of the layer %s is left: a grid moves with its node (DESIGN 11.7)", node.name)
+      local parallax = { factor = { x = l.parallaxx or 1, y = l.parallaxy or 1 } }
+      local ox, oy = map.parallaxoriginx or 0, map.parallaxoriginy or 0
+      if ox ~= 0 or oy ~= 0 then
+        parallax.origin = { x = ox, y = oy }
+      end
+      node.components = { onlr = { parallax = parallax } }
     end
     if next(l.properties or {}) then
       leave("the properties of the layer %s, %s, are left: a grid has none, so set them on its tiles (DESIGN 11.7)", node.name,
@@ -911,7 +1101,9 @@ function import.bringIn(path)
         grids[#grids + 1] = { grid = grid, x = offset.x ~= 0 and offset.x or nil, y = offset.y ~= 0 and offset.y or nil, ts = ts }
       end
       if #grids == 1 and not grids[1].x and not grids[1].y then
-        node.components = { onlr = { grid = grids[1].grid } }
+        node.components = node.components or {}
+        node.components.onlr = node.components.onlr or {}
+        node.components.onlr.grid = grids[1].grid
       else
         node.children = {}
         for i, g in ipairs(grids) do
@@ -927,7 +1119,9 @@ function import.bringIn(path)
     elseif l.type == "imagelayer" then
       local image = bring(l.image, "images/")
       if image then
-        node.components = { onlr = { sprite = { image = image, color = tint(l) } } }
+        node.components = node.components or {}
+        node.components.onlr = node.components.onlr or {}
+        node.components.onlr.sprite = { image = image, color = tint(l) }
       end
     elseif l.type == "group" then
       node.children = layers(l.layers)

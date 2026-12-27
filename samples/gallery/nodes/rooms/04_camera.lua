@@ -6,8 +6,8 @@ return {
   name = "Camera",
   components = {
     room = {
-      about = "Arrows move. The camera follows with a deadzone, stops at the level's edges, and Space shakes it.",
-      title = "Camera, follow, limits and shake",
+      about = "Arrows move. The camera follows with a deadzone, stops at the level's edges, and Space shakes it. The distant ridges use onlr.parallax to scroll slower than the foreground.",
+      title = "Camera, follow, limits, parallax and shake",
     },
   },
   children = {
@@ -33,6 +33,47 @@ return {
             onlr = {
               paint = { color = { 0.16, 0.2, 0.26, 1 } },
               shape = { height = 720, width = 1280 },
+            },
+          },
+        },
+        {
+          id = "b4ck04",
+          name = "Backdrop",
+          components = {
+            onlr = {
+              parallax = { factor = { x = 0.4, y = 0.4 }, origin = { x = 320, y = 180 } },
+            },
+          },
+          children = {
+            {
+              id = "r1dg41",
+              name = "Ridge 1",
+              posX = 120,
+              posY = 260,
+              components = {
+                onlr = {
+                  paint = { color = { 0.22, 0.28, 0.38, 1 } },
+                  shape = {
+                    kind = "polygon",
+                    points = { { x = 0, y = 180 }, { x = 140, y = 0 }, { x = 280, y = 180 } },
+                  },
+                },
+              },
+            },
+            {
+              id = "r1dg42",
+              name = "Ridge 2",
+              posX = 460,
+              posY = 220,
+              components = {
+                onlr = {
+                  paint = { color = { 0.25, 0.31, 0.42, 1 } },
+                  shape = {
+                    kind = "polygon",
+                    points = { { x = 0, y = 220 }, { x = 180, y = 0 }, { x = 360, y = 220 } },
+                  },
+                },
+              },
             },
           },
         },

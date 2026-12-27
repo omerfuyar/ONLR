@@ -280,6 +280,124 @@ function Grid:getTiles()
   return self._values
 end
 
+-- How a point in tile-local pixels [0..w] x [0..h] transforms under cell flips, matching placing(flips) above.
+local function flipPoint(px, py, w, h, flips)
+  if flips == 0 then
+    return px, py
+  end
+  local sx = (flips % 2 == 1) and -1 or 1
+  local sy = (math.floor(flips / 2) % 2 == 1) and -1 or 1
+  local dx, dy = px - w / 2, py - h / 2
+  if flips >= FLIP_D then
+    return w / 2 + dy * sx, h / 2 + dx * sy
+  end
+  return w / 2 + dx * sx, h / 2 + dy * sy
+end
+
+-- Transforms one tile-local shape by cell flips and shifts it into grid-local pixel coordinates.
+local function transformShape(shape, w, h, flips, ox, oy)
+  local kind = shape.kind
+  if kind == "rectangle" then
+    local ax, ay = flipPoint(shape.x, shape.y, w, h, flips)
+    local bx, by = flipPoint(shape.x + shape.width, shape.y + shape.height, w, h, flips)
+    local x1, y1 = math.min(ax, bx), math.min(ay, by)
+    local x2, y2 = math.max(ax, bx), math.max(ay, by)
+    return { kind = "rectangle", x = ox + x1, y = oy + y1, width = x2 - x1, height = y2 - y1 }
+  elseif kind == "circle" then
+    local cx, cy = flipPoint(shape.x, shape.y, w, h, flips)
+    return { kind = "circle", x = ox + cx, y = oy + cy, radius = shape.radius }
+  end
+  local pts = {}
+  for i, p in ipairs(shape.points) do
+    local tx, ty = flipPoint(p.x, p.y, w, h, flips)
+    pts[i] = { x = ox + tx, y = oy + ty }
+  end
+  return { kind = kind, points = pts, loop = shape.loop }
+end
+
+local EPS = 1e-6
+
+local function quant(v)
+  return math.floor(v * 1e4 + 0.5)
+end
+
+-- Joins neighbouring aligned axis-aligned rectangles first horizontally, then vertically, so sliding bodies do not catch at
+-- seams between adjacent tiles (DESIGN 11.7). Each merged entry keeps the list of cells (column, row pairs) that formed it.
+local function mergeRects(rects)
+  if #rects <= 1 then
+    if rects[1] then
+      rects[1].colMax, rects[1].rowMax = nil, nil
+    end
+    return rects
+  end
+  table.sort(rects, function(a, b)
+    local ay, by = quant(a.y), quant(b.y)
+    if ay ~= by then
+      return ay < by
+    end
+    local ah, bh = quant(a.height), quant(b.height)
+    if ah ~= bh then
+      return ah < bh
+    end
+    return a.x < b.x
+  end)
+  local horiz = { rects[1] }
+  for i = 2, #rects do
+    local cur = rects[i]
+    local prev = horiz[#horiz]
+    if math.abs(prev.y - cur.y) <= EPS and math.abs(prev.height - cur.height) <= EPS
+      and math.abs((prev.x + prev.width) - cur.x) <= EPS then
+      prev.width = (cur.x + cur.width) - prev.x
+      prev.column = math.min(prev.column, cur.column)
+      prev.row = math.min(prev.row, cur.row)
+      prev.colMax = math.max(prev.colMax, cur.colMax)
+      prev.rowMax = math.max(prev.rowMax, cur.rowMax)
+      local pc, cc = prev.cells, cur.cells
+      for k = 1, #cc do
+        pc[#pc + 1] = cc[k]
+      end
+    else
+      horiz[#horiz + 1] = cur
+    end
+  end
+  table.sort(horiz, function(a, b)
+    local ax, bx = quant(a.x), quant(b.x)
+    if ax ~= bx then
+      return ax < bx
+    end
+    local aw, bw = quant(a.width), quant(b.width)
+    if aw ~= bw then
+      return aw < bw
+    end
+    return a.y < b.y
+  end)
+  local out = { horiz[1] }
+  for i = 2, #horiz do
+    local cur = horiz[i]
+    local prev = out[#out]
+    if math.abs(prev.x - cur.x) <= EPS and math.abs(prev.width - cur.width) <= EPS
+      and math.abs((prev.y + prev.height) - cur.y) <= EPS then
+      prev.height = (cur.y + cur.height) - prev.y
+      prev.column = math.min(prev.column, cur.column)
+      prev.row = math.min(prev.row, cur.row)
+      prev.colMax = math.max(prev.colMax, cur.colMax)
+      prev.rowMax = math.max(prev.rowMax, cur.rowMax)
+      local pc, cc = prev.cells, cur.cells
+      for k = 1, #cc do
+        pc[#pc + 1] = cc[k]
+      end
+    else
+      out[#out + 1] = cur
+    end
+  end
+  for _, r in ipairs(out) do
+    r.columns = r.colMax - r.column + 1
+    r.rows = r.rowMax - r.row + 1
+    r.colMax, r.rowMax = nil, nil
+  end
+  return out
+end
+
 ---Get the tileset custom properties for a 1-based cell.
 ---@param column integer
 ---@param row integer
@@ -291,6 +409,89 @@ function Grid:getProperties(column, row)
     return tileset and tileset:getProperties(0) or {}
   end
   return tileset:getProperties(tile)
+end
+
+---Get the collision shapes for a 1-based cell in grid-local pixels, transformed by the cell's flips (empty if non-collidable).
+---@param column integer
+---@param row integer
+---@return onlr.TileShape[]
+function Grid:getShapes(column, row)
+  if not self:contains(column, row) then
+    return {}
+  end
+  local tileset = self.tileset
+  if not tileset then
+    return {}
+  end
+  self:_fresh()
+  local tile = self._values[row][column]
+  if not tile or tile <= 0 or tile > tileset.count then
+    return {}
+  end
+  local w, h = tileset.tileWidth, tileset.tileHeight
+  local ox, oy = (column - 1) * w, (row - 1) * h
+  local custom = tileset:getShapes(tile)
+  if custom then
+    local flips = self._flips[row][column]
+    local out = {}
+    for i, shape in ipairs(custom) do
+      out[i] = transformShape(shape, w, h, flips, ox, oy)
+    end
+    return out
+  end
+  if tileset:getProperties(tile).collidable == true then
+    return { { kind = "rectangle", x = ox, y = oy, width = w, height = h } }
+  end
+  return {}
+end
+
+---Get all collision shapes across the grid in grid-local pixels, with adjacent aligned rectangles merged (DESIGN 11.7).
+---Each entry has the fields of onlr.TileShape plus column, row, columns, rows, tile (for non-merged shapes), and cells (flat col, row pairs).
+---@return table[]
+function Grid:getCollisionShapes()
+  local tileset = self.tileset
+  if not tileset then
+    return {}
+  end
+  self:_fresh()
+  local w, h = tileset.tileWidth, tileset.tileHeight
+  local rects, others = {}, {}
+  for row = 1, self.rows do
+    local line, flipLine = self._values[row], self._flips[row]
+    local oy = (row - 1) * h
+    for column = 1, self.columns do
+      local tile = line[column]
+      if tile and tile > 0 and tile <= tileset.count then
+        local ox = (column - 1) * w
+        local custom = tileset:getShapes(tile)
+        if custom then
+          local flips = flipLine[column]
+          for _, shape in ipairs(custom) do
+            local s = transformShape(shape, w, h, flips, ox, oy)
+            s.column, s.row, s.columns, s.rows, s.tile = column, row, 1, 1, tile
+            s.cells = { column, row }
+            if s.kind == "rectangle" then
+              s.colMax, s.rowMax = column, row
+              rects[#rects + 1] = s
+            else
+              others[#others + 1] = s
+            end
+          end
+        elseif tileset:getProperties(tile).collidable == true then
+          rects[#rects + 1] = {
+            kind = "rectangle", x = ox, y = oy, width = w, height = h,
+            column = column, row = row, columns = 1, rows = 1, colMax = column, rowMax = row,
+            cells = { column, row },
+          }
+        end
+      end
+    end
+  end
+  local out = mergeRects(rects)
+  for _, s in ipairs(others) do
+    out[#out + 1] = s
+  end
+  return out
 end
 
 ---Set the tile ID and optional flip flags at a 1-based grid cell.

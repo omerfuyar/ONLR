@@ -296,7 +296,7 @@ function tile.resizeTileset(path, key, value, label)
             end
             entry.animation = #frames > 0 and frames or nil
           end
-          if entry.properties or entry.animation then
+          if entry.properties or entry.animation or entry.shapes then
             remapped[#remapped + 1] = entry
           end
         end
@@ -385,7 +385,140 @@ function tile.setTileProperty(path, ids, name, value)
     end
     for i = #data.tiles, 1, -1 do
       local e = data.tiles[i]
-      if not e.properties and not e.animation then
+      if not e.properties and not e.animation and not e.shapes then
+        table.remove(data.tiles, i)
+      end
+    end
+    table.sort(data.tiles, function(a, b)
+      return (a.tile or 0) < (b.tile or 0)
+    end)
+  end)
+end
+
+-- Collision presets offered in the tileset inspector (DESIGN 11.7, 13.10).
+tile.COLLISION_PRESETS = {
+  { id = "none", label = "None" },
+  { id = "full", label = "Full box" },
+  { id = "top", label = "Top half" },
+  { id = "bottom", label = "Bottom half" },
+  { id = "left", label = "Left half" },
+  { id = "right", label = "Right half" },
+  { id = "slopeRight", label = "Slope right (/)" },
+  { id = "slopeLeft", label = "Slope left (\\)" },
+  { id = "ceilingRight", label = "Ceiling right (\\)" },
+  { id = "ceilingLeft", label = "Ceiling left (/)" },
+}
+
+local function presetShapes(id, tw, th)
+  if id == "top" then
+    return { { kind = "rectangle", x = 0, y = 0, width = tw, height = th / 2 } }
+  elseif id == "bottom" then
+    return { { kind = "rectangle", x = 0, y = th / 2, width = tw, height = th / 2 } }
+  elseif id == "left" then
+    return { { kind = "rectangle", x = 0, y = 0, width = tw / 2, height = th } }
+  elseif id == "right" then
+    return { { kind = "rectangle", x = tw / 2, y = 0, width = tw / 2, height = th } }
+  elseif id == "slopeRight" then
+    return { { kind = "polygon", points = { { x = 0, y = th }, { x = tw, y = th }, { x = tw, y = 0 } } } }
+  elseif id == "slopeLeft" then
+    return { { kind = "polygon", points = { { x = 0, y = 0 }, { x = tw, y = th }, { x = 0, y = th } } } }
+  elseif id == "ceilingRight" then
+    return { { kind = "polygon", points = { { x = 0, y = 0 }, { x = tw, y = 0 }, { x = tw, y = th } } } }
+  elseif id == "ceilingLeft" then
+    return { { kind = "polygon", points = { { x = 0, y = 0 }, { x = tw, y = 0 }, { x = 0, y = th } } } }
+  end
+end
+
+local function near(a, b)
+  return type(a) == "number" and type(b) == "number" and math.abs(a - b) <= 1e-6
+end
+
+local function sameShape(a, b)
+  if a.kind ~= b.kind then
+    return false
+  elseif a.kind == "rectangle" then
+    return near(a.x, b.x) and near(a.y, b.y) and near(a.width, b.width) and near(a.height, b.height)
+  elseif a.kind == "circle" then
+    return near(a.x, b.x) and near(a.y, b.y) and near(a.radius, b.radius)
+  end
+  local pa, pb = a.points, b.points
+  if type(pa) ~= "table" or type(pb) ~= "table" or #pa ~= #pb or (a.loop == true) ~= (b.loop == true) then
+    return false
+  end
+  for i = 1, #pa do
+    if not near(pa[i].x, pb[i].x) or not near(pa[i].y, pb[i].y) then
+      return false
+    end
+  end
+  return true
+end
+
+---Matches a tile's collision to one of tile.COLLISION_PRESETS (1..#presets), or 0 for custom shapes.
+---@param entry table?
+---@param tw number
+---@param th number
+---@return integer index
+function tile.collisionPreset(entry, tw, th)
+  local shapes = entry and type(entry.shapes) == "table" and #entry.shapes > 0 and entry.shapes or nil
+  if not shapes then
+    return (entry and entry.properties and entry.properties.collidable == true) and 2 or 1
+  end
+  if #shapes == 1 then
+    local s = shapes[1]
+    if s.kind == "rectangle" and near(s.x, 0) and near(s.y, 0) and near(s.width, tw) and near(s.height, th) then
+      return 2
+    end
+    for i = 3, #tile.COLLISION_PRESETS do
+      local want = presetShapes(tile.COLLISION_PRESETS[i].id, tw, th)
+      if want and sameShape(s, want[1]) then
+        return i
+      end
+    end
+  end
+  return 0
+end
+
+---Sets the collision preset on the chosen tiles in one undoable change (DESIGN 13.10).
+---@param path string
+---@param ids integer[]
+---@param presetId string
+function tile.setTileCollision(path, ids, presetId)
+  return tile.editTileset(path, "Change tile collision", function(data)
+    local tw, th = tonumber(data.tileWidth) or 16, tonumber(data.tileHeight) or 16
+    data.tiles = type(data.tiles) == "table" and data.tiles or {}
+    for _, n in ipairs(ids) do
+      local entry = tile.entry(data, n)
+      if not entry and presetId ~= "none" then
+        entry = { tile = n }
+        data.tiles[#data.tiles + 1] = entry
+      end
+      if entry then
+        if presetId == "none" then
+          entry.shapes = nil
+          if type(entry.properties) == "table" then
+            entry.properties.collidable = nil
+            if next(entry.properties) == nil then
+              entry.properties = nil
+            end
+          end
+        elseif presetId == "full" then
+          entry.shapes = nil
+          entry.properties = type(entry.properties) == "table" and entry.properties or {}
+          entry.properties.collidable = true
+        else
+          entry.shapes = presetShapes(presetId, tw, th)
+          if type(entry.properties) == "table" then
+            entry.properties.collidable = nil
+            if next(entry.properties) == nil then
+              entry.properties = nil
+            end
+          end
+        end
+      end
+    end
+    for i = #data.tiles, 1, -1 do
+      local e = data.tiles[i]
+      if not e.properties and not e.animation and not e.shapes then
         table.remove(data.tiles, i)
       end
     end
