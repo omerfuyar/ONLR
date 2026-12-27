@@ -391,16 +391,18 @@ function runners.loveMissing()
   return runtimes.love() == nil, downloading
 end
 
----Starts the preview, when a project is open and none runs.
+---Starts the preview, when a project is open and none runs, and gives whether one runs then, or starts.
+---@return boolean
 function runners.ensurePreview()
   if preview or blocked or project.folder() == "" then
-    return
+    return preview ~= nil
   end
   preview = start("preview")
   if preview then
     runners.down = nil
     ecs.event.emit("onlr.state")
   end
+  return preview ~= nil
 end
 
 ---Starts the preview again, also after a view stopped it twice (DESIGN 12.1).

@@ -3,6 +3,19 @@
 local help = dofile("editorhelp.lua")
 local exporthelp = {}
 
+---Waits until the export that a call started has ended, or the making of a key, and gives what the Export panel tells then, such as
+---its status (DESIGN 14.4). The panel must be open. An export may wait for a virus scanner on Windows, and a computer that runs the other
+---tests beside this one is slow, so the limit is long.
+---@param what string? what the test calls the export, in the error
+function exporthelp.finish(test, what)
+  local state
+  help.check(help.waitUntil(test, function()
+    state = test.panel(help.panelOf(test, "onlr.export")).test
+    return not state.busy
+  end, 90), (what or "the export") .. " ends")
+  return state
+end
+
 ---A zip archive's files as text, each a line of three spaces, its size, three spaces and its name; or an executable's that a .love file is
 ---joined to. An archive that cannot be read gives why.
 ---@return string
