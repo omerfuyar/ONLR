@@ -212,4 +212,116 @@ check.run(function()
   local wx, wy = walker:toWorld(0, 0)
   check.ok(near(wx, tx) and near(wy, ty), "where its end is")
   check.equal(mover:isMoving(), false, "and stops")
+
+  -- Rectangular and square unit clearance (DESIGN 11.18).
+  -- Cell (1, 1) with size 2x2 covers (1..2, 1..2) -> world center at (20 + 10, 10 + 10) = (30, 20).
+  local cx2, cy2 = finder:toWorld(1, 1, 2, 2)
+  check.ok(near(cx2, 30) and near(cy2, 20), "toWorld returns the center of a 2x2 footprint")
+  local tc2, tr2 = finder:toTile(cx2, cy2, 2, 2)
+  check.equal(tc2 * 10 + tr2, 11, "toTile round-trips a 2x2 footprint center")
+  -- Cell (5, 1) with size 2x1 covers (5..6, 1) -> world center at (20 + 50, 10 + 5) = (70, 15).
+  local cx21, cy21 = finder:toWorld(5, 1, 2, 1)
+  check.ok(near(cx21, 70) and near(cy21, 15), "toWorld returns the center of a 2x1 footprint")
+  local tc21, tr21 = finder:toTile(cx21, cy21, 2, 1)
+  check.equal(tc21 * 10 + tr21, 51, "toTile round-trips a 2x1 footprint center")
+  -- (1, 1) 2x2 overlaps wall at (2, 2), so blocked; (1, 1) 2x1 covers (1,1),(2,1) which are both open.
+  check.equal(finder:isOpen(1, 1, 2, 2), false, "2x2 is blocked when a cell in its footprint is a wall")
+  check.equal(finder:isOpen(1, 1, 2, 1), true, "2x1 fits when both cells of its footprint are open")
+  check.equal(finder:isOpen(8, 1, 2, 1), false, "2x1 extending past the right edge is blocked")
+  check.equal(finder:isOpen(1, 5, 2, 2), true, "2x2 fits in open rows 5..6")
+  -- Narrow 1-tile corridor at col 3 (between walls at col 2 and col 4) blocks a 2x2 unit, so it routes below row 4.
+  local bigCells = assert(finder:findCells(1, 5, 6, 5, 2, 2), "2x2 unit finds a path across open rows 5..6")
+  check.equal(bigCells[#bigCells - 1] * 10 + bigCells[#bigCells], 65, "2x2 path reaches its goal anchor")
+  -- Put a wall at (4, 5) so only a 1-tile gap at (4, 6) remains: 1x1 fits through, 2x2 and 1x2 cannot.
+  walls:set(4, 5, 2)
+  check.ok(finder:findCells(1, 5, 6, 5, 1, 1) ~= nil, "1x1 unit squeezes through a 1-tile gap")
+  check.equal(finder:findCells(1, 5, 6, 5, 2, 2), nil, "2x2 unit cannot squeeze through a 1-tile gap")
+  check.equal(finder:findCells(1, 5, 6, 5, 1, 2), nil, "1x2 tall unit cannot squeeze through a 1-tile tall gap")
+  check.ok(finder:findCells(1, 6, 6, 6, 2, 1) ~= nil, "2x1 wide unit fits through a 1-tile tall horizontal gap")
+  walls:set(4, 5, 0)
+  -- Strict world-space find: clicking where a 2x2 footprint overlaps the wall at (4, 1) returns nil.
+  local wallEdgeX, wallEdgeY = finder:toWorld(3, 1, 2, 2)
+  local start2X, start2Y = finder:toWorld(1, 5, 2, 2)
+  check.equal(finder:find(start2X, start2Y, wallEdgeX, wallEdgeY, 2, 2), nil, "strict find refuses a 2x2 goal overlapping a wall")
+  -- Diagonal corner check for 2x2: wall at (5, 5) blocks diagonal move from (4, 5) -> wait (3, 4) to (4, 5), check (5, 4)->(6, 5) with wall at (7, 4).
+  walls:set(7, 4, 2)
+  local diagCells = assert(finder:findCells(5, 4, 6, 5, 2, 2))
+  check.ok(#diagCells >= 4, "2x2 diagonal step does not clip a wall corner")
+  walls:set(7, 4, 0)
+  -- Footprint cost uses the highest cell cost in the footprint: a 2x2 unit overlapping swamp (cost 3) at (6, 4) pays 3.
+  local _, swampStepCost = finder:findCells(4, 4, 5, 4, 2, 2)
+  check.ok(near(swampStepCost, 3), "2x2 step touching swamp pays the highest covered tile cost")
+  -- Invalid footprint size raises a clear error.
+  check.fails(function()
+    finder:isOpen(1, 1, 0, 1)
+  end, "whole numbers of 1 or more", "footprint size below 1 is an error")
+
+  -- Grid version tracking and automatic repathing on tile change (DESIGN 11.18).
+  local verBefore = walls:getVersion()
+  walls:set(8, 6, 2)
+  check.ok(walls:getVersion() > verBefore, "grid:getVersion increments on grid:set")
+  walls:set(8, 6, 0)
+
+  -- Place walker at (1, 6) and walk right along row 6 to (8, 6). Drop a wall at (4, 6) mid-walk: it repaths round it and arrives.
+  walker:setWorldPosition(finder:toWorld(1, 6))
+  local goalX, goalY = finder:toWorld(8, 6)
+  local arrivalsBefore = walker.components.walker.arrivals or 0
+  mover.width, mover.height, mover.repath = 1, 1, true
+  check.equal(mover:moveTo(goalX, goalY), true, "mover starts along row 6")
+  check.frames(6)
+  walls:set(4, 6, 2)
+  check.frames(120)
+  check.equal(walker.components.walker.arrivals, arrivalsBefore + 1, "mover repaths round the new wall and arrives")
+  local ax, ay = walker:toWorld(0, 0)
+  check.ok(near(ax, goalX) and near(ay, goalY), "repathed mover lands on the original goal")
+  walls:set(4, 6, 0)
+
+  -- Opening a shortcut off the current path: walk from (1, 1) to (5, 1) with wall at (4, 1..3). Open (4, 1) mid-walk -> takes shortcut.
+  walker:setWorldPosition(finder:toWorld(1, 1))
+  local shortX, shortY = finder:toWorld(5, 1)
+  check.equal(mover:moveTo(shortX, shortY), true, "mover starts round the wall at col 4")
+  local initialLen = #assert(mover:getPath())
+  check.frames(2)
+  walls:set(4, 1, 0)
+  check.frames(1)
+  local shortcutLen = #assert(mover:getPath())
+  check.ok(shortcutLen < initialLen, "opening a wall off the path triggers immediate shorter repath")
+  walls:set(4, 1, 2)
+  mover:stop()
+
+  -- Trapping the destination sends pathBlocked() and stops moving.
+  walker:setWorldPosition(finder:toWorld(1, 6))
+  local blockedBefore = walker.components.walker.blocked or 0
+  check.equal(mover:moveTo(finder:toWorld(8, 6)), true, "mover starts toward (8, 6)")
+  check.frames(3)
+  walls:set(8, 6, 2)
+  check.frames(1)
+  check.equal(mover:isMoving(), false, "mover stops when its destination becomes unreachable")
+  check.equal(walker.components.walker.blocked, blockedBefore + 1, "and sends pathBlocked() once")
+  walls:set(8, 6, 0)
+
+  -- With repath = false, placing a wall mid-walk does not stop or repath the mover.
+  walker:setWorldPosition(finder:toWorld(1, 6))
+  mover.repath = false
+  local blockedStill = walker.components.walker.blocked or 0
+  check.equal(mover:moveTo(finder:toWorld(8, 6)), true, "mover starts with repath disabled")
+  check.frames(3)
+  walls:set(8, 6, 2)
+  check.frames(1)
+  check.equal(mover:isMoving(), true, "repath = false ignores tile changes while walking")
+  check.equal(walker.components.walker.blocked, blockedStill, "and sends no pathBlocked")
+  walls:set(8, 6, 0)
+  mover:stop()
+  mover.repath = true
+
+  -- A 2x2 mover walks between 2x2 footprint centers and arrives accurately.
+  mover.width, mover.height = 2, 2
+  walker:setWorldPosition(finder:toWorld(1, 5, 2, 2))
+  local bigGoalX, bigGoalY = finder:toWorld(6, 5, 2, 2)
+  arrivalsBefore = walker.components.walker.arrivals or 0
+  check.equal(mover:moveTo(bigGoalX, bigGoalY), true, "2x2 mover finds a path")
+  check.frames(120)
+  check.equal(walker.components.walker.arrivals, arrivalsBefore + 1, "2x2 mover arrives")
+  local bx, by = walker:toWorld(0, 0)
+  check.ok(near(bx, bigGoalX) and near(by, bigGoalY), "2x2 mover stops at its 2x2 footprint center")
 end)

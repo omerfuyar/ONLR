@@ -14,6 +14,8 @@ local AStar = require("astar")
 ---@field private height integer the rows of the largest grid
 ---@field private cheapest number the least cost of a step, which the estimate of the way left multiplies
 ---@field private first onlr.grid the first grid that it reads, whose cells place the paths
+---@field private unitW integer unit width in tiles for the current search
+---@field private unitH integer unit height in tiles for the current search
 local Finder = {}
 
 Finder.description = "Finds the shortest path through tile grids."
@@ -64,21 +66,57 @@ local function costAt(self, column, row)
   return cost or 1
 end
 
+-- Validates optional unit footprint size in tiles (1x1 when omitted).
+local function checkSize(self, width, height)
+  local w = width == nil and 1 or width
+  local h = height == nil and 1 or height
+  if type(w) ~= "number" or w < 1 or w % 1 ~= 0 or type(h) ~= "number" or h < 1 or h % 1 ~= 0 then
+    error(("astar.finder of the node %s: unit size must be whole numbers of 1 or more, not %s by %s"):format(
+      self.node.name, tostring(width), tostring(height)), 0)
+  end
+  return w, h
+end
+
+-- The cost of stepping a unit of size uw by uh into its top-left anchor cell (column, row), or nil when any cell of its
+-- footprint is blocked or outside the grids: the highest cell cost across the footprint.
+local function footprintCost(self, column, row, uw, uh)
+  if uw == 1 and uh == 1 then
+    return costAt(self, column, row)
+  end
+  if column < 1 or row < 1 or column + uw - 1 > self.width or row + uh - 1 > self.height then
+    return nil
+  end
+  local highest
+  for r = row, row + uh - 1 do
+    for c = column, column + uw - 1 do
+      local step = costAt(self, c, r)
+      if not step then
+        return nil
+      end
+      if not highest or step > highest then
+        highest = step
+      end
+    end
+  end
+  return highest
+end
+
 -- The map that the library asks: the neighbours of a cell, the cost of a step and the estimate of the way left.
 local map = {}
 
 function map:get_neighbors(node, _, add, finder)
   local x, y = node.x, node.y
+  local uw, uh = finder.unitW, finder.unitH
   for _, d in ipairs(SIDES) do
-    local cost = costAt(finder, x + d[1], y + d[2])
+    local cost = footprintCost(finder, x + d[1], y + d[2], uw, uh)
     if cost then
       add(nodeAt(finder, x + d[1], y + d[2]), cost)
     end
   end
   if finder.diagonal then
     for _, d in ipairs(CORNERS) do
-      local cost = costAt(finder, x + d[1], y + d[2])
-      if cost and costAt(finder, x + d[1], y) and costAt(finder, x, y + d[2]) then
+      local cost = footprintCost(finder, x + d[1], y + d[2], uw, uh)
+      if cost and footprintCost(finder, x + d[1], y, uw, uh) and footprintCost(finder, x, y + d[2], uw, uh) then
         add(nodeAt(finder, x + d[1], y + d[2]), cost * SQRT2)
       end
     end
@@ -86,7 +124,7 @@ function map:get_neighbors(node, _, add, finder)
 end
 
 function map:get_cost(from, to, finder)
-  local cost = costAt(finder, to.x, to.y) or math.huge
+  local cost = footprintCost(finder, to.x, to.y, finder.unitW, finder.unitH) or math.huge
   return (from.x ~= to.x and from.y ~= to.y) and cost * SQRT2 or cost
 end
 
@@ -103,6 +141,7 @@ local astar = AStar.new(map)
 
 function Finder:load()
   self.nodes = {}
+  self.unitW, self.unitH = 1, 1
 end
 
 -- A cost that a tileset gives, checked: a number more than 0.
@@ -193,24 +232,30 @@ function Finder:_read()
   end
 end
 
--- Not called by the engine: scripts and astar.mover call these.
+-- Internal helpers assuming self:_read() has already populated self.first and self.read.
+function Finder:_toTile(x, y, uw, uh)
+  local w, h = self.first:getCellSize()
+  local lx, ly = self.first.node:toLocal(x, y)
+  return math.floor(lx / (w or 1) - (uw - 1) * 0.5) + 1, math.floor(ly / (h or 1) - (uh - 1) * 0.5) + 1
+end
 
----Find the shortest path between two grid cells.
----@param fromColumn integer
----@param fromRow integer
----@param toColumn integer
----@param toRow integer
----@return integer[]? cells, number? cost Flat 1-based column/row path (nil if blocked or unreachable) and total cost
-function Finder:findCells(fromColumn, fromRow, toColumn, toRow)
-  self:_read()
-  if fromColumn < 1 or fromRow < 1 or fromColumn > self.width or fromRow > self.height or not costAt(self, toColumn, toRow) then
+function Finder:_toWorld(column, row, uw, uh)
+  local w, h = self.first:getCellSize()
+  return self.first.node:toWorld((column - 1 + uw * 0.5) * (w or 0), (row - 1 + uh * 0.5) * (h or 0))
+end
+
+function Finder:_findCells(fromColumn, fromRow, toColumn, toRow, uw, uh)
+  if fromColumn < 1 or fromRow < 1 or fromColumn + uw - 1 > self.width or fromRow + uh - 1 > self.height
+    or not footprintCost(self, toColumn, toRow, uw, uh) then
     return nil
   end
   local start, goal = nodeAt(self, fromColumn, fromRow), nodeAt(self, toColumn, toRow)
   if start == goal then
     return {}, 0
   end
+  self.unitW, self.unitH = uw, uh
   local path, g = astar:find(start, goal, self)
+  self.unitW, self.unitH = 1, 1
   if not path then
     return nil
   end
@@ -222,23 +267,70 @@ function Finder:findCells(fromColumn, fromRow, toColumn, toRow)
   return cells, g[goal]
 end
 
----Get the 1-based grid cell at a world position.
----@param x number
----@param y number
----@return integer column, integer row
-function Finder:toTile(x, y)
-  self:_read()
-  return self.first:toTile(x, y)
+-- Records the grids currently read by this finder and their versions/tilesets for astar.mover repath checks.
+function Finder:_snapshotGrids(gridsOut, versionsOut, tilesetsOut)
+  local read = self.read or {}
+  local n = #read
+  for i = 1, n do
+    local g = read[i]
+    gridsOut[i] = g
+    versionsOut[i] = g:getVersion()
+    tilesetsOut[i] = g.tileset
+  end
+  for i = #gridsOut, n + 1, -1 do
+    gridsOut[i], versionsOut[i], tilesetsOut[i] = nil, nil, nil
+  end
 end
 
----Get the world position of a cell's centre.
+-- Whether any grid snapshotted by _snapshotGrids has changed tiles, tileset, or been destroyed.
+function Finder:_gridsChanged(grids, versions, tilesets)
+  for i = 1, #grids do
+    local g = grids[i]
+    if g.node:isDestroyed() or g:getVersion() ~= versions[i] or g.tileset ~= tilesets[i] then
+      return true
+    end
+  end
+  return false
+end
+
+-- Not called by the engine: scripts and astar.mover call these.
+
+---Find the shortest path between two grid cells.
+---@param fromColumn integer
+---@param fromRow integer
+---@param toColumn integer
+---@param toRow integer
+---@param width? integer Unit width in tiles (default 1)
+---@param height? integer Unit height in tiles (default 1)
+---@return integer[]? cells, number? cost Flat 1-based column/row path (nil if blocked or unreachable) and total cost
+function Finder:findCells(fromColumn, fromRow, toColumn, toRow, width, height)
+  local uw, uh = checkSize(self, width, height)
+  self:_read()
+  return self:_findCells(fromColumn, fromRow, toColumn, toRow, uw, uh)
+end
+
+---Get the 1-based top-left grid cell for a unit centered at a world position.
+---@param x number
+---@param y number
+---@param width? integer Unit width in tiles (default 1)
+---@param height? integer Unit height in tiles (default 1)
+---@return integer column, integer row
+function Finder:toTile(x, y, width, height)
+  local uw, uh = checkSize(self, width, height)
+  self:_read()
+  return self:_toTile(x, y, uw, uh)
+end
+
+---Get the world position of the centre of a cell (or unit footprint anchored at that cell).
 ---@param column integer
 ---@param row integer
+---@param width? integer Unit width in tiles (default 1)
+---@param height? integer Unit height in tiles (default 1)
 ---@return number x, number y
-function Finder:toWorld(column, row)
+function Finder:toWorld(column, row, width, height)
+  local uw, uh = checkSize(self, width, height)
   self:_read()
-  local w, h = self.first:getCellSize()
-  return self.first.node:toWorld((column - 0.5) * (w or 0), (row - 0.5) * (h or 0))
+  return self:_toWorld(column, row, uw, uh)
 end
 
 ---Find the shortest path between two world positions.
@@ -246,17 +338,21 @@ end
 ---@param fromY number
 ---@param toX number
 ---@param toY number
+---@param width? integer Unit width in tiles (default 1)
+---@param height? integer Unit height in tiles (default 1)
 ---@return number[]? points, number? cost Flat list of world waypoints (nil if blocked or unreachable) and total cost
-function Finder:find(fromX, fromY, toX, toY)
-  local fc, fr = self:toTile(fromX, fromY)
-  local tc, tr = self:toTile(toX, toY)
-  local cells, cost = self:findCells(fc, fr, tc, tr)
+function Finder:find(fromX, fromY, toX, toY, width, height)
+  local uw, uh = checkSize(self, width, height)
+  self:_read()
+  local fc, fr = self:_toTile(fromX, fromY, uw, uh)
+  local tc, tr = self:_toTile(toX, toY, uw, uh)
+  local cells, cost = self:_findCells(fc, fr, tc, tr, uw, uh)
   if not cells then
     return nil
   end
   local points = {}
   for i = 1, #cells, 2 do
-    points[i], points[i + 1] = self:toWorld(cells[i], cells[i + 1])
+    points[i], points[i + 1] = self:_toWorld(cells[i], cells[i + 1], uw, uh)
   end
   return points, cost
 end
@@ -298,13 +394,16 @@ function Finder:drawMarks(chosen)
   love.graphics.setColor(1, 1, 1, 1)
 end
 
----Whether a grid cell is inside bounds and walkable.
+---Whether a grid cell (or unit footprint anchored at it) is inside bounds and walkable.
 ---@param column integer
 ---@param row integer
+---@param width? integer Unit width in tiles (default 1)
+---@param height? integer Unit height in tiles (default 1)
 ---@return boolean
-function Finder:isOpen(column, row)
+function Finder:isOpen(column, row, width, height)
+  local uw, uh = checkSize(self, width, height)
   self:_read()
-  return costAt(self, column, row) ~= nil
+  return footprintCost(self, column, row, uw, uh) ~= nil
 end
 
 return Finder

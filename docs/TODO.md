@@ -77,7 +77,7 @@ Pending areas, planned with the owner before building:
   - `binser`: threaded writes.
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
-  - `astar`: repathing when a cell changes underneath; Jump Point Search and clearance for large units.
+  - `astar`: Jump Point Search.
   - `onlr.grid` / Tiles: partial batch rebuilds; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
