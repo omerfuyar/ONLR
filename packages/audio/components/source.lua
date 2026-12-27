@@ -37,8 +37,8 @@ Source.pitch = onlr.property.number(1, { min = 0.01, description = "Playback spe
 Source.place = onlr.property.group({
   positional = onlr.property.bool(false, { description = "Play in 2D space relative to audio.listener" }),
   attenuation = onlr.property.group({
-    reference = onlr.property.number(100, { min = 0, description = "Distance in pixels where volume starts fading" }),
-    max = onlr.property.number(1000, { min = 0, description = "Distance in pixels where volume stops fading" }),
+    reference = onlr.property.number(100, { min = 0, handles = "radius", description = "Distance in pixels where volume starts fading" }),
+    max = onlr.property.number(1000, { min = 0, handles = "radius", description = "Distance in pixels where volume stops fading" }),
   }, { when = { positional = true }, description = "Distance range in pixels where attenuation starts (reference) and stops (max)" }),
   falloff = onlr.property.choice("model", {
     choices = { "model", "curve" },

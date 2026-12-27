@@ -479,10 +479,9 @@ function component.type(name)
     return a.decl.order < b.decl.order
   end)
   for _, p in ipairs(info.properties) do
-    for other in pairs(p.decl.options.when or {}) do
-      if not property.isDeclaration(rawget(t, other)) then
-        error(("%s: the property %s is shown when %s has a value, which the type does not declare"):format(file, p.name, other), 0)
-      end
+    local why = property.refusesBeside(p.decl, t, "type")
+    if why then
+      error(("%s: the property %s %s"):format(file, p.name, why), 0)
     end
   end
   loading[name] = true

@@ -41,9 +41,9 @@ Emitter.emission = onlr.property.group({
       choices = { "none", "uniform", "normal", "ellipse", "borderellipse", "borderrectangle" },
       description = "Spawn distribution shape around the node",
     }),
-    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, description = "Horizontal half-size of the spawn area in pixels" }),
-    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, description = "Vertical half-size of the spawn area in pixels" }),
-    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } }, description = "Rotation angle of the spawn area" }),
+    dx = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, handles = "radiusX", description = "Horizontal half-size of the spawn area in pixels" }),
+    dy = onlr.property.number(0, { min = 0, when = { distribution = { ["not"] = "none" } }, handles = "radiusY", description = "Vertical half-size of the spawn area in pixels" }),
+    angle = onlr.property.number(0, { angle = true, when = { distribution = { ["not"] = "none" } }, handles = "angle", description = "Rotation angle of the spawn area" }),
     directionRelativeToCenter = onlr.property.bool(false, { when = { distribution = { ["not"] = "none" } }, description = "Aim particle direction away from the spawn area center" }),
   }, { description = "Spawn shape around the node" }),
 }, { description = "Emission timing, rate, and spawn shape." })
@@ -434,7 +434,6 @@ function Emitter:drawMarks(chosen)
   end
 end
 
--- The emission area, or a small square at the node, for choosing it in the node view.
 -- In the node view: a changed value makes the picture again (DESIGN 6.5).
 function Emitter:loadEditor()
   self.shown = nil
@@ -447,9 +446,11 @@ function Emitter:updateEditor(dt)
   end
 end
 
+-- The rectangle that holds the emission area, turned by its angle, or a small square at the node, for choosing it in the node view.
 function Emitter:bounds()
   local area = self.emission.area
-  local w, h = math.max(area.dx, 8), math.max(area.dy, 8)
+  local cos, sin = math.abs(math.cos(area.angle)), math.abs(math.sin(area.angle))
+  local w, h = math.max(area.dx * cos + area.dy * sin, 8), math.max(area.dx * sin + area.dy * cos, 8)
   return -w, -h, w * 2, h * 2
 end
 

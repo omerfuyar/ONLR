@@ -102,14 +102,23 @@ function treeview.mark(node, message)
   return true
 end
 
--- Whether a component type has a number that is a size of what it draws (DESIGN 6.2), kept for each type.
+-- Whether a component type has a number that is a size of what it draws, inside a group too (DESIGN 6.2), kept for each type.
 local sized = setmetatable({}, { __mode = "k" })
+
+local function hasSize(decl)
+  for _, field in pairs(decl.fields or {}) do
+    if hasSize(field) then
+      return true
+    end
+  end
+  return type(decl.options.handles) == "string"
+end
 
 local function isSized(info)
   if sized[info] == nil then
     sized[info] = false
     for _, p in ipairs(info.properties) do
-      sized[info] = sized[info] or type(p.decl.options.handles) == "string"
+      sized[info] = sized[info] or hasSize(p.decl)
     end
   end
   return sized[info]

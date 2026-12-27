@@ -30,8 +30,10 @@ local checks = require("onlr.library.checks")
 ---@field angle? boolean|table<string, any> a number only: the value is an angle in radians, or radians a second, which the
 ---inspector shows and takes in degrees (DESIGN 6.2). A table in when's form, { kind = "hinge" }, makes it an angle only while
 ---the properties that it names have one of their values
----@field handles? "width"|"height"|"radius"|"x"|"y" the node view's Shape tool sets it: a side of the component's bounds() sets their
----width or height, and their x or y when the left or the top side moves; and the edge of a circle around their middle its radius
+---@field handles? "width"|"height"|"x"|"y"|"radius"|"radiusX"|"radiusY"|"angle" the node view's Shape tool sets it: a side of the
+---component's bounds() sets their width or height, and their x or y when the left or the top side moves. Around their middle, or the
+---node's place without them, the edge of a circle sets its radius, and that of an ellipse, or of a rectangle by its halves, its radiusX
+---or radiusY; its handles turn by the angle beside them, which none sets
 
 ---@class onlr.CurveOptions : onlr.PropertyOptions
 ---@field min? number the y at the bottom of the inspector's curve, 0 when left out; its points stay between min and max
@@ -40,9 +42,9 @@ local checks = require("onlr.library.checks")
 ---puts a line at each of the 8 places where LÖVE reads it
 
 ---@class onlr.PointOptions : onlr.PropertyOptions
----@field handles? true|"origin" true: the node view's Shape tool drags the point, or each point of a list, in the node's space;
----"origin", on a vector: the point of what the component draws that lies at the node's place, which moves with the left and the top
----side of its bounds(), so the node stays where it is
+---@field handles? true|"origin"|{on: string} true: the node view's Shape tool drags the point, or each point of a list, in the node's
+---space; { on = "other" }: in the space of the node that the property other names; "origin", on a vector: the point of what the
+---component draws that lies at the node's place, which moves with the left and the top side of its bounds(), so the node stays where it is
 
 ---@class onlr.ChoiceOptions : onlr.PropertyOptions
 ---@field choices string[] the texts to choose from
@@ -113,14 +115,23 @@ local TAKEN = {
 
 -- What the option handles is on each kind that takes it (DESIGN 6.2), and how an error says it.
 local HANDLES = {
-  vector = { [true] = true, origin = true, says = 'the option handles of a vector is true or "origin"' },
-  list = { [true] = true, says = "the option handles of a list is true, on a list of vectors" },
+  vector = { [true] = true, origin = true, says = 'the option handles of a vector is true, "origin" or { on = "..." }, a property that names a node' },
+  list = { [true] = true, says = 'the option handles of a list is true or { on = "..." }, a property that names a node, on a list of vectors' },
   number = {
-    width = true, height = true, radius = true, x = true, y = true,
-    says = 'the option handles of a number is "width", "height", "radius", "x" or "y"',
+    width = true, height = true, x = true, y = true, radius = true, radiusX = true, radiusY = true, angle = true,
+    says = 'the option handles of a number is "width", "height", "x", "y", "radius", "radiusX", "radiusY" or "angle"',
   },
 }
 HANDLES.integer = HANDLES.number
+
+-- Whether a kind takes a value of the option handles. A point's may be a table with on alone: the property whose node it lies on.
+local function takesHandles(kind, handles, item)
+  if type(handles) == "table" then
+    return kind ~= "number" and kind ~= "integer" and type(handles.on) == "string" and next(handles, next(handles)) == nil
+      and (kind ~= "list" or item.kind == "vector")
+  end
+  return HANDLES[kind][handles] ~= nil and (kind ~= "list" or item.kind == "vector")
+end
 
 -- The kinds that name something else of the project (DESIGN 6.2).
 property.REFERENCES = { image = true, tileset = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
@@ -281,7 +292,7 @@ local function declare(kind, default, options, extra)
   for k, v in pairs(extra or {}) do
     d[k] = v
   end
-  if options.handles ~= nil and (not HANDLES[kind][options.handles] or kind == "list" and d.item.kind ~= "vector") then
+  if options.handles ~= nil and not takesHandles(kind, options.handles, d.item) then
     fail(HANDLES[kind].says)
   end
   return d
@@ -298,6 +309,27 @@ end
 ---@return boolean
 function property.isDeclaration(value)
   return getmetatable(value) == Declaration
+end
+
+---Why a property's options cannot name another one beside it as they do, or nil when they can: when names a declared one, and the on of
+---handles one that names a node (DESIGN 6.2).
+---@param decl onlr.Declaration
+---@param beside table<string, any> the fields of the type or the group
+---@param owner "type"|"group"
+---@return string? why what follows the property's name in an error
+function property.refusesBeside(decl, beside, owner)
+  for other in pairs(decl.options.when or {}) do
+    if not property.isDeclaration(rawget(beside, other)) then
+      return ("is shown when %s has a value, which the %s does not declare"):format(tostring(other), owner)
+    end
+  end
+  local handles = decl.options.handles
+  if type(handles) == "table" then
+    local named = rawget(beside, handles.on)
+    if not property.isDeclaration(named) or named.kind ~= "node" and named.kind ~= "component" then
+      return ("has handles on the node of %s, which is no node or component that the %s declares"):format(handles.on, owner)
+    end
+  end
 end
 
 ---@param default? boolean false when left out
@@ -568,10 +600,9 @@ function property.group(fields, options)
     if not property.isDeclaration(field) then
       fail(("the field %s of a group is not a property"):format(tostring(name)))
     end
-    for other in pairs(field.options.when or {}) do
-      if not property.isDeclaration(fields[other]) then
-        fail(("the field %s of a group is shown when %s has a value, which the group does not declare"):format(tostring(name), tostring(other)))
-      end
+    local why = property.refusesBeside(field, fields, "group")
+    if why then
+      fail(("the field %s of a group %s"):format(tostring(name), why))
     end
     default[name] = field.default
   end
