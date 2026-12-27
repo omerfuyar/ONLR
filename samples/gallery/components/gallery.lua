@@ -5,7 +5,7 @@ local onlr = require("onlr")
 
 ---@class gallery : onlr.Component
 ---@field rooms string[]
----@field index integer
+---@field places table<string, integer> each room's place in rooms, by its file
 ---@field ahead onlr.LoadAhead? the load of the room after this one
 local Gallery = {}
 
@@ -21,28 +21,37 @@ function Gallery:load()
     end
   end
   table.sort(self.rooms)
-  self.index = 1
+  self.places = {}
+  for i, file in ipairs(self.rooms) do
+    self.places[file] = i
+  end
+end
+
+-- The place of the room that shows, also when a save loaded it, or the editor's Play this node: 0 for a root that is no room.
+function Gallery:place()
+  return self.places[onlr.tree.rootFile] or 0
 end
 
 function Gallery:start()
-  self:loadNext()
+  self:loadNext(self:place())
 end
 
--- Loads the files of the room after this one while this one shows.
-function Gallery:loadNext()
-  self.ahead = onlr.tree.loadAhead(self.rooms[self.index % #self.rooms + 1])
+-- Loads the files of the room after the one at a place while that one shows.
+---@param place integer
+function Gallery:loadNext(place)
+  self.ahead = onlr.tree.loadAhead(self.rooms[place % #self.rooms + 1])
 end
 
 -- Loads the room a step away: 1 is the next, -1 the one before. The ends go round.
 ---@param step integer
 function Gallery:go(step)
-  self.index = (self.index - 1 + step) % #self.rooms + 1
-  onlr.tree.loadRoot(self.rooms[self.index])
+  local place = (self:place() - 1 + step) % #self.rooms + 1
+  onlr.tree.loadRoot(self.rooms[place])
   -- a room that was loaded ahead and is not the one to show is let go
   if step ~= 1 and self.ahead then
     self.ahead:cancel()
   end
-  self:loadNext()
+  self:loadNext(place)
 end
 
 function Gallery:keypressed(key)
@@ -58,7 +67,8 @@ function Gallery:lateUpdate()
   local root = onlr.tree.root
   local room = root and root.components.room
   if self.title then
-    self.title.text = ("%d of %d   %s"):format(self.index, #self.rooms, room and room.title or root and root.name or "")
+    local title = room and room.title or root and root.name or ""
+    self.title.text = self:place() > 0 and ("%d of %d   %s"):format(self:place(), #self.rooms, title) or title
   end
   if self.about then
     self.about.text = room and room.about or ""

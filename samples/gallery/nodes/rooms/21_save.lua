@@ -12,7 +12,6 @@ return {
       title = "Saving the game",
     },
     saver = {
-      room = "nodes/rooms/21_save.lua",
       status = "st4t21",
     },
   },

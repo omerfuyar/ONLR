@@ -7,7 +7,6 @@ local save = require("binser.save")
 local Saver = {}
 
 Saver.slot = onlr.property.string("gallery")
-Saver.room = onlr.property.nodeFile({ description = "The room's node file, which R loads again" })
 Saver.status = onlr.property.component("onlr.text", { description = "The text that says what was saved or read" })
 
 function Saver:keypressed(key)
@@ -20,7 +19,7 @@ function Saver:keypressed(key)
     end
   elseif key == "r" then
     save.remove(self.slot)
-    onlr.tree.loadRoot(self.room)
+    onlr.tree.loadRoot(onlr.tree.rootFile)
   end
 end
 

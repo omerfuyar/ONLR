@@ -110,7 +110,7 @@ local types = {
       return code
     end,
   },
-  -- the tree's root and top node, onlr.tree.root and onlr.tree.top, as a script reads them (DESIGN 5, 7.2)
+  -- the tree's root, its node file and the top node, onlr.tree.root, rootFile and top, as a script reads them (DESIGN 5, 7.2)
   {
     name = "root",
     label = "Root",
@@ -119,6 +119,16 @@ local types = {
     outputs = { { name = "node", kind = "node" } },
     build = function()
       return "onlr.tree.root"
+    end,
+  },
+  {
+    name = "rootFile",
+    label = "Root File",
+    graphs = { "script" },
+    inputs = {},
+    outputs = { { name = "file", kind = "string" } },
+    build = function()
+      return "onlr.tree.rootFile"
     end,
   },
   {
@@ -170,6 +180,7 @@ local DOCS = {
   setName = "Changes a node's name",
   getComponent = "Gives a node's component of a type, to get its properties or call its functions",
   root = "The root of the tree, the node of the level that plays",
+  rootFile = "The node file of the level that plays, which loadRoot takes to start it again",
   top = "The top node, which the project keeps for the whole game, above every level",
   send = "Calls a function by its name on each component of a node that has it, as node:send",
 }

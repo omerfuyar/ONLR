@@ -411,13 +411,13 @@ check.run(function()
 
   -- loadRoot: the old root ends when the frame ends, and the top node's own nodes stay.
   tree.loadRoot("nodes/second.lua")
-  check.equal(tree.root, root, "the root stays until the frame ends")
+  check.equal({ tree.root, tree.rootFile }, { root, "nodes/start.lua" }, "the root stays until the frame ends")
   check.equal({ root:isDestroyed(), late:isDestroyed() }, { false, false }, "the root's nodes are not destroyed until the frame ends")
   log.take()
   check.frames(1)
   lines = log.take()
   text = table.concat(lines, " ")
-  check.equal(tree.root.name, "Second", "the new root")
+  check.equal({ tree.root.name, tree.rootFile }, { "Second", "nodes/second.lua" }, "the new root, and its file")
   check.equal({ root:isDestroyed(), late:isDestroyed() }, { true, true }, "what loadRoot ended says isDestroyed")
   check.ok(text:find("Root.destroy", 1, true) and text:find("New.destroy", 1, true), "the old root was destroyed")
   check.ok(text:find("Second.load Second.enable Second.start", 1, true), "the new root loaded and started")
@@ -430,4 +430,10 @@ check.run(function()
   ---@diagnostic disable-next-line: param-type-mismatch
   check.fails(function() tree.spawn("nodes/start.lua", tree.root) end, "x and y before the parent", "spawn with node as x")
   check.fails(function() tree.loadRoot("nodes/missing.lua") end, "onlr.tree.loadRoot: nodes/missing.lua: no such file", "loadRoot checks file existence immediately")
+
+  -- the root's own file starts it again
+  local second = tree.root
+  tree.loadRoot(tree.rootFile)
+  check.frames(1)
+  check.ok(second:isDestroyed() and tree.root ~= second and tree.root.name == "Second", "loadRoot of rootFile starts the root again")
 end)

@@ -13,6 +13,7 @@ local ahead = require("onlr.library.ahead")
 ---@class onlr.tree
 ---@field top onlr.Node the top node: the node of the manifest's topNode, or an empty node
 ---@field root onlr.Node the root: the node of the node file that was loaded last. nil while the top node loads.
+---@field rootFile string the root's node file, such as "nodes/level1.lua": loadRoot of it starts the level again. nil while the top node loads.
 local tree = {}
 
 -- The node file that loadRoot asked for, which loads when the frame ends.
@@ -39,7 +40,7 @@ local function makeRoot(path, index)
   local root = build.file(path)
   ahead.used(path)
   nodes.attach(root, tree.top, index)
-  tree.root = root
+  tree.root, tree.rootFile = root, path
   life.enter(life.collect(root, {}))
 end
 
@@ -84,7 +85,7 @@ function tree._endFrame()
     if old then
       life.finish(old, data)
     end
-    tree.root = nil
+    tree.root, tree.rootFile = nil, nil
     makeRoot(path, index)
     -- a snapshot that onlr.save.restore put back sets the new root's nodes before they start (DESIGN 7.3)
     require("onlr.library.save")._rootLoaded()
