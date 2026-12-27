@@ -25,5 +25,9 @@ Thing.box = onlr.property.group({
   width = onlr.property.number(32),
   height = onlr.property.number(32),
 })
+Thing.skin = onlr.property.group({
+  image = onlr.property.image(),
+  frame = onlr.property.integer(1),
+})
 
 return Thing

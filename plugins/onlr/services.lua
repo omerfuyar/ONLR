@@ -493,7 +493,7 @@ local functions = {
   },
   setProperty = {
     sig = "value(string file, value node, string type, string property, value value)",
-    doc = "Set a component property on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param type Component type name\n@param property Property name\n@param value New value, or nil to reset\n@return { ok } or { ok = false, error }",
+    doc = "Set a component property on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param type Component type name\n@param property Property name\n@param value New value, whole. nil puts back the default, or the base's value in an instance; an empty text is no file or no node\n@return { ok } or { ok = false, error }",
     fn = setProperty,
   },
 }

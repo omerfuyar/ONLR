@@ -267,7 +267,11 @@ local function giveComponent(ctx, typeName, names)
     if under == nil then
       under = decl and decl.default
     end
-    edits.setValue(baseNode, typeName, name, resolve.over(decl, under, value))
+    local whole = resolve.over(decl, under, value)
+    if whole == nil then
+      whole = "" -- the instance has none, so the base gets none, also where it is an instance itself
+    end
+    edits.setValue(baseNode, typeName, name, whole)
     edits.setValue(node, typeName, name, nil)
   end
   -- a component that the instance adds is there with no values too

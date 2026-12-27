@@ -4,8 +4,10 @@
 
 local ecs = require("ecs")
 local format = require("format")
--- The walk over instances is the engine's own, from ONLR's engine beside the plugin (DESIGN 13.1).
-local instances = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/instances.lua"))()
+-- The walk over instances and the rules of a value are the engine's own, from ONLR's engine beside the plugin (DESIGN 13.1).
+local LIBRARY = ecs.plugin.folder .. "../../packages/onlr/library/"
+local instances = assert(loadfile(LIBRARY .. "instances.lua"))()
+local checks = assert(loadfile(LIBRARY .. "checks.lua"))()
 
 local resolve = {}
 
@@ -264,13 +266,24 @@ local function fromHere(value, decl, scope, source)
   return holder[1]
 end
 
+---Whether a value of a property names no file, node or component: there is none, or it is an empty text, which an instance's change writes to
+---take away what the base names (DESIGN 9). Never so without a declaration, as the value may be a text.
+---@param decl table? the property's declaration
+---@param value any
+---@return boolean
+function resolve.isNone(decl, value)
+  return decl ~= nil and checks.isNone(decl.kind, value)
+end
+
 ---Lays a value over another: whole, apart from a group, which is laid field by field (DESIGN 9).
 ---@param decl table? the property's declaration
 ---@param under any
 ---@param value any
----@return any
+---@return any value nil for one that names none
 function resolve.over(decl, under, value)
-  if decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
+  if resolve.isNone(decl, value) then
+    return nil
+  elseif decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
     local merged = format.copy(under)
     for _, field in ipairs(decl.fields or {}) do
       if value[field.name] ~= nil then
@@ -282,25 +295,29 @@ function resolve.over(decl, under, value)
   return value
 end
 
----What a change of an instance writes of a value: what resolve.over lays over the base's value to give it, so of a group only the fields
----that differ, and the base's changes of the others still reach the instance (DESIGN 9). Nil when it is the base's.
+---What a change of an instance writes of a value: what resolve.over lays over the base's value to give it. So of a group only the fields that
+---differ, and the base's changes of the others still reach the instance, and an empty text for none where the base names one (DESIGN 9). Nil
+---when it is the base's.
 ---@param decl table?
 ---@param under any the base's value, or the type's default
----@param value any
+---@param value any whole: a field that a group lacks has its default
 ---@return any
 function resolve.beyond(decl, under, value)
-  if format.same(value, under) then
+  if resolve.isNone(decl, value) then
+    return not resolve.isNone(decl, under) and "" or nil
+  elseif format.same(value, under) then
     return nil
   elseif decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
     local differing = {}
     for _, field in ipairs(decl.fields or {}) do
-      local was = under[field.name]
+      local was, is = under[field.name], value[field.name]
       if was == nil then
         was = field.default
       end
-      if value[field.name] ~= nil then
-        differing[field.name] = resolve.beyond(field, was, value[field.name])
+      if is == nil then
+        is = field.default
       end
+      differing[field.name] = resolve.beyond(field, was, is)
     end
     return next(differing) and differing or nil
   end

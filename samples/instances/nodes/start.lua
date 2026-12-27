@@ -85,6 +85,21 @@ return {
       },
     },
     {
+      id = "b4r314",
+      instance = {
+        base = "nodes/barecoin.lua",
+        changes = {
+          ["b4r3c0"] = {
+            components = {
+              coin = {
+                next = "nodes/chest.lua",
+              },
+            },
+          },
+        },
+      },
+    },
+    {
       id = "w4tch3",
       name = "Watcher",
       components = {

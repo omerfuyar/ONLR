@@ -204,6 +204,9 @@ function build.files(path, visit, seen)
   end
   local function values(decl, value, isChange)
     local kind = decl.kind
+    if value == "" then
+      value = nil -- it names no file (DESIGN 9)
+    end
     if kind == "list" and type(value) == "table" then
       for _, item in ipairs(value) do
         values(decl.item, item, false)
@@ -222,7 +225,7 @@ function build.files(path, visit, seen)
         visit("sound", soundPath, stream)
       end
     elseif kind == "font" then
-      visit("font", type(value) == "table" and value.path or nil,
+      visit("font", type(value) == "table" and value.path ~= "" and value.path or nil,
         type(value) == "table" and value.size or decl.options.size or 12)
     elseif kind == "shader" and value then
       for _, img in ipairs(require("onlr.library.shader").defaultImagePathsOf(value)) do
@@ -234,7 +237,7 @@ function build.files(path, visit, seen)
     elseif kind == "values" and type(value) == "table" then
       -- a text among a shader's values is an image's path
       for _, item in pairs(value) do
-        if type(item) == "string" then
+        if type(item) == "string" and item ~= "" then
           visit("image", item)
         end
       end

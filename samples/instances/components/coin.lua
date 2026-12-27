@@ -12,6 +12,9 @@ Coin.owner = onlr.property.node()
 Coin.box = onlr.property.group({
   width = onlr.property.number(8),
   height = onlr.property.number(8),
+  shown = onlr.property.nodeFile(),
 })
+-- What a coin turns into: a file that the base names, and an instance may take away.
+Coin.next = onlr.property.nodeFile()
 
 return Coin

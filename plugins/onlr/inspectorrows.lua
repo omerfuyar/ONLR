@@ -388,7 +388,8 @@ local function fileRow(self, id, value, kind, extensions, set, valid)
   return fields.reference(self.panel, id, value ~= MIXED and value or nil, { kind = kind, extensions = extensions, set = set, valid = valid })
 end
 
--- The control of a property's kind. set gets the new value; self.rowDrop notes a row that takes a dragged file or node.
+-- The control of a property's kind. set gets the new value, and an empty text for a file, a node or a component when none is chosen
+-- (DESIGN 9); self.rowDrop notes a row that takes a dragged file or node.
 function rows.control(self, subject, id, decl, value, set)
   local kind = decl.kind
   local options = decl.options or {}
@@ -523,9 +524,9 @@ function rows.control(self, subject, id, decl, value, set)
     end
     local function write(newPath, newStream)
       if newStream == (options.stream or false) then
-        set(newPath)
+        set(newPath or "")
       else
-        set({ path = newPath, stream = newStream })
+        set({ path = newPath ~= "" and newPath or nil, stream = newStream })
       end
     end
     local known = path == nil or path == MIXED or path == "" or fs.info(project.folder() .. tostring(path)) ~= nil
@@ -534,7 +535,7 @@ function rows.control(self, subject, id, decl, value, set)
     end }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       fileRow(self, id, value ~= MIXED and path or MIXED, "sound", nil, function(new)
-        write(new ~= "" and new or nil, stream)
+        write(new, stream)
       end, known),
       ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", look = "switch", label = "Stream",
         tooltip = "Stream from disk (good for music); off loads whole sound into memory",
@@ -546,9 +547,7 @@ function rows.control(self, subject, id, decl, value, set)
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
     local known = value == nil or value == MIXED or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
     self.rowDrop = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
-    return fileRow(self, id, value, kind, options.extensions, function(new)
-      set(new ~= "" and new or nil)
-    end, known)
+    return fileRow(self, id, value, kind, options.extensions, set, known)
   elseif kind == "font" then
     local font = type(value) == "table" and value or {}
     local known = not font.path or fs.info(project.folder() .. tostring(font.path)) ~= nil
@@ -566,9 +565,15 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "node" or kind == "component" then
     -- A node is set by dragging it from the node hierarchy onto the row, or by Pick and a click on it in a node view or the nodes
     -- panel (similar to Unity's round button) (DESIGN 13.4).
+    if value == "" then
+      value = nil -- a list's new item names no node yet
+    end
     local named = type(value) == "string" and subject.tree.index[value]
     local shown = value == MIXED and "" or named and (named.name or value) or value and (tostring(value) .. " (no such node)") or "(none)"
     local needs = kind == "component" and decl.type or nil
+    local function setNone()
+      set("")
+    end
     self.rowDrop = { id = id, type = "onlr.node", set = set, needs = needs, tree = subject.tree, file = subject.file }
     local waiting = nodeview.picking()
     local mine = waiting ~= nil and waiting.id == id
@@ -576,7 +581,7 @@ function rows.control(self, subject, id, decl, value, set)
       ui.text(mine and "Click a node..." or shown, { grow = 1, color = mine and "accent" or value and value ~= MIXED and not named and "error" or nil }),
       fields.pickButton(self.panel, id, function()
         local current = value ~= MIXED and value or nil
-        return fields.pickEntries(current, set, fields.nodeItems(subject.tree, needs, current, set))
+        return fields.pickEntries(current, setNone, fields.nodeItems(subject.tree, needs, current, set))
       end),
       -- Open, as a file's reference has it (DESIGN 13.4): it chooses the node that the reference names, in its file
       ui.button({ ui.icon("fileNode", { color = named and "accent" or nil }) }, {
@@ -597,9 +602,7 @@ function rows.control(self, subject, id, decl, value, set)
           end
         end,
       }),
-      (value ~= nil and ui.button("Clear", { id = id .. ":clear", tooltip = "Clear value", onClick = function()
-        set(nil)
-      end })) --[[@as ui.Element]],
+      (value ~= nil and ui.button("Clear", { id = id .. ":clear", tooltip = "Clear value", onClick = setNone })) --[[@as ui.Element]],
     })
   end
   return ui.text(type(value) == "table" and "(a table)" or tostring(value), { grow = 1 })
@@ -762,6 +765,9 @@ local function shaderValues(self, subject, out, id, path, values, set)
     local function setValue(new, live)
       local whole = copy(own)
       whole[v.name] = new
+      if new == "" then
+        whole[v.name] = nil -- no image, as a shader's values hold no texts
+      end
       set(whole, live)
     end
     local name = format.words(v.name)
@@ -923,6 +929,9 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           local function setField(new, live)
             local whole = copy(group)
             whole[field.name] = new
+            if resolve.isNone(field, new) then
+              whole[field.name] = nil -- a group leaves out what names none, and an instance's change says so (resolve.beyond)
+            end
             set(whole, live)
           end
           if field.kind == "values" then
@@ -955,7 +964,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local itemBlocked = itemLockKey and hasLockedAtOrInside(subject.file, subject.paths, itemLockKey) or false
         rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
-          if new == nil then
+          if new == nil or resolve.isNone(decl.item, new) then
             if lockKey then
               shiftListLocks(subject.file, subject.paths, lockKey, i)
             end

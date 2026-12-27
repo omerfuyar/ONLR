@@ -278,16 +278,22 @@ local function setField(file, paths, field, value)
   end, mergeKey(file, paths, field))
 end
 
--- Sets a value of a node's component, or its default with nil, inside an edit. An instance's change of a group holds the fields that differ
--- from the base's, as it is laid over the base's field by field (DESIGN 9).
+-- A property's default, by its declaration; every component starts enabled.
+local function defaultOf(decl, name)
+  if name == "enabled" then
+    return true
+  end
+  return decl and decl.default
+end
+
+-- Sets a value of a node's component, inside an edit: nil puts back its default, or the base's value in an instance, and an empty text is none
+-- for what names a file, a node or a component. An instance's change of a group holds the fields that differ from the base's, as it is laid
+-- over the base's field by field (DESIGN 9).
 local function setValue(node, typeName, name, value)
   local c = node.components[typeName]
   if c then
     local decl = declOf(typeName, name)
-    local default = decl and decl.default
-    if name == "enabled" then
-      default = true
-    end
+    local default = defaultOf(decl, name)
     local change = not node.own and c.base ~= nil
     if change and c.base[name] ~= nil then
       default = c.base[name]
@@ -298,6 +304,8 @@ local function setValue(node, typeName, name, value)
       values[name] = nil
     elseif change then
       values[name] = resolve.beyond(decl, default, value)
+    elseif resolve.isNone(decl, value) then
+      values[name] = nil
     else
       values[name] = format.copy(value)
     end
@@ -394,8 +402,8 @@ local function putBack(file, paths, what, label)
   end)
 end
 
--- Gives the nodes' components of a type the values of another, as one change: each value that it has, and the default
--- for each that it lacks (DESIGN 13.4).
+-- Gives the nodes' components of a type the values of another, as one change: each value that it has, and the type's default for each
+-- that it lacks, which an instance writes where its base has another (DESIGN 13.4).
 local function pasteValues(file, paths, typeName, values)
   return edit("Paste " .. typeName, function(touch)
     touch(file)
@@ -410,7 +418,15 @@ local function pasteValues(file, paths, typeName, values)
           names[name] = true
         end
         for name in pairs(names) do
-          setValue(node, typeName, name, values[name])
+          local value = values[name]
+          if value == nil then
+            local decl = declOf(typeName, name)
+            value = defaultOf(decl, name)
+            if resolve.isNone(decl, value) then
+              value = ""
+            end
+          end
+          setValue(node, typeName, name, value)
         end
       end
     end
