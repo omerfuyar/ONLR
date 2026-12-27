@@ -698,12 +698,24 @@ function component.met(need, have)
   return false
 end
 
--- Whether a need's optional when holds for a node's raw component values (or type defaults).
-local function needApplies(node, info, need)
+---Whether a need of a component's type holds for the component as it is now, on its own node: a need of a node above it or of the tree
+---is checked when it loads alone (DESIGN 6.6).
+---@param r onlr.Record
+---@param need onlr.Need
+---@return boolean
+function component.needsNow(r, need)
+  return need.where == "node" and (need.when == nil or property.matchesWhen(need.when, function(name)
+    return r.component[name]
+  end))
+end
+
+-- Whether a need's optional when holds for a node's raw component values (or type defaults). given holds the values that a component gets
+-- as it is added, by its type.
+local function needApplies(node, info, need, given)
   if not need.when then
     return true
   end
-  local layers = node._layers and node._layers[info.name]
+  local layers = given and given[info.name] and { { values = given[info.name] } } or node._layers and node._layers[info.name]
   local raw = {}
   for _, layer in ipairs(layers or {}) do
     for k, v in pairs(layer.values or {}) do
@@ -725,8 +737,9 @@ end
 ---The types that a node lacks among those that the given types need on their node, with what they need in turn.
 ---@param node onlr.Node
 ---@param names string[]
+---@param given table<string, table?>? the values that a component gets as it is added, by its type
 ---@return string[]
-function component.missingNeeds(node, names)
+function component.missingNeeds(node, names, given)
   local have, out = {}, {}
   for _, name in ipairs(names) do
     have[name] = true
@@ -737,7 +750,7 @@ function component.missingNeeds(node, names)
   local function add(name)
     local info = component.type(name)
     for _, need in ipairs(info.needs) do
-      if need.where == "node" and needApplies(node, info, need) and not component.met(need, have) then
+      if need.where == "node" and needApplies(node, info, need, given) and not component.met(need, have) then
         local first = need.types[1]
         have[first] = true
         out[#out + 1] = first

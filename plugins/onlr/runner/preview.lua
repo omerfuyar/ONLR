@@ -710,7 +710,7 @@ local function hideWindow()
 end
 
 ---Makes the game's start the preview's: called from onlr.start, in main.lua.
----@param keep fun(name: string, value: function, take: fun(value: any)) keeps a function of LÖVE's, whatever main.lua sets
+---@param keep fun(name: string, value: function, take: fun(value: any): function) keeps a function of LÖVE's, whatever main.lua sets
 function preview.start(keep)
   life.mode = "preview"
   hideWindow()
@@ -718,7 +718,9 @@ function preview.start(keep)
     love.audio.setVolume(0)
   end
   -- main.lua goes on after onlr.start, and may set a love.run of its own: the preview keeps its loop
-  keep("run", run, function() end)
+  keep("run", run, function()
+    return run
+  end)
 end
 
 return preview

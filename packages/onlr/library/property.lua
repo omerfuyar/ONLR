@@ -797,6 +797,14 @@ end
 ---@return any value
 ---@return boolean set whether the component holds a value of its own
 function property.merge(decl, layers, ctx, name)
+  -- what is laid over field by field is a table in each layer
+  if decl.kind == "group" or decl.kind == "values" then
+    for _, layer in ipairs(layers) do
+      if type(layer.value) ~= "table" then
+        problem(ctx, name, (checks.value(decl, layer.value)))
+      end
+    end
+  end
   if decl.kind == "group" then
     local group = {}
     for field, fieldDecl in pairs(decl.fields) do
