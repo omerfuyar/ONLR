@@ -10,4 +10,10 @@ return {
     height = 240,
     width = 320,
   },
+  layers = { "default", "player", "enemy", "bullet", "coin" },
+  collisions = {
+    player = { bullet = false },
+    bullet = { coin = false },
+    enemy = { coin = false },
+  },
 }

@@ -23,7 +23,7 @@ return {
       components = {
         arrows = {},
         bump = {
-          body = {},
+          body = { layer = "player" },
         },
         onlr = {
           shape = { height = 48 },
@@ -68,7 +68,7 @@ return {
       posY = 200,
       components = {
         bump = {
-          body = { solid = false },
+          body = { layer = "coin", sensor = true },
         },
         onlr = {
           shape = { height = 16, width = 16 },
@@ -84,7 +84,7 @@ return {
       posY = 140,
       components = {
         bump = {
-          body = { solid = false },
+          body = { layer = "coin", sensor = true },
         },
         onlr = {
           shape = { height = 16, width = 16 },

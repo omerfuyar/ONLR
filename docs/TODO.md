@@ -86,7 +86,6 @@ Pending areas, planned with the owner before building:
   - `onlr.grid` / Tiles: partial batch rebuilds; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
-  - `physics`: collision groups matching `shadows`.
   - `shadows`: heights, rooms, stars, normal/height maps, particle lights with `particles.emitter`.
   - `suit`: row/column layout components for child widgets.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.
@@ -114,6 +113,7 @@ Pending areas, planned with the owner before building:
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
+- **Editor: layers and matrices UI:** Project Settings editor for `manifest.lua`'s `layers`, symmetric `collisions`, and directed `shadows` matrices, and an Inspector dropdown for `pick = "layer"` (`plugins/onlr/settings.lua`, `inspectorrows.lua`).
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
 - **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.

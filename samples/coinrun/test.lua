@@ -64,7 +64,7 @@ check.run(function()
   check.frames(2)
   check.equal(tree.root:isPaused(), false, "resumed")
 
-  -- The player takes the first coin: it is not solid, so the player runs through it.
+  -- The player takes the first coin: it is a sensor, so the player runs through it.
   local frames = 0
   while score.coins == 0 and frames < 300 do
     check.frames(1)
@@ -161,6 +161,64 @@ check.run(function()
   check.fails(function() wallBody:move(0, 0) end, "is static and cannot move", "static body refuses move()")
   mover:destroy()
   wall:destroy()
+  check.frames(1)
+
+  -- bump.body sensor symmetry and collision layers (DESIGN 3.2, 11.3):
+  -- A sensor mover crosses a non-sensor wall (with contact), and non-colliding layers pass through with zero contacts.
+  local pWall = tree.newNode("PlayerWall")
+  pWall.posX, pWall.posY = 200, 200
+  pWall:addComponent("onlr.shape", { width = 20, height = 20 })
+  pWall:addComponent("bump.body", { layer = "player", static = true })
+  local eWall = tree.newNode("EnemyWall")
+  eWall.posX, eWall.posY = 250, 200
+  eWall:addComponent("onlr.shape", { width = 20, height = 20 })
+  eWall:addComponent("bump.body", { layer = "enemy", static = true })
+  local bullet = tree.newNode("Bullet")
+  bullet.posX, bullet.posY = 170, 200
+  bullet:addComponent("onlr.shape", { width = 10, height = 10 })
+  local bulletBody = bullet:addComponent("bump.body", { layer = "bullet" })
+  local bulletContacts, playerContacts = 0, 0
+  local send0 = bullet.send
+  function bullet:send(msg, other, ...)
+    if msg == "contact" then
+      bulletContacts = bulletContacts + 1
+      if other == pWall then
+        playerContacts = playerContacts + 1
+      end
+    end
+    return send0(self, msg, other, ...)
+  end
+  -- Bullet passes straight through PlayerWall (collisions.player.bullet = false) with zero contacts and stops on EnemyWall.
+  local bx, by = bullet:toWorld(0, 0)
+  local px = pWall:toWorld(0, 0)
+  local ex = eWall:toWorld(0, 0)
+  bulletBody:move(ex + 30, by)
+  check.equal(bullet:toWorld(0, 0), ex - 10, "bullet passes through player layer and stops on enemy layer")
+  check.equal({ playerContacts, bulletContacts }, { 0, 1 }, "non-colliding layer sends no contact, colliding layer sends contact")
+  -- Sensor mover crosses non-sensor EnemyWall while still sending contact.
+  bulletBody.sensor = true
+  bulletContacts = 0
+  bulletBody:move(ex + 30, by)
+  check.equal(bullet:toWorld(0, 0), ex + 30, "sensor mover crosses non-sensor wall")
+  check.equal(bulletContacts, 1, "sensor mover still sends contact")
+  -- Runtime onlr.layers.set makes bullet stop on player immediately.
+  bulletBody.sensor = false
+  bullet:setWorldPosition(bx, by)
+  check.frames(1)
+  onlr.layers.set("collisions", "player", "bullet", true)
+  bulletBody:move(ex + 30, by)
+  check.equal(bullet:toWorld(0, 0), px - 10, "onlr.layers.set enables bump player/bullet collision live")
+  onlr.layers.set("collisions", "player", "bullet", false)
+  -- Unknown layer fails cleanly.
+  local badBump = tree.newNode("BadBump")
+  badBump:addComponent("onlr.shape", { width = 10, height = 10 })
+  check.fails(function()
+    badBump:addComponent("bump.body", { layer = "ghost" })
+  end, "bump.body on BadBump: unknown layer \"ghost\"", "unknown layer on bump.body fails clearly")
+  badBump:destroy()
+  bullet:destroy()
+  pWall:destroy()
+  eWall:destroy()
   check.frames(1)
 
   -- A game of no graphs never requires the graph compiler, which its export leaves out (DESIGN 14.1).

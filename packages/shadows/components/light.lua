@@ -4,14 +4,13 @@
 local onlr = require("onlr")
 require("shadows")
 local Light = require("shadows.Light")
-local Mask = require("shadows.Mask")
 local find = require("shadows.find")
 
 ---Point or cone light at its node.
 ---@class shadows.light : onlr.Component
 ---@field private world shadows.world?
 ---@field private light table? Shädows' Light
----@field private given table? the cookie, its place and the ignored groups that Shädows was given last
+---@field private given table? the cookie, its place, and the layer and version that Shädows was given last
 local Lamp = {}
 
 Lamp.description = "Point or cone light at its node."
@@ -34,11 +33,22 @@ Lamp.cookie = onlr.property.group({
   angle = onlr.property.number(0, { angle = true, when = { image = { set = true } }, description = "Cookie image rotation angle" }),
   scale = onlr.property.vector(1, 1, { when = { image = { set = true } }, description = "Cookie image scale multiplier" }),
 }, { description = "Optional image projected by the light (white passes through, dark blocks, color tints)." })
-Lamp.ignores = onlr.property.list(onlr.property.integer(1, { min = 1, max = 32 }), {
-  description = "Caster groups ignored by this light",
+Lamp.layer = onlr.property.string("default", {
+  pick = "layer",
+  description = "Light layer from manifest.lua",
 })
 
+function Lamp:_layerMask()
+  local layer = self.layer
+  if not onlr.layers.has(layer) then
+    error(("shadows.light on %s: unknown layer %q (declared layers: %s)"):format(
+      self.node.name, tostring(layer), table.concat(onlr.layers.list(), ", ")), 0)
+  end
+  return onlr.layers.mask("shadows", layer)
+end
+
 function Lamp:enable()
+  self:_layerMask()
   self.world = find.world(self, "shadows.light")
   self.light = Light:new(self.world:_world(), self.radius)
   self.world:_add(self)
@@ -79,7 +89,7 @@ function Lamp:_sync()
   local given = self.given or {}
   self.given = given
   self:_cookie(light, given, scale)
-  self:_ignore(light, given)
+  self:_layer(light, given)
 end
 
 -- Gives Shädows the cookie and its place when they changed. Shädows turns a cookie with the light's angle, a quarter turn
@@ -105,36 +115,16 @@ function Lamp:_cookie(light, given, scale)
   end
 end
 
--- Gives Shädows the groups whose casters block the light: all but those it ignores, when the list changed. Group n is
--- Shädows' bit n - 1.
+-- Gives Shädows the caster layers that block this light, from manifest.lua's shadows matrix (DESIGN 3.2, 11.14).
 ---@param light table Light instance
 ---@param given table Cached projection shape
-function Lamp:_ignore(light, given)
-  local ignores = self.ignores
-  local same = given.ignores and #given.ignores == #ignores
-  if same then
-    for i = 1, #ignores do
-      if given.ignores[i] ~= ignores[i] then
-        same = false
-        break
-      end
-    end
-  end
-  if same then
+function Lamp:_layer(light, given)
+  local layer, version = self.layer, onlr.layers.version("shadows")
+  if given.layer == layer and given.layerVersion == version then
     return
   end
-  local mask, seen = Mask.ALL, {}
-  for _, group in ipairs(ignores) do
-    if group ~= math.floor(group) or group < 1 or group > 32 then
-      error(("shadows.light on %s: a group in ignores is a whole number from 1 to 32, not %s"):format(self.node.name, tostring(group)), 0)
-    end
-    if not seen[group] then
-      seen[group] = true
-      mask = mask - 2 ^ (group - 1)
-    end
-  end
-  light:SetShadowMask(mask)
-  given.ignores = { unpack(ignores) }
+  light:SetShadowMask(self:_layerMask())
+  given.layer, given.layerVersion = layer, version
 end
 
 -- In the node view, its reach as a circle, or its beam as an arc.

@@ -13,7 +13,7 @@ return {
       hand = "h4nd06",
     },
     room = {
-      about = "physics.world, bodies, shapes, a hinge, and a cart whose wheel joints spring and drive. A click drops a crate; the right button drags a body by a mouse joint. A tween lifts a kinematic platform, which carries its box.",
+      about = "physics.world, bodies, a hinge, a cart driving through a ghost-layer gate, and a kinematic lift. Click drops a crate; right-drag pulls with a mouse joint.",
       title = "Physics (love.physics)",
     },
     spawner = {
@@ -91,6 +91,32 @@ return {
             type = "static",
           },
           collider = {},
+        },
+      },
+    },
+    -- A gate on the ghost layer: default-layer bodies such as the cart pass right through it (manifest.collisions).
+    {
+      id = "g4t306",
+      name = "Ghost gate",
+      posX = 360,
+      posY = 270,
+      components = {
+        onlr = {
+          paint = {
+            color = { 0.65, 0.45, 0.95, 0.45 },
+          },
+          shape = {
+            height = 50,
+            width = 12,
+          },
+        },
+        physics = {
+          body = {
+            type = "static",
+          },
+          collider = {
+            layer = "ghost",
+          },
         },
       },
     },

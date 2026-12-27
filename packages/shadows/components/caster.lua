@@ -16,7 +16,7 @@ local find = require("shadows.find")
 ---@field private shadow table? Shädows' shadow shape
 ---@field private kind string? the shape's kind that the shadow shape was made for
 ---@field private placed number[]? the points in the world that it was last given
----@field private given number[]? the transmission's red, green and blue and the group that its shadow shape was given last
+---@field private given any[]? the transmission's red, green and blue, the layer, and the layers version given last
 local Caster = {}
 
 Caster.description = "Shadow-casting obstacle using the node's onlr.shape."
@@ -25,13 +25,22 @@ Caster.needs = { "onlr.shape", { "shadows.world", where = "above" } }
 Caster.transmission = onlr.property.color({ 0, 0, 0, 1 }, {
   description = "Light color transmitted through the caster (black blocks all light)",
 })
-Caster.group = onlr.property.integer(1, {
-  min = 1,
-  max = 32,
-  description = "Shadow group (1..32); ignored by lights that list this group",
+Caster.layer = onlr.property.string("default", {
+  pick = "layer",
+  description = "Shadow caster layer from manifest.lua",
 })
 
+function Caster:_layerMask()
+  local layer = self.layer
+  if not onlr.layers.has(layer) then
+    error(("shadows.caster on %s: unknown layer %q (declared layers: %s)"):format(
+      self.node.name, tostring(layer), table.concat(onlr.layers.list(), ", ")), 0)
+  end
+  return Mask.group(onlr.layers.index(layer) - 1)
+end
+
 function Caster:enable()
+  self:_layerMask()
   self.world = find.world(self, "shadows.caster")
   self.world:_add(self)
   self:_sync()
@@ -45,21 +54,18 @@ function Caster:_clear()
   self.body, self.shadow, self.kind, self.placed, self.given = nil, nil, nil, nil, nil
 end
 
--- Gives the shadow shape the transmission and the group when they changed, or when the shape is new.
+-- Gives the shadow shape the transmission and the layer mask when they changed, or when the shape is new.
 function Caster:_look()
   local given = self.given or {}
   self.given = given
-  local t, group = self.transmission, self.group
+  local t, layer, version = self.transmission, self.layer, onlr.layers.version()
   if given[1] ~= t[1] or given[2] ~= t[2] or given[3] ~= t[3] then
     self.shadow:SetTransmission(t[1], t[2], t[3])
     given[1], given[2], given[3] = t[1], t[2], t[3]
   end
-  if given[4] ~= group then
-    if group ~= math.floor(group) or group < 1 or group > 32 then
-      error(("shadows.caster on %s: its group is a whole number from 1 to 32, not %s"):format(self.node.name, tostring(group)), 0)
-    end
-    self.shadow:SetShadowMask(Mask.group(group - 1))
-    given[4] = group
+  if given[4] ~= layer or given[5] ~= version then
+    self.shadow:SetShadowMask(self:_layerMask())
+    given[4], given[5] = layer, version
   end
 end
 
