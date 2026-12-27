@@ -9,6 +9,7 @@ local console = require("console")
 local fields = require("fields")
 local tools = require("nodeviewtools")
 local shapetool = require("shapetool")
+local viewicons = require("nodeviewicons")
 
 local viewinput = {}
 
@@ -287,6 +288,7 @@ function viewinput.pointer(self, event, picking, pick)
       end
     end
   elseif event.type == "pointerMove" then
+    viewicons.follow(self, x, y)
     local d, press = self.drag, self.press
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
       if press.handle then
@@ -329,7 +331,8 @@ function viewinput.pointer(self, event, picking, pick)
     elseif d and d.kind == "shape" then
       shapetool.drop(self, d)
     elseif d and d.kind == "rectangle" then
-      -- Every node whose place or bounds' middle is in the rectangle.
+      -- Every node whose place or bounds' middle is in the rectangle, but none that does not show: one that is hidden, and one without
+      -- bounds while the Icons overlay is off.
       local x1, y1 = math.min(d.startX, d.x), math.min(d.startY, d.y)
       local x2, y2 = math.max(d.startX, d.x), math.max(d.startY, d.y)
       local paths = d.shift and format.copy(self.chosen) or {}
@@ -344,6 +347,7 @@ function viewinput.pointer(self, event, picking, pick)
         end
         local sx, sy = self:toScreen(tools.nodeToWorld(node, cx, cy))
         local free = not self:isMarked("hidden", node.path) and not self:isMarked("locked", node.path)
+          and (node.rect ~= nil or viewicons.isShown(self, node))
         if free and sx >= x1 and sx <= x2 and sy >= y1 and sy <= y2 and not taken[node.path] then
           paths[#paths + 1] = node.path
           taken[node.path] = true

@@ -9,6 +9,7 @@ local flux = require("flux")
 local Tweens = {}
 
 Tweens.description = "Smoothly animates numeric properties over time."
+Tweens.editorIcon = "motion"
 
 function Tweens:load()
   self.group = flux.group()

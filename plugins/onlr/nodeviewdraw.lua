@@ -10,6 +10,7 @@ local fields = require("fields")
 local tile = require("tile")
 local tools = require("nodeviewtools")
 local shapetool = require("shapetool")
+local viewicons = require("nodeviewicons")
 
 local viewdraw = {}
 
@@ -65,14 +66,6 @@ local function gameFrame()
   local w, h = screenSize(value("mode", "fixed"), tonumber(value("width", 320)) or 320, tonumber(value("height", 180)) or 180,
     tonumber(value("divide", 1)) or 1, ww, wh)
   return "Screen", w, h
-end
-
--- A rectangle's edges, inside it, as draw.outline draws them; gpu fills only.
-local function frameRect(surface, x, y, w, h, thickness, color)
-  gpu.fill(surface, x, y, w, thickness, color)
-  gpu.fill(surface, x, y + h - thickness, w, thickness, color)
-  gpu.fill(surface, x, y + thickness, thickness, h - thickness * 2, color)
-  gpu.fill(surface, x + w - thickness, y + thickness, thickness, h - thickness * 2, color)
 end
 
 -- The lines of the grid that cross a rectangle of the view, stepX and stepY apart; an axis of no step has none.
@@ -197,7 +190,7 @@ local function drawPicker(self, surface, w)
   gpu.fill(surface, 0, 0, w, HEADER, "tabRow")
   local box = math.min(w - 12, 360)
   gpu.fill(surface, 6, 4, box, HEADER - 8, self.pickerHover and "buttonHover" or "button")
-  frameRect(surface, 6, 4, box, HEADER - 8, 1, "frame")
+  gpu.outline(surface, 6, 4, box, HEADER - 8, 1, "frame")
   local name = self.file or "No node file"
   local text = self.follow and ("Follow Node workspace · " .. name) or name
   -- a long path is cut before the arrow
@@ -260,7 +253,7 @@ function viewdraw.draw(self, surface, picking)
   end
 
   if framed then
-    frameRect(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
+    gpu.outline(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
     gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, select(2, fields.textSizes()), "textDim")
   end
 
@@ -270,22 +263,14 @@ function viewdraw.draw(self, surface, picking)
   local chosenSet = self.chosenSet
   for _, node in ipairs(self.nodes) do
     local chosen = chosenSet[node.path] == true
-    local color = node.errors and "error" or chosen and "accent" or nil
-    if node.rect and not color then
-      -- a node with bounds that is neither chosen nor failed has no outline, so a view of thousands of nodes asks little of each
-    elseif not gizmos and not node.errors then
-      -- the gizmos are off
-    elseif self:isMarked("hidden", node.path) then
-      -- a hidden node draws nothing, not even its outline or its marker
-    elseif node.rect then
-      if color then
-        outline(surface, self, node, color, chosen and 2 or 1)
-      end
-    else
-      local x, y = self:toScreen(node.place[5], node.place[6])
-      frameRect(surface, x - 4, y - 4, 8, 8, 1, color or "textDim")
+    -- a node with bounds that is neither chosen nor failed has no outline, so a view of thousands of nodes asks little of each; a hidden
+    -- one draws nothing, not even its outline
+    if node.rect and (node.errors or chosen and gizmos) and not self:isMarked("hidden", node.path) then
+      outline(surface, self, node, node.errors and "error" or "accent", chosen and 2 or 1)
     end
   end
+  -- the nodes without bounds, by their icons
+  viewicons.draw(self, surface, w, h)
 
   -- The one gizmo of the chosen nodes, at the pivot's place (DESIGN 13.3).
   local tool = project.tool()
@@ -312,7 +297,7 @@ function viewdraw.draw(self, surface, picking)
       if axis == "both" then
         gpu.fill(surface, x + tools.SQUARE, y + tools.SQUARE, tools.SQUARE_SIZE, tools.SQUARE_SIZE, "accent")
       end
-      frameRect(surface, x + tools.SQUARE, y + tools.SQUARE, tools.SQUARE_SIZE, tools.SQUARE_SIZE, 2, "accent")
+      gpu.outline(surface, x + tools.SQUARE, y + tools.SQUARE, tools.SQUARE_SIZE, tools.SQUARE_SIZE, 2, "accent")
     elseif tool == "turn" then
       circle(surface, x, y, 14, 2, "accent")
       local ox, oy = self:toScreen(lead.place[5], lead.place[6])
@@ -332,7 +317,7 @@ function viewdraw.draw(self, surface, picking)
       if axis == "both" then
         gpu.fill(surface, x - 12, y - 12, 24, 24, "accent")
       end
-      frameRect(surface, x - 12, y - 12, 24, 24, 2, "accent")
+      gpu.outline(surface, x - 12, y - 12, 24, 24, 2, "accent")
       gpu.fill(surface, x + 8, y + 8, 8, 8, "accent")
     end
   end
@@ -344,7 +329,7 @@ function viewdraw.draw(self, surface, picking)
     local box = shapetool.box(self)
     if box then
       local x, y = self:toScreen(box[1], box[2])
-      frameRect(surface, x, y, box[3] * self.zoom, box[4] * self.zoom, 1, "accent")
+      gpu.outline(surface, x, y, box[3] * self.zoom, box[4] * self.zoom, 1, "accent")
     end
     for _, list in ipairs(lists) do
       for i = 2, #list.points do
@@ -362,16 +347,17 @@ function viewdraw.draw(self, surface, picking)
       else
         gpu.fill(surface, x - tools.POINT, y - tools.POINT, tools.POINT * 2, tools.POINT * 2, "background")
       end
-      frameRect(surface, x - tools.POINT, y - tools.POINT, tools.POINT * 2, tools.POINT * 2, 1, "accent")
+      gpu.outline(surface, x - tools.POINT, y - tools.POINT, tools.POINT * 2, tools.POINT * 2, 1, "accent")
     end
   end
 
   local d = self.drag
   if d and d.kind == "rectangle" then
     local x, y = math.min(d.startX, d.x), math.min(d.startY, d.y)
-    frameRect(surface, x, y, math.abs(d.x - d.startX), math.abs(d.y - d.startY), 1, "accent")
+    gpu.outline(surface, x, y, math.abs(d.x - d.startX), math.abs(d.y - d.startY), 1, "accent")
   end
   drawTiles(self, surface)
+  viewicons.drawNames(self, surface, w, h)
 
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
@@ -405,14 +391,14 @@ function viewdraw.draw(self, surface, picking)
     gpu.text(surface, draw.font("ui"), text, 12, y, size, self.file and "error" or "textDim")
   end
   if self.externalDrop then
-    frameRect(surface, 1, 1, w - 2, h - 2, 3, "accent")
+    gpu.outline(surface, 1, 1, w - 2, h - 2, 3, "accent")
     local bannerW = math.max(24, w - 24)
     local size = fields.textSizes()
     local text, height = fields.breakText("Drop images to copy into images/ and add sprites", size, bannerW - 20, surface.scale)
     local bannerH = height + 14
     local bannerY = h - bannerH - 12
     gpu.fill(surface, 12, bannerY, bannerW, bannerH, "panel")
-    frameRect(surface, 12, bannerY, bannerW, bannerH, 1, "accent")
+    gpu.outline(surface, 12, bannerY, bannerW, bannerH, 1, "accent")
     gpu.text(surface, draw.font("ui"), text, 22, bannerY + 7, size, "accent")
   end
 end
@@ -481,6 +467,11 @@ function viewdraw.applyMessage(view, kind, message, block, size)
     for _, node in ipairs(message.changed) do
       local at = view.indexOf[node.path]
       if at then
+        -- the icons of the nodes with nothing to see are found again only when one gets something to see, or has it no more (13.3)
+        local old = view.nodes[at]
+        if (old.rect == nil) ~= (node.rect == nil) or old.holds ~= node.holds or old.parent ~= node.parent then
+          view.markers = nil
+        end
         view.nodes[at], view.byPath[node.path] = node, node
       else
         missing = true

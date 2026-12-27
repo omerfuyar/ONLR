@@ -9,6 +9,7 @@ local tick = require("tick")
 local Timers = {}
 
 Timers.description = "Node timers paused and stopped automatically with the node."
+Timers.editorIcon = "onlr.timer"
 
 function Timers:load()
   self.group = tick.group()

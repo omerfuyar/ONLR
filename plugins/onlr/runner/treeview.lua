@@ -235,8 +235,9 @@ end
 
 ---The nodes of a view of the running game whose bounds it sends (DESIGN 12.6): those whose bounds are in the view or near its edges,
 ---a node with no bounds by its place, and the chosen ones, in the order of drawing, then the nodes above them. Each node's place and
----rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height } }, which the bounds are
----written from, and the draw that follows passes over the nodes out of the view by them, as the preview's do (DESIGN 12.4).
+---rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height }, holds = true above a node
+---with a rectangle }, which the bounds are written from, and the draw that follows passes over the nodes out of the view by them, as the
+---preview's do (DESIGN 12.4).
 ---@param view table x, y, zoom, width and height
 ---@param root onlr.Node
 ---@param chosen fun(node: onlr.Node): boolean
@@ -249,7 +250,8 @@ function treeview.boundsInView(view, root, chosen)
   local function add(node)
     nodes[#nodes + 1], sentOf[node] = node, true
   end
-  for _, entry in ipairs(treeview.ordered(root)) do
+  local ordered = treeview.ordered(root)
+  for _, entry in ipairs(ordered) do
     local node = entry.node
     local extent = extentOf(node)
     extents[node] = extent
@@ -271,6 +273,14 @@ function treeview.boundsInView(view, root, chosen)
     while above and not sentOf[above] do
       extents[above] = extents[above] or extentOf(above)
       add(above)
+      above = above._parent
+    end
+  end
+  -- which nodes hold one with bounds, wherever that one is: the walk up from each ends at a node that another marked already
+  for _, entry in ipairs(ordered) do
+    local above = extents[entry.node].rect and entry.node._parent
+    while above and extents[above] and not extents[above].holds do
+      extents[above].holds = true
       above = above._parent
     end
   end

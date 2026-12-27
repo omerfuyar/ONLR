@@ -131,7 +131,7 @@ Common workflows:
 - **Resetting modified values:** Modified values highlight their label in the accent color and show a reset icon at the end of the row.
 - **Locking values:** Click the lock icon at the left of an Inspector row to prevent accidental Inspector edits (does not affect scripts or runtime).
 - **File/node pickers:** Use the target button (`◎`) to pick from project assets or nodes in the file, or the open button beside it to inspect/edit that asset or jump to that node.
-- **Tooltips:** Hover component headers and property names to read their `---` doc comments.
+- **Tooltips:** Hover component headers and property names to read their descriptions (4.3).
 - **Colors:** Click a color swatch to open the picker (supports RGBA sliders and hex strings like `#ff8800` or `f80`). When multi-selected nodes differ, the swatch appears blank until picked.
 - **Undo/Redo:** `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) works across edits, selections, and file operations in **Files** (up to 1000 steps by default; configurable via `history.limit` in **Settings**). Deleted files go to your OS trash (or ONLR's fallback trash folder configurable under `fs` settings).
 - **Saving & crash recovery:** `Ctrl+S` saves modified files (tab dots mark unsaved files; Play auto-saves first). While unsaved changes exist, `.onlr/recovery/` snapshots them every 20 seconds so reopening after a crash offers **Restore** or **Discard**.
@@ -162,6 +162,7 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
 - **Selection, hide & lock:** Click to select, `Shift+Click` to add, drag empty space for marquee box. `H` hides and `L` locks nodes in Node view (or toggle the eye/lock icons in **Node hierarchy**). Hidden/locked nodes still render in the running game.
+- **Nodes with nothing to see:** A sound, a timer or an empty node, such as the place where enemies start, shows a small icon of what it is. Click it to select the node, and drag it to move the node; its name shows under the pointer. Where several lie at one place, click again to select the next.
 
 The grey **Window** outline marks your game's viewport. The **Overlays** toolbar (top right) toggles per-view visibility:
 
@@ -170,6 +171,7 @@ The grey **Window** outline marks your game's viewport. The **Overlays** toolbar
 | **Grid**    | Snap grid lines (snapping stays active when hidden).                                 |
 | **Window**  | Window frame with your game's background color (or `onlr.screen` frame on Top node). |
 | **Axes**    | Transform gizmos and selected node outlines.                                         |
+| **Pin**     | Icons of nodes with nothing to see, such as sounds, timers and empty nodes.          |
 | **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                   |
 | **Sparkle** | Node shaders (when off, nodes draw unshaded).                                        |
 | **Motion**  | Live previews for animations, particles, and time-based shaders on selected nodes.   |
@@ -378,6 +380,7 @@ Notes on property options:
 - **References (`node`, `component`):** Drag from **Node hierarchy**/**Node view**, or click **Pick** then click a node (`Escape` cancels).
 - **Descriptions, sections, validation, visibility:** Set `Component.description = "..."` for the component heading tooltip, and pass `description = "..."` on properties (including fields inside groups and lists) for row tooltips. To put properties in a folding section, declare them inside an `onlr.property.group`, as `particles.emitter` does with `emission` and `motion`. Pass `required = true` on a text that must not stay empty: Inspector marks the field red until it is filled. Pass `multiline = true` on a text of several lines, such as a sign's: its field shows them all, and `Shift+Return` starts a new line. Property rows, group fields, and list items each have a lock at the left (`×` is disabled on a list item while it or any field inside it is locked; removing an earlier item shifts later locks down).
 - **Needs:** `Jumper.needs = { "onlr.sprite" }` asks for a component on the same node, which Inspector's **Add component** adds with yours. `{ "shadows.world", where = "above" }` asks for one on the node or a node above it, and `{ "bump.world", where = "tree" }` for one anywhere in the level. Add `when = { kind = "circle" }` to need it only for some values.
+- **Icon in Node view:** A node with nothing to see shows a page of code when its component is a script. `Spawner.editorIcon = "onlr.place"` gives it another picture. Some names: `onlr.place` (a pin), `onlr.empty` (a cross), `onlr.sound`, `onlr.timer`, `target`, `sparkle`, `motion`, `play`, `stop`, `eye`, `lock`, `folder`.
 
   ``` lua
   ---@class jumper : onlr.Component
@@ -677,7 +680,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - The Node view's window frame has your game's background: black, or the color that `main.lua` sets with `love.graphics.setBackgroundColor`. A color that a component sets shows while the game plays.
 - The **Game** toolbar shows the frames per second; its tooltip adds the `update` and `draw` times.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. A line links to what it names: the node with the error, the graph's block, the file that an export wrote, the Export panel for an export's problem, or **Save** for a file that is not saved; a double click follows the first link. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
-- Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).
+- Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5). A node without `bounds()` shows an icon (4.3).
 
 ## 9. Export
 

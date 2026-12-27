@@ -2,7 +2,8 @@
 -- which the game writes with LuaJIT's FFI, without a table for each node, and the editor reads from where the link's block lies.
 -- Both ends load this file, as wire.lua. A record holds, in this order: the node's number, its parent's or -1, its place in the world
 -- (a, b, c, d, tx, ty), its bounds in its own space (x, y, width, height, NaN for a node without bounds), its posX, posY, rot, sclX
--- and sclY, and 1 when it has errors, which the message's text holds.
+-- and sclY, and two flags: 1 when it has errors, which the message's text holds, and 2 when a node under it has bounds, which the node
+-- view asks for the icons of nodes with nothing to see (DESIGN 13.3), as it gets the nodes in the view alone.
 
 local ffi = require("ffi")
 
@@ -36,7 +37,8 @@ end
 ---@param rect number[]? x, y, width, height
 ---@param node table posX, posY, rot, sclX, sclY
 ---@param errors boolean
-function records.write(data, i, n, parent, place, rect, node, errors)
+---@param holds boolean? whether a node under it has bounds
+function records.write(data, i, n, parent, place, rect, node, errors, holds)
   local at = i * records.RECORD
   data[at], data[at + 1] = n, parent
   data[at + 2], data[at + 3], data[at + 4], data[at + 5], data[at + 6], data[at + 7] = place[1], place[2], place[3], place[4], place[5], place[6]
@@ -46,7 +48,7 @@ function records.write(data, i, n, parent, place, rect, node, errors)
     data[at + 8], data[at + 9], data[at + 10], data[at + 11] = NAN, NAN, NAN, NAN
   end
   data[at + 12], data[at + 13], data[at + 14], data[at + 15], data[at + 16] = node.posX, node.posY, node.rot, node.sclX, node.sclY
-  data[at + 17] = errors and 1 or 0
+  data[at + 17] = (errors and 1 or 0) + (holds and 2 or 0)
 end
 
 ---Whether the record at i of one buffer equals the record at j of another, its number aside, which the caller matched. NaN, a node
@@ -73,14 +75,15 @@ function records.read(data, i, nameOf, errors)
   local at = i * records.RECORD
   local path = nameOf(data[at])
   local parent = data[at + 1]
-  local x = data[at + 8]
+  local x, flags = data[at + 8], data[at + 17]
   return {
     path = path,
     parent = parent >= 0 and nameOf(parent) or nil,
     place = { data[at + 2], data[at + 3], data[at + 4], data[at + 5], data[at + 6], data[at + 7] },
     rect = x == x and { x, data[at + 9], data[at + 10], data[at + 11] } or nil,
     posX = data[at + 12], posY = data[at + 13], rot = data[at + 14], sclX = data[at + 15], sclY = data[at + 16],
-    errors = data[at + 17] ~= 0 and errors and errors[path] or nil,
+    errors = flags % 2 == 1 and errors and errors[path] or nil,
+    holds = flags >= 2 or nil,
   }
 end
 

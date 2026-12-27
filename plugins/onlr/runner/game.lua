@@ -161,7 +161,7 @@ local function boundsMessage(view, nodes, extents)
   local index, errors = {}, nil
   for i, node in ipairs(nodes) do
     local n, parent, extent = numberOf(node), node._parent, extents[node]
-    records.write(data, i - 1, n, parent and numberOf(parent) or -1, extent.place, extent.rect, node, node._errors ~= nil)
+    records.write(data, i - 1, n, parent and numberOf(parent) or -1, extent.place, extent.rect, node, node._errors ~= nil, extent.holds)
     index[n] = i - 1
     if node._errors then
       errors = errors or {}

@@ -21,6 +21,7 @@ local mix = require("audio.mix")
 local Source = {}
 
 Source.description = "Audio player attached to a node."
+Source.editorIcon = "onlr.sound"
 
 Source.sound = onlr.property.sound({
   description = "Sound file to play; enable Stream for long tracks like music",
@@ -241,21 +242,16 @@ function Source:update()
   end
 end
 
--- In the node view, a speaker at the node, and for a sound with a place, the circles where it starts to fade and
--- where it fades no more.
+-- In the node view, for a chosen sound with a place, the circles where it starts to fade and where it fades no more. Its node shows the
+-- editor's icon of a speaker, unless another component of it is seen there (DESIGN 11.12).
 function Source:drawMarks(chosen)
-  love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
-  love.graphics.polygon("fill", -6, -3, -2, -3, 3, -7, 3, 7, -2, 3, -6, 3)
   if chosen and self.place.positional then
+    love.graphics.setColor(1, 0.85, 0.4)
     love.graphics.setLineWidth(1)
     love.graphics.circle("line", 0, 0, self.place.attenuation.reference)
     love.graphics.setColor(1, 0.85, 0.4, 0.4)
     love.graphics.circle("line", 0, 0, self.place.attenuation.max)
   end
-end
-
-function Source:bounds()
-  return -8, -8, 16, 16
 end
 
 -- Not called by the engine: scripts call these. They are LÖVE's own, on the source.
