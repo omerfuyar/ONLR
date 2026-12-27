@@ -62,15 +62,16 @@ local function exportTest(test)
   local function exportState()
     return test.panel(panelOf(test, "onlr.export")).test
   end
+  -- as long as an export may wait for a virus scanner on Windows, and more
   local function waitExport(what)
-    for _ = 1, 300 do
+    for _ = 1, 900 do
       local st = exportState()
       if not st.busy then
         return st
       end
       test.wait(0.1)
     end
-    error((what or "export") .. " did not finish in 30 seconds")
+    error((what or "export") .. " did not finish in 90 seconds")
   end
 
   -- the .love file is a zip archive of the project, without what starts with a dot and without the export's folder
@@ -163,6 +164,18 @@ local function exportTest(test)
       check(read("out/Editor.love") == before and read("out/Editor.love.part") == "", "the last export stays whole, with no .part file beside it")
     else
       check(heldState.status:find("Wrote ", 1, true) == 1, "an open file is replaced: " .. tostring(heldState.status))
+    end
+    -- a program has the new file open, as a virus scanner has: the export waits for it, and says so
+    if jit.os == "Windows" then
+      -- open before the export, which writes it as it is, since an export may be done before a test finds its new file
+      local part = assert(io.open("out/Editor.love.part", "wb"))
+      test.call("onlr.exportLove")
+      check(help.waitUntil(test, function()
+        return tostring(test.panel(panelOf(test, "onlr.export")).test.line):find("Another program reads Editor.love", 1, true) ~= nil
+      end, 20), "the panel says what the export waits for: " .. tostring(test.panel(panelOf(test, "onlr.export")).test.line))
+      part:close()
+      local waited = waitExport("exportLove over a scanned file")
+      check(waited.status:find("Wrote ", 1, true) == 1, "the export goes on once the file is closed: " .. tostring(waited.status))
     end
     -- a file that is read is checked against its checksum
     check(#(test.call("compress.zip.read", help.full(test, "out/Editor.love"), "big.bin") or "") == 4194304, "the large file reads whole from the zip")
@@ -394,12 +407,14 @@ local function newProjectTest(test)
   check(not manifest:find('"packages/onlr/library/component.lua"', 1, true), "the engine's code is not left out")
   test.call("onlr.setSetting", "exportFolder", "out")
   test.call("onlr.exportLove")
-  for _ = 1, 300 do
+  for _ = 1, 900 do
     test.wait(0.1)
     if not test.panel(panelOf(test, "onlr.export")).test.busy then
       break
     end
   end
+  check(tostring(test.panel(panelOf(test, "onlr.export")).test.status):find("Wrote ", 1, true) == 1,
+    "the new project is exported: " .. tostring(test.panel(panelOf(test, "onlr.export")).test.status))
   local list = exporthelp.listZip(test, made .. "out/Fresh.love")
   -- the engine's screen, and push's code and licence, which it wraps, are in every export (DESIGN 11.10)
   check(list:find(" packages/onlr/components/screen.lua\n", 1, true) and list:find(" packages/onlr/library/push/push.lua\n", 1, true)
