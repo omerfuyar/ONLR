@@ -125,4 +125,21 @@ check.run(function()
     sheet:update(0)
   end, "its rows 2 are not between 1 and 1", "a row that the image lacks")
   sheet.frames.width, sheet.frames.rows = 0, ""
+  check.frames(1)
+
+  -- Particle rotation pivot: centered by default (image or frame center), overridden when look.customOffset is true (DESIGN 11.6).
+  check.equal({ system:getOffset() }, { 24, 8 }, "default offset centers on the 48x16 image")
+  sheet.look.customOffset = true
+  sheet.look.offset = { x = 2, y = 14 }
+  check.frames(1)
+  check.equal({ system:getOffset() }, { 2, 14 }, "customOffset applies look.offset in image pixels")
+  sheet.frames.width, sheet.frames.height = 16, 16
+  check.frames(1)
+  check.equal({ system:getOffset() }, { 2, 14 }, "customOffset stays explicit across frame changes")
+  sheet.look.customOffset = false
+  check.frames(1)
+  check.equal({ system:getOffset() }, { 8, 8 }, "disabling customOffset restores automatic frame center")
+  sheet.frames.width, sheet.frames.height = 0, 0
+  check.frames(1)
+  check.equal({ system:getOffset() }, { 24, 8 }, "and image center when frames are cleared")
 end)

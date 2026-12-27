@@ -78,6 +78,11 @@ Emitter.look = onlr.property.group({
   spin = range(0, 0, { description = "Spin speed range in degrees per second" }, true),
   spinVariation = onlr.property.number(0, { min = 0, max = 1, description = "Random spin variation across particles (0..1)" }),
   relativeRotation = onlr.property.bool(false, { description = "Align particle rotation to movement direction" }),
+  customOffset = onlr.property.bool(false, { description = "Use a custom rotation pivot instead of the image or frame center" }),
+  offset = onlr.property.vector(0, 0, {
+    when = { customOffset = true },
+    description = "Rotation pivot in pixels from the top-left of the image or frame",
+  }),
 }, { description = "Size, color, rotation, and spin over particle lifetime." })
 
 ---Sprite-sheet frame settings (optional).
@@ -177,6 +182,18 @@ local function settle(self, system)
   system:setSpinVariation(lk.spinVariation)
   system:setRelativeRotation(lk.relativeRotation)
   system:setQuads(framesOf(self))
+  if lk.customOffset then
+    system:setOffset(lk.offset.x, lk.offset.y)
+  else
+    local f = self.frames
+    local w, h
+    if f.width > 0 and f.height > 0 then
+      w, h = f.width, f.height
+    else
+      w, h = (self.image or dotImage()):getDimensions()
+    end
+    system:setOffset(w * 0.5, h * 0.5)
+  end
 end
 
 -- The properties that the system is set from: a script that changes one changes the system (DESIGN 11.6).

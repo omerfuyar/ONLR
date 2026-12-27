@@ -17,6 +17,6 @@ return {
   -- Its component types are the files of components/: components/machine.lua is statemachine.machine.
   -- the messages that its components send with node:send, which a graph's Event list offers (DESIGN 6.8, 11.3)
   messages = {
-    { name = "stateChanged", arguments = "event: string, from: string, to: string", doc = "The machine went from one state to another by an event" },
+    { name = "stateChanged", arguments = "event: string, from: string, to: string", doc = "The machine entered its initial state (event and from are nil) or transitioned by an event" },
   },
 }

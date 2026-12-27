@@ -13,10 +13,6 @@ Watcher.label = onlr.property.component("onlr.text")
 
 local COLORS = { idle = { 0.5, 0.55, 0.65, 1 }, chase = { 0.95, 0.35, 0.3, 1 }, hurt = { 1, 0.85, 0.2, 1 } }
 
-function Watcher:start()
-  self:stateChanged("", "", self.node.components.statemachine.machine:getState())
-end
-
 function Watcher:update(dt)
   local machine = self.node.components.statemachine.machine
   local dx, dy = self.target.posX - self.node.posX, self.target.posY - self.node.posY

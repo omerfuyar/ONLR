@@ -14,13 +14,14 @@ check.run(function()
   local heard = guard.components.guard.heard
 
   check.equal(machine:getState(), "idle", "the machine starts in its initial state")
+  check.equal(heard[1], ":>idle", "its node is told stateChanged(nil, nil, initial) on start")
   check.equal(machine:can("lose"), false, "an event that its state does not name cannot be fired")
   check.equal(machine:fire("lose"), false, "and fire refuses it")
   check.equal(machine:getState(), "idle", "and stays")
 
   check.equal(machine:fire("see"), true, "an event of a list of states is fired from one of them")
   check.equal(machine:getState(), "chase", "and goes to its state")
-  check.equal(heard[1], "see:idle>chase", "its node is told stateChanged(event, from, to)")
+  check.equal(heard[2], "see:idle>chase", "its node is told stateChanged(event, from, to)")
   check.ok(machine:is("chase"), "is says the state")
 
   check.equal(machine:fire("hit"), true, "an event from * is fired from any state")
@@ -65,6 +66,26 @@ check.run(function()
     machine:fire("rest")
   end, "cannot be named \"is\"", "an event named as the machine's own function")
   events[#events] = nil
+
+  -- A machine with an empty initial state sends no initial stateChanged.
+  local blank = onlr.tree.newNode("Blank")
+  local blankGuard = blank:addComponent("guard")
+  blank:addComponent("statemachine.machine", { initial = "", events = { { name = "go", from = "none", to = "on" } } })
+  check.frames(1)
+  check.equal(#blankGuard.heard, 0, "an empty initial state sends no initial stateChanged")
+  blank:destroy()
+
+  -- A script firing an event before start() suppresses a duplicate initial stateChanged.
+  local early = onlr.tree.newNode("Early")
+  local earlyGuard = early:addComponent("guard")
+  local earlyFsm = early:addComponent("statemachine.machine", {
+    initial = "idle",
+    events = { { name = "go", from = "idle", to = "run" } },
+  })
+  earlyFsm:fire("go")
+  check.frames(1)
+  check.equal(earlyGuard.heard, { "go:idle>run" }, "firing before start() suppresses stale initial stateChanged")
+  early:destroy()
 
   -- ONLR's lua-state-machine: can of an unknown event is false, and todot writes in the save folder.
   local raw = statemachine.create({ initial = "a", events = { { name = "go", from = "a", to = "b" } } })
