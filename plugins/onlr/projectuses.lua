@@ -163,23 +163,24 @@ local function inNodes(names, file, add)
     for typeName in pairs(node.components) do
       typeNames[#typeNames + 1] = typeName
     end
+    local changes = not node.own and node.holder and node.holder.instance.changes
+    local change = changes and changes[node.key]
     for _, typeName in ipairs(resolve.ordered(node.componentOrder, typeNames)) do
       local c = node.components[typeName]
-      local written = node.own or c.base == nil
-      if written and names.types[typeName] then
+      local added = node.own or c.base == nil
+      if added and names.types[typeName] then
         how[#how + 1] = "Has the component " .. typeName
       end
+      local written = added and c.values or change and resolve.component(change, typeName) or {}
       local values, found = {}, {}
-      for name, value in pairs(c.values) do
+      for name, value in pairs(written) do
         found[name] = holds(names, value) or nil
       end
-      eachPicked(assert(cache.P).types[typeName], c.values, function(holder, key, options, name)
+      eachPicked(assert(cache.P).types[typeName], written, function(holder, key, options, name)
         found[name] = found[name] or picks(names, holder[key], options) or nil
       end)
       for name in pairs(found) do
-        if written or c.changed[name] then
-          values[#values + 1] = name
-        end
+        values[#values + 1] = name
       end
       table.sort(values)
       for _, name in ipairs(values) do

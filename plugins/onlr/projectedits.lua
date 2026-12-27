@@ -8,6 +8,7 @@ local cache = require("projectfiles")
 local absolute, makeFolder, writeFile, isNodeFile = cache.absolute, cache.makeFolder, cache.writeFile, cache.isNodeFile
 local getFile, source, dropTrees, tree = cache.getFile, cache.source, cache.dropTrees, cache.tree
 local edit, saveFile = cache.edit, cache.saveFile
+local eachReference = resolve.references
 
 -- Changing nodes
 
@@ -92,25 +93,6 @@ local function declOf(typeName, name)
   for _, p in ipairs(source.properties(typeName) or {}) do
     if p.name == name then
       return p
-    end
-  end
-end
-
--- Calls fn for each value of a property that names a node: the value itself, or the items of a list and the fields of a group.
--- Without a declaration, every text is taken for one.
-local function eachReference(container, key, decl, fn)
-  local value = container[key]
-  if decl == nil or decl.kind == "node" or decl.kind == "component" then
-    if type(value) == "string" then
-      fn(container, key, value, decl)
-    end
-  elseif decl.kind == "list" and type(value) == "table" then
-    for i = #value, 1, -1 do
-      eachReference(value, i, decl.item, fn)
-    end
-  elseif decl.kind == "group" and type(value) == "table" then
-    for _, field in ipairs(decl.fields or {}) do
-      eachReference(value, field.name, field, fn)
     end
   end
 end
@@ -223,9 +205,26 @@ local function entryOf(node)
   end
 end
 
+-- Takes the entry of a node that the file holds itself out of its parent's children, inside an edit. The last one takes the list with it,
+-- and the change of an instance that held nothing else.
+local function takeOut(node)
+  local holder, entry = target(node.parent, false), entryOf(node)
+  for i, child in ipairs(holder.children) do
+    if child == entry then
+      table.remove(holder.children, i)
+      break
+    end
+  end
+  if not holder.children[1] then
+    holder.children = nil
+    prune(node.parent)
+  end
+end
+
 -- The fields that a node's place, turn, scale and z are, which nothing in a tree but the node's own fields hold, so an edit of
 -- them changes the file's tree in place, and the tree is not made again (DESIGN 13.1). A name or active shows in the lists, which
--- keep their rows while the tree is the same, so a change of them makes the tree again.
+-- keep their rows while the tree is the same, so a change of them makes the tree again; so does the first change of a field in an
+-- instance, and putting it back, as the node hierarchy marks the nodes that an instance changes (DESIGN 13.5).
 local IN_PLACE = { posX = true, posY = true, rot = true, sclX = true, sclY = true, z = true }
 
 -- Sets a node's field, or its default when value is it, inside an edit; returns whether the tree is changed in step.
@@ -251,10 +250,11 @@ local function setNodeField(node, field, value)
   node[field] = value
   if node.own then
     node.base[field] = value
-  else
-    node.changed[field] = t[field] ~= nil or nil
+    return true
   end
-  return true
+  local was = node.changed[field]
+  node.changed[field] = t[field] ~= nil or nil
+  return node.changed[field] == was
 end
 
 -- The key that merges quick changes of the same field or property of the same nodes into one record (DESIGN 13.6).
@@ -278,7 +278,8 @@ local function setField(file, paths, field, value)
   end, mergeKey(file, paths, field))
 end
 
--- Sets a value of a node's component, or its default with nil, inside an edit.
+-- Sets a value of a node's component, or its default with nil, inside an edit. An instance's change of a group holds the fields that differ
+-- from the base's, as it is laid over the base's field by field (DESIGN 9).
 local function setValue(node, typeName, name, value)
   local c = node.components[typeName]
   if c then
@@ -287,18 +288,21 @@ local function setValue(node, typeName, name, value)
     if name == "enabled" then
       default = true
     end
-    if not node.own and c.base and c.base[name] ~= nil then
+    local change = not node.own and c.base ~= nil
+    if change and c.base[name] ~= nil then
       default = c.base[name]
     end
     local entry = target(node, true)
     local values = resolve.component(entry, typeName, true)
     if value == nil or format.same(value, default) then
       values[name] = nil
+    elseif change then
+      values[name] = resolve.beyond(decl, default, value)
     else
       values[name] = format.copy(value)
     end
     -- A change that sets nothing of a base's component any more leaves no table of it.
-    if not node.own and c.base and next(values) == nil then
+    if change and next(values) == nil then
       resolve.dropComponent(entry, typeName)
     end
     prune(node)
@@ -363,6 +367,31 @@ local function setValues(file, paths, typeName, values, label, merge)
       end
     end
   end, merge)
+end
+
+-- Takes values out of an instance's changes, as one change, so that the base's show again (DESIGN 13.5): what holds fields, the nodes'
+-- own, or names, the properties of their components of a type. label names them in the history, such as "Position".
+local function putBack(file, paths, what, label)
+  return edit("Put back " .. label, function(touch, keep)
+    touch(file)
+    local inPlace = what.fields ~= nil
+    for _, node in ipairs((nodesOf(file, paths))) do
+      if not node.own then
+        for _, field in ipairs(what.fields or {}) do
+          inPlace = setNodeField(node, field, nil) and inPlace
+        end
+        -- a component that the instance adds has no base's values
+        local component = what.type and node.components[what.type]
+        for _, name in ipairs(component and component.base and what.names or {}) do
+          setValue(node, what.type, name, nil)
+        end
+        prune(node)
+      end
+    end
+    if inPlace then
+      keep(file)
+    end
+  end)
 end
 
 -- Gives the nodes' components of a type the values of another, as one change: each value that it has, and the default
@@ -729,20 +758,16 @@ end
 local function deleteNodes(file, paths)
   local message
   local changed = edit("Delete", function(touch)
-    local data = touch(file)
+    touch(file)
     local before = namesBefore(file)
     local list, t = nodesOf(file, paths)
     for _, node in ipairs(list) do
-      local entry = entryOf(node)
       if node == t.first then
         message = "A node file's first node cannot be deleted."
-      elseif not entry then
+      elseif not entryOf(node) then
         message = "A node of the base cannot be deleted in the instance. It can be turned off."
       else
-        local children, at = locate(data, entry)
-        if children then
-          table.remove(children, at)
-        end
+        takeOut(node)
       end
     end
     dropTrees({ file })
@@ -875,7 +900,7 @@ end
 local function moveNodes(file, paths, parentPath, index)
   local message
   local changed = edit("Move in the tree", function(touch)
-    local data = touch(file)
+    touch(file)
     local list, t = nodesOf(file, paths)
     local parent = t.index[parentPath] or t.first
     for _, node in ipairs(topmost(list)) do
@@ -889,8 +914,7 @@ local function moveNodes(file, paths, parentPath, index)
       elseif inside then
         message = "A node cannot be moved under itself."
       else
-        local from, at = locate(data, entry)
-        table.remove(from, at)
+        takeOut(node)
         local to = childrenOf(parent)
         local place = index and math.max(1, math.min(index, #to + 1)) or (#to + 1)
         table.insert(to, place, entry)
@@ -1020,12 +1044,17 @@ end
 
 local edits = {
   target = target,
+  prune = prune,
+  declOf = declOf,
+  setNodeField = setNodeField,
+  setValue = setValue,
   mergeKey = mergeKey,
   setField = setField,
   setFields = setFields,
   setNodes = setNodes,
   setProperty = setProperty,
   setValues = setValues,
+  putBack = putBack,
   pasteValues = pasteValues,
   neededBy = neededBy,
   needApplies = needApplies,

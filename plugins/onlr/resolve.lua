@@ -44,10 +44,9 @@ local resolve = {}
 
 ---A component of such a node.
 ---@class onlr.editor.Component
----@field values table<string, any> its values, as the files write them
+---@field values table<string, any> its values, as the files write them, but that a node is named by its path from the shown file
 ---@field base table<string, any>? the values without the shown file's change. Nil when that change adds the component
 ---@field changed table<string, boolean> the values that the shown file's change sets
----@field prefix table<string, string> for each value, the path before the ids that it names
 
 local FIELDS = { "name", "posX", "posY", "rot", "sclX", "sclY", "z", "active", "tags", "componentOrder" }
 
@@ -211,18 +210,101 @@ local function kinds(source, typeName)
   return byName
 end
 
--- Lays a value over another: whole, apart from a group, which is laid field by field (DESIGN 9).
-local function over(decl, under, value)
+---Calls fn for each value of a property that names a node: the value itself, or the items of a list and the fields of a group.
+---Without a declaration, a text is taken for one.
+---@param container table what holds the value, under key
+---@param key any
+---@param decl table? the property's declaration
+---@param fn fun(container: table, key: any, value: string, decl: table?)
+function resolve.references(container, key, decl, fn)
+  local value = container[key]
+  if decl == nil or decl.kind == "node" or decl.kind == "component" then
+    if type(value) == "string" then
+      fn(container, key, value, decl)
+    end
+  elseif decl.kind == "list" and type(value) == "table" then
+    for i = #value, 1, -1 do
+      resolve.references(value, i, decl.item, fn)
+    end
+  elseif decl.kind == "group" and type(value) == "table" then
+    for _, field in ipairs(decl.fields or {}) do
+      resolve.references(value, field.name, field, fn)
+    end
+  end
+end
+
+-- Whether a property's values can name a node, in a list or a group too.
+local function namesNodes(decl)
+  local kind = decl and decl.kind
+  if kind == "list" then
+    return namesNodes(decl.item)
+  elseif kind == "group" then
+    for _, field in ipairs(decl.fields or {}) do
+      if namesNodes(field) then
+        return true
+      end
+    end
+  end
+  return kind == "node" or kind == "component"
+end
+
+-- A value that a base writes, with each node that it names by its path from the shown file, as the shown file names it: an id is read in
+-- the file that writes it, and the base's first node is named by the instance's id alone (DESIGN 9).
+local function fromHere(value, decl, scope, source)
+  if scope.top or not namesNodes(decl) then
+    return value
+  end
+  local data = source.file(scope.file)
+  local holder = { format.copy(value) }
+  resolve.references(holder, 1, decl, function(container, key, id)
+    if id ~= "" then
+      container[key] = id == (data and data.id) and scope.prefix:sub(1, -2) or scope.prefix .. id
+    end
+  end)
+  return holder[1]
+end
+
+---Lays a value over another: whole, apart from a group, which is laid field by field (DESIGN 9).
+---@param decl table? the property's declaration
+---@param under any
+---@param value any
+---@return any
+function resolve.over(decl, under, value)
   if decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
     local merged = format.copy(under)
     for _, field in ipairs(decl.fields or {}) do
       if value[field.name] ~= nil then
-        merged[field.name] = over(field, under[field.name], value[field.name])
+        merged[field.name] = resolve.over(field, under[field.name], value[field.name])
       end
     end
     return merged
   end
   return value
+end
+
+---What a change of an instance writes of a value: what resolve.over lays over the base's value to give it, so of a group only the fields
+---that differ, and the base's changes of the others still reach the instance (DESIGN 9). Nil when it is the base's.
+---@param decl table?
+---@param under any the base's value, or the type's default
+---@param value any
+---@return any
+function resolve.beyond(decl, under, value)
+  if format.same(value, under) then
+    return nil
+  elseif decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
+    local differing = {}
+    for _, field in ipairs(decl.fields or {}) do
+      local was = under[field.name]
+      if was == nil then
+        was = field.default
+      end
+      if value[field.name] ~= nil then
+        differing[field.name] = resolve.beyond(field, was, value[field.name])
+      end
+    end
+    return next(differing) and differing or nil
+  end
+  return format.copy(value)
 end
 
 -- The editor's maker of nodes for the walk over a file's instances, which the engine's build shares (instances.lua): the nodes
@@ -271,17 +353,17 @@ local function maker(ctx)
         for typeName, values in pairs(resolve.flatten(e.components, ctx.source.space)) do
           local c = node.components[typeName]
           if not c then
-            c = { values = {}, changed = {}, prefix = {}, base = not change and {} or nil }
+            c = { values = {}, changed = {}, base = not change and {} or nil }
             node.components[typeName] = c
           end
           local decls = kinds(ctx.source, typeName)
-          for name, value in pairs(values) do
-            c.values[name] = over(decls[name], c.values[name], value)
-            c.prefix[name] = scope.prefix
+          for name, written in pairs(values) do
+            local value = fromHere(written, decls[name], scope, ctx.source)
+            c.values[name] = resolve.over(decls[name], c.values[name], value)
             if change then
               c.changed[name] = true
             elseif c.base then
-              c.base[name] = over(decls[name], c.base[name], value)
+              c.base[name] = resolve.over(decls[name], c.base[name], value)
             end
           end
         end

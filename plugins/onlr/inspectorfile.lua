@@ -1,4 +1,4 @@
--- Inspector node-file subject (DESIGN 13.4, 13.5): node fields, tags, instance override banner, component cards, needs/conflicts and Add component.
+-- Inspector node-file subject (DESIGN 13.4, 13.5): node fields, tags, an instance's banner, component cards, needs/conflicts and Add component.
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -14,6 +14,7 @@ local resolve = require("resolve")
 local runners = require("runners")
 local tags = require("tags")
 local applybase = require("applybase")
+local instanceChanges = require("changes")
 local rows = require("inspectorrows")
 
 local STYLES = ui.styles()
@@ -22,11 +23,14 @@ local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeT
 local common, property, disable, atEnd = rows.common, rows.property, rows.disable, rows.atEnd
 local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
 local settleAngles, text, lockOf = rows.settleAngles, rows.text, rows.lockOf
-local shortLabel, matchPair, markButtons, resetMark = rows.shortLabel, rows.matchPair, rows.markButtons, rows.resetMark
+local shortLabel, matchPair = rows.shortLabel, rows.matchPair
 
 -- The values that Copy Values kept, with their component's type, for Paste Values.
 ---@type { type: string, values: table }?
 local copied
+
+-- the order of a node's components, as a change of an instance
+local ORDER = { fields = { "componentOrder" } }
 
 local inspectorfile = {}
 
@@ -109,50 +113,28 @@ function inspectorfile.build(self, out)
   if lock and file ~= shared.file() then
     out[#out + 1] = ui.text("Of " .. file, { style = STYLES.note })
   end
-  local singleInst = #nodes == 1 and not first.own and first.holder and first.key and first.holder.instance.base or nil
-  local instInfo = singleInst and applybase.info(file, first.path) or nil
-  local baseInPackage = instInfo ~= nil and instInfo.baseInPackage == true
-  local canApplyInst = singleInst ~= nil and not baseInPackage
-  local instImpact
-  local function getImpact()
-    if canApplyInst and singleInst and not instImpact then
-      instImpact = applybase.impact(file, singleInst, first.holder.id)
-    end
-    return instImpact
+  -- the instance that a change of the node is a change of, with one node chosen, and how many others follow its base (DESIGN 13.5)
+  local instance, reached = #nodes == 1 and applybase.info(file, first.path) or nil, nil
+  local function reach()
+    reached = reached or instance and instance.reach() or ""
+    return reached
   end
-  if singleInst then
-    local act = applybase.action(file, first.path)
-    local isRoot = instInfo ~= nil and instInfo.isRoot
-    local baseName = singleInst:match("[^/]+$") or singleInst
-    local bannerText, bannerTip
-    if isRoot then
-      bannerText = "Instance of " .. baseName
-      bannerTip = "Instance of " .. singleInst
-    elseif first.instanceOf then
-      local innerName = first.instanceOf:match("[^/]+$") or first.instanceOf
-      bannerText = ("%s (in %s)"):format(innerName, baseName)
-      bannerTip = ("Instance of %s (in %s)"):format(first.instanceOf, singleInst)
-    else
-      bannerText = "Part of " .. baseName
-      bannerTip = "Part of " .. singleInst
+  if #nodes == 1 and (instance or first.instanceOf) then
+    local base = instance and instance.base or first.instanceOf --[[@as string]]
+    local function banner(of, inside)
+      if instance and not instance.isRoot then
+        return first.instanceOf and ("Instance of %s, in %s"):format(of, inside) or "Part of " .. inside
+      end
+      return "Instance of " .. inside
     end
-    local btnId = isRoot and "applyBase" or "applyNode"
     out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text(bannerText, { style = STYLES.note, grow = 1, tooltip = bannerTip }),
-      ui.button(act.label, { id = btnId, disabled = not act.enabled, tooltip = act.tooltip, onClick = act.run }),
+      ui.text(banner((first.instanceOf or ""):match("[^/]*$"), base:match("[^/]*$")), { style = STYLES.note, grow = 1, width = 0,
+        tooltip = banner(first.instanceOf, base) }),
+      instance and instanceChanges.button(self, file, first.path) or false,
       ui.button("Open base", { id = "openBase", tooltip = "Open base node file", onClick = function()
-        nodeview.openFile(first.instanceOf or singleInst)
+        nodeview.openFile(first.instanceOf or base)
       end }),
     })
-  elseif #nodes == 1 and first.instanceOf then
-    out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
-      ui.text("Instance of " .. first.instanceOf, { style = STYLES.note, grow = 1 }),
-      ui.button("Open base", { id = "openBase", tooltip = "Open base node file", onClick = function()
-        nodeview.openFile(first.instanceOf)
-      end }),
-    })
-  elseif #nodes == 1 and not first.own then
-    out[#out + 1] = ui.text("Part of an instance's base; edits here are stored on the instance.", { style = STYLES.note, wrap = true })
   end
   for _, node in ipairs(nodes) do
     for _, message in ipairs(node.errors) do
@@ -162,47 +144,29 @@ function inspectorfile.build(self, out)
   -- A change of an instance that names no node is marked, and can be cleared (DESIGN 13.6).
   if #nodes == 1 and first.holder and first.path == first.holder.id then
     for _, unused in ipairs(tree.unused[first.path] or {}) do
-      out[#out + 1] = ui.notice("error", ("Override targets missing node %s."):format(unused), nil, {
-        ui.button("Clear", { id = "unused:" .. unused, tooltip = "Remove unused override", onClick = function()
+      out[#out + 1] = ui.notice("error", ("A change of this instance names a missing node, %s."):format(unused), nil, {
+        ui.button("Clear", { id = "unused:" .. unused, tooltip = "Remove the change", onClick = function()
           project.dropChange(file, first.path, unused)
         end }),
       })
     end
   end
 
-  -- the mark of a row whose field, or one of whose fields, an instance changes: apply to base beside reset to base (DESIGN 13.5)
-  local function fieldMark(field)
-    local names = type(field) == "table" and field or { field }
-    for _, node in ipairs(nodes) do
-      for _, name in ipairs(names) do
+  -- the mark of a row of which an instance changes a value: apply it to the base, and put back the base's (DESIGN 13.5)
+  local function inRow(buttons)
+    return #buttons == 1 and buttons[1] or ui.row({ gap = 2, align = "center" }, buttons)
+  end
+  local function fieldMark(names, title)
+    local changed = {}
+    for _, name in ipairs(names) do
+      for _, node in ipairs(nodes) do
         if node.changed[name] then
-          local apply, tip
-          if canApplyInst and singleInst then
-            local base = singleInst
-            local imp = getImpact()
-            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
-            apply = function()
-              if not applybase.confirm(base, imp, table.concat(names, ", ")) then
-                return
-              end
-              applybase.report(applybase.applyFields(file, first.path, names))
-            end
-          end
-          return resetMark(key .. ":" .. names[1], function()
-            local changes = {}
-            for _, other in ipairs(nodes) do
-              if not other.own then
-                changes[other.path] = {}
-                for _, each in ipairs(names) do
-                  changes[other.path][each] = other.base[each]
-                end
-              end
-            end
-            project.setFields(file, changes, "Put back " .. table.concat(names, ", "))
-          end, apply, tip)
+          changed[#changed + 1] = name
+          break
         end
       end
     end
+    return changed[1] and inRow(instanceChanges.mark(file, paths, { path = first.path, label = title, fields = changed }, key .. ":" .. names[1], reach)) or nil
   end
   -- A live value, which a drag gives, goes to the preview alone, for each chosen node; the release's goes into the file and the history
   -- (DESIGN 13.4).
@@ -230,7 +194,7 @@ function inspectorfile.build(self, out)
     if rowLock.on then
       disable(control)
     end
-    local mark = fieldMark(field)
+    local mark = fieldMark(names, title)
     local differs = false
     for i in ipairs(names) do
       differs = differs or (defaults[i] ~= nil and values[i] ~= MIXED and values[i] ~= defaults[i])
@@ -380,31 +344,24 @@ function inspectorfile.build(self, out)
         return value
       end)
     end
-    local function propertyMark(name, slot)
-      for _, node in ipairs(nodes) do
-        local c = node.components[typeName]
-        if not node.own and c.base and c.changed[name] then
-          local apply, tip
-          if canApplyInst and singleInst then
-            local base = singleInst
-            local imp = getImpact()
-            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
-            apply = function()
-              if not applybase.confirm(base, imp, typeName .. "." .. name) then
-                return
-              end
-              applybase.report(applybase.applyProperties(file, first.path, typeName, { name }))
-            end
+    -- the mark of a row of one property or of a pair, or a heading's two buttons
+    local function propertyMark(title, names, slot)
+      local changed = {}
+      for _, name in ipairs(names) do
+        for _, node in ipairs(nodes) do
+          local c = node.components[typeName]
+          if not node.own and c.base and c.changed[name] then
+            changed[#changed + 1] = name
+            break
           end
-          local reset = function()
-            services.setProperty(file, paths, typeName, name, nil)
-          end
-          if slot == "heading" then
-            return markButtons(cid .. ":" .. name, reset, apply, tip, slot)
-          end
-          return resetMark(cid .. ":" .. name, reset, apply, tip)
         end
       end
+      if not changed[1] then
+        return nil
+      end
+      local buttons = instanceChanges.mark(file, paths, { path = first.path, label = typeName .. " " .. title, type = typeName, names = changed },
+        cid .. ":" .. names[1], reach, slot)
+      return slot and buttons or inRow(buttons)
     end
 
     -- A component is a section on a card, which the user folds, and whose menu removes it; Enabled, Needs, Needed by, and Open sit in
@@ -414,9 +371,8 @@ function inspectorfile.build(self, out)
     local body = {}
     local needLines, needTargets, needSeverity = {}, {}, nil
     local function jumpTo(name)
-      self.folded[name] = nil
+      self.folded[name], self.reveal = nil, key .. ":" .. name
       self.panel:redraw()
-      ui.reveal(self.panel, "inspector", key .. ":" .. name)
     end
     -- one unified loop for all dependency scopes: "node", "above", and "tree" (DESIGN 6.6, 13.4)
     for _, entry in ipairs(project.componentNeeds(file, nodes, typeName)) do
@@ -615,47 +571,7 @@ function inspectorfile.build(self, out)
         if pairLock.on then
           disable(control)
         end
-        local aChanged, bChanged = false, false
-        for _, node in ipairs(nodes) do
-          local c = node.components[typeName]
-          if not node.own and c.base then
-            aChanged = aChanged or c.changed[aName] == true
-            bChanged = bChanged or c.changed[bName] == true
-          end
-        end
-        local mark
-        if aChanged or bChanged then
-          local apply, tip
-          if canApplyInst and singleInst then
-            local base = singleInst
-            local imp = getImpact()
-            local changedPair = {}
-            if aChanged then changedPair[#changedPair + 1] = aName end
-            if bChanged then changedPair[#changedPair + 1] = bName end
-            tip = ("Apply to %s (%s)"):format(base, applybase.impactText(imp))
-            apply = function()
-              if not applybase.confirm(base, imp, typeName .. "." .. spec.label) then
-                return
-              end
-              applybase.report(applybase.applyProperties(file, first.path, typeName, changedPair))
-            end
-          end
-          mark = resetMark(cid .. ":" .. aName, function()
-            if #nodes == 1 then
-              local base = nodes[1].components[typeName].base
-              if base[aName] ~= nil and base[bName] ~= nil then
-                project.setValues(file, paths, typeName, { [aName] = base[aName], [bName] = base[bName] }, "Put back " .. spec.label)
-                return
-              end
-            end
-            if aChanged then
-              services.setProperty(file, paths, typeName, aName, nil)
-            end
-            if bChanged then
-              services.setProperty(file, paths, typeName, bName, nil)
-            end
-          end, apply, tip)
-        end
+        local mark = propertyMark(spec.label, { aName, bName })
         local reset = false ---@type ui.Element|false
         local aDiffers = aVal ~= MIXED and decl.default ~= nil and not format.same(aVal, decl.default)
         local bDiffers = bVal ~= MIXED and nextDecl.default ~= nil and not format.same(bVal, nextDecl.default)
@@ -686,7 +602,7 @@ function inspectorfile.build(self, out)
           local propLockKey = typeName .. "." .. decl.name
           local isContainer = settled.kind == "group" or settled.kind == "list"
           rows.rows(self, subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
-            setProperty(decl.name), nil, propertyMark(decl.name), nil,
+            setProperty(decl.name), nil, propertyMark(format.words(decl.name), { decl.name }), nil,
             lockOf(cid .. ":" .. decl.name, file, paths, propLockKey, isContainer and propLockKey or nil), propLockKey)
         end
         i = i + 1
@@ -721,26 +637,11 @@ function inspectorfile.build(self, out)
         end })) --[[@as ui.Element]],
       })
     end
-    local enabledMarks = propertyMark("enabled", "heading")
-    local compSum = canApplyInst and applybase.summaryComponent(file, first.path, typeName) or nil
     local headingControls = {}
-    if canApplyInst and singleInst and compSum and compSum.added then
-      local base = singleInst
-      local imp = getImpact()
-      local compText = applybase.componentSummaryText(typeName, compSum)
-      local tip = #(compSum.needs or {}) > 0
-        and ("Add %s and needed %s to %s (%s)"):format(typeName, table.concat(compSum.needs, ", "), base, applybase.impactText(imp))
-        or ("Add %s to %s (%s)"):format(typeName, base, applybase.impactText(imp))
-      headingControls[#headingControls + 1] = ui.button({ { icon = "onlr.apply", color = "accent" } }, {
-        id = cid .. ":applyComp", slot = "heading",
-        tooltip = tip,
-        onClick = function()
-          if not applybase.confirm(base, imp, compText) then
-            return
-          end
-          applybase.report(applybase.applyComponent(file, first.path, typeName))
-        end,
-      })
+    local added = instance ~= nil and first.components[typeName].base == nil
+    if added then
+      headingControls[1] = instanceChanges.applyButton(file, { path = first.path, label = typeName, type = typeName }, cid .. ":applyComp", reach(),
+        { slot = "heading", color = "accent" })
     end
     if #neededBy > 0 then
       headingControls[#headingControls + 1] = headerIcon(cid .. ":neededBy", "onlr.neededBy", "textDim", "Needed by: " .. table.concat(neededBy, ", "), neededBy)
@@ -752,10 +653,8 @@ function inspectorfile.build(self, out)
     if openBtn then
       headingControls[#headingControls + 1] = openBtn
     end
-    if enabledMarks then
-      for _, btn in ipairs(enabledMarks) do
-        headingControls[#headingControls + 1] = btn
-      end
+    for _, button in ipairs(propertyMark("Enabled", { "enabled" }, "heading") or {}) do
+      headingControls[#headingControls + 1] = button
     end
     headingControls[#headingControls + 1] = ui.toggle(on, { id = cid .. ":enabled", slot = "heading", disabled = on and #neededBy > 0,
       tooltip = on and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") })
@@ -795,53 +694,29 @@ function inspectorfile.build(self, out)
             project.moveComponent(file, paths, typeName, "after", types[at + 1])
           end },
           { label = "Put back the base's order", enabled = orderChanged, onClick = function()
-            local changes = {}
-            for _, node in ipairs(nodes) do
-              if not node.own then
-                changes[node.path] = { componentOrder = node.base.componentOrder }
-              end
-            end
-            project.setFields(file, changes, "Put back the order")
+            project.putBack(file, paths, ORDER, "Component order")
           end },
-          { label = "Apply order to base", enabled = canApplyInst and orderChanged,
-            tooltip = baseInPackage and instInfo and instInfo.error or nil,
-            onClick = function()
-              if not (canApplyInst and singleInst) then
-                return
-              end
-              local imp = getImpact()
-              if not applybase.confirm(singleInst, imp, "component order") then
-                return
-              end
-              applybase.report(applybase.applyFields(file, first.path, { "componentOrder" }))
-            end },
         }
-        if singleInst then
-          local base = singleInst
-          local addedHere = first.components[typeName] and first.components[typeName].base == nil
-          local hasCompChanges = compSum and compSum.hasChanges or false
-          entries[#entries + 1] = { line = true }
-          entries[#entries + 1] = { label = addedHere and "Add component to base" or "Apply to base",
-            enabled = canApplyInst and hasCompChanges,
-            tooltip = baseInPackage and instInfo and instInfo.error or (compSum and compSum.needs and ("Includes needed " .. table.concat(compSum.needs, ", ")) or nil),
-            onClick = function()
-              if not (canApplyInst and compSum) then
-                return
-              end
-              local imp = getImpact()
-              if not applybase.confirm(base, imp, applybase.componentSummaryText(typeName, compSum)) then
-                return
-              end
-              applybase.report(applybase.applyComponent(file, first.path, typeName))
-            end }
-          local hasResetChanges = false
-          if not addedHere and first.components[typeName] then
-            hasResetChanges = next(first.components[typeName].changed) ~= nil
+        if instance then
+          local order = { path = first.path, label = "Component order", fields = ORDER.fields }
+          local refusal = orderChanged and applybase.about(file, order) or nil
+          entries[#entries + 1] = { label = "Apply order to base", enabled = orderChanged and not refusal, tooltip = refusal, onClick = function()
+            applybase.apply(file, first.path, { order }, order.label)
+          end }
+          -- what the instance changes of the component, as its rows' buttons do for one value (DESIGN 13.5)
+          local list, names = {}, {}
+          for _, row in ipairs(instanceChanges.of(file, first.path)) do
+            list[#list + 1] = row.path == first.path and row.type == typeName and row or nil
           end
-          entries[#entries + 1] = { label = "Reset to base", enabled = hasResetChanges,
-            onClick = function()
-              applybase.report(applybase.resetComponent(file, first.path, typeName))
-            end }
+          for name in pairs(first.components[typeName].changed) do
+            names[#names + 1] = name
+          end
+          local all = instanceChanges.all(file, first.path, list, typeName)
+          entries[#entries + 1] = { line = true }
+          entries[#entries + 1] = { label = added and "Add component to base" or "Apply to base", enabled = all.enabled, tooltip = all.tooltip, onClick = all.run }
+          entries[#entries + 1] = { label = "Put back the base's values", enabled = not added and list[1] ~= nil, onClick = function()
+            project.putBack(file, paths, { type = typeName, names = names }, typeName)
+          end }
         end
         entries[#entries + 1] = { line = true }
         -- Copy keeps the first chosen node's values of the component, which Paste gives to a component of the same type.
