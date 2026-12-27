@@ -92,7 +92,7 @@ Pending areas, planned with the owner before building:
 ## OpenECS and OpenECS-std
 
 - **Open items from the 2026-12-02 generic audit (still to plan):**
-  - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); C gaps in `ui` (`UI_GRAPH`, single selection); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; `files.setFolder` and `console.setFolder`; layout actions taking a panel and open-panel list; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
+  - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; `files.setFolder` and `console.setFolder`; layout actions taking a panel and open-panel list; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
   - Generic registries & settings: Tools and workspaces menus as fixed title-bar parts; theme colors restricted to `ecs.color*`; `ui` fixed English; `syntax` built-in grammars; `console` VS Code default; root-only folder matching in `fs.registerKind` (so nested `levels/nodes/a.lua` is not tagged as a node file); new-panel share, panel minimum sizes, tree/table styles; plugin search paths and build helper; shuild `-o`; letting the user choose where OpenECS's data folder lives.
 
 ## Tasks
