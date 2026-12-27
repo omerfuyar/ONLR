@@ -76,9 +76,6 @@ local function inFolder(folder, path, inPackage)
   return inside and path or folder .. path:match("[^/]*$")
 end
 -- Each kind opens its files with its own opener, so a package's node files, graphs and tilesets open as the project's do (DESIGN 13.7).
-local function openCode(path)
-  console.open(path, 1)
-end
 local function openTileset(path)
   -- a tileset shows in the Tile workspace's palette, whose inspector edits it (DESIGN 13.10)
   shared.switchWorkspace("Tile")
@@ -93,7 +90,7 @@ local function openManifest(path)
   elseif package then
     require("packagepanel").choose(package)
   else
-    openCode(path)
+    shared.openOther(path)
   end
 end
 fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
@@ -107,7 +104,8 @@ fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, fo
     return ok, message
   end)
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
-  openCode, function(path)
+  -- no opener: a script opens as every Lua file does, with shared.openFile
+  nil, function(path)
     -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
     path = inFolder("components/", path, true)
     local ok, message = project.newScript(path)

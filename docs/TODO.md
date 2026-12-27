@@ -122,12 +122,3 @@ Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `
 **Runner and link**
 
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
-
-**Editor**
-
-- **P2 · Design · Conflicting `process.programs` and `fs.kindOf` file-opening rules.** `plugins/onlr/panels.lua:108`, `plugins/onlr/shared.lua:77-91`, `plugins/onlr/fields.lua:152-171`. `onlr.script` (`components/*.lua`) binds `open = openCode`, bypassing `process.programs` while `main.lua` and `shared/*.lua` follow it; `fields.lua:placeOf` duplicates path regexes and mislabels `manifest.lua`. Ways: pass `open = nil` for `onlr.script` so every `.lua` file follows one rule (`process.programs`, else `console.editor`) and drive `placeOf` from `fs.kindOf` plus one shared helper (recommended); or make `console.editor` always own `.lua` and `.glsl`. Size: S.
-- **P2 · Design · `onlr.check` duplicates missing `where = "node"` needs into `warnings` with `severity = "error"`.** `plugins/onlr/services.lua:203-232`. `build.file` already puts missing node needs in `errors`, and `collectIssues` pushes them again into `warnings`. Ways: skip `where == "node"` in `collectIssues` so `errors` holds all errors and `warnings` only warnings (recommended); or keep duplicates in both arrays. Size: S.
-
-**Samples and build**
-
-- **P3 · `dependencies/shuild` is behind OpenECS's.** Two fixes of its incremental builds, `98eb6ee`, are not in ONLR's; ask the owner before moving it. Size: S.

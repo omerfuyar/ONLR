@@ -202,6 +202,19 @@ return {
     end
     check(otherCheck and otherCheck.ok == true and sawOtherWarn, "missing tree need on non-startNode is a warning")
 
+    -- what a node itself lacks is told once, as an error
+    write("nodes/lacking.lua", 'return { format = 1, id = "l4ck1n", name = "Lacking", components = { bump = { body = {} } } }\n')
+    test.call("onlr.added", "nodes/lacking.lua")
+    local lackingCheck = runCheck("nodes/lacking.lua")
+    local told = { errors = 0, warnings = 0 }
+    for list in pairs(told) do
+      for _, issue in ipairs(lackingCheck[list] or {}) do
+        told[list] = told[list] + (issue.message:find("onlr.shape", 1, true) and 1 or 0)
+      end
+    end
+    check(told.errors == 1 and told.warnings == 0,
+      ("a need that the node lacks is one error: %d errors, %d warnings"):format(told.errors, told.warnings))
+
     -- Parses a node file's current editor text and returns the node table with id, or nil.
     local function nodeIn(file, id)
       local data = assert(load(test.call("onlr.text", file), file, "t", {}))()
