@@ -475,7 +475,7 @@ function property.sound(options)
 end
 
 ---A sound's path and whether it streams, from a node file's value: a path, or a table of its path and stream. A value without
----stream takes the declaration's.
+---stream takes the declaration's, and an empty text is no path (DESIGN 9).
 ---@param decl onlr.Declaration
 ---@param value any
 ---@return string? path
@@ -486,7 +486,7 @@ function property.soundOf(decl, value)
     if stream == nil then
       stream = decl.options.stream or false
     end
-    return value.path, stream
+    return value.path ~= "" and value.path or nil, stream
   end
   return value, decl.options.stream or false
 end
@@ -661,9 +661,6 @@ local function isLoveObject(v, kind)
   return obj.typeOf ~= nil and obj:typeOf(kind)
 end
 
--- the kinds that may have no value: a file, a node or a component that nothing chose; a font without one is LÖVE's own
-local MAY_LACK = { image = true, shader = true, tileset = true, sound = true, font = true, file = true, nodeFile = true, node = true, component = true }
-
 ---Turns one value of a node file into what the component gets. A node or a component is found through resolve.
 ---@param decl onlr.Declaration
 ---@param value any as the node file holds it
@@ -703,7 +700,7 @@ function property.convert(decl, value, ctx, name, resolve)
       return nil
     end
   end
-  if value == nil and MAY_LACK[kind] then
+  if checks.isNone(kind, value) then
     return kind == "font" and property.load(ctx, name, "font", nil, decl.options.size or 12) or nil
   end
   local wrong, at = checks.value(decl, value)
@@ -717,7 +714,12 @@ function property.convert(decl, value, ctx, name, resolve)
   if kind == "list" then
     local list = {}
     for i, item in ipairs(value) do
-      list[i] = property.convert(decl.item, item, ctx, name .. "[" .. i .. "]", resolve)
+      local place = name .. "[" .. i .. "]"
+      list[i] = property.convert(decl.item, item, ctx, place, resolve)
+      -- a list has no gaps, so an item that names nothing yet is a mistake
+      if item == "" and list[i] == nil then
+        problem(ctx, place, "it names nothing: choose what it names, or remove it from the list")
+      end
     end
     return list
   elseif kind == "group" then
@@ -758,7 +760,8 @@ function property.convert(decl, value, ctx, name, resolve)
       elseif checks.shaderValue(v) then
         problem(ctx, place, checks.shaderValue(v))
       elseif type(v) == "string" then
-        values[field] = property.load(ctx, place, "image", v)
+        -- an empty text is no image (DESIGN 9)
+        values[field] = v ~= "" and property.load(ctx, place, "image", v) or nil
       else
         values[field] = copyValue(v)
       end
@@ -776,7 +779,7 @@ function property.convert(decl, value, ctx, name, resolve)
     data.paths[clone] = value
     return clone
   elseif kind == "font" then
-    return property.load(ctx, name, "font", value.path, value.size or decl.options.size or 12)
+    return property.load(ctx, name, "font", value.path ~= "" and value.path or nil, value.size or decl.options.size or 12)
   elseif kind == "file" or kind == "nodeFile" then
     if not data.exists(value) then
       problem(ctx, name, value .. ": no such file")

@@ -6,9 +6,11 @@ return {
   components = {
     coin = {
       box = {
+        shown = "nodes/chest.lua",
         width = 16,
       },
       glint = "g1nt4k",
+      next = "nodes/bigcoin.lua",
     },
   },
   children = {

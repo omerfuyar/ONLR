@@ -6,12 +6,12 @@ local onlr = require("onlr")
 check.run(function()
   local tree = onlr.tree
   local children = tree.root:getChildren()
-  local plain, changed, variant, chest, watcher = children[2], children[3], children[4], children[5], children[6]
+  local plain, changed, variant, chest, bare, watcher = children[2], children[3], children[4], children[5], children[6], children[7]
 
   -- An instance is the base's nodes with the changes laid over them.
   check.equal({ plain.name, plain.posX, plain.posY, plain.components.coin.worth }, { "Coin", 400, 540, 1 }, "a change of the place")
   check.equal({ changed.name, changed.posX, changed:getZ(), changed.components.coin.worth }, { "Changed coin", 700, 3, 5 }, "changed values")
-  check.equal(changed.components.coin.box, { width = 16, height = 32 }, "a group is laid over field by field")
+  check.equal(changed.components.coin.box, { width = 16, height = 32, shown = "nodes/chest.lua" }, "a group is laid over field by field")
   check.equal(changed.components.spin.speed, 2, "a component that the instance adds")
   check.equal(plain.components.spin, nil, "which no other instance has")
 
@@ -37,6 +37,11 @@ check.run(function()
   check.equal({ variant.name, variant.sclX, variant.posX, variant.components.coin.worth }, { "Big coin", 2, 50, 5 }, "a variant")
   check.equal(variant:getChildren()[1].name, "Big glint", "a change through a variant")
 
+  -- An empty text takes away the file or the node that the base names, in a group too, and an instance of the variant may name one again.
+  local coin = bare.components.coin
+  check.equal({ glint = coin.glint, shown = coin.box.shown, width = coin.box.width }, { width = 16 }, "what a variant takes away")
+  check.equal({ plain.components.coin.next, coin.next }, { "nodes/bigcoin.lua", "nodes/chest.lua" }, "and an instance of it names again")
+
   -- An instance inside an instance: the inner one's own changes are laid over first, then the outer one's.
   local inner = chest:getChildren()[1]
   check.equal({ inner.name, inner.posX, inner.posY, inner.components.coin.worth }, { "Chest coin", 10, 7, 2 }, "an inner instance")
@@ -49,7 +54,7 @@ check.run(function()
   check.equal({ spawned.name, spawned.posX, spawned.posY, spawned:getParent() }, { "Big coin", 30, 40, tree.root }, "spawn")
   check.equal(spawned.components.coin.glint, spawned:getChildren()[1], "its ids are its own")
   check.equal(#tree.findAll("Big coin"), 2, "an instance's nodes are nodes of the tree")
-  check.equal(#tree.findAllComponents("coin"), 5, "and so are their components")
+  check.equal(#tree.findAllComponents("coin"), 6, "and so are their components")
 
   -- What cannot be made says why.
   check.fails(function() tree.spawn("nodes/self.lua") end, "cannot hold itself", "a node file that holds itself")

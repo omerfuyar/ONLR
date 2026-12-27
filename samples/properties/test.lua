@@ -132,6 +132,7 @@ check.run(function()
   -- A path or an id that names nothing is an error, which names the node file, the node and the property.
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, component every, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")
+  check.fails(function() onlr.tree.spawn("nodes/badlist.lua") end, "property frames[1]: it names nothing", "an empty item of a list")
   check.fails(function() onlr.tree.spawn("nodes/badtype.lua") end, 'property count: it takes a whole number, not the text "', "a value of another kind")
   check.fails(function() onlr.tree.spawn("nodes/badgroup.lua") end, 'node BadGroup, component every, property box: it takes a table of its fields, not the text "wide"',
     "a group that is no table")

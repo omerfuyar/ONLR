@@ -166,6 +166,18 @@ local TAKES = {
   sound = "a sound's path, or { path, stream }", font = "{ path, size }",
 }
 
+-- The kinds that may have no value: a file, a node or a component that nothing chose; a font without one is LÖVE's own.
+local MAY_LACK = { image = true, shader = true, tileset = true, sound = true, font = true, file = true, nodeFile = true, node = true, component = true }
+
+---Whether a value of a kind that names a file, a node or a component names none. A node file leaves such a value out, or writes an empty text,
+---which takes away what an instance's base names (DESIGN 9). Never so for the other kinds, such as a number or a text.
+---@param kind string
+---@param value any
+---@return boolean
+function checks.isNone(kind, value)
+  return (value == nil or value == "") and MAY_LACK[kind] == true
+end
+
 local function takes(kind, value)
   return ("it takes %s, not %s"):format(TAKES[kind], checks.told(value))
 end

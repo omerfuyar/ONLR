@@ -214,6 +214,7 @@ return Player
 - The engine loads each file once, and components that name the same file share it. A sound is the exception: each component gets its own source, so two can play at once. When a root replaces another, the engine keeps the files that the new root names too, and lets go of the others. It lets go of files at no other time: a file that a destroyed node named stays loaded until the root changes. `onlr.tree.loadAhead` loads a node file's files before it is the root, while the game runs, and keeps them until it is (7.5).
 - A `nodeFile` property with `preload` loads that node file, and the files that it names, when its component's node file loads, as the files of its own properties load. The node files that their own such properties name load too. So `onlr.tree.spawn` of it reads nothing from disk. A node file without it loads when it is first spawned or loaded as the root.
 - A value of a property that the type no longer declares is kept in the node file (4.2), and the component does not get it.
+- A file, a node or a component that nothing chose is left out of the node file, and the component gets `nil`, or LÖVE's own font. An empty text is the same, so an instance can take away what its base names (9); in a list, where no item may lack, it is an error.
 - A path that names no file is an error in the game, which names the node file, the node, the component and the property. In the node view, the component gets `nil` and its node is marked, as for a `drawEditor` that fails (6.5), and the inspector marks the path.
 
 ### 6.3 Functions

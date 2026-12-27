@@ -456,7 +456,92 @@ return {
     return not hasFile("nodes/extra_ref.lua")
   end)
 
-  -- 12. A package's node file takes no changes: the buttons that apply are dimmed, and the others work
+  -- 12. None and Clear take away what the base names: the instance writes an empty text for it, in a group too, which the list shows, puts
+  -- back and applies as any change
+  putBack()
+  local TIP = "p4rt01/t1p000"
+  local function setBase(name, value)
+    test.call("onlr.setProperty", PART, { "t1p000" }, "thing", name, value)
+  end
+  local function thingOf()
+    return (change("t1p000").components or {}).thing or {}
+  end
+  local function chooseNone(id)
+    press(id .. ":list")
+    waitFor("the target opens its list", function()
+      return test.menu() ~= nil
+    end)
+    test.choose("None")
+  end
+  setBase("picture", "images/coin.png")
+  setBase("target", "p4rt00")
+  setBase("skin", { image = "images/coin.png", frame = 3 })
+  choose(TIP)
+  press(TIP .. ":thing:target:clear")
+  waitFor("Clear takes away the base's node", function()
+    return thingOf().target == ""
+  end)
+  waitFor("and there is nothing left to clear", function()
+    return rects()[TIP .. ":thing:target:clear"] == nil and rects()[TIP .. ":thing:target:reset"] ~= nil
+  end)
+  chooseNone(TIP .. ":thing:picture")
+  waitFor("None takes away the base's file", function()
+    return thingOf().picture == ""
+  end)
+  test.click(inspected(test, TIP .. ":thing:skin"))
+  chooseNone(TIP .. ":thing:skin.image")
+  waitFor("and a group's file alone", function()
+    local skin = thingOf().skin
+    return skin ~= nil and skin.image == "" and skin.frame == nil
+  end)
+  setProperty(TIP, "thing", "skin", { frame = 4 })
+  check(thingOf().skin.image == "" and thingOf().skin.frame == 4, "which another field of the group leaves away")
+  openList()
+  waitRows("none in an instance", { "thing Picture: coin.png -> none", "thing Target: Part -> none",
+    "thing Skin: Image coin.png, Frame 3 -> Image none, Frame 4" })
+  pressInList(TIP .. ":thing:target:reset")
+  waitFor("the base's node comes back", function()
+    return thingOf().target == nil
+  end)
+  pressInList(TIP .. ":thing:picture:apply")
+  answer("Apply", "Apply thing Picture of Tip")
+  pressInList(TIP .. ":thing:skin:apply")
+  answer("Apply", "Apply thing Skin of Tip")
+  waitFor("the base names no file any more", function()
+    local held = parse(PART).children[1].components.thing
+    return held.picture == nil and held.skin.image == nil and held.skin.frame == 4 and change("t1p000").components == nil
+  end)
+  closeList()
+
+  -- a base that is an instance itself gets an empty text, as its own base names the node
+  test.call("onlr.openFile", OUTER)
+  choose("h0ld01/" .. TIP, OUTER)
+  press("h0ld01/" .. TIP .. ":thing:target:clear")
+  press("h0ld01/" .. TIP .. ":thing:target:apply")
+  waitFor("start.lua's instance gets none, and part.lua keeps its node", function()
+    return thingOf().target == "" and parse(PART).children[1].components.thing.target == "p4rt00"
+  end)
+  test.call("onlr.openFile", START)
+
+  -- 13. Paste values gives an instance all that the copied component has: also its defaults and its none, where the base has other values
+  putBack()
+  setBase("picture", "images/coin.png")
+  local function menuOf(path, label)
+    choose(path)
+    local x, y = inspected(test, path .. ":thing:heading", 0.2)
+    test.click(x, y, 3)
+    waitFor("the heading's menu opens", function()
+      return test.menu() ~= nil
+    end)
+    test.choose(label)
+  end
+  menuOf("bbbbbb", "Copy values")
+  menuOf(TIP, "Paste values")
+  waitFor("the instance has the copied component's defaults", function()
+    return thingOf().speed == 10 and thingOf().picture == ""
+  end)
+
+  -- 14. A package's node file takes no changes: the buttons that apply are dimmed, and the others work
   putBack()
   help.makeFolder(test, "packages/demo/nodes")
   local widget = [[
