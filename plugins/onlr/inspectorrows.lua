@@ -7,6 +7,7 @@ local nodeview = require("nodeview")
 local shared = require("shared")
 local fields = require("fields")
 local format = require("format")
+local resolve = require("resolve")
 local runners = require("runners")
 local tags = require("tags")
 
@@ -167,52 +168,9 @@ local function inDegrees(decl, value, set)
 end
 rows.inDegrees = inDegrees
 
-local function isList(t)
-  return type(t) == "table" and t[1] ~= nil
-end
-
-local function matchesScalarOrList(value, wanted)
-  if type(wanted) == "table" then
-    for _, each in ipairs(wanted) do
-      if each == value then
-        return true
-      end
-    end
-    return false
-  end
-  return wanted == value
-end
-
--- Whether values from getValue(name) satisfy every condition in `conditions` (DESIGN 6.2).
--- A condition value is a scalar, a list of scalars, or an operator table { not, set, min, max }.
+-- Whether values from getValue(name) satisfy an option when (DESIGN 6.2); with chosen nodes of other values, they do.
 local function matchesWhen(conditions, getValue)
-  for other, wanted in pairs(conditions or {}) do
-    local value = getValue(other)
-    if value ~= MIXED then
-      if isList(wanted) or type(wanted) ~= "table" then
-        if not matchesScalarOrList(value, wanted) then
-          return false
-        end
-      else
-        if wanted["not"] ~= nil and matchesScalarOrList(value, wanted["not"]) then
-          return false
-        end
-        if wanted.set ~= nil then
-          local isSet = value ~= nil and value ~= ""
-          if isSet ~= wanted.set then
-            return false
-          end
-        end
-        if wanted.min ~= nil and (type(value) ~= "number" or value < wanted.min) then
-          return false
-        end
-        if wanted.max ~= nil and (type(value) ~= "number" or value > wanted.max) then
-          return false
-        end
-      end
-    end
-  end
-  return true
+  return resolve.matchesWhen(conditions, getValue, MIXED)
 end
 rows.matchesWhen = matchesWhen
 

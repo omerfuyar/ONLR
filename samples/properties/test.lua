@@ -74,9 +74,18 @@ check.run(function()
   -- An option that the kind does not take is an error when the type loads.
   check.fails(function() onlr.property.number(1, { choices = {} }) end, "a number takes no option choices", "an option of another kind")
   check.fails(function() onlr.property.string("", { lable = "x" }) end, "takes no option lable", "a misspelt option")
-  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = true }) end, "on a vector or a list of vectors",
+  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = true }) end, "true, on a list of vectors",
     "handles on a list of numbers")
-  check.fails(function() onlr.property.number(1, { handles = true }) end, "a number takes no option handles", "handles on a number")
+  local size = onlr.property.number(1, { handles = "width" }) ---@type any
+  check.equal(size.options.handles, "width", "a number says which size it is")
+  check.fails(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    onlr.property.number(1, { handles = true })
+  end, 'the option handles of a number is "width"', "handles without a size on a number")
+  check.fails(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    onlr.property.vector(0, 0, { handles = "width" })
+  end, 'the option handles of a vector is true or "origin"', "a number's size on a vector")
   local points = onlr.property.list(onlr.property.vector(), { handles = true }) ---@type any
   check.ok(points.options.handles, "handles on a list of vectors")
   check.fails(function() onlr.property.choice("up", { choices = { "left" } }) end, "not one of the choices", "a default that is no choice")

@@ -153,8 +153,9 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 | **Move**   | `W` | Move selected nodes. Drag red/green axes or hold `Shift` to constrain movement to one axis.                                     |
 | **Rotate** | `E` | Rotate selected nodes around the active pivot.                                                                                  |
 | **Scale**  | `R` | Scale selected nodes; drag edge handles to scale one axis.                                                                      |
-| **Shape**  | `T` | Resize shapes or bounds from corners/edges (`Shift` on a corner keeps proportions), and drag custom script point handles (4.3). |
+| **Shape**  | `T` | Drag the corners and edges of a node, or of a box around several nodes, to size them (`Shift` on a corner keeps proportions).   |
 
+- **Shape:** A shape, a text, a camera's limits or a light changes its own size: **Width**, **Height** or **Radius**. Anything else, such as a sprite, changes its scale. Double-click adds a point to a polygon, a line or a path, and `Delete` removes the point you clicked. Your own components can have such handles too (4.3).
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
@@ -386,9 +387,11 @@ Notes on property options:
 
 - **Curves:** Click to add points, drag to move, double-click or press `Delete` to remove, right-click for mode (**Smooth**, **Straight**, **Steps**) or handle style (**Auto slope**, **Flat**), and drag tangent handles to shape eases. Pass `columns` (default `4`) for grid subdivisions, and evaluate with `curve:at(x)` (`onlr.curve.new(points)` creates curves in scripts). Used directly by `particles.emitter`, `flux` tweens, and `audio.source` curve falloff.
 - **Gradients:** Click the bar to add stops, drag along the bar to move, drag off or press `Delete` to remove, switch **Smooth** / **Steps**, and evaluate with `gradient:at(t)`.
-- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) exposes draggable handles for the **Shape** tool (`T`). `angle = true` edits degrees in the Inspector while passing radians to scripts:
+- **Node view handles & angles:** `handles = true` on a `vector` (or list of vectors) gives the **Shape** tool (`T`) a point to drag. A number says which size it is: `"width"`, `"height"` or `"radius"`, of the rectangle that the component's `bounds()` gives. `angle = true` edits degrees in the Inspector while passing radians to scripts:
 
   ``` lua
+  Guard.path = onlr.property.list(onlr.property.vector(), { handles = true }) -- a point for each corner of the path
+  Guard.reach = onlr.property.number(80, { handles = "radius" }) -- a circle around the node
   Turret.aim = onlr.property.number(math.pi / 2, { angle = true }) -- shown as 90 in Inspector
   ```
 

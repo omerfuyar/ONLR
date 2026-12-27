@@ -1,7 +1,7 @@
 -- The node view (DESIGN 13.3), and the functions Play, Play this node, Pause, Step and Stop.
 -- A node view shows a view of a node file: the preview draws the nodes into a frame, and the panel draws over it
 -- the grid, the window's frame, the outlines of the chosen nodes and the handles of the tool (DESIGN 12.3).
--- Drawing lives in nodeviewdraw.lua, tools and handles in nodeviewtools.lua, pointer input and drops in nodeviewinput.lua.
+-- Drawing lives in nodeviewdraw.lua, the tools in nodeviewtools.lua and shapetool.lua, pointer input and drops in nodeviewinput.lua.
 
 local ecs = require("ecs")
 local project = require("project")
@@ -13,6 +13,7 @@ local ui = require("ui")
 local tile = require("tile")
 local shared = require("shared")
 local tools = require("nodeviewtools")
+local shapetool = require("shapetool")
 local viewdraw = require("nodeviewdraw")
 local viewinput = require("nodeviewinput")
 
@@ -499,13 +500,8 @@ View.placesKey = tools.placesKey
 View.gizmo = tools.gizmo
 View.hits = tools.hits
 View.handleAt = tools.handleAt
-View.shapeHandles = tools.shapeHandles
-View.toolHandles = tools.toolHandles
-View.toolHandleAt = tools.toolHandleAt
 View.startToolDrag = tools.startToolDrag
 View.toolDrag = tools.toolDrag
-View.addPoint = tools.addPoint
-View.removePoint = tools.removePoint
 View.tileTarget = tools.tileTarget
 View.cellAt = tools.cellAt
 View.tileAct = tools.tileAct
@@ -652,10 +648,11 @@ function View:saveState()
   return state
 end
 
--- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, and a drop from another application that hovers
--- (OpenECS DESIGN 4.1)
+-- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, a drop from another
+-- application that hovers, and the Shape tool's handles (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
+  state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
   return state
 end
@@ -1005,7 +1002,7 @@ functions = {
       return
     end
     local view = current()
-    if view and project.tool() == "shape" and view.point and view:removePoint() then
+    if view and project.tool() == "shape" and view.point and shapetool.removePoint(view) then
       return
     end
     onChosen(function(file, paths)
@@ -1198,7 +1195,7 @@ end
 ---@param name string?
 ---@param value any
 function part.showValues(file, typeName, name, value)
-  tools.setInspected(file, typeName, name, value)
+  shapetool.setInspected(file, typeName, name, value)
   for _, view in pairs(views) do
     if view.file == file or not file then
       view.panel:redraw()
