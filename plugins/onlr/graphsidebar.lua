@@ -10,6 +10,7 @@ local console = require("console")
 local shared = require("shared")
 local fields = require("fields")
 local links = require("links")
+local paths = require("paths")
 local model = require("graphmodel")
 
 local STYLES = ui.styles()
@@ -595,7 +596,7 @@ function sidebar.addProperty(self)
   end)
 end
 
--- Renames a property, and every block that names it (DESIGN 6.8). A name that the graph's kind or another property takes is refused,
+-- Renames a property, and every block that names it, in the graph and in its functions (DESIGN 6.8). A name that the graph's kind or another property takes is refused,
 -- and the console says why (DESIGN 13.9).
 ---@param self onlr.editor.Graph
 function sidebar.renameProperty(self, index, name)
@@ -625,9 +626,13 @@ function sidebar.renameProperty(self, index, name)
   local old = p.name
   self:change("Rename Property", function(d)
     d.properties[index].name = name
-    for _, block in ipairs(d.blocks) do
-      if block.type:match("^property%.") and block.values and block.values.name == old then
-        block.values.name = name
+    for _, holder in ipairs(model.holders(d)) do
+      for _, block in ipairs(holder.blocks or {}) do
+        -- a block that a component is wired to names a property of that component's type
+        local other = block.inputs and block.inputs.component
+        if block.type:match("^property%.") and not other and block.values and block.values.name == old then
+          block.values.name = name
+        end
       end
     end
   end)
@@ -896,6 +901,22 @@ end
 
 -- Code export and conversion (DESIGN 13.9)
 
+-- The file that the system's dialog answered with, written in one way on every system, with the ending that the user left out.
+local function chosenFile(files, ending)
+  local target = files and files[1] and paths.normal(files[1])
+  return target and (target:sub(-#ending) == ending and target or target .. ending) or nil
+end
+
+-- Writes a copy of a graph's code, and says in the console where it went, or why not.
+local function writeCopy(what, target, text)
+  local wrote, problem = fs.write(target, text)
+  if wrote then
+    links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
+  else
+    console.add(("%s cannot write %s: %s"):format(what, target, tostring(problem)), "error", nil, "onlr")
+  end
+end
+
 ---Copy as GLSL (DESIGN 13.9): asks the preview for the ira-shader's whole built code, then for a file's name, a .glsl beside the
 ---graph unless the user chooses another, and writes the code there, which the user then owns. The graph stays as it is.
 ---@param self onlr.editor.Graph
@@ -915,21 +936,11 @@ function sidebar.copyAsGlsl(self)
     local code = answer.code
     ecs.dialog.show({ type = "saveFile", filters = { { name = "GLSL", pattern = "glsl" } },
       location = project.folder() .. path:gsub("%.lua$", ".glsl") }, function(files)
-      local target = files and files[1]
-      if not target then
-        return
+      local target = chosenFile(files, ".glsl")
+      if target then
+        writeCopy("Copy as GLSL", target,
+          "// Copied from " .. path .. " by Copy as GLSL: this file is yours now, and the graph does not change it\n" .. code .. "\n")
       end
-      if not target:match("%.glsl$") then
-        target = target .. ".glsl"
-      end
-      local out = io.open(target, "wb")
-      if not out then
-        console.add("Copy as GLSL cannot write " .. target, "error", nil, "onlr")
-        return
-      end
-      out:write("// Copied from " .. path .. " by Copy as GLSL: this file is yours now, and the graph does not change it\n", code, "\n")
-      out:close()
-      links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
     end)
   end)
 end
@@ -967,28 +978,20 @@ function sidebar.copyAsLua(self)
     local folder = project.folder()
     ecs.dialog.show({ type = "saveFile", filters = { { name = "Lua", pattern = "lua" } },
       location = folder .. "components/" .. name .. "_generated.lua" }, function(files)
-      local target = files and files[1]
+      local target = chosenFile(files, ".lua")
       if not target then
         return
       end
-      if not target:match("%.lua$") then
-        target = target .. ".lua"
-      end
-      local relative = target:sub(1, #folder) == folder and target:sub(#folder + 1) or nil
+      local relative = fs.isInside(target, folder) and target:sub(#folder + 1) or nil
       if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
         console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, name), "warn", nil, "onlr")
         return
       end
-      local out = io.open(target, "wb")
-      if not out then
-        console.add("Copy as Lua script cannot write " .. target, "error", nil, "onlr")
-        return
-      end
-      out:write("-- Copied from ", path, " by Copy as Lua script: this file is yours now, and the graph does not change it.\n",
+      writeCopy("Copy as Lua script", target, table.concat({
+        "-- Copied from ", path, " by Copy as Lua script: this file is yours now, and the graph does not change it.\n",
         "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
-        code, "\n")
-      out:close()
-      links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
+        code, "\n",
+      }))
     end)
   end)
 end
@@ -1017,13 +1020,11 @@ function sidebar.convertToScript(self, closePath)
     return
   end
   self:builtLua(function(code)
-    local out = io.open(folder .. relative, "wb")
-    if not out then
-      console.add("Convert to script cannot write " .. relative, "error", nil, "onlr")
+    local wrote, problem = fs.write(folder .. relative, "-- Converted from the ira-script " .. path .. " by Convert to script.\n" .. code .. "\n")
+    if not wrote then
+      console.add(("Convert to script cannot write %s: %s"):format(relative, tostring(problem)), "error", nil, "onlr")
       return
     end
-    out:write("-- Converted from the ira-script ", path, " by Convert to script.\n", code, "\n")
-    out:close()
     -- the graph is saved first, so the editor holds no change of a file that is gone
     project.saveFile(path)
     local ok, why = fs.trash(folder .. path)

@@ -217,16 +217,46 @@ local function frameColorTest(test, waitUntil)
   becomes("#000000", "and is black again without it")
 end
 
+-- Every text of the theme can be read on what panels and menus draw behind it: a contrast of at least 4.5 to 1, which WCAG gives for small
+-- text (OpenECS DESIGN 12.4).
+local function readable(test, theme)
+  local function luminance(name)
+    local red, green, blue = test.setting("ecs.color" .. name):match("^#(%x%x)(%x%x)(%x%x)")
+    local function linear(hex)
+      local value = tonumber(hex, 16) / 255
+      return value <= 0.03928 and value / 12.92 or ((value + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+  end
+  local function reads(text, background, least)
+    local a, b = luminance(text), luminance(background)
+    local contrast = (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
+    check(contrast >= least, ("%s: %s on %s has a contrast of %.2f, less than %.1f"):format(theme, text, background, contrast, least))
+  end
+  for _, background in ipairs({ "Panel", "Card", "Field", "Overlay", "Hover", "Selected" }) do
+    for _, text in ipairs({ "Text", "TextDim", "Accent", "Error", "Warning", "Info" }) do
+      reads(text, background, 4.5)
+    end
+  end
+  for _, background in ipairs({ "Background", "TabShown", "Button", "ButtonHover" }) do
+    reads("Text", background, 4.5)
+  end
+  reads("TextDim", "Background", 4.5)
+  reads("Text", "Panel", 7)
+end
+
 local function panelsAlikeTest(test, save, waitUntil)
-  check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EC5AA4",
+  check(test.setting("ecs.theme") == "love" and test.setting("ecs.colorAccent") == "#EE6BAD",
     "ONLR starts on the dark love theme: " .. tostring(test.setting("ecs.theme")) .. " " .. tostring(test.setting("ecs.colorAccent")))
+  readable(test, "love")
   test.setSetting("ecs.theme", "loveLight")
   check(waitUntil(function()
-    return test.setting("ecs.colorAccent") == "#B81D6A"
+    return test.setting("ecs.colorAccent") == "#A81A61"
   end), "loveLight updates the accent colour")
+  readable(test, "loveLight")
   test.setSetting("ecs.theme", "love")
   check(waitUntil(function()
-    return test.setting("ecs.colorAccent") == "#EC5AA4"
+    return test.setting("ecs.colorAccent") == "#EE6BAD"
   end), "switching back restores the dark love theme")
   test.call("onlr.showProjectSettings")
   check(waitUntil(function()

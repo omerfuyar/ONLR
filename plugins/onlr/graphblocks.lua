@@ -106,7 +106,7 @@ function gblocks.pinRow(self, data, kind, types, kinds, block, t, side, pin)
   return ui.row({ gap = 6, align = "center" }, { ui.space({ grow = 1 }), ui.text(pin and pin.name or ""), element })
 end
 
--- Gives each call's block of the shown ira-script its function's pins as the annotations give them now, as one change that
+-- Gives each call's block of the open graph and its functions its function's pins as the annotations give them now, as one change that
 -- can be undone, whose wires to pins that are gone drop, and says in the console which blocks changed; a block whose function
 -- is gone is red, with why (DESIGN 6.8, 13.9). A block takes them when its graph opens and when its function changes since then, so
 -- one whose new pins Undo took away keeps the old ones when a file is saved.
@@ -117,12 +117,15 @@ function gblocks.refreshCalls(self)
     return
   end
   ---@cast types table
-  local has = false
-  for _, block in ipairs(data.blocks or {}) do
-    has = has or block.type == "call.function"
+  self.followed = self.file
+  local uses = {}
+  for _, holder in ipairs(model.holders(data)) do
+    for _, block in ipairs(holder.blocks or {}) do
+      uses[#uses + 1] = block.type == "call.function" and block or nil
+    end
   end
   self.gone, self.liveCalls = {}, {}
-  if not has then
+  if not uses[1] then
     return
   end
   local ok, entries = pcall(calls.entries, kind)
@@ -133,43 +136,42 @@ function gblocks.refreshCalls(self)
   for _, entry in ipairs(entries) do
     byKey[model.callKey(entry.call)] = byKey[model.callKey(entry.call)] or entry.call
   end
-  local changed = {}
+  local changed, any = {}, false
   local seen = self.seenCalls or {}
   self.seenCalls = seen
-  for _, block in ipairs(data.blocks or {}) do
-    if block.type == "call.function" then
-      local now = byKey[model.callKey(block.call)]
-      local kept = now and model.kept(now)
-      -- what only the editor shows of the call, its doc and its file's line, for the block's tooltip and Go to Function
-      self.liveCalls[block.id] = now
-      if not now then
-        self.gone[block.id] = ("%s is no longer a function that a graph can call: its annotations, or its file, are gone")
-          :format(tostring(type(block.call) == "table" and block.call.label))
-      elseif not format.same(kept, block.call) and not format.same(kept, seen[block.id]) then
-        changed[#changed + 1] = { id = block.id, call = now }
-      end
-      seen[block.id] = kept
+  for _, block in ipairs(uses) do
+    local now = byKey[model.callKey(block.call)]
+    local kept = now and model.kept(now)
+    -- what only the editor shows of the call, its doc and its file's line, for the block's tooltip and Go to Function
+    self.liveCalls[block.id] = now
+    if not now then
+      self.gone[block.id] = ("%s is no longer a function that a graph can call: its annotations, or its file, are gone")
+        :format(tostring(type(block.call) == "table" and block.call.label))
+    elseif not format.same(kept, block.call) and not format.same(kept, seen[block.id]) then
+      changed[block.id] = now
+      any = true
     end
+    seen[block.id] = kept
   end
-  if not changed[1] then
+  if not any then
     return
   end
   local said = {}
   self:change("Refresh Calls", function(d)
-    for _, c in ipairs(changed) do
-      local b = model.blockOf(d, c.id)
-      if b then
-        b.call = model.kept(c.call)
-        -- a form that the function no longer has is its first again
-        local formOk = false
-        for _, f in ipairs(type(b.call.forms) == "table" and b.call.forms or {}) do
-          formOk = formOk or (b.values and b.values.form == f.label)
+    for _, holder in ipairs(model.holders(d)) do
+      for _, b in ipairs(holder.blocks or {}) do
+        if changed[b.id] then
+          b.call = model.kept(changed[b.id])
+          -- a form that the function no longer has is its first again
+          local formOk = false
+          for _, f in ipairs(type(b.call.forms) == "table" and b.call.forms or {}) do
+            formOk = formOk or (b.values and b.values.form == f.label)
+          end
+          if b.values and not formOk then
+            b.values.form = nil
+          end
+          said[#said + 1] = { id = b.id, label = b.call.label, dropped = model.dropStale(holder, b, types) }
         end
-        if b.values and not formOk then
-          b.values.form = nil
-        end
-        local dropped = model.dropStale(d, b, types)
-        said[#said + 1] = { id = b.id, label = b.call.label, dropped = dropped }
       end
     end
   end)

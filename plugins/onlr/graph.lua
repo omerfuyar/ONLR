@@ -35,6 +35,7 @@ local wires = model.wires
 ---@field descOpen boolean? whether the Description section is open; nil defaults to open only when non-empty
 ---@field seenCalls table<string, table>? each call block's function as the block was last held against it, since its graph opened (DESIGN 13.9)
 ---@field liveCalls table<string, onlr.Call>? each call block's function as the calls give it now, with its doc and line (DESIGN 13.9)
+---@field followed string? the graph whose calls' blocks were held against their functions since it opened
 ---@field gone table<string, string>? error message per call block whose function is no longer available
 ---@field messages table<string, string>? cached package message descriptions by message name
 ---@field inside string[]? stack of entered function ids
@@ -94,7 +95,19 @@ function Graph.create(panel, saved)
   graphs[panel] = self
   panel:acceptDrops({ model.PIN, model.PROPERTY })
   self:title()
+  -- once the panel is made, as a call's new pins are a change of the graph
+  ecs.timer.start(0, false, function()
+    self:followCalls()
+  end)
   return self
+end
+
+-- Holds the calls' blocks against their functions once after the graph opened, also in a new panel and in a session's, and when the preview
+-- answers the types of blocks later than that (DESIGN 13.9).
+function Graph:followCalls()
+  if graphs[self.panel] == self and self.file and self.followed ~= self.file then
+    self:refreshCalls()
+  end
 end
 
 function Graph:title()
@@ -779,6 +792,12 @@ ecs.event.subscribe("onlr.state", function()
     end
   end
   wasPlaying = playing
+end)
+
+ecs.event.subscribe("onlr.types", function()
+  for _, g in pairs(graphs) do
+    g:followCalls()
+  end
 end)
 
 ecs.event.subscribe("onlr.saved", function(_, value)

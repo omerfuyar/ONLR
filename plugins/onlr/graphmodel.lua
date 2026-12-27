@@ -464,14 +464,24 @@ function model.freeName(list, name, except)
   return name .. n
 end
 
+---What holds blocks in a graph's file: the graph itself, then each of its functions. What a change does to every block of the file, as
+---a property's new name does, it does in each of them, whichever the panel shows.
+---@param data table the graph, or one of its functions seen by model.scoped
+---@return table[] each with its blocks
+function model.holders(data)
+  local root = data.root or data
+  local holders = { root }
+  for _, f in ipairs(root.functions or {}) do
+    holders[#holders + 1] = f
+  end
+  return holders
+end
+
 -- Each block that uses a function of a graph, in the graph and in its functions, with the list that holds it.
 function model.usesOf(root, id)
   local found = {}
-  local lists = { root.blocks or {} }
-  for _, f in ipairs(root.functions or {}) do
-    lists[#lists + 1] = f.blocks or {}
-  end
-  for _, list in ipairs(lists) do
+  for _, holder in ipairs(model.holders(root)) do
+    local list = holder.blocks or {}
     for _, block in ipairs(list) do
       if block.type == "function." .. id then
         found[#found + 1] = { block = block, list = list }
@@ -519,12 +529,8 @@ function model.renamePin(root, f, side, from, to)
       readers[use.block.id] = use.list
     end
   end
-  local lists = { root.blocks or {} }
-  for _, g in ipairs(root.functions or {}) do
-    lists[#lists + 1] = g.blocks or {}
-  end
-  for _, list in ipairs(lists) do
-    for _, block in ipairs(list) do
+  for _, holder in ipairs(model.holders(root)) do
+    for _, block in ipairs(holder.blocks or {}) do
       for name, ref in pairs(block.inputs or {}) do
         local source, output = ref:match("^([^.]*)%.(.*)$")
         if source and readers[source] and output == from then
@@ -545,10 +551,6 @@ function model.setFlow(root, f, on)
   if on then
     return
   end
-  local lists = { root.blocks or {} }
-  for _, g in ipairs(root.functions or {}) do
-    lists[#lists + 1] = g.blocks or {}
-  end
   local gone = {}
   for _, use in ipairs(model.usesOf(root, f.id)) do
     use.block.flow = nil
@@ -561,8 +563,8 @@ function model.setFlow(root, f, on)
       gone[block.id] = true
     end
   end
-  for _, list in ipairs(lists) do
-    for _, block in ipairs(list) do
+  for _, holder in ipairs(model.holders(root)) do
+    for _, block in ipairs(holder.blocks or {}) do
       for out, to in pairs(block.flow or {}) do
         if gone[to] then
           block.flow[out] = nil

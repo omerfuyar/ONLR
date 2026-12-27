@@ -247,11 +247,21 @@ local function shaderTest(test)
   check(read("ira-shaders/glow.lua") == onDisk, "and writes nothing")
   test.call("onlr.openGraph", "ira-shaders/glow.lua")
   test.wait(0.3)
-  -- no code can close the system's file dialog, so it may be answered after the Preview panel closed: the answer goes nowhere
-  local preview, choose = test.rect(previewPanel), test.panel(previewPanel).test.choose
-  test.click(preview.x + choose.x + choose.width / 2, preview.y + choose.y + choose.height / 2)
-  local dialog = test.fileDialog()
-  check(dialog, "the Preview panel asks for an image")
+  -- the Preview panel draws the shader on an image that the system's dialog answers with, also with a path as Windows' gives it
+  local preview = test.rect(previewPanel)
+  local function chooseImage()
+    local choose = test.panel(previewPanel).test.choose
+    test.click(preview.x + choose.x + choose.width / 2, preview.y + choose.y + choose.height / 2)
+    check(test.fileDialog(), "the Preview panel asks for an image")
+  end
+  chooseImage()
+  local dialog = assert(test.fileDialog())
+  test.fileDialog({ ((dialog.location .. "images/coin.png"):gsub("/", "\\")) })
+  check(waitUntil(function()
+    return test.panel(previewPanel).test.image == "images/coin.png"
+  end, 4), "the image is the project's: " .. tostring(test.panel(previewPanel).test.image))
+  -- no code can close that dialog, so it may be answered after the Preview panel closed: the answer goes nowhere
+  chooseImage()
   test.call("ecs.layout.close")
   test.fileDialog({ dialog.location .. "images/coin.png" })
   test.wait(0.2)
