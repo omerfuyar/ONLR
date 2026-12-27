@@ -319,10 +319,11 @@ local function game()
     { 560, "You win! Coins: ", "You win! Coins: 0" }, "a running node's values")
   check.equal({ win.components["onlr.text"].font, music.components.music.track }, { { size = 24 }, "sounds/theme.wav" },
     "a font and a sound, as what they name")
+  check.equal(win.order, { "onlr.text", "counter" }, "its components' types, in the order that they run in")
 
   -- A running change: a new value for a running node.
   runner.send({ type = "set", node = byName.Win.n, field = "posX", value = 5 })
-  runner.send({ type = "set", node = byName.Win.n, component = "counter", property = "prefix", value = "X" })
+  runner.send({ type = "set", node = byName.Win.n, component = "counter", path = { "prefix" }, value = "X" })
   local changed
   for _ = 1, 10 do
     values = assert(runner.expect("values"))
@@ -332,11 +333,11 @@ local function game()
     end
   end
   check.equal({ changed.posX, changed.components["onlr.text"].text }, { 5, "X0" }, "the game runs on with the new values")
-  runner.send({ type = "set", node = byName.Win.n, component = "onlr.text", property = "enabled", value = false })
+  runner.send({ type = "set", node = byName.Win.n, component = "onlr.text", path = { "enabled" }, value = false })
 
   -- Pause stops the game: the counter no longer writes the text. Step runs one frame.
   runner.send({ type = "pause" })
-  runner.send({ type = "set", node = byName.Win.n, component = "counter", property = "prefix", value = "Y" })
+  runner.send({ type = "set", node = byName.Win.n, component = "counter", path = { "prefix" }, value = "Y" })
   local text
   for _ = 1, 5 do
     values = assert(runner.expect("values"))

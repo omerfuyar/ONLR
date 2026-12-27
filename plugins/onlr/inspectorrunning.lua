@@ -16,8 +16,10 @@ local FIELDS = rows.FIELDS
 local property, number, labelled, inDegrees, text = rows.property, rows.number, rows.labelled, rows.inDegrees, rows.text
 local shortLabel, matchPair, needsIt = rows.shortLabel, rows.matchPair, rows.needsIt
 
--- The kinds whose values the user can change while the game plays; a value of another kind is only shown.
-local VALUES = { bool = true, integer = true, number = true, string = true, choice = true, color = true, vector = true, vector3 = true }
+---What the rows of a running component have in place of a node file's locks, marks and resets (inspectorrows.lua).
+---@class onlr.editor.RunningRows
+---@field keep fun(id: string, title: string, keys: string[], decl: table?): string|table, ui.Element|false a row's title and its Keep
+---@field shown fun(decl: table, value: any): string what a value that the user cannot change shows
 
 local inspectorrunning = {}
 
@@ -34,11 +36,46 @@ local function heldBy(node)
   return held, not held and (tree.error and "%s does not load" or "%s has this node no more"):format(node.file) or nil
 end
 
--- What the user changed in a running node and its node file does not have (DESIGN 12.6): fields, and components' values by type, as
--- project.setNodes takes them.
+-- The declaration of what is inside a value: a group's field or a list's item, or an empty one, as of a shader's value.
+---@param decl table
+---@param step string|integer
+---@return table
+local function declInside(decl, step)
+  for _, field in ipairs(decl.fields or {}) do
+    if field.name == step then
+      return field
+    end
+  end
+  return decl.item or {}
+end
+
+-- What a component has where a path of names and items' numbers leads, with the default of a property, a group's field or a shader's value
+-- that a node file leaves out (DESIGN 4.2); nil for an item that its list lacks.
+---@param typeName string
+---@param values table<string, any> the component's
+---@param path (string|integer)[]
+---@return any
+local function valueAt(typeName, values, path)
+  local decl, held, shader = { fields = (project.typeInfo(typeName) or {}).properties }, values, nil ---@type table, any, string?
+  for _, step in ipairs(path) do
+    local holder, inside = type(held) == "table" and held or {}, declInside(decl, step)
+    held = holder[step]
+    if held == nil and decl.kind == "values" then
+      held = rows.startOf(shader, step --[[@as string]])
+    elseif held == nil and decl.kind ~= "list" then
+      held = inside.default
+    end
+    shader = inside.kind == "values" and rows.shaderBeside(decl, function(name) return holder[name] end) or nil
+    decl = inside
+  end
+  return held
+end
+
+-- What the user changed in a running node and its node file does not have (DESIGN 12.6): fields, as project.setNodes takes them, and
+-- components' values by type and key, as the running change notes them.
 ---@param node table
 ---@param held onlr.editor.Node?
----@return { fields: table<string, any>, values: table<string, table<string, any>> }
+---@return { fields: table<string, any>, values: table<string, table<string, {path: (string|integer)[], value: any}>> }
 local function unkept(node, held)
   local out = { fields = {}, values = {} }
   local change = (nodeview.running().changed or {})[tostring(node.n)]
@@ -60,29 +97,36 @@ local function unkept(node, held)
       out.fields.tags = tags.with({ tags = out.fields.tags or held and held.tags }, tag, on)
     end
   end
-  for typeName, values in pairs(change.values) do
+  for typeName, notes in pairs(change.values) do
     local component = held and held.components[typeName]
-    local whole = component and resolve.withDefaults(component.values, project.typeInfo(typeName)) or {}
-    whole.enabled = whole.enabled ~= false
-    for name, value in pairs(values) do
-      if not component or not format.same(value, whole[name]) then
+    for key, note in pairs(notes) do
+      local kept = false
+      if component and key == "enabled" then
+        kept = note.value == (component.values.enabled ~= false)
+      elseif component then
+        kept = format.same(note.value, valueAt(typeName, component.values, note.path))
+      end
+      if not kept then
         out.values[typeName] = out.values[typeName] or {}
-        out.values[typeName][name] = value
+        out.values[typeName][key] = note
       end
     end
   end
   return out
 end
 
--- What a value that the user cannot change shows: a node, or a component's, by the node's name, and a file by its path (DESIGN 12.6).
+-- What a value that names a file, a node or a component shows, as only the game's scripts change it (DESIGN 12.6): a node, or a component's,
+-- by the node's name, and a file by its path.
 ---@param decl table
----@param value any what the game sent: a node's number, a path, or a table
+---@param value any what the game sent: a node's number, a path, or a table with one; nil or false for none
 ---@return string
 local function shownAs(decl, value)
-  if value == nil then
+  if not value then
     return "(none)"
+  elseif decl.kind == "font" then
+    return ("%s, %s"):format(value.path or "default font", value.size)
   elseif type(value) == "table" then
-    return value.path or "(a table)"
+    return value.path or "(none)"
   elseif decl.kind == "node" or decl.kind == "component" then
     for _, other in ipairs(nodeview.running().tree or {}) do
       if other.n == value then
@@ -91,6 +135,27 @@ local function shownAs(decl, value)
     end
   end
   return tostring(value)
+end
+
+-- Gives set each value that differs, by its path: a control inside a group or a list gives the whole property, and the game gets the one
+-- value that the user changed (DESIGN 12.6).
+---@param decl table
+---@param was any what the game has
+---@param is any
+---@param path (string|integer)[]
+---@param set fun(path: (string|integer)[], value: any)
+local function setChanged(decl, was, is, path, set)
+  if format.same(was, is) then
+    return
+  elseif decl.kind ~= "group" and decl.kind ~= "list" and decl.kind ~= "values" then
+    set(path, is)
+    return
+  end
+  for step, value in pairs(is) do
+    local inside = format.copy(path)
+    inside[#inside + 1] = step
+    setChanged(declInside(decl, step), (was or {})[step], value, inside, set)
+  end
 end
 
 ---The running game's chosen node: a change is sent to the game (DESIGN 12.6).
@@ -118,32 +183,56 @@ function inspectorrunning.build(self, out)
   -- history. A Keep that cannot is dimmed, and says why.
   ---@param id string the row's id, which Keep's adds `:keep` to
   ---@param title string
-  ---@param names string[] the row's fields, or its properties of the component typeName
-  ---@param typeName string?
-  ---@param refusal string? why the row's value cannot be kept, if it cannot
+  ---@param kept table? the node's change that Keep writes, as project.setNodes takes it; nil when nothing changed
+  ---@param refusal string? why it cannot be kept, if it cannot
+  ---@param slot string? where Keep stands, the row's end when left out
   ---@return string|table title, ui.Element|false keep
-  local function keep(id, title, names, typeName, refusal)
-    local from = (typeName and changes.values[typeName] or not typeName and changes.fields) or {}
-    local why = noFile or refusal
-    if held and typeName and not held.components[typeName] then
-      why = ("Added while playing, so %s has no %s on this node"):format(node.file, typeName)
-    end
-    local kept = {}
-    for _, name in ipairs(names) do
-      kept[name] = from[name]
-      if from[name] ~= nil and held and rows.isLocked(node.file, { node.path }, typeName and typeName .. "." .. name or name) then
-        why = why or ("Locked in %s"):format(node.file)
-      end
-    end
-    if next(kept) == nil then
+  local function keep(id, title, kept, refusal, slot)
+    if not kept then
       return title, false
     end
-    return { { text = title, color = "accent" } }, ui.button("Keep", {
-      -- a component's on and off is in its heading
-      id = id .. ":keep", slot = names[1] == "enabled" and "heading" or "end", disabled = why ~= nil,
-      tooltip = why or ("Write the value you set into %s"):format(node.file), onClick = function()
-        project.setNodes(node.file, { [node.path] = typeName and { values = { [typeName] = kept } } or { fields = kept } }, "Keep " .. title)
+    return { { text = title, color = "accent" } }, ui.button("Keep", { id = id .. ":keep", slot = slot or "end", disabled = refusal ~= nil,
+      tooltip = refusal or ("Write the value you set into %s"):format(node.file), onClick = function()
+        project.setNodes(node.file, { [node.path] = kept }, "Keep " .. title)
       end })
+  end
+  local function lockedIn(key)
+    return rows.isLocked(node.file, { node.path }, key) and ("Locked in %s"):format(node.file) or nil
+  end
+  local function keepFields(id, title, names)
+    local kept, why = {}, noFile
+    for _, name in ipairs(names) do
+      kept[name] = changes.fields[name]
+      why = why or changes.fields[name] ~= nil and lockedIn(name) or nil
+    end
+    return keep(id, title, next(kept) and { fields = kept } or nil, why)
+  end
+  -- the same of a component's values, by their keys (resolve.keyOf)
+  local function keepValues(typeName, id, title, keys, decl, slot)
+    local component, kept, why = held and held.components[typeName], {}, noFile
+    local values = component and component.values or {}
+    if held and not component then
+      why = ("Added while playing, so %s has no %s on this node"):format(node.file, typeName)
+    end
+    for _, key in ipairs(keys) do
+      local note = (changes.values[typeName] or {})[key]
+      local path = {} -- to the groups and the lists that hold the value, and to itself
+      for i, step in ipairs(note and note.path or {}) do
+        if type(step) == "number" and #(valueAt(typeName, values, path) or {}) ~= #(valueAt(typeName, node.components[typeName], path) or {}) then
+          why = why or ("The game changed this list, so its items are not those of %s"):format(node.file)
+        end
+        path[i] = step
+        why = why or lockedIn(typeName .. "." .. resolve.keyOf(path))
+      end
+      if note then
+        resolve.put(kept, values, note.path, note.value)
+      end
+    end
+    if next(kept) and decl and (decl.options or {}).translate then
+      -- a translated text's node file holds a key, such as menu.start, where the game has the language's text (DESIGN 7.4)
+      why = why or ("%s has a translation key here, not a text"):format(node.file)
+    end
+    return keep(id, title, next(kept) and { values = { [typeName] = kept } } or nil, why, slot)
   end
 
   -- the running game takes a value at its release or Return, as before the preview followed drags (DESIGN 13.4)
@@ -158,7 +247,7 @@ function inspectorrunning.build(self, out)
   -- the node's own fields and each component are cards, as a node file's are
   local own = {}
   local function ownRow(title, names, control)
-    local shown, kept = keep(key .. ":" .. names[1], title, names)
+    local shown, kept = keepFields(key .. ":" .. names[1], title, names)
     own[#own + 1] = property(shown, nil, { control, kept })
   end
   ownRow("Active", { "active" },
@@ -184,60 +273,62 @@ function inspectorrunning.build(self, out)
   end
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
 
-  local types = {}
-  for typeName in pairs(node.components or {}) do
-    types[#types + 1] = typeName
-  end
-  table.sort(types)
-  for _, typeName in ipairs(types) do
+  for _, typeName in ipairs(node.order or {}) do
     local values = node.components[typeName]
     local info = project.typeInfo(typeName)
     local cid = key .. ":" .. typeName
-    local function setProperty(name)
+    local function setValue(path, value)
+      nodeview.set({ node = node.n, component = typeName, path = path, value = value })
+    end
+    local function setProperty(decl)
       return function(value, live)
         if not live then
-          nodeview.set({ node = node.n, component = typeName, property = name, value = value })
+          setChanged(decl, values[decl.name], value, { decl.name }, setValue)
         end
       end
     end
+    ---@type onlr.editor.RunningRows
+    local running = {
+      shown = shownAs,
+      keep = function(id, title, keys, decl)
+        return keepValues(typeName, id, title, keys, decl)
+      end,
+    }
+    local subject = { file = node.file, paths = {}, nodes = { node }, tree = { index = {} }, running = running }
     -- the component's on and off is in its heading, at the right, with its Keep
     local neededBy = values.enabled == true and project.neededBy(node, typeName) or {}
-    local _, keepEnabled = keep(cid .. ":enabled", "Enabled", { "enabled" }, typeName)
+    local _, keepEnabled = keepValues(typeName, cid .. ":enabled", "Enabled", { "enabled" }, nil, "heading")
     local body = {
       rows.openType(cid, typeName),
       keepEnabled,
       ui.toggle(values.enabled == true, { id = cid .. ":enabled", slot = "heading", disabled = #neededBy > 0,
-        tooltip = #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") }),
+        tooltip = #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = function(on)
+          setValue({ "enabled" }, on)
+        end }),
     }
+    -- the rows of a node file's card (DESIGN 13.4): those whose when holds, an angle in degrees, and a pair, such as width and height, on
+    -- one row, here with no link, as each value goes alone
+    local function holds(conditions)
+      return rows.matchesWhen(conditions, function(name) return values[name] end)
+    end
     local props = info and info.properties or {}
     local i = 1
     while i <= #props do
-      local decl = props[i]
-      local id, value = cid .. ":" .. decl.name, values[decl.name]
-      local description = (decl.options or {}).description
-      -- a pair, such as width and height, shares one row, as in a node file's card (DESIGN 13.4); no link, as each value goes alone
-      local spec = matchPair(decl, props[i + 1], function() return true end)
+      local decl, other = props[i], props[i + 1]
+      local id = cid .. ":" .. decl.name
+      local spec = matchPair(decl, other, holds)
       if spec then
-        local parts, names = {}, {}
-        for _, one in ipairs({ decl, props[i + 1] }) do
-          names[#names + 1] = one.name
+        local parts = {}
+        for _, one in ipairs({ decl, other }) do
           parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or format.words(one.name),
-            number(cid .. ":" .. one.name, values[one.name], setProperty(one.name), one))
+            number(cid .. ":" .. one.name, values[one.name], setProperty(one), one))
         end
-        local title, kept = keep(id, spec.label, names, typeName)
+        local title, kept = keepValues(typeName, id, spec.label, { decl.name, other.name })
         body[#body + 1] = property(title, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts), kept })
-        i = i + 1
-      elseif VALUES[decl.kind] then
-        -- a translated text's node file holds a key, such as menu.start, where the game has the language's text (DESIGN 7.4)
-        local title, kept = keep(id, format.words(decl.name), { decl.name }, typeName,
-          (decl.options or {}).translate and node.file and ("%s has a translation key here, not a text"):format(node.file) or nil)
-        body[#body + 1] = property(title, description, {
-          rows.control(self, { tree = { index = {} } }, id, decl, value, setProperty(decl.name)), kept,
-        })
-      else
-        body[#body + 1] = property(format.words(decl.name), description, { ui.text(shownAs(decl, value), { grow = 1 }) })
+      elseif holds((decl.options or {}).when) then
+        rows.rows(self, subject, body, id, rows.settleAngles(decl, holds), values[decl.name], setProperty(decl), nil, nil, nil, nil, decl.name)
       end
-      i = i + 1
+      i = i + (spec and 2 or 1)
     end
     out[#out + 1] = ui.section(rows.typeHeading(typeName), { id = cid, tooltip = rows.typeTooltip(typeName) }, body)
   end

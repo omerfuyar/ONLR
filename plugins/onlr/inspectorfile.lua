@@ -21,7 +21,7 @@ local rows = require("inspectorrows")
 local STYLES = ui.styles()
 local FIELDS, differs = rows.FIELDS, rows.differs
 local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
-local common, property, disable, atEnd = rows.common, rows.property, rows.disable, rows.atEnd
+local common, property, disable, inSlot = rows.common, rows.property, rows.disable, rows.inSlot
 local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
 local settleAngles, text, lockOf = rows.settleAngles, rows.text, rows.lockOf
 local shortLabel, matchPair = rows.shortLabel, rows.matchPair
@@ -219,7 +219,7 @@ function inspectorfile.build(self, out)
     end
     local highlight = mark ~= nil or (not inBase and reset ~= false)
     own[#own + 1] = property(highlight and { { text = title, color = "accent" } } or title, nil, {
-      rowLock.element, control, atEnd(mark), reset or false,
+      rowLock.element, control, inSlot(mark, "end", rowLock), reset or false,
     })
   end
   local active = common(nodes, function(n)
@@ -604,7 +604,7 @@ function inspectorfile.build(self, out)
         local description = opts.description or nextOpts.description
         local highlight = mark ~= nil or (not compInBase and reset ~= false)
         body[#body + 1] = property(highlight and { { text = spec.label, color = "accent" } } or spec.label, description, {
-          pairLock.element, control, atEnd(mark), reset or false,
+          pairLock.element, control, inSlot(mark, "end", pairLock), reset or false,
         })
         i = i + 2
       else

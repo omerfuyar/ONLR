@@ -7,6 +7,7 @@ local console = require("console")
 local link = require("link")
 local runtimes = require("runtimes")
 local runnerlink = require("runnerlink")
+local resolve = require("resolve")
 
 local start, send, cleanup, stop = runnerlink.start, runnerlink.send, runnerlink.cleanup, runnerlink.stop
 local sayError, sayWarning, pixelsOf, read = runnerlink.sayError, runnerlink.sayWarning, runnerlink.pixelsOf, runnerlink.read
@@ -837,11 +838,12 @@ function runners.watch(tree, nodes)
 end
 
 -- What the user changed in a running node, which the inspector's Keep writes into its node file (DESIGN 12.6): its fields, its
--- components' values by type, and its tags, those put on it as true and those taken off as false, as a script may have changed others.
+-- components' values by type and key (resolve.keyOf), and its tags, those put on it as true and those taken off as false, as a script may
+-- have changed others.
 ---@class onlr.editor.RunningChange
 ---@field fields table<string, any>
 ---@field tags table<string, boolean>
----@field values table<string, table<string, any>>
+---@field values table<string, table<string, {path: (string|integer)[], value: any}>>
 
 -- Notes a value that the user set. A set of tags is noted as what it changes of those that the game sent last.
 local function noteChange(message)
@@ -851,7 +853,7 @@ local function noteChange(message)
   running.changed[id] = change
   if message.component then
     change.values[message.component] = change.values[message.component] or {}
-    change.values[message.component][message.property] = message.value
+    change.values[message.component][resolve.keyOf(message.path)] = { path = message.path, value = message.value }
   elseif message.field == "tags" then
     local had, has = {}, {}
     for _, node in ipairs(running.values or {}) do
@@ -876,7 +878,7 @@ local function noteChange(message)
 end
 
 ---Sets a value of a running node, and notes it, so the user can keep it.
----@param message table the node's number, and a field, or a component and a property, with the value
+---@param message table the node's number, and a field, or a component and the path of names and items' numbers to its value, with the value
 function runners.set(message)
   message.type = "set"
   send(game, message)

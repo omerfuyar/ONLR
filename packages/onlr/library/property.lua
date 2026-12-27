@@ -133,9 +133,6 @@ local function takesHandles(kind, handles, item)
   return HANDLES[kind][handles] ~= nil and (kind ~= "list" or item.kind == "vector")
 end
 
--- The kinds that name something else of the project (DESIGN 6.2).
-property.REFERENCES = { image = true, tileset = true, sound = true, font = true, shader = true, file = true, nodeFile = true, node = true, component = true }
-
 local function fail(message)
   error(message, 4)
 end

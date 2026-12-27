@@ -105,6 +105,33 @@ function resolve.withDefaults(values, info)
   return whole
 end
 
+---The key of a component's value: the names that lead to it, and the numbers of a list's items, such as emission.area.dx or points#2. A lock
+---has it after its type's name (DESIGN 13.4), and a change of the running game after its node's (12.6).
+---@param path (string|integer)[] at least the property's name
+---@return string
+function resolve.keyOf(path)
+  local key = path[1] --[[@as string]]
+  for i = 2, #path do
+    key = key .. (type(path[i]) == "number" and "#" or ".") .. path[i]
+  end
+  return key
+end
+
+---Sets a value in what a change gives a component, which holds each property whole: as the component has it, with the new value where its
+---path leads, such as to a group's field (project.setNodes).
+---@param values table<string, any> the change's
+---@param had table<string, any> the component's
+---@param path (string|integer)[]
+---@param new any
+function resolve.put(values, had, path, new)
+  local holder = values
+  for i = 1, #path - 1 do
+    holder[path[i]] = holder[path[i]] or i == 1 and format.copy(had[path[1]]) or {}
+    holder = holder[path[i]]
+  end
+  holder[path[#path]] = new
+end
+
 ---Splits a node file's components, tables in tables by the dots of their names, into tables by type name.
 ---A name that the project does not know is taken for a type, so its values are kept.
 ---@param components table
