@@ -295,9 +295,9 @@ function resolve.over(decl, under, value)
   return value
 end
 
----What a change of an instance writes of a value: what resolve.over lays over the base's value to give it. So of a group only the fields that
----differ, and the base's changes of the others still reach the instance, and an empty text for none where the base names one (DESIGN 9). Nil
----when it is the base's.
+---What a node file writes of a value: what differs from its type's default, or for an instance's change what resolve.over lays over the base's
+---value to give it. So of a group only the fields that differ, and a change of the others' defaults, or of the base's, still reaches the
+---node; and an empty text for none where the base names one (DESIGN 4.2, 9). Nil when it is the default, or the base's.
 ---@param decl table?
 ---@param under any the base's value, or the type's default
 ---@param value any whole: a field that a group lacks has its default

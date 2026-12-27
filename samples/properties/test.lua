@@ -76,7 +76,7 @@ check.run(function()
   -- An option that the kind does not take is an error when the type loads.
   check.fails(function() onlr.property.number(1, { choices = {} }) end, "a number takes no option choices", "an option of another kind")
   check.fails(function() onlr.property.string("", { lable = "x" }) end, "takes no option lable", "a misspelt option")
-  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = true }) end, "true, on a list of vectors",
+  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = true }) end, "on a list of vectors",
     "handles on a list of numbers")
   local size = onlr.property.number(1, { handles = "width" }) ---@type any
   check.equal(size.options.handles, "width", "a number says which size it is")
@@ -87,9 +87,23 @@ check.run(function()
   check.fails(function()
     ---@diagnostic disable-next-line: assign-type-mismatch
     onlr.property.vector(0, 0, { handles = "width" })
-  end, 'the option handles of a vector is true or "origin"', "a number's size on a vector")
+  end, 'the option handles of a vector is true, "origin" or { on = "..." }', "a number's size on a vector")
   local points = onlr.property.list(onlr.property.vector(), { handles = true }) ---@type any
   check.ok(points.options.handles, "handles on a list of vectors")
+  -- a point on another node names the property beside it that names that node
+  local tied = onlr.property.vector(0, 0, { handles = { on = "other" } }) ---@type any
+  check.equal(tied.options.handles, { on = "other" }, "a point on the node that other names")
+  check.fails(function() onlr.property.vector(0, 0, { handles = { on = "other", at = 1 } }) end, 'or { on = "..." }', "handles with another field")
+  check.fails(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    onlr.property.number(0, { handles = { on = "other" } })
+  end, "the option handles of a number is", "a number on another node")
+  check.fails(function() onlr.property.list(onlr.property.number(0), { handles = { on = "other" } }) end, "on a list of vectors", "numbers on another node")
+  check.fails(function()
+    onlr.property.group({ far = onlr.property.number(0), tie = onlr.property.vector(0, 0, { handles = { on = "far" } }) })
+  end, "the field tie of a group has handles on the node of far, which is no node or component that the group declares", "a group's point on a number")
+  check.fails(function() component.type("badhandles") end,
+    "the property tie has handles on the node of other, which is no node or component that the type declares", "a type's point on a node that none names")
   check.fails(function() onlr.property.choice("up", { choices = { "left" } }) end, "not one of the choices", "a default that is no choice")
   ---@diagnostic disable-next-line: missing-parameter
   check.fails(function() onlr.property.choice("up") end, "needs its choices", "a choice without choices")

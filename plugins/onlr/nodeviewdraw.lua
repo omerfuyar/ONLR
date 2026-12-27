@@ -323,25 +323,28 @@ function viewdraw.draw(self, surface, picking)
   end
 
   -- The Shape tool's handles: squares, filled while dragged and for the point that Delete removes, with the box around several nodes. A
-  -- list's points are joined in their order, so a path shows; a polygon's outline is the shape's own.
+  -- list's points are joined in their order, so a path shows; a polygon's outline is the shape's own. So are the corners of handles that
+  -- are turned in their node, whose outline is a straight one.
   if tool == "shape" and gizmos then
-    local handles, lists, placed = shapetool.handles(self)
+    local handles, lists, frames = shapetool.handles(self)
     local box = shapetool.box(self)
     if box then
       local x, y = self:toScreen(box[1], box[2])
       gpu.outline(surface, x, y, box[3] * self.zoom, box[4] * self.zoom, 1, "accent")
     end
-    for _, list in ipairs(lists) do
-      for i = 2, #list.points do
-        local a, b = list.points[i - 1], list.points[i]
-        local ax, ay = self:toScreen(tools.nodeToWorld(placed, a.x or 0, a.y or 0))
-        local bx, by = self:toScreen(tools.nodeToWorld(placed, b.x or 0, b.y or 0))
-        gpu.line(surface, ax, ay, bx, by, 1, "textDim")
+    for _, joined in ipairs({ lists, frames }) do
+      for _, list in ipairs(joined) do
+        for i = 2, #list.points do
+          local a, b = list.points[i - 1], list.points[i]
+          local ax, ay = self:toScreen(tools.nodeToWorld(list.placed, a.x or 0, a.y or 0))
+          local bx, by = self:toScreen(tools.nodeToWorld(list.placed, b.x or 0, b.y or 0))
+          gpu.line(surface, ax, ay, bx, by, 1, "textDim")
+        end
       end
     end
     local dragged = self.drag and self.drag.kind == "shape" and self.drag.handle
     for _, h in ipairs(handles) do
-      local x, y = self:toScreen(tools.nodeToWorld(placed, h.x, h.y))
+      local x, y = self:toScreen(tools.nodeToWorld(h.placed, h.x, h.y))
       if shapetool.sameHandle(h, dragged) or h.index and shapetool.sameHandle(h, self.point) then
         gpu.fill(surface, x - tools.POINT, y - tools.POINT, tools.POINT * 2, tools.POINT * 2, "accent")
       else

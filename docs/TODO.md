@@ -42,7 +42,6 @@ Pending areas, planned with the owner before building:
 - **Look, feel and platform reports (open):**
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland.
-- **The Shape tool's limits (DESIGN 13.3):** handles for a size inside a `group`, such as the area of `particles.emitter`'s `emission` and the circles of `audio.source`'s `place`, and for the anchors of `physics.joint`.
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).

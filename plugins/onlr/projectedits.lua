@@ -287,8 +287,8 @@ local function defaultOf(decl, name)
 end
 
 -- Sets a value of a node's component, inside an edit: nil puts back its default, or the base's value in an instance, and an empty text is none
--- for what names a file, a node or a component. An instance's change of a group holds the fields that differ from the base's, as it is laid
--- over the base's field by field (DESIGN 9).
+-- for what names a file, a node or a component. What is written is what differs from that default or that value, so of a group only the
+-- fields that do (DESIGN 4.2, 9).
 local function setValue(node, typeName, name, value)
   local c = node.components[typeName]
   if c then
@@ -300,14 +300,10 @@ local function setValue(node, typeName, name, value)
     end
     local entry = target(node, true)
     local values = resolve.component(entry, typeName, true)
-    if value == nil or format.same(value, default) then
-      values[name] = nil
-    elseif change then
-      values[name] = resolve.beyond(decl, default, value)
-    elseif resolve.isNone(decl, value) then
+    if value == nil then
       values[name] = nil
     else
-      values[name] = format.copy(value)
+      values[name] = resolve.beyond(decl, default, value)
     end
     -- A change that sets nothing of a base's component any more leaves no table of it.
     if change and next(values) == nil then

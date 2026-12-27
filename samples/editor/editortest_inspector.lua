@@ -597,6 +597,7 @@ return {
       typed(BOTH .. ":thing:offset:x", "7")
       waitHeld("thing", "offset", "x 7, y 11 | x 7, y 22", "a vector's x")
       typed(BOTH .. ":thing:box.width", "50")
+      waitHeld("thing", "box", "width 50 | width 50", "a group's field, without the others, which have their defaults (DESIGN 4.2)")
       typed(BOTH .. ":thing:offset:y", "8")
       waitHeld("thing", "offset", "x 7, y 8 | x 7, y 8", "and its y")
       test.click(inspected(BOTH .. ":thing:sound:stream", 0.5))
