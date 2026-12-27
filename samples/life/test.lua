@@ -203,6 +203,24 @@ check.run(function()
   check.frames(1)
   check.equal({ two.components.log == nil, two.components.later ~= nil, two.components.either ~= nil }, { true, true, true },
     "the node keeps later and either")
+
+  -- a need counts while its when holds, by the values given to addComponent and those that the component has now, and only on its own
+  -- node: one of the tree is another node's to keep (DESIGN 6.6)
+  local three = tree.newNode("Three")
+  three:addComponent("later")
+  local quiet = three:addComponent("whenever")
+  check.equal(three.components.log, nil, "a quiet one adds no log")
+  three:addComponent("log")
+  quiet.loud = true
+  check.fails(function() three:removeComponent("log") end, "needs its log", "a loud one needs its log")
+  quiet.loud = false
+  three:removeComponent("log")
+  three:removeComponent("later")
+  local four = tree.newNode("Four")
+  four:addComponent("whenever", { loud = true })
+  check.equal(four.components.log ~= nil, true, "a loud one brings a log")
+  three:destroy()
+  four:destroy()
   two:destroy()
   check.frames(1)
   log.take()

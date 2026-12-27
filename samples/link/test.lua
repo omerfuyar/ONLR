@@ -481,6 +481,8 @@ local function errors()
   local shown = runner.printed():gsub("\27onlr mute.-\27onlr unmute", "")
   local _, times = shown:gsub("this component fails with a handler", "")
   check.ok(times == 1 and shown:find("the game's own handler: ", 1, true), "its handler ran, and nothing else prints the error:\n" .. runner.printed())
+  check.ok(shown:find("a library's handler, before the game's own", 1, true), "so did the one that a library set over it:\n" .. runner.printed())
+  check.ok(runner.printed():find("(ownhandler on the node Handler)", 1, true), "LÖVE's screen, after both, names the node, as an exported game's:\n" .. runner.printed())
   runner.send({ type = "stop" })
   check.equal(runner.stopped(), true, "Stop ends it")
 

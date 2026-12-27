@@ -10,7 +10,7 @@ local runnerlink = require("runnerlink")
 
 local start, send, cleanup, stop = runnerlink.start, runnerlink.send, runnerlink.cleanup, runnerlink.stop
 local sayError, sayWarning, pixelsOf, read = runnerlink.sayError, runnerlink.sayWarning, runnerlink.pixelsOf, runnerlink.read
-local readPrinted = runnerlink.readPrinted
+local readPrinted, printedLast = runnerlink.readPrinted, runnerlink.printedLast
 
 local runners = {}
 
@@ -847,6 +847,7 @@ local function poll()
     if preview == runner then
       local exited = runner.process:exited()
       if exited and not runner.stopping then
+        printedLast(runner)
         -- What it printed tells why, such as an error in conf.lua before the runner loaded, unless the link told the error that ended it.
         for _, line in ipairs(runner.output) do
           console.add(line, runner.told and "info" or "error", nil, "preview")
@@ -856,6 +857,7 @@ local function poll()
         -- a component that never returns, or a computer that draws too slowly: only the user can tell, so the message names the setting
         -- that gives it longer (DESIGN 12.1)
         runner.process:kill(true)
+        printedLast(runner)
         for _, line in ipairs(runner.output) do
           console.add(line, "error", nil, "preview")
         end
@@ -867,9 +869,7 @@ local function poll()
     local runner = game
     read(runner, fromGame)
     if runner.process:exited() then
-      if runner.partial ~= "" then
-        console.add(runner.partial, "info", nil, "game")
-      end
+      printedLast(runner)
       game = nil
       cleanup(runner)
       runners.running = { playing = false, paused = false }

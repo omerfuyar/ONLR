@@ -119,14 +119,8 @@ Pending areas, planned with the owner before building:
 
 Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `f76ac9e`, and of the editor as a user meets it, updated 2026-12-27. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
 
-**Engine**
-
-- **P1 · `Node:addComponent` and `Node:removeComponent` ignore `need.where` and `need.when`.** `packages/onlr/library/node.lua:203, 269-297`, `packages/onlr/library/component.lua:702-729`. `addComponent` omits `values` (and `needApplies` reads `node._layers`, which is nil at runtime) so conditional `when` needs see defaults only; `removeComponent` enforces all `r.type.needs` without checking `where == "node"` or `when`, blocking removal of `tree`/`above` components such as `physics.world` or `shadows.world` from a shared node. Pass live values/fields to `needApplies` and restrict `removeComponent` to active `where == "node"` needs. Size: S.
-- **P1 · `property.merge` silently ignores non-table `group` and `values` entries in node files.** `packages/onlr/library/property.lua:800-828`. When a node file or instance override writes a non-table value (such as a string or number) for a `group` or `values` property, `property.merge` skips it and silently falls back to defaults instead of calling `problem(ctx, name, ...)`. Report the wrong type as a problem for every non-table layer value. Size: S.
-
 **Runner and link**
 
-- **P1 · Chained `love.errorhandler` breaks and diverges from exported games, and `runner.partial` skips mute/strip.** `plugins/onlr/runner/init.lua:83-100, 126-176`, `plugins/onlr/runners.lua:845-875`. Reading `love.errorhandler` returns the runner wrapper instead of `own`, so a second chained handler drops the first; re-entry calls `love.errhand` without `errors.explain`; `runners.lua:870-871` emits `runner.partial` on game exit without mute/strip filtering, and preview exit drops `runner.partial`. Return `own or defaultHandler` on reads (applying `errors.explain` identically to exported games) and pass `runner.partial` through `readPrinted`'s filter. Size: S.
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
 
 **Editor**

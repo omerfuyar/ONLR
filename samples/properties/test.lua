@@ -122,6 +122,8 @@ check.run(function()
   check.fails(function() onlr.tree.spawn("nodes/missing.lua") end, "nodes/missing.lua, node Mistake, component every, property picture: images/nothing.png: no such file", "a missing file")
   check.fails(function() onlr.tree.spawn("nodes/badid.lua") end, "property target: the id n0such names no node", "an id of no node")
   check.fails(function() onlr.tree.spawn("nodes/badtype.lua") end, 'property count: it takes a whole number, not the text "', "a value of another kind")
+  check.fails(function() onlr.tree.spawn("nodes/badgroup.lua") end, 'node BadGroup, component every, property box: it takes a table of its fields, not the text "wide"',
+    "a group that is no table")
   check.fails(function() onlr.tree.spawn("nodes/badfield.lua") end, "nodes/badfield.lua, node BadField: field posX must be a number", "a node file field of the wrong kind")
   check.fails(function() onlr.tree.spawn("nodes/badfieldname.lua") end, "unknown field posx: did you mean posX?", "a misspelt node file field")
   local build = require("onlr.library.build")

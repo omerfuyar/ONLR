@@ -78,13 +78,14 @@ local function report(message, traceback)
   })
 end
 
--- What the runner keeps of LÖVE's, whatever main.lua sets after onlr.start: LÖVE finds the runner's, and what the game sets goes to take.
+-- What the runner keeps of LÖVE's, whatever main.lua sets after onlr.start: LÖVE finds the runner's, and what the game sets goes to take,
+-- which gives what LÖVE and the game find from then on.
 local kept, takes = {}, {}
 setmetatable(love, {
   __index = kept,
   __newindex = function(t, key, value)
     if takes[key] then
-      takes[key](value)
+      kept[key] = takes[key](value)
     else
       rawset(t, key, value)
     end
@@ -93,7 +94,7 @@ setmetatable(love, {
 
 ---@param name string such as "run", for love.run
 ---@param value function
----@param take fun(value: any) gets what the game sets in its place
+---@param take fun(value: any): function gets what the game sets in its place, and gives what is found there after
 local function keep(name, value, take)
   rawset(love, name, nil)
   kept[name], takes[name] = value, take
@@ -123,12 +124,20 @@ end
 -- love.errorhandler; the preview ends, and the editor starts it again at the next change.
 -- The game stops at its error, and keeps answering the link while the handler shows it, so the editor reads the running tree and
 -- its values as the error left them, until Stop (DESIGN 12.6).
-local own -- the game's love.errorhandler
+-- LÖVE and the game read the same love.errorhandler, so each handler is held by a function of the runner's: LÖVE's call tells the editor and
+-- runs it, and a call while an error is handled is a handler's of the game, which calls the one that it replaced, as an exported game's does.
 local handling = false
-keep("errorhandler", function(message)
-  -- a handler of the game's may call the one that it replaced, which is this: LÖVE's comes after it
+local holds = setmetatable({}, { __mode = "k" }) ---@type table<function, function> the handler that each of the runner's functions holds
+
+-- LÖVE's screen says what an exported game's does: the node, and an ira-script's block (DESIGN 8.1).
+local function screenHandler(message)
+  local errors = package.loaded["onlr.library.errors"]
+  return love.errhand(errors and errors.explain(message) or message)
+end
+
+local function handled(handler, message)
   if handling then
-    return love.errhand(message)
+    return handler(message)
   end
   handling = true
   local traceback = debug.traceback("", 2):gsub("^\n", "")
@@ -143,9 +152,7 @@ keep("errorhandler", function(message)
     link.send({ type = "halted" })
     local engine = package.loaded["onlr"]
     local runnerState = engine and engine.loop and engine.loop._runner
-    -- LÖVE's screen says what an exported game's does: the node, and an ira-script's block (DESIGN 8.1)
-    local errors = package.loaded["onlr.library.errors"]
-    local ok, result = pcall(own or love.errhand, not own and errors and errors.explain(message) or message)
+    local ok, result = pcall(handler, message)
     local screen = ok and type(result) == "function" and result or nil ---@type function?
     if not ok then
       print("Error: the error handler failed: " .. tostring(result))
@@ -171,9 +178,19 @@ keep("errorhandler", function(message)
   return function()
     return 1
   end
-end, function(value)
-  own = value
-end)
+end
+
+---@param handler function? the game's, or nil for LÖVE's screen
+local function holding(handler)
+  -- a handler that the game read before and puts back is the one that it holds
+  handler = handler and holds[handler] or handler or screenHandler
+  local function hold(message)
+    return handled(handler, message)
+  end
+  holds[hold] = handler
+  return hold
+end
+keep("errorhandler", holding(nil), holding)
 
 local runner = { options = options, report = report }
 
