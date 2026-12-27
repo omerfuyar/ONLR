@@ -40,12 +40,13 @@ local property = rows.property
 local Inspector = {}
 Inspector.__index = Inspector
 
----What an inspector shows: the chosen nodes of a node file.
+---What an inspector shows: the chosen nodes of a node file, or a component of the running game's chosen node.
 ---@class onlr.editor.Subject
 ---@field file string
 ---@field paths string[]
 ---@field nodes onlr.editor.Node[]
 ---@field tree onlr.editor.Tree
+---@field running onlr.editor.RunningRows? what the rows of a running component have in place of a node file's
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
 function Inspector:lockToggle(file, paths)

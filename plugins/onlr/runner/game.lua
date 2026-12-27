@@ -10,6 +10,9 @@ local ffi = require("ffi")
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local component = require("onlr.library.component")
+local checks = require("onlr.library.checks")
+local curve = require("onlr.library.curve")
+local gradient = require("onlr.library.gradient")
 local nodes = require("onlr.library.node")
 
 local game = {}
@@ -86,7 +89,8 @@ local function noteNames(node)
   end
 end
 
--- A property's value as the link carries it: a reference as what it names (DESIGN 12.6).
+-- A property's value as the link carries it: a reference as what it names, and false for a list's item that names nothing, so the items
+-- after it keep their numbers (DESIGN 12.6).
 local function carried(decl, value)
   local kind = decl.kind
   if value == nil then
@@ -94,7 +98,8 @@ local function carried(decl, value)
   elseif kind == "list" then
     local list = {}
     for i, item in ipairs(value) do
-      list[i] = carried(decl.item, item)
+      item = carried(decl.item, item)
+      list[i] = item ~= nil and item
     end
     return list
   elseif kind == "group" then
@@ -103,7 +108,14 @@ local function carried(decl, value)
       group[field] = carried(fieldDecl, value[field])
     end
     return group
-  elseif kind == "image" or kind == "sound" or kind == "font" or kind == "tileset" then
+  elseif kind == "values" then
+    -- a shader's values, by its names for them, of which an image is a file
+    local values = {}
+    for name, v in pairs(value) do
+      values[name] = type(v) == "userdata" and data.paths[v] or v
+    end
+    return values
+  elseif kind == "image" or kind == "sound" or kind == "font" or kind == "shader" or kind == "tileset" then
     return data.paths[value]
   elseif kind == "node" then
     return nodes.isNode(value) and numberOf(value) or nil
@@ -113,24 +125,24 @@ local function carried(decl, value)
   return value
 end
 
--- The watched nodes' places and their components' values, and for a node that a node file made, that file and the node's path of ids
--- in it, where the inspector's Keep writes a value (DESIGN 12.6).
+-- The watched nodes' places and their components' values, with the types in the order that they run in, and for a node that a node file
+-- made, that file and the node's path of ids in it, where the inspector's Keep writes a value (DESIGN 12.6).
 local function values()
   local list = {}
   for _, n in ipairs(watched) do
     local node = byNumber[n]
     if node and not node._gone then
-      local components = {}
-      for _, r in ipairs(node._records) do
+      local components, order = {}, {}
+      for i, r in ipairs(node._records) do
         local held = { enabled = r.enabled }
         for _, p in ipairs(r.type.properties) do
           held[p.name] = carried(p.decl, r.component[p.name])
         end
-        components[r.type.name] = held
+        components[r.type.name], order[i] = held, r.type.name
       end
       list[#list + 1] = {
         n = n, file = node._from, path = node._path, name = node.name, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        z = node._z, active = node._active, tags = node:getTags(), components = components,
+        z = node._z, active = node._active, tags = node:getTags(), components = components, order = order,
       }
     end
   end
@@ -296,6 +308,36 @@ end
 
 local PLACE = { name = true, posX = true, posY = true, rot = true, sclX = true, sclY = true }
 
+-- What a shader's value is to setValue, which knows it by its name alone.
+local SHADERS = { kind = "value" }
+
+-- Sets a component's value where a path of names, and of the numbers of a list's items, leads to, such as emission, area and dx: in place,
+-- as a script sets it, so whatever else holds the group or the list sees it too. A reference stays, and nothing is set where the game has
+-- no such value any more, as after a script took the item out of its list.
+local function setValue(c, properties, path, value)
+  local decl, holder, held = { fields = {} }, nil, c ---@type table, any, any
+  for _, p in ipairs(properties) do
+    decl.fields[p.name] = p.decl
+  end
+  for _, step in ipairs(path) do
+    local inside = decl.fields and decl.fields[step] or decl.item or decl.kind == "values" and SHADERS or nil
+    holder, held = held, type(held) == "table" and held[step]
+    if not inside or type(holder) ~= "table" or held == nil and decl.item then
+      return
+    end
+    decl = inside
+  end
+  -- a kind that names a file, a node or a component is one that can name none
+  if decl.fields or decl.item or checks.isNone(decl.kind, "") then
+    return
+  elseif decl.kind == "curve" then
+    value = curve.new(value)
+  elseif decl.kind == "gradient" then
+    value = gradient.new(value)
+  end
+  holder[path[#path]] = value
+end
+
 -- A new value for a running node, set between two frames, as a script sets a field.
 -- A node's active and z and a component's enabled are set through their functions.
 function handlers.set(message)
@@ -308,14 +350,10 @@ function handlers.set(message)
     if not c then
       return
     end
-    if message.property == "enabled" then
+    if message.path[1] == "enabled" then
       c:setEnabled(message.value)
     else
-      for _, p in ipairs(component.type(message.component).properties) do
-        if p.name == message.property and not onlr.property.REFERENCES[p.decl.kind] then
-          c[p.name] = message.value
-        end
-      end
+      setValue(c, component.type(message.component).properties, message.path, message.value)
     end
   elseif PLACE[message.field] then
     node[message.field] = message.value

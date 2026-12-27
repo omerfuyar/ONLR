@@ -170,14 +170,18 @@ local function disable(element)
 end
 rows.disable = disable
 
--- An element that goes in a property's slot at its end, such as a value's Reset; false for none.
-local function atEnd(element)
+-- An element in a slot of its row, at its end or in its heading, such as an instance's two buttons, which rest with the control while the
+-- value is locked, as one of them changes it; false for none.
+local function inSlot(element, slot, lock)
   if element then
-    element.slot = "end"
+    element.slot = slot
+    if lock and lock.on then
+      disable(element)
+    end
   end
   return element or false
 end
-rows.atEnd = atEnd
+rows.inSlot = inSlot
 
 -- A number field fills its part of the row, as every field of a property does, sharing it with a vector's or a colour's others, with its
 -- number at its left and at most 3 digits after the point; typing in one shows the whole number (DESIGN 13.4). Beside a slider it keeps a
@@ -468,6 +472,15 @@ local function lockOf(id, file, paths, key, containerPrefix)
 end
 rows.lockOf = lockOf
 
+-- The lock of a value inside a group or a list, by its key; none in the running game, whose values have none.
+local function lockInside(subject, id, key, decl)
+  if not key or subject.running then
+    return nil
+  end
+  local holds = decl and (decl.kind == "group" or decl.kind == "list")
+  return lockOf(id, subject.file, subject.paths, key, holds and key or nil)
+end
+
 -- A file's field, with the button of its list beside it: ONLR's reference row (DESIGN 13.4).
 local function fileRow(self, id, value, kind, extensions, set, valid)
   return fields.reference(self.panel, id, not differs(value) and value or nil, { kind = kind, extensions = extensions, set = set, valid = valid })
@@ -478,6 +491,10 @@ end
 function rows.control(self, subject, id, decl, value, set)
   local kind = decl.kind
   local options = decl.options or {}
+  if subject.running and resolve.isNone(decl, "") then
+    -- a file, a node or a component, which only the game's scripts change while it runs (DESIGN 12.6)
+    return ui.text(subject.running.shown(decl, value), { grow = 1 })
+  end
   if kind == "number" and options.angle == true then
     decl, value, set = inDegrees(decl, value, set)
     options = decl.options
@@ -533,7 +550,7 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "string" and options.pick == "tag" then
     -- one of the project's tags, or a new one, from the menu that the Tags row has (DESIGN 5, 6.2, 13.4)
     return tags.pick(self.panel, id, not differs(value) and (type(value) == "string" and value or "") or nil, set, options.required)
-  elseif kind == "string" and options.translate == true then
+  elseif kind == "string" and options.translate == true and not subject.running then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     local missing = options.required == true and (value == "" or value == nil)
     return ui.field(type(value) == "string" and value or "", { id = id, grow = 1,
@@ -844,9 +861,34 @@ local function startOf(v)
   return v.type == "bool" and false or (v.type == "Image" or v.type == "sampler2D") and nil or 0
 end
 
+---What a value of a shader starts with, which a node file leaves out; nil for one that the shader does not have.
+---@param path string? the shader's
+---@param name string
+---@return any
+function rows.startOf(path, name)
+  for _, v in ipairs(path and (project.shaderInfo(path) or {}).values or {}) do
+    if v.name == name then
+      return startOf(v)
+    end
+  end
+end
+
+---The shader whose values a group holds: the one that a property beside them names (DESIGN 6.7).
+---@param decl table the group's declaration
+---@param get fun(name: string): any a field's value
+---@return string? path
+function rows.shaderBeside(decl, get)
+  for _, field in ipairs(decl.fields or {}) do
+    local path = field.kind == "shader" and get(field.name)
+    if type(path) == "string" then
+      return path
+    end
+  end
+end
+
 -- The rows of a shader's values: one for each value that its file declares, as the preview read them, with its note's range,
 -- colour and default. The node file keeps the values that the user set; the others show what they start with.
-local function shaderValues(self, subject, out, id, path, values, set)
+local function shaderValues(self, subject, out, id, path, values, set, key)
   if not path then
     return
   end
@@ -893,16 +935,23 @@ local function shaderValues(self, subject, out, id, path, values, set)
     else
       control = rows.control(self, subject, id .. "." .. v.name, decl, value, setValue)
     end
-    out[#out + 1] = property(name, v.description, { control })
+    local title, keep = name, false
+    if subject.running then
+      title, keep = subject.running.keep(id .. "." .. v.name, name, { key .. "." .. v.name })
+    end
+    out[#out + 1] = property(title, v.description, { control, keep })
   end
 end
 
--- The rows of a property: one row, or for a group and a list a heading with rows under it. remove, a list's item's ×, ends its row.
+-- The rows of a property: one row, or for a group and a list a heading with rows under it. title is a list's item's, whose × is remove.
 -- lock: the value's lock, at the row's start, for a component's property and a node's own field; a locked value's controls are dimmed
--- and take nothing, nor a drop (DESIGN 13.4).
+-- and take nothing, nor a drop (DESIGN 13.4). key is the value's (resolve.keyOf), after its type's name in a node file.
+-- A node of the running game has the same rows, with a Keep in place of the locks, the marks and the resets, and its lists have the items
+-- that the game gave them (12.6).
 ---@param lock onlr.editor.Lock?
----@param lockKey? string
-function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, lockKey)
+---@param key? string
+function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, key)
+  local running = subject.running
   local name = title or format.words(decl.name or "")
   local description = decl.options and decl.options.description
   if decl.kind == "group" or decl.kind == "list" then
@@ -914,9 +963,6 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
     -- the rows of a locked group or list take no drop, as their controls are dimmed
     local wasLocked = self.locked
     self.locked = wasLocked or (lock and lock.on) or nil
-    if mark then
-      inner[1] = ui.row({}, { ui.space(), mark })
-    end
     if decl.kind == "group" then
       local groupDefaults = {}
       for _, f in ipairs(decl.fields or {}) do
@@ -932,9 +978,10 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         end
       end
       -- a group of 2-4 plain numeric fields renders on one compact inline row (like a vector)
-      if isCompactNumericGroup(visible) and not remove then
-        local parts, changed = {}, false
+      if isCompactNumericGroup(visible) and not title then
+        local parts, keys, changed = {}, {}, false
         for _, field in ipairs(visible) do
+          keys[#keys + 1] = key and key .. "." .. field.name
           local fieldValue, setField = part(value, set, field.name, field.default)
           if not differs(fieldValue) and field.default ~= nil and not same(fieldValue, field.default) then
             changed = true
@@ -943,6 +990,11 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, setField, field))
         end
         local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+        if running then
+          local shown, keep = running.keep(id, name, keys)
+          out[#out + 1] = property(shown, description, { control, keep })
+          return
+        end
         if lock and lock.on then
           disable(control)
         end
@@ -956,7 +1008,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         self.locked = wasLocked
         local highlight = mark ~= nil or (not self.inBase and reset ~= false)
         local label = highlight and { { text = name, color = "accent" } } or name
-        out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset })
+        out[#out + 1] = property(label, description, { lock and lock.element or false, control, inSlot(mark, "end", lock), reset })
         return
       end
       local fi = 1
@@ -966,9 +1018,12 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local spec = matchPair(field, nextField, function() return true end)
         if spec then
           local v1, v2 = groupValue(field.name), groupValue(nextField.name)
-          local pairLock = lockKey and lockOf(id .. "." .. field.name, subject.file, subject.paths, { lockKey .. "." .. field.name, lockKey .. "." .. nextField.name })
-          local linkKey = subject.file .. ":" .. id .. ":" .. spec.label
-          local linked = spec.link and self.links[linkKey] == true
+          local keys = key and { key .. "." .. field.name, key .. "." .. nextField.name }
+          local pairLock = lockInside(subject, id .. "." .. field.name, keys)
+          -- each of the running game's two goes to it alone
+          local links = spec.link and not running
+          local linkKey = (subject.file or "") .. ":" .. id .. ":" .. spec.label
+          local linked = links and self.links[linkKey] == true
           local function setPairField(changed, other)
             local otherMin = type(other.options and other.options.min) == "number" and other.options.min or nil
             local otherInt = other.kind == "integer"
@@ -990,7 +1045,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or format.words(nextField.name),
               number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
           }
-          if spec.link then
+          if links then
             parts[#parts + 1] = fields.linkButton(id .. ":" .. spec.label .. "Link", linked, function()
               self.links[linkKey] = not linked
               self.panel:redraw()
@@ -1001,25 +1056,19 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             disable(control)
           end
           local pairTip = (field.options and field.options.description) or (nextField.options and nextField.options.description)
-          inner[#inner + 1] = property(spec.label, pairTip, { pairLock and pairLock.element or false, control })
+          local shown, keep = spec.label, false
+          if running then
+            shown, keep = running.keep(id .. "." .. field.name, spec.label, keys)
+          end
+          inner[#inner + 1] = property(shown, pairTip, { pairLock and pairLock.element or false, control, keep })
           fi = fi + 2
         else
           local fieldValue, setField = part(value, set, field.name, field.default, field)
+          local fieldId, fieldKey = id .. "." .. field.name, key and key .. "." .. field.name
           if field.kind == "values" then
-            -- a shader's values are those that the group's shader declares (DESIGN 6.7)
-            local shaderPath
-            for _, other in ipairs(decl.fields) do
-              local path = other.kind == "shader" and groupValue(other.name)
-              if type(path) == "string" then
-                shaderPath = path
-              end
-            end
-            shaderValues(self, subject, inner, id .. "." .. field.name, shaderPath, fieldValue, setField)
+            shaderValues(self, subject, inner, fieldId, rows.shaderBeside(decl, groupValue), fieldValue, setField, fieldKey)
           else
-            local fieldLockKey = lockKey and (lockKey .. "." .. field.name)
-            local isContainer = field.kind == "group" or field.kind == "list"
-            local fieldLock = fieldLockKey and lockOf(id .. "." .. field.name, subject.file, subject.paths, fieldLockKey, isContainer and fieldLockKey or nil)
-            rows.rows(self, subject, inner, id .. "." .. field.name, field, fieldValue, setField, nil, nil, nil, fieldLock, fieldLockKey)
+            rows.rows(self, subject, inner, fieldId, field, fieldValue, setField, nil, nil, nil, lockInside(subject, fieldId, fieldKey, field), fieldKey)
           end
           fi = fi + 1
         end
@@ -1033,32 +1082,34 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. i
         local itemTitle = listItemTitle(decl, item, i)
-        local itemLockKey = lockKey and (lockKey .. "#" .. i)
-        local isItemContainer = decl.item and (decl.item.kind == "group" or decl.item.kind == "list")
-        local itemLock = itemLockKey and lockOf(itemId, subject.file, subject.paths, itemLockKey, isItemContainer and itemLockKey or nil)
-        local itemBlocked = itemLockKey and hasLockedAtOrInside(subject.file, subject.paths, itemLockKey) or false
+        local itemKey = key and (key .. "#" .. i)
+        local itemLock = lockInside(subject, itemId, itemKey, decl.item)
+        local itemBlocked = itemLock and hasLockedAtOrInside(subject.file, subject.paths, itemKey) or false
         rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
           if resolve.isNone(decl.item, new) then
-            if lockKey then
-              shiftListLocks(subject.file, subject.paths, lockKey, i)
+            if key then
+              shiftListLocks(subject.file, subject.paths, key, i)
             end
             table.remove(whole, i)
           else
             whole[i] = new
           end
           set(whole, live)
-        end, itemTitle, nil, listButton(itemId .. ":remove", "\u{00D7}",
+        end, itemTitle, nil, not running and listButton(itemId .. ":remove", "\u{00D7}",
           itemBlocked and "Unlock this item before removing" or "Remove", function()
-            if lockKey then
-              shiftListLocks(subject.file, subject.paths, lockKey, i)
+            if key then
+              shiftListLocks(subject.file, subject.paths, key, i)
             end
             local whole = copy(list)
             table.remove(whole, i)
             set(whole)
-          end, itemBlocked), itemLock, itemLockKey)
+          end, itemBlocked) or nil, itemLock, itemKey)
       end
-      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", differs(value) and "Add an item to each node's list" or "Add", function()
+      if running and not list[1] then
+        inner[#inner + 1] = ui.text("No items", { style = STYLES.note })
+      end
+      inner[#inner + 1] = not running and ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", differs(value) and "Add an item to each node's list" or "Add", function()
         local item = decl.item and decl.item.default
         if item == nil then
           -- a kind without a default names a file or a node, none yet; a font needs no file
@@ -1069,19 +1120,24 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           whole[#whole + 1] = copy(item)
           return whole
         end)
-      end) })
+      end) }) or nil
     end
     self.locked = wasLocked
     if lock and lock.on then
       inner = { ui.column({ gap = 6, stretch = true, disabled = true }, inner) }
     end
-    local section = ui.section(mark and { { text = name, color = "accent" } } or name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
+    -- an instance's buttons are in the heading, so a closed group shows them too
+    table.insert(inner, 1, inSlot(mark, "heading", lock))
+    local section = ui.section(name, { id = id, gap = 6, grow = (remove or lock) and 1 or nil, tooltip = description, open = self.folded[foldKey] == false,
       onChange = function(open)
         self.folded[foldKey] = not open
         self.panel:redraw()
       end }, inner)
     -- an item that is a group or a list has its × beside its heading, and a property its lock before it
     out[#out + 1] = (remove or lock) and ui.row({ gap = 6, align = "start" }, { lock and lock.element or false, section, remove or false }) or section
+  elseif running then
+    local shown, keep = running.keep(id, name, { key }, decl)
+    out[#out + 1] = property(shown, description, { rows.control(self, subject, id, decl, value, set), keep })
   else
     self.rowDrop = nil
     local control = rows.control(self, subject, id, decl, value, set)
@@ -1106,7 +1162,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
     end
     local highlight = mark ~= nil or (not self.inBase and reset ~= false)
     local label = highlight and { { text = name, color = "accent" } } or name
-    out[#out + 1] = property(label, description, { lock and lock.element or false, control, atEnd(mark), reset, atEnd(remove) },
+    out[#out + 1] = property(label, description, { lock and lock.element or false, control, inSlot(mark, "end", lock), reset, inSlot(remove, "end") },
       drop and self:dropProps(drop))
   end
 end

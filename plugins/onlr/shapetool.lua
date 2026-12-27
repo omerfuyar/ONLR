@@ -117,15 +117,9 @@ local function gather(component, decls, values, path, shown)
   end
 end
 
--- Sets a dragged property in the values that a change gives a component: one inside a group with the whole group, as its component has it.
+-- Sets a dragged property in the values that a change gives a component.
 local function put(values, had, property, new)
-  local path = property.path
-  local holder = values
-  for i = 1, #path - 1 do
-    holder[path[i]] = holder[path[i]] or i == 1 and format.copy(had[path[1]]) or {}
-    holder = holder[path[i]]
-  end
-  holder[path[#path]] = new
+  resolve.put(values, had, property.path, new)
 end
 
 -- The points of a property: a list's, or the one of a vector.
