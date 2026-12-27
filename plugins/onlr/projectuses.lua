@@ -159,13 +159,9 @@ local function inNodes(names, file, add)
     if entry and holds(names, entry.instance.base) then
       how[1] = "Instance of " .. entry.instance.base
     end
-    local typeNames = {}
-    for typeName in pairs(node.components) do
-      typeNames[#typeNames + 1] = typeName
-    end
     local changes = not node.own and node.holder and node.holder.instance.changes
     local change = changes and changes[node.key]
-    for _, typeName in ipairs(resolve.ordered(node.componentOrder, typeNames)) do
+    for _, typeName in ipairs(cache.ordered(node.components, node.componentOrder)) do
       local c = node.components[typeName]
       local added = node.own or c.base == nil
       if added and names.types[typeName] then

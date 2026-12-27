@@ -748,6 +748,8 @@ local part = { functions = functions }
 -- One change of the history, for a part that edits a file of its own kind, as the graph panel does its graph (DESIGN 13.6, 13.9).
 part.edit = edit
 part.componentNeeds = componentNeeds
+part.ordered = cache.ordered
+part.moveRefusal = edits.moveRefusal
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

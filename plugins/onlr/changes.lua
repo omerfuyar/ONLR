@@ -233,14 +233,11 @@ function changes.of(file, path)
     local change = node.holder == holder and changed[node.key]
     if change then
       fieldRows(list, node)
-      local types = {}
-      for typeName, component in pairs(node.components) do
-        types[#types + 1] = (component.base == nil or next(component.changed)) and typeName or nil
-      end
-      for _, typeName in ipairs(resolve.ordered(node.componentOrder, types)) do
-        if node.components[typeName].base then
+      for _, typeName in ipairs(project.ordered(node.components, node.componentOrder)) do
+        local component = node.components[typeName]
+        if component.base and next(component.changed) then
           propertyRows(list, tree, node, typeName)
-        else
+        elseif not component.base then
           list[#list + 1] = { path = node.path, node = node.path, id = node.path .. ":" .. typeName, label = typeName, type = typeName,
             texts = function()
               return "", "added"

@@ -257,7 +257,7 @@ end
 function Inspector:testState()
   -- The file that it shows is not read back; a test reads it here.
   return { folded = self.folded, lock = self.lock, file = shared.chosenFile, files = shared.chosenFiles, dropHover = self.dropHover,
-    rects = self:rects(), changes = instanceChanges.shown() }
+    rects = self:rects(), changes = instanceChanges.shown(), note = ui.dropNote(self.panel) }
 end
 
 function Inspector:destroy()

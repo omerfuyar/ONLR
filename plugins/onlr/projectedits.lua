@@ -633,28 +633,51 @@ local function removeComponent(file, paths, typeName)
   return changed, message
 end
 
+-- The order of a node's components with one of them moved to before or after another; nil when the node lacks one of the two, and when the
+-- game would not run them so, with why: a component runs after those that it needs (DESIGN 5).
+---@return string[]? order
+---@return string? refusal
+local function moved(node, typeName, where, other)
+  if typeName == other or not (node.components[typeName] and node.components[other]) then
+    return nil
+  end
+  local order = {}
+  for _, name in ipairs(cache.ordered(node.components, node.componentOrder)) do
+    if name == other then
+      order[#order + 1] = where == "after" and other or typeName
+      order[#order + 1] = where == "after" and typeName or other
+    elseif name ~= typeName then
+      order[#order + 1] = name
+    end
+  end
+  for i, name in ipairs(cache.ordered(node.components, order)) do
+    if name ~= order[i] then
+      return nil, ("%s needs %s, which runs first"):format(order[i], name)
+    end
+  end
+  return order
+end
+
+-- Why a component of the nodes cannot move to before or after another of them, or nil when it can.
+---@return string?
+local function moveRefusal(file, paths, typeName, where, other)
+  for _, node in ipairs((nodesOf(file, paths))) do
+    local _, refusal = moved(node, typeName, where, other)
+    if refusal then
+      return refusal
+    end
+  end
+end
+
 -- Moves a component of the nodes to before or after another of them in their order, as one change (DESIGN 13.4). Each node writes its
 -- whole order, or none when it is the order that it would have without one: by the names, or its base's.
 local function moveComponent(file, paths, typeName, where, other)
-  local function placeOf(order, wanted)
-    for i, name in ipairs(order) do
-      if name == wanted then
-        return i
-      end
-    end
-  end
   return edit("Move " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
-      local names = {}
-      for name in pairs(node.components) do
-        names[#names + 1] = name
-      end
-      local order = resolve.ordered(node.componentOrder, names)
-      if typeName ~= other and node.components[typeName] and node.components[other] then
-        table.remove(order, placeOf(order, typeName))
-        table.insert(order, placeOf(order, other) + (where == "after" and 1 or 0), typeName)
-        local default = resolve.ordered(not node.own and node.base.componentOrder or nil, names)
+      local order = moved(node, typeName, where, other)
+      if order then
+        local default = cache.ordered(node.components, not node.own and node.base.componentOrder or nil)
         local t = target(node, true)
         t.componentOrder = table.concat(order, ",") ~= table.concat(default, ",") and order or nil
         prune(node)
@@ -1085,6 +1108,7 @@ local edits = {
   addComponent = addComponent,
   removeComponent = removeComponent,
   moveComponent = moveComponent,
+  moveRefusal = moveRefusal,
   giveValues = giveValues,
   dropChange = dropChange,
   addNode = addNode,

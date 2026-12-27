@@ -11,7 +11,6 @@ local console = require("console")
 local shared = require("shared")
 local fields = require("fields")
 local format = require("format")
-local resolve = require("resolve")
 local runners = require("runners")
 local tags = require("tags")
 local applybase = require("applybase")
@@ -300,7 +299,7 @@ function inspectorfile.build(self, out)
   out[#out + 1] = ui.column({ id = key .. ":own", gap = 6 }, own)
   -- The components that all of the chosen nodes have, in the first node's order (DESIGN 5).
   local types = {}
-  for typeName in pairs(first.components) do
+  for _, typeName in ipairs(project.ordered(first.components, first.componentOrder)) do
     local all = true
     for _, node in ipairs(nodes) do
       all = all and node.components[typeName] ~= nil
@@ -309,7 +308,6 @@ function inspectorfile.build(self, out)
       types[#types + 1] = typeName
     end
   end
-  types = resolve.ordered(first.componentOrder, types)
   local orderChanged = false
   for _, node in ipairs(nodes) do
     orderChanged = orderChanged or node.changed.componentOrder == true
@@ -686,7 +684,9 @@ function inspectorfile.build(self, out)
       end or nil,
       dropBeside = true,
       onDragOver = function(dataType, value, _, _, where)
-        return dataType == "onlr.component" and movesHere(value, where)
+        local moves = dataType == "onlr.component" and movesHere(value, where)
+        local refusal = moves and project.moveRefusal(file, paths, value.type, where, typeName) or nil
+        return moves and not refusal, refusal
       end,
       onDrop = function(_, value, _, _, where)
         project.moveComponent(file, paths, value.type, where, typeName)
@@ -697,14 +697,16 @@ function inspectorfile.build(self, out)
       end,
       onMenu = function()
         -- the type's file opens from the heading's Open button, so the menu holds only what no button shows (DESIGN 13.4)
+        -- The order is the one that the components run in (DESIGN 5), so one that another needs stays above it.
+        local function move(label, where, other)
+          local refusal = other and project.moveRefusal(file, paths, typeName, where, other) or nil
+          return { label = label, enabled = other ~= nil and not refusal, tooltip = refusal, onClick = function()
+            project.moveComponent(file, paths, typeName, where, other)
+          end }
+        end
         local entries = {
-          -- The order is the node file's, in which the components run too (DESIGN 5).
-          { label = "Move up", enabled = at > 1, onClick = function()
-            project.moveComponent(file, paths, typeName, "before", types[at - 1])
-          end },
-          { label = "Move down", enabled = at < #types, onClick = function()
-            project.moveComponent(file, paths, typeName, "after", types[at + 1])
-          end },
+          move("Move up", "before", types[at - 1]),
+          move("Move down", "after", types[at + 1]),
           { label = "Put back the base's order", enabled = orderChanged, onClick = function()
             project.putBack(file, paths, ORDER, "Component order")
           end },

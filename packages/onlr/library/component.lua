@@ -7,6 +7,7 @@
 local life = require("onlr.library.life")
 local property = require("onlr.library.property")
 local checks = require("onlr.library.checks")
+local order = require("onlr.library.order")
 
 local component = {}
 
@@ -620,67 +621,43 @@ function component.take(node, name)
   node._byType[name] = nil
 end
 
--- Orders a node's records: those that the node's componentOrder names in its order, the rest after them by their types'
--- names, and each after those that it needs (DESIGN 5).
-local function order(node)
-  local records = node._records
-  local rank = {}
-  for i, name in ipairs(node._componentOrder or {}) do
-    rank[name] = rank[name] or i
+-- Puts a node's records in the order that they run in (DESIGN 5).
+local function sort(node)
+  local names, byName, records = {}, {}, {}
+  for i, r in ipairs(node._records) do
+    names[i], byName[r.type.name] = r.type.name, r
   end
-  table.sort(records, function(a, b)
-    local ra, rb = rank[a.type.name] or math.huge, rank[b.type.name] or math.huge
-    if ra ~= rb then
-      return ra < rb
-    end
-    return a.type.name < b.type.name
-  end)
-  local byName = {}
-  for _, r in ipairs(records) do
-    byName[r.type.name] = r
+  local function needsOf(name)
+    return byName[name].type.needs
   end
-  local out, done = {}, {}
-  local function visit(r)
-    if done[r] then
-      return
-    end
-    done[r] = true
-    for _, need in ipairs(r.type.needs) do
-      if need.where == "node" then
-        for _, one in ipairs(need.types) do
-          if byName[one] then
-            visit(byName[one])
-          end
-        end
-      end
-    end
-    out[#out + 1] = r
+  for i, name in ipairs(order.of(names, node._componentOrder, needsOf)) do
+    records[i] = byName[name]
   end
-  for _, r in ipairs(records) do
-    visit(r)
-  end
-  node._records = out
+  node._records = records
 end
 
----Makes a component of a type on a node, with no values yet, and its record. It does not enter the tree's life here.
+---Makes components on a node, with no values yet, and their records. They do not enter the tree's life here.
 ---@param node onlr.Node
----@param info onlr.Type
----@return onlr.Record
-function component.make(node, info)
-  if node._byType[info.name] then
-    error(("the node %s already has a %s"):format(tostring(node.name), info.name), 0)
+---@param infos onlr.Type[] their types
+---@return onlr.Record[] records one for each, as the types are given
+function component.make(node, infos)
+  local records = {}
+  for i, info in ipairs(infos) do
+    if node._byType[info.name] then
+      error(("the node %s already has a %s"):format(tostring(node.name), info.name), 0)
+    end
+    local c = setmetatable({ node = node }, info.meta)
+    ---@type onlr.Record
+    local r = {
+      component = c, node = node, type = info, enabled = true, running = false, alive = true, loaded = false, started = false,
+      live = false, drawn = false, pending = false, removing = false, removed = false, holds = {},
+    }
+    life.records[c] = r
+    records[i], node._records[#node._records + 1] = r, r
+    component.put(node, info.name, c)
   end
-  local c = setmetatable({ node = node }, info.meta)
-  ---@type onlr.Record
-  local r = {
-    component = c, node = node, type = info, enabled = true, running = false, alive = true, loaded = false, started = false,
-    live = false, drawn = false, pending = false, removing = false, removed = false, holds = {},
-  }
-  life.records[c] = r
-  node._records[#node._records + 1] = r
-  component.put(node, info.name, c)
-  order(node)
-  return r
+  sort(node)
+  return records
 end
 
 ---The names of a need: a normalized need entry, a type's name alone, or a list of names (DESIGN 6.6).

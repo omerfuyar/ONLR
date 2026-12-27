@@ -6,7 +6,6 @@ local draw = require("draw")
 local gpu = require("gpu")
 local ui = require("ui")
 local project = require("project")
-local resolve = require("resolve")
 local runners = require("runners")
 local format = require("format")
 local fields = require("fields")
@@ -90,11 +89,7 @@ function viewicons.markers(view)
       if not holds[node.path] then
         local types = known.components or NONE
         if not view.live then
-          local names = {}
-          for name in pairs(types) do
-            names[#names + 1] = name
-          end
-          types = resolve.ordered(known.componentOrder, names)
+          types = project.ordered(types, known.componentOrder)
         end
         marker.icon, marker.usual = iconOf(types)
       end

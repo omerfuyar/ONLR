@@ -291,11 +291,7 @@ local function giveOrder(ctx)
     return
   end
   local function shown(of, order)
-    local names = {}
-    for name in pairs(of.components) do
-      names[#names + 1] = name
-    end
-    return table.concat(resolve.ordered(order, names), ",")
+    return table.concat(cache.ordered(of.components, order), ",")
   end
   local order = {}
   for _, name in ipairs(change.componentOrder) do
