@@ -116,14 +116,20 @@ if isWindows then
     end
   end
 
-  function fsIO.rename(oldPath, newPath)
+  -- How long a rename waits, in milliseconds, for a program that has the new file open, and for one that has the last export open.
+  local STEP, NEW_FILE, LAST_FILE = 100, 60000, 2000
+
+  -- waiting runs once it waits for longer than a moment, with what it waits for.
+  function fsIO.rename(oldPath, newPath, waiting)
     local wo = toWide(oldPath)
     local wn = toWide(newPath)
     if not wo or not wn then
       return false, "invalid path encoding"
     end
-    -- a virus scanner has each new file open for a moment, and a program may have the last export open (DESIGN 14.1)
-    for wait = 0, 20 do
+    local name = newPath:match("[^/\\]*$")
+    -- a virus scanner has each new file open, for long when many are new, and a program may have the last export open (DESIGN 14.1)
+    local newFile, lastFile = 0, 0
+    while true do
       if C.MoveFileExW(wo, wn, MOVEFILE_REPLACE_EXISTING) ~= 0 then
         return true
       end
@@ -131,9 +137,22 @@ if isWindows then
       if not IN_USE[why] then
         return false, ("Windows cannot write %s (error %d)"):format(newPath, why)
       end
-      C.Sleep(wait * 10)
+      -- a file that no program has open takes its own name again
+      if C.MoveFileExW(wo, wo, 0) == 0 then
+        newFile = newFile + STEP
+        if newFile == 1000 and waiting then
+          waiting(("Another program reads %s, such as a virus scanner"):format(name))
+        elseif newFile >= NEW_FILE then
+          return false, ("Another program, such as a virus scanner, keeps the new %s open. Export again when it is done."):format(name)
+        end
+      else
+        lastFile = lastFile + STEP
+        if lastFile >= LAST_FILE then
+          return false, ("%s is open in another program. Close it there, and export again."):format(name)
+        end
+      end
+      C.Sleep(STEP)
     end
-    return false, ("%s is open in another program. Close it there, and export again."):format(newPath:match("[^/\\]*$"))
   end
 else
   function fsIO.open(path, mode)
@@ -288,6 +307,17 @@ local function streamSources(sources, stepNum, label, onChunk)
   end
 end
 
+-- Gives a finished .part file its name, which waits on Windows while a program has it open, and says so in the panel.
+local function finish(part, outPath, stepNum)
+  local renamed, why = fsIO.rename(part, outPath, function(line)
+    report(stepNum, line, true)
+  end)
+  if not renamed then
+    fsIO.remove(part)
+    error(why or ("cannot write " .. outPath), 0)
+  end
+end
+
 -- Writes a level-0 (STORE) ZIP archive streaming from sources to outPath .. ".part", then renames to outPath.
 local function writeZip(outPath, entries, stepNum)
   if #entries > MAX_ZIP_ENTRIES then
@@ -415,11 +445,7 @@ local function writeZip(outPath, entries, stepNum)
     error(err, 0)
   end
 
-  local renamed, renameErr = fsIO.rename(part, outPath)
-  if not renamed then
-    fsIO.remove(part)
-    error(renameErr or ("cannot write " .. outPath), 0)
-  end
+  finish(part, outPath, stepNum)
 end
 
 -- Formats an octal TAR field with trailing NUL (and space for checksum).
@@ -603,11 +629,7 @@ local function writeTarGz(outPath, entries, stepNum)
     error(err, 0)
   end
 
-  local renamed, renameErr = fsIO.rename(part, outPath)
-  if not renamed then
-    fsIO.remove(part)
-    error(renameErr or ("cannot write " .. outPath), 0)
-  end
+  finish(part, outPath, stepNum)
 end
 
 local function projectEntries(files)
