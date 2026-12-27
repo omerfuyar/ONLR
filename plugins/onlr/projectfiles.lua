@@ -8,6 +8,8 @@ local paths = require("paths")
 local format = require("format")
 local resolve = require("resolve")
 local history = require("history")
+-- the order that a node's components run in, by the engine's own rule, from ONLR's engine beside the plugin (DESIGN 13.1)
+local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/order.lua"))()
 
 ---A data file of the project, as the editor holds it.
 ---@class onlr.editor.File
@@ -387,6 +389,22 @@ local function tree(path)
 end
 
 -- Component types
+
+-- The types of a node's components in the order that the game runs them in, which the inspector shows (DESIGN 5), so far as the preview
+-- answered the types' needs.
+---@param components table<string, any> by their types' names
+---@param first string[]? the node's componentOrder
+---@return string[]
+local function ordered(components, first)
+  local names = {}
+  for name in pairs(components) do
+    names[#names + 1] = name
+  end
+  return order.of(names, first, function(name)
+    local info = cache.P and cache.P.types[name]
+    return info and info.needs
+  end)
+end
 
 -- What the preview answered of the types may be old, as after a script changed: each is asked again, and the old answer stays
 -- until the new one comes, so the inspector keeps its rows instead of showing them without their kinds for a moment (DESIGN 12.5).
@@ -1067,6 +1085,7 @@ cache.getFile = getFile
 cache.source = source
 cache.dropTrees = dropTrees
 cache.tree = tree
+cache.ordered = ordered
 cache.forgetTypes = forgetTypes
 cache.scanTypes = scanTypes
 cache.emitChanged = emitChanged

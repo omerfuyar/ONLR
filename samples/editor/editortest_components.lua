@@ -127,6 +127,14 @@ local function componentsTest(test)
     local tip = test.tooltip()
     return tip and tip.text:find("onlr.camera.view", 1, true) ~= nil
   end, 4), "follow's Needs header icon tooltip names view")
+  -- view is above follow, though its name comes later, as the game runs a component after those that it needs; so follow's Move up is
+  -- dimmed, and says why (DESIGN 5, 13.4)
+  check(viewHead.y < followHead.y, "view is above follow, which needs it")
+  local fx, fy = inspected("aaaaaa:onlr.camera.follow:heading", 0.2)
+  test.click(fx, fy, 3)
+  local up = (test.menu() or {})[1]
+  check(up and up.label == "Move up" and up.enabled == false, "follow cannot move above the view that it needs")
+  test.key("Escape")
   test.move(inspected("aaaaaa:onlr.camera.view:neededBy"))
   check(waitUntil(function()
     local tip = test.tooltip()

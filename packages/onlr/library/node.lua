@@ -202,12 +202,13 @@ function Node:addComponent(type, values)
     error(err, 2)
   end
   local names = component.missingNeeds(self, { type }, { [type] = values })
-  local made = {}
+  local types = {}
   for i = #names, 1, -1 do
-    made[#made + 1] = component.make(self, component.type(names[i]))
+    types[#types + 1] = component.type(names[i])
   end
-  local r = component.make(self, info)
-  made[#made + 1] = r
+  types[#types + 1] = info
+  local made = component.make(self, types)
+  local r = made[#made]
   for _, m in ipairs(made) do
     if m == r then
       for _, key in ipairs(holds) do

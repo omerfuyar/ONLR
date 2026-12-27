@@ -190,8 +190,8 @@ return {
     save(test)
     check(read("nodes/start.lua") == start, "the paste is one change, undone")
 
-    -- the menu's first entry, Move up, moves A's thing above its shape: the node file keeps the order, which the inspector shows, and
-    -- the move is one change (DESIGN 13.4)
+    -- the menu's first entry, Move up, moves A's thing above its paint: the node file keeps the order, which the inspector shows, and
+    -- the move is one change (DESIGN 13.4). The shape is first, as the paint needs it, so the game runs it before (DESIGN 5)
     rx, ry = row(2)
     test.click(rx, ry)
     waitUntil(test, function() return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:thing:heading"] ~= nil end, 2)
@@ -200,7 +200,7 @@ return {
     test.key("Return")
     waitText('componentOrder = {')
     save(test)
-    check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
+    check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.shape",%s*"thing",%s*"onlr.paint",%s*}'),
       "Move up writes the order:\n" .. read("nodes/start.lua"))
     -- the preview says which properties a save keeps, as the engine's onlr.save decides: values, curves, gradients, references,
     -- and groups and lists of them, so onlr.saved's pick offers no image or sound (DESIGN 7.3, 12.5)
@@ -216,7 +216,8 @@ return {
     -- adjacent width and height share a Size row with a proportional link, and component rows have a gap between them
     do
       local ordered = test.panel(panelOf(test, "onlr.inspector")).test.rects
-      check(ordered["aaaaaa:thing:heading"].y < ordered["aaaaaa:onlr.shape:heading"].y, "the inspector shows thing above the shape")
+      check(ordered["aaaaaa:onlr.shape:heading"].y < ordered["aaaaaa:thing:heading"].y
+        and ordered["aaaaaa:thing:heading"].y < ordered["aaaaaa:onlr.paint:heading"].y, "the inspector shows thing above the paint")
       local kindRect = ordered["aaaaaa:onlr.shape:kind"]
       local width, height = ordered["aaaaaa:onlr.shape:width"], ordered["aaaaaa:onlr.shape:height"]
       local sizeLink = ordered["aaaaaa:onlr.shape:sizeLink"]
@@ -227,18 +228,29 @@ return {
     test.key("Ctrl+Z")
     save(test)
     check(read("nodes/start.lua") == start, "the move is one change, undone")
-    -- a drag of the shape's heading onto thing's lower half moves the shape after it, as one change; onto its own neighbour's near half it
-    -- would move nothing, so nothing marks it there (DESIGN 13.4)
+    -- a drag of the paint's heading onto thing's lower half moves the paint after it, as one change. The shape cannot go there, as the paint
+    -- needs it, and the pointer says so (DESIGN 13.4)
     do
       local ordered = test.panel(panelOf(test, "onlr.inspector")).test.rects
-      check(ordered["aaaaaa:onlr.shape:heading"].y < ordered["aaaaaa:thing:heading"].y, "the shape is above thing")
+      check(ordered["aaaaaa:onlr.shape:heading"].y < ordered["aaaaaa:onlr.paint:heading"].y
+        and ordered["aaaaaa:onlr.paint:heading"].y < ordered["aaaaaa:thing:heading"].y, "the shape, the paint, which needs it, and thing")
       local panel = test.rect(panelOf(test, "onlr.inspector"))
       local card = ordered["aaaaaa:thing"]
+      local toX, toY = panel.x + 40, panel.y + math.min(card.y + card.height, panel.height) - 8
       local fromX, fromY = inspected("aaaaaa:onlr.shape:heading", 0.2)
-      test.drag(fromX, fromY, panel.x + 40, panel.y + math.min(card.y + card.height, panel.height) - 8)
+      test.press(fromX, fromY)
+      test.move(fromX, fromY + 12)
+      test.move(toX, toY)
+      local note = test.panel(panelOf(test, "onlr.inspector")).test.note
+      check(note == "onlr.paint needs onlr.shape, which runs first", "the pointer says why the shape cannot go there: " .. tostring(note))
+      test.release(toX, toY)
+      save(test)
+      check(read("nodes/start.lua") == start, "the shape stays:\n" .. read("nodes/start.lua"))
+      fromX, fromY = inspected("aaaaaa:onlr.paint:heading", 0.2)
+      test.drag(fromX, fromY, toX, toY)
       waitText('componentOrder = {')
       save(test)
-      check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
+      check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.shape",%s*"thing",%s*"onlr.paint",%s*}'),
         "a drag of a component's heading writes the order:\n" .. read("nodes/start.lua"))
       test.key("Ctrl+Z")
       save(test)

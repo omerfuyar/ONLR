@@ -317,9 +317,11 @@ local function make(node, ctx)
     end
   end
 
-  for _, name in ipairs(names) do
-    component.make(node, component.type(name))
+  local types = {}
+  for i, name in ipairs(names) do
+    types[i] = component.type(name)
   end
+  component.make(node, types)
 end
 
 -- The third step: gives a node's components their values.

@@ -521,11 +521,13 @@ local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pen
   if entry.active ~= nil then
     node._active = entry.active and true or false
   end
-  local made = {}
-  for _, compEntry in ipairs(entry.components or {}) do
-    local info = component.type(compEntry.type)
-    local r = component.make(node, info)
-    made[#made + 1] = r
+  local types = {}
+  for i, compEntry in ipairs(entry.components or {}) do
+    types[i] = component.type(compEntry.type)
+  end
+  local made = component.make(node, types)
+  for i, compEntry in ipairs(entry.components or {}) do
+    local info, r = types[i], made[i]
     local vals = compEntry.values and property.copy(compEntry.values) or {}
     if compEntry.enabled == false then
       vals.enabled = false
