@@ -526,7 +526,7 @@ local function newProjectTest(test, save, waitUntil)
   check(waitUntil(function()
     return not entry("flux").changed
   end), "changed clears after Update")
-  -- the chosen package's Show uses lists the files that use it in a menu, under a heading by kind
+  -- the chosen package's Show uses lists the places that use it in a menu, under their files, as a file's does (DESIGN 13.7)
   do
     local r, p = panelState().rects["tick:bump"], test.rect(packagesId)
     test.click(p.x + r.x + r.width + 60, p.y + r.y + r.height / 2)
@@ -542,7 +542,7 @@ local function newProjectTest(test, save, waitUntil)
   for _, e in ipairs(test.menu()) do
     labels[#labels + 1] = e.label
   end
-  test.match(labels, { "Node files", "nodes/start.lua" }, "the menu lists the node file that uses bump, under its kind")
+  test.match(labels, { "nodes/start.lua", "Start" }, "the menu lists the node that uses bump, under its file")
   test.key("Escape")
   -- None unticks every package that nothing uses, but bump, which the start node uses; Apply asks, then moves them to the trash
   click("none")

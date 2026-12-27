@@ -1,13 +1,14 @@
 -- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, each a row with a tick that says whether the
 -- project holds it, its version and Update, marked unused when nothing uses it. Ticks change nothing until Apply, which adds and
--- removes them all at once; a package that anything uses keeps its tick. The chosen one's details say how many files use it,
--- and Show uses lists them in a menu.
+-- removes them all at once; a package that anything uses keeps its tick. The chosen one's details say how many places use it,
+-- and Show uses lists them in a menu (usedby.lua).
 
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
 local fields = require("fields")
 local shared = require("shared")
+local usedby = require("usedby")
 
 local STYLES = ui.styles()
 
@@ -21,7 +22,7 @@ local Packages = {}
 Packages.__index = Packages
 
 -- What uses each of the project's packages, found when the panel first shows, and forgotten at a change of the project's files.
----@type table<string, { file: string, how: string }[]>?
+---@type table<string, onlr.editor.Use[]>?
 local usesCache
 
 -- the open Packages panels, which a package's manifest, opened, chooses its package in
@@ -141,28 +142,7 @@ local function tickAll(self, on)
   self.message = nil
 end
 
--- The menu of Show uses: the files that use the package, under headings by kind; a click opens one.
-local function showUses(self, list)
-  local kinds = { { "Node files", {} }, { "Graphs", {} }, { "Scripts and other files", {} } }
-  for _, use in ipairs(list) do
-    local kind = project.isNodeFile(use.file) and 1 or (project.graphKind(use.file) and 2 or 3)
-    table.insert(kinds[kind][2], use)
-  end
-  local entries = {}
-  for _, kind in ipairs(kinds) do
-    if #kind[2] > 0 then
-      entries[#entries + 1] = { label = kind[1], heading = true }
-      for _, use in ipairs(kind[2]) do
-        entries[#entries + 1] = { label = use.file, tooltip = use.how, onClick = function()
-          shared.openFile(use.file)
-        end }
-      end
-    end
-  end
-  self.panel:openMenu(entries)
-end
-
--- The chosen package: its description, version and licence, its library, its component types, and how many files use it.
+-- The chosen package: its description, version and licence, its library, its component types, and how many places use it.
 function Packages:details(entry)
   local manifest = entry.theirs or entry.ours or entry.user or {}
   local out = {}
@@ -182,13 +162,7 @@ function Packages:details(entry)
     out[#out + 1] = ui.property("Components", nil, { ui.text(table.concat(entry.types, ", "), { wrap = true }) })
   end
   if entry.theirs then
-    local list = uses()[entry.name] or {}
-    out[#out + 1] = ui.property("Used by", nil, {
-      ui.text(#list == 0 and "Nothing" or ("%d file%s"):format(#list, #list == 1 and "" or "s"), {}),
-      #list > 0 and ui.button("Show uses", { id = "showUses", tooltip = "List the files that use it", onClick = function()
-        showUses(self, list)
-      end }) or false,
-    })
+    out[#out + 1] = usedby.row(self.panel, "packages/" .. entry.name)
   end
   return ui.section(entry.name, { id = "chosen", fold = false, icon = "folderPackage" }, out)
 end
@@ -223,7 +197,7 @@ function Packages:view()
     entries[#entries + 1] = entry
     bucket[#bucket + 1] = ui.row({ gap = 8 }, {
       ui.toggle(on, { id = "tick:" .. entry.name, disabled = locked,
-        tooltip = locked and ("Used by %d file%s; remove those uses first"):format(count, count == 1 and "" or "s")
+        tooltip = locked and ("Used in %d place%s; remove those uses first"):format(count, count == 1 and "" or "s")
           or (on and "In the project" or "Not in the project"),
         onChange = function(value)
           self.want[entry.name] = value ~= holds and value or nil

@@ -8,10 +8,11 @@ local resolve = require("resolve")
 local cache = require("projectfiles")
 local edits = require("projectedits")
 local assets = require("projectassets")
-local absolute, writeFile, walk, getFile, tree = cache.absolute, cache.writeFile, cache.walk, cache.getFile, cache.tree
+local projectuses = require("projectuses")
+local absolute, writeFile, getFile, tree = cache.absolute, cache.writeFile, cache.getFile, cache.tree
 local forgetTypes, scanTypes, edit, copyFolder = cache.forgetTypes, cache.scanTypes, cache.edit, cache.copyFolder
 local replaceFolder, home = cache.replaceFolder, cache.home
-local target, newNodeFile, nodeFiles = edits.target, assets.newNodeFile, assets.nodeFiles
+local target, newNodeFile = edits.target, assets.newNodeFile
 
 -- Where user-added packages live outside projects, when OpenECS has a tool folder.
 local function userPackagesFolder()
@@ -427,81 +428,25 @@ for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.dis
   end)
 end
 
--- What of the project uses each package, each a file and how: a node of a node file with one of its component types, or a file of
--- the project's own, outside packages/, that requires it, a graph that names one of its types, or one that names one of its files.
--- One pass over the project's files finds the uses of every package, so the Packages panel marks each one used or not at once.
+-- What of the project uses each of some packages (projectuses.lua, DESIGN 13.7): what names its folder's files, component types and module. Its
+-- own files do not count. One pass finds the uses of every package, so the Packages panel marks each one used or not at once.
 ---@param names string[]
----@return table<string, { file: string, how: string }[]>
+---@return table<string, onlr.editor.Use[]> uses by the package's name
 local function usesOf(names)
-  local found = {}
-  for _, name in ipairs(names) do
-    found[name] = {}
+  local paths, out = {}, {}
+  for i, name in ipairs(names) do
+    paths[i] = "packages/" .. name
   end
-  if not cache.P then
-    return found
+  local found = projectuses.ofAll(paths)
+  for i, name in ipairs(names) do
+    out[name] = found[paths[i]]
   end
-  local seen = {}
-  local function use(name, file, how)
-    seen[name] = seen[name] or {}
-    if not seen[name][file] then
-      seen[name][file] = true
-      table.insert(found[name], { file = file, how = how })
-    end
-  end
-  local byPrefix = {}
-  for _, name in ipairs(names) do
-    byPrefix[name] = { prefix = name .. ".", own = "packages/" .. name .. "/", quoted = (name:gsub("%p", "%%%0")) }
-  end
-  for _, file in ipairs(nodeFiles()) do
-    for _, node in ipairs(tree(file).order or {}) do
-      for typeName in pairs(node.components) do
-        local name = typeName:match("^([^.]+)%.")
-        local spec = name and byPrefix[name]
-        -- a package's own node files use its types, as its components do, and are not the project's uses
-        if spec and file:sub(1, #spec.own) ~= spec.own then
-          use(name, file, typeName .. " on " .. (node.name or node.path))
-        end
-      end
-    end
-  end
-  walk("", function(path)
-    -- the packages' own files, the engine's too, are not the project's uses: they name one another in their comments and definitions
-    if not path:match("%.lua$") or path:match("^packages/") or path:match("^build/") then
-      return
-    end
-    local text = format.readFile(absolute(path)) or ""
-    if path == "manifest.lua" then
-      -- the manifest names a package's file as a node or an icon; its exclude, which leaves the package's definitions out, is no use
-      local manifest = getFile("manifest.lua")
-      local fields = format.copy(manifest and manifest.data or {})
-      fields.exclude = nil
-      text = format.write(fields, "data")
-    end
-    local graph = path:match("ira%-scripts/") or path:match("ira%-shaders/")
-    for _, name in ipairs(names) do
-      local spec = byPrefix[name]
-      if not (seen[name] and seen[name][path]) then
-        if text:match("require%s*%(?%s*[\"']" .. spec.quoted .. "[\"'.]") then
-          use(name, path, "requires " .. name)
-        elseif graph and text:match("[\"']" .. spec.quoted .. "%.[%w_]+[\"']") then
-          use(name, path, "names a type of " .. name)
-        elseif text:find(spec.own, 1, true) then
-          use(name, path, "names a file of " .. name)
-        end
-      end
-    end
-  end)
-  for _, uses in pairs(found) do
-    table.sort(uses, function(a, b)
-      return a.file < b.file
-    end)
-  end
-  return found
+  return out
 end
 
 -- What of the project uses a package (usesOf).
 ---@param name string
----@return { file: string, how: string }[]
+---@return onlr.editor.Use[]
 local function packageUses(name)
   return usesOf({ name })[name]
 end
@@ -567,7 +512,7 @@ local function changePackages(adds, removes)
     elseif fs.info(absolute("packages/" .. name)) then
       local uses = packageUses(name)
       if #uses > 0 then
-        failed[#failed + 1] = ("%s is used by %d file%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
+        failed[#failed + 1] = ("%s is used in %d place%s, such as %s."):format(name, #uses, #uses == 1 and "" or "s", uses[1].file)
       else
         local done, why = fs.trash(absolute("packages/" .. name))
         if done then
@@ -620,7 +565,7 @@ local function unusedPackages()
 end
 
 -- What of the project uses each of the project's packages, by name (usesOf).
----@return table<string, { file: string, how: string }[]>
+---@return table<string, onlr.editor.Use[]>
 local function usesOfPackages()
   local held = {}
   for _, entry in ipairs(packages()) do

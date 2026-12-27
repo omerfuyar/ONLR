@@ -112,17 +112,13 @@ local function build()
         and not project.graphKind(path) then
         functionsOf(path, items)
       end
-      -- the blocks of every graph, as the graph panel's Ctrl+F finds them, which open it there (DESIGN 13.9)
-      local graphKind = project.graphKind(path)
-      local graphFile = graphKind and project.file(path)
-      local types = graphFile and graphFile.data and project.blockTypes()
-      for _, block in ipairs(types and graphFile.data.blocks or {}) do
-        local id = block.id
-        items[#items + 1] = { kind = "Block", label = shared.blockLabel(block, types), detail = path, open = function()
+      -- the blocks of every graph, as the graph panel's Ctrl+F finds them, and those of its functions, which open there (DESIGN 13.9)
+      for _, block in ipairs(project.graphKind(path) and shared.graphBlocks(path) or {}) do
+        items[#items + 1] = { kind = "Block", label = block.label, detail = block.inside and ("%s  %s"):format(path, block.inside) or path, open = function()
           files.reveal(path)
           local show = ecs.service.get("onlr.showBlock")
           if show then
-            show(path, id)
+            show(path, block.id)
           end
         end }
       end

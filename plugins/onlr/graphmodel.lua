@@ -471,7 +471,7 @@ end
 function model.holders(data)
   local root = data.root or data
   local holders = { root }
-  for _, f in ipairs(root.functions or {}) do
+  for _, f in ipairs(type(root.functions) == "table" and root.functions or {}) do
     holders[#holders + 1] = f
   end
   return holders

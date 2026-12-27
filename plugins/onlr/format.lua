@@ -38,6 +38,16 @@ function format.isName(text)
   return type(text) == "string" and text:match("^[%a_][%w_]*$") ~= nil and not KEYWORDS[text]
 end
 
+---A name in words, as the inspector shows a property: cellSize as "Cell size".
+---@param name string
+---@return string
+function format.words(name)
+  local text = name:gsub("(%l)(%u)", function(a, b)
+    return a .. " " .. b:lower()
+  end):gsub("_", " ")
+  return text:sub(1, 1):upper() .. text:sub(2)
+end
+
 local buffer = require("string.buffer")
 
 local function escape(c)

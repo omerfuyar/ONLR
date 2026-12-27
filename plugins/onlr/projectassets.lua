@@ -4,14 +4,16 @@
 local ecs = require("ecs")
 local fs = require("fs")
 local format = require("format")
-local resolve = require("resolve")
 local cache = require("projectfiles")
 local edits = require("projectedits")
+local uses = require("projectuses")
 local absolute, makeFolder, writeFile, isNodeFile = cache.absolute, cache.makeFolder, cache.writeFile, cache.isNodeFile
 local graphKind, graphType, walk, eachNodeFile = cache.graphKind, cache.graphType, cache.walk, cache.eachNodeFile
 local refresh, getFile, tree = cache.refresh, cache.getFile, cache.tree
 local forgetTypes, scanTypes, emitChanged, dropHistory = cache.forgetTypes, cache.scanTypes, cache.emitChanged, cache.dropHistory
 local saveAll = cache.saveAll
+
+local LINES = 10 -- the most lines of scripts that a rename names, one by one, as still naming the file by its old name
 
 local SCRIPT = [[
 -- %s
@@ -150,84 +152,6 @@ end
 
 -- Files: renaming, moving and deleting (DESIGN 13.7)
 
-local function typeOfScript(path)
-  local name = path:match("^components/(.*)%.lua$")
-  return name and name:gsub("/init$", ""):gsub("/", ".")
-end
-
--- Changes every path and type name that names a file, in every node file and in the manifest.
-local function renameNames(from, to)
-  local p = assert(cache.P)
-  local isFolder = fs.info(absolute(to)) and fs.info(absolute(to)).type == "folder"
-  local function renamed(value)
-    if value == from then
-      return to
-    elseif isFolder and value:sub(1, #from + 1) == from .. "/" then
-      return to .. value:sub(#from + 1)
-    end
-  end
-  local oldType, newType = typeOfScript(from), typeOfScript(to)
-  local changed = {}
-  local function strings(t)
-    local any = false
-    for key, value in pairs(t) do
-      if type(value) == "string" then
-        local new = renamed(value)
-        if new then
-          t[key] = new
-          any = true
-        end
-      elseif type(value) == "table" then
-        any = strings(value) or any
-      end
-    end
-    return any
-  end
-  local function entries(e)
-    local any = false
-    if oldType and newType and oldType ~= newType then
-      for i, name in ipairs(type(e.componentOrder) == "table" and e.componentOrder or {}) do
-        if name == oldType then
-          e.componentOrder[i] = newType
-          any = true
-        end
-      end
-      local values = resolve.component(e, oldType)
-      if values then
-        resolve.dropComponent(e, oldType)
-        local into = resolve.component(e, newType, true)
-        for key, value in pairs(values) do
-          into[key] = value
-        end
-        any = true
-      end
-    end
-    for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-      any = entries(child) or any
-    end
-    if type(e.instance) == "table" then
-      for _, change in pairs(e.instance.changes or {}) do
-        any = entries(change) or any
-      end
-    end
-    return any
-  end
-  for path, file in pairs(p.files) do
-    if file.data then
-      local any = strings(file.data)
-      if file.kind == "node" then
-        any = entries(file.data) or any
-      end
-      if any then
-        changed[#changed + 1] = path
-        dropHistory(path)
-        refresh(file)
-      end
-    end
-  end
-  return changed
-end
-
 ---@return boolean ok
 ---@return string? message
 local function renameFile(from, to)
@@ -240,34 +164,53 @@ local function renameFile(from, to)
   if not saveAll() then
     return false, "The project is not saved."
   end
+  local names = uses.namesOf(from)
   -- fs makes the folders above the new path
   local ok, err = fs.move(absolute(from), absolute(to))
   if not ok then
     return false, err
   end
-  -- The node files that moved are read again under their new paths.
-  local movedFiles = {}
+  -- The files that moved are read again under their new paths, and what was kept of a file that had such a path before is let go.
+  local moved = {}
   for path in pairs(p.files) do
     if path == from or path:sub(1, #from + 1) == from .. "/" then
-      movedFiles[#movedFiles + 1] = path
+      moved[path] = to .. path:sub(#from + 1)
+    elseif path == to or path:sub(1, #to + 1) == to .. "/" then
+      moved[path] = path
     end
   end
-  for _, path in ipairs(movedFiles) do
+  for path in pairs(moved) do
     dropHistory(path)
     p.files[path] = nil
-    getFile(to .. path:sub(#from + 1))
+  end
+  for _, path in pairs(moved) do
+    getFile(path)
   end
   p.nodeFiles = nil
-  local changed = renameNames(from, to)
-  saveAll()
   scanTypes()
+  local changed = {}
+  for _, file in ipairs(uses.rename(names, to)) do
+    changed[#changed + 1] = file.path
+    dropHistory(file.path)
+    refresh(file)
+  end
   forgetTypes(p)
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
     p.chosen = { file = to .. p.chosen.file:sub(#from + 1), paths = p.chosen.paths }
   end
+  -- the panels follow the file before anything else happens, as a panel of a file that is gone would ask for it at the save
   ecs.event.emit("onlr.renamed", { from = from, to = to })
+  saveAll()
   emitChanged(changed, true)
   ecs.event.emit("onlr.types")
+  -- a script is its author's, so the editor changes none, and says which lines still name the file as it was, each a link of the console's
+  local left = uses.inScripts(names)
+  for i = 1, math.min(#left, LINES) do
+    cache.say(("%s:%d still names %s, which is %s now."):format(left[i].file, left[i].line, from, to), nil, "warn")
+  end
+  if #left > LINES then
+    cache.say(("%d more lines of scripts still name %s, which is %s now."):format(#left - LINES, from, to), nil, "warn")
+  end
   return true
 end
 
@@ -397,39 +340,6 @@ local function holderOf(path)
   end
 end
 
----The node files that name a file, for the question before it is deleted.
----@return string[]
-local function usersOf(path)
-  local users = {}
-  local function names(t)
-    for _, value in pairs(t) do
-      if value == path or (type(value) == "string" and value:sub(1, #path + 1) == path .. "/") then
-        return true
-      elseif type(value) == "table" and names(value) then
-        return true
-      end
-    end
-    return false
-  end
-  local typeName = typeOfScript(path)
-  for other, file in pairs(assert(cache.P).files) do
-    if other ~= path and file.data then
-      local uses = names(file.data)
-      if not uses and typeName and file.kind == "node" then
-        local t = tree(other)
-        for _, node in ipairs(t.order) do
-          uses = uses or node.components[typeName] ~= nil
-        end
-      end
-      if uses then
-        users[#users + 1] = other
-      end
-    end
-  end
-  table.sort(users)
-  return users
-end
-
 return {
   newNodeFile = newNodeFile,
   newGraph = newGraph,
@@ -442,5 +352,4 @@ return {
   nodeFilesUsing = nodeFilesUsing,
   nodeFilesWith = nodeFilesWith,
   holderOf = holderOf,
-  usersOf = usersOf,
 }

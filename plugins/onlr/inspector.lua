@@ -15,6 +15,7 @@ local tilepanels = require("tilepanels")
 local rows = require("inspectorrows")
 local inspectorfile = require("inspectorfile")
 local inspectorrunning = require("inspectorrunning")
+local usedby = require("usedby")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -53,8 +54,9 @@ function Inspector:lockToggle(file, paths)
     end })
 end
 
--- A file that the files panel chose: its name, its kind, as the files panel's icon and its New menu tell it, its size, and a node file's nodes (DESIGN 13.7).
-local function chosenFileSubject(out)
+-- A file that the files panel chose: its name, its kind, as the files panel's icon and its New menu tell it, its size, a node file's nodes,
+-- and how many places use it (DESIGN 13.7).
+local function chosenFileSubject(self, out)
   local path = assert(shared.chosenFile)
   local isNode = project.isNodeFile(path)
   local known = fs.kindOf(path)
@@ -75,6 +77,7 @@ local function chosenFileSubject(out)
   for _, row in ipairs(items) do
     out[#out + 1] = property(row[1], nil, { ui.text(row[2], { grow = 1, wrap = true }) })
   end
+  out[#out + 1] = usedby.row(self.panel, path)
   out[#out + 1] = ui.notice("info", "Double-click in Files to open.")
 end
 
@@ -116,8 +119,9 @@ function Inspector:view(surface)
     local file = project.file(shared.chosenFile)
     if file and file.kind == "tileset" then
       tilepanels.inspect(out, self, shared.chosenFile)
+      out[#out + 1] = usedby.row(self.panel, shared.chosenFile)
     else
-      chosenFileSubject(out)
+      chosenFileSubject(self, out)
     end
   else
     inspectorfile.build(self, out)

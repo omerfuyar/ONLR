@@ -152,7 +152,8 @@ end
 -- What the question before a delete adds: the files that name the file.
 local function usersNote(path)
   local users = project.usersOf(path)
-  return #users > 0 and "These files name it: " .. table.concat(users, ", ") .. "." or ""
+  local shown, left = table.concat(users, ", ", 1, math.min(#users, 10)), #users - 10
+  return #users > 0 and ("These files name it: %s%s."):format(shown, left > 0 and (" and %d more"):format(left) or "") or ""
 end
 
 -- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile), and a rename goes on in what names the file.

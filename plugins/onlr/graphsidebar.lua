@@ -188,6 +188,28 @@ function sidebar.leave(self, depth)
   return true
 end
 
+---Shows a block where it is, chosen and in the middle of the view: one of a function in that function, as if the user went into it, and one
+---of the graph itself out of every function (DESIGN 13.9).
+---@param self onlr.editor.Graph
+---@param id string the block's; an error in a function names the block that uses it too, before the function's own: c4k8wd_b3x9mz (DESIGN 6.8)
+function sidebar.showBlock(self, id)
+  local file = self.file and project.file(self.file)
+  if not (file and file.data) then
+    return
+  end
+  id = id:match("[^_]+$") or id
+  local holder
+  for _, f in ipairs(file.data.functions or {}) do
+    holder = holder or model.blockOf(f, id) and f.id or nil
+  end
+  if holder ~= (self.inside and self.inside[#self.inside]) then
+    self.inside = holder and { holder } or nil
+    self:dropPictures()
+  end
+  self:choose({ id })
+  ui.fit(self.panel, "board", { id })
+end
+
 ---Adds a function to the graph, of no pins, with its Inputs and Outputs, and goes into it (DESIGN 13.9).
 ---@param self onlr.editor.Graph
 ---@param name string?

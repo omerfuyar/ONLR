@@ -593,7 +593,7 @@ function rows.control(self, subject, id, decl, value, set)
           if mine then
             nodeview.startPick(nil)
           else
-            nodeview.startPick({ id = id, file = subject.file, label = decl.name and shared.words(decl.name) or "the reference", needs = needs, set = set })
+            nodeview.startPick({ id = id, file = subject.file, label = decl.name and format.words(decl.name) or "the reference", needs = needs, set = set })
           end
         end,
       }),
@@ -625,7 +625,7 @@ local SHORT_LABELS = {
 }
 
 local function shortLabel(name)
-  return SHORT_LABELS[name] or shared.words(name)
+  return SHORT_LABELS[name] or format.words(name)
 end
 rows.shortLabel = shortLabel
 
@@ -764,7 +764,7 @@ local function shaderValues(self, subject, out, id, path, values, set)
       whole[v.name] = new
       set(whole, live)
     end
-    local name = shared.words(v.name)
+    local name = format.words(v.name)
     local control
     if decl.kind == "numbers" then
       local parts = {}
@@ -798,7 +798,7 @@ end
 ---@param lock onlr.editor.Lock?
 ---@param lockKey? string
 function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, lockKey)
-  local name = title or shared.words(decl.name or "")
+  local name = title or format.words(decl.name or "")
   local description = decl.options and decl.options.description
   if decl.kind == "group" or decl.kind == "list" then
     -- a group and a list fold, as a component does, under a heading whose click unfolds them, folded until the user opens them; the
@@ -845,7 +845,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           if fieldValue ~= MIXED and field.default ~= nil and not format.same(fieldValue, field.default) then
             differs = true
           end
-          local tip = field.options and field.options.description or shared.words(field.name)
+          local tip = field.options and field.options.description or format.words(field.name)
           parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, function(new, live)
             local whole = copy(group)
             whole[field.name] = new
@@ -897,9 +897,9 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             end
           end
           local parts = {
-            labelled(shortLabel(field.name), field.options and field.options.description or shared.words(field.name),
+            labelled(shortLabel(field.name), field.options and field.options.description or format.words(field.name),
               number(id .. "." .. field.name, v1, setPairField(field, nextField), field)),
-            labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or shared.words(nextField.name),
+            labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or format.words(nextField.name),
               number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
           }
           if spec.link then
