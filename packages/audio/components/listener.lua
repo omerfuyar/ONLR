@@ -8,6 +8,7 @@ local onlr = require("onlr")
 local Listener = {}
 
 Listener.description = "Audio listener position for positional sounds."
+Listener.editorIcon = "onlr.listener"
 
 Listener.distanceModel = onlr.property.choice("inverseclamped", {
   choices = { "none", "inverse", "inverseclamped", "linear", "linearclamped", "exponent", "exponentclamped" },
@@ -53,23 +54,6 @@ function Listener:lateUpdate()
   if running == self then
     apply(self)
   end
-end
-
-function Listener:drawMarks(chosen)
-  love.graphics.setColor(1, 0.85, 0.4, chosen and 1 or 0.7)
-  love.graphics.setLineWidth(2)
-  local x, y = 0, 0
-  local view = self.node.components.onlr.camera.view
-  if view then
-    x, y = view.posX, view.posY
-  end
-  love.graphics.circle("line", x, y, 6)
-  love.graphics.line(x - 10, y, x - 6, y)
-  love.graphics.line(x + 6, y, x + 10, y)
-end
-
-function Listener:bounds()
-  return -10, -8, 20, 16
 end
 
 return Listener

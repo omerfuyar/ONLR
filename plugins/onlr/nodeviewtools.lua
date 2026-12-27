@@ -4,6 +4,7 @@
 local project = require("project")
 local runners = require("runners")
 local tile = require("tile")
+local viewicons = require("nodeviewicons")
 
 local tools = {}
 
@@ -188,11 +189,12 @@ local function onGrip(x, y, dx, dy, sx, sy)
   return along >= 14 and along <= tools.HANDLE + 6 and across <= 6
 end
 
--- The nodes under a point of the view, the one that draws last first.
+-- The nodes under a point of the view, as a click takes them: those by whose icons it is, which show above every node (DESIGN 13.3), then
+-- the one that draws last first.
 ---@param self onlr.editor.View
 function tools.hits(self, sx, sy)
   local wx, wy = self:toWorld(sx, sy)
-  local found = {}
+  local found, markers = viewicons.iconsAt(self, sx, sy), viewicons.markers(self)
   for i = #self.nodes, 1, -1 do
     local node = self.nodes[i]
     local hit
@@ -202,9 +204,9 @@ function tools.hits(self, sx, sy)
       local x, y = tools.worldToNode(node.place, wx, wy)
       hit = x >= node.rect[1] and y >= node.rect[2] and x <= node.rect[1] + node.rect[3] and y <= node.rect[2] + node.rect[4]
     else
-      -- A node without bounds shows as a marker at its place.
-      local mx, my = self:toScreen(node.place[5], node.place[6])
-      hit = math.abs(sx - mx) <= 7 and math.abs(sy - my) <= 7
+      -- a node that holds seen ones shows as a square at its place
+      local marker = markers.of[node.path]
+      hit = marker ~= nil and not marker.icon and viewicons.isAt(self, marker, sx, sy)
     end
     if hit then
       found[#found + 1] = node.path

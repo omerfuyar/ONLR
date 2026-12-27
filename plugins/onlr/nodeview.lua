@@ -1,7 +1,8 @@
 -- The node view (DESIGN 13.3), and the functions Play, Play this node, Pause, Step and Stop.
 -- A node view shows a view of a node file: the preview draws the nodes into a frame, and the panel draws over it
 -- the grid, the window's frame, the outlines of the chosen nodes and the handles of the tool (DESIGN 12.3).
--- Drawing lives in nodeviewdraw.lua, the tools in nodeviewtools.lua and shapetool.lua, pointer input and drops in nodeviewinput.lua.
+-- Drawing lives in nodeviewdraw.lua, the icons of nodes with nothing to see in nodeviewicons.lua, the tools in nodeviewtools.lua and
+-- shapetool.lua, pointer input and drops in nodeviewinput.lua.
 
 local ecs = require("ecs")
 local project = require("project")
@@ -16,6 +17,7 @@ local tools = require("nodeviewtools")
 local shapetool = require("shapetool")
 local viewdraw = require("nodeviewdraw")
 local viewinput = require("nodeviewinput")
+local viewicons = require("nodeviewicons")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
 -- focused graph panel (DESIGN 13.9). Until then, there is none.
@@ -67,6 +69,10 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field press table? active pointer press before a drag begins
 ---@field live boolean? whether the view shows the running game
 ---@field background string? the project's background, as "#rrggbb", from the last frame; black until one came
+---@field markers table? the nodes without bounds, by their icons, which nodeviewicons.lua keeps
+---@field pointerX number? where the pointer is over the view, in layout units; nil while it is not
+---@field pointerY number?
+---@field pointed string[]? the names under the pointer that the last draw showed
 local View = {}
 View.__index = View
 
@@ -80,12 +86,14 @@ local HEADER = viewdraw.HEADER
 local NO_MARKS = {}
 
 ---What a node view shows over the nodes, or of them (similar to Blender's overlays), each of which the Overlays bar turns for the node view that
----had the focus last (DESIGN 13.3): the grid, the window's frame, the tool's handles with the chosen nodes' outlines, the components'
----marks (drawMarks), the shaders (drawTreeEditor) and what moves while chosen (updateEditor). Each view keeps its own, all on at first.
+---had the focus last (DESIGN 13.3): the grid, the window's frame, the tool's handles with the chosen nodes' outlines, the icons of nodes
+---with nothing to see, the components' marks (drawMarks), the shaders (drawTreeEditor) and what moves while chosen (updateEditor). Each
+---view keeps its own, all on at first.
 local OVERLAYS = {
   { id = "grid", icon = "grid", label = "Grid" },
   { id = "frame", icon = "window", label = "Window frame" },
   { id = "gizmos", icon = "axes", label = "Handles and outlines of selected nodes" },
+  { id = "icons", icon = "onlr.place", label = "Icons of nodes that draw nothing (such as sounds)" },
   { id = "marks", icon = "target", label = "Marks (such as camera bounds or light range)" },
   { id = "shaders", icon = "sparkle", label = "Shaders" },
   { id = "motion", icon = "motion", label = "Animate sprites, particles, and shaders while their node is selected" },
@@ -602,6 +610,13 @@ function View:event(event)
     self.visible = true
   elseif kind == "hidden" then
     self.visible = false
+  elseif kind == "pointerLeave" then
+    -- nothing is under the pointer any more: neither an icon, whose name shows, nor the dropdown
+    viewicons.follow(self, nil)
+    if self.pickerHover then
+      self.pickerHover = nil
+      self.panel:redraw()
+    end
   elseif kind == "dragOver" then
     self:ghostAt(event)
   elseif kind == "dragLeave" then
@@ -610,6 +625,7 @@ function View:event(event)
     self:drop(event)
   elseif self.picker and not self.drag and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")
     and (event.y or 0) / self.scale < HEADER then
+    viewicons.follow(self, nil)
     -- the bar at the top holds the dropdown, which a press opens (DESIGN 13.9)
     local over = (event.x or 0) / self.scale < 6 + math.min(self.width - 12, 360)
     if over ~= (self.pickerHover == true) then
@@ -649,9 +665,10 @@ function View:saveState()
 end
 
 -- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, a drop from another
--- application that hovers, and the Shape tool's handles (OpenECS DESIGN 4.1)
+-- application that hovers, the Shape tool's handles, and the icons with the names under the pointer (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
+  state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
   return state
@@ -1067,7 +1084,7 @@ functions = {
   lockChosen = { sig = "void()", doc = "Lock or unlock the selected nodes in the node view", fn = onChosen(function(file, paths)
     toggleMarks("locked", file, paths)
   end) },
-  toggleOverlay = { sig = "void(string id)", doc = "Show or hide an overlay of the node view that had the focus last: grid, frame, gizmos, marks, shaders or motion",
+  toggleOverlay = { sig = "void(string id)", doc = "Show or hide an overlay of the node view that had the focus last: grid, frame, gizmos, icons, marks, shaders or motion",
     fn = function(id)
       local view = overlaid()
       if view then

@@ -100,10 +100,10 @@ return {
                   split = "horizontal",
                   -- Game holds more than Transform, with its window's dropdown, Turn and Touch, so it takes more of the row, and each
                   -- fits one line at 1920 across; Overlays, at the Game bar's right, as the owner chose on 2026-12-04, is as wide as its
-                  -- six icons (DESIGN 13.3)
-                  { share = 9,  panels = { { type = "onlr.transform" } } },
-                  { share = 11, panels = { { type = "onlr.game" } } },
-                  { size = 236, panels = { { type = "onlr.overlays" } } },
+                  -- seven icons (DESIGN 13.3)
+                  { share = 10, panels = { { type = "onlr.transform" } } },
+                  { share = 13, panels = { { type = "onlr.game" } } },
+                  { size = 274, panels = { { type = "onlr.overlays" } } },
                 },
                 { share = 1, panels = { { type = "onlr.view" } } },
               },

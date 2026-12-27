@@ -22,6 +22,13 @@ local ICONS = {
   -- compact dependency indicators on component headers: needs (arrow into plug) and neededBy (outgoing arrow from plug)
   needs = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h7"/><path d="M6 5l3 3-3 3"/><circle cx="12" cy="8" r="2.2"/></svg>]],
   neededBy = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="8" r="2.2"/><path d="M7 8h7"/><path d="M11 5l3 3-3 3"/></svg>]],
+  -- the nodes that have nothing to see, in the node view (DESIGN 13.3), which component types name as their editorIcon (6.5): a speaker, a
+  -- pair of headphones for what hears, a clock, and a cross for a node without components; and for the Overlays bar, a place's pin
+  sound = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 6h3l4-4v12l-4-4H1z" fill="currentColor" stroke="none"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5"/><path d="M12.5 3a7 7 0 0 1 0 10" stroke-width="1.5"/></svg>]],
+  listener = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10V8a5 5 0 0 1 10 0v2"/><rect x="1" y="9" width="4" height="5" rx="1" fill="currentColor" stroke="none"/><rect x="11" y="9" width="4" height="5" rx="1" fill="currentColor" stroke="none"/></svg>]],
+  timer = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 2"/></svg>]],
+  empty = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v12M2 8h12"/></svg>]],
+  place = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 14.5C5 11 3.5 8.8 3.5 6.5a4.5 4.5 0 0 1 9 0c0 2.3-1.5 4.5-4.5 8z"/><circle cx="8" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg>]],
   -- upward arrow into a bar, for applying an instance's changes to its base (DESIGN 13.5)
   apply = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M8 14V6"/><path d="M4.5 9.5L8 6l3.5 3.5"/></svg>]],
 }

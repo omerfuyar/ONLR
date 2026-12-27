@@ -5,6 +5,7 @@ local onlr = require("onlr")
 local Every = {}
 
 Every.description = "A test component with every property kind."
+Every.editorIcon = "onlr.place"
 
 Every.flag = onlr.property.bool(true)
 Every.count = onlr.property.integer(3, { min = 0, max = 10 })
