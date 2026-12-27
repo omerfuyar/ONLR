@@ -5,6 +5,7 @@ local onlr = require("onlr")
 local WalkTo = {}
 
 WalkTo.needs = { "astar.mover" }
+WalkTo.color = onlr.property.color({ 1, 0.8, 0.3, 0.7 }, { description = "Line color for the remaining path" })
 
 -- The pointer in the game: the top node's screen turns the window's place into the game's.
 local function pointer(x, y)
@@ -32,7 +33,7 @@ function WalkTo:draw()
   for i = 1, #path, 2 do
     points[#points + 1], points[#points + 2] = self.node:toLocal(path[i], path[i + 1])
   end
-  love.graphics.setColor(1, 0.8, 0.3, 0.7)
+  love.graphics.setColor(self.color)
   love.graphics.setLineWidth(2)
   love.graphics.line(points)
   love.graphics.setColor(1, 1, 1, 1)

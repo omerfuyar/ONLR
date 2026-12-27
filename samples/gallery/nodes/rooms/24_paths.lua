@@ -7,7 +7,7 @@ return {
   name = "Paths",
   components = {
     room = {
-      about = "astar reads the level's grids: a click walks the ball there, round collidable walls and the swamp, whose tiles cost 4, along the road, which costs 0.5. A right click puts or takes a wall.",
+      about = "astar reads the grids: left click walks 1x1 and 2x2 units round walls and swamp (cost 4) along roads (0.5). Right click toggles walls; walking units repath live.",
       title = "Paths",
     },
   },
@@ -62,7 +62,7 @@ return {
                   "0 0 0 0 2 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2",
                   "0 0 0 0 2 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 2",
                   "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2",
-                  "0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2",
+                  "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2",
                   "0 0 0 0 2 0 0 0 0 0 0 0 2 2 2 2 2 2 2 2 2",
                   "0 0 0 0 2 0 2",
                   "0 0 0 0 0 0 2",
@@ -92,6 +92,21 @@ return {
         },
         astar = { mover = { speed = 140 } },
         walkto = {},
+      },
+    },
+    {
+      id = "b1gw24",
+      name = "Big walker",
+      posX = 56,
+      posY = 304,
+      z = 2,
+      components = {
+        onlr = {
+          paint = { color = { 0.35, 0.8, 1, 1 } },
+          shape = { kind = "rectangle", width = 36, height = 36, origin = { x = 18, y = 18 } },
+        },
+        astar = { mover = { width = 2, height = 2, speed = 110 } },
+        walkto = { color = { 0.35, 0.8, 1, 0.7 } },
       },
     },
   },
