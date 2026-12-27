@@ -7,7 +7,7 @@ function Guard:load()
 end
 
 function Guard:stateChanged(event, from, to)
-  self.heard[#self.heard + 1] = event .. ":" .. from .. ">" .. to
+  self.heard[#self.heard + 1] = (event or "") .. ":" .. (from or "") .. ">" .. to
 end
 
 return Guard

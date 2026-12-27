@@ -76,13 +76,12 @@ Pending areas, planned with the owner before building:
 - **Open package limits (DESIGN 11.4–11.18):**
   - `binser`: threaded writes.
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
-  - `statemachine`: `stateChanged` for the initial state; state diagram in Node view.
+  - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
   - `astar`: Jump Point Search.
   - `onlr.grid` / Tiles: partial batch rebuilds; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
-  - `particles`: image `offset` property (currently set via `get()`).
-  - `physics`: Box2D gear joint; collision groups matching `shadows`.
+  - `physics`: collision groups matching `shadows`.
   - `shadows`: heights, rooms, stars, normal/height maps, particle lights with `particles.emitter`.
   - `suit`: row/column layout components for child widgets.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.

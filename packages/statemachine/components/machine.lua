@@ -8,6 +8,7 @@ local machine = require("statemachine")
 ---@class statemachine.machine : onlr.Component
 ---@field private fsm table lua-state-machine's machine
 ---@field private built table[] the events that the machine was made of, to tell when a script changed them
+---@field private _notified boolean? whether stateChanged has been sent at least once
 local Machine = {}
 
 Machine.description = "Finite state machine for the node."
@@ -55,6 +56,7 @@ function Machine:build(state)
     events = events,
     callbacks = {
       onstatechange = function(_, event, from, to)
+        self._notified = true
         self.node:send("stateChanged", event, from, to)
       end,
     },
@@ -83,7 +85,16 @@ end
 
 -- The machine is made when it loads, so another component's start may fire its events already.
 function Machine:load()
+  self._notified = false
   self:build(self.initial)
+end
+
+-- Tells the node its initial state once every component has loaded and enabled, unless an event already fired (DESIGN 11.17).
+function Machine:start()
+  if not self._notified and self.initial ~= "" then
+    self._notified = true
+    self.node:send("stateChanged", nil, nil, self.fsm.current)
+  end
 end
 
 -- A script's change of the events makes the machine again, in the state that it is in (DESIGN 11.3).
