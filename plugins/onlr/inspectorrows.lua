@@ -1025,28 +1025,4 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
   end
 end
 
--- The mark of a value that an instance's change sets: an apply button (when one node is chosen) beside the reset button that puts
--- back the base's value (DESIGN 13.5).
-local function markButtons(id, reset, apply, applyTip, slot)
-  local list = {}
-  if apply then
-    list[#list + 1] = ui.button({ { icon = "onlr.apply", color = "accent" } }, {
-      id = id .. ":apply", slot = slot, tooltip = applyTip or "Apply override to base", onClick = apply,
-    })
-  end
-  list[#list + 1] = ui.button({ { icon = "reset", color = "accent" } }, {
-    id = id .. ":reset", slot = slot, tooltip = "Reset override to base value", onClick = reset,
-  })
-  return list
-end
-rows.markButtons = markButtons
-
-function rows.resetMark(id, reset, apply, applyTip)
-  local list = markButtons(id, reset, apply, applyTip)
-  if #list == 1 then
-    return list[1]
-  end
-  return ui.row({ gap = 2, align = "center" }, list)
-end
-
 return rows

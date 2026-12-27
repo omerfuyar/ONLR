@@ -15,6 +15,7 @@ local tilepanels = require("tilepanels")
 local rows = require("inspectorrows")
 local inspectorfile = require("inspectorfile")
 local inspectorrunning = require("inspectorrunning")
+local instanceChanges = require("changes")
 local usedby = require("usedby")
 
 local STYLES = ui.styles()
@@ -34,6 +35,7 @@ local property = rows.property
 ---@field drops table[] the rows of the last draw that take a dragged file or node
 ---@field scale number the surface's pixels for each layout unit, at the last draw
 ---@field lock { file: string, paths: string[] }? the nodes that it keeps showing while others are chosen
+---@field reveal string? the id of an element that the next show scrolls to
 ---@field shown ui.Element? the elements of the last draw
 local Inspector = {}
 Inspector.__index = Inspector
@@ -130,6 +132,16 @@ function Inspector:view(surface)
   -- the ids, not the elements, which ui uses again after the show (OpenECS-std DESIGN 5)
   self.ids = fields.ids(shown)
   return shown
+end
+
+-- Scrolls to what something asked for, such as the row of a change that the list of an instance's changes goes to (DESIGN 13.5), once the
+-- show has laid it out; what does not show is not looked for again.
+function Inspector:afterShow()
+  local id = self.reveal
+  self.reveal = nil
+  if id then
+    ui.reveal(self.panel, "inspector", id)
+  end
 end
 
 -- The rectangles of the elements that have ids, as the last show laid them out, for a test (DESIGN 16).
@@ -244,7 +256,7 @@ end
 function Inspector:testState()
   -- The file that it shows is not read back; a test reads it here.
   return { folded = self.folded, lock = self.lock, file = shared.chosenFile, files = shared.chosenFiles, dropHover = self.dropHover,
-    rects = self:rects() }
+    rects = self:rects(), changes = instanceChanges.shown() }
 end
 
 function Inspector:destroy()
@@ -263,7 +275,7 @@ local panelType = ui.panelType({
     "onlr.runningTree", "onlr.runningValues", "onlr.picking", "onlr.shown", "onlr.tile", "onlr.disk",
   },
   create = Inspector.create,
-  view = Inspector.view,
+  view = Inspector.view, afterShow = Inspector.afterShow,
   event = Inspector.event,
   saveState = Inspector.saveState, testState = Inspector.testState,
   destroy = Inspector.destroy,

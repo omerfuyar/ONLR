@@ -51,7 +51,7 @@ Pending areas, planned with the owner before building:
   - Investigate flaky turn-snap check in `samples/editor/editortest_nodeview.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
 - **Candidate editor ideas (from Unity, undecided):**
   - Node view: camera preview inset.
-  - Inspector: color-picker eyedropper; summary list of an instance's overrides.
+  - Inspector: color-picker eyedropper.
   - Files: favorite folders.
   - Running game: Shape tool handles in running view (DESIGN 12.6).
   - Search: text inside files.

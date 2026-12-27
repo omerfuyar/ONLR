@@ -1,6 +1,6 @@
 -- The node hierarchy (DESIGN 13.4): the tree of the node file whose view has the focus, from its first node.
--- An instance's nodes show from its base, marked as an instance's (DESIGN 13.5). It keeps the rows it shows until the tree, the
--- open nodes, the marks or the search change, and builds only those in view.
+-- An instance's nodes show from its base, and those that it changes are marked (DESIGN 13.5). It keeps the rows it shows until the tree,
+-- the open nodes, the marks or the search change, and builds only those in view.
 
 local ecs = require("ecs")
 local ui = require("ui")
@@ -11,7 +11,7 @@ local nodeview = require("nodeview")
 local console = require("console")
 local fs = require("fs")
 local shared = require("shared")
-local applybase = require("applybase")
+local instanceChanges = require("changes")
 
 local STYLES = ui.styles()
 local STATE_VERSION = 1
@@ -26,7 +26,7 @@ local STATE_VERSION = 1
 ---@field seenRunning table<integer, true> the running game's nodes shown once, which open the first time
 ---@field search string? the search's text
 ---@field renaming { file: string, path: string }? the node whose name is typed in its row
----@field rows table? the kept rows: the tree's nodes, the shown ones' paths, and what they were made from
+---@field rows table? the kept rows: the tree's nodes, the shown ones' paths, those that an instance changes, and what they were made from
 local Hierarchy = {}
 Hierarchy.__index = Hierarchy
 
@@ -64,6 +64,13 @@ local function matches(node, search)
   return ui.matches(search, node.name or "")
 end
 
+-- The accent for a node that an instance changes and that is off or hidden, dimmed as the text of another such node is.
+local function dimAccent()
+  local accent = ecs.setting.get("ecs.colorAccent")
+  local color = type(accent) == "string" and accent:match("^#%x%x%x%x%x%x")
+  return color and color .. "99" or "accent"
+end
+
 -- The nodes of the tree element, from a node of the file: a closed node's children are not made, as they do not show. With a search,
 -- only the nodes that match and those above them show, all open; nil when none under the node matches.
 local function treeNodes(node, open, search, opened, marked)
@@ -95,7 +102,8 @@ local function treeNodes(node, open, search, opened, marked)
     end
     opened[node.path] = true
   end
-  local color = #node.errors > 0 and "error" or (not node.active or hidden) and "textDim" or not node.own and "accent" or nil
+  local dimmed = not node.active or hidden
+  local color = #node.errors > 0 and "error" or marked.changed[node.path] and (dimmed and marked.dimAccent or "accent") or dimmed and "textDim" or nil
   return { id = node.path, label = label, name = node.name or "", color = color, children = children, marks = marks }
 end
 
@@ -335,6 +343,8 @@ function Hierarchy:menu(file, id, x, y)
     return
   end
   local isFirst = node == first
+  -- all that an instance changes, or what it changes of the node, as the list in the inspector applies it (DESIGN 13.5)
+  local all = one and instanceChanges.all(file, id) or nil
   -- where the node is among its parent's children, for the moves, which take one node
   local siblings = node.parent and node.parent.children or {}
   local at = 0
@@ -374,10 +384,7 @@ function Hierarchy:menu(file, id, x, y)
     { label = "Save as node file", enabled = one, onClick = function()
       say(project.saveAsNodeFile(file, { id }, { shared.freeNodeFile(node.name) }))
     end },
-    (function()
-      local act = one and applybase.action(file, id) or { enabled = false, label = "Apply to base" }
-      return { label = "Apply to base", enabled = act.enabled, tooltip = act.tooltip, onClick = act.run }
-    end)(),
+    { label = "Apply all to base", enabled = all ~= nil and all.enabled, tooltip = all and all.tooltip, onClick = all and all.run },
     { label = "Open base", enabled = one and (node.instanceOf ~= nil or (not node.own and node.holder ~= nil)), onClick = function()
       nodeview.openFile(node.instanceOf or node.holder.instance.base)
     end },
@@ -387,13 +394,16 @@ end
 -- The rows of the file's tree, kept until the tree, the open nodes, the marks or the search change: the tree element's nodes, and the
 -- paths of the shown ones, in order.
 function Hierarchy:rowsOf(file, tree)
-  local hidden, locked, rows = project.setting("hidden"), project.setting("locked"), self.rows
-  if rows and rows.tree == tree and rows.hidden == hidden and rows.locked == locked and rows.search == self.search and rows.opened == self.opened then
+  local hidden, locked, dim, rows = project.setting("hidden"), project.setting("locked"), dimAccent(), self.rows
+  if rows and rows.tree == tree and rows.hidden == hidden and rows.locked == locked and rows.dim == dim and rows.search == self.search
+    and rows.opened == self.opened then
     return rows
   end
   local search = self.search
   local open = search and {} or self.open
-  local top = treeNodes(tree.first, self.open, search, open, { hidden = nodeview.marks("hidden", file), locked = nodeview.marks("locked", file) })
+  local changed = instanceChanges.marked(tree)
+  local top = treeNodes(tree.first, self.open, search, open, { hidden = nodeview.marks("hidden", file), locked = nodeview.marks("locked", file),
+    changed = changed, dimAccent = dim })
   local shown = {}
   local function note(node)
     shown[#shown + 1] = node.id
@@ -404,7 +414,8 @@ function Hierarchy:rowsOf(file, tree)
   if top then
     note(top)
   end
-  rows = { tree = tree, hidden = hidden, locked = locked, search = search, opened = self.opened, nodes = { top }, open = open, shown = shown }
+  rows = { tree = tree, hidden = hidden, locked = locked, dim = dim, search = search, opened = self.opened, nodes = { top }, open = open, shown = shown,
+    changed = changed }
   self.rows = rows
   return rows
 end
@@ -584,7 +595,7 @@ function Hierarchy:testState()
     end
   end
   return { open = self.open, file = self.openFile, chosen = chosen.file == self.openFile and chosen.paths or {}, marks = marks,
-    running = shared.running and nodeview.running().playing }
+    changed = self.rows and self.rows.changed or {}, running = shared.running and nodeview.running().playing }
 end
 
 ecs.panel.registerType(ui.panelType({
