@@ -55,6 +55,12 @@ Pending areas, planned with the owner before building:
   - Running game: Shape tool handles in running view (DESIGN 12.6).
   - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
+- **Found while building, undecided (2026-12-28):**
+  - Node hierarchy: a node chosen in the node view does not show while a node above it is closed (13.4).
+  - Many nodes chosen: the items of lists that differ cannot be edited together (13.4).
+  - Instances: a node that an instance adds cannot go to the base, and no one button puts all changes back (13.5).
+  - Running game, in the inspector (12.6): a drag of a slider or of a number reaches the game at its release, where a drag in the node view goes along; a Keep button that comes up in mid-drag would make the slider narrower, so its place must be kept. A list's items cannot be added or taken out.
+  - Shape tool: a handle that turns an emitter's area (13.3).
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
@@ -92,8 +98,9 @@ Pending areas, planned with the owner before building:
 ## OpenECS and OpenECS-std
 
 - **Open items from the 2026-12-02 generic audit (still to plan):**
-  - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; `files.setFolder` and `console.setFolder`; layout actions taking a panel and open-panel list; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
+  - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; a list of the open panels; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
   - Generic registries & settings: Tools and workspaces menus as fixed title-bar parts; theme colors restricted to `ecs.color*`; `ui` fixed English; `syntax` built-in grammars; `console` VS Code default; root-only folder matching in `fs.registerKind` (so nested `levels/nodes/a.lua` is not tagged as a node file); new-panel share, panel minimum sizes, tree/table styles; plugin search paths and build helper; shuild `-o`; letting the user choose where OpenECS's data folder lives.
+- **Values that differ between the chosen nodes (13.4):** `ui.number` without a number, as an empty field that keeps its width, its sums and its limits, where ONLR puts a text field now; and a toggle that shows that they differ, where it shows as off (a look, so ask first).
 
 ## Tasks
 
