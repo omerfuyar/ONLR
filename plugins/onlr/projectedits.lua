@@ -619,9 +619,16 @@ local function removeComponent(file, paths, typeName)
   return changed, message
 end
 
--- Moves a component of the nodes up or down in their order, by steps, as one change (DESIGN 13.4). Each node writes its whole
--- order, or none when it is the order that it would have without one: by the names, or its base's.
-local function moveComponent(file, paths, typeName, steps)
+-- Moves a component of the nodes to before or after another of them in their order, as one change (DESIGN 13.4). Each node writes its
+-- whole order, or none when it is the order that it would have without one: by the names, or its base's.
+local function moveComponent(file, paths, typeName, where, other)
+  local function placeOf(order, wanted)
+    for i, name in ipairs(order) do
+      if name == wanted then
+        return i
+      end
+    end
+  end
   return edit("Move " .. typeName, function(touch)
     touch(file)
     for _, node in ipairs((nodesOf(file, paths))) do
@@ -630,15 +637,9 @@ local function moveComponent(file, paths, typeName, steps)
         names[#names + 1] = name
       end
       local order = resolve.ordered(node.componentOrder, names)
-      local at
-      for i, name in ipairs(order) do
-        if name == typeName then
-          at = i
-        end
-      end
-      if at then
-        table.remove(order, at)
-        table.insert(order, math.max(1, math.min(#order + 1, at + steps)), typeName)
+      if typeName ~= other and node.components[typeName] and node.components[other] then
+        table.remove(order, placeOf(order, typeName))
+        table.insert(order, placeOf(order, other) + (where == "after" and 1 or 0), typeName)
         local default = resolve.ordered(not node.own and node.base.componentOrder or nil, names)
         local t = target(node, true)
         t.componentOrder = table.concat(order, ",") ~= table.concat(default, ",") and order or nil

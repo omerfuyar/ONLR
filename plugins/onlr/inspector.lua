@@ -327,7 +327,7 @@ function Inspector.create(panel, saved, version)
     self.folded = saved.folded or {}
     self.lock = type(saved.lock) == "table" and type(saved.lock.file) == "string" and type(saved.lock.paths) == "table" and saved.lock or nil
   end
-  panel:acceptDrops({ "file-list", "onlr.node" })
+  panel:acceptDrops({ "file-list", "onlr.node", "onlr.component" })
   return self
 end
 

@@ -226,6 +226,23 @@ return {
     test.key("Ctrl+Z")
     save(test)
     check(read("nodes/start.lua") == start, "the move is one change, undone")
+    -- a drag of the shape's heading onto thing's lower half moves the shape after it, as one change; onto its own neighbour's near half it
+    -- would move nothing, so nothing marks it there (DESIGN 13.4)
+    do
+      local ordered = test.panel(panelOf(test, "onlr.inspector")).test.rects
+      check(ordered["aaaaaa:onlr.shape:heading"].y < ordered["aaaaaa:thing:heading"].y, "the shape is above thing")
+      local panel = test.rect(panelOf(test, "onlr.inspector"))
+      local card = ordered["aaaaaa:thing"]
+      local fromX, fromY = inspected("aaaaaa:onlr.shape:heading", 0.2)
+      test.drag(fromX, fromY, panel.x + 40, panel.y + math.min(card.y + card.height, panel.height) - 8)
+      waitText('componentOrder = {')
+      save(test)
+      check(read("nodes/start.lua"):find('componentOrder = {%s*"onlr.paint",%s*"thing",%s*"onlr.shape",%s*}'),
+        "a drag of a component's heading writes the order:\n" .. read("nodes/start.lua"))
+      test.key("Ctrl+Z")
+      save(test)
+      check(read("nodes/start.lua") == start, "the drag is one change, undone")
+    end
     -- linking onlr.shape's Size row scales height proportionally when width changes
     do
       local sx, sy = inspected("aaaaaa:onlr.shape:sizeLink")
