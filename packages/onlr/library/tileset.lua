@@ -14,11 +14,23 @@ local tileset = {}
 ---@field spacing number? the pixels between two tiles
 ---@field tiles onlr.TilesetTile[]? the tiles that have properties or an animation
 
+---A collision shape on a tile of a tileset, in tile-local pixels (DESIGN 11.7).
+---@class onlr.TileShape
+---@field kind "rectangle"|"circle"|"polygon"|"line"
+---@field x number? top-left x for rectangle, or centre x for circle
+---@field y number? top-left y for rectangle, or centre y for circle
+---@field width number? rectangle width in pixels
+---@field height number? rectangle height in pixels
+---@field radius number? circle radius in pixels
+---@field points {x: number, y: number}[]? polygon or line vertices in tile pixels
+---@field loop boolean? closes a line shape into a loop
+
 ---A tile of a tileset's file.
 ---@class onlr.TilesetTile
 ---@field tile integer its number, from 1
 ---@field properties table<string, any>? the game's own values by their names, such as collidable = true and cost = 4
 ---@field animation {tile: integer, duration: number}[]? the frames that it shows in turn, each a tile and its seconds
+---@field shapes onlr.TileShape[]? collision shapes in tile pixels (replaces the full-tile box)
 
 ---A tile of a loaded tileset, with its animation's length in seconds.
 ---@class onlr.LoadedTile : onlr.TilesetTile
@@ -52,6 +64,25 @@ function Tileset:getProperties(tile)
   return t and t.properties or NONE
 end
 
+---A tile's custom collision shapes in tile pixels, or nil when it has none.
+---@param tile integer from 1
+---@return onlr.TileShape[]?
+function Tileset:getShapes(tile)
+  local t = self.tiles[tile]
+  return t and t.shapes or nil
+end
+
+---Whether a tile collides (has custom collision shapes or properties.collidable == true).
+---@param tile integer from 1
+---@return boolean
+function Tileset:isCollidable(tile)
+  local t = self.tiles[tile]
+  if not t then
+    return false
+  end
+  return (t.shapes ~= nil and #t.shapes > 0) or (t.properties ~= nil and t.properties.collidable == true)
+end
+
 ---The tile that a tile shows at a time, in seconds from the start of its animation: itself when it has none.
 ---@param tile integer from 1
 ---@param time number
@@ -82,6 +113,52 @@ end
 
 local function fail(path, message)
   error(("%s: %s"):format(path, message), 0)
+end
+
+local function isFinite(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- Checks one tile collision shape and returns a clean copy (DESIGN 11.7).
+local function readShape(path, n, index, raw)
+  if type(raw) ~= "table" then
+    fail(path, ("shape %d of tile %d must be a table"):format(index, n))
+  end
+  local kind = raw.kind
+  if kind == "rectangle" then
+    if not isFinite(raw.x) or not isFinite(raw.y) or not isFinite(raw.width) or not isFinite(raw.height)
+      or raw.width <= 0 or raw.height <= 0 then
+      fail(path, ("shape %d of tile %d (rectangle) needs finite x, y and width, height > 0"):format(index, n))
+    end
+    return { kind = "rectangle", x = raw.x, y = raw.y, width = raw.width, height = raw.height }
+  elseif kind == "circle" then
+    if not isFinite(raw.x) or not isFinite(raw.y) or not isFinite(raw.radius) or raw.radius <= 0 then
+      fail(path, ("shape %d of tile %d (circle) needs finite x, y and radius > 0"):format(index, n))
+    end
+    return { kind = "circle", x = raw.x, y = raw.y, radius = raw.radius }
+  elseif kind == "polygon" or kind == "line" then
+    local minPoints = kind == "polygon" and 3 or 2
+    if type(raw.points) ~= "table" or #raw.points < minPoints then
+      fail(path, ("shape %d of tile %d (%s) needs at least %d points"):format(index, n, kind, minPoints))
+    end
+    local pts = {}
+    for k, p in ipairs(raw.points) do
+      if type(p) ~= "table" or not isFinite(p.x) or not isFinite(p.y) then
+        fail(path, ("point %d of shape %d of tile %d needs finite x and y"):format(k, index, n))
+      end
+      pts[k] = { x = p.x, y = p.y }
+    end
+    local out = { kind = kind, points = pts }
+    if kind == "line" and raw.loop ~= nil then
+      if type(raw.loop) ~= "boolean" then
+        fail(path, ("shape %d of tile %d (line) loop must be true or false"):format(index, n))
+      end
+      out.loop = raw.loop
+    end
+    return out
+  end
+  fail(path, ("shape %d of tile %d has unknown kind %q (expected rectangle, circle, polygon or line)"):format(
+    index, n, tostring(kind)))
 end
 
 ---Makes a tileset of a tileset file's table, with its image loaded.
@@ -137,6 +214,18 @@ function tileset.new(t, path, image)
         end
         if #frames > 0 then
           entry.animation, entry.length = frames, length
+        end
+      end
+      if tile.shapes ~= nil then
+        if type(tile.shapes) ~= "table" then
+          fail(path, ("the tile %d's shapes must be a list"):format(n))
+        end
+        local shapes = {}
+        for j, raw in ipairs(tile.shapes) do
+          shapes[j] = readShape(path, n, j, raw)
+        end
+        if #shapes > 0 then
+          entry.shapes = shapes
         end
       end
       self.tiles[n] = entry

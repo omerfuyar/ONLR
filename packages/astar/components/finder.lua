@@ -55,11 +55,10 @@ local function costAt(self, column, row)
     local line = self.tiles[i][row]
     local tile = line and line[column]
     if tile and tile > 0 then
-      local properties = grid.tileset:getProperties(tile)
-      if properties.collidable == true then
+      if grid.tileset:isCollidable(tile) then
         return nil
       end
-      cost = cost or properties.cost
+      cost = cost or grid.tileset:getProperties(tile).cost
     end
   end
   return cost or 1

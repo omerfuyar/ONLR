@@ -8,7 +8,7 @@ return {
   components = {
     physics = { world = {} },
     room = {
-      about = "Each layer of tiles is a node with onlr.grid, drawn by its z: the coins, child instances of Objects, are between the ground and the top. physics.collider makes the ground's collidable cells fixtures, which the ball falls onto.",
+      about = "Layers of tiles are nodes with onlr.grid, sorted by z. physics.collider merges boxes and supports slopes and half-tiles.",
       title = "Tiles as nodes",
     },
   },
@@ -136,6 +136,51 @@ return {
             rows = 3,
             tileset = "tilesets/tiles.lua",
           },
+        },
+      },
+    },
+    {
+      id = "r4mp09",
+      name = "Ramp",
+      posX = 464,
+      posY = 218,
+      sclX = 4,
+      sclY = 4,
+      components = {
+        onlr = {
+          grid = {
+            cells = {
+              "1 2 2",
+            },
+            columns = 3,
+            rows = 1,
+            tileset = "tilesets/slopes.lua",
+          },
+        },
+        physics = {
+          body = { type = "static" },
+          collider = {},
+        },
+      },
+    },
+    {
+      id = "r01109",
+      name = "Roller",
+      posX = 480,
+      posY = 170,
+      components = {
+        onlr = {
+          paint = {
+            color = { 0.3, 0.85, 0.95, 1 },
+          },
+          shape = {
+            kind = "circle",
+            radius = 10,
+          },
+        },
+        physics = {
+          body = { linearDamping = 1.2 },
+          collider = { friction = 0.2, restitution = 0.15 },
         },
       },
     },

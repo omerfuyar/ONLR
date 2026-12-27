@@ -357,7 +357,7 @@ local function setter(path, ids)
         end
       end
       for i = #data.tiles, 1, -1 do
-        if not data.tiles[i].properties and not data.tiles[i].animation then
+        if not data.tiles[i].properties and not data.tiles[i].animation and not data.tiles[i].shapes then
           table.remove(data.tiles, i)
         end
       end
@@ -483,6 +483,50 @@ function part.inspect(out, inspector, path)
   if differ then
     out[#out + 1] = ui.notice("info", "Selected tiles have different values; editing updates all selected tiles.")
   end
+  -- Collision shape preset dropdown (DESIGN 11.7, 13.10)
+  local presetLabels = {}
+  for i, p in ipairs(tile.COLLISION_PRESETS) do
+    presetLabels[i] = p.label
+  end
+  local chosenPreset = tile.collisionPreset(first, tileW, tileH)
+  local collisionMixed = false
+  for i = 2, #ids do
+    if tile.collisionPreset(tile.entry(data, ids[i]), tileW, tileH) ~= chosenPreset then
+      collisionMixed = true
+      break
+    end
+  end
+  local customShapes = not collisionMixed and chosenPreset == 0 and first and first.shapes or nil
+  local collisionPlaceholder
+  if collisionMixed then
+    collisionPlaceholder = "Mixed"
+  elseif customShapes then
+    collisionPlaceholder = #customShapes == 1 and ("Custom (%s)"):format(customShapes[1].kind or "shape")
+      or ("Custom (%d shapes)"):format(#customShapes)
+  end
+  local collisionRows = {
+    ui.property("Shape", { tooltip = "Collision shape for bump, physics, and pathfinding" }, {
+      ui.dropdown(collisionMixed and 0 or chosenPreset, presetLabels, {
+        id = "tile:collision", placeholder = collisionPlaceholder, width = 0, grow = 1,
+        tooltip = "Pick a collision shape preset (custom Tiled shapes stay until replaced)",
+        onChange = function(choice)
+          local preset = tile.COLLISION_PRESETS[choice]
+          if preset then
+            tile.setTileCollision(path, ids, preset.id)
+          end
+        end,
+      }),
+    }),
+  }
+  if customShapes then
+    local kinds = {}
+    for i, s in ipairs(customShapes) do
+      kinds[i] = tostring(s.kind or "shape")
+    end
+    collisionRows[#collisionRows + 1] = ui.text(("Custom shapes (%s), edited in the tileset file or imported from Tiled."):format(
+      table.concat(kinds, ", ")), { style = STYLES.note, wrap = true })
+  end
+  out[#out + 1] = ui.section("Collision", { id = "tile:tiles:collision", icon = "rect", fold = false }, collisionRows)
   propertyRows(out, "tile:tiles", props, setter(path, ids))
   if first and type(first.animation) == "table" and #first.animation > 0 then
     out[#out + 1] = ui.text(("Animation: %d frames, which the tileset's file lists"):format(#first.animation), { style = STYLES.note })
