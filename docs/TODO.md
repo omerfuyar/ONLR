@@ -56,7 +56,6 @@ Pending areas, planned with the owner before building:
   - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
 - **Found while building, undecided (2026-12-28):**
-  - Node hierarchy: a node chosen in the node view does not show while a node above it is closed (13.4).
   - Many nodes chosen: the items of lists that differ cannot be edited together (13.4).
   - Instances: a node that an instance adds cannot go to the base, and no one button puts all changes back (13.5).
   - Running game, in the inspector (12.6): a drag of a slider or of a number reaches the game at its release, where a drag in the node view goes along; a Keep button that comes up in mid-drag would make the slider narrower, so its place must be kept. A list's items cannot be added or taken out.

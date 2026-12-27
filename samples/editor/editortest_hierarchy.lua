@@ -153,7 +153,95 @@ return {
     save(test)
     check(read("nodes/start.lua") == start, "Duplicate copies a chosen node's chosen children with it, not again:\n" .. read("nodes/start.lua"))
 
+    -- a closed node above a chosen one is open while that is chosen, so its row shows, and the user's own open nodes stay as they are; after
+    -- a click in the tree it closes once the pointer leaves the panel, so no row moves under it (DESIGN 13.4)
+    local TIP = "p4rt01/t1p000"
+    local function treeState()
+      return test.panel(panelOf(test, "onlr.hierarchy")).test
+    end
+    local function showsTip()
+      return has(treeState().shown, TIP)
+    end
+    check(showsTip() and not treeState().open.p4rt01, "Part is open while Tip is chosen with all, and not by the user")
+    test.click(at(136, 56))
+    test.match(chosen(), { "bbbbbb" }, "a click in the view chooses B")
+    check(waitUntil(test, function() return not showsTip() end, 2), "Part closes once B is chosen in the view")
+    test.click(at(208, 112))
+    test.match(chosen(), { TIP }, "a click in the view chooses Tip")
+    check(waitUntil(test, showsTip, 2), "Part opens for Tip, which was chosen in the view")
+    test.match(treeState(), { lent = { p4rt01 = true } }, "for as long as it is chosen")
+    -- a click in a test comes without a move, by which the panel knows that the pointer is over it
+    test.move(row(3))
+    test.click(row(3))
+    test.match(chosen(), { "bbbbbb" }, "a click in the tree chooses B")
+    check(showsTip(), "Part stays open while the pointer is over the tree")
+    test.move(at(300, 300))
+    check(waitUntil(test, function() return not showsTip() end, 2), "Part closes when the pointer leaves the tree")
+    -- a node that is open for the choice closes by its arrow, and one that the user closes stays closed while what is in it is chosen
+    test.click(at(208, 112))
+    check(waitUntil(test, showsTip, 2), "Part opens again")
+    local arrowX, arrowY = row(4)
+    test.move(arrowX - 24, arrowY)
+    test.click(arrowX - 24, arrowY)
+    check(waitUntil(test, function() return not showsTip() end, 2), "a click on its arrow closes Part")
+    test.click(row(4))
+    test.call("onlr.choose", "nodes/start.lua", { "p4rt01", TIP }, false, false)
+    check(waitUntil(test, showsTip, 2), "Part opens for a choice of both")
+    test.key("Left")
+    check(waitUntil(test, function() return not showsTip() end, 2), "Left closes Part, though Tip is chosen too")
+    test.match(chosen(), { "p4rt01", TIP }, "and chooses nothing")
+    test.wait(0.3)
+    check(not showsTip(), "it stays closed")
+    -- a search shows its own rows; its end shows the chosen node again, and so does F2, whose field must show
+    test.call("onlr.choose", "nodes/start.lua", { TIP }, false, false)
+    test.click(tree.x + 150, tree.y + 42)
+    test.text("Start")
+    test.key("Return")
+    check(waitUntil(test, function() return not showsTip() end, 2), "a search for Start hides Tip")
+    test.key("F2")
+    check(waitUntil(test, showsTip, 2), "F2 ends the search and shows Tip's row, to type its name there")
+    test.key("Escape")
+    -- the tree scrolls to a node chosen elsewhere, also in a long list that builds only its rows in view
+    local many = {}
+    for i = 1, 60 do
+      many[i] = { name = "N" .. i }
+    end
+    local made = test.call("onlr.addNode", "nodes/start.lua", "bbbbbb", { name = "Many", children = many })
+    check(made.ok, "60 nodes are added")
+    test.wait()
+    local ids = {}
+    for id in test.call("onlr.text", "nodes/start.lua"):gmatch('id = "(%w+)",%s*name = "N%d+"') do
+      ids[#ids + 1] = id
+    end
+    check(#ids == 60, "each has an id: " .. #ids)
+    local function inTree(id)
+      local eye = treeState().marks[id .. ":hidden"]
+      return eye ~= nil and eye.y > 60 and eye.y + eye.height <= tree.height
+    end
+    for _, i in ipairs({ 60, 1, 45 }) do
+      test.call("onlr.choose", "nodes/start.lua", { ids[i] }, false, false)
+      check(waitUntil(test, function() return inTree(ids[i]) end, 2), "the tree scrolls to N" .. i)
+    end
+    test.click(tree.x + 150, tree.y + 42)
+    test.text("N1")
+    test.wait()
+    test.key("Ctrl+A")
+    test.key("Backspace")
+    test.key("Return")
+    check(waitUntil(test, function() return inTree(ids[45]) end, 2), "the end of a search shows the chosen node")
+    test.call("onlr.choose", "nodes/start.lua", { "bbbbbb" }, false, false)
+    check(waitUntil(test, function() return not has(treeState().shown, ids[45]) end, 2), "B and Many close when B itself is chosen")
+    for _ = 1, 12 do
+      if test.call("onlr.text", "nodes/start.lua"):find('"Many"', 1, true) then
+        test.key("Ctrl+Z")
+        test.wait()
+      end
+    end
+    save(test)
+    check(read("nodes/start.lua") == start, "the nodes are taken back:\n" .. read("nodes/start.lua"))
+
     -- as in every tree (OpenECS-std DESIGN 5), Right opens the chosen node and Left closes it: Part shows Tip under it
+    test.move(at(300, 300))
     rx, ry = row(4)
     test.click(rx, ry)
     test.key("Right")
@@ -415,6 +503,21 @@ return {
       return false
     end, 2)
     check(openedBase, "Open Base opens part.lua")
+
+    -- each node file keeps the nodes that the user opened in its tree, also while another file shows (DESIGN 13.4)
+    local function shows(file)
+      return waitUntil(test, function() return treeState().file == file end, 2)
+    end
+    check(shows("nodes/part.lua"), "the tree shows part.lua")
+    test.call("onlr.openFile", "nodes/start.lua")
+    check(shows("nodes/start.lua"), "the tree shows start.lua")
+    test.click(row(4))
+    test.key("Right")
+    test.match(treeState().open, { p4rt01 = true }, "Right opens Part")
+    test.call("onlr.openFile", "nodes/part.lua")
+    check(shows("nodes/part.lua") and not treeState().open.p4rt01, "part.lua's tree has its own open nodes")
+    test.call("onlr.openFile", "nodes/start.lua")
+    check(shows("nodes/start.lua") and treeState().open.p4rt01, "Part is open again in start.lua's tree")
 
     help.noFault(test)
   end,

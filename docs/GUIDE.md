@@ -125,7 +125,7 @@ Tooltips show bound shortcuts dimmed at the end.
 
 Common workflows:
 
-- **Shared selection:** Selecting a node in **Node hierarchy**, **Node view**, or **Inspector** updates all three.
+- **Shared selection:** Selecting a node in **Node hierarchy**, **Node view**, or **Inspector** updates all three. When the selected node is inside a closed one, **Node hierarchy** opens that while the node is selected, and scrolls to it.
 - **Lists and trees:** In a list that you work on, such as **Files** or **Node hierarchy**, click to choose an item, and double-click or press `Enter` to open it. The arrow keys move the choice, and the triangles open and close folders and nodes. A list that you open to pick one thing, such as **Add component** or **Search**, works as a menu: one click does it.
 - **Double clicks:** Double-clicking a node in **Node hierarchy** frames it; double-clicking a folder shows it in **Files**; double-clicking a `.lua`/`.glsl` opens your code editor. To open scripts, images or other files in a program of your own, such as `png` in `gimp`, add it in **Settings** › `process.programs`. Clicking a Console link jumps to that line or setting.
 - **Inspector numbers:** Drag horizontally on number fields (or sliders) for live preview in Node view as a single undoable step (`Escape` cancels mid-drag). Or type a value and press `Enter`/`Tab` to commit (up to 3 decimals shown at rest, full precision when editing). During Play, changes apply to the running game on release.

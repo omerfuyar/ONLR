@@ -172,6 +172,27 @@ local function playTest(test)
       end
     end
     check(runningRows, "a click on the running B shows its rows in the inspector")
+    -- a closed node of the running tree opens while a node in it is chosen, as one of a node file's tree does (DESIGN 13.4)
+    local hierarchy = panelOf(test, "onlr.hierarchy")
+    local start
+    for _, node in ipairs(test.call("onlr.running").tree) do
+      start = node.root and tostring(node.n) or start
+    end
+    local function isOpen()
+      local tree = test.panel(hierarchy).test
+      return tree.lent[start] == true
+    end
+    check(not isOpen(), "the running nodes are open at first, by themselves")
+    local arrow, treeRect = test.panel(hierarchy).test.marks[start .. ":arrow"], test.rect(hierarchy)
+    test.click(treeRect.x + arrow.x + arrow.width / 2, treeRect.y + arrow.y + arrow.height / 2)
+    test.wait(0.2)
+    check(not isOpen(), "its arrow closes the running Start")
+    test.click(onView(136, 136))
+    check(help.waitUntil(test, isOpen, 5), "a click on the running B opens Start in the tree")
+    test.click(onView(300, 260))
+    check(help.waitUntil(test, function() return not isOpen() end, 5), "it closes again when B is chosen no more")
+    test.click(onView(136, 136))
+    check(help.waitUntil(test, isOpen, 5), "and opens again")
     -- the running card pairs a shape's width and height on one row, as a node file's card does (DESIGN 13.4)
     local width, height
     for id, rect in pairs(test.panel(panelOf(test, "onlr.inspector")).test.rects or {}) do

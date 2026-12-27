@@ -6,6 +6,7 @@ local ecs = require("ecs")
 local ui = require("ui")
 local fields = require("fields")
 local project = require("project")
+local format = require("format")
 local services = require("services")
 local nodeview = require("nodeview")
 local console = require("console")
@@ -13,16 +14,108 @@ local shared = require("shared")
 local instanceChanges = require("changes")
 
 local STYLES = ui.styles()
-local STATE_VERSION = 1
+local STATE_VERSION = 2
+
+---The open nodes of a tree, by path, or by number in the running game: those that the user opened, and the closed ones above what is chosen,
+---which open while it is chosen, so that its row shows and the tree stays as the user left it (DESIGN 13.4).
+---@class onlr.editor.OpenNodes
+---@field own table<string, true> those that the user opened
+---@field lent table<string, true> the closed ones that are open for what is chosen
+---@field staying table<string, true>? those of the choice before a click in the tree, which close when the pointer leaves it
+---@field closed table<string, true> those that the user closed since the choice, which stay closed
+---@field chosen string[] what was chosen last
+---@field reveal string? the chosen node to scroll to at the next show
+---@field changes integer how many times what is open changed, which the kept rows compare
+local OpenNodes = {}
+OpenNodes.__index = OpenNodes
+
+---@param own table<string, true>
+---@return onlr.editor.OpenNodes
+function OpenNodes.new(own)
+  return setmetatable({ own = own, lent = {}, closed = {}, chosen = {}, changes = 0 }, OpenNodes)
+end
+
+---Opens or closes a node, as its arrow does.
+---@param id string
+---@param open boolean
+function OpenNodes:set(id, open)
+  self.own[id], self.closed[id] = open or nil, not open or nil
+  self.lent[id] = nil
+  if self.staying then
+    self.staying[id] = nil
+  end
+  self.changes = self.changes + 1
+end
+
+---Opens the closed nodes above what is chosen, and closes those of the choice before; after a click in the tree they stay until settle, so
+---no row moves under the pointer. A choice made elsewhere is scrolled to: the first node that was not chosen before.
+---@param chosen string[]
+---@param parents fun(id: string): string? the node above a node
+---@param clicked boolean? whether a click in the tree chose them
+function OpenNodes:follow(chosen, parents, clicked)
+  if not format.same(self.chosen, chosen) then
+    local before = {}
+    for _, id in ipairs(self.chosen) do
+      before[id] = true
+    end
+    self.reveal = nil
+    for _, id in ipairs(clicked and {} or chosen) do
+      if not before[id] then
+        self.reveal = id
+        break
+      end
+    end
+    self.staying = clicked and self.lent or nil
+    self.chosen, self.closed = chosen, {}
+  end
+  local lent, seen = {}, {}
+  for id in pairs(self.staying or {}) do
+    lent[id] = true
+  end
+  for _, id in ipairs(chosen) do
+    local parent = parents(id)
+    while parent and not seen[parent] do
+      seen[parent] = true
+      lent[parent] = not self.own[parent] and not self.closed[parent] or nil
+      parent = parents(parent)
+    end
+  end
+  if not format.same(self.lent, lent) then
+    self.lent, self.changes = lent, self.changes + 1
+  end
+end
+
+---Closes the nodes that stayed open after a click in the tree, once the pointer left it. True when there were some.
+---@return boolean
+function OpenNodes:settle()
+  local some = self.staying ~= nil
+  self.staying = nil
+  return some
+end
+
+---Every open node, as ui's trees take them.
+---@return table<string, true>
+function OpenNodes:all()
+  local open = {}
+  for id in pairs(self.own) do
+    open[id] = true
+  end
+  for id in pairs(self.lent) do
+    open[id] = true
+  end
+  return open
+end
 
 ---A panel of the node hierarchy.
 ---@class onlr.editor.Hierarchy
 ---@field panel ecs.Panel
----@field open table<string, true> the open nodes of the node file, by path
----@field openFile string? the node file whose nodes open holds
----@field opened integer how many times open changed, which the kept rows compare
----@field openRunning table<integer, true> the open nodes of the running game, by number
----@field seenRunning table<integer, true> the running game's nodes shown once, which open the first time
+---@field open table<string, onlr.editor.OpenNodes> the open nodes of each node file that it showed, by the file's whole path
+---@field openRunning onlr.editor.OpenNodes the open nodes of the running game, by number
+---@field seenRunning table<string, true> the running game's nodes shown once, which open the first time
+---@field file string? the node file that it showed last
+---@field tree { id: string, open: onlr.editor.OpenNodes }? the tree that it shows, the node file's or the running game's
+---@field over boolean whether the pointer is over the panel
+---@field clicked boolean? whether a click in the tree chose the nodes, since the last show
 ---@field search string? the search's text
 ---@field renaming { file: string, path: string }? the node whose name is typed in its row
 ---@field rows table? the kept rows: the tree's nodes, the shown ones' paths, those that an instance changes, and what they were made from
@@ -106,15 +199,17 @@ local function treeNodes(node, open, search, opened, marked)
   return { id = node.path, label = label, name = node.name or "", color = color, children = children, marks = marks }
 end
 
--- The running game's nodes, as the game sent them.
+-- The running game's nodes, as the game sent them, and the one above each, by their numbers as text, as the node view has them.
 local function runningNodes(list, open, seen)
-  local byNumber, tops = {}, {}
+  local byNumber, tops, parents = {}, {}, {}
   for _, n in ipairs(list or {}) do
     local name = n.name ~= nil and n.name ~= "" and n.name or (n.parent and "(no name)" or "(top)")
-    byNumber[n.n] = { id = n.n, label = name .. (n.root and "  (root)" or ""), color = not n.active and "textDim" or nil }
+    local id = tostring(n.n)
+    byNumber[n.n] = { id = id, label = name .. (n.root and "  (root)" or ""), color = not n.active and "textDim" or nil }
+    parents[id] = n.parent and tostring(n.parent)
     -- a node shows open the first time it is seen
-    if not seen[n.n] then
-      seen[n.n], open[n.n] = true, true
+    if not seen[id] then
+      seen[id], open[id] = true, true
     end
   end
   for _, n in ipairs(list or {}) do
@@ -126,7 +221,7 @@ local function runningNodes(list, open, seen)
       tops[#tops + 1] = byNumber[n.n]
     end
   end
-  return tops
+  return tops, parents
 end
 
 local function chosenNodes(file)
@@ -281,32 +376,29 @@ local function dropped(file, id, where, dataType, value)
   say(project.moveNodes(file, paths, target.parent.path, index))
 end
 
--- Asks for a node's new name in its row, whose parents open and whose search ends when they hide it.
+-- The open nodes of a node file, which at first are its first node.
+function Hierarchy:openIn(file)
+  local path = project.folder() .. file
+  if not self.open[path] then
+    self.open[path] = OpenNodes.new({ [project.tree(file).first.path] = true })
+  end
+  return self.open[path]
+end
+
+-- Asks for the chosen node's new name in its row, and ends a search that hides it.
 function Hierarchy:rename(file, path)
-  local node = project.tree(file).index[path]
-  if not node then
+  if not project.tree(file).index[path] then
     return
   end
   local shown = false
   for _, id in ipairs(self.rows and self.rows.shown or {}) do
     shown = shown or id == path
   end
-  local parent = not shown and node.parent or nil
   if not shown then
     self.search = nil
   end
-  while parent do
-    self:setOpen(parent.path, true)
-    parent = parent.parent
-  end
   self.renaming = { file = file, path = path }
   self.panel:redraw()
-end
-
--- Opens or closes a node of the file.
-function Hierarchy:setOpen(path, open)
-  self.open[path] = open or nil
-  self.opened = self.opened + 1
 end
 
 -- The menu of a right click on the tree (DESIGN 13.4): about the chosen nodes, which the click chose when it was on a node that was not
@@ -320,7 +412,7 @@ function Hierarchy:menu(file, id, x, y)
   local function add(parent)
     local res = services.addNode(file, parent, {})
     if res.ok and res.id then
-      self:setOpen(parent, true)
+      self:openIn(file):set(parent, true)
       project.choose(file, { res.id })
     else
       say(false, res.error)
@@ -394,14 +486,15 @@ end
 -- paths of the shown ones, in order.
 function Hierarchy:rowsOf(file, tree)
   local hidden, locked, dim, rows = project.setting("hidden"), project.setting("locked"), dimAccent(), self.rows
+  local changes = self:openIn(file).changes
   if rows and rows.tree == tree and rows.hidden == hidden and rows.locked == locked and rows.dim == dim and rows.search == self.search
-    and rows.opened == self.opened then
+    and rows.changes == changes then
     return rows
   end
   local search = self.search
-  local open = search and {} or self.open
+  local open = search and {} or self:openIn(file):all()
   local changed = instanceChanges.marked(tree)
-  local top = treeNodes(tree.first, self.open, search, open, { hidden = nodeview.marks("hidden", file), locked = nodeview.marks("locked", file),
+  local top = treeNodes(tree.first, open, search, open, { hidden = nodeview.marks("hidden", file), locked = nodeview.marks("locked", file),
     changed = changed, dimAccent = dim })
   local shown = {}
   local function note(node)
@@ -413,7 +506,7 @@ function Hierarchy:rowsOf(file, tree)
   if top then
     note(top)
   end
-  rows = { tree = tree, hidden = hidden, locked = locked, dim = dim, search = search, opened = self.opened, nodes = { top }, open = open, shown = shown,
+  rows = { tree = tree, hidden = hidden, locked = locked, dim = dim, search = search, changes = changes, nodes = { top }, open = open, shown = shown,
     changed = changed }
   self.rows = rows
   return rows
@@ -426,6 +519,7 @@ function Hierarchy:select(file, paths, id, how, between)
     nodeview.pick(file, id)
     return
   end
+  self.clicked = true
   if how == "toggle" then
     local kept = {}
     for _, path in ipairs(paths) do
@@ -454,15 +548,20 @@ function Hierarchy:fileTree(file, children)
     children[#children + 1] = ui.notice("error", tree.error)
     return
   end
-  if self.openFile ~= file then
-    self.openFile, self.open = file, { [tree.first.path] = true }
-    self.opened = self.opened + 1
-  end
+  local open = self:openIn(file)
+  self.file, self.tree = file, { id = "tree", open = open }
   local paths = chosen.file == file and chosen.paths or {}
+  open:follow(paths, function(path)
+    local node = tree.index[path]
+    return node and node.parent and node.parent.path
+  end, self.clicked and self.over)
+  self.clicked = nil
   children[#children + 1] = ui.search(self.search or "", {
     placeholder = "Search nodes", tooltip = "Filter by node name, t:type for components, or #tag for tags", keys = "{ui.find}",
     onChange = function(text)
       self.search = text ~= "" and text or nil
+      -- the whole tree shows again where the chosen node is
+      open.reveal = not self.search and paths[1] or open.reveal
     end,
   })
   local rows = self:rowsOf(file, tree)
@@ -490,9 +589,9 @@ function Hierarchy:fileTree(file, children)
         say(res.ok, res.error)
       end
     end,
-    onToggle = function(id, open)
+    onToggle = function(id, on)
       if not self.search then
-        self:setOpen(id, open)
+        open:set(id, on)
       end
     end,
     -- as in every tree (OpenECS-std DESIGN 5): a double click on a node, or Return, frames it in the node view, as F does (DESIGN 13.3)
@@ -519,6 +618,7 @@ function Hierarchy:view()
   local file = shared.file()
   local running = nodeview.running()
   local children = {}
+  self.tree = nil
 
   if running.playing then
     children[#children + 1] = ui.selector(shared.running and 2 or 1, { "Node file", "Running game" }, {
@@ -531,11 +631,21 @@ function Hierarchy:view()
 
   if shared.running and running.playing then
     children[#children + 1] = ui.notice("info", fields.RUNNING)
-    children[#children + 1] = ui.tree(runningNodes(running.tree, self.openRunning, self.seenRunning), {
-      id = "running", open = self.openRunning, selected = shared.runningNode, grow = 1,
-      onSelect = shared.chooseRunning,
-      onToggle = function(id, open)
-        self.openRunning[id] = open or nil
+    local open, chosen = self.openRunning, { shared.runningNode and tostring(shared.runningNode) }
+    self.tree = { id = "running", open = open }
+    local nodes, parents = runningNodes(running.tree, open.own, self.seenRunning)
+    open:follow(chosen, function(id)
+      return parents[id]
+    end, self.clicked and self.over)
+    self.clicked = nil
+    children[#children + 1] = ui.tree(nodes, {
+      id = "running", open = open:all(), selected = chosen, grow = 1,
+      onSelect = function(id)
+        self.clicked = true
+        shared.chooseRunning(tonumber(id))
+      end,
+      onToggle = function(id, on)
+        open:set(id, on)
       end,
       -- a double click, or Return, frames the running node, as in the node file's tree
       onOpen = function()
@@ -550,13 +660,37 @@ function Hierarchy:view()
   return ui.column({ padding = 8, gap = 6 }, children)
 end
 
+-- Scrolls to the node that was chosen elsewhere, now that the nodes above it are laid out open; a search shows its own rows, and stays where
+-- it is.
+function Hierarchy:afterShow()
+  local tree = self.tree
+  if tree and tree.open.reveal and not (self.search and tree.id == "tree") then
+    ui.reveal(self.panel, tree.id, tree.open.reveal)
+    tree.open.reveal = nil
+  end
+end
+
 function Hierarchy.create(panel, saved, version)
-  local self = setmetatable({ panel = panel, open = {}, opened = 0, openRunning = {}, seenRunning = {} }, Hierarchy)
+  local self = setmetatable({ panel = panel, open = {}, openRunning = OpenNodes.new({}), seenRunning = {}, over = false }, Hierarchy)
   if version == STATE_VERSION and type(saved) == "table" then
-    self.open, self.openFile = saved.open or {}, saved.file
+    for path, own in pairs(saved.open or {}) do
+      self.open[path] = OpenNodes.new(own)
+    end
   end
   panel:acceptDrops({ "onlr.node", "file-list" })
   return self
+end
+
+-- Keeps whether the pointer is over the panel. When it leaves, the nodes that stayed open under it close.
+function Hierarchy:beforeEvent(event)
+  if event.type == "pointerLeave" then
+    self.over = false
+    if self.tree and self.tree.open:settle() then
+      self.panel:redraw()
+    end
+  elseif event.type == "pointerMove" then
+    self.over = true
+  end
 end
 
 function Hierarchy:event(event)
@@ -580,12 +714,16 @@ end
 
 -- what the panel reads back when it opens again (DESIGN 13.1)
 function Hierarchy:saveState()
-  return { open = self.open, file = self.openFile }
+  local open = {}
+  for path, nodes in pairs(self.open) do
+    open[path] = nodes.own
+  end
+  return { open = open }
 end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Hierarchy:testState()
-  -- What is chosen is the project's, and is not read back; a test reads it, and the marks' rectangles of the rows built, here.
+  -- What is chosen is the project's, and is not read back; a test reads it, and the rectangles of the built rows' arrows and marks, here.
   local chosen = project.chosen()
   local marks = {}
   for _, path in ipairs(self.rows and self.rows.shown or {}) do
@@ -593,7 +731,12 @@ function Hierarchy:testState()
       marks[path .. ":" .. mark] = ui.rect(self.panel, "tree:" .. path .. ":" .. mark)
     end
   end
-  return { open = self.open, file = self.openFile, chosen = chosen.file == self.openFile and chosen.paths or {}, marks = marks,
+  for id in pairs(self.seenRunning) do
+    marks[id .. ":arrow"] = ui.rect(self.panel, "running:" .. id .. ":arrow")
+  end
+  local open = self.file and self.open[project.folder() .. self.file]
+  return { open = open and open.own or {}, lent = self.tree and self.tree.open.lent or {}, shown = self.rows and self.rows.shown or {}, file = self.file,
+    chosen = chosen.file == self.file and chosen.paths or {}, marks = marks,
     changed = self.rows and self.rows.changed or {}, running = shared.running and nodeview.running().playing }
 end
 
@@ -608,8 +751,8 @@ ecs.panel.registerType(ui.panelType({
   },
   stateVersion = STATE_VERSION,
   create = Hierarchy.create,
-  view = Hierarchy.view,
-  event = Hierarchy.event,
+  view = Hierarchy.view, afterShow = Hierarchy.afterShow,
+  beforeEvent = Hierarchy.beforeEvent, event = Hierarchy.event,
   saveState = Hierarchy.saveState, testState = Hierarchy.testState,
   destroy = Hierarchy.destroy,
 }))
@@ -620,7 +763,7 @@ return {
     renameNode = { sig = "void()", doc = "Rename the selected node in its row", fn = function()
       local chosen = project.chosen()
       -- the row of a node that the panel's own file holds, and not one of the running game's tree
-      if focused and not shared.running and #chosen.paths == 1 and chosen.file == focused.openFile then
+      if focused and not shared.running and #chosen.paths == 1 and chosen.file == focused.file then
         focused:rename(chosen.file, chosen.paths[1])
       end
     end },
