@@ -235,7 +235,8 @@ local function draw(view)
     return
   end
   view.inFlight = view.inFlight + 1
-  link.sendFrame(view, { type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(), x = view.x, y = view.y, zoom = view.zoom }, data)
+  link.sendFrame(view, { type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(),
+    x = view.x, y = view.y, zoom = view.zoom, background = view.background }, data)
   -- after the frame, so the editor shows it before it reads them
   if failed then
     view.boundsDue = true

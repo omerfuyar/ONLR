@@ -263,6 +263,11 @@ function treeview.canvas(w, h)
   return love.graphics.newCanvas(w, h, { dpiscale = 1 })
 end
 
+-- A part of a colour, from 0 to 1, as a byte.
+local function byte(value)
+  return math.floor(math.min(math.max(value, 0), 1) * 255 + 0.5)
+end
+
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
 ---(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
@@ -289,6 +294,9 @@ function treeview.draw(view, root, hidden, chosen)
     view.swapped = treeview.canvas(w, h)
   end
   swap = swap or swapShader()
+  -- the colour behind the project's nodes, which the editor fills the screen's frame with (DESIGN 13.3)
+  local red, green, blue = love.graphics.getBackgroundColor()
+  view.background = ("#%02x%02x%02x"):format(byte(red), byte(green), byte(blue))
 
   local outer = love.graphics.getStackDepth()
   love.graphics.push("all")

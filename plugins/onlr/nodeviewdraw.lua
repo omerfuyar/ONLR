@@ -73,6 +73,38 @@ local function frameRect(surface, x, y, w, h, thickness, color)
   gpu.fill(surface, x + w - thickness, y + thickness, thickness, h - thickness * 2, color)
 end
 
+-- The lines of the grid that cross a rectangle of the view, stepX and stepY apart; an axis of no step has none.
+local function gridLines(surface, self, stepX, stepY, left, top, right, bottom, color)
+  local x0, y0 = self:toScreen(0, 0)
+  if stepX > 0 then
+    for x = left + (x0 - left) % stepX, right, stepX do
+      gpu.fill(surface, x, top, 1, bottom - top, color)
+    end
+  end
+  if stepY > 0 then
+    for y = top + (y0 - top) % stepY, bottom, stepY do
+      gpu.fill(surface, left, y, right - left, 1, color)
+    end
+  end
+end
+
+-- The grid's colour on the project's background: a little lighter than a dark one, and a little darker than a light one, as a theme's
+-- colour may stand out of it, or not show at all.
+---@param background string "#rrggbb"
+---@return string
+local function gridOn(background)
+  local parts, light = {}, 0
+  for i = 1, 3 do
+    parts[i] = tonumber(background:sub(i * 2, i * 2 + 1), 16)
+    light = light + parts[i] / 3
+  end
+  local target = light < 128 and 255 or 0
+  for i = 1, 3 do
+    parts[i] = math.floor(parts[i] + (target - parts[i]) * 0.12 + 0.5)
+  end
+  return ("#%02x%02x%02x"):format(parts[1], parts[2], parts[3])
+end
+
 -- A circle's edge, of 32 lines.
 local function circle(surface, x, y, radius, thickness, color)
   local step = math.pi * 2 / 32
@@ -197,17 +229,23 @@ function viewdraw.draw(self, surface, picking)
 
   -- The grid, at the cell where nodes snap, on each axis whose lines are far enough apart to be told from each other (DESIGN 13.3).
   local stepX, stepY = tools.cell("x") * self.zoom, tools.cell("y") * self.zoom
-  if not self:shows("grid") then
-    stepX, stepY = 0, 0
-  end
-  if stepX >= 8 then
-    for x = (-self.x * self.zoom) % stepX, w, stepX do
-      gpu.fill(surface, x, 0, 1, h, "tab")
-    end
-  end
-  if stepY >= 8 then
-    for y = (-self.y * self.zoom) % stepY, h, stepY do
-      gpu.fill(surface, 0, y, w, 1, "tab")
+  stepX = self:shows("grid") and stepX >= 8 and stepX or 0
+  stepY = self:shows("grid") and stepY >= 8 and stepY or 0
+  gridLines(surface, self, stepX, stepY, 0, 0, w, h, "tab")
+
+  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
+  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10). It is
+  -- filled with the project's background, LÖVE's black at first, so the nodes stand on what the player sees in every theme.
+  local x0, y0 = self:toScreen(0, 0)
+  local framed = self:shows("frame") and (self.file ~= nil or self.live)
+  local name, fw, fh = gameFrame()
+  if framed then
+    local background = self.background or "#000000"
+    local left, top = math.max(x0, 0), math.max(y0, 0)
+    local right, bottom = math.min(x0 + fw * self.zoom, w), math.min(y0 + fh * self.zoom, h)
+    if right > left and bottom > top then
+      gpu.fill(surface, left, top, right - left, bottom - top, background)
+      gridLines(surface, self, stepX, stepY, left, top, right, bottom, gridOn(background))
     end
   end
 
@@ -219,11 +257,7 @@ function viewdraw.draw(self, surface, picking)
     gpu.image(surface, self.image, x, y, f.width * ratio, f.height * ratio)
   end
 
-  -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
-  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10).
-  local x0, y0 = self:toScreen(0, 0)
-  if self:shows("frame") and (self.file or self.live) then
-    local name, fw, fh = gameFrame()
+  if framed then
     frameRect(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
     gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, select(2, fields.textSizes()), "textDim")
   end
@@ -408,6 +442,9 @@ function viewdraw.applyMessage(view, kind, message, block, size)
       x = message.x, y = message.y, zoom = message.zoom / view.scale,
       width = message.width / view.scale, height = message.height / view.scale,
     }
+    if type(message.background) == "string" and message.background:find("^#%x%x%x%x%x%x$") then
+      view.background = message.background
+    end
     view.error = nil
     view.panel:redraw()
   elseif kind == "bounds" and message.order then

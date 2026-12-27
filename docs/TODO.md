@@ -123,11 +123,6 @@ Pending areas, planned with the owner before building:
 
 Recommendations from a review of what was merged since 2026-12-23, `853b381` to `17015d6`, and of the editor as a user meets it, updated 2026-12-26. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
 
-**Editor**
-
-- **P2 · Design · In a light theme, the node view shows a game's white text on a light ground.** `plugins/onlr/nodeviewdraw.lua` The view draws the nodes on the theme's background, so in `loveLight` the gallery's texts and its suit controls cannot be read, though the game shows them on black. Ways: fill the screen's frame with the game's own background colour, LÖVE's black until the project says otherwise, with the theme's colour around it, so the frame shows what the player sees (recommended); or keep the node view dark in every theme; or a colour of the user's choice among the overlays. Size: M.
-- **P3 · Design · Every open node view turns to the running game.** `plugins/onlr/nodeview.lua:232` With three node files open, Play makes three tabs that are all called Running game and all show the same (DESIGN 12.6), and a file cannot be looked at beside the game. Ways: only the view that has the focus turns to the game, and the others keep their files (recommended); or all turn, and their tabs keep the files' names, with a mark. Size: M.
-
 **Runner and link**
 
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
