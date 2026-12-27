@@ -230,9 +230,9 @@ function gblocks.blockElement(self, data, kind, types, kinds, block)
     -- component's (DESIGN 13.9)
     local choices = option.choices
     if option.types then
-      control = ui.button(value and value ~= "" and (value .. "  ▾") or "Type  ▾", { id = id, tooltip = "Component type",
-        onClick = function()
-          self.panel:openMenu(shared.componentMenu(project.typeNames(), set))
+      control = ui.dropdown(value and value ~= "" and 1 or 0, { value or "" }, { id = id, width = 120, placeholder = "Type",
+        tooltip = value and value ~= "" and ("Component type: " .. value) or "Component type", onOpen = function(x, y)
+          self.panel:openMenuAt(shared.componentMenu(project.typeNames(), set), x, y)
         end })
     elseif type(choices) == "table" then
       local selected = 0

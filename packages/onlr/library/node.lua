@@ -385,12 +385,14 @@ local function tagName(tag, what)
   end
 end
 
----Whether the node has a tag.
+---Whether the node has a tag. No node has an empty one, as a tag property set to None gives.
 ---@param tag string such as "enemy"
 ---@return boolean
 ---@pure
 function Node:hasTag(tag)
-  tagName(tag, "node:hasTag")
+  if tag ~= "" then
+    tagName(tag, "node:hasTag")
+  end
   for _, one in ipairs(self._tags or {}) do
     if one == tag then
       return true
@@ -403,6 +405,7 @@ end
 ---@param tag string such as "enemy"
 function Node:addTag(tag)
   check(self, "node:addTag")
+  tagName(tag, "node:addTag")
   if not self:hasTag(tag) then
     self._tags = self._tags or {}
     self._tags[#self._tags + 1] = tag

@@ -8,6 +8,7 @@ local shared = require("shared")
 local fields = require("fields")
 local format = require("format")
 local runners = require("runners")
+local tags = require("tags")
 
 local STYLES = ui.styles()
 local same, copy = format.same, format.copy
@@ -483,6 +484,9 @@ function rows.control(self, subject, id, decl, value, set)
     -- the properties of the chosen nodes' components that a save keeps, as type.property, such as onlr.saved's list (DESIGN 10, 13.4):
     -- those of the first node, as a dropdown; a name that it lacks shows as it is, at the top
     return propertyPick(subject, id, value, set)
+  elseif kind == "string" and options.pick == "tag" then
+    -- one of the project's tags, or a new one, from the menu that the Tags row has (DESIGN 5, 6.2, 13.4)
+    return tags.pick(self.panel, id, value ~= MIXED and (type(value) == "string" and value or "") or nil, set, options.required)
   elseif kind == "string" and options.translate == true then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     local missing = options.required == true and (value == "" or value == nil)

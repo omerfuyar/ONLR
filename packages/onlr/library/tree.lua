@@ -184,8 +184,9 @@ function tree.findAll(name)
   return found
 end
 
+-- An empty tag, as a tag property set to None gives, is one that no node has (DESIGN 5).
 local function tagName(tag, what)
-  if type(tag) ~= "string" or tag == "" then
+  if type(tag) ~= "string" then
     error(what .. " takes a tag, a text such as \"enemy\"", 3)
   end
 end

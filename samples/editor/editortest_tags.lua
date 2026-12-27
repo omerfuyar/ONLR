@@ -2,6 +2,19 @@
 local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
 
+-- a component whose properties take a tag, which this part alone has
+do
+  local f = assert(io.open("components/chaser.lua", "wb"))
+  f:write([[local onlr = require("onlr")
+local Chaser = {}
+Chaser.prey = onlr.property.string("coin", { pick = "tag" })
+Chaser.leader = onlr.property.string("", { pick = "tag", required = true })
+Chaser.fears = onlr.property.list(onlr.property.string("", { pick = "tag" }))
+return Chaser
+]])
+  f:close()
+end
+
 -- The inspector's Tags row (DESIGN 13.4): its chips, its menu of the project's tags with New tag, several chosen nodes, and an
 -- instance, whose own list takes the place of its base's (DESIGN 9).
 local function tagsTest(test)
@@ -96,6 +109,32 @@ local function tagsTest(test)
   test.key("Ctrl+Z")
   _, count = saved("nodes/start.lua"):gsub('tags = { "enemy", "flying", }', "")
   check(count == 1, "one undo takes it off again: " .. read("nodes/start.lua"))
+
+  -- a property whose pick is "tag" (DESIGN 6.2) is a dropdown with the same menu, with None, and its default is one of the tags
+  choose(2, "aaaaaa")
+  test.call("onlr.addComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
+  test.click(help.inspected(test, "aaaaaa:chaser:prey"))
+  test.match(labels(), "New tag, None, coin, enemy, flying", "the dropdown's menu")
+  test.choose("enemy")
+  check(saved("nodes/start.lua"):find('chaser = { prey = "enemy", }', 1, true), "it holds the tag as a text: " .. read("nodes/start.lua"))
+  test.click(help.inspected(test, "aaaaaa:chaser:prey"))
+  test.text("boss")
+  test.key("Return")
+  check(saved("nodes/start.lua"):find('chaser = { prey = "boss", }', 1, true), "New tag chooses the tag that it makes: " .. read("nodes/start.lua"))
+  add("aaaaaa")
+  check(labels():find("boss", 1, true), "which the Tags row offers then: " .. labels())
+  test.key("Escape")
+  test.click(help.inspected(test, "aaaaaa:chaser:prey"))
+  test.choose("None")
+  check(saved("nodes/start.lua"):find('chaser = { prey = "", }', 1, true), "None is an empty text: " .. read("nodes/start.lua"))
+  -- each item of a list of them is one too
+  test.click(help.inspected(test, "aaaaaa:chaser:fears"))
+  test.click(help.inspected(test, "aaaaaa:chaser:fears:add"))
+  test.click(help.inspected(test, "aaaaaa:chaser:fears#1"))
+  test.choose("flying")
+  check(saved("nodes/start.lua"):find('fears = { "flying", }', 1, true), "a list's item holds its tag: " .. read("nodes/start.lua"))
+
+  test.call("onlr.removeComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
 
   -- Node hierarchy filters by #tag, and Search (Ctrl+K) finds nodes by tag with #tag in their detail.
   test.click(tree.x + 60, tree.y + 10)
