@@ -6,7 +6,6 @@ local ecs = require("ecs")
 local ui = require("ui")
 local draw = require("draw")
 local fs = require("fs")
-local process = require("process")
 local project = require("project")
 local shared = require("shared")
 
@@ -146,30 +145,6 @@ end
 -- The icon of each kind of reference that holds no file, as the files panel shows such files (DESIGN 13.4).
 local KIND_ICONS = { image = "fileImage", sound = "fileSound", font = "fileFont", shader = "fileShader", nodeFile = "fileNode" }
 
--- Where shared.openFile opens a file, for the Open button's tooltip (DESIGN 13.7): a node file in the Node workspace, a graph in Script or Shader,
--- a tileset in Tile, a file whose ending the user chose a program for in it, a Lua script or a GLSL file in the code editor, and any other
--- file in the asset viewer.
-local function placeOf(path)
-  local inner = path:match("^packages/[%w_]+/(.*)$") or path
-  if project.isNodeFile(path) then
-    return "Node"
-  elseif inner:match("^ira%-scripts/.+%.lua$") then
-    return "Script"
-  elseif inner:match("^ira%-shaders/.+%.lua$") then
-    return "Shader"
-  elseif inner:match("^tilesets/.+%.lua$") then
-    return "Tile"
-  end
-  local kind = fs.kindOf(path)
-  local program = not (kind and kind.opens) and process.words(process.programOf(path))[1]
-  if program then
-    return program:match("[^/\\]*$")
-  elseif path:match("%.lua$") or path:match("%.glsl$") then
-    return "the code editor"
-  end
-  return "the asset viewer"
-end
-
 ---The Open button of a reference, after its target (DESIGN 13.4): the icon of the file's kind, as the files panel shows it, which opens the
 ---file where it is edited, as a double click there does. It is dimmed while the reference holds no file, or one that is missing.
 ---@param id string the reference's id; the button's is id .. ":open"
@@ -187,7 +162,7 @@ function fields.openButton(id, path, kind, slot)
   elseif not exists then
     tooltip = "Missing file: " .. path
   else
-    tooltip = "Open in " .. placeOf(path)
+    tooltip = "Open in " .. shared.placeOf(path --[[@as string]])
   end
   return ui.button({ ui.icon(icon, { color = info and info.color or nil }) }, { id = id .. ":open", slot = slot, disabled = not exists, tooltip = tooltip,
     onClick = function()
