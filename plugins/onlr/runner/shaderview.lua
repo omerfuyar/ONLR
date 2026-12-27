@@ -6,7 +6,6 @@ local part = ...
 local link = part("link")
 local treeview = part("treeview")
 
-local data = require("onlr.library.data")
 local graph = require("onlr.library.graph")
 local shaders = require("onlr.library.shader")
 

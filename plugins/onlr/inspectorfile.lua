@@ -4,6 +4,7 @@ local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
 local project = require("project")
+local edits = require("projectedits")
 local services = require("services")
 local nodeview = require("nodeview")
 local console = require("console")
@@ -18,7 +19,7 @@ local instanceChanges = require("changes")
 local rows = require("inspectorrows")
 
 local STYLES = ui.styles()
-local MIXED, FIELDS = rows.MIXED, rows.FIELDS
+local FIELDS, differs = rows.FIELDS, rows.differs
 local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
 local common, property, disable, atEnd = rows.common, rows.property, rows.disable, rows.atEnd
 local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
@@ -195,11 +196,11 @@ function inspectorfile.build(self, out)
       disable(control)
     end
     local mark = fieldMark(names, title)
-    local differs = false
+    local moved = false -- from its default
     for i in ipairs(names) do
-      differs = differs or (defaults[i] ~= nil and values[i] ~= MIXED and values[i] ~= defaults[i])
+      moved = moved or (defaults[i] ~= nil and not differs(values[i]) and values[i] ~= defaults[i])
     end
-    local reset = not mark and not rowLock.on and differs and fields.reset(key .. ":" .. names[1], "Reset: back to the default", function()
+    local reset = not mark and not rowLock.on and moved and fields.reset(key .. ":" .. names[1], "Reset: back to the default", function()
       local changes = {}
       for _, path in ipairs(paths) do
         changes[path] = {}
@@ -251,7 +252,7 @@ function inspectorfile.build(self, out)
       end)
       scaleLinked = self.links[scaleLinkKey]
       if scaleLinked == nil then
-        scaleLinked = sx ~= MIXED and sy ~= MIXED and sx == sy
+        scaleLinked = not differs(sx) and sx == sy
       end
     end
     for i = 2, #row do
@@ -322,26 +323,37 @@ function inspectorfile.build(self, out)
     local info = project.typeInfo(typeName)
     local folded = self.folded[typeName]
     local cid = key .. ":" .. typeName
-    local function setProperty(name)
+    local function held(node, name, default)
+      local value = node.components[typeName].values[name]
+      if value == nil then
+        return default
+      end
+      return value
+    end
+    -- a setter gets a value for every node, or a function that gives each node's from its own, as a part of values that differ needs
+    local function setProperty(name, default)
       return function(value, live)
         if live then
-          for _, path in ipairs(paths) do
-            runners.change(file, path, nil, { [typeName] = { [name] = value } })
+          for i, node in ipairs(nodes) do
+            local shown = rows.valueFor(value, held(node, name, default))
+            runners.change(file, node.path, nil, { [typeName] = { [name] = shown } })
+            if i == 1 then
+              nodeview.showValues(file, typeName, name, shown)
+            end
           end
-          nodeview.showValues(file, typeName, name, value)
         else
           nodeview.showValues(nil)
-          services.setProperty(file, paths, typeName, name, value)
+          if type(value) == "function" then
+            edits.setProperty(file, paths, typeName, name, value)
+          else
+            services.setProperty(file, paths, typeName, name, value)
+          end
         end
       end
     end
     local function valueOf(name, default)
       return common(nodes, function(n)
-        local value = n.components[typeName].values[name]
-        if value == nil then
-          return default
-        end
-        return value
+        return held(n, name, default)
       end)
     end
     -- the mark of a row of one property or of a pair, or a heading's two buttons
@@ -533,25 +545,25 @@ function inspectorfile.build(self, out)
           local otherMin = type(otherOpts.min) == "number" and otherOpts.min or nil
           local otherInt = otherDecl.kind == "integer"
           return function(newA, live)
-            if not linked or aVal == MIXED or bVal == MIXED then
+            if not linked then
               setProperty(changedName)(newA, live)
               return
             end
-            if live then
-              for _, node in ipairs(nodes) do
-                local vals = node.components[typeName].values
-                local oldA = vals[changedName] ~= nil and vals[changedName] or changedDecl.default
-                local oldB = vals[otherName] ~= nil and vals[otherName] or otherDecl.default
-                local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
-                runners.change(file, node.path, nil, { [typeName] = { [changedName] = newA, [otherName] = partner } })
+            -- the other number of each node follows by that node's own ratio, as its scale's does
+            local changes = {}
+            for _, node in ipairs(nodes) do
+              local oldA, oldB = held(node, changedName, changedDecl.default), held(node, otherName, otherDecl.default)
+              local both = { [typeName] = { [changedName] = newA, [otherName] = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt) } }
+              changes[node.path] = { values = both }
+              if live then
+                runners.change(file, node.path, nil, both)
               end
+            end
+            if live then
               nodeview.showValues(file, typeName, changedName, newA)
             else
               nodeview.showValues(nil)
-              local oldA = changedName == aName and aVal or bVal
-              local oldB = changedName == aName and bVal or aVal
-              local partner = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
-              project.setValues(file, paths, typeName, { [changedName] = newA, [otherName] = partner }, "Set " .. spec.label)
+              project.setNodes(file, changes, "Set " .. spec.label)
             end
           end
         end
@@ -573,8 +585,8 @@ function inspectorfile.build(self, out)
         end
         local mark = propertyMark(spec.label, { aName, bName })
         local reset = false ---@type ui.Element|false
-        local aDiffers = aVal ~= MIXED and decl.default ~= nil and not format.same(aVal, decl.default)
-        local bDiffers = bVal ~= MIXED and nextDecl.default ~= nil and not format.same(bVal, nextDecl.default)
+        local aDiffers = not differs(aVal) and decl.default ~= nil and not format.same(aVal, decl.default)
+        local bDiffers = not differs(bVal) and nextDecl.default ~= nil and not format.same(bVal, nextDecl.default)
         if not mark and not pairLock.on and (aDiffers or bDiffers) then
           reset = fields.reset(cid .. ":" .. aName, "Reset: back to the type's default", function()
             if decl.default ~= nil and nextDecl.default ~= nil then
@@ -602,7 +614,7 @@ function inspectorfile.build(self, out)
           local propLockKey = typeName .. "." .. decl.name
           local isContainer = settled.kind == "group" or settled.kind == "list"
           rows.rows(self, subject, body, cid .. ":" .. decl.name, settled, valueOf(decl.name, decl.default),
-            setProperty(decl.name), nil, propertyMark(format.words(decl.name), { decl.name }), nil,
+            setProperty(decl.name, decl.default), nil, propertyMark(format.words(decl.name), { decl.name }), nil,
             lockOf(cid .. ":" .. decl.name, file, paths, propLockKey, isContainer and propLockKey or nil), propLockKey)
         end
         i = i + 1
@@ -629,7 +641,7 @@ function inspectorfile.build(self, out)
     end
     for _, name in ipairs(names) do
       local value = valueOf(name)
-      local shown = value == MIXED and "" or type(value) == "table" and "(a table)" or tostring(value)
+      local shown = differs(value) and "" or type(value) == "table" and "(a table)" or tostring(value)
       body[#body + 1] = property(name, nil, {
         ui.text(shown, { grow = 1, color = info and info.properties and "error" or nil }),
         (#targets > 0 and ui.dropdown(0, targets, { id = cid .. ":give:" .. name, slot = "end", tooltip = "Assign value to a property", onChange = function(choice)

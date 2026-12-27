@@ -3,7 +3,6 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
-local fs = require("fs")
 local format = require("format")
 local project = require("project")
 local shared = require("shared")

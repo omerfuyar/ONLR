@@ -16,9 +16,88 @@ local same, copy = format.same, format.copy
 
 local rows = {}
 
--- A value that differs among the chosen nodes: its control shows empty.
-local MIXED = {}
-rows.MIXED = MIXED
+-- A value that differs among the chosen nodes: each node's, in the nodes' order. Its control shows empty; a part of it, such as a vector's x,
+-- shows while it is the same on all of them, and a change of a part leaves each node the other parts of its own (DESIGN 13.4).
+---@class onlr.editor.Differing
+---@field each any[]
+---@field count integer some of each may be nil
+local Differing = {}
+
+---@param value any
+---@return boolean
+local function differs(value)
+  return getmetatable(value) == Differing
+end
+rows.differs = differs
+
+-- What get gives for each number up to count: the one value when all are the same, else a Differing.
+local function commonOf(count, get)
+  local each, all = {}, true
+  for i = 1, count do
+    each[i] = get(i)
+    all = all and same(each[i], each[1])
+  end
+  if all then
+    return each[1]
+  end
+  return setmetatable({ each = each, count = count }, Differing)
+end
+
+-- What of makes of a value, such as one of its parts, and of values that differ.
+local function derive(value, of)
+  if differs(value) then
+    return commonOf(value.count, function(i)
+      return of(value.each[i])
+    end)
+  end
+  return of(value)
+end
+
+-- Sets what make gives of the value. Where the nodes' values differ, set gets make itself, which gives each node's from its own.
+local function change(set, value, make, live)
+  if differs(value) then
+    set(make, live)
+  else
+    set(make(value), live)
+  end
+end
+
+---The value that a setter got: a value for every node, or what a function makes of a node's own.
+---@param new any
+---@param own any
+---@return any
+function rows.valueFor(new, own)
+  if type(new) == "function" then
+    return new(own)
+  end
+  return new
+end
+
+-- A part of a value, a field of a group or an item of numbers, and the setter of it alone. decl is the part's declaration, if it has one.
+---@return any shown
+---@return fun(new: any, live: boolean?) set
+local function part(value, set, name, default, decl)
+  local function of(whole)
+    local held = nil
+    if type(whole) == "table" then
+      held = whole[name]
+    end
+    if held == nil then
+      return default
+    end
+    return held
+  end
+  return derive(value, of), function(new, live)
+    change(set, value, function(whole)
+      local made = type(whole) == "table" and copy(whole) or {}
+      made[name] = rows.valueFor(new, of(whole))
+      if resolve.isNone(decl, made[name]) then
+        made[name] = nil -- a group leaves out what names none, and an instance's change says so (resolve.beyond)
+      end
+      return made
+    end, live)
+  end
+end
 
 -- the node's own numbers as rows of one to three fields, a vector's parts side by side, each field with its default, which a reset
 -- gives back (DESIGN 13.4)
@@ -60,15 +139,11 @@ function rows.openType(cid, typeName)
   return fields.openButton(cid, file, "script", "heading")
 end
 
--- The one value that every node gives, or MIXED.
+-- The one value that every node gives, or theirs that differ.
 function rows.common(nodes, get)
-  local value = get(nodes[1])
-  for i = 2, #nodes do
-    if not same(get(nodes[i]), value) then
-      return MIXED
-    end
-  end
-  return value
+  return commonOf(#nodes, function(i)
+    return get(nodes[i])
+  end)
 end
 
 -- A row of a value: ui's property, its name, then its controls at the row's right edge, the names of a card sharing one width, a lock in
@@ -115,11 +190,13 @@ local SLIDER_NUMBER_WIDTH, NUMBER_DIGITS = 64, 3
 local function number(id, value, set, decl, width)
   local options = decl and decl.options or {}
   local grow = width and 0 or 1
-  if value == MIXED or type(value) ~= "number" then
+  if type(value) ~= "number" then
     return ui.field("", { id = id, width = width, grow = grow, tooltip = "Selected nodes have different values; Enter sets all", onSubmit = function(text)
       local n = tonumber(text)
-      if n then
-        set(n)
+      if n and math.abs(n) < math.huge then -- as any comparison with nan is false, it is left out too
+        -- within its limits, as ui's number field keeps it
+        n = decl and decl.kind == "integer" and math.floor(n + 0.5) or n
+        set(math.max(options.min or n, math.min(options.max or n, n)))
       end
     end })
   end
@@ -168,9 +245,17 @@ local function inDegrees(decl, value, set)
 end
 rows.inDegrees = inDegrees
 
+local ANY = {}
+
 -- Whether values from getValue(name) satisfy an option when (DESIGN 6.2); with chosen nodes of other values, they do.
 local function matchesWhen(conditions, getValue)
-  return resolve.matchesWhen(conditions, getValue, MIXED)
+  return resolve.matchesWhen(conditions, function(name)
+    local value = getValue(name)
+    if differs(value) then
+      return ANY
+    end
+    return value
+  end, ANY)
 end
 rows.matchesWhen = matchesWhen
 
@@ -203,7 +288,7 @@ end
 rows.settleAngles = settleAngles
 
 local function text(id, value, set, valid, tooltip, wrap)
-  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, wrap = wrap, tooltip = tooltip or "Press Enter to apply", onSubmit = function(new)
+  return ui.field(type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, wrap = wrap, tooltip = tooltip or "Press Enter to apply", onSubmit = function(new)
     set(new)
   end })
 end
@@ -235,7 +320,7 @@ local function propertyPick(subject, id, value, set)
       selected = i
     end
   end
-  if selected == 0 and type(value) == "string" and value ~= "" and value ~= MIXED then
+  if selected == 0 and type(value) == "string" and value ~= "" then
     table.insert(names, 1, value)
     selected = 1
   end
@@ -385,7 +470,7 @@ rows.lockOf = lockOf
 
 -- A file's field, with the button of its list beside it: ONLR's reference row (DESIGN 13.4).
 local function fileRow(self, id, value, kind, extensions, set, valid)
-  return fields.reference(self.panel, id, value ~= MIXED and value or nil, { kind = kind, extensions = extensions, set = set, valid = valid })
+  return fields.reference(self.panel, id, not differs(value) and value or nil, { kind = kind, extensions = extensions, set = set, valid = valid })
 end
 
 -- The control of a property's kind. set gets the new value, and an empty text for a file, a node or a component when none is chosen
@@ -447,11 +532,11 @@ function rows.control(self, subject, id, decl, value, set)
     return propertyPick(subject, id, value, set)
   elseif kind == "string" and options.pick == "tag" then
     -- one of the project's tags, or a new one, from the menu that the Tags row has (DESIGN 5, 6.2, 13.4)
-    return tags.pick(self.panel, id, value ~= MIXED and (type(value) == "string" and value or "") or nil, set, options.required)
+    return tags.pick(self.panel, id, not differs(value) and (type(value) == "string" and value or "") or nil, set, options.required)
   elseif kind == "string" and options.translate == true then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     local missing = options.required == true and (value == "" or value == nil)
-    return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
+    return ui.field(type(value) == "string" and value or "", { id = id, grow = 1,
       valid = not missing, wrap = options.multiline == true,
       tooltip = missing and "Required: translation key in languages/ files (such as menu.start)" or "Translation key in languages/ files (such as menu.start)",
       onSubmit = function(new)
@@ -474,18 +559,18 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "color" then
     -- the swatch alone fills the row, as its picker has the numbers and a hex field; nodes whose colours differ show it empty, as a
     -- number field shows empty, and a pick gives each of them the colour (DESIGN 13.4)
-    local shown = value ~= MIXED and fields.hex(type(value) == "table" and value or {}) or ""
+    local shown = not differs(value) and fields.hex(type(value) == "table" and value or {}) or ""
     return ui.color(shown, { id = id .. ":pick", alpha = true, grow = 1,
-      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to open color picker",
+      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to open color picker",
       onChange = function(picked)
         set(fields.rgba(picked))
       end })
   elseif kind == "curve" then
     -- a curve is shaped with the pointer (similar to Unity's and Godot's curves), and drawn as the game's onlr.Curve computes it (DESIGN 6.2,
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
-    local points = type(value) == "table" and value or decl.default
+    local points = type(value) == "table" and not differs(value) and value or decl.default
     return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max, columns = options.columns,
-      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to add a point, drag to move, double-click or Delete to remove, right-click to change mode",
+      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to add a point, drag to move, double-click or Delete to remove, right-click to change mode",
       onChange = function(new, dragging)
         if dragging then
           set(new, true)
@@ -497,69 +582,90 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "gradient" then
     -- a colour ramp, edited as OpenECS-std's ui.gradient draws it, as the game's onlr.Gradient computes it (DESIGN 6.2, 13.4); while
     -- the nodes differ it shows the default, and a change gives every node the same stops
-    return fields.gradient(id, type(value) == "table" and value or decl.default, set, {
-      tooltip = (value == MIXED and "Selected nodes differ. " or "") .. "Click to add a stop, drag to move, drag off or Delete to remove" })
+    return fields.gradient(id, type(value) == "table" and not differs(value) and value or decl.default, set, {
+      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to add a stop, drag to move, drag off or Delete to remove" })
   elseif kind == "vector" or kind == "vector3" then
     local axes = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
-    local vector = type(value) == "table" and value or {}
     local parts = {}
     for i, field in ipairs(axes) do
-      parts[i] = labelled(field:upper(), nil, number(id .. ":" .. field, value ~= MIXED and (vector[field] or 0) or MIXED, function(n, live)
-        local new = {}
-        for _, other in ipairs(axes) do
-          new[other] = other == field and n or vector[other] or 0
-        end
-        set(new, live)
+      parts[i] = labelled(field:upper(), nil, number(id .. ":" .. field, derive(value, function(vector)
+        return type(vector) == "table" and vector[field] or 0
+      end), function(n, live)
+        change(set, value, function(vector)
+          local new = {}
+          for _, other in ipairs(axes) do
+            new[other] = other == field and n or type(vector) == "table" and vector[other] or 0
+          end
+          return new
+        end, live)
       end))
     end
     return ui.row({ gap = 4, grow = 1, align = "center" }, parts)
   elseif kind == "sound" then
     -- A sound is a file and whether LÖVE streams it. The node file keeps a path alone while stream is the type's.
-    local path, stream = value, options.stream or false
-    if type(value) == "table" then
-      path = value.path
-      if value.stream ~= nil then
-        stream = value.stream
+    local streams = options.stream or false
+    local function pathOf(sound)
+      if type(sound) == "table" then
+        return sound.path
       end
+      return sound
     end
+    local function streamOf(sound)
+      if type(sound) == "table" and sound.stream ~= nil then
+        return sound.stream
+      end
+      return streams
+    end
+    -- sets the path or whether it streams, and leaves the other, which is nil
     local function write(newPath, newStream)
-      if newStream == (options.stream or false) then
-        set(newPath or "")
-      else
-        set({ path = newPath ~= "" and newPath or nil, stream = newStream })
-      end
+      change(set, value, function(sound)
+        local path, stream = newPath or pathOf(sound) or "", newStream
+        if stream == nil then
+          stream = streamOf(sound)
+        end
+        if stream == streams then
+          return path
+        end
+        return { path = path ~= "" and path or nil, stream = stream }
+      end)
     end
-    local known = path == nil or path == MIXED or path == "" or fs.info(project.folder() .. tostring(path)) ~= nil
-    self.rowDrop = { id = id, type = "file-list", set = function(new)
-      write(new, stream)
-    end }
+    local path = derive(value, pathOf)
+    local known = path == nil or differs(path) or path == "" or fs.info(project.folder() .. tostring(path)) ~= nil
+    self.rowDrop = { id = id, type = "file-list", set = write }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
-      fileRow(self, id, value ~= MIXED and path or MIXED, "sound", nil, function(new)
-        write(new, stream)
-      end, known),
-      ui.toggle(value ~= MIXED and stream == true, { id = id .. ":stream", look = "switch", label = "Stream",
+      fileRow(self, id, path, "sound", nil, write, known),
+      ui.toggle(derive(value, streamOf) == true, { id = id .. ":stream", look = "switch", label = "Stream",
         tooltip = "Stream from disk (good for music); off loads whole sound into memory",
         onChange = function(on)
-          write(path, on)
+          write(nil, on)
         end }),
     })
   elseif kind == "image" or kind == "shader" or kind == "tileset" or kind == "file" or kind == "nodeFile" then
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
-    local known = value == nil or value == MIXED or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
+    local known = value == nil or differs(value) or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
     self.rowDrop = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
     return fileRow(self, id, value, kind, options.extensions, set, known)
   elseif kind == "font" then
-    local font = type(value) == "table" and value or {}
-    local known = not font.path or fs.info(project.folder() .. tostring(font.path)) ~= nil
-    self.rowDrop = { id = id, type = "file-list", set = function(path)
-      set({ path = path, size = font.size or options.size or 12 })
-    end }
+    local function pathOf(font)
+      return type(font) == "table" and font.path or nil
+    end
+    local function sizeOf(font)
+      return type(font) == "table" and font.size or options.size or 12
+    end
+    local function setPath(new)
+      change(set, value, function(font)
+        return { path = new ~= "" and new or nil, size = sizeOf(font) }
+      end)
+    end
+    local path = derive(value, pathOf)
+    local known = path == nil or differs(path) or fs.info(project.folder() .. tostring(path)) ~= nil
+    self.rowDrop = { id = id, type = "file-list", set = setPath }
     return ui.row({ gap = 4, grow = 1 }, {
-      fileRow(self, id, value ~= MIXED and font.path or MIXED, "font", nil, function(new)
-        set({ path = new ~= "" and new or nil, size = font.size or options.size or 12 })
-      end, known),
-      number(id .. ":size", value ~= MIXED and (font.size or options.size or 12) or MIXED, function(n, live)
-        set({ path = font.path, size = n }, live)
+      fileRow(self, id, path, "font", nil, setPath, known),
+      number(id .. ":size", derive(value, sizeOf), function(n, live)
+        change(set, value, function(font)
+          return { path = pathOf(font), size = n }
+        end, live)
       end),
     })
   elseif kind == "node" or kind == "component" then
@@ -569,7 +675,8 @@ function rows.control(self, subject, id, decl, value, set)
       value = nil -- a list's new item names no node yet
     end
     local named = type(value) == "string" and subject.tree.index[value]
-    local shown = value == MIXED and "" or named and (named.name or value) or value and (tostring(value) .. " (no such node)") or "(none)"
+    local mixed = differs(value)
+    local shown = mixed and "" or named and (named.name or value) or value and (tostring(value) .. " (no such node)") or "(none)"
     local needs = kind == "component" and decl.type or nil
     local function setNone()
       set("")
@@ -578,9 +685,9 @@ function rows.control(self, subject, id, decl, value, set)
     local waiting = nodeview.picking()
     local mine = waiting ~= nil and waiting.id == id
     return ui.row({ id = id, gap = 4, grow = 1, align = "center" }, {
-      ui.text(mine and "Click a node..." or shown, { grow = 1, color = mine and "accent" or value and value ~= MIXED and not named and "error" or nil }),
+      ui.text(mine and "Click a node..." or shown, { grow = 1, color = mine and "accent" or value and not mixed and not named and "error" or nil }),
       fields.pickButton(self.panel, id, function()
-        local current = value ~= MIXED and value or nil
+        local current = not mixed and value or nil
         return fields.pickEntries(current, setNone, fields.nodeItems(subject.tree, needs, current, set))
       end),
       -- Open, as a file's reference has it (DESIGN 13.4): it chooses the node that the reference names, in its file
@@ -754,40 +861,32 @@ local function shaderValues(self, subject, out, id, path, values, set)
   elseif info.warning then
     out[#out + 1] = ui.notice("warning", info.warning, { id = id .. ":warning" })
   end
-  local own = values ~= MIXED and type(values) == "table" and values or {}
   for _, v in ipairs(info.values or {}) do
     local decl = valueDecl(v)
-    ---@type any
-    local value = values == MIXED and MIXED or own[v.name]
-    if value == nil then
-      value = startOf(v)
-    end
-    local function setValue(new, live)
-      local whole = copy(own)
-      whole[v.name] = new
-      if new == "" then
-        whole[v.name] = nil -- no image, as a shader's values hold no texts
-      end
-      set(whole, live)
-    end
+    local value, setValue = part(values, set, v.name, startOf(v), decl)
     local name = format.words(v.name)
     local control
     if decl.kind == "numbers" then
       local parts = {}
       for i = 1, decl.size do
-        parts[i] = number(id .. "." .. v.name .. ":" .. i, value ~= MIXED and type(value) == "table" and (value[i] or 0) or MIXED, function(n, live)
-          local list = type(value) == "table" and copy(value) or {}
-          for j = 1, decl.size do
-            list[j] = list[j] or 0
-          end
-          list[i] = n
-          setValue(list, live)
+        parts[i] = number(id .. "." .. v.name .. ":" .. i, derive(value, function(list)
+          return type(list) == "table" and list[i] or 0
+        end), function(n, live)
+          change(setValue, value, function(list)
+            local new = {}
+            for j = 1, decl.size do
+              new[j] = j == i and n or type(list) == "table" and list[j] or 0
+            end
+            return new
+          end, live)
         end)
       end
       control = ui.row({ gap = 4, grow = 1 }, parts)
     elseif decl.kind == "color" and v.type == "vec3" then
       -- a vec3's colour has no alpha: the colour's control shows it as 1, and the file keeps three numbers
-      local four = type(value) == "table" and { value[1], value[2], value[3], 1 } or value
+      local four = derive(value, function(color)
+        return type(color) == "table" and { color[1], color[2], color[3], 1 } or color
+      end)
       control = rows.control(self, subject, id .. "." .. v.name, decl, four, function(new, live)
         setValue({ new[1], new[2], new[3] }, live)
       end)
@@ -819,20 +918,12 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       inner[1] = ui.row({}, { ui.space(), mark })
     end
     if decl.kind == "group" then
-      local group = type(value) == "table" and value or {}
       local groupDefaults = {}
       for _, f in ipairs(decl.fields or {}) do
         groupDefaults[f.name] = f.default
       end
       local function groupValue(other)
-        if value == MIXED then
-          return MIXED
-        end
-        local v = group[other]
-        if v == nil then
-          return groupDefaults[other]
-        end
-        return v
+        return (part(value, set, other, groupDefaults[other]))
       end
       local visible = {}
       for _, field in ipairs(decl.fields or {}) do
@@ -842,28 +933,21 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       end
       -- a group of 2-4 plain numeric fields renders on one compact inline row (like a vector)
       if isCompactNumericGroup(visible) and not remove then
-        local parts, differs = {}, false
+        local parts, changed = {}, false
         for _, field in ipairs(visible) do
-          local fieldValue = value == MIXED and MIXED or group[field.name]
-          if fieldValue == nil then
-            fieldValue = field.default
-          end
-          if fieldValue ~= MIXED and field.default ~= nil and not format.same(fieldValue, field.default) then
-            differs = true
+          local fieldValue, setField = part(value, set, field.name, field.default)
+          if not differs(fieldValue) and field.default ~= nil and not same(fieldValue, field.default) then
+            changed = true
           end
           local tip = field.options and field.options.description or format.words(field.name)
-          parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, function(new, live)
-            local whole = copy(group)
-            whole[field.name] = new
-            set(whole, live)
-          end, field))
+          parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, setField, field))
         end
         local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
         if lock and lock.on then
           disable(control)
         end
         local reset = false ---@type ui.Element|false
-        if not mark and not (lock and lock.on) and differs and decl.default ~= nil then
+        if not mark and not (lock and lock.on) and changed and decl.default ~= nil then
           local default = decl.default
           reset = fields.reset(id, "Reset: back to the type's default", function()
             set(format.copy(default))
@@ -881,10 +965,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local nextField = visible[fi + 1]
         local spec = matchPair(field, nextField, function() return true end)
         if spec then
-          local v1 = value == MIXED and MIXED or group[field.name]
-          if v1 == nil then v1 = field.default end
-          local v2 = value == MIXED and MIXED or group[nextField.name]
-          if v2 == nil then v2 = nextField.default end
+          local v1, v2 = groupValue(field.name), groupValue(nextField.name)
           local pairLock = lockKey and lockOf(id .. "." .. field.name, subject.file, subject.paths, { lockKey .. "." .. field.name, lockKey .. "." .. nextField.name })
           local linkKey = subject.file .. ":" .. id .. ":" .. spec.label
           local linked = spec.link and self.links[linkKey] == true
@@ -892,14 +973,15 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             local otherMin = type(other.options and other.options.min) == "number" and other.options.min or nil
             local otherInt = other.kind == "integer"
             return function(newA, live)
-              local whole = copy(group)
-              whole[changed.name] = newA
-              if linked and type(v1) == "number" and type(v2) == "number" then
-                local oldA = changed == field and v1 or v2
-                local oldB = changed == field and v2 or v1
-                whole[other.name] = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
-              end
-              set(whole, live)
+              change(set, value, function(group)
+                local whole = type(group) == "table" and copy(group) or {}
+                local oldA, oldB = whole[changed.name] or changed.default, whole[other.name] or other.default
+                whole[changed.name] = newA
+                if linked and type(oldA) == "number" and type(oldB) == "number" then
+                  whole[other.name] = fields.scalePartner(oldA, oldB, newA, otherMin, otherInt)
+                end
+                return whole
+              end, live)
             end
           end
           local parts = {
@@ -922,24 +1004,14 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           inner[#inner + 1] = property(spec.label, pairTip, { pairLock and pairLock.element or false, control })
           fi = fi + 2
         else
-          local fieldValue = value == MIXED and MIXED or group[field.name]
-          if fieldValue == nil then
-            fieldValue = field.default
-          end
-          local function setField(new, live)
-            local whole = copy(group)
-            whole[field.name] = new
-            if resolve.isNone(field, new) then
-              whole[field.name] = nil -- a group leaves out what names none, and an instance's change says so (resolve.beyond)
-            end
-            set(whole, live)
-          end
+          local fieldValue, setField = part(value, set, field.name, field.default, field)
           if field.kind == "values" then
             -- a shader's values are those that the group's shader declares (DESIGN 6.7)
             local shaderPath
             for _, other in ipairs(decl.fields) do
-              if other.kind == "shader" and type(group[other.name]) == "string" then
-                shaderPath = group[other.name]
+              local path = other.kind == "shader" and groupValue(other.name)
+              if type(path) == "string" then
+                shaderPath = path
               end
             end
             shaderValues(self, subject, inner, id .. "." .. field.name, shaderPath, fieldValue, setField)
@@ -953,7 +1025,10 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         end
       end
     else
-      local list = type(value) == "table" and value or {}
+      local list = type(value) == "table" and not differs(value) and value or {}
+      if differs(value) then
+        inner[#inner + 1] = ui.text("Selected nodes have different lists.", { style = STYLES.note, wrap = true })
+      end
       for i, item in ipairs(list) do
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
         local itemId = id .. "#" .. i
@@ -964,7 +1039,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local itemBlocked = itemLockKey and hasLockedAtOrInside(subject.file, subject.paths, itemLockKey) or false
         rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
           local whole = copy(list)
-          if new == nil or resolve.isNone(decl.item, new) then
+          if resolve.isNone(decl.item, new) then
             if lockKey then
               shiftListLocks(subject.file, subject.paths, lockKey, i)
             end
@@ -983,15 +1058,17 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             set(whole)
           end, itemBlocked), itemLock, itemLockKey)
       end
-      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", "Add", function()
-        local whole = copy(list)
+      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", differs(value) and "Add an item to each node's list" or "Add", function()
         local item = decl.item and decl.item.default
         if item == nil then
           -- a kind without a default names a file or a node, none yet; a font needs no file
           item = decl.item and decl.item.kind == "font" and { size = decl.item.options.size or 12 } or ""
         end
-        whole[#whole + 1] = copy(item)
-        set(whole)
+        change(set, value, function(own)
+          local whole = type(own) == "table" and copy(own) or {}
+          whole[#whole + 1] = copy(item)
+          return whole
+        end)
       end) })
     end
     self.locked = wasLocked
@@ -1021,7 +1098,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
     -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which puts back
     -- the base's value, and a list's item has none
     local reset = false ---@type ui.Element|false
-    if not mark and not remove and not (lock and lock.on) and value ~= MIXED and decl.default ~= nil and not format.same(value, decl.default) then
+    if not mark and not remove and not (lock and lock.on) and not differs(value) and decl.default ~= nil and not same(value, decl.default) then
       local default = decl.default
       reset = fields.reset(id, "Reset: back to the type's default", function()
         set(format.copy(default))

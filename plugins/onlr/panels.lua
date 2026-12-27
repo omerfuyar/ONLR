@@ -3,7 +3,6 @@
 
 local ecs = require("ecs")
 local project = require("project")
-local console = require("console")
 local nodeview = require("nodeview")
 local fs = require("fs")
 local files = require("files")
