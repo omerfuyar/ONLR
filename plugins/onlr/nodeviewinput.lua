@@ -203,30 +203,30 @@ function viewinput.menu(self, _, x, y, functions)
           console.add(res.error, "warn", nil, "onlr")
         end
       end },
-      { label = "Paste", keys = "Ctrl+V", onClick = functions.pasteChosen.fn },
+      { label = "Paste", keys = "{onlr.pasteChosen}", onClick = functions.pasteChosen.fn },
       { line = true },
-      { label = "Frame all", keys = "F", onClick = function()
+      { label = "Frame all", keys = "{onlr.keyF}", onClick = function()
         self:fit()
       end },
     })
     return
   end
   self.panel:openMenu({
-    { label = "Duplicate", keys = "Ctrl+D", onClick = functions.duplicateChosen.fn },
-    { label = "Delete", keys = "Delete", onClick = functions.deleteChosen.fn },
+    { label = "Duplicate", keys = "{onlr.duplicateChosen}", onClick = functions.duplicateChosen.fn },
+    { label = "Delete", keys = "{onlr.deleteChosen}", onClick = functions.deleteChosen.fn },
     { line = true },
-    { label = "Copy", keys = "Ctrl+C", onClick = functions.copyChosen.fn },
-    { label = "Paste", keys = "Ctrl+V", onClick = functions.pasteChosen.fn },
+    { label = "Copy", keys = "{onlr.copyChosen}", onClick = functions.copyChosen.fn },
+    { label = "Paste", keys = "{onlr.pasteChosen}", onClick = functions.pasteChosen.fn },
     { line = true },
-    { label = "Select with children", keys = "Shift+A", onClick = functions.selectWithChildren.fn },
-    { label = "Select all", keys = "Ctrl+A", onClick = functions.selectAll.fn },
+    { label = "Select with children", keys = "{onlr.selectWithChildren}", onClick = functions.selectWithChildren.fn },
+    { label = "Select all", keys = "{onlr.selectAll}", onClick = functions.selectAll.fn },
     { line = true },
-    { label = "Frame selected", keys = "F", onClick = function()
+    { label = "Frame selected", keys = "{onlr.keyF}", onClick = function()
       self:fit()
     end },
     { line = true },
-    { label = "Hide in Node view", keys = "H", onClick = functions.hideChosen.fn },
-    { label = "Lock in the view", keys = "L", onClick = functions.lockChosen.fn },
+    { label = "Hide in Node view", keys = "{onlr.hideChosen}", onClick = functions.hideChosen.fn },
+    { label = "Lock in Node view", keys = "{onlr.lockChosen}", onClick = functions.lockChosen.fn },
   })
 end
 

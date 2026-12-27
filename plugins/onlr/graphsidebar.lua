@@ -559,7 +559,7 @@ end
 function sidebar.pathBar(self, data)
   local parts = {}
   local root = data.root or data
-  parts[1] = ui.button(tostring(self.file):match("([^/]+)$") or "", { id = "path:0", tooltip = "Back to the graph (Escape)",
+  parts[1] = ui.button(tostring(self.file):match("([^/]+)$") or "", { id = "path:0", tooltip = "Back to the graph", keys = "{onlr.leaveFunction}",
     onClick = function()
       self:leave(0)
     end })

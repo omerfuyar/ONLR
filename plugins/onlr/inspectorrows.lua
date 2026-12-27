@@ -244,8 +244,8 @@ local function settleAngles(decl, holds)
 end
 rows.settleAngles = settleAngles
 
-local function text(id, value, set, valid, tooltip)
-  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, tooltip = tooltip or "Press Enter to apply", onSubmit = function(new)
+local function text(id, value, set, valid, tooltip, wrap)
+  return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1, valid = valid, wrap = wrap, tooltip = tooltip or "Press Enter to apply", onSubmit = function(new)
     set(new)
   end })
 end
@@ -491,14 +491,14 @@ function rows.control(self, subject, id, decl, value, set)
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     local missing = options.required == true and (value == "" or value == nil)
     return ui.field(value ~= MIXED and type(value) == "string" and value or "", { id = id, grow = 1,
-      valid = not missing,
+      valid = not missing, wrap = options.multiline == true,
       tooltip = missing and "Required: translation key in languages/ files (such as menu.start)" or "Translation key in languages/ files (such as menu.start)",
       onSubmit = function(new)
         set(new)
       end })
   elseif kind == "string" then
     local missing = options.required == true and (value == "" or value == nil)
-    return text(id, value, set, not missing, missing and "Required: enter a value" or nil)
+    return text(id, value, set, not missing, missing and "Required: enter a value" or nil, options.multiline == true)
   elseif kind == "choice" then
     local choices = options.choices or {}
     local selected = 0
@@ -628,7 +628,7 @@ function rows.control(self, subject, id, decl, value, set)
       }),
       ui.button(mine and "Cancel" or "Pick", {
         id = id .. ":pick",
-        tooltip = mine and "Cancel node pick" or "Click a node in Node view or Hierarchy to assign", keys = mine and "Escape" or nil,
+        tooltip = mine and "Cancel node pick" or "Click a node in Node view or Hierarchy to assign", keys = mine and "{onlr.cancelPick}" or nil,
         onClick = function()
           if mine then
             nodeview.startPick(nil)
@@ -1018,7 +1018,8 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local whole = copy(list)
         local item = decl.item and decl.item.default
         if item == nil then
-          item = decl.item and (decl.item.kind == "string" and "" or (decl.item.kind == "number" or decl.item.kind == "integer") and 0) or ""
+          -- a kind without a default names a file or a node, none yet; a font needs no file
+          item = decl.item and decl.item.kind == "font" and { size = decl.item.options.size or 12 } or ""
         end
         whole[#whole + 1] = copy(item)
         set(whole)

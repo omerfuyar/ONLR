@@ -233,6 +233,16 @@ return {
     check(read("nodes/start.lua") == start:gsub('name = "A"', 'name = "Lead"'), "F2 renames the node:\n" .. read("nodes/start.lua"))
     test.key("Ctrl+Z")
     save(test)
+    -- the menu shows the keys that run its entries, and Delete before Backspace, which deletes too
+    test.click(rx, ry, 3)
+    local keysOf = {}
+    for _, entry in ipairs(test.menu() or {}) do
+      keysOf[entry.label or ""] = entry.keys
+    end
+    for label, keys in pairs({ Rename = "F2", Delete = "Delete", Duplicate = "Ctrl+D", ["Select all"] = "Ctrl+A", ["Hide in Node view"] = "H" }) do
+      check(keysOf[label] == keys, ("%s shows its key, and not %s"):format(label, tostring(keysOf[label])))
+    end
+    test.key("Escape")
     -- so does Rename, the second entry of the node's menu, after Add child
     test.click(rx, ry, 3)
     test.key("Down")
