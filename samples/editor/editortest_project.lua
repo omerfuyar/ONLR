@@ -313,6 +313,13 @@ local function newProjectTest(test, save, waitUntil)
     return test.call("onlr.folder") == "" and p and p.test and p.test.rects
       and p.test.rects.open ~= nil and p.test.rects.create ~= nil and p.test.rects.packages ~= nil
   end), "New project closes the project and shows the Start panel")
+  -- no file opens without a project, such as from a script that calls the editor
+  local errors, panels = #test.errors(), #test.panels()
+  test.call("onlr.openFile", "nodes/start.lua")
+  test.call("onlr.showNodes", "nodes/start.lua", {})
+  test.call("onlr.openGraph", "ira-scripts/door.lua")
+  test.wait(0.2)
+  check(#test.errors() == errors and #test.panels() == panels, "no file opens without a project")
   local id = shown("onlr.start")
   local panel = test.rect(id)
   local function at(name)

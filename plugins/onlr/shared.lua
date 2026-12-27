@@ -74,10 +74,15 @@ function shared.chooseRunning(n)
   ecs.event.emit("onlr.shown")
 end
 
----Whether the project has no such file any more, such as one that a link of the console names, which the console then says.
+---Whether the project has no such file any more, such as one that a link of the console names, or no project is open; the console
+---then says so.
 ---@param path string
 ---@return boolean
 function shared.isGone(path)
+  if project.folder() == "" then
+    console.add(path .. ": no project is open", "warn", nil, "onlr")
+    return true
+  end
   local file = project.file(path)
   -- a file that just came back is there before its folder's watch tells it
   if file and file.missing and not fs.info(project.folder() .. path) then
