@@ -208,6 +208,29 @@ return {
     check(found[1] == "Function Marker:load components/marker.lua:8", "the search finds the function: " .. tostring(found[1]))
     test.key("Escape")
     waitUntil(test, function() return test.call("onlr.paletteShown") == nil end, 2)
+    -- a function that is a value, of a table or of a local, is found by its name too
+    help.write("steps.lua", "local Steps = {}\n\nSteps.walkFar = function() end\nlocal walkNear = function() end\nSteps.near = walkNear\n\nreturn Steps\n")
+    test.wait(1)
+    test.key("Ctrl+K")
+    waitUntil(test, function() return test.call("onlr.paletteShown") ~= nil end, 2)
+    test.text("walk")
+    local function walks()
+      local p = test.call("onlr.paletteShown")
+      local lines = {}
+      for _, line in ipairs(p and p.shown or {}) do
+        if line:find("steps.lua:", 1, true) then
+          lines[#lines + 1] = line
+        end
+      end
+      table.sort(lines)
+      return table.concat(lines, ", ")
+    end
+    waitUntil(test, function() return walks() ~= "" end, 4)
+    check(walks() == "Function Steps.walkFar steps.lua:3, Function walkNear steps.lua:4", "the search finds functions given as values: " .. walks())
+    test.key("Escape")
+    waitUntil(test, function() return test.call("onlr.paletteShown") == nil end, 2)
+    help.remove(test, "steps.lua")
+    test.wait(0.3)
     test.click(view.x + 5, view.y + view.height - 5)
     test.wait()
 
