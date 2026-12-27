@@ -44,7 +44,7 @@ function TilesBar:view()
   local selected, choices, tooltips, keys = 0, {}, {}, {}
   for i, t in ipairs(tile.TOOLS) do
     choices[i] = { ui.icon(t.icon) }
-    tooltips[i], keys[i] = t.tooltip, t.key
+    tooltips[i], keys[i] = t.tooltip, "{onlr.tile" .. t.label .. "}"
     if t.id == tile.tool() then
       selected = i
     end
@@ -66,13 +66,13 @@ function TilesBar:view()
         tile.setTool(tile.TOOLS[choice].id)
       end,
     }),
-    ui.button("Flip X", { id = "flipX", keys = "X", disabled = not stamp, tooltip = "Flip stamp horizontally", onClick = function()
+    ui.button("Flip X", { id = "flipX", keys = "{onlr.flipStampX}", disabled = not stamp, tooltip = "Flip stamp horizontally", onClick = function()
       tile.transformStamp("x")
     end }),
-    ui.button("Flip Y", { id = "flipY", keys = "Y", disabled = not stamp, tooltip = "Flip stamp vertically", onClick = function()
+    ui.button("Flip Y", { id = "flipY", keys = "{onlr.flipStampY}", disabled = not stamp, tooltip = "Flip stamp vertically", onClick = function()
       tile.transformStamp("y")
     end }),
-    ui.button({ ui.icon("turn") }, { id = "turn", width = 28, keys = "Z", disabled = not stamp, tooltip = "Rotate stamp 90 degrees clockwise", onClick = function()
+    ui.button({ ui.icon("turn") }, { id = "turn", width = 28, keys = "{onlr.turnStamp}", disabled = not stamp, tooltip = "Rotate stamp 90 degrees clockwise", onClick = function()
       tile.transformStamp("turn")
     end }),
     ui.text(note, { id = "stamp", style = STYLES.note, width = 0, grow = 1 }),

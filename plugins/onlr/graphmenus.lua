@@ -29,7 +29,7 @@ function menus.blockMenu(self, id)
   local entries = {
     { label = "Duplicate", keys = "Ctrl+D", onClick = function() self:duplicateChosen() end },
     { label = "Copy", keys = "Ctrl+C", onClick = function() self:copyChosen() end },
-    { label = "Delete", keys = "Delete", onClick = function() self:deleteChosen() end },
+    { label = "Delete", keys = "{onlr.deleteChosen}", onClick = function() self:deleteChosen() end },
     { label = "Disconnect", tooltip = "Disconnect all wires from selected blocks", onClick = function()
       local ids = self.chosen
       self:change("Disconnect", function(d)
@@ -202,7 +202,7 @@ function menus.frameMenu(self, id)
     end },
     { label = "Color", entries = colors },
     { line = true },
-    { label = "Delete", keys = "Delete", tooltip = "Delete the frame; its blocks stay", onClick = function()
+    { label = "Delete", keys = "{onlr.deleteChosen}", tooltip = "Delete the frame; its blocks stay", onClick = function()
       self:change("Delete Frame", function(d)
         local _, i = model.frameOf(d, id)
         if i then

@@ -131,17 +131,17 @@ function Inspector:runningSubject(out)
       if spec then
         local parts = {}
         for _, one in ipairs({ decl, props[i + 1] }) do
-          parts[#parts + 1] = ui.text(shortLabel(one.name), { color = "textDim" })
-          parts[#parts + 1] = number(cid .. ":" .. one.name, values[one.name], function(new, live)
-            if not live then
-              nodeview.set({ node = node.n, component = typeName, property = one.name, value = new })
-            end
-          end, one)
+          parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or shared.words(one.name),
+            number(cid .. ":" .. one.name, values[one.name], function(new, live)
+              if not live then
+                nodeview.set({ node = node.n, component = typeName, property = one.name, value = new })
+              end
+            end, one))
         end
         body[#body + 1] = property(spec.label, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts) })
         i = i + 1
       elseif VALUES[decl.kind] then
-        body[#body + 1] = property(shared.words(decl.name), nil, {
+        body[#body + 1] = property(shared.words(decl.name), (decl.options or {}).description, {
           rows.control(self, { tree = { index = {} } }, cid .. ":" .. decl.name, decl, value, function(new, live)
             if not live then
               nodeview.set({ node = node.n, component = typeName, property = decl.name, value = new })
@@ -150,7 +150,7 @@ function Inspector:runningSubject(out)
         })
       else
         local shown = type(value) == "table" and (value.path or "(a table)") or value == nil and "(none)" or tostring(value)
-        body[#body + 1] = property(shared.words(decl.name), nil, { ui.text(shown, { grow = 1 }) })
+        body[#body + 1] = property(shared.words(decl.name), (decl.options or {}).description, { ui.text(shown, { grow = 1 }) })
       end
       i = i + 1
     end
@@ -159,24 +159,19 @@ function Inspector:runningSubject(out)
   end
 end
 
--- What a kind of file is called, by its extension.
-local KINDS = {
-  png = "Image", jpg = "Image", jpeg = "Image", bmp = "Image", tga = "Image",
-  ogg = "Sound", wav = "Sound", mp3 = "Sound", flac = "Sound", ttf = "Font", otf = "Font",
-}
-
--- A file that the files panel chose: its name, its kind, its size, and a node file's nodes (DESIGN 13.7).
+-- A file that the files panel chose: its name, its kind, as the files panel's icon and its New menu tell it, its size, and a node file's nodes (DESIGN 13.7).
 local function chosenFileSubject(out)
   local path = assert(shared.chosenFile)
-  local kind = path:match("^nodes/.+%.lua$") and "Node file" or path:match("%.lua$") and "Script"
-    or KINDS[(path:match("%.([^./]+)$") or ""):lower()] or "File"
+  local isNode = project.isNodeFile(path)
+  local known = fs.kindOf(path)
+  local kind = isNode and "Node file" or known and known.label or "File"
   local info = fs.info(project.folder() .. path)
   out[#out + 1] = ui.text(path:match("[^/]*$"), { style = STYLES.title })
   local items = { { "Path", path }, { "Kind", kind } }
   if info and info.type == "file" then
     items[#items + 1] = { "Size", info.size < 1024 and ("%d bytes"):format(info.size) or ("%.1f KB"):format(info.size / 1024) }
   end
-  if kind == "Node file" and project.file(path) then
+  if isNode and project.file(path) then
     local count = 0
     for _ in pairs(project.tree(path).index) do
       count = count + 1

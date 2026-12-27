@@ -55,6 +55,7 @@ local checks = require("onlr.library.checks")
 
 ---@class onlr.StringOptions : onlr.PropertyOptions
 ---@field required? boolean marks a string as required: the inspector flags it when empty
+---@field multiline? boolean the text may have several lines, and the inspector's field shows them all
 ---@field pick? "property"|"name"|"tag" the inspector offers what to choose: "property", the properties of its node's components, as
 ---player.coins; "name", the names of the files of folder, without their endings, as de for languages/de.lua; "tag", the project's tags,
 ---as enemy
@@ -103,6 +104,7 @@ local TAKEN = {
   folder = { string = true },
   translate = { string = true },
   required = { string = true },
+  multiline = { string = true },
 }
 
 -- The kinds that name something else of the project (DESIGN 6.2).

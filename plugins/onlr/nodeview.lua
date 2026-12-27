@@ -1126,7 +1126,7 @@ functions = {
 }
 
 for key, name in pairs({
-  ["Delete"] = "onlr.deleteChosen", ["Backspace"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
+  ["Delete"] = "onlr.deleteChosen", ["Ctrl+D"] = "onlr.duplicateChosen", ["Ctrl+C"] = "onlr.copyChosen",
   ["Ctrl+V"] = "onlr.pasteChosen", ["W"] = "onlr.toolMove", ["E"] = "onlr.keyE",
   ["R"] = "onlr.keyR", ["T"] = "onlr.toolShape", ["F"] = "onlr.keyF", ["H"] = "onlr.hideChosen",
   ["L"] = "onlr.lockChosen", ["Ctrl+A"] = "onlr.selectAll", ["Shift+A"] = "onlr.selectWithChildren",
@@ -1135,6 +1135,8 @@ for key, name in pairs({
 }) do
   ecs.key.bind("onlr.view", key, name)
 end
+-- after Delete, which the menus so show
+ecs.key.bind("onlr.view", "Backspace", "onlr.deleteChosen")
 
 if project.folder() ~= "" then
   console.setFolder(project.folder())

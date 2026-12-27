@@ -30,6 +30,8 @@ local STATE_VERSION = 1
 local Hierarchy = {}
 Hierarchy.__index = Hierarchy
 
+local focused ---@type onlr.editor.Hierarchy?
+
 
 local function say(_, message)
   if message then
@@ -72,8 +74,8 @@ local function treeNodes(node, open, search, opened, marked)
   -- the eye and the lock of the node view (DESIGN 13.4): icons at the row's end, which a click turns; a hidden node is dimmed
   local hidden, locked = marked.hidden[node.path] == true, marked.locked[node.path] == true
   local marks = {
-    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Show in Node view" or "Hide in Node view", keys = "H" },
-    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Unlock in Node view" or "Lock in Node view", keys = "L" },
+    { id = "hidden", label = { ui.icon(hidden and "eyeClosed" or "eye") }, on = hidden, tooltip = hidden and "Show in Node view" or "Hide in Node view", keys = "{onlr.hideChosen}" },
+    { id = "locked", label = { ui.icon(locked and "lock" or "lockOpen") }, on = locked, tooltip = locked and "Unlock in Node view" or "Lock in Node view", keys = "{onlr.lockChosen}" },
   }
   local children
   if #node.children > 0 then
@@ -343,23 +345,23 @@ function Hierarchy:menu(file, id, x, y)
   end
   self.panel:openMenu({
     { label = "Add child", enabled = one, onClick = function() add(id) end },
-    { label = "Rename", keys = "F2", enabled = one, onClick = function() self:rename(file, id) end },
-    { label = "Duplicate", keys = "Ctrl+D", enabled = not isFirst, onClick = function()
+    { label = "Rename", keys = "{onlr.renameNode}", enabled = one, onClick = function() self:rename(file, id) end },
+    { label = "Duplicate", keys = "{onlr.duplicateChosen}", enabled = not isFirst, onClick = function()
       local made = project.duplicate(file, paths)
       if #made > 0 then
         project.choose(file, made)
       end
     end },
-    { label = "Delete", keys = "Delete", enabled = not isFirst, onClick = function()
+    { label = "Delete", keys = "{onlr.deleteChosen}", enabled = not isFirst, onClick = function()
       local res = services.removeNode(file, paths)
       say(res.ok, res.error)
     end },
     { line = true },
-    { label = "Select with children", keys = "Shift+A", onClick = nodeview.selectWithChildren },
+    { label = "Select with children", keys = "{onlr.selectWithChildren}", onClick = nodeview.selectWithChildren },
     { label = "Select all", keys = "Ctrl+A", onClick = nodeview.selectAll },
     { line = true },
-    { label = "Hide in Node view", keys = "H", onClick = nodeview.hideChosen },
-    { label = "Lock in the view", keys = "L", onClick = nodeview.lockChosen },
+    { label = "Hide in Node view", keys = "{onlr.hideChosen}", onClick = nodeview.hideChosen },
+    { label = "Lock in Node view", keys = "{onlr.lockChosen}", onClick = nodeview.lockChosen },
     { line = true },
     -- the moves take one node, in a submenu as OpenECS's panel menu has its Move (DESIGN 13.4)
     { label = "Move", enabled = one, entries = {
@@ -448,7 +450,7 @@ function Hierarchy:fileTree(file, children)
   end
   local paths = chosen.file == file and chosen.paths or {}
   children[#children + 1] = ui.search(self.search or "", {
-    placeholder = "Search nodes", tooltip = "Filter by node name, t:type for components, or #tag for tags", keys = "Ctrl+F",
+    placeholder = "Search nodes", tooltip = "Filter by node name, t:type for components, or #tag for tags", keys = "{ui.find}",
     onChange = function(text)
       self.search = text ~= "" and text or nil
     end,
@@ -548,18 +550,21 @@ function Hierarchy.create(panel, saved, version)
 end
 
 function Hierarchy:event(event)
-  -- F2 renames the chosen node (similar to Unity).
-  if event.type == "keyDown" and event.key == "F2" and not shared.running then
-    local chosen = project.chosen()
-    if chosen.file and #chosen.paths == 1 then
-      self:rename(chosen.file, chosen.paths[1])
-      return
-    end
+  if event.type == "focused" then
+    focused = self
+  elseif event.type == "unfocused" and focused == self then
+    focused = nil
   end
   -- Ctrl+A chooses every node, unless a field being edited takes it to select its text, as ui takes it first: a binding would win over
   -- the field
   if event.type == "keyDown" and event.key == "A" and event.ctrl and not event.shift then
     nodeview.selectAll()
+  end
+end
+
+function Hierarchy:destroy()
+  if focused == self then
+    focused = nil
   end
 end
 
@@ -596,4 +601,18 @@ ecs.panel.registerType(ui.panelType({
   view = Hierarchy.view,
   event = Hierarchy.event,
   saveState = Hierarchy.saveState, testState = Hierarchy.testState,
+  destroy = Hierarchy.destroy,
 }))
+
+-- The plugin's functions of the node hierarchy, which init.lua registers as the other parts' (DESIGN 13.1).
+return {
+  functions = {
+    renameNode = { sig = "void()", doc = "Rename the selected node in its row", fn = function()
+      local chosen = project.chosen()
+      -- the row of a node that the panel's own file holds, and not one of the running game's tree
+      if focused and not shared.running and #chosen.paths == 1 and chosen.file == focused.openFile then
+        focused:rename(chosen.file, chosen.paths[1])
+      end
+    end },
+  },
+}

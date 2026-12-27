@@ -1,6 +1,7 @@
 -- The node view's GPU drawing and frame updates from the link (DESIGN 12.3, 12.4, 13.3, 13.9, 13.10).
 -- Draws the grid, the preview frame texture, the window frame, node outlines, tool gizmos, tile previews and picker header.
 
+local ecs = require("ecs")
 local draw = require("draw")
 local gpu = require("gpu")
 local project = require("project")
@@ -369,7 +370,7 @@ function viewdraw.draw(self, surface, picking)
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
   if picking and self.file == picking.file then
-    drawNote(surface, ("Click the node for %s, here or in the node hierarchy. Escape ends it."):format(picking.label), w, h)
+    drawNote(surface, ecs.key.text(("Click the node for %s, here or in Node hierarchy. {onlr.cancelPick} ends it."):format(picking.label)), w, h)
   end
 
   if self.live then
@@ -399,7 +400,7 @@ function viewdraw.draw(self, surface, picking)
   end
   if self.externalDrop then
     frameRect(surface, 1, 1, w - 2, h - 2, 3, "accent")
-    local bannerW = math.max(120, w - 24)
+    local bannerW = math.max(24, w - 24)
     local size = fields.textSizes()
     local text, height = fields.breakText("Drop images to copy into images/ and add sprites", size, bannerW - 20, surface.scale)
     local bannerH = height + 14

@@ -165,6 +165,14 @@ local function exportTest(test)
     else
       check(heldState.status:find("Wrote ", 1, true) == 1, "an open file is replaced: " .. tostring(heldState.status))
     end
+    -- a file that is marked as read-only is refused at once, and is no program's
+    if jit.os == "Windows" then
+      os.execute('attrib +R "out\\Editor.love"')
+      test.call("onlr.exportLove")
+      local marked = waitExport("exportLove over a read-only file")
+      check(marked.status:find("Editor.love is marked as read-only.", 1, true) ~= nil, "the export says why: " .. tostring(marked.status))
+      os.execute('attrib -R "out\\Editor.love"')
+    end
     -- a program has the new file open, as a virus scanner has: the export waits for it, and says so
     if jit.os == "Windows" then
       -- open before the export, which writes it as it is, since an export may be done before a test finds its new file

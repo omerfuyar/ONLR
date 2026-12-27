@@ -516,6 +516,23 @@ return {
       return panelState.rects["aaaaaa:onlr.shape:width"] and not panelState.rects["aaaaaa:onlr.shape:radius"]
     end, 4), "a rectangle shows its width only")
 
+    -- a multiline text, as onlr.text's, shows all its lines, and Shift+Return starts one (DESIGN 6.2, 13.4)
+    test.call("onlr.addComponent", "nodes/start.lua", "bbbbbb", "onlr.text")
+    test.call("onlr.choose", "nodes/start.lua", { "bbbbbb" })
+    waitUntil(test, function()
+      return test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:onlr.text:text"] ~= nil
+    end, 4)
+    test.click(inspected("bbbbbb:onlr.text:text", 0.5))
+    test.key("Ctrl+A")
+    test.text("Two")
+    test.key("Shift+Return")
+    test.text("lines")
+    test.key("Return")
+    waitText('text = "Two\\nlines"')
+    check(test.call("onlr.text", "nodes/start.lua"):find('text = "Two\\nlines"', 1, true), "the text has both lines:\n" .. test.call("onlr.text", "nodes/start.lua"))
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+
     help.noFault(test)
   end,
 }

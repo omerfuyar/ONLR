@@ -31,6 +31,7 @@ if isWindows then
     int fclose(FILE *stream);
     int _wremove(const wchar_t *path);
     int MoveFileExW(const wchar_t *lpExistingFileName, const wchar_t *lpNewFileName, unsigned long dwFlags);
+    unsigned long GetFileAttributesW(const wchar_t *lpFileName);
     unsigned long GetLastError(void);
     void Sleep(unsigned long dwMilliseconds);
   ]]
@@ -44,6 +45,8 @@ if isWindows then
   local MOVEFILE_REPLACE_EXISTING = 1
   -- what Windows says of a file that a program has open: access denied, a sharing violation or a lock violation
   local IN_USE = { [5] = true, [32] = true, [33] = true }
+  -- the marks of a file that Windows denies the access to as well, however long the export waits
+  local READ_ONLY, FOLDER, NOT_THERE = 0x1, 0x10, 0xFFFFFFFF
   local C = ffi.C
 
   local function toWide(text)
@@ -136,6 +139,12 @@ if isWindows then
       local why = tonumber(C.GetLastError())
       if not IN_USE[why] then
         return false, ("Windows cannot write %s (error %d)"):format(newPath, why)
+      end
+      local marks = tonumber(C.GetFileAttributesW(wn)) or NOT_THERE
+      if marks ~= NOT_THERE and bit.band(marks, FOLDER) ~= 0 then
+        return false, ("%s is a folder. Rename or delete it, and export again."):format(name)
+      elseif marks ~= NOT_THERE and bit.band(marks, READ_ONLY) ~= 0 then
+        return false, ("%s is marked as read-only. Take the mark off or delete the file, and export again."):format(name)
       end
       -- a file that no program has open takes its own name again
       if C.MoveFileExW(wo, wo, 0) == 0 then

@@ -59,7 +59,7 @@ function Transform:view()
   return bar({
     -- each tool is its icon, and its tooltip names it, what it does and its key (DESIGN 13.1)
     ui.selector(selected, { { ui.icon("move") }, { ui.icon("turn") }, { ui.icon("scale") }, { ui.icon("shape") } }, {
-      id = "tool", keys = { "W", "E", "R", "T" },
+      id = "tool", keys = { "{onlr.toolMove}", "{onlr.toolTurn}", "{onlr.toolScale}", "{onlr.toolShape}" },
       tooltips = {
         "Move",
         "Rotate",
@@ -165,11 +165,11 @@ function Game:view()
     return ui.button({ ui.icon(icon) }, { id = id, disabled = off, tooltip = said, keys = keys, onClick = run })
   end
   return bar({
-    action("play", "Play", "F5", "play", nodeview.play),
-    action("playFile", "Play this node", "F6", "playNode", nodeview.playFile, "play"),
-    action("pause", running.paused and "Resume" or "Pause", "F7", running.paused and "play" or "pause", nodeview.pause),
-    action("step", "Step one frame", "F8", "step", nodeview.step),
-    action("stop", "Stop", "Shift+F5", "stop", nodeview.stop),
+    action("play", "Play", "{onlr.play}", "play", nodeview.play),
+    action("playFile", "Play this node", "{onlr.playFile}", "playNode", nodeview.playFile, "play"),
+    action("pause", running.paused and "Resume" or "Pause", "{onlr.pause}", running.paused and "play" or "pause", nodeview.pause),
+    action("step", "Step one frame", "{onlr.step}", "step", nodeview.step),
+    action("stop", "Stop", "{onlr.stop}", "stop", nodeview.stop),
     -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as icons lit while on, on
     -- the same row, which act at the next Play, as the owner chose on 2026-12-04 and 2026-12-05 (DESIGN 14.3)
     ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
@@ -253,9 +253,9 @@ function Action:view()
     return ui.button(label, { id = id, disabled = off, tooltip = said, keys = keys, onClick = run })
   end
   return bar({
-    action("undo", "Undo", "Undo", "Ctrl+Z", history.position > 0 or "nothing to undo", project.undo),
-    action("redo", "Redo", "Redo", "Ctrl+Y", history.position < history.count or "nothing to redo", project.redo),
-    action("save", "Save", "Save all", "Ctrl+S", project.folder() ~= "" or "no project is open", project.save),
+    action("undo", "Undo", "Undo", "{history.undo}", history.position > 0 or "nothing to undo", project.undo),
+    action("redo", "Redo", "Redo", "{history.redo}", history.position < history.count or "nothing to redo", project.redo),
+    action("save", "Save", "Save all", "{onlr.save}", project.folder() ~= "" or "no project is open", project.save),
     -- the count takes the room left on the bar's first line, and a narrow bar cuts it with an ellipsis; its tooltip shows it whole
     -- (DESIGN 13.1)
     ui.text(count, { id = "count", style = STYLES.note, width = 0, grow = 1, tooltip = count }),

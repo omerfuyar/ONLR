@@ -172,6 +172,8 @@ ecs.setting.declare({
   type = "number",
   description = "Seconds the preview may take to draw before it is ended; raise it on a slow computer",
   default = 2,
+  min = 0.5,
+  step = 0.5,
   -- a preview that was ended for its time tries again at once with the new one
   changed = function()
     if runners.down then
@@ -202,9 +204,9 @@ local function owe(runner, key)
   runner.owed[key] = runner.owed[key] or clock
 end
 
--- The seconds that the preview has for each answer, the setting onlr.previewTimeout's, half a second at least (DESIGN 12.1).
+-- The seconds that the preview has for each answer, the setting onlr.previewTimeout's (DESIGN 12.1).
 local function timeout()
-  return math.max(0.5, ecs.setting.get("onlr.previewTimeout") or 2)
+  return ecs.setting.get("onlr.previewTimeout")
 end
 
 -- Whether an answer is owed for longer than that. Each answer is timed on its own, so a view that the preview

@@ -929,7 +929,7 @@ local function androidRows()
   local found = androidNeeds()
   local function row(ok, label, detail, button)
     if not need(rows, ok, label, detail, button) and not missingText then
-      missingText = label .. " is missing."
+      missingText = label .. " is missing." .. (button and " Download it above first." or " See above for how to add it.")
     end
     return ok
   end
@@ -974,7 +974,7 @@ local function needs(target)
           downloadRuntime(target.platform)
         end }) or nil)
   if not folder then
-    missingText = name .. " is missing."
+    missingText = name .. " is missing." .. (download and " Download it above first." or " See above for how to add it.")
     local settingName = "onlr." .. target.id .. "Runtime"
     -- the setting's own message names it already; the guide gives it as a link
     local guide = download and "Or name a folder that holds it, such as a LÖVE you built, in the setting "
@@ -1069,7 +1069,7 @@ function Export:view(surface)
   end
   -- dimmed while a need is missing, its tooltip saying which (DESIGN 14.4)
   children[#children + 1] = ui.button("Export " .. target.label, { id = "export", stretch = true, disabled = missingText ~= nil,
-    tooltip = missingText and (missingText .. " Download it above first.") or target.tooltip, onClick = target.export })
+    tooltip = missingText or target.tooltip, onClick = target.export })
   -- while a long export or a download runs, the panel's controls wait, so another export cannot change its settings or start beside
   -- it, and its steps show under them (DESIGN 14.4)
   local busy = task ~= nil or android.building() or android.downloading() or runtimes.downloading("linux-x86_64")
