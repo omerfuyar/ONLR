@@ -512,7 +512,7 @@ function Hierarchy:view()
     children[#children + 1] = ui.selector(shared.running and 2 or 1, { "Node file", "Running game" }, {
       id = "mode", tooltip = "Switch between the saved node file and the running game tree",
       onChange = function(choice)
-        shared.setRunning(choice == 2)
+        nodeview.showRunning(choice == 2)
       end,
     })
   end
@@ -578,7 +578,8 @@ function Hierarchy:testState()
       marks[path .. ":" .. mark] = ui.rect(self.panel, "tree:" .. path .. ":" .. mark)
     end
   end
-  return { open = self.open, file = self.openFile, chosen = chosen.file == self.openFile and chosen.paths or {}, marks = marks }
+  return { open = self.open, file = self.openFile, chosen = chosen.file == self.openFile and chosen.paths or {}, marks = marks,
+    running = shared.running and nodeview.running().playing }
 end
 
 ecs.panel.registerType(ui.panelType({

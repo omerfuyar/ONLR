@@ -161,14 +161,14 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 
 The grey **Window** outline marks your game's viewport. The **Overlays** toolbar (top right) toggles per-view visibility:
 
-| Overlay     | Shows                                                                              |
-| ----------- | ---------------------------------------------------------------------------------- |
-| **Grid**    | Snap grid lines (snapping stays active when hidden).                               |
-| **Window**  | Window frame (or `onlr.screen` frame when configured on Top node).                 |
-| **Axes**    | Transform gizmos and selected node outlines.                                       |
-| **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                 |
-| **Sparkle** | Node shaders (when off, nodes draw unshaded).                                      |
-| **Motion**  | Live previews for animations, particles, and time-based shaders on selected nodes. |
+| Overlay     | Shows                                                                                |
+| ----------- | ------------------------------------------------------------------------------------ |
+| **Grid**    | Snap grid lines (snapping stays active when hidden).                                 |
+| **Window**  | Window frame with your game's background color (or `onlr.screen` frame on Top node). |
+| **Axes**    | Transform gizmos and selected node outlines.                                         |
+| **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                   |
+| **Sparkle** | Node shaders (when off, nodes draw unshaded).                                        |
+| **Motion**  | Live previews for animations, particles, and time-based shaders on selected nodes.   |
 
 ### 2.2 Tiles
 
@@ -666,7 +666,8 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 ## 8. Playing and debugging
 
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
-- While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Node view**, and **Inspector** show live objects—edits apply in memory until Stop. Use the Hierarchy toggle (**Node file** / **Running game**) to switch views.
+- While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Inspector**, and the **Node view** you used last show live objects—edits apply in memory until Stop. Other Node views keep their files, so you can edit one while the game runs: click it, and Hierarchy and Inspector show that file. The Hierarchy toggle (**Node file** / **Running game**) switches them too.
+- The Node view's window frame has your game's background: black, or the color that `main.lua` sets with `love.graphics.setBackgroundColor`. A color that a component sets shows while the game plays.
 - The **Game** toolbar shows the frames per second; its tooltip adds the `update` and `draw` times.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. A line links to what it names: the node with the error, the graph's block, the file that an export wrote, the Export panel for an export's problem, or **Save** for a file that is not saved; a double click follows the first link. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
 - Scripts can implement `drawEditor()`, `drawMarks()` (toggled by **Target** overlay), and `bounds()` (for culling and hit-testing in Node view, DESIGN 6.5).

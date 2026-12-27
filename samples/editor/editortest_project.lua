@@ -43,6 +43,58 @@ local function playStopTest(test, waitUntil)
   check(chooseA(), "after Stop, a click in the node view chooses A again")
 end
 
+-- With two node files open, Play turns the view that had the focus last to the game, and the other keeps its file; the node hierarchy shows
+-- what the focused view shows (DESIGN 12.6).
+local function viewsAtPlayTest(test, waitUntil)
+  local function titles()
+    local found = {}
+    for _, panel in ipairs(test.panels()) do
+      if panel.type == "onlr.view" and panel.workspace == 1 then
+        found[#found + 1] = panel.title
+      end
+    end
+    table.sort(found)
+    return table.concat(found, ", ")
+  end
+  local function becomes(expected, what)
+    check(waitUntil(function()
+      return titles() == expected
+    end, 10), what .. ": " .. titles())
+  end
+  -- whether the node hierarchy shows the running tree: its two choices are Node file and Running game
+  local function hierarchyRuns()
+    return (test.panel(panelOf(test, "onlr.hierarchy")).test or {}).running == true
+  end
+  test.call("onlr.openFile", "nodes/part.lua")
+  becomes("part.lua, start.lua", "two node files are open")
+  -- every node of the part is chosen, which Delete must leave alone while the panels show the game
+  local function chooseAll()
+    test.call("onlr.selectAll")
+    test.wait(0.2)
+    return #test.panel(panelOf(test, "onlr.hierarchy")).test.chosen
+  end
+  local count = chooseAll()
+  check(count > 0, "the part has nodes")
+  test.call("onlr.play")
+  becomes("Running game, start.lua", "Play turns the view that had the focus")
+  check(waitUntil(hierarchyRuns, 5), "the hierarchy shows the running tree")
+  test.key("Delete")
+  test.wait(0.2)
+  test.call("onlr.openFile", "nodes/start.lua")
+  check(waitUntil(function()
+    return not hierarchyRuns()
+  end, 5), "the hierarchy shows the file of the view that gets the focus")
+  becomes("Running game, start.lua", "the game's view goes on showing it")
+  test.call("onlr.openFile", "nodes/part.lua")
+  becomes("part.lua, start.lua", "the file of the game's view turns it back")
+  check(chooseAll() == count, "Delete in the game's view leaves the file's nodes")
+  test.call("onlr.stop")
+  test.wait(0.5)
+  -- the part's view closes, as the other tests have one
+  test.call("ecs.layout.close")
+  becomes("start.lua", "one view is left")
+end
+
 -- A game's error is one entry of the console, with its stack, after what the game printed before it, though the link tells it and LÖVE's
 -- own handler prints it too (DESIGN 12.1, 13.1).
 local function errorOnceTest(test, waitUntil)
@@ -112,16 +164,57 @@ local function linksTest(test, waitUntil)
   local lacking = assert(line("the node B has no component thing"))
   check(lacking.links and lacking.links[1].text == "Node A", "its link names the node of the reference")
   check(not lacking.text:find("stack traceback", 1, true), "it has no stack, which holds the engine's lines alone")
+  test.call("onlr.choose", "nodes/start.lua", {})
   follow()
   check(waitUntil(function()
     return chosen() == "aaaaaa"
   end), "the link chooses the node")
+  local view
   for _, panel in ipairs(test.panels()) do
-    check(panel.title ~= "Running game", "the panels show the node file, not the game that the error ended")
+    if panel.type == "onlr.view" and panel.workspace == 1 then
+      view = panel.id
+    end
   end
+  check(waitUntil(function()
+    return test.panel(view).title == "start.lua"
+  end), "the node view shows the node file, not the game that the error ended: " .. test.panel(view).title)
   test.call("onlr.stop")
   help.write("nodes/start.lua", before)
   test.wait(0.8)
+end
+
+-- The window's frame holds the project's background, black until main.lua sets another, and the theme's colour lies around it in every
+-- theme (DESIGN 13.3).
+local function frameColorTest(test, waitUntil)
+  test.call("onlr.openFile", "nodes/start.lua")
+  test.call("onlr.showNodes", "nodes/start.lua", {})
+  local view
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.view" and panel.workspace == 1 then
+      view = panel.id
+    end
+  end
+  local function pixelAt(wx, wy)
+    local rect, state = test.rect(view), test.panel(view).test
+    return test.pixel(rect.x + (wx - state.x) * state.zoom, rect.y + (wy - state.y) * state.zoom)
+  end
+  -- between the grid's lines, which are 32 apart, near the frame's top left corner where no node is
+  local function becomes(inside, what)
+    check(waitUntil(function()
+      return pixelAt(10, 10) == inside
+    end, 15), what .. ": " .. pixelAt(10, 10))
+    check(pixelAt(-10, 10) == test.setting("ecs.colorBackground"), "the theme's colour is around it: " .. pixelAt(-10, 10))
+  end
+  test.setSetting("ecs.theme", "loveLight")
+  test.wait(0.3)
+  becomes("#000000", "the frame is black in a light theme")
+  test.setSetting("ecs.theme", "love")
+  test.wait(0.3)
+  local before = help.read("main.lua")
+  help.write("main.lua", before .. "love.graphics.setBackgroundColor(0.2, 0.4, 0.6)\n")
+  becomes("#336699", "the frame has the colour that main.lua sets")
+  help.write("main.lua", before)
+  becomes("#000000", "and is black again without it")
 end
 
 local function panelsAlikeTest(test, save, waitUntil)
@@ -636,8 +729,10 @@ return {
       return help.waitUntil(test, condition, seconds)
     end
     playStopTest(test, waitUntil)
+    viewsAtPlayTest(test, waitUntil)
     errorOnceTest(test, waitUntil)
     linksTest(test, waitUntil)
+    frameColorTest(test, waitUntil)
     panelsAlikeTest(test, function()
       help.save(test)
     end, waitUntil)

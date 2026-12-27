@@ -65,6 +65,7 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field keptPivot table? remembered selection pivot after a turn or scale drag
 ---@field press table? active pointer press before a drag begins
 ---@field live boolean? whether the view shows the running game
+---@field background string? the project's background, as "#rrggbb", from the last frame; black until one came
 local View = {}
 View.__index = View
 
@@ -72,6 +73,8 @@ local views = {} ---@type table<ecs.Panel, onlr.editor.View>
 local focused ---@type onlr.editor.View? the node view that had the focus last
 -- the node view without a dropdown that had the focus last, the Node workspace's, whose node file a view that follows it shows (DESIGN 13.9)
 local main ---@type onlr.editor.View?
+-- the node view that shows the running game while it plays, the one that had the focus last at Play; the others keep their files (DESIGN 12.6)
+local gameView ---@type onlr.editor.View?
 local HEADER = viewdraw.HEADER
 local NO_MARKS = {}
 
@@ -249,9 +252,17 @@ function View:show(file)
   end
 end
 
--- Whether the node views show the running game: while it plays, with the node hierarchy and the inspector (DESIGN 12.6).
-local function live()
-  return runners.running.playing == true and shared.running == true
+-- The view that Play turns to the game: one that the user sees, the one that had the focus last before the others (DESIGN 12.6).
+local function viewForGame()
+  local here, best, rank = ecs.workspace.getCurrent(), nil, 0
+  for _, view in pairs(views) do
+    local seen = view.visible and view.width >= 1 and view.panel.workspace == here
+    local r = (seen and 4 or 0) + (view == focused and 2 or 0) + (view == main and 1 or 0)
+    if not best or r > rank or r == rank and view.id < best.id then
+      best, rank = view, r
+    end
+  end
+  return best
 end
 
 ---Shows the running game in the view, or its node file again (DESIGN 12.6). The view keeps the file's chosen nodes for after,
@@ -385,7 +396,8 @@ function View:openPicker()
 end
 
 ---Opens a node file in a node view, or shows the view that has it. With paths, the view chooses those nodes, which it keeps when it
----gets the focus. The panels turn from the running game to the node file, as the hierarchy's Node file does (DESIGN 12.6).
+---gets the focus. The node hierarchy and the inspector turn from the running game to the node file, and so does its view if it showed the
+---game (DESIGN 12.6).
 ---@param file string
 ---@param paths string[]?
 local function openFile(file, paths)
@@ -393,17 +405,22 @@ local function openFile(file, paths)
   if not view and shared.isGone(file) then
     return
   end
-  if shared.running then
+  -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
+  local empty
+  for _, other in pairs(views) do
+    if not view and not empty and not other.file and not other.picker then
+      empty = other
+    end
+  end
+  if gameView and gameView == (view or empty) then
+    gameView = nil
+  end
+  if runners.running.playing then
     shared.setRunning(false)
   end
-  if not view then
-    -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
-    for _, other in pairs(views) do
-      if not other.file and not other.picker and not view then
-        other:show(file)
-        view = other
-      end
-    end
+  if empty then
+    empty:show(file)
+    view = empty
   end
   if view then
     if paths then
@@ -577,6 +594,11 @@ function View:event(event)
       main = self
       refollow()
     end
+    -- while the game plays, the node hierarchy and the inspector show what the focused view shows, the game or its file (DESIGN 12.6);
+    -- gameView says so at once, and live only once the event onlr.shown came
+    if runners.running.playing and shared.running ~= (gameView == self) then
+      shared.setRunning(gameView == self)
+    end
     if self.file and not self.live then
       project.choose(self.file, self.chosen, true)
     end
@@ -655,6 +677,9 @@ function View:destroy()
   self:dropImage()
   if focused == self then
     focused = nil
+  end
+  if gameView == self then
+    gameView = nil
   end
   views[self.panel] = nil
   if main == self then
@@ -770,14 +795,18 @@ ecs.event.subscribe("onlr.chosen", function(_, chosen)
   end
 end)
 
--- The node views show the running game while it plays, with the node hierarchy and the inspector, and follow its chosen node
--- (DESIGN 12.6).
+-- One node view shows the running game while it plays, as the node hierarchy and the inspector do, and follows its chosen node; the others
+-- keep their files (DESIGN 12.6).
 local function followRunning()
-  local on = live()
+  if not runners.running.playing then
+    gameView = nil
+  elseif shared.running and not gameView then
+    gameView = viewForGame()
+  end
   local n = shared.runningNode
   for _, view in pairs(views) do
-    view:setLive(on)
-    if on then
+    view:setLive(view == gameView)
+    if view == gameView then
       local chosen = n and { tostring(n) } or {}
       if not format.same(view.chosen, chosen) then
         view.chosen = chosen
@@ -811,6 +840,22 @@ end)
 
 -- The functions
 
+---Turns the node hierarchy, the inspector and a node view to the running game, or back to the node file that the hierarchy shows (DESIGN 12.6).
+---@param on boolean
+local function showRunning(on)
+  -- another file's view goes on showing the game beside the file
+  if not on and gameView and gameView.file == shared.file() then
+    gameView = nil
+  end
+  shared.setRunning(on)
+end
+
+-- At Play, the view that had the focus last turns to the game, also when another one showed the game before.
+local function showPlaying()
+  gameView = viewForGame()
+  shared.setRunning(true)
+end
+
 -- What Play plays (DESIGN 13.9): the node file of the shown workspace's view with a dropdown while it shows one of its own, as the
 -- game's only root; else the game from its start.
 local function playedFile()
@@ -829,8 +874,21 @@ local function current()
   return chosen.file and viewOf(chosen.file) or nil
 end
 
+-- Whether the panels show the running game, whose nodes these actions do not change: the project's chosen nodes, which nobody sees then,
+-- stay as they are, and the console says so (DESIGN 12.6).
+local function refuseRunning()
+  if shared.running and runners.running.playing then
+    console.add("The panels show the running game. Choose Node file in Node hierarchy to change the project's nodes.", "warn", nil, "onlr")
+    return true
+  end
+  return false
+end
+
 local function onChosen(fn)
   return function()
+    if refuseRunning() then
+      return
+    end
     local chosen = project.chosen()
     if chosen.file and #chosen.paths > 0 then
       fn(chosen.file, chosen.paths)
@@ -916,13 +974,13 @@ functions = {
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
     if runners.play(playedFile()) then
-      shared.setRunning(true)
+      showPlaying()
     end
   end },
   playFile = { sig = "void()", doc = "Play this node", fn = function()
     local view = current()
     if runners.play(view and view.file) then
-      shared.setRunning(true)
+      showPlaying()
     end
   end },
   pause = { sig = "void()", doc = "Pause or resume", fn = function()
@@ -943,6 +1001,9 @@ functions = {
     if graphFocused("deleteChosen") then
       return
     end
+    if refuseRunning() then
+      return
+    end
     local view = current()
     if view and project.tool() == "shape" and view.point and view:removePoint() then
       return
@@ -960,7 +1021,7 @@ functions = {
   end) },
   copyChosen = { sig = "void()", doc = "Copy the selected nodes or blocks", fn = onGraph("copyChosen", project.copyNodes) },
   pasteChosen = { sig = "void()", doc = "Paste the copied nodes or blocks", fn = function()
-    if graphFocused("paste") then
+    if graphFocused("paste") or refuseRunning() then
       return
     end
     local chosen = project.chosen()
@@ -972,7 +1033,7 @@ functions = {
     end
   end },
   frame = { sig = "void()", doc = "Frame the selected nodes, or all nodes when none is selected", fn = function()
-    local view = current()
+    local view = shared.running and gameView or current()
     if view then
       view:fit()
     end
@@ -984,7 +1045,7 @@ functions = {
     startPick(nil)
   end },
   selectAll = { sig = "void()", doc = "Select every node of the node file, or every block of the graph", fn = function()
-    if graphFocused("selectAll") then
+    if graphFocused("selectAll") or refuseRunning() then
       return
     end
     local file = shownFile()
@@ -1095,7 +1156,7 @@ local part = {
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
-part.followRunning = followRunning
+part.showRunning = showRunning
 
 ---Gives the node view the graph panel's queries, which graph.lua calls as it loads, so this file does not require it (DESIGN 13.9).
 ---@param lastGraph fun(kind: "script"|"shader"): string?

@@ -218,7 +218,8 @@ local function drawView(view, now)
     return
   end
   view.inFlight = view.inFlight + 1
-  link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom }, data)
+  link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom,
+    background = view.background }, data)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
   link.send(boundsMessage(view, nodes, extents or {}))
 end
