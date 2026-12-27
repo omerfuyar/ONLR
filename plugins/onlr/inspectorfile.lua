@@ -762,8 +762,24 @@ function inspectorfile.build(self, out)
     for hi = #headingControls, 1, -1 do
       table.insert(body, 1, headingControls[hi])
     end
+    -- a component of the same nodes whose drag over this one would move it: not where it is already
+    local function movesHere(dragged, where)
+      return type(dragged) == "table" and dragged.file == file and dragged.nodes == key and dragged.type ~= typeName
+        and dragged.type ~= types[where == "before" and at - 1 or at + 1]
+    end
     out[#out + 1] = ui.section(typeHeading(typeName), { id = cid, open = not folded,
       tooltip = typeTooltip(typeName),
+      -- a drag of the heading moves the component among the others, as the menu's Move up and Move down do
+      onDrag = #types > 1 and function()
+        return "onlr.component", { file = file, nodes = key, type = typeName }
+      end or nil,
+      dropBeside = true,
+      onDragOver = function(dataType, value, _, _, where)
+        return dataType == "onlr.component" and movesHere(value, where)
+      end,
+      onDrop = function(_, value, _, _, where)
+        project.moveComponent(file, paths, value.type, where, typeName)
+      end,
       onChange = function(open)
         self.folded[typeName] = not open or nil
         self.panel:redraw()
@@ -773,10 +789,10 @@ function inspectorfile.build(self, out)
         local entries = {
           -- The order is the node file's, in which the components run too (DESIGN 5).
           { label = "Move up", enabled = at > 1, onClick = function()
-            project.moveComponent(file, paths, typeName, -1)
+            project.moveComponent(file, paths, typeName, "before", types[at - 1])
           end },
           { label = "Move down", enabled = at < #types, onClick = function()
-            project.moveComponent(file, paths, typeName, 1)
+            project.moveComponent(file, paths, typeName, "after", types[at + 1])
           end },
           { label = "Put back the base's order", enabled = orderChanged, onClick = function()
             local changes = {}

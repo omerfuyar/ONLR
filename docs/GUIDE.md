@@ -136,6 +136,7 @@ Common workflows:
 - **Undo/Redo:** `Ctrl+Z` / `Ctrl+Y` (or `Ctrl+Shift+Z`) works across edits, selections, and file operations in **Files** (up to 1000 steps by default; configurable via `history.limit` in **Settings**). Deleted files go to your OS trash (or ONLR's fallback trash folder configurable under `fs` settings).
 - **Saving & crash recovery:** `Ctrl+S` saves modified files (tab dots mark unsaved files; Play auto-saves first). While unsaved changes exist, `.onlr/recovery/` snapshots them every 20 seconds so reopening after a crash offers **Restore** or **Discard**.
 - **External edits:** Changes made in your external code editor or via `git` reload automatically (prompting if there are conflicting unsaved editor changes).
+- **Component order:** Components run and draw from the top of the Inspector down. Drag a component's heading above or below another to change the order, or use **Move up** and **Move down** in its menu.
 - **Context menus:** Right-click nodes, empty Node view space, Inspector component headers (move, copy and paste values, remove), or files for contextual actions.
 - **Opening a component's script:** Click the file icon at the right of a component's header to open its script in your code editor, or its ira-script in **Script**.
 - **What the editor adds for you:** When ONLR adds something you did not pick yourself, such as a component that another needs or a package, **Console** says what it added.
