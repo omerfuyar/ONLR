@@ -99,9 +99,10 @@ if isWindows then
     end
   end
 
+  -- N keeps the file from a program that the editor starts meanwhile, such as the preview: one that got it would keep it open until it ends
   function fsIO.open(path, mode)
     local wp = toWide(path)
-    local wm = toWide(mode)
+    local wm = toWide(mode .. "N")
     if not wp or not wm then
       return nil, "invalid path encoding"
     end
@@ -130,7 +131,7 @@ if isWindows then
       return false, "invalid path encoding"
     end
     local name = newPath:match("[^/\\]*$")
-    -- a virus scanner has each new file open, for long when many are new, and a program may have the last export open (DESIGN 14.1)
+    -- a virus scanner may read the new file, and a program may have the last export open (DESIGN 14.1)
     local newFile, lastFile = 0, 0
     while true do
       if C.MoveFileExW(wo, wn, MOVEFILE_REPLACE_EXISTING) ~= 0 then
