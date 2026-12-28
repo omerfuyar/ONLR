@@ -313,8 +313,13 @@ return {
     check(file(2).onlr.shader.passes[1].values.amount == 0.9 and file(2).onlr.shader.passes[1].shader == "fade.glsl",
       "Keep writes it into the pass of the file:" .. text())
 
-    test.key("Shift+F5")
-    check(waitUntil(test, function() return not test.call("onlr.running").playing end, 10), "the game stops")
+    -- the project closes while its game plays and the inspector shows a running node: the panels let the game go with it (DESIGN 12.1)
+    test.call("onlr.discard", FILE)
+    test.call("onlr.close")
+    test.wait()
+    test.match(test.call("onlr.folder"), "", "the project is closed")
+    test.match(test.call("onlr.running").playing, false, "and no game plays for the panels")
+    check(rects()[amount] == nil, "nor does the inspector show its node")
     help.noFault(test)
   end,
 }

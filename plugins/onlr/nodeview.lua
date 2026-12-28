@@ -778,8 +778,7 @@ ecs.event.subscribe("onlr.opened", function(_, value)
 end)
 
 ecs.event.subscribe("onlr.closed", function()
-  runners.stop()
-  runners.stopPreview()
+  runners.close()
   for _, view in pairs(views) do
     view:show(nil)
   end
