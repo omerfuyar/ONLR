@@ -29,5 +29,10 @@ Thing.skin = onlr.property.group({
   image = onlr.property.image(),
   frame = onlr.property.integer(1),
 })
+-- a list of groups with a name, by which the inspector finds an item in other nodes' lists
+Thing.waves = onlr.property.list(onlr.property.group({
+  name = onlr.property.string(),
+  count = onlr.property.integer(1),
+}))
 
 return Thing

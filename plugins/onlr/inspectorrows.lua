@@ -342,12 +342,47 @@ local function lockedValues()
   return type(all) == "table" and all or {}
 end
 
--- Whether a value is locked on one of the nodes; key is one value's, or a list of a row's values, such as a node's Position's.
+-- A value's key (resolve.keyOf), which its lock is kept by: one for every chosen node, or a function that gives each node's, for what is in an item
+-- of a list that stands at another place in each node's.
+---@alias onlr.editor.Key string|fun(path: string): string
+
+---@param key onlr.editor.Key
+---@param path string a node's
+---@return string
+local function keyOn(key, path)
+  return type(key) == "function" and key(path) or key --[[@as string]]
+end
+
+-- The key of what is inside a value: a field's, `.` and its name, or an item's, `#` and its number.
+---@param key onlr.editor.Key?
+---@param inside string
+---@return onlr.editor.Key?
+local function keyInside(key, inside)
+  if type(key) == "function" then
+    return function(path)
+      return key(path) .. inside
+    end
+  end
+  return key and key .. inside
+end
+
+-- The keys of a row, which holds one value or more, such as a node's Position.
+---@param key onlr.editor.Key|onlr.editor.Key[]
+---@return onlr.editor.Key[]
+local function keysOf(key)
+  if type(key) == "table" then
+    return key
+  end
+  return { key }
+end
+
+-- Whether a value is locked on one of the nodes; key is one value's, or a list of a row's.
+---@param key onlr.editor.Key|onlr.editor.Key[]
 local function isLocked(file, paths, key)
   local byNode = lockedValues()[file]
   for _, path in ipairs(type(byNode) == "table" and paths or {}) do
-    for _, each in ipairs(type(key) == "table" and key or { key }) do
-      if type(byNode[path]) == "table" and byNode[path][each] then
+    for _, each in ipairs(keysOf(key)) do
+      if type(byNode[path]) == "table" and byNode[path][keyOn(each, path)] then
         return true
       end
     end
@@ -367,15 +402,18 @@ local function isDescendantKey(k, prefix)
   return sep == "." or sep == "#"
 end
 
--- Counts distinct locked keys strictly inside prefix across the given node paths.
-local function countLockedInside(file, paths, prefix)
+-- Counts distinct locked keys strictly inside a value across the given node paths.
+---@param key onlr.editor.Key the value's
+local function countLockedInside(file, paths, key)
   local byNode = lockedValues()[file]
   local seen, count = {}, 0
   for _, path in ipairs(type(byNode) == "table" and paths or {}) do
     local keys = type(byNode[path]) == "table" and byNode[path] or nil
+    local prefix = keyOn(key, path)
     for k, on in pairs(keys or {}) do
-      if on and isDescendantKey(k, prefix) and not seen[k] then
-        seen[k] = true
+      local inside = on and isDescendantKey(k, prefix) and k:sub(#prefix + 1)
+      if inside and not seen[inside] then
+        seen[inside] = true
         count = count + 1
       end
     end
@@ -383,22 +421,25 @@ local function countLockedInside(file, paths, prefix)
   return count
 end
 
--- Whether prefix itself or any field/item inside it is locked on any of paths.
-local function hasLockedAtOrInside(file, paths, prefix)
-  return isLocked(file, paths, prefix) or countLockedInside(file, paths, prefix) > 0
+-- Whether a value itself or any field/item inside it is locked on any of paths.
+---@param key onlr.editor.Key
+local function hasLockedAtOrInside(file, paths, key)
+  return isLocked(file, paths, key) or countLockedInside(file, paths, key) > 0
 end
 
--- Shifts list-item lock keys down when item removedIndex is deleted from listKey (DESIGN 13.4).
-local function shiftListLocks(file, paths, listKey, removedIndex)
+-- Shifts list-item lock keys down when an item is deleted from each node's list (DESIGN 13.4).
+---@param listKey onlr.editor.Key
+---@param places integer[] where the item stood in the list of each of paths
+local function shiftListLocks(file, paths, listKey, places)
   local all = format.copy(lockedValues())
   local byNode = type(all[file]) == "table" and all[file] or nil
   if not byNode then
     return
   end
-  local prefix = listKey .. "#"
-  local n = #prefix
   local changed = false
-  for _, path in ipairs(paths) do
+  for i, path in ipairs(paths) do
+    local prefix, removedIndex = keyOn(listKey, path) .. "#", places[i]
+    local n = #prefix
     local keys = type(byNode[path]) == "table" and byNode[path] or nil
     if keys then
       local updated, nodeChanged = {}, false
@@ -437,14 +478,15 @@ local function shiftListLocks(file, paths, listKey, removedIndex)
 end
 
 -- Locks the value, or each of a row's, on every node, or unlocks them on every node while one has one locked.
+---@param key onlr.editor.Key|onlr.editor.Key[]
 local function toggleLock(file, paths, key)
   local all = format.copy(lockedValues())
   local byNode = type(all[file]) == "table" and all[file] or {}
   local on = not isLocked(file, paths, key)
   for _, path in ipairs(paths) do
     local keys = type(byNode[path]) == "table" and byNode[path] or {}
-    for _, each in ipairs(type(key) == "table" and key or { key }) do
-      keys[each] = on or nil
+    for _, each in ipairs(keysOf(key)) do
+      keys[keyOn(each, path)] = on or nil
     end
     byNode[path] = next(keys) and keys or nil
   end
@@ -457,11 +499,12 @@ end
 ---@field on boolean
 ---@field element ui.Element
 
----@param containerPrefix? string
+---@param key onlr.editor.Key|onlr.editor.Key[]
+---@param container? onlr.editor.Key the key of a group or a list, whose locked fields and items the tooltip counts
 ---@return onlr.editor.Lock
-local function lockOf(id, file, paths, key, containerPrefix)
+local function lockOf(id, file, paths, key, container)
   local on = isLocked(file, paths, key)
-  local inside = (not on and containerPrefix) and countLockedInside(file, paths, containerPrefix) or 0
+  local inside = (not on and container) and countLockedInside(file, paths, container) or 0
   local tip = on and "Locked in Inspector (click to unlock)"
     or inside > 0 and ("Lock value in Inspector (%d locked inside)"):format(inside)
     or "Lock value in Inspector"
@@ -756,8 +799,10 @@ local function shortLabel(name)
 end
 rows.shortLabel = shortLabel
 
--- Distinguishing label for a list-of-group item header (falls back to 1-based index).
-local function listItemTitle(decl, item, index)
+-- The name of an item of a list of groups, such as an animation's, or its shader's file's, which heads it; nil for one without, which its number heads.
+---@param decl table the list's declaration
+---@return string?
+local function itemName(decl, item)
   if decl.item and decl.item.kind == "group" and type(item) == "table" then
     if type(item.name) == "string" and item.name ~= "" then
       return item.name
@@ -765,7 +810,87 @@ local function listItemTitle(decl, item, index)
       return item.shader:match("[^/]*$")
     end
   end
-  return tostring(index)
+end
+
+-- What each item of a list is, to find it in another node's list: its name and which one of that name, or its number when it has none (DESIGN 13.4).
+---@return (string|integer)[]
+local function itemMarks(decl, list)
+  local marks, count = {}, {}
+  for i, item in ipairs(type(list) == "table" and list or {}) do
+    local name = itemName(decl, item)
+    if name then
+      count[name] = (count[name] or 0) + 1
+    end
+    marks[i] = name and name .. "\n" .. count[name] or i
+  end
+  return marks
+end
+
+-- The key of an item that stands at places in the lists of the nodes of paths.
+---@param key onlr.editor.Key the list's
+---@param places integer[]
+---@return onlr.editor.Key?
+local function itemKeyOf(paths, key, places)
+  local moves, placeOn = false, {}
+  for n, path in ipairs(paths) do
+    placeOn[path] = places[n]
+    moves = moves or places[n] ~= places[1]
+  end
+  if not moves then
+    return keyInside(key, "#" .. places[1])
+  end
+  return function(path)
+    return keyOn(key, path) .. "#" .. placeOn[path]
+  end
+end
+
+---An item that the list of every chosen node has.
+---@class onlr.editor.Item
+---@field mark string|integer what it is (itemMarks)
+---@field title string
+---@field value any or theirs that differ
+---@field places integer[] where it stands in the list of each node
+
+-- The items of the chosen nodes' lists that every one has, in the first one's order, and how many more there are.
+---@param value any the list, or the nodes' that differ
+---@param count integer how many nodes are chosen
+---@return onlr.editor.Item[] items
+---@return integer others
+local function itemsOf(decl, value, count)
+  local lists, placeOf = {}, {}
+  for n = 1, count do
+    lists[n], placeOf[n] = value, placeOf[1]
+    if differs(value) then
+      lists[n], placeOf[n] = value.each[n], nil
+    end
+    if not placeOf[n] then
+      placeOf[n] = {}
+      for i, mark in ipairs(itemMarks(decl, lists[n])) do
+        placeOf[n][mark] = i
+      end
+    end
+  end
+  local items, others, seen = {}, 0, {}
+  for n = 1, count do
+    for i, mark in ipairs(itemMarks(decl, lists[n])) do
+      if not seen[mark] then
+        seen[mark] = true
+        local places, every = {}, true
+        for other = 1, count do
+          places[other] = placeOf[other][mark]
+          every = every and places[other] ~= nil
+        end
+        if every then
+          items[#items + 1] = { mark = mark, title = itemName(decl, lists[n][i]) or tostring(i), places = places, value = commonOf(count, function(other)
+            return lists[other][places[other]]
+          end) }
+        else
+          others = others + 1
+        end
+      end
+    end
+  end
+  return items, others
 end
 
 -- Inline numeric pairs: linked sizes get a proportional link button; others sit cleanly side by side.
@@ -949,7 +1074,7 @@ end
 -- A node of the running game has the same rows, with a Keep in place of the locks, the marks and the resets, and its lists have the items
 -- that the game gave them (12.6).
 ---@param lock onlr.editor.Lock?
----@param key? string
+---@param key onlr.editor.Key?
 function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove, lock, key)
   local running = subject.running
   local name = title or format.words(decl.name or "")
@@ -981,7 +1106,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       if isCompactNumericGroup(visible) and not title then
         local parts, keys, changed = {}, {}, false
         for _, field in ipairs(visible) do
-          keys[#keys + 1] = key and key .. "." .. field.name
+          keys[#keys + 1] = keyInside(key, "." .. field.name)
           local fieldValue, setField = part(value, set, field.name, field.default)
           if not differs(fieldValue) and field.default ~= nil and not same(fieldValue, field.default) then
             changed = true
@@ -1018,7 +1143,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         local spec = matchPair(field, nextField, function() return true end)
         if spec then
           local v1, v2 = groupValue(field.name), groupValue(nextField.name)
-          local keys = key and { key .. "." .. field.name, key .. "." .. nextField.name }
+          local keys = key and { keyInside(key, "." .. field.name), keyInside(key, "." .. nextField.name) }
           local pairLock = lockInside(subject, id .. "." .. field.name, keys)
           -- each of the running game's two goes to it alone
           local links = spec.link and not running
@@ -1064,7 +1189,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           fi = fi + 2
         else
           local fieldValue, setField = part(value, set, field.name, field.default, field)
-          local fieldId, fieldKey = id .. "." .. field.name, key and key .. "." .. field.name
+          local fieldId, fieldKey = id .. "." .. field.name, keyInside(key, "." .. field.name)
           if field.kind == "values" then
             shaderValues(self, subject, inner, fieldId, rows.shaderBeside(decl, groupValue), fieldValue, setField, fieldKey)
           else
@@ -1074,39 +1199,47 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         end
       end
     else
-      local list = type(value) == "table" and not differs(value) and value or {}
-      if differs(value) then
-        inner[#inner + 1] = ui.text("Selected nodes have different lists.", { style = STYLES.note, wrap = true })
-      end
-      for i, item in ipairs(list) do
+      -- where the chosen nodes' lists differ, the items that all of them have, each at its own place in each list, as the owner chose on
+      -- 2026-12-28 (DESIGN 13.4)
+      local items, others = itemsOf(decl, value, running and 1 or #subject.paths)
+      for _, item in ipairs(items) do
         -- an item's id has # and its number, as ui names an element without an id by its parent's and a dot and its place
-        local itemId = id .. "#" .. i
-        local itemTitle = listItemTitle(decl, item, i)
-        local itemKey = key and (key .. "#" .. i)
+        local itemId = id .. "#" .. item.places[1]
+        local itemKey = key and itemKeyOf(subject.paths, key, item.places)
         local itemLock = lockInside(subject, itemId, itemKey, decl.item)
-        local itemBlocked = itemLock and hasLockedAtOrInside(subject.file, subject.paths, itemKey) or false
-        rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item, function(new, live)
-          local whole = copy(list)
-          if resolve.isNone(decl.item, new) then
-            if key then
-              shiftListLocks(subject.file, subject.paths, key, i)
-            end
-            table.remove(whole, i)
-          else
-            whole[i] = new
+        local itemBlocked = itemKey and itemLock and hasLockedAtOrInside(subject.file, subject.paths, itemKey) or false
+        -- Changes the item in each node's list, or takes it out when it gets none.
+        local function setItem(new, live)
+          local goes = type(new) ~= "function" and (new == nil or resolve.isNone(decl.item, new))
+          if goes and key then
+            shiftListLocks(subject.file, subject.paths, key, item.places)
           end
-          set(whole, live)
-        end, itemTitle, nil, not running and listButton(itemId .. ":remove", "\u{00D7}",
-          itemBlocked and "Unlock this item before removing" or "Remove", function()
-            if key then
-              shiftListLocks(subject.file, subject.paths, key, i)
+          change(set, value, function(own)
+            local whole = copy(own)
+            for place, mark in ipairs(itemMarks(decl, own)) do
+              if mark == item.mark then
+                if goes then
+                  table.remove(whole, place)
+                else
+                  whole[place] = rows.valueFor(new, own[place])
+                end
+                break
+              end
             end
-            local whole = copy(list)
-            table.remove(whole, i)
-            set(whole)
-          end, itemBlocked) or nil, itemLock, itemKey)
+            return whole
+          end, live)
+        end
+        rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item.value, setItem, item.title, nil,
+          not running and listButton(itemId .. ":remove", "\u{00D7}", itemBlocked and "Unlock this item before removing"
+            or differs(value) and "Remove from each node's list" or "Remove", function()
+              setItem(nil)
+            end, itemBlocked) or nil, itemLock, itemKey)
       end
-      if running and not list[1] then
+      if others > 0 then
+        inner[#inner + 1] = ui.text(("%d %s %s not on every node."):format(others, (items[1] and "more " or "") .. (others == 1 and "item" or "items"),
+          others == 1 and "is" or "are"), { style = STYLES.note, wrap = true })
+      end
+      if running and not items[1] then
         inner[#inner + 1] = ui.text("No items", { style = STYLES.note })
       end
       inner[#inner + 1] = not running and ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", differs(value) and "Add an item to each node's list" or "Add", function()
