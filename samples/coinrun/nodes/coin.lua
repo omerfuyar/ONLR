@@ -13,7 +13,7 @@ return {
   components = {
     bump = {
       body = {
-        solid = false,
+        sensor = true,
       },
     },
     -- The script components/coin.lua: when the last coin is taken, it loads this node file as the root.

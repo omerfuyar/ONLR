@@ -19,6 +19,9 @@
 ---@field defaultFilter? "linear"|"nearest" as love.graphics.setDefaultFilter; linear when left out
 ---@field fixedRate? number how many times a second fixedUpdate is called; 50 when left out
 ---@field packages? table<string, { version?: string, source?: string }> packages used by the project, by name, with version and source (restored when missing from packages/)
+---@field layers? string[] up to 16 named layers for collisions and shadows; defaults to { "default" }
+---@field collisions? table<string, table<string, boolean>> symmetric collision matrix between layers; omitted pairs collide (true)
+---@field shadows? table<string, table<string, boolean>> directed shadow matrix (light layer -> caster layer); omitted pairs cast shadows (true)
 ---@field exclude? string[]
 
 ---A component's entry: its properties' values.

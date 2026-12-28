@@ -79,11 +79,11 @@ check.run(function()
   check.fails(function()
     body:move(0, 0)
   end, "a grid's", "a grid's body does not move by move")
-  -- solid, that a script changes, holds at once: the box falls through the tiles, and is still told of them.
-  body.solid = false
+  -- sensor, that a script changes, holds at once: the box falls through the tiles, and is still told of them.
+  body.sensor = true
   box.components.bump.body:move(66, 30)
-  check.equal(box.posY, 30, "a bump.body passes tiles that are not solid")
-  body.solid = true
+  check.equal(box.posY, 30, "a bump.body passes tiles when sensor is true")
+  body.sensor = false
 
   -- physics.collider on the grid's node: neighbouring collidable cells merge into one fixture per rectangle on its static body.
   local collider = node.components.physics.collider --[[@as physics.collider]]

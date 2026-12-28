@@ -269,6 +269,13 @@ end
 ---Forgets every loaded file, held or not, such as when the runner reads a changed image again (DESIGN 12.2).
 ---@param path string? only the files of this path
 function data.forget(path)
+  if not path or path == "manifest.lua" then
+    manifest = nil
+    local layers = package.loaded["onlr.library.layers"]
+    if layers then
+      layers.reset()
+    end
+  end
   local shaders = package.loaded["onlr.library.shader"]
   for key, entry in pairs(loaded) do
     -- a tileset holds its image, and a shader may hold default images, so reload them when a referenced file changes

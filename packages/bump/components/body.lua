@@ -12,7 +12,7 @@ local onlr = require("onlr")
 ---@class bump.body : onlr.Component
 ---@field private boxes table<integer, table>? a grid's boxes in bump's world, by row * 65536 + column
 ---@field private cells number[]? where the grid's cells were when the boxes were put: a corner and the two sides of a cell
----@field private reads table? the boxes' metatable, which gives them the body's solid
+---@field private reads table? the boxes' metatable, which gives them the body's sensor and layer
 local Body = {}
 
 Body.description = "Axis-aligned collision box using the node's onlr.shape rectangle or onlr.grid."
@@ -24,7 +24,13 @@ Body.conflicts = { "physics.body", "physics.collider" }
 Body.static = onlr.property.bool(false, {
   description = "Skip per-frame position sync for immovable bodies (cannot call move())",
 })
-Body.solid = onlr.property.bool(true, { description = "Block overlapping bodies (disable for pass-through triggers)" })
+Body.sensor = onlr.property.bool(false, {
+  description = "Trigger-only sensor that detects overlaps without blocking movement",
+})
+Body.layer = onlr.property.string("default", {
+  pick = "layer",
+  description = "Collision layer from manifest.lua",
+})
 
 -- Once: finds the tree's one world, found by its type. A tree without one is an error, as a missing need is (DESIGN 6.6, 11.3).
 function Body:load()
@@ -95,8 +101,10 @@ end
 function Body:_putGrid(grid)
   self.boxes = self.boxes or {}
   self.reads = self.reads or { __index = function(_, key)
-    if key == "solid" then
-      return self.solid
+    if key == "sensor" then
+      return self.sensor
+    elseif key == "layer" then
+      return self.layer
     end
   end }
   local w = grid:getCellSize()
@@ -144,8 +152,18 @@ function Body:_takeGrid()
   end
 end
 
+local function checkLayer(body)
+  local layer = body.layer
+  if not onlr.layers.has(layer) then
+    error(("bump.body on %s: unknown layer %q (declared layers: %s)"):format(
+      body.node.name, tostring(layer), table.concat(onlr.layers.list(), ", ")), 0)
+  end
+  return layer
+end
+
 -- Each time the body starts to run: after load, and when it or its node is turned on again.
 function Body:enable()
+  checkLayer(self)
   local grid = self:_grid()
   if grid then
     self:_putGrid(grid)
@@ -184,9 +202,14 @@ end
 
 -- Not called by the engine: scripts call it. The box goes as far as bump lets it,
 -- and the node takes bump's answer.
--- What bump does when a moving box meets another: it slides along a solid one, and crosses any other.
-local function meet(_, other)
-  return other.solid and "slide" or "cross"
+-- What bump does when a moving box meets another: skips non-colliding layers, crosses when either body is a sensor, else slides.
+local function meet(item, other)
+  local a = checkLayer(item)
+  local b = checkLayer(other)
+  if not onlr.layers.get("collisions", a, b) then
+    return nil
+  end
+  return (item.sensor or other.sensor) and "cross" or "slide"
 end
 
 --- Move the body toward a world position with collision resolution.
@@ -199,7 +222,12 @@ function Body:move(x, y)
   if self.static then
     error(("bump.body on %s is static and cannot move"):format(self.node.name), 2)
   end
-  local _, _, _, _, ox, oy = self:_box()
+  checkLayer(self)
+  local x0, y0, w, h, ox, oy = self:_box()
+  if x0 ~= self.x or y0 ~= self.y or w ~= self.w or h ~= self.h then
+    self.x, self.y, self.w, self.h = x0, y0, w, h
+    self.world:update(self, x0, y0, w, h)
+  end
   local hits
   self.x, self.y, hits = self.world:move(self, x + ox, y + oy, meet)
   self.node:setWorldPosition(self.x - ox, self.y - oy)

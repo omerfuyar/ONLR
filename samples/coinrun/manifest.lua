@@ -28,6 +28,11 @@ return {
   -- As love.graphics.setDefaultFilter. The engine sets it in the game and in the node view,
   -- so pixel art is sharp in both. love.load runs only in the game.
   defaultFilter = "nearest",
+  layers = { "default", "player", "enemy", "bullet", "coin" },
+  collisions = {
+    player = { bullet = false },
+    enemy = { coin = false },
+  },
   exclude = {
     "notes/*",
   },

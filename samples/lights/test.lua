@@ -1,7 +1,7 @@
 -- Checks the shadows package (DESIGN 11.14): the library sets no global; a lamp lights the ground near it and not far
 -- from it; a wall casts a shadow behind it; a lamp follows its node, takes its colour and grows with its scale; a wall turned off casts
--- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and group, the
--- world's quality, and a light's cookie reach Shädows.
+-- none; a camera above the world moves and zooms the light with the world; and a caster's transmission and layer, the
+-- light's layer against manifest.shadows, the world's quality, and a light's cookie reach Shädows.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -172,15 +172,46 @@ check.run(function()
   check.frames(1)
   dark(58, 30, "a black one blocks all light again")
 
-  -- Groups: a light that ignores the wall's group casts no shadow from it, and the others still do.
-  caster.group = 2
-  light.ignores = { 2 }
+  -- Layers and directed manifest.shadows matrix (DESIGN 3.2, 11.14):
+  -- torch ignores wall casters while default sees them; default ignores ghost casters while torch sees them.
+  caster.layer = "wall"
+  light.layer = "torch"
   check.frames(1)
-  bright(58, 30, "a light that ignores the wall's group is not blocked by it")
-  caster.group = 1
+  bright(58, 30, "torch light is not blocked by a wall caster")
+  light.layer = "default"
   check.frames(1)
-  dark(58, 30, "and a wall of another group blocks it")
-  light.ignores = {}
+  dark(58, 30, "default light is blocked by a wall caster")
+  caster.layer = "ghost"
+  check.frames(1)
+  bright(58, 30, "default light is not blocked by a ghost caster")
+  light.layer = "torch"
+  check.frames(1)
+  dark(58, 30, "torch light is blocked by a ghost caster (directed shadows matrix)")
+  -- Live matrix change via onlr.layers.set applies on the next frame.
+  caster.layer = "wall"
+  check.frames(1)
+  bright(58, 30, "torch ignores wall again before live toggle")
+  onlr.layers.set("shadows", "torch", "wall", true)
+  check.frames(1)
+  dark(58, 30, "onlr.layers.set enables torch/wall shadows live")
+  onlr.layers.set("shadows", "torch", "wall", false)
+  caster.layer = "default"
+  light.layer = "default"
+  check.frames(1)
+  dark(58, 30, "restored default light and caster block again")
+  -- Unknown layers fail clearly naming component and node.
+  local badCaster = tree.newNode("BadCaster", assert(tree.find("Lit")))
+  badCaster:addComponent("onlr.shape", { width = 10, height = 10 })
+  check.fails(function()
+    badCaster:addComponent("shadows.caster", { layer = "nope" })
+  end, "shadows.caster on BadCaster: unknown layer \"nope\"", "unknown layer on shadows.caster fails clearly")
+  badCaster:destroy()
+  local badLight = tree.newNode("BadLight", assert(tree.find("Lit")))
+  check.fails(function()
+    badLight:addComponent("shadows.light", { layer = "nope" })
+  end, "shadows.light on BadLight: unknown layer \"nope\"", "unknown layer on shadows.light fails clearly")
+  badLight:destroy()
+  check.frames(1)
 
   -- The world's quality: low still lights and shadows the same places, at a lower cost.
   world.quality = "low"

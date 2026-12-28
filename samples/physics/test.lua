@@ -322,6 +322,101 @@ check.run(function()
   rack:destroy()
   check.frames(1)
 
+  -- Collision layers and manifest.collisions matrix (DESIGN 3.2, 7.2, 11.4):
+  -- player ignores bullet (symmetric), coin collides only with player (not enemy or bullet), and live changes apply before the next step.
+  check.equal(onlr.layers.list(), { "default", "player", "enemy", "bullet", "coin" }, "layers.list returns manifest layers")
+  check.equal({ onlr.layers.has("player"), onlr.layers.has("missing") }, { true, false }, "layers.has checks declared layers")
+  check.equal({ onlr.layers.index("default"), onlr.layers.index("bullet") }, { 1, 4 }, "layers.index returns 1-based layer indices")
+  check.equal({ onlr.layers.bit("default"), onlr.layers.bit("bullet") }, { 1, 8 }, "layers.bit returns single-bit category masks")
+  check.equal({
+    onlr.layers.get("collisions", "player", "bullet"),
+    onlr.layers.get("collisions", "bullet", "player"),
+    onlr.layers.get("collisions", "enemy", "bullet"),
+  }, { false, false, true }, "collisions matrix is symmetric and defaults omitted pairs to true")
+
+  local function makeLayerBox(name, x, y, layer, bodyType, sensor)
+    local n = tree.newNode(name)
+    n.posX, n.posY = x, y
+    n:addComponent("onlr.shape", { width = 20, height = 20, origin = { x = 10, y = 10 } })
+    n:addComponent("physics.body", { type = bodyType or "dynamic", gravityScale = 0 })
+    n:addComponent("physics.collider", { layer = layer, sensor = sensor or false })
+    n:addComponent("probe")
+    return n
+  end
+  -- Bullet passes straight through Player (no blocking, no contact), while colliding with Enemy behind Player.
+  local hero = makeLayerBox("LayerPlayer", 13000, 0, "player", "static")
+  local foe = makeLayerBox("LayerEnemy", 13060, 0, "enemy", "static")
+  local shot = makeLayerBox("LayerBullet", 12960, 0, "bullet", "dynamic")
+  check.frames(1)
+  local shotCat, shotMask, shotGroup = assert(shot.components.physics.collider:get()):getFilterData()
+  check.equal({ shotCat, shotMask, shotGroup }, { onlr.layers.bit("bullet"), onlr.layers.mask("collisions", "bullet"), 0 },
+    "physics.collider sets Box2D filter data from layer and collisions matrix")
+  shot.components.physics.body:get():setLinearVelocity(300, 0)
+  check.frames(25)
+  check.equal(#hero.components.probe.hits, 0, "player and bullet do not collide or report contacts")
+  check.ok(#foe.components.probe.hits > 0, "bullet collides with enemy behind player")
+  check.ok(shot.posX > 13020 and shot.posX < 13050, "bullet passed through player and stopped at enemy: " .. shot.posX)
+
+  -- Live layer change on a collider and live onlr.layers.set take effect before the next physics step.
+  local coin = makeLayerBox("LayerCoin", 13200, 0, "coin", "static", true)
+  local walker = makeLayerBox("LayerWalker", 13160, 0, "enemy", "dynamic")
+  check.frames(1)
+  walker.components.physics.body:get():setLinearVelocity(300, 0)
+  check.frames(20)
+  check.equal(#coin.components.probe.hits, 0, "enemy passes through coin with no contact")
+  -- Switch walker to player layer and send it back through coin: now coin triggers contact without blocking.
+  walker.components.physics.collider.layer = "player"
+  walker.components.physics.body:get():setLinearVelocity(-300, 0)
+  check.frames(25)
+  check.ok(#coin.components.probe.hits > 0, "switching collider.layer to player triggers contact with coin")
+
+  -- Runtime matrix toggle via onlr.layers.set updates existing fixtures live.
+  onlr.layers.set("collisions", "player", "bullet", true)
+  shot.posX, shot.posY = 12960, 0
+  shot.components.physics.body:get():setLinearVelocity(300, 0)
+  check.frames(20)
+  check.ok(#hero.components.probe.hits > 0, "onlr.layers.set enables player/bullet collision live")
+  onlr.layers.set("collisions", "player", "bullet", false)
+  check.frames(1)
+
+  -- Invalid layer name errors cleanly naming the component and node.
+  local badLayer = tree.newNode("BadLayer")
+  badLayer:addComponent("onlr.shape", { width = 10, height = 10 })
+  badLayer:addComponent("physics.body", { type = "static" })
+  check.fails(function()
+    badLayer:addComponent("physics.collider", { layer = "nope" })
+  end, "physics.collider on BadLayer: unknown layer \"nope\"", "unknown layer on physics.collider fails clearly")
+  badLayer:destroy()
+  hero:destroy()
+  foe:destroy()
+  shot:destroy()
+  coin:destroy()
+  walker:destroy()
+  check.frames(1)
+
+  -- Manifest validation for layers and matrices (temporarily overrides manifest.lua via data.texts, then restores).
+  local data = require("onlr.library.data")
+  local function checkBadManifest(lua, expected, label)
+    data.texts["manifest.lua"] = lua
+    data.forget("manifest.lua")
+    local ok, err = pcall(onlr.layers.list)
+    data.texts["manifest.lua"] = nil
+    data.forget("manifest.lua")
+    check.ok(not ok and tostring(err):find(expected, 1, true) ~= nil, label .. ": " .. tostring(err))
+  end
+  checkBadManifest('return { format = 1, layers = {} }', "at least 1 layer", "empty layers fails")
+  checkBadManifest(
+    'return { format = 1, layers = { "a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q" } }',
+    "at most 16 layers", "more than 16 layers fails")
+  checkBadManifest('return { format = 1, layers = { "a", "a" } }', 'duplicate layer "a"', "duplicate layer fails")
+  checkBadManifest('return { format = 1, layers = { "a" }, collisions = { b = { a = false } } }',
+    'unknown layer "b"', "unknown layer in collisions fails")
+  checkBadManifest(
+    'return { format = 1, layers = { "a", "b" }, collisions = { a = { b = false }, b = { a = true } } }',
+    "disagrees with", "contradicting symmetric collisions entries fail")
+  checkBadManifest('return { format = 1, layers = { "a" }, collisions = { a = { a = 1 } } }',
+    "must be true or false", "non-boolean matrix entry fails")
+
   -- A body in a tree without a physics.world is an error that names it, as a missing need is: the game adds none (DESIGN 6.6,
   -- 11.4). The tree here finds none for a moment, as a tree without one would.
   local findComponent = tree.findComponent

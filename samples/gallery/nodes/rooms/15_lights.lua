@@ -6,7 +6,7 @@ return {
   name = "Lights",
   components = {
     room = {
-      about = "shadows.world darkens the room. A lamp circles and a red beam sweeps; shapes cast shadows, a glass a blue one, and a cookie lights a window's panes.",
+      about = "shadows.world darkens the room. A lamp circles and a red beam sweeps; glass casts blue for the lamp only (ghost layer), and a cookie lights a window.",
       title = "Light and shadows (shadows)",
     },
     shadows = {
@@ -110,6 +110,7 @@ return {
         },
         shadows = {
           caster = {
+            layer = "ghost",
             transmission = { 0.1, 0.7, 0.9, 1 },
           },
         },
@@ -148,6 +149,7 @@ return {
           light = {
             arc = 0.87,
             color = { 1, 0.3, 0.2, 1 },
+            layer = "beam",
             radius = 420,
           },
         },

@@ -10,4 +10,9 @@ return {
     height = 120,
     width = 160,
   },
+  layers = { "default", "torch", "wall", "ghost" },
+  shadows = {
+    torch = { wall = false },
+    default = { ghost = false },
+  },
 }

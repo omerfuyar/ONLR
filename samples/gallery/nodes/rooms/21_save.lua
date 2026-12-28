@@ -46,7 +46,7 @@ return {
       posY = 220,
       components = {
         bump = {
-          body = { solid = false },
+          body = { sensor = true },
         },
         onlr = {
           saved = { place = false },
@@ -63,7 +63,7 @@ return {
       posY = 160,
       components = {
         bump = {
-          body = { solid = false },
+          body = { sensor = true },
         },
         onlr = {
           saved = { place = false },
@@ -80,7 +80,7 @@ return {
       posY = 260,
       components = {
         bump = {
-          body = { solid = false },
+          body = { sensor = true },
         },
         onlr = {
           saved = { place = false },

@@ -15,6 +15,8 @@ local find = require("physics.find")
 ---@field fixture love.Fixture?
 ---@field private seen any[]? its shape and its place in the body, at the last check
 ---@field private applied table<string, any> the properties as they were last set on the fixture
+---@field private appliedLayer string? the collision layer as it was last set on the fixture
+---@field private appliedLayerVersion integer? the collisions matrix version as it was last set on the fixture
 ---@field private cellFixtures table<integer, love.Fixture>? a grid's fixtures by cell (row * 65536 + column), for get(column, row)
 ---@field private gridFixtures love.Fixture[]? all unique fixtures currently created for an onlr.grid
 local Collider = {}
@@ -29,6 +31,7 @@ Collider.friction = onlr.property.number(0.2, { min = 0, description = "Surface 
 Collider.restitution = onlr.property.number(0, { min = 0, description = "Bounciness (0 = no bounce, 1 = elastic)" })
 Collider.density = onlr.property.number(1, { min = 0, description = "Density used to compute mass" })
 Collider.sensor = onlr.property.bool(false, { description = "Trigger-only sensor that detects overlaps without physical response" })
+Collider.layer = onlr.property.string("default", { pick = "layer", description = "Collision layer from manifest.lua" })
 Collider.loop = onlr.property.bool(false, { description = "Close multi-point line shapes into a continuous loop" })
 
 -- Each time the collider starts to run: it fixes itself to the nearest body above it.
@@ -153,10 +156,38 @@ local SETTERS = {
 
 local NAMES = { "density", "friction", "restitution", "sensor" }
 
+-- Computes Box2D's 16-bit category and collision mask for this collider's layer (DESIGN 3.2, 11.4).
+function Collider:_filterData()
+  local layer = self.layer
+  if not onlr.layers.has(layer) then
+    error(("physics.collider on %s: unknown layer %q (declared layers: %s)"):format(
+      self.node.name, tostring(layer), table.concat(onlr.layers.list(), ", ")), 0)
+  end
+  return onlr.layers.bit(layer), onlr.layers.mask("collisions", layer)
+end
+
+-- Applies the collision layer filter whenever the layer or manifest's collisions matrix changed.
+function Collider:_applyLayer()
+  local layer, version = self.layer, onlr.layers.version("collisions")
+  if self.appliedLayer == layer and self.appliedLayerVersion == version then
+    return
+  end
+  local cat, mask = self:_filterData()
+  if self.gridFixtures then
+    for _, f in ipairs(self.gridFixtures) do
+      f:setFilterData(cat, mask, 0)
+    end
+  elseif self.fixture then
+    self.fixture:setFilterData(cat, mask, 0)
+  end
+  self.appliedLayer, self.appliedLayerVersion = layer, version
+end
+
 -- Sets on the fixture the properties that differ from those set last, on each of a grid's.
 function Collider:_apply()
   if not self.gridFixtures then
     find.apply(self.applied, self, SETTERS, assert(self.fixture))
+    self:_applyLayer()
     return
   end
   for _, name in ipairs(NAMES) do
@@ -168,6 +199,7 @@ function Collider:_apply()
       end
     end
   end
+  self:_applyLayer()
 end
 
 -- Turns one grid-local collision shape into a Box2D shape in the body's space (DESIGN 11.4, 11.7).
@@ -212,6 +244,8 @@ end
 
 -- Builds all merged boxes and custom tile shapes of a grid as fixtures on the body (DESIGN 11.7).
 function Collider:_fixGrid(grid, b)
+  local cat, mask = self:_filterData()
+  local version = onlr.layers.version("collisions")
   self.gridFixtures = {}
   self.cellFixtures = {}
   for _, s in ipairs(grid:getCollisionShapes()) do
@@ -219,6 +253,7 @@ function Collider:_fixGrid(grid, b)
     if made then
       local f = love.physics.newFixture(b, made, self.applied.density)
       f:setUserData(self)
+      f:setFilterData(cat, mask, 0)
       for _, name in ipairs(NAMES) do
         if name ~= "density" then
           SETTERS[name](f, self.applied[name], self)
@@ -234,6 +269,7 @@ function Collider:_fixGrid(grid, b)
       end
     end
   end
+  self.appliedLayer, self.appliedLayerVersion = self.layer, version
   b:resetMassData()
 end
 
@@ -277,6 +313,7 @@ function Collider:_fix()
     return
   end
   self:_changed()
+  self:_filterData()
   local grid = self:_grid()
   if grid then
     self.applied = { density = self.density, friction = self.friction, restitution = self.restitution, sensor = self.sensor }
@@ -291,6 +328,7 @@ function Collider:_fix()
   fixture:setUserData(self)
   self.fixture = fixture
   self.applied = { density = self.density }
+  self.appliedLayer, self.appliedLayerVersion = nil, nil
   self:_apply()
 end
 
@@ -299,6 +337,7 @@ function Collider:_unfix()
     self.fixture:destroy()
   end
   self.fixture = nil
+  self.appliedLayer, self.appliedLayerVersion = nil, nil
   self:_unfixGrid()
 end
 
