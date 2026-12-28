@@ -1092,7 +1092,7 @@ local function saveAsNodeFile(file, paths, newFiles)
   for i, path in ipairs(paths) do
     local newFile = newFiles[i]
     if type(newFile) ~= "string" or not isNodeFile(newFile) then
-      return false, "A node file is a Lua file in nodes/."
+      return false, "A node file is a Lua file in nodes/, the project's or a package's."
     elseif fs.info(absolute(newFile)) then
       return false, newFile .. " is there already."
     end

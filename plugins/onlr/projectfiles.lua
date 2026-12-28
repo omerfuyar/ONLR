@@ -941,6 +941,23 @@ local function diskChanged()
   for _, file in pairs(p.typeFiles) do
     typeFile[file] = true
   end
+  -- A folder that is gone, deleted or moved away, took all in it along, of which fs's watch tells nothing (OpenECS-std DESIGN 10): the files
+  -- that the editor holds of it are gone, and the preview starts again without its scripts and images. A name without an ending is taken for a
+  -- folder's, unless it came and went at once, as the file that Vim tries a folder with at each save.
+  local along = {} ---@type table<string, string>
+  for path, change in pairs(changes) do
+    if not fs.info(absolute(path)) then
+      for held in pairs(p.files) do
+        if held:sub(1, #path + 1) == path .. "/" then
+          along[held] = "removed"
+        end
+      end
+      code = code or (change == "removed" and not path:find("%.[^/]*$"))
+    end
+  end
+  for held, change in pairs(along) do
+    changes[held] = change
+  end
   for path, change in pairs(changes) do
     if path == "nodes" or path:match("^nodes/") or path:match("^packages/[%w_]+/nodes") or path:match("^packages/[%w_]+$") then
       p.nodeFiles = nil
@@ -1035,11 +1052,22 @@ local function watchProject()
       if change == "overflow" then
         pending[dir] = "changed"
         changedAll(dir)
+        -- a file that went meanwhile is in no folder's list
+        for held in pairs(p.files) do
+          if dir == "" or held:sub(1, #dir + 1) == dir .. "/" then
+            pending[held] = "changed"
+          end
+        end
       end
     elseif name:sub(1, 1) == "." or name:match("%.new$") then
       return
     else
-      pending[dir == "" and name or (dir .. "/" .. name)] = change
+      local path = dir == "" and name or (dir .. "/" .. name)
+      -- what came since the last read is still new when it changes, and was never there when it goes
+      if pending[path] == "added" then
+        change = change == "removed" and "passed" or "added"
+      end
+      pending[path] = change
     end
     if not pendingTimer then
       pendingTimer = ecs.timer.start(0.05, false, diskChanged)

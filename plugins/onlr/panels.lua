@@ -65,15 +65,25 @@ end, shared.openFile)
 -- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
 -- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,
 -- wherever it is, so a .lua in nodes/ is a node file, one in a package's components/ a script, and one elsewhere is syntax's Lua source;
--- a kind with names holds the files of those names before any other, so manifest.lua is the manifest in every folder.
----@param folder string
----@param path string the name that the user typed, in the folder of its tile
----@param inPackage boolean? a package's own folder of the kind, packages/<name>/<folder>, keeps the file there too
----@return string path in the kind's folder, with the ending .lua
-local function inFolder(folder, path, inPackage)
-  path = path:gsub("%.lua$", "") .. ".lua"
-  local inside = path:sub(1, #folder) == folder or (inPackage and path:match("^packages/[%w_]+/" .. folder:gsub("%-", "%%-")))
-  return inside and path or folder .. path:match("[^/]*$")
+-- a kind with names holds the files of those names before any other, so manifest.lua is the manifest in every folder. The files panel asks
+-- for a new file's name in the kind's folder, wherever New was chosen (OpenECS-std DESIGN 29), so a maker adds the ending only.
+---@param maker fun(make: onlr.editor.Make, path: string): boolean, string?
+---@param open? fun(path: string) opens the new file where it is edited; a script has none, as its author opens it in a code editor
+---@return fun(path: string): boolean, string make makes a file at the path that the user named
+local function newLua(maker, open)
+  return function(path)
+    path = path:gsub("%.lua$", "") .. ".lua"
+    -- what New makes is the files panel's to record, so it is written with makeFile (DESIGN 13.7)
+    local ok, message = maker(assets.makeFile, path)
+    if ok then
+      if open then
+        open(path)
+      end
+      -- in its folder, which may have come with it
+      files.reveal(path)
+    end
+    return ok, message or ""
+  end
 end
 -- Each kind opens its files with its own opener, so a package's node files, graphs and tilesets open as the project's do (DESIGN 13.7).
 local function openTileset(path)
@@ -93,48 +103,19 @@ local function openManifest(path)
     shared.openOther(path)
   end
 end
--- What the files panel's New makes is the files panel's to record, so the makers write it with makeFile (DESIGN 13.7).
 fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
-  nodeview.openFile, function(path)
-    path = inFolder("nodes/", path)
-    local ok, message = assets.newNodeFile(assets.makeFile, path)
-    if ok then
-      nodeview.openFile(path)
-      files.reveal(path)
-    end
-    return ok, message
-  end)
+  nodeview.openFile, newLua(assets.newNodeFile, nodeview.openFile))
+-- no opener: a script opens as every Lua file does, with shared.openFile
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
-  -- no opener: a script opens as every Lua file does, with shared.openFile
-  nil, function(path)
-    -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
-    path = inFolder("components/", path, true)
-    local ok, message = assets.newScript(assets.makeFile, path)
-    if ok then
-      files.reveal(path)
-    end
-    return ok, message
-  end)
+  nil, newLua(assets.newScript))
 -- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
 fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
-  graph.openFile, function(path)
-    return graph.newFile("ira-scripts", path)
-  end)
+  graph.openFile, newLua(assets.newGraph, graph.openFile))
 fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { "lua" }, folder = "ira-shaders/", icon = "fileShader", color = "#c678dd" },
-  graph.openFile, function(path)
-    return graph.newFile("ira-shaders", path)
-  end)
+  graph.openFile, newLua(assets.newGraph, graph.openFile))
 -- tilesets, data files in tilesets/, the project's or a package's, whose tiles grids paint (DESIGN 11.7); a code editor edits them
 fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua" }, folder = "tilesets/", icon = "grid", color = "#e5c07b", view = "text" },
-  openTileset, function(path)
-    path = inFolder("tilesets/", path, true)
-    local ok, message = assets.newTileset(assets.makeFile, path)
-    if ok then
-      openTileset(path)
-      files.reveal(path)
-    end
-    return ok, message or ""
-  end)
+  openTileset, newLua(assets.newTileset, openTileset))
 -- LÖVE's shaders, .glsl, are OpenECS-std syntax's GLSL source, which the viewer highlights; a double click opens them in a code editor,
 -- with the files panel's open (DESIGN 6.8, 13.7)
 -- the fonts that LÖVE loads, which a font property takes (DESIGN 6.2)

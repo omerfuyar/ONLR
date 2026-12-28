@@ -51,7 +51,7 @@ end
 ---@param base string? the node file that the new one is a variant of
 local function newNodeFile(make, path, base)
   if not isNodeFile(path) then
-    return false, "A node file is a Lua file in nodes/."
+    return false, "A node file is a Lua file in nodes/, the project's or a package's."
   elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
@@ -72,7 +72,7 @@ end
 local function newGraph(make, path)
   local kind = graphKind(path)
   if not kind then
-    return false, "A graph is a Lua file in ira-scripts/ or ira-shaders/."
+    return false, "A graph is a Lua file in ira-scripts/ or ira-shaders/, the project's or a package's."
   elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
@@ -92,7 +92,7 @@ end
 local function newTileset(make, path, settings)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if not inner:match("^tilesets/.+%.lua$") then
-    return false, "A tileset is a Lua file in tilesets/."
+    return false, "A tileset is a Lua file in tilesets/, the project's or a package's."
   elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
@@ -111,7 +111,10 @@ end
 ---@param make onlr.editor.Make
 ---@param path string
 local function newScript(make, path)
-  if fs.info(absolute(path)) then
+  local inner = path:match("^packages/[%w_]+/(.*)$") or path
+  if not inner:match("^components/.+%.lua$") then
+    return false, "A script is a Lua file in components/, the project's or a package's."
+  elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
   return make(path, scriptText(path))
