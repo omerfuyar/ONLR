@@ -7,7 +7,7 @@ local resolve = require("resolve")
 local cache = require("projectfiles")
 local absolute, isNodeFile = cache.absolute, cache.isNodeFile
 local getFile, source, dropTrees, tree = cache.getFile, cache.source, cache.dropTrees, cache.tree
-local edit, saveFile = cache.edit, cache.saveFile
+local edit = cache.edit
 local eachReference = resolve.references
 
 -- Changing nodes
@@ -623,13 +623,17 @@ end
 
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
 -- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
+---@param before (fun(make: onlr.editor.Make): boolean)? makes the type's own file first, in the same change, and tells whether it did
 ---@return boolean changed
 ---@return string[] added
-local function addComponent(file, paths, typeName)
+local function addComponent(file, paths, typeName, before)
   local extra, listed = {}, {}
   local added, seenAdded = {}, {}
-  local changed = edit("Add " .. typeName, function(touch)
+  local changed = edit("Add " .. typeName, function(touch, _, make)
     touch(file)
+    if before and not before(make) then
+      return
+    end
     for _, node in ipairs((nodesOf(file, paths))) do
       local function add(name, seen)
         if seen[name] then
@@ -1101,7 +1105,7 @@ local function saveAsNodeFile(file, paths, newFiles)
   end
   local message
   local remaps = {} ---@type (fun(name: string): string?)[] where each saved node's names went
-  local changed = edit("Save as node file", function(touch)
+  local changed = edit("Save as node file", function(touch, _, make)
     local data = touch(file)
     -- A node, with all under it, goes to newFile, and an instance takes its place.
     local function save(path, newFile)
@@ -1120,8 +1124,10 @@ local function saveAsNodeFile(file, paths, newFiles)
       eachNode(entry, function(e)
         moved[e.id] = e == entry and instanceId or instanceId .. "/" .. e.id
       end)
+      local made = format.copy(entry)
+      made.format = format.FORMAT
       -- A value among them that names a node outside them is set by a change of the instance.
-      local changes = leaveOutside(entry, function(_, typeName, name, value)
+      local changes = leaveOutside(made, function(_, typeName, name, value)
         local leaves, holder = false, { value }
         eachReference(holder, 1, declOf(typeName, name), function(_, _, path)
           leaves = leaves or t.index[path] ~= nil and not moved[path:match("^[^/]+")]
@@ -1130,17 +1136,13 @@ local function saveAsNodeFile(file, paths, newFiles)
           return value
         end
       end)
-      local made = format.copy(entry)
-      made.format = format.FORMAT
-      local p = assert(cache.P)
-      ---@type onlr.editor.File
-      local new = { path = newFile, kind = "node", data = made, dirty = true, handwritten = false, saved = "" }
-      p.files[newFile] = new
-      -- the record holds the new file, with no text before, so its undo deletes it (DESIGN 13.5)
-      touch(newFile)
-      saveFile(new)
+      -- the change makes the new file, so its undo takes it away (DESIGN 13.5)
+      local ok, why = make(newFile, format.write(made, "node"))
+      if not ok then
+        message = why
+        return
+      end
       children[at] = { id = instanceId, instance = { base = newFile, changes = next(changes) and changes or nil } }
-      p.nodeFiles = nil
       dropTrees({ file, newFile })
       -- What named one of the nodes names it through the instance.
       local remap = renamer(moved)

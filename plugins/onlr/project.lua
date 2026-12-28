@@ -26,7 +26,7 @@ local addComponent, moveComponent = edits.addComponent, edits.moveComponent
 local giveValues, dropChange, addInstance = edits.giveValues, edits.dropChange, edits.addInstance
 local duplicate, copyNodes = edits.duplicate, edits.copyNodes
 local paste, moveNodes, saveAsNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile
-local newNodeFile, newGraph, newTileset, newScript = assets.newNodeFile, assets.newGraph, assets.newTileset, assets.newScript
+local newFile = assets.newFile
 local renameFile, nodeFiles, filesEnding, nodeFilesUsing = assets.renameFile, assets.nodeFiles, assets.filesEnding, assets.nodeFilesUsing
 local nodeFilesWith, holderOf = assets.nodeFilesWith, assets.holderOf
 local packageSource, restoreMissingPackages = packaging.packageSource, packaging.restoreMissingPackages
@@ -665,9 +665,15 @@ local functions = {
       say(message)
     end
   end },
-  newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = newNodeFile },
-  newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = newTileset },
-  newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = newScript },
+  newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = function(path, base)
+    return newFile(base and base ~= "" and "New variant" or "New node file", assets.newNodeFile, path, base)
+  end },
+  newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = function(path, settings)
+    return newFile("New tileset", assets.newTileset, path, settings)
+  end },
+  newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = function(path)
+    return newFile("New script", assets.newScript, path)
+  end },
   newComponent = { sig = "value(string kind, string name, string file, value paths)",
     doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
     fn = assets.newComponent },
@@ -694,7 +700,9 @@ local functions = {
     getFile(path)
     emitChanged({ path }, true)
   end },
-  newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = newGraph },
+  newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = function(path)
+    return newFile(graphKind(path) == "shader" and "New ira-shader" or "New ira-script", assets.newGraph, path)
+  end },
   graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
   isNodeFile = { sig = "bool(string path)", doc = "Whether a path of the project is a node file: a Lua file of nodes/, or of a package's nodes/", fn = isNodeFile },
   graphType = { sig = "value(string path)", doc = "The component type of an ira-script's file, such as door or bump.door, or nil", fn = graphType },

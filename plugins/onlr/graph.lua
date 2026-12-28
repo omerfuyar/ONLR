@@ -7,6 +7,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
+local assets = require("projectassets")
 local format = require("format")
 local nodeview = require("nodeview")
 local runners = require("runners")
@@ -775,7 +776,7 @@ ecs.event.subscribe("onlr.changed", function(_, value)
   end
   -- Undoing or redoing a change of a graph that no panel shows opens it, as a node file's opens a node view (DESIGN 13.6).
   local file = value and value.history and value.shows and project.file(value.shows)
-  if file and file.kind == "graph" and file.data and file.dirty and not graphOf(value.shows) then
+  if file and file.kind == "graph" and file.data and (file.dirty or value.made) and not graphOf(value.shows) then
     part.openFile(value.shows)
   end
 end)
@@ -894,7 +895,8 @@ function part.newFile(folder, path)
   if not (path:match("^" .. pattern) or path:match("^packages/[%w_]+/" .. pattern)) then
     path = folder .. "/" .. path:match("[^/]*$")
   end
-  local ok, message = project.newGraph(path)
+  -- the files panel records it (DESIGN 13.7)
+  local ok, message = assets.newGraph(assets.makeFile, path)
   if ok then
     part.openFile(path)
     -- the files panels show it where it was put (DESIGN 13.7)

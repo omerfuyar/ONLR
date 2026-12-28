@@ -296,19 +296,21 @@ local function scaleToWindow()
   local named = type(data.topNode) == "string" and data.topNode or nil
   local top = named and fs.info(absolute(named)) and named or "nodes/top.lua"
   local made = not fs.info(absolute(top))
-  if made then
-    local ok, message = newNodeFile(top)
-    if not ok then
-      return false, message
-    end
-  end
-  local file = getFile(top)
-  if not (file and file.data) then
+  local file = not made and getFile(top)
+  if not made and not (file and file.data) then
     return false, top .. " is not a node file that loads."
   end
   local window = type(data.window) == "table" and data.window or {}
-  local changed = edit("Scale the game to the window", function(touch)
-    touch("manifest.lua").topNode = top
+  local ok, why = true, nil ---@type boolean, string?
+  local changed = edit("Scale the game to the window", function(touch, _, make)
+    local settings = touch("manifest.lua")
+    if made then
+      ok, why = newNodeFile(make, top)
+      if not ok then
+        return
+      end
+    end
+    settings.topNode = top
     touch(top)
     local first = tree(top).first
     local screen = resolve.component(target(first, true), "onlr.screen", true)
@@ -318,7 +320,7 @@ local function scaleToWindow()
     cache.say(("Scale to window gave the top node of %s%s an onlr.screen of %dx%d."):format(top, made and ", a new node file," or "",
       window.width or 800, window.height or 600))
   end
-  return changed
+  return changed, why
 end
 
 -- The Packages panel (DESIGN 11.2, 13.11): ONLR's packages beside the project's, and what of the project uses one.

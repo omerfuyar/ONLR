@@ -1,5 +1,5 @@
 -- The editor's test of the node hierarchy (DESIGN 16): instance changes, delete cleanup, duplication, selection history, hide/lock marks,
--- search, inline rename, drag reorder, Save as Node File, drag onto Files and Open Base.
+-- search, inline rename, drag reorder, Save as Node File, drag onto Files, Open Base and New variant.
 -- Runs beside editortest.lua on a copy of the sample of its own.
 
 local help = dofile("editorhelp.lua")
@@ -544,6 +544,22 @@ return {
     check(shows("nodes/part.lua") and not treeState().open.p4rt01, "part.lua's tree has its own open nodes")
     test.call("onlr.openFile", "nodes/start.lua")
     check(shows("nodes/start.lua") and treeState().open.p4rt01, "Part is open again in start.lua's tree")
+
+    -- New variant, in the menu of the empty space, makes a file, which is a change as any other: an undo takes the file back, and not the
+    -- change before it, and a redo makes it again and shows it (DESIGN 13.6)
+    test.call("onlr.setField", "nodes/start.lua", { "bbbbbb" }, "posX", 77)
+    local before = test.call("onlr.text", "nodes/start.lua")
+    test.click(tree.x + 60, tree.y + tree.height - 20, 3)
+    test.choose("New variant")
+    check(shows("nodes/start_variant.lua"), "New variant makes nodes/start_variant.lua and shows it")
+    check(read("nodes/start_variant.lua"):find('base = "nodes/start.lua"', 1, true), "an instance of start.lua:\n" .. read("nodes/start_variant.lua"))
+    test.key("Ctrl+Z")
+    check(waitUntil(test, function() return not help.exists("nodes/start_variant.lua") end, 2), "an undo takes the file away")
+    check(test.call("onlr.text", "nodes/start.lua") == before, "and leaves the change before it")
+    test.wait(0.3)
+    check(treeState().file ~= "nodes/start_variant.lua", "no panel shows the file")
+    test.key("Ctrl+Y")
+    check(shows("nodes/start_variant.lua") and help.exists("nodes/start_variant.lua"), "a redo makes it again and shows it")
 
     help.noFault(test)
   end,

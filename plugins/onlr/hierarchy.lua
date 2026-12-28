@@ -428,6 +428,8 @@ function Hierarchy:menu(file, id, x, y)
         say(ok, message)
         if ok then
           nodeview.openFile(path)
+          -- the file that the panels show belongs to the change, so a redo shows it again (DESIGN 13.6)
+          project.choose(path, {})
         end
       end },
     })
