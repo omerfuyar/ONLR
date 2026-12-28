@@ -4,6 +4,7 @@
 local project = require("project")
 local runners = require("runners")
 local tile = require("tile")
+local changes = require("runningchanges")
 local viewicons = require("nodeviewicons")
 
 local tools = {}
@@ -275,7 +276,7 @@ function tools.startToolDrag(self, sx, sy)
     if node and placed and not carried then
       local parentPlace = placed.parent and self.byPath[placed.parent] and self.byPath[placed.parent].place or tools.IDENTITY
       nodes[#nodes + 1] = {
-        path = path, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+        path = path, n = self.live and tonumber(path) or nil, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
         parentPlace = parentPlace, originX = placed.place[5], originY = placed.place[6],
       }
     end
@@ -387,9 +388,7 @@ function tools.toolDrag(self, sx, sy, ctrl, shift)
     end
     d.fields[n.path] = fields
     if self.live then
-      for field, value in pairs(fields) do
-        runners.set({ node = tonumber(n.path), field = field, value = value })
-      end
+      changes.set("view", n, { fields = fields }, true)
     else
       runners.change(self.file, n.path, fields)
     end

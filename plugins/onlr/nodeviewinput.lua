@@ -8,6 +8,7 @@ local runners = require("runners")
 local console = require("console")
 local fields = require("fields")
 local tools = require("nodeviewtools")
+local changes = require("runningchanges")
 local shapetool = require("shapetool")
 local viewicons = require("nodeviewicons")
 
@@ -319,9 +320,13 @@ function viewinput.pointer(self, event, picking, pick)
   elseif event.type == "pointerUp" then
     local d, press = self.drag, self.press
     self.drag, self.press = nil, nil
-    if d and d.kind == "tool" then
-      -- in the running game a drag set each step already, and nothing goes into the history (DESIGN 12.6)
-      if next(d.fields) and not self.live then
+    if d and d.kind == "tool" and self.live then
+      -- the game has each step already, and nothing goes into the history; the inspector's Keep writes where the node came to (DESIGN 12.6)
+      for _, n in ipairs(d.nodes) do
+        changes.set("view", n, { fields = d.fields[n.path] })
+      end
+    elseif d and d.kind == "tool" then
+      if next(d.fields) then
         local label = d.tool == "move" and "Move" or d.tool == "turn" and "Turn" or "Scale"
         project.setFields(self.file, d.fields, label)
         if d.tool ~= "move" and tools.pivotMode() == "selection" then

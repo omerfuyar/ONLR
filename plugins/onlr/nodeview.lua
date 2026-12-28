@@ -1008,7 +1008,6 @@ functions = {
     return runners.running
   end },
   watch = { sig = "void(bool tree, value nodes)", doc = "Ask the running game for its tree, and for the values of nodes", fn = runners.watch },
-  set = { sig = "void(value message)", doc = "Set a value of a running node", fn = runners.set },
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
   view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
   deleteChosen = { sig = "void()", doc = "Delete the selected nodes, blocks or Shape point", fn = function()

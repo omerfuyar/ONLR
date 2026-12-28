@@ -7,7 +7,7 @@ local check, panelOf, waitUntil = help.check, help.panelOf, help.waitUntil
 
 local FILE = "nodes/start.lua"
 
--- a component with a value in each kind of place: it holds an item of a list, takes one out of another, and tells what it reads
+-- a component with a value in each kind of place: it holds an item of a list, takes one out of others, and tells what it reads
 help.write("components/tuned.lua", [[
 local onlr = require("onlr")
 
@@ -28,8 +28,12 @@ Tuned.waves = onlr.property.list(onlr.property.group({
 Tuned.path = onlr.property.list(onlr.property.vector())
 Tuned.spare = onlr.property.list(onlr.property.integer())
 Tuned.queue = onlr.property.list(onlr.property.integer())
+Tuned.gone = onlr.property.list(onlr.property.integer())
+Tuned.aims = onlr.property.list(onlr.property.node())
+Tuned.power = onlr.property.integer(10, { min = 0, max = 100 })
 Tuned.fade = onlr.property.curve({ { x = 0, y = 1 }, { x = 1, y = 0 } })
 Tuned.told = onlr.property.string("")
+Tuned.lists = onlr.property.string("")
 
 function Tuned:load()
   self.second = self.waves[2]
@@ -38,6 +42,15 @@ end
 
 function Tuned:update()
   self.told = ("%s %s %s %.2f"):format(self.jump.air.drag, self.second.count, self.path[2].x, self.fade:at(0.25))
+  local counts = {}
+  for i, wave in ipairs(self.waves) do
+    counts[i] = wave.count
+  end
+  self.lists = ("power %d, waves %s, aims %d, gone %d"):format(self.power, table.concat(counts, " "), #self.aims, #self.gone)
+  -- once its list has four, the first goes, as a wave that started does
+  if #self.gone == 4 then
+    table.remove(self.gone, 1)
+  end
 end
 
 return Tuned
@@ -49,6 +62,8 @@ local function add(before, values)
 end
 add('        thing = {\n          friend = "bbbbbb",', [[
         tuned = {
+          aims = { "bbbbbb", "aaaaaa" },
+          gone = { 1, 2, 3 },
           path = { { x = 1, y = 2 }, { x = 3, y = 4 } },
           queue = { 4, 5, 6 },
           spare = { 1, 2 },
@@ -158,7 +173,6 @@ return {
     -- an item of a list, in place: the script has the item from before
     help.fold(test, a .. ":tuned:waves")
     help.fold(test, a .. ":tuned:waves#2")
-    check(rects()[a .. ":tuned:waves:add"] == nil and rects()[a .. ":tuned:waves#2:remove"] == nil, "a running list has the items that the game gave it")
     type(a .. ":tuned:waves#2.count", "9")
     has("tuned", function(t) return t.told:find("^0.7 9 ") end, "the script's own item has the new count")
     keep(a .. ":tuned:waves#2.count")
@@ -172,6 +186,93 @@ return {
     has("tuned", function(t) return t.queue[1] == 9 and t.queue[2] == 6 end, "an item of a list that the script changed takes a value")
     keep(a .. ":tuned:queue#1")
     check(text() == before, "and its Keep, dimmed, writes nothing:" .. text())
+
+    -- nor does the Keep of an item that the user takes out of it
+    test.click(help.inspected(test, a .. ":tuned:queue#1:remove"))
+    has("tuned", function(t) return #t.queue == 1 and t.queue[1] == 6 end, "an item goes out of a list that the script changed")
+    keep(a .. ":tuned:queue")
+    check(text() == before, "and the list's Keep, dimmed, writes nothing:" .. text())
+    help.fold(test, a .. ":tuned:queue")
+
+    -- the inspector of a running node adds items to a list and takes them out, as a node file's does; the script tells what it has
+    local function lists(wanted, what)
+      has("tuned", function(t) return t.lists:find(wanted, 1, true) ~= nil end, what .. ": " .. game("tuned").lists)
+    end
+    help.fold(test, a .. ":tuned:waves")
+    test.click(help.inspected(test, a .. ":tuned:waves:add"))
+    lists("waves 2 9 1,", "+ gives the running list an item with its defaults")
+    check(hasKeep(a .. ":tuned:waves", true) and text() == before, "the list has a Keep in its heading, and the node file is as it was:" .. text())
+    help.fold(test, a .. ":tuned:waves#3")
+    type(a .. ":tuned:waves#3.count", "7")
+    lists("waves 2 9 7,", "the new item's value is the user's")
+    check(hasKeep(a .. ":tuned:waves#3.count", false), "which the list's Keep writes, and none of its own")
+    test.click(help.inspected(test, a .. ":tuned:waves#1:remove"))
+    lists("waves 9 7,", "\u{00D7} takes an item out")
+    check(game("tuned").told:find("^0.7 9 "), "and leaves the others as they are, so the script's own item is in it still")
+    keep(a .. ":tuned:waves")
+    waves = file(1).tuned.waves
+    check(#waves == 2 and waves[1].count == 9 and waves[1].from == "bbbbbb" and waves[1].name == "second" and waves[2].count == 7,
+      "Keep writes the whole list, with what the inspector cannot change in it:" .. text())
+    check(hasKeep(a .. ":tuned:waves", false), "and a kept list has no Keep any more")
+    test.key("Ctrl+Z")
+    check(waitUntil(test, function() return text() == before end, 4) and hasKeep(a .. ":tuned:waves", true), "one undo takes the list back:" .. text())
+    -- which Keep still takes the place of, but not of one that changed in the node file since
+    test.call("onlr.setProperty", FILE, { "aaaaaa" }, "tuned", "waves", { { count = 4, from = "bbbbbb", name = "first" } })
+    local changed = text()
+    test.wait(0.2)
+    keep(a .. ":tuned:waves")
+    check(text() == changed, "Keep does not write over a list that changed in the node file:" .. text())
+    test.key("Ctrl+Z")
+    check(waitUntil(test, function() return text() == before end, 4), "undo of the node file's change:" .. text())
+    keep(a .. ":tuned:waves")
+    check(#file(1).tuned.waves == 2 and file(1).tuned.waves[2].count == 7, "and Keep writes it again:" .. text())
+    help.fold(test, a .. ":tuned:waves")
+
+    -- a list that a script takes an item out of after the user's change: Keep writes the user's list, and what is changed after it is no more
+    -- known by its number
+    help.fold(test, a .. ":tuned:gone")
+    test.click(help.inspected(test, a .. ":tuned:gone:add"))
+    lists("gone 3", "the script takes the first out of its four")
+    test.wait(0.3)
+    keep(a .. ":tuned:gone")
+    check(table.concat(file(1).tuned.gone, " ") == "1 2 3 0", "Keep writes the user's list, not the script's:" .. text())
+    before = text()
+    type(a .. ":tuned:gone#1", "8")
+    has("tuned", function(t) return t.gone[1] == 8 end, "an item of it takes a value")
+    keep(a .. ":tuned:gone")
+    check(text() == before, "which is another in the node file, so Keep is dimmed:" .. text())
+    help.fold(test, a .. ":tuned:gone")
+
+    -- a node is not chosen in the running game: its list gives items away, and gets none
+    help.fold(test, a .. ":tuned:aims")
+    test.click(help.inspected(test, a .. ":tuned:aims:add"))
+    test.click(help.inspected(test, a .. ":tuned:aims#1:remove"))
+    lists("aims 1,", "a list of nodes loses an item and gets none")
+    keep(a .. ":tuned:aims")
+    check(#file(1).tuned.aims == 1 and file(1).tuned.aims[1] == "aaaaaa", "and Keep writes the node that is left:" .. text())
+    help.fold(test, a .. ":tuned:aims")
+
+    -- the game follows a drag, whose Keep comes at the release, so nothing moves under the pointer
+    before = text()
+    local x, y = help.inspected(test, a .. ":tuned:power:slide", 0.3)
+    local wide = rects()[a .. ":tuned:power:slide"].width
+    test.press(x, y)
+    test.move(x + 20, y)
+    test.move(x + 30, y)
+    check(waitUntil(test, function() return not game("tuned").lists:find("power 10,", 1, true) end, 4), "the script reads a slider's value in mid-drag")
+    test.wait(0.3)
+    check(rects()[a .. ":tuned:power:keep"] == nil and rects()[a .. ":tuned:power:slide"].width == wide, "and no Keep comes up yet")
+    test.key("Escape")
+    lists("power 10,", "Escape gives the game the value from before the drag")
+    test.release(x + 30, y)
+    test.wait(0.3)
+    check(rects()[a .. ":tuned:power:keep"] == nil, "which needs no Keep")
+    test.drag(x, y, x + 30, y)
+    local power = game("tuned").power
+    check(power ~= 10, "the inspector shows the value of the release at once")
+    lists(("power %d,"):format(power), "and the game has it")
+    keep(a .. ":tuned:power")
+    check(file(1).tuned.power == power, "which Keep writes:" .. text())
 
     -- a vector in a list, one of its numbers
     help.fold(test, a .. ":tuned:path")
