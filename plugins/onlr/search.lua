@@ -199,20 +199,40 @@ end
 local Search = {}
 Search.__index = Search
 
--- Finds what matches the query again, without drawing.
+-- How close an item is to what is typed, the closest 1, as the core's menus order what they find (OpenECS DESIGN 6.8): its name is the query, starts
+-- with it, holds it, or holds each of its words; else its place and its kind hold the others. nil for one that does not match.
+---@param query string in small letters
+---@return integer?
+local function closeness(query, item)
+  local name = item.label:lower()
+  local at = name:find(query, 1, true)
+  if at then
+    return name == query and 1 or at == 1 and 2 or 3
+  elseif ui.matches(query, name) then
+    return 4
+  end
+  return ui.matches(query, name .. "\n" .. item.detail .. "\n" .. item.kind) and 5 or nil
+end
+
+-- Finds what matches the query again, without drawing: the closest first, and those as close in the index's order.
 function Search:find()
   self.stale = false
   index = index or build()
-  self.items = {}
-  if self.query == "" then
+  local query = self.query:lower():match("^%s*(.-)%s*$")
+  if query == "" then
     self.items = recentItems()
   else
+    local found = { {}, {}, {}, {}, {} } ---@type onlr.editor.Found[][]
     for _, item in ipairs(index) do
-      if ui.matches(self.query, item.label .. "\n" .. item.detail .. "\n" .. item.kind) then
-        self.items[#self.items + 1] = item
-        if #self.items == LIMIT then
-          break
-        end
+      local group = found[closeness(query, item)]
+      if group and #group < LIMIT then
+        group[#group + 1] = item
+      end
+    end
+    self.items = {}
+    for _, group in ipairs(found) do
+      for _, item in ipairs(group) do
+        self.items[#self.items + 1] = #self.items < LIMIT and item or nil
       end
     end
   end
@@ -279,7 +299,7 @@ function Search:view()
       placeholder = "Search everything",
       results = "results",
       onChange = function(query)
-        self.query = query
+        self.query, self.selected = query, 1
         self:refresh()
       end,
       onSubmit = function()
@@ -421,10 +441,10 @@ end
 search.functions = {
   search = { sig = "void()", doc = "Open Search panel", fn = search.open },
   palette = { sig = "void()", doc = "Quick search across nodes, files, types, and commands", fn = search.palette },
-  paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, and each result's kind, name and place; nil when it is closed",
+  paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, each result's kind, name and place, and the chosen one's number; nil when it is closed",
     fn = function()
       local shown = palette()
-      return shown and { query = shown.query, shown = shown:shown() }
+      return shown and { query = shown.query, shown = shown:shown(), selected = shown.selected }
     end },
 }
 
