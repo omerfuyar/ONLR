@@ -255,8 +255,11 @@ ecs.panel.registerType(ui.panelType({
 }))
 
 -- Shows the Start panel where the node view is, in the workspace that is shown: by itself while no project is open, and from the menu
--- Panel with one open too, to make or open another; one that is open goes when a project opens (DESIGN 13.2).
+-- Panel with one open too, to make or open another; one that is open goes when a project opens (DESIGN 13.2). A headless run has no panels.
 local function show()
+  if ecs.app.isHeadless() then
+    return
+  end
   local panel = ecs.layout.findByType("onlr.start")
   local here = ecs.workspace.getCurrent()
   if panel and panel.workspace == here then

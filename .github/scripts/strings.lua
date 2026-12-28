@@ -1,7 +1,7 @@
 -- Collects the text that ONLR shows its users into one file, for the owner to read before a release (DESIGN 17): tooltips, labels,
--- titles, descriptions, placeholders, empty states, notices, console messages, error hints, the functions' docs, and the names of
--- ONLR's icons, each with a link to its line. It changes nothing, and reads Lua's text only: a string joined with a value shows the
--- value as …, and a text built in another way is missed.
+-- titles, descriptions, placeholders, empty states, notices, console messages, message boxes, error hints, the functions' docs, and the
+-- names of ONLR's icons, each with a link to its line. It changes nothing, and reads Lua's text only: a string joined with a value shows
+-- the value as …, and a text built in another way is missed.
 -- Run from the repository: luajit .github/scripts/strings.lua [out], which writes build/strings.md by default.
 
 local out = arg[1] or "build/strings.md"
@@ -19,10 +19,15 @@ local function list(command)
 end
 local files = list("find plugins/onlr packages/*/components packages/onlr/library/blocks packages/*/manifest.lua -name '*.lua' 2>/dev/null")
 
--- The props whose string a user reads, and the calls whose first string is.
-local KEYS = { tooltips = true, tooltip = true, label = true, title = true, description = true, placeholder = true, heading = true, note = true, doc = true }
-local CALLS = { "console%.add%(", "fields%.empty%(", "ui%.text%(", "ui%.button%(", "ui%.notice%(%s*\"%w+\"%s*,",
-  "ui%.notice%(%s*'%w+'%s*," }
+-- The props whose string a user reads; message is also the name that a text has before a box or the console shows it. Then the calls whose
+-- first text is, each with its kind; a message box also shows its second, the message, and its third, the buttons.
+local KEYS = { tooltips = true, tooltip = true, label = true, title = true, description = true, placeholder = true, heading = true, note = true,
+  doc = true, message = true }
+local CALLS = {
+  { "console%.add%(", "console.add" }, { "%f[%w_]say%(", "say" }, { "fields%.empty%(", "fields.empty" }, { "ui%.text%(", "ui.text" },
+  { "ui%.button%(", "ui.button" }, { "ui%.notice%(%s*\"%w+\"%s*,", "ui.notice" }, { "ui%.notice%(%s*'%w+'%s*,", "ui.notice" },
+  { "%f[%w_]refuse%(", "message box" }, { "dialog%.showMessage%(", "message box", 3 },
+}
 
 -- A string literal at i, in quotes or long brackets: its text and the position after it, or nil.
 local function literal(text, i)
@@ -170,6 +175,28 @@ local function texts(text, i)
   return #found > 0 and table.concat(found, " / ") or nil
 end
 
+-- Where a call's next argument starts, after the one at i, or nil when that is the last.
+local function nextArgument(text, i)
+  local depth = 0
+  while i <= #text do
+    local c = text:sub(i, i)
+    if c == "(" or c == "[" or c == "{" then
+      depth = depth + 1
+    elseif c == ")" or c == "]" or c == "}" then
+      depth = depth - 1
+      if depth < 0 then
+        return nil
+      end
+    elseif c == "," and depth == 0 then
+      return text:match("^%s*()", i + 1)
+    elseif c == '"' or c == "'" then
+      local _, after = literal(text, i)
+      i = after and after - 1 or i
+    end
+    i = i + 1
+  end
+end
+
 local function lineOf(text, i)
   local _, count = text:sub(1, i):gsub("\n", "")
   return count + 1
@@ -185,7 +212,9 @@ for _, path in ipairs(files) do
   end
   local entries = {}
   local function add(i, kind, value)
-    if value and value:find("%a") then
+    -- what a message or a line of the console says is a sentence; one word there, such as "center", is a value of the code
+    local sentence = kind ~= "message" and kind ~= "say" or value and value:gsub(" / ", "\n"):find("%S %S")
+    if value and sentence and value:gsub("\\n", ""):find("%a") then
       entries[#entries + 1] = { line = lineOf(text, i), kind = kind, text = value }
     end
   end
@@ -262,12 +291,15 @@ for _, path in ipairs(files) do
   for _, call in ipairs(CALLS) do
     local at = 1
     while true do
-      local s, e = text:find(call .. "%s*", at)
+      local s, e = text:find(call[1] .. "%s*", at)
       if not s then
         break
       end
-      local kind = call:match("^(%a+%%%.%a+)"):gsub("%%", "")
-      add(s, kind, texts(text, e + 1))
+      local argument = e + 1 ---@type integer?
+      for _ = 1, call[3] or 1 do
+        add(argument or s, call[2], argument and texts(text, argument))
+        argument = argument and nextArgument(text, argument)
+      end
       at = e + 1
     end
   end
