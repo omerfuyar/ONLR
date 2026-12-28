@@ -9,6 +9,7 @@ local fields = require("fields")
 local format = require("format")
 local resolve = require("resolve")
 local runners = require("runners")
+local layerrows = require("layerrows")
 local tags = require("tags")
 
 local STYLES = ui.styles()
@@ -605,6 +606,9 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "string" and options.pick == "tag" then
     -- one of the project's tags, or a new one, from the menu that the Tags row has (DESIGN 5, 6.2, 13.4)
     return tags.pick(self.panel, id, not differs(value) and (type(value) == "string" and value or "") or nil, set, options.required)
+  elseif kind == "string" and options.pick == "layer" then
+    -- one of the layers that the manifest declares (DESIGN 3.2, 6.2, 13.4)
+    return layerrows.pick(id, not differs(value) and (type(value) == "string" and value or "") or nil, set, decl.default == "")
   elseif kind == "string" and options.translate == true and not subject.running then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
     local missing = options.required == true and (value == "" or value == nil)

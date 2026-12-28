@@ -364,7 +364,7 @@ Declare Inspector-editable properties with `onlr.property` and read them via `se
 | ------------------------ | ------------------------------------------------------- | ---------------------------------------- |
 | `bool`                   | Checkbox/toggle                                         | `boolean`                                |
 | `integer`, `number`      | Number field (plus slider when `min` and `max` are set) | `number`                                 |
-| `string`                 | Text field; with `pick = "tag"`, a dropdown of tags     | `string`                                 |
+| `string`                 | Text field; dropdown with `pick = "tag"` or `"layer"`   | `string`                                 |
 | `choice`                 | Dropdown of `choices`                                   | Selected `string`                        |
 | `color`                  | Color swatch/picker                                     | `{ r, g, b, a }`                         |
 | `image`, `sound`, `font` | Asset picker + preview                                  | Loaded LÖVE `Image`, `Source`, or `Font` |
