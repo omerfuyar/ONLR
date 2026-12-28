@@ -7,7 +7,7 @@ local format = require("format")
 local cache = require("projectfiles")
 local edits = require("projectedits")
 local uses = require("projectuses")
-local absolute, makeFolder, writeFile, isNodeFile = cache.absolute, cache.makeFolder, cache.writeFile, cache.isNodeFile
+local absolute, isNodeFile = cache.absolute, cache.isNodeFile
 local graphKind, graphType, walk, eachNodeFile = cache.graphKind, cache.graphType, cache.walk, cache.eachNodeFile
 local refresh, getFile, tree = cache.refresh, cache.getFile, cache.tree
 local forgetTypes, scanTypes, emitChanged, dropHistory = cache.forgetTypes, cache.scanTypes, cache.emitChanged, cache.dropHistory
@@ -42,7 +42,14 @@ local function scriptText(path)
   return SCRIPT:format(path, name, class, class, class, class, class)
 end
 
-local function newNodeFile(path, base)
+-- Each of the four makers below makes a file with make, which writes it: a change's own (cache.edit), so an undo of the change takes the file
+-- away, or makeFile for the files panel, which records what its New makes itself (DESIGN 13.6, 13.7).
+---@alias onlr.editor.Make fun(path: string, text: string): boolean, string?
+
+---@param make onlr.editor.Make
+---@param path string
+---@param base string? the node file that the new one is a variant of
+local function newNodeFile(make, path, base)
   if not isNodeFile(path) then
     return false, "A node file is a Lua file in nodes/."
   elseif fs.info(absolute(path)) then
@@ -56,17 +63,13 @@ local function newNodeFile(path, base)
   else
     data.name = name:sub(1, 1):upper() .. name:sub(2)
   end
-  local folder = path:match("^(.*)/[^/]*$")
-  makeFolder(folder)
-  writeFile(path, format.write(data, "node"))
-  getFile(path)
-  assert(cache.P).nodeFiles = nil
-  emitChanged({ path }, true)
-  return true
+  return make(path, format.write(data, "node"))
 end
 
 -- Makes a graph, empty but for an ira-shader's output block, when the preview has told of its type (DESIGN 13.9).
-local function newGraph(path)
+---@param make onlr.editor.Make
+---@param path string
+local function newGraph(make, path)
   local kind = graphKind(path)
   if not kind then
     return false, "A graph is a Lua file in ira-scripts/ or ira-shaders/."
@@ -78,16 +81,15 @@ local function newGraph(path)
   if kind == "shader" and types and types["output.color"] then
     data.blocks[1] = { id = format.newId({}), type = "output.color", x = 480, y = 0 }
   end
-  makeFolder(path:match("^(.*)/[^/]*$"))
-  writeFile(path, format.write(data, "graph"))
-  getFile(path)
-  emitChanged({ path }, true)
-  return true
+  return make(path, format.write(data, "graph"))
 end
 
 -- Makes a tileset in tilesets/ (DESIGN 11.7, 13.10): of an image and its tiles' size, margin and spacing when they are given, as the
 -- palette's New tileset gives them, else tiles of 16 pixels of an image that its author names in a code editor.
-local function newTileset(path, settings)
+---@param make onlr.editor.Make
+---@param path string
+---@param settings table?
+local function newTileset(make, path, settings)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if not inner:match("^tilesets/.+%.lua$") then
     return false, "A tileset is a Lua file in tilesets/."
@@ -103,27 +105,36 @@ local function newTileset(path, settings)
     t.spacing = (settings.spacing or 0) ~= 0 and settings.spacing or nil
     text = format.write(t, "tileset")
   end
-  makeFolder(path:match("^(.*)/[^/]*$"))
-  writeFile(path, text)
-  emitChanged({ path }, true)
-  return true
+  return make(path, text)
 end
 
-local function newScript(path)
+---@param make onlr.editor.Make
+---@param path string
+local function newScript(make, path)
   if fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
-  local folder = path:match("^(.*)/[^/]*$")
-  if folder then
-    makeFolder(folder)
-  end
-  writeFile(path, scriptText(path))
-  return true
+  return make(path, scriptText(path))
 end
 
--- Makes a script or an ira-script for a component of its own and adds it to nodes, as Add component's New Lua script and New ira-script
--- do (DESIGN 13.4): named from what was typed, in small letters with _, script when nothing was, and a number after it when a file or a
--- type of that name is there, as an ira-script's type and a script's share their names (6.1, 6.8).
+-- Makes a file with one of the makers above as a change of its own (DESIGN 13.6).
+---@param label string what the change is, such as "New variant"
+---@param maker fun(make: onlr.editor.Make, path: string, settings: any): boolean, string?
+---@param path string
+---@param settings any
+---@return boolean ok
+---@return string? why
+local function newFile(label, maker, path, settings)
+  local ok, why
+  cache.edit(label, function(_, _, make)
+    ok, why = maker(make, path, settings)
+  end)
+  return ok, why
+end
+
+-- Makes a script or an ira-script for a component of its own and adds it to nodes, as one change, as Add component's New Lua script and New
+-- ira-script do (DESIGN 13.4): named from what was typed, in small letters with _, script when nothing was, and a number after it when a
+-- file or a type of that name is there, as an ira-script's type and a script's share their names (6.1, 6.8).
 ---@param kind "script"|"graph"
 ---@param name string? what was typed
 ---@return string? path the file made, or nil
@@ -141,13 +152,14 @@ local function newComponent(kind, name, file, paths)
     free = base .. "_" .. number
   end
   local path = (kind == "graph" and "ira-scripts/" or "components/") .. free .. ".lua"
-  local ok, why = (kind == "graph" and newGraph or newScript)(path)
-  if not ok then
-    return nil, why
-  end
-  scanTypes()
-  edits.addComponent(file, paths, free)
-  return path
+  local ok, why
+  edits.addComponent(file, paths, free, function(make)
+    ok, why = (kind == "graph" and newGraph or newScript)(make, path)
+    -- the type is known before the nodes get it
+    scanTypes()
+    return ok
+  end)
+  return ok and path or nil, why
 end
 
 -- Files: renaming, moving and deleting (DESIGN 13.7)
@@ -341,6 +353,8 @@ local function holderOf(path)
 end
 
 return {
+  makeFile = cache.makeFile,
+  newFile = newFile,
   newNodeFile = newNodeFile,
   newGraph = newGraph,
   newTileset = newTileset,

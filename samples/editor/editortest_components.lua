@@ -236,6 +236,9 @@ local function componentsTest(test)
     test.key("Ctrl+Z")
     save()
     check(read("nodes/start.lua") == start, "the added script is undone")
+    check(not help.exists("components/enemy_ai.lua"), "and its file goes, as the same change made it (DESIGN 13.6)")
+    test.key("Ctrl+Y")
+    check(help.exists("components/enemy_ai.lua"), "a redo makes it again")
     -- a second with the same name takes a number, so it never writes over a script
     test.click(inspected("aaaaaa:addComponent"))
     test.text("enemy ai")
@@ -243,9 +246,27 @@ local function componentsTest(test)
     check(waitUntil(function()
       return help.exists("components/enemy_ai_2.lua")
     end, 4), "a second Enemy AI is components/enemy_ai_2.lua")
+    -- a script that something was written in since stays at an undo, as it is its author's, and a redo writes nothing over it
+    local written = "-- mine\n" .. read("components/enemy_ai_2.lua")
+    help.write("components/enemy_ai_2.lua", written)
     test.key("Ctrl+Z")
     save()
-    os.remove("components/enemy_ai.lua")
+    check(not read("nodes/start.lua"):find("enemy_ai_2", 1, true), "an undo takes the second off the node:\n" .. read("nodes/start.lua"))
+    check(read("components/enemy_ai_2.lua") == written, "and leaves its script, which has a new line")
+    check(waitUntil(function()
+      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+        if line:find("components/enemy_ai_2.lua stays", 1, true) then
+          return true
+        end
+      end
+      return false
+    end, 2), "which the console says")
+    test.key("Ctrl+Y")
+    check(read("components/enemy_ai_2.lua") == written, "a redo keeps the new line")
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+    save()
+    check(read("nodes/start.lua") == start and not help.exists("components/enemy_ai.lua"), "another undo takes the first back, with its file")
     os.remove("components/enemy_ai.lua.opened")
     os.remove("components/enemy_ai_2.lua")
     os.remove("components/enemy_ai_2.lua.opened")

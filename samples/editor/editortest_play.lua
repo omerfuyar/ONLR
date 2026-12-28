@@ -276,6 +276,7 @@ local function playTest(test)
   test.key("Ctrl+Z")
   save()
   check(not read("manifest.lua"):find("topNode"), "Ctrl+Z takes the top node out of the manifest:\n" .. read("manifest.lua"))
+  check(not help.exists("nodes/top.lua"), "and the node file that it made goes too")
 
   -- a preview that ends shows in the console the last hundred lines that it printed, with the error that ended it, not every
   -- line since it started (DESIGN 12.1)

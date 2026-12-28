@@ -496,9 +496,9 @@ end
 -- The history
 
 -- Tells that files changed: their texts are written again, unless fresh says an edit did it, and only the trees made of them
--- are made again. An undo or a redo names the file that its change was made in as shows, which a panel opens when none shows it
--- (DESIGN 13.6).
-local function emitChanged(paths, history, fresh, kept, shows)
+-- are made again. An undo or a redo names the file that its change was made in as shows, which a panel opens when none shows it, and
+-- tells with made that the change made that file (DESIGN 13.6).
+local function emitChanged(paths, history, fresh, kept, shows, made)
   local p = assert(cache.P)
   for _, path in ipairs(paths) do
     local file = p.files[path]
@@ -507,13 +507,43 @@ local function emitChanged(paths, history, fresh, kept, shows)
     end
   end
   dropTrees(paths, kept)
-  ecs.event.emit("onlr.changed", { files = paths, history = history or false, shows = shows })
+  ecs.event.emit("onlr.changed", { files = paths, history = history or false, shows = shows, made = made or false })
 end
 
 -- Takes out of the history every record that changed a file, when the file goes back to what is on disk (DESIGN 13.6). A record's
 -- tags are the paths of the files that it changed.
 local function dropHistory(path)
   history.drop(assert(cache.P).history, path)
+end
+
+-- Writes a new file of the project, a node file, a graph, a tileset or a script, and reads it as the editor reads it.
+---@return boolean ok
+---@return string? why
+local function writeNew(path, text)
+  local p = assert(cache.P)
+  local folder = path:match("^(.*)/[^/]*$")
+  if folder then
+    makeFolder(folder)
+  end
+  local ok, why = writeFile(path, text)
+  if not ok then
+    return false, ("%s is not made: %s"):format(path, tostring(why))
+  end
+  -- what was kept of a file that had this path before is let go
+  p.files[path], p.nodeFiles = nil, nil
+  getFile(path)
+  return true
+end
+
+-- Makes a file that no record of ONLR's holds: the files panel records what its New makes (DESIGN 13.7).
+---@return boolean ok
+---@return string? why
+local function makeFile(path, text)
+  local ok, why = writeNew(path, text)
+  if ok and isEditorsFile(path) then
+    emitChanged({ path }, true)
+  end
+  return ok, why
 end
 
 local step
@@ -539,12 +569,14 @@ end
 ---Makes one change of the history: fn changes the files' tables, after telling which with touch.
 ---@param label string what the change is, such as "Move"
 ---@param merge string? the key that merges it into the last record, such as the file, nodes and property that it changed
----@param fn fun(touch: (fun(path: string): table?), keep: fun(path: string)) touch gives a file's table, and notes how it was;
----keep tells that fn changed the file's own tree as it changed the file, so the tree is kept
+---@param fn fun(touch: (fun(path: string): table?), keep: fun(path: string), make: fun(path: string, text: string): boolean, string?)
+---touch gives a file's table, and notes how it was; keep tells that fn changed the file's own tree as it changed the file, so the tree is
+---kept; make writes a new file, which an undo of the change takes away (DESIGN 13.6)
 ---@return boolean changed whether anything changed
 local function edit(label, fn, merge)
   local p = assert(cache.P)
   local before = {} ---@type table<string, string|false> each touched file's text before the change
+  local made = {} ---@type table<string, string> the files that the change made, and their texts
   local kept = {} ---@type table<string, boolean>
   local first ---@type string? the file that the change is made in, the first that it touches; the others keep their names right
   local function touch(path)
@@ -558,9 +590,17 @@ local function edit(label, fn, merge)
   local function keep(path)
     kept[path] = true
   end
+  local function make(path, text)
+    local ok, why = writeNew(path, text)
+    if ok then
+      made[path], before[path] = text, false
+      first = first or path
+    end
+    return ok, why
+  end
   -- A change reads the trees of the files that it touches before it changes them, so they are forgotten at its end; one that
   -- reads a tree after changing its file forgets it first, as Delete does. A tree that the change kept in step stays.
-  local ok, err = pcall(fn, touch, keep)
+  local ok, err = pcall(fn, touch, keep, make)
   local touched = {}
   for path in pairs(before) do
     touched[#touched + 1] = path
@@ -569,7 +609,10 @@ local function edit(label, fn, merge)
   if not ok then
     for path, old in pairs(before) do
       local file = p.files[path]
-      if old and file then
+      if made[path] then
+        p.files[path], p.nodeFiles = nil, nil
+        fs.remove(absolute(path))
+      elseif old and file then
         file.data = format.read(old, path)
         refresh(file)
       end
@@ -584,14 +627,15 @@ local function edit(label, fn, merge)
     if file then
       refresh(file)
     end
-    -- comparing two texts is one check, and the new text is the snapshot (DESIGN 13.6)
-    local after = file and file.text
+    -- comparing two texts is one check, and the new text is the snapshot (DESIGN 13.6); a script that the change made is no file of the
+    -- editor's, so its text is the one that was written
+    local after = file and file.text or made[path]
     if (old or nil) ~= after then
       record.files[path] = { before = old or nil, after = after }
-      paths[#paths + 1] = path
+      paths[#paths + 1] = file and path or nil
     end
   end
-  if #paths == 0 then
+  if not next(record.files) then
     return false
   end
   table.sort(paths)
@@ -608,30 +652,40 @@ local function edit(label, fn, merge)
   return true
 end
 
+-- Takes away a file that a change made, for its undo, or writes it again, for its redo, so the files on disk are as they were (DESIGN 13.5,
+-- 13.6). The record holds its text. A script is its author's: it stays when something was written in it since, and is not written over.
+local function stepMade(path, text, field)
+  local exists = fs.info(absolute(path)) ~= nil
+  if field == "after" then
+    if not exists then
+      local ok, why = writeNew(path, text)
+      if not ok then
+        say(tostring(why), nil, "warn")
+      end
+    end
+    return
+  end
+  if exists and (isEditorsFile(path) or format.readFile(absolute(path)) == text) then
+    fs.remove(absolute(path))
+  elseif exists then
+    say(("%s stays, as something was written in it since it was made."):format(path))
+  end
+  local p = assert(cache.P)
+  p.files[path], p.nodeFiles = nil, nil
+end
+
 function step(record, field)
   local p = assert(cache.P)
   -- a choice after an undo or a redo is a record of its own
   p.last, p.joinable = nil, nil
-  local paths = {}
+  local paths, types = {}, false
   for path, change in pairs(record.files) do
-    -- A change that made a file, as Save as node file does, wrote it at once: its undo deletes it, and its redo writes it again, so
-    -- the files on disk are as they were (DESIGN 13.5). The record holds its text.
-    if change[field] == nil and change.before == nil then
-      p.files[path] = nil
-      p.nodeFiles = nil
-      fs.remove(absolute(path))
-      paths[#paths + 1] = path
-    elseif field == "after" and change.before == nil then
-      local file = { path = path, kind = "node", data = format.read(change.after, path), dirty = false, handwritten = false,
-        text = change.after, saved = change.after, disk = change.after }
-      p.files[path] = file
-      p.nodeFiles = nil
-      local folder = path:match("^(.*)/[^/]*$")
-      if folder then
-        makeFolder(folder)
+    if change.before == nil then
+      stepMade(path, change.after, field)
+      if isEditorsFile(path) then
+        paths[#paths + 1] = path
       end
-      writeFile(path, change.after)
-      paths[#paths + 1] = path
+      types = types or not isEditorsFile(path) or graphKind(path) == "script"
     elseif change[field] then
       local file = getFile(path)
       if file then
@@ -644,8 +698,13 @@ function step(record, field)
       end
     end
   end
+  -- a script or an ira-script that came or went is a type that did (DESIGN 6.1)
+  if types then
+    scanTypes()
+  end
   table.sort(paths)
-  emitChanged(paths, true, true, nil, record.shows)
+  local shown = record.shows and record.files[record.shows]
+  emitChanged(paths, true, true, nil, record.shows, shown ~= nil and shown.before == nil)
   -- The nodes that were chosen then are chosen again; one that the change took away is not.
   -- A choice is a value: the records keep theirs, and the live one is a copy, which a later change replaces and never changes.
   if record.chosen then
@@ -1092,6 +1151,7 @@ cache.scanTypes = scanTypes
 cache.emitChanged = emitChanged
 cache.dropHistory = dropHistory
 cache.push = push
+cache.makeFile = makeFile
 cache.edit = edit
 cache.RECOVERY = RECOVERY
 cache.saveFile = saveFile

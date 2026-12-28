@@ -3,6 +3,7 @@
 
 local ecs = require("ecs")
 local project = require("project")
+local assets = require("projectassets")
 local nodeview = require("nodeview")
 local fs = require("fs")
 local files = require("files")
@@ -92,10 +93,11 @@ local function openManifest(path)
     shared.openOther(path)
   end
 end
+-- What the files panel's New makes is the files panel's to record, so the makers write it with makeFile (DESIGN 13.7).
 fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, folder = "nodes/", icon = "fileNode", color = "accent" },
   nodeview.openFile, function(path)
     path = inFolder("nodes/", path)
-    local ok, message = project.newNodeFile(path)
+    local ok, message = assets.newNodeFile(assets.makeFile, path)
     if ok then
       nodeview.openFile(path)
       files.reveal(path)
@@ -107,7 +109,7 @@ fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }
   nil, function(path)
     -- the files panels show the new file where it was put, which may be another folder than the menu's (DESIGN 13.7)
     path = inFolder("components/", path, true)
-    local ok, message = project.newScript(path)
+    local ok, message = assets.newScript(assets.makeFile, path)
     if ok then
       files.reveal(path)
     end
@@ -126,7 +128,7 @@ fs.registerKind({ name = "onlr.irashader", label = "Ira-Shader", extensions = { 
 fs.registerKind({ name = "onlr.tileset", label = "Tileset", extensions = { "lua" }, folder = "tilesets/", icon = "grid", color = "#e5c07b", view = "text" },
   openTileset, function(path)
     path = inFolder("tilesets/", path, true)
-    local ok, message = project.newTileset(path)
+    local ok, message = assets.newTileset(assets.makeFile, path)
     if ok then
       openTileset(path)
       files.reveal(path)
