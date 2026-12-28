@@ -323,6 +323,91 @@ local function paintTest(test)
     save()
     check(read("tilesets/tiles.lua") == tilesBefore, "one Undo restores tile collision")
   end
+  -- Tileset Inspector Animation editor: + Add frame, reorder, duration edit, Clear, Pick frames from Palette, and multi-select Animate (DESIGN 11.7, 13.10)
+  do
+    test.click(palette.x + first.x, palette.y + first.y)
+    test.wait(0.2)
+    local tilesBefore = read("tilesets/tiles.lua")
+    local inspRect = test.rect(tileInspector)
+    local function clickInsp(id, label)
+      local r = test.waitUntil(function()
+        return (test.panel(tileInspector).test.rects or {})[id]
+      end, 5, label or ("inspector shows " .. id))
+      test.click(inspRect.x + r.x + r.width / 2, inspRect.y + r.y + r.height / 2)
+      test.wait(0.15)
+    end
+    -- + Add frame twice on tile 1 appends frame 1 (tile 1) and auto-incremented frame 2 (tile 2)
+    clickInsp("tile:anim:add", "Animation section shows + Add frame")
+    clickInsp("tile:anim:add", "Animation section adds second frame")
+    save()
+    local afterAdd = read("tilesets/tiles.lua")
+    check(afterAdd:find("animation = {", 1, true) and afterAdd:find("tile = 1,", 1, true)
+      and afterAdd:find("tile = 2,", 1, true) and afterAdd:find("duration = 0.15", 1, true),
+      "+ Add frame writes sequential frames to tilesets/tiles.lua:\n" .. afterAdd)
+    -- Reorder frame 1 down so tile 2 becomes frame 1 and tile 1 becomes frame 2
+    clickInsp("tile:anim:down:1", "Move frame 1 down")
+    save()
+    local afterSwap = read("tilesets/tiles.lua")
+    local p2 = afterSwap:find("duration = 0.15,\n%s+tile = 2") or afterSwap:find("tile = 2,\n%s+duration = 0.15")
+    local p1 = afterSwap:find("duration = 0.15,\n%s+tile = 1") or afterSwap:find("tile = 1,\n%s+duration = 0.15")
+    check(p2 and p1 and p2 < p1, "moving frame 1 down swaps frame order:\n" .. afterSwap)
+    -- Edit duration of frame 1 to 0.25
+    local dur1 = assert(test.panel(tileInspector).test.rects["tile:anim:dur:1"])
+    test.click(inspRect.x + dur1.x + dur1.width * 0.3, inspRect.y + dur1.y + dur1.height / 2)
+    test.key("Ctrl+A")
+    test.text("0.25")
+    test.key("Return")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua"):find("duration = 0.25", 1, true), "editing duration updates frame:\n" .. read("tilesets/tiles.lua"))
+    -- Remove frame 2 with ×, then Clear removes animation cleanly
+    clickInsp("tile:anim:rm:2", "Remove frame 2")
+    clickInsp("tile:anim:clear", "Clear animation")
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "Clear restores tileset without animation:\n" .. read("tilesets/tiles.lua"))
+    -- Pick frames from Palette appends clicked tiles without changing the selected tile, and Escape exits pick mode
+    clickInsp("tile:anim:pick", "Start Pick frames mode")
+    check(test.waitUntil(function()
+      local p = test.panel(paletteId).test.pickingAnimation
+      return p and p.tile == 1
+    end, 5), "Palette enters animation pick mode for tile 1")
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.15)
+    test.click(palette.x + first.x, palette.y + first.y)
+    test.wait(0.15)
+    check(chosenTiles() == "1", "clicking tiles during Pick frames keeps tile 1 selected: " .. chosenTiles())
+    test.key("Escape")
+    test.wait(0.15)
+    check(test.panel(paletteId).test.pickingAnimation == nil, "Escape exits animation pick mode")
+    -- Done picking button also exits animation pick mode
+    clickInsp("tile:anim:pick", "Re-enter Pick frames mode")
+    check(test.panel(paletteId).test.pickingAnimation ~= nil, "Pick frames re-enters pick mode")
+    clickInsp("tile:anim:pick", "Click Done picking button")
+    check(test.panel(paletteId).test.pickingAnimation == nil, "Done picking button exits animation pick mode")
+    save()
+    local afterPick = read("tilesets/tiles.lua")
+    check(afterPick:find("animation = {", 1, true) and afterPick:find("tile = 2", 1, true),
+      "Pick frames wrote clicked tiles as animation frames:\n" .. afterPick)
+    clickInsp("tile:anim:clear", "Clear picked animation")
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "Clear resets before multi-select test")
+    -- Multi-select tiles 1 and 2 in Palette and click Animate on tile 1
+    test.click(palette.x + first.x, palette.y + first.y)
+    test.wait(0.1)
+    test.click(palette.x + second.x, palette.y + second.y, 1, "Shift")
+    test.wait(0.15)
+    check(chosenTiles() == "1 2", "Shift+Click selects tiles 1 and 2: " .. chosenTiles())
+    clickInsp("tile:anim:fromSelection", "Multi-select shows Animate on tile 1")
+    check(chosenTiles() == "1", "Animate on tile 1 selects tile 1 to edit its new animation: " .. chosenTiles())
+    save()
+    local afterMulti = read("tilesets/tiles.lua")
+    check(afterMulti:find("animation = {", 1, true) and afterMulti:find("tile = 1", 1, true) and afterMulti:find("tile = 2", 1, true),
+      "Animate on tile 1 creates animation from selected tiles:\n" .. afterMulti)
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "one Undo removes multi-select animation cleanly")
+  end
 end
 
 -- A package's nodes/ holds node files as the project's does (DESIGN 11.2), and its kind's opener opens one in a node view, not in the

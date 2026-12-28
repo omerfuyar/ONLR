@@ -76,7 +76,7 @@ Pending areas, planned with the owner before building:
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
   - `astar`: Jump Point Search.
-  - `onlr.grid` / Tiles: partial batch rebuilds; grid-level properties; editing tile animations in Inspector; stamp preview on rotated grids; painting multiple grids at once.
+  - `onlr.grid` / Tiles: grid-level properties.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, normal/height maps, particle lights with `particles.emitter`.
@@ -109,6 +109,8 @@ Pending areas, planned with the owner before building:
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
 - **Editor: layers and matrices UI:** Project Settings editor for `manifest.lua`'s `layers`, symmetric `collisions`, and directed `shadows` matrices, and an Inspector dropdown for `pick = "layer"` (`plugins/onlr/settings.lua`, `inspectorrows.lua`).
+- **Editor: rotated/flipped tile stamp preview:** draw the Brush stamp preview tiles in `plugins/onlr/nodeviewdraw.lua` (`drawTiles`) when the grid node is rotated or flipped (currently only outlines show).
+- **Editor: painting on multiple grids at once:** support painting across multiple selected `onlr.grid` nodes simultaneously in `plugins/onlr/nodeviewtools.lua` and `nodeviewdraw.lua`.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
 - **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.

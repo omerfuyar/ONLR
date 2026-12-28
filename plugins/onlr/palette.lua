@@ -69,6 +69,20 @@ function Palette:draw(surface)
       end
     end
   end
+  -- Animation frame pick mode: outline tiles already in the animation and show a bottom status hint (DESIGN 13.10).
+  local pick = tile.pickingAnimation()
+  if pick and pick.path == path then
+    local entry = tile.entry(ts.data, pick.tile)
+    for _, frame in ipairs(entry and type(entry.animation) == "table" and entry.animation or {}) do
+      if type(frame.tile) == "number" and frame.tile >= 1 and frame.tile <= ts.count then
+        mark(frame.tile, "accent", 1)
+      end
+    end
+    local _, note = fields.textSizes()
+    local barH = math.ceil(note + 10)
+    gpu.fill(surface, 0, self.height - barH, self.width, barH, "tabRow")
+    gpu.text(surface, draw.font("ui"), ("Pick frames for Tile %d (Esc to finish)"):format(pick.tile), 8, self.height - barH + 4, note, "accent")
+  end
 end
 
 -- Chooses the tiles of a rectangle as the stamp, which the inspector shows; with Ctrl, adds them to the stamp's tiles, or takes them when
@@ -129,11 +143,24 @@ function Palette:event(event)
   if not ts then
     return
   end
+  if kind == "keyDown" and event.key == "Escape" then
+    if tile.pickingAnimation() then
+      tile.setPickingAnimation(nil)
+      self.panel:redraw()
+    end
+    return
+  end
   if kind == "pointerDown" and (event.button == 2 or event.button == 1 and event.alt) then
     self.drag = { kind = "pan", startX = x, startY = y, scrollX = self.scrollX, scrollY = self.scrollY }
   elseif kind == "pointerDown" and event.button == 1 then
     local n, c, r = self:tileAt(ts, x, y)
     if n then
+      local pick = tile.pickingAnimation()
+      if pick and pick.path == ts.path then
+        tile.addAnimationFrame(ts.path, pick.tile, n)
+        self.panel:redraw()
+        return
+      end
       -- Shift reaches from the last click's tile, which stays where it was for the next Shift
       local from = event.shift and self.anchorOf == ts.path and self.anchor or { c, r }
       self.drag = { from = from, to = { c, r }, ctrl = event.ctrl }
@@ -189,7 +216,7 @@ function Palette:testState()
     local x, y, w, h = tile.tileRect(ts, n)
     tiles[n] = { x = (x + w / 2) * self.zoom - self.scrollX, y = (y + h / 2) * self.zoom - self.scrollY }
   end
-  return { zoom = self.zoomed and self.zoom or nil, tiles = tiles, chosen = tile.chosenTiles() }
+  return { zoom = self.zoomed and self.zoom or nil, tiles = tiles, chosen = tile.chosenTiles(), pickingAnimation = tile.pickingAnimation() }
 end
 
 ecs.panel.registerType({

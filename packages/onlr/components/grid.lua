@@ -15,10 +15,15 @@ local onlr = require("onlr")
 ---@field private _size integer[]? the columns and the rows that _values was read at
 ---@field private _batch love.SpriteBatch? the cells, drawn
 ---@field private _batchOf onlr.Tileset? the tileset that the batch draws
----@field private _dirty boolean the batch is made again before the next draw
+---@field private _slots table<integer, table<integer, integer>>? SpriteBatch slot index per [row][column]
+---@field private _free integer[]? freed SpriteBatch slot indices available for reuse
+---@field private _fullDirty boolean the whole batch must be rebuilt before the next draw
+---@field private _dirtyCells integer[]? flat column, row pairs pending partial SpriteBatch updates
 ---@field private _version integer incremented whenever the grid's cells or size change
 ---@field private _changed integer[]? the cells that update gathers, column and row after each other, kept between frames
 ---@field private _moving {index: integer, column: integer, row: integer, tile: integer, shown: integer}[] the animated cells in the batch
+---@field private _movingAt table<integer, integer>? index in _moving by cell key (row * 65536 + column)
+---@field private _buildCount integer? number of full SpriteBatch rebuilds (for tests)
 ---@field private _time number the seconds that its animations have played
 local Grid = {}
 
@@ -65,6 +70,19 @@ local function readRow(self, text, row, columns)
   return values, flips
 end
 
+-- Marks a single cell for partial SpriteBatch update (skipped when a full rebuild is already pending).
+function Grid:_markCell(column, row)
+  if self._fullDirty or not self._batch then
+    return
+  end
+  local dirty = self._dirtyCells
+  if not dirty then
+    dirty = {}
+    self._dirtyCells = dirty
+  end
+  dirty[#dirty + 1], dirty[#dirty + 2] = column, row
+end
+
 -- Reads the cells again where a script changed them: a row whose text is another, or all of them for another size or list. A row's
 -- text is compared as Lua compares texts, at once, so it costs one comparison a row. changed, when given, gets each cell whose tile
 -- or flips differ, column, row, column, row.
@@ -78,7 +96,7 @@ function Grid:_fresh(changed)
       self._values[r], self._flips[r] = readRow(self, cells[r], r, columns)
       self._read[r] = cells[r]
     end
-    self._dirty = true
+    self._fullDirty = true
     self._version = (self._version or 0) + 1
     if changed and old then
       local oldRows = size and size[2] or 0
@@ -100,17 +118,17 @@ function Grid:_fresh(changed)
   for r = 1, rows do
     if cells[r] ~= read[r] then
       local values, flips = readRow(self, cells[r], r, columns)
-      if changed then
-        local before, beforeFlips = self._values[r], self._flips[r]
-        for c = 1, columns do
-          if before[c] ~= values[c] or beforeFlips[c] ~= flips[c] then
+      local before, beforeFlips = self._values[r], self._flips[r]
+      for c = 1, columns do
+        if before[c] ~= values[c] or beforeFlips[c] ~= flips[c] then
+          if changed then
             changed[#changed + 1], changed[#changed + 2] = c, r
           end
+          self:_markCell(c, r)
         end
       end
       self._values[r], self._flips[r] = values, flips
       read[r] = cells[r]
-      self._dirty = true
       self._version = (self._version or 0) + 1
     end
   end
@@ -139,11 +157,21 @@ local function put(self, tileset, index, column, row, tile)
   return self._batch:add(quad, x, y, r, sx, sy, w / 2, h / 2)
 end
 
--- Makes the batch again from the cells; a tile above the tileset's count is skipped cleanly (DESIGN 11.7).
+-- Makes the whole batch from the cells; a tile above the tileset's count is skipped cleanly (DESIGN 11.7).
 function Grid:_build()
+  self._buildCount = (self._buildCount or 0) + 1
   local tileset = self.tileset
-  self._dirty = false
+  self._fullDirty = false
+  local dirty = self._dirtyCells
+  if dirty then
+    for i = #dirty, 1, -1 do
+      dirty[i] = nil
+    end
+  end
   self._moving = {}
+  self._movingAt = {}
+  self._slots = {}
+  self._free = {}
   if not tileset then
     self._batch, self._batchOf = nil, nil
     return
@@ -154,19 +182,93 @@ function Grid:_build()
   else
     self._batch:clear()
   end
+  local moving, movingAt = self._moving, self._movingAt
   for row = 1, self.rows do
     local line = self._values[row]
+    local slotRow = {}
+    self._slots[row] = slotRow
     for column = 1, self.columns do
       local tile = line[column]
       if tile > 0 and tile <= tileset.count then
         local shown = tileset:frameAt(tile, self._time or 0)
         if shown >= 1 and shown <= tileset.count and tileset.quads[shown] then
           local index = put(self, tileset, nil, column, row, shown)
+          slotRow[column] = index
           if tileset:isAnimated(tile) then
-            self._moving[#self._moving + 1] = { index = index, column = column, row = row, tile = tile, shown = shown }
+            local mi = #moving + 1
+            moving[mi] = { index = index, column = column, row = row, tile = tile, shown = shown }
+            movingAt[row * 65536 + column] = mi
           end
         end
       end
+    end
+  end
+end
+
+-- Updates a single cell in place in the SpriteBatch in O(1), reusing freed slots for cleared cells (DESIGN 11.7).
+function Grid:_updateCell(column, row)
+  local tileset = self._batchOf
+  local batch = self._batch
+  local moving, movingAt = self._moving, self._movingAt
+  local slots, free = self._slots, self._free
+  if not tileset or not batch or not moving or not movingAt or not slots or not free then
+    return
+  end
+  local key = row * 65536 + column
+  local mi = movingAt[key]
+  if mi then
+    local lastIdx = #moving
+    local last = moving[lastIdx]
+    moving[mi] = last
+    moving[lastIdx] = nil
+    if mi < lastIdx then
+      movingAt[last.row * 65536 + last.column] = mi
+    end
+    movingAt[key] = nil
+  end
+  local tile = self._values[row][column]
+  local slotRow = slots[row]
+  local slot = slotRow[column]
+  local shown
+  if tile > 0 and tile <= tileset.count then
+    local candidate = tileset:frameAt(tile, self._time or 0)
+    if candidate >= 1 and candidate <= tileset.count and tileset.quads[candidate] then
+      shown = candidate
+    end
+  end
+  if not shown then
+    if slot then
+      batch:set(slot, 0, 0, 0, 0, 0)
+      slotRow[column] = nil
+      free[#free + 1] = slot
+    end
+    return
+  end
+  if not slot and #free > 0 then
+    slot = table.remove(free)
+  end
+  slot = put(self, tileset, slot, column, row, shown)
+  slotRow[column] = slot
+  if tileset:isAnimated(tile) then
+    local newMi = #moving + 1
+    moving[newMi] = { index = slot, column = column, row = row, tile = tile, shown = shown }
+    movingAt[key] = newMi
+  end
+end
+
+-- Flushes either a full rebuild or only the cells modified since the last draw.
+function Grid:_flush()
+  if self._fullDirty or self._batchOf ~= self.tileset then
+    self:_build()
+    return
+  end
+  local dirty = self._dirtyCells
+  if dirty and #dirty > 0 then
+    for i = 1, #dirty, 2 do
+      self:_updateCell(dirty[i], dirty[i + 1])
+    end
+    for i = #dirty, 1, -1 do
+      dirty[i] = nil
     end
   end
 end
@@ -175,8 +277,11 @@ end
 function Grid:_animate(dt)
   self._time = (self._time or 0) + dt
   local tileset = self._batchOf
-  if not tileset or self._dirty then
+  if not tileset or self._fullDirty then
     return
+  end
+  if self._dirtyCells and #self._dirtyCells > 0 then
+    self:_flush()
   end
   local moving = self._moving
   for i = 1, moving and #moving or 0 do
@@ -209,9 +314,7 @@ end
 -- The tiles, where the node draws.
 function Grid:draw()
   self:_fresh()
-  if self._dirty or self._batchOf ~= self.tileset then
-    self:_build()
-  end
+  self:_flush()
   if self._batch then
     local r, g, b, a = love.graphics.getColor()
     love.graphics.setColor(self.color)
@@ -531,7 +634,7 @@ function Grid:set(column, row, tile, flips)
   end
   local text = table.concat(words, " ")
   self.cells[row], self._read[row] = text, text
-  self._dirty = true
+  self:_markCell(column, row)
   self._version = (self._version or 0) + 1
   self.node:send("tileChanged", column, row)
 end
