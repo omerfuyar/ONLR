@@ -306,8 +306,11 @@ function help.fold(test, id)
   test.wait(0.2)
 end
 
--- No panel failed
+-- No panel failed, and no code of the editor's did elsewhere, such as in what it does with a message of the preview's.
 function help.noFault(test)
+  for _, text in ipairs(test.errors()) do
+    help.check(not text:find("\tonlr/", 1, true), "the editor's code failed: " .. text)
+  end
   for _, panel in ipairs(test.panels()) do
     help.check(not test.panel(panel.id).fault, panel.type .. " failed: " .. tostring(test.panel(panel.id).fault))
   end

@@ -259,9 +259,23 @@ local function scriptTest(test)
   check(read(clash) == "" and refused, "Copy as Lua script does not write the graph's name, and says why")
 
   -- the Script workspace's node view follows the Node workspace at first; its dropdown chooses a node file of its own, which F5 plays alone,
-  -- with the ira-script on its node (DESIGN 13.9)
+  -- with the ira-script on its node (DESIGN 13.9). The node moves at each step, so the game tells of it with each frame, and it takes long
+  -- to draw in a node view, so the game reads what the view asks only after the next one
+  help.write("components/mover.lua", [[
+local Mover = {}
+
+function Mover:update(dt)
+  self.node.posX = self.node.posX + dt
+end
+
+function Mover:drawEditor()
+  love.timer.sleep(0.15)
+end
+
+return Mover
+]])
   local file = assert(io.open("nodes/doortest.lua", "wb"))
-  file:write('---@type onlr.NodeFile\nreturn {\n  format = 1,\n  id = "d00r00",\n  name = "DoorTest",\n  components = {\n    door = {},\n    marker = {},\n  },\n}\n')
+  file:write('---@type onlr.NodeFile\nreturn {\n  format = 1,\n  id = "d00r00",\n  name = "DoorTest",\n  components = {\n    door = {},\n    marker = {},\n    mover = {},\n  },\n}\n')
   file:close()
   test.wait(0.5)
   local viewPanel = panelOf(test, "onlr.view", 2)
@@ -290,25 +304,30 @@ local function scriptTest(test)
   check(read("played.txt") == "DoorTest", "Play plays the chosen node file alone: " .. read("played.txt"))
   test.wait(0.5)
   test.screenshot("script-play.png")
-  test.key("Shift+F5")
-  test.wait(0.5)
-  -- following the Node workspace again, Play plays the game from its start
+  -- a file chosen in the dropdown while the game plays opens in the view, which lets the game's nodes go: the frame that the game draws
+  -- meanwhile changes nothing there (DESIGN 12.6)
+  check(test.panel(viewPanel).title == "Running game", "the view shows the game: " .. test.panel(viewPanel).title)
   test.click(view.x + 60, view.y + 16)
   test.wait(0.2)
   test.choose("Follow Node workspace")
-  test.wait(0.3)
-  test.match(test.panel(viewPanel).test.follow, true, "Follow Node workspace follows it again")
+  test.wait(0.5)
+  test.match(test.panel(viewPanel).test, { follow = true, drawn = true }, "Follow Node workspace follows it again")
+  test.match(test.panel(viewPanel).title, "Follow Node workspace: start.lua", "and shows its file while the game plays")
+  test.screenshot("script-play-file.png")
+  help.noFault(test)
+  test.key("Shift+F5")
+  test.wait(0.5)
+  -- following the Node workspace again, Play plays the game from its start
   os.remove("played.txt")
   test.key("F5")
   check(waitUntil(function()
     return read("played.txt") ~= ""
   end, 8), "Play plays the game")
   check(read("played.txt") == "Start", "Play plays the game from its start while the view follows the Node workspace: " .. read("played.txt"))
-  test.key("Shift+F5")
   test.wait(0.5)
   os.remove("played.txt")
   -- a node file opened while the Script workspace shows opens in the Node workspace's node views, and the Node workspace shows; the
-  -- Script workspace's view stays as it was (DESIGN 13.3)
+  -- Script workspace's view stays as it was, with the game in it (DESIGN 12.6, 13.3)
   test.call("onlr.openFile", "nodes/doortest.lua")
   local opened
   check(waitUntil(function()
@@ -325,7 +344,11 @@ local function scriptTest(test)
   end
   check(tostring(shown):find("Node", 1, true), "and the Node workspace shows: " .. tostring(shown))
   test.match(test.panel(viewPanel).test.follow, true, "the Script workspace's node view still follows the Node workspace")
+  test.match(test.panel(viewPanel).title, "Running game", "and shows the game")
   test.screenshot("script-opens-node.png")
+  test.key("Shift+F5")
+  test.wait(0.5)
+  test.match(test.panel(viewPanel).title, "Follow Node workspace: doortest.lua", "and the opened file after the game, which it followed to")
   -- its view closes again, and the Script workspace shows, where the graph is
   test.call("ecs.layout.close")
   test.call("ecs.workspace.switch2")
@@ -644,6 +667,7 @@ return {
   end, 4), "and the graph panel shows no graph")
   test.screenshot("script-converted.png")
   os.remove("components/door.lua")
+  os.remove("components/mover.lua")
   os.remove("nodes/doortest.lua")
   os.remove("ira-scripts/door.lua")
   test.call("ecs.workspace.switch1")
