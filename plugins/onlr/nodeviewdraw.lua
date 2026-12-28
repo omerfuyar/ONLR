@@ -262,7 +262,8 @@ function viewdraw.draw(self, surface, picking)
 
   if framed then
     gpu.outline(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
-    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 16, select(2, fields.textSizes()), "textDim")
+    -- clear of the mark of a root node, whose middle is most often the frame's corner
+    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 20, select(2, fields.textSizes()), "textDim")
   end
 
   -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline

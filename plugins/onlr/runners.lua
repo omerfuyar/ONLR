@@ -850,6 +850,17 @@ function runners.stop()
   stop(game)
 end
 
+---Lets the game and the preview go with their project: the panels stop showing the game at once, not when its process has ended, as the
+---files that its nodes come from are gone (DESIGN 12.1).
+function runners.close()
+  stop(game)
+  game = nil
+  runners.running = { playing = false, paused = false }
+  ecs.event.emit("onlr.state")
+  ecs.event.emit("onlr.runningTree")
+  runners.stopPreview()
+end
+
 ---Whether one of the game's functions can run now: true, or why not, which the Game bar's tooltips and the menu Game say.
 ---@param what "play"|"pause"|"step"|"stop"
 ---@return true|string
