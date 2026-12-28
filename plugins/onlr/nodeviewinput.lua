@@ -401,11 +401,13 @@ function viewinput.pointer(self, event, picking, pick)
         -- a click on empty space clears the choice, with every tool (DESIGN 13.3); the Shape tool clears it once the time of a double
         -- click has passed without a second press, which adds a point beside the shape in its place
         if project.tool() == "shape" and #self.chosen > 0 then
-          local chosen = self.chosen
+          local chosen, at = self.chosen, project.historyState().position
           self.clearing = ecs.timer.start(tools.DOUBLE_CLICK, false, function()
             self.clearing = nil
-            -- what was chosen elsewhere meanwhile, such as in the node hierarchy, stays
-            if format.same(self.chosen, chosen) then
+            -- what was done meanwhile stays: a choice elsewhere, such as in the node hierarchy, a change, and an undo, whose redo would be
+            -- lost with a choice after it
+            local quiet = self.live or project.chosen().file == self.file and project.historyState().position == at
+            if quiet and format.same(self.chosen, chosen) then
               self:choose({})
               self.panel:redraw()
             end
