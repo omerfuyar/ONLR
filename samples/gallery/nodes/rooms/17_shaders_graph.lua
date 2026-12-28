@@ -8,7 +8,7 @@ return {
   name = "Ira-shaders",
   components = {
     room = {
-      about = "An ira-shader is a graph of blocks that builds GLSL when the game loads it. Bands, of a GLSL function of shared/bands.glsl, move down a sprite and a shape; a click turns the hero's off and on. Ripple samples an image at a moved place. The squares are Noise, Cells, Checkers and Value Noise, each through a Gradient's colours. The skies go through Curve blocks: one curve that each sky shapes, smooth or in steps, and one of the block's own that darkens their sides.",
+      about = "Graphs of blocks that the engine builds into GLSL: moving bands, a ripple, patterns of noise, and skies that curves shape. A click turns the left picture's bands off and on.",
       title = "Ira-shaders (graphs)",
     },
   },

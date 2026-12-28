@@ -7,7 +7,7 @@ return {
   name = "Text",
   components = {
     room = {
-      about = "Marks colour and move parts of a text; ghost and pop are registered by components/text_effects.lua. onlr.typing types the box's lines, with [pause] and [wait]; Space moves on.",
+      about = "Marks colour and move parts of a text; components/text_effects.lua adds ghost and pop. onlr.typing types the box's lines, with [pause] and [wait]; Space moves on.",
       title = "Text with marks, and typing",
     },
   },

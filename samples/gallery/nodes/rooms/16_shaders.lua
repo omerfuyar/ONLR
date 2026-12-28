@@ -6,7 +6,7 @@ return {
   name = "Shaders",
   components = {
     room = {
-      about = "onlr.shader draws a node and its children through a GLSL file, with the values that the inspector gives. Flash and Gray shade each draw; Wave bends its banner as one picture, then a second pass grays it. A GLSL file's notes give each value its range and start.",
+      about = "onlr.shader draws a node and its children through GLSL files. Flash and Gray shade each draw; Wave bends its banner as one picture, then a second pass grays it.",
       title = "Shaders (onlr.shader)",
     },
   },

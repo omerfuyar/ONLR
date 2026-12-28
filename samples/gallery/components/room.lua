@@ -5,6 +5,6 @@ local onlr = require("onlr")
 local Room = {}
 
 Room.title = onlr.property.string("Room")
-Room.about = onlr.property.string("", { description = "One line: what the room shows, and the keys it takes" })
+Room.about = onlr.property.string("", { description = "What the room shows, and the keys it takes, in two lines at most" })
 
 return Room

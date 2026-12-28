@@ -6,7 +6,7 @@ return {
   name = "Sound",
   components = {
     room = {
-      about = "audio.source, decoded whole or streamed, and audio.listener. The hum slides past the listener, from the left to the right. The slider sets the music's kind in the top node's audio.mixer. Pause the hum holds its sound and its slide.",
+      about = "audio.source and audio.listener: the hum slides past the listener, from left to right. The slider sets the volume of the music, a kind of sound in the top node's audio.mixer.",
       title = "Sound (love.audio)",
     },
   },
