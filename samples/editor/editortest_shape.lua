@@ -269,6 +269,13 @@ return {
       check(test.call("onlr.text", file) == whole and shownNow() == shown, "and the release changes nothing:" .. text())
       check(names() == "onlr.shape:radius" and near(handles()["onlr.shape:radius"].x, edge.x), "the node stays chosen: " .. names())
     end
+    -- a click on empty space waits for a double click's second press before it clears the choice, and leaves what is chosen elsewhere meanwhile
+    test.click(view.x + 5, view.y + view.height - 5)
+    choose({ "b0x000" }, SHAPE)
+    test.wait(0.8)
+    check(names() == SHAPE, "a node chosen during the wait stays chosen: " .. names())
+    test.click(view.x + 5, view.y + view.height - 5)
+    check(waitUntil(test, function() return names() == "" end, 4), "and a click on empty space alone clears the choice: " .. names())
     -- a line's points, beside a sprite
     choose({ "p4th00" }, "onlr.shape:points:1 onlr.shape:points:2")
     before = drag("onlr.shape:points:2", 10, 20)
