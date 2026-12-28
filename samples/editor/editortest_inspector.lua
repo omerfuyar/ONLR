@@ -146,6 +146,21 @@ return {
       check(waitUntil(test, function()
         return test.pixel(at(56, 56)) == "#FF0000"
       end, 4), "and the preview shows A where it was")
+
+      -- Escape ends a drag without a change, and the preview shows A where it was too
+      test.press(fieldX, fieldY)
+      test.move(fieldX + 50, fieldY)
+      test.move(fieldX + 100, fieldY)
+      check(waitUntil(test, function()
+        return test.pixel(at(156, 56)) == "#FF0000"
+      end, 4), "the preview moves A while its Position X is dragged again")
+      test.key("Escape")
+      test.release(fieldX + 100, fieldY)
+      check(waitUntil(test, function()
+        return test.pixel(at(56, 56)) == "#FF0000" and test.pixel(at(156, 56)) ~= "#FF0000"
+      end, 4), "Escape during the drag puts A back in the preview")
+      save(test)
+      check(read("nodes/start.lua") == start, "and the file stays as it was:\n" .. read("nodes/start.lua"))
     end
 
     -- a component's menu in the inspector copies its values, and pastes them onto the same type of another node, as one
@@ -614,6 +629,64 @@ return {
       waitHeld("thing", "offset", "x 7, y 8 | x 7, y 8", "and its y")
       test.click(inspected(BOTH .. ":thing:sound:stream", 0.5))
       waitHeld("thing", "sound", "path sounds/beep.wav, stream true | path sounds/hum.wav, stream true", "a sound's Stream")
+
+      -- a check box that is ticked on one of them shows a dash in the accent; a click ticks it for both, and the next takes it off both. So do
+      -- the nodes' Active and a component's box in its heading, and a number, with its slider, takes a sum and a drag for both
+      local accent = test.setting("ecs.colorAccent")
+      local function box(id)
+        test.move(inspector.x + 4, inspector.y + 4)
+        test.wait()
+        return test.pixel(inspected(id, 0.5, 0.25)) == accent, test.pixel(inspected(id, 0.5, 0.5)) == accent
+      end
+      give("aaaaaa", "thing", { solid = false })
+      test.wait(0.2)
+      test.match({ box(BOTH .. ":thing:solid") }, { true, false }, "a dash where one node is solid")
+      test.click(inspected(BOTH .. ":thing:solid"))
+      waitHeld("thing", "solid", "nil | nil", "a click on a dash, which gives both the default, true")
+      test.click(inspected(BOTH .. ":thing:solid"))
+      waitHeld("thing", "solid", "false | false", "the next click")
+      test.match({ box(BOTH .. ":thing:solid") }, { false, false }, "an empty box where neither is solid")
+      give("bbbbbb", "thing", { enabled = false })
+      test.wait(0.2)
+      test.match({ box(BOTH .. ":thing:enabled") }, { true, false }, "a dash where one node's thing is off")
+      test.click(inspected(BOTH .. ":thing:enabled"))
+      waitHeld("thing", "enabled", "nil | nil", "a click on the heading's dash")
+      check(test.call("onlr.setFields", START, { bbbbbb = { active = false } }, "Disable"), "B is not active")
+      test.wait(0.2)
+      test.match({ box(BOTH .. ":active") }, { true, false }, "a dash where one node is active")
+      test.click(inspected(BOTH .. ":active"))
+      check(waitUntil(test, function()
+        return not test.call("onlr.text", START):find("active = false", 1, true)
+      end), "a click on Active's dash")
+
+      waitHeld("thing", "speed", "25 | nil", "the speeds")
+      local slideX, slideY = inspected(BOTH .. ":thing:speed:slide", 0.5)
+      test.press(slideX, slideY)
+      test.move(slideX + 20, slideY)
+      test.key("Escape")
+      test.release(slideX + 20, slideY)
+      test.wait(0.2)
+      waitHeld("thing", "speed", "25 | nil", "Escape during the drag of the slider of both")
+      test.click(slideX, slideY)
+      waitHeld("thing", "speed", "50 | 50", "a press on the slider of both")
+      give("aaaaaa", "thing", { count = 3 })
+      test.wait(0.2)
+      typed(BOTH .. ":thing:count", "2*3")
+      waitHeld("thing", "count", "6 | 6", "a sum typed for both")
+
+      -- Escape during a drag that moved both nodes in the preview puts each back at its own place
+      local placeX, placeY = inspected(BOTH .. ":posY", 0.5)
+      test.press(placeX, placeY)
+      test.move(placeX + 25, placeY)
+      test.move(placeX + 50, placeY)
+      check(waitUntil(test, function()
+        return test.pixel(at(45, 95)) == "#FF0000" and test.pixel(at(125, 95)) == "#00FF00"
+      end), "a drag of both nodes' Position Y moves both in the preview")
+      test.key("Escape")
+      test.release(placeX + 50, placeY)
+      check(waitUntil(test, function()
+        return test.pixel(at(45, 45)) == "#FF0000" and test.pixel(at(125, 45)) == "#00FF00"
+      end), "Escape puts both back in the preview")
       test.click(inspected(BOTH .. ":thing:skin"))
       typed(BOTH .. ":thing:skin.frame", "9")
       waitHeld("thing", "skin", "frame 9, image images/coin.png | frame 9", "a group's field")

@@ -460,7 +460,7 @@ end
 ---@param id string
 ---@param value table? the gradient, as a node file keeps it
 ---@param set fun(value: table, live: boolean?)
----@param options {width: number?, grow: number?, tooltip: string?}?
+---@param options {width: number?, grow: number?, tooltip: string?, onCancel: fun()?}?
 ---@return ui.Element
 function fields.gradient(id, value, set, options)
   options = options or {}
@@ -505,6 +505,7 @@ function fields.gradient(id, value, set, options)
   return ui.column({ gap = 4, grow = options.grow or 1, width = options.width }, {
     ui.gradient(stops, { id = id, grow = 1, selected = chosen, look = blend == "steps" and "steps" or nil,
       tooltip = options.tooltip or "Click to add a stop, drag to move, drag off or Delete to remove",
+      onCancel = options.onCancel,
       onSelect = function(index)
         kept.index = index
       end,

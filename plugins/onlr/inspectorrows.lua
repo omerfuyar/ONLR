@@ -188,27 +188,36 @@ rows.inSlot = inSlot
 -- width, so the slider takes the room.
 local SLIDER_NUMBER_WIDTH, NUMBER_DIGITS = 64, 3
 
--- A number's control: a number field, or an empty text field while the nodes differ. A drag sideways gives set each number with live
--- true, which the preview shows at once, and its release the one the history keeps, or Escape the one it started from; a typed number
--- waits for Return (DESIGN 13.4).
-local function number(id, value, set, decl, width)
+-- What a tooltip says first while the chosen nodes' values differ, and their control shows none of them (DESIGN 13.4).
+local function differing(value)
+  return differs(value) and "Selected nodes differ. " or ""
+end
+
+-- A value's toggle: one that is on for some of the chosen nodes and off for others shows a dash, and a click turns it on for all, as the
+-- owner chose on 2026-12-28 (DESIGN 13.4).
+---@param value any
+---@param props ui.ToggleProps with a tooltip
+---@return ui.Element
+local function toggle(value, props)
+  props.mixed, props.tooltip = differs(value), differing(value) .. props.tooltip
+  return ui.toggle(value == true, props)
+end
+rows.toggle = toggle
+
+-- A number's control: a number field, empty while the nodes differ. A drag sideways gives set each number with live true, which the
+-- preview shows at once, and its release the one the history keeps; Escape takes the drag's back, with the subject's cancel. A typed
+-- number waits for Return (DESIGN 13.4).
+---@param subject { cancel: fun()? }
+local function number(subject, id, value, set, decl, width)
   local options = decl and decl.options or {}
-  local grow = width and 0 or 1
-  if type(value) ~= "number" then
-    return ui.field("", { id = id, width = width, grow = grow, tooltip = "Selected nodes have different values; Enter sets all", onSubmit = function(text)
-      local n = tonumber(text)
-      if n and math.abs(n) < math.huge then -- as any comparison with nan is false, it is left out too
-        -- within its limits, as ui's number field keeps it
-        n = decl and decl.kind == "integer" and math.floor(n + 0.5) or n
-        set(math.max(options.min or n, math.min(options.max or n, n)))
-      end
-    end })
-  end
-  return ui.number(value, {
-    id = id, grow = grow, width = width, digits = NUMBER_DIGITS, min = options.min, max = options.max,
+  local shown = type(value) == "number" and value or nil
+  return ui.number(shown, {
+    id = id, grow = width and 0 or 1, width = width, digits = NUMBER_DIGITS, min = options.min, max = options.max,
     step = decl and decl.kind == "integer" and 1 or nil,
     unit = options.degrees and "°" or options.unit,
-    tooltip = (options.degrees and "Shown in degrees (stored as radians). " or "") .. "Enter confirms, Up/Down steps, drag to scrub",
+    tooltip = differing(value) .. (options.degrees and "Shown in degrees (stored as radians). " or "")
+      .. (shown and "Enter confirms, Up/Down steps, drag to scrub" or "Type a number and press Enter to set all"),
+    onCancel = subject.cancel,
     onChange = function(n, dragging)
       if dragging then
         set(n, true)
@@ -543,14 +552,16 @@ function rows.control(self, subject, id, decl, value, set)
     options = decl.options
   end
   if kind == "bool" then
-    return ui.toggle(value == true, { id = id, tooltip = "Toggle on/off", onChange = set })
-  elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" and type(value) == "number" then
-    -- A number with a range shows a slider beside its field (similar to Unity's Range); the preview follows its drag, and its release is one
-    -- change.
-    local field = number(id, value, set, decl, SLIDER_NUMBER_WIDTH)
+    return toggle(value, { id = id, tooltip = "Toggle on/off", onChange = set })
+  elseif (kind == "integer" or kind == "number") and type(options.min) == "number" and type(options.max) == "number" then
+    -- A number with a range shows a slider beside its field (similar to Unity's Range), without a knob while the nodes differ; the preview
+    -- follows its drag, and its release is one change.
+    local field = number(subject, id, value, set, decl, SLIDER_NUMBER_WIDTH)
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
-      ui.slider(value, { id = id .. ":slide", grow = 1, min = options.min, max = options.max, step = kind == "integer" and 1 or nil,
-        tooltip = ("Range: %s to %s"):format(options.min, options.max), onChange = function(v, dragging)
+      ui.slider(type(value) == "number" and value or nil, { id = id .. ":slide", grow = 1, min = options.min, max = options.max,
+        step = kind == "integer" and 1 or nil, tooltip = differing(value) .. ("Range: %s to %s"):format(options.min, options.max),
+        onCancel = subject.cancel,
+        onChange = function(v, dragging)
           if dragging then
             set(v, true)
           end
@@ -560,7 +571,7 @@ function rows.control(self, subject, id, decl, value, set)
       field,
     })
   elseif kind == "integer" or kind == "number" then
-    return number(id, value, set, decl)
+    return number(subject, id, value, set, decl)
   elseif kind == "string" and options.pick == "name" then
     -- the names of the files of a folder of the project, without their endings, such as a language's (DESIGN 6.2, 11.16)
     local names = {}
@@ -621,7 +632,7 @@ function rows.control(self, subject, id, decl, value, set)
     -- number field shows empty, and a pick gives each of them the colour (DESIGN 13.4)
     local shown = not differs(value) and fields.hex(type(value) == "table" and value or {}) or ""
     return ui.color(shown, { id = id .. ":pick", alpha = true, grow = 1,
-      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to open color picker",
+      tooltip = differing(value) .. "Click to open color picker",
       onChange = function(picked)
         set(fields.rgba(picked))
       end })
@@ -630,7 +641,8 @@ function rows.control(self, subject, id, decl, value, set)
     -- 13.4); while the nodes differ it shows the default, and a change gives every node the same points
     local points = type(value) == "table" and not differs(value) and value or decl.default
     return ui.curve(points, { id = id, height = 72, grow = 1, smooth = true, min = options.min, max = options.max, columns = options.columns,
-      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to add a point, drag to move, double-click or Delete to remove, right-click to change mode",
+      tooltip = differing(value) .. "Click to add a point, drag to move, double-click or Delete to remove, right-click to change mode",
+      onCancel = subject.cancel,
       onChange = function(new, dragging)
         if dragging then
           set(new, true)
@@ -643,12 +655,12 @@ function rows.control(self, subject, id, decl, value, set)
     -- a colour ramp, edited as OpenECS-std's ui.gradient draws it, as the game's onlr.Gradient computes it (DESIGN 6.2, 13.4); while
     -- the nodes differ it shows the default, and a change gives every node the same stops
     return fields.gradient(id, type(value) == "table" and not differs(value) and value or decl.default, set, {
-      tooltip = (differs(value) and "Selected nodes differ. " or "") .. "Click to add a stop, drag to move, drag off or Delete to remove" })
+      tooltip = differing(value) .. "Click to add a stop, drag to move, drag off or Delete to remove", onCancel = subject.cancel })
   elseif kind == "vector" or kind == "vector3" then
     local axes = kind == "vector" and { "x", "y" } or { "x", "y", "z" }
     local parts = {}
     for i, field in ipairs(axes) do
-      parts[i] = labelled(field:upper(), nil, number(id .. ":" .. field, derive(value, function(vector)
+      parts[i] = labelled(field:upper(), nil, number(subject, id .. ":" .. field, derive(value, function(vector)
         return type(vector) == "table" and vector[field] or 0
       end), function(n, live)
         change(set, value, function(vector)
@@ -694,7 +706,7 @@ function rows.control(self, subject, id, decl, value, set)
     self.rowDrop = { id = id, type = "file-list", set = write }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       fileRow(self, id, path, "sound", nil, write, known),
-      ui.toggle(derive(value, streamOf) == true, { id = id .. ":stream", look = "switch", label = "Stream",
+      toggle(derive(value, streamOf), { id = id .. ":stream", look = "switch", label = "Stream",
         tooltip = "Stream from disk (good for music); off loads whole sound into memory",
         onChange = function(on)
           write(nil, on)
@@ -722,7 +734,7 @@ function rows.control(self, subject, id, decl, value, set)
     self.rowDrop = { id = id, type = "file-list", set = setPath }
     return ui.row({ gap = 4, grow = 1 }, {
       fileRow(self, id, path, "font", nil, setPath, known),
-      number(id .. ":size", derive(value, sizeOf), function(n, live)
+      number(subject, id .. ":size", derive(value, sizeOf), function(n, live)
         change(set, value, function(font)
           return { path = pathOf(font), size = n }
         end, live)
@@ -1036,7 +1048,7 @@ local function shaderValues(self, subject, out, id, path, values, set, key)
     if decl.kind == "numbers" then
       local parts = {}
       for i = 1, decl.size do
-        parts[i] = number(id .. "." .. v.name .. ":" .. i, derive(value, function(list)
+        parts[i] = number(subject, id .. "." .. v.name .. ":" .. i, derive(value, function(list)
           return type(list) == "table" and list[i] or 0
         end), function(n, live)
           change(setValue, value, function(list)
@@ -1112,7 +1124,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
             changed = true
           end
           local tip = field.options and field.options.description or format.words(field.name)
-          parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(id .. "." .. field.name, fieldValue, setField, field))
+          parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(subject, id .. "." .. field.name, fieldValue, setField, field))
         end
         local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
         if running then
@@ -1166,9 +1178,9 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           end
           local parts = {
             labelled(shortLabel(field.name), field.options and field.options.description or format.words(field.name),
-              number(id .. "." .. field.name, v1, setPairField(field, nextField), field)),
+              number(subject, id .. "." .. field.name, v1, setPairField(field, nextField), field)),
             labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or format.words(nextField.name),
-              number(id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
+              number(subject, id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
           }
           if links then
             parts[#parts + 1] = fields.linkButton(id .. ":" .. spec.label .. "Link", linked, function()

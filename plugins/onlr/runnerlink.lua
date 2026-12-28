@@ -31,6 +31,7 @@ local runnerlink = {}
 ---@field partial string the start of a line that it has not ended yet
 ---@field muted boolean? what it prints now is LÖVE's own copy of an error that the link told, which the console leaves out (DESIGN 12.1)
 ---@field sent table<string, string> the node files' texts that it was sent
+---@field live table<string, true> the node files of which a drag sent it values since, which their texts do not have (DESIGN 13.4)
 ---@field owed table<any, number> the answers that it owes, such as a type's name or a view's number, each with when it was first
 ---owed, by the clock below
 ---@field regions table<string, onlr.memory.region> the memory that it shares, where its views' frames lie, by name (DESIGN 12.4)
@@ -146,7 +147,7 @@ function runnerlink.start(mode, startPath)
   ---@type onlr.editor.Runner
   return {
     mode = mode, process = started, server = server, token = token, pending = {}, ready = false, output = {}, partial = "",
-    sent = {}, owed = {}, regions = {},
+    sent = {}, live = {}, owed = {}, regions = {},
   }
 end
 

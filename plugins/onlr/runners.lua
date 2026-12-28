@@ -279,7 +279,7 @@ local function sendFiles(paths)
     -- and a tileset's, so the grids draw the change of its inspector before it is saved (DESIGN 13.10)
     local text = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset") and (file.text or file.disk)
     if text and preview.sent[path] ~= text and (paths or file.dirty) then
-      preview.sent[path] = text
+      preview.sent[path], preview.live[path] = text, nil
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
       send(preview, { type = "file", path = path }, text)
       if file.kind == "node" then
@@ -510,8 +510,18 @@ end
 ---@param values table<string, table<string, any>>?
 function runners.change(path, node, fields, values)
   if preview and preview.ready then
+    preview.live[path] = true
     send(preview, { type = "change", path = path, node = node, fields = fields, values = values })
     oweFrames(path)
+  end
+end
+
+---Takes back what runners.change sent of a node file since the preview last got it, as when Escape ends a drag without a change (DESIGN 13.4).
+---@param path string
+function runners.dropChanges(path)
+  if preview and preview.live[path] then
+    preview.sent[path] = nil
+    sendFiles({ path })
   end
 end
 

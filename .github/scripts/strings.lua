@@ -133,6 +133,15 @@ local function texts(text, i)
     end
     stop = math.max(stop, skipValue(text, k + 1))
   end
+  -- a value that others are joined to, as in named(value) .. "is missing", goes on to the end of the last
+  while true do
+    local _, e = text:find("^%s*%.%.%s*", stop)
+    if not e then
+      break
+    end
+    local _, after = literal(text, e + 1)
+    stop = after or skipValue(text, e + 1)
+  end
   while j < stop do
     local c = text:sub(j, j)
     if c == '"' or c == "'" then
@@ -141,7 +150,8 @@ local function texts(text, i)
       -- an icon's name, as in ui.icon("play"), is no text
       local icon = text:sub(math.max(1, j - 8), j - 1):match("icon%(%s*$")
       if value and value:find("%a") and not icon then
-        found[#found + 1] = value
+        -- a value that it is joined to, before it
+        found[#found + 1] = (text:sub(i, j - 1):find("%.%.%s*$") and "…" or "") .. value
       end
       -- skip the rest of that expression
       j = after or j + 1

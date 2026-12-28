@@ -47,6 +47,7 @@ Inspector.__index = Inspector
 ---@field nodes onlr.editor.Node[]
 ---@field tree onlr.editor.Tree
 ---@field running onlr.editor.RunningRows? what the rows of a running component have in place of a node file's
+---@field cancel fun()? takes back the values that a drag showed, when Escape ends it
 
 -- The inspector's lock (DESIGN 13.4): a toggle that keeps the nodes that it shows while others are chosen.
 function Inspector:lockToggle(file, paths)
