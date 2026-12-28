@@ -630,6 +630,16 @@ return {
     test.key("Return")
     check(waitUntil(test, function() return nearView(onB) end, 10), "Return in the node hierarchy frames B")
 
+    -- a view may close while it still glides, as with Ctrl+W right after F
+    test.wait(0.5)
+    local closing = panelOf(test, "onlr.view")
+    test.click(view.x + view.width / 2, view.y + view.height / 2)
+    test.key("F")
+    test.call("ecs.layout.close")
+    test.wait(0.4)
+    for _, panel in ipairs(test.panels()) do
+      check(panel.id ~= closing, "a node view closes while it glides")
+    end
     help.noFault(test)
   end,
 }
