@@ -90,9 +90,12 @@ Pending areas, planned with the owner before building:
 
 ## OpenECS and OpenECS-std
 
-- **Open items from the 2026-12-02 generic audit (still to plan):**
-  - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; a list of the open panels; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
-  - Generic registries & settings: Tools and workspaces menus as fixed title-bar parts; theme colors restricted to `ecs.color*`; `ui` fixed English; `syntax` built-in grammars; `console` VS Code default; root-only folder matching in `fs.registerKind` (so nested `levels/nodes/a.lua` is not tagged as a node file); new-panel share, panel minimum sizes, tree/table styles; plugin search paths and build helper; shuild `-o`; letting the user choose where OpenECS's data folder lives.
+- **Open points of the generic audit of 2026-12-02:** each waits for a tool that needs it, and is planned with the owner first.
+  - A list of the open panels, as `ecs.layout.findByType` gives one of them; how large a newly opened panel is, and a least size that a panel type names.
+  - Loaders that read a file's bytes, as `image.decode` does, for audio, gltf and video; and a language of another plugin's for `syntax`, whose grammars are compiled in.
+  - A kind of file that is only at the top of the project: `levels/nodes/a.lua`, which a game does not read, shows as a node file in Files (`fs.registerKind`).
+  - ui's own texts in another language than English, such as "Nothing matches"; and console's settings `show` and `sort`, whose values are their labels.
+  - A folder that the user chooses for OpenECS's files.
 
 ## Tasks
 
