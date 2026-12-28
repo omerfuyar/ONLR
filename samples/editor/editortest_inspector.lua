@@ -622,6 +622,37 @@ return {
       end
       test.click(inspected(BOTH .. ":thing:tags:add"))
       waitHeld("thing", "tags", "one,  | two, three, ", "a list's new item")
+      -- the items that both lists have show, and a change goes to each node's: items without a name match by their number, and those with
+      -- one by it, at its place in each list; × takes an item out of both, and the locks of those after it follow each node's
+      local function shownItems(name)
+        local rects, list = test.panel(panelOf(test, "onlr.inspector")).test.rects or {}, {}
+        for i = 1, 9 do
+          list[#list + 1] = rects[("%s:thing:%s#%d:remove"):format(BOTH, name, i)] and i or nil
+        end
+        return table.concat(list, " ")
+      end
+      check(waitUntil(test, function() return shownItems("tags") == "1 2" end), "the two items that both lists have: " .. shownItems("tags"))
+      typed(BOTH .. ":thing:tags#2", "both")
+      waitHeld("thing", "tags", "one, both | two, both, ", "an item of both lists, by its number")
+      test.click(inspected(BOTH .. ":thing:tags#1:remove"))
+      waitHeld("thing", "tags", "both | both, ", "an item that is taken out of both")
+      give("aaaaaa", "thing", { waves = { { name = "easy", count = 5 }, { name = "hard", count = 7 }, { count = 1 } } })
+      give("bbbbbb", "thing", { waves = { { name = "boss" }, { name = "hard", count = 9 }, { name = "easy", count = 5 } } })
+      test.wait(0.2)
+      test.click(inspected(BOTH .. ":thing:waves"))
+      check(waitUntil(test, function() return shownItems("waves") == "1 2" end), "easy and hard, which both have: " .. shownItems("waves"))
+      test.call("onlr.setSetting", "lockedValues", { [START] = { bbbbbb = { ["thing.waves#3.name"] = true } } })
+      test.wait(0.2)
+      test.click(inspected(BOTH .. ":thing:waves#1"))
+      typed(BOTH .. ":thing:waves#1.name", "locked")
+      test.click(inspected(BOTH .. ":thing:waves#1:remove"))
+      test.wait(0.2)
+      waitHeld("thing", "waves", "count 5, name easy, count 7, name hard, count 1 | name boss, count 9, name hard, count 5, name easy", "a locked name, and its item")
+      typed(BOTH .. ":thing:waves#1.count", "6")
+      waitHeld("thing", "waves", "count 6, name easy, count 7, name hard, count 1 | name boss, count 9, name hard, count 6, name easy", "easy's count in both lists")
+      test.click(inspected(BOTH .. ":thing:waves#2:remove"))
+      waitHeld("thing", "waves", "count 6, name easy, count 1 | name boss, count 6, name easy", "hard taken out of both")
+      test.match(test.call("onlr.setting", "lockedValues"), { [START] = { bbbbbb = { ["thing.waves#2.name"] = true } } }, "the lock follows easy in B's list")
       test.click(inspected(BOTH .. ":onlr.shape:sizeLink"))
       typed(BOTH .. ":onlr.shape:width", "20")
       waitHeld("onlr.shape", "height", "40 | 60", "a linked height")
