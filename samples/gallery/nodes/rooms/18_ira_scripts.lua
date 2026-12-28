@@ -6,7 +6,7 @@ return {
   name = "Ira-scripts",
   components = {
     room = {
-      about = "An ira-script is a graph of blocks that the engine builds into a script. Click Spinner to turn it the other way, and Lamp to see a Delay count an echo a second later. Lamp pulses by an Every, and rolls a die at its start. Mover walks by the arrows, WASD or a stick. Hopper hops along its list of places, which the inspector holds: Get Item gives the next. Open each graph in the editor to see its blocks.",
+      about = "Graphs of blocks that the engine builds into scripts. Click the orange circle to reverse its squares, and the lamp for an echo a second later. Arrows move the left square.",
       title = "Ira-scripts (graphs)",
     },
   },
