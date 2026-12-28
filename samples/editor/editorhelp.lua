@@ -35,6 +35,82 @@ function help.here(test)
   return (assert(test.call("fs.currentFolder"), "the test runs in a folder"))
 end
 
+-- The same folder, asked of the system before the test runs, for a session that the test starts from.
+function help.folder()
+  local pipe = assert(io.popen(package.config:sub(1, 1) == "\\" and "cd" or "pwd"))
+  local folder = pipe:read("*l"):gsub("\\", "/")
+  pipe:close()
+  return folder .. "/"
+end
+
+-- Writes a session as the editor keeps it when it is closed (DESIGN 13.2): with the project of a folder open, a node view of each of the files
+-- named, the last one shown, a graph panel of an ira-script, and the focus in the console. A test that names it as its session starts as the
+-- editor does, and its files are then the command line's.
+function help.writeSession(path, folder, files, graph)
+  local views = {}
+  for i, file in ipairs(files) do
+    views[i] = ('{ type = "onlr.view", id = %d, stateVersion = 1, state = { file = %q, x = %d, y = 0, zoom = 2 } },'):format(i + 3, file, i)
+  end
+
+  -- the panels that the preset holds, so OpenECS adds none that this small layout leaves out (OpenECS DESIGN 13.5)
+  local held = {}
+  local function count(node, types)
+    for _, panel in ipairs(node.panels or {}) do
+      types[panel.type] = (types[panel.type] or 0) + 1
+    end
+    for _, child in ipairs(node) do
+      count(child, types)
+    end
+  end
+  for i, workspace in ipairs(dofile("../../../../preset.lua").workspaces) do
+    local types, texts = {}, {}
+    for _, window in ipairs(workspace.windows) do
+      count(window, types)
+    end
+    for type, number in pairs(types) do
+      texts[#texts + 1] = ("[%q] = %d"):format(type, number)
+    end
+    held[i] = ("[%q] = { %s },"):format(workspace.name, table.concat(texts, ", "))
+  end
+
+  help.write(path, ([[
+return {
+  format = 5,
+  name = "onlr",
+  version = "0.0.0",
+  app = { id = "io.github.omerfuyar.ONLR", name = "ONLR" },
+  depends = {},
+  preset = "../../../../preset.lua",
+  presetPanels = { %s },
+  workspaces = { { name = "Node", number = 1, focus = 2, windows = { { split = "horizontal",
+    { size = 300, panels = { { type = "onlr.hierarchy", id = 1 } } },
+    %s
+    { size = 300, panels = { { type = "onlr.graph", id = 3, state = { kind = "script", file = %q } } } },
+    { size = 400, panels = { { type = "console.log", id = 2 } } },
+  } } } },
+  currentWorkspace = 1,
+  pluginState = { onlr = { stateVersion = 2, state = { folder = %q } } },
+}
+]]):format(table.concat(held, " "),
+    #files > 0 and ("{ share = 1, shown = %d, panels = { %s } },"):format(#files, table.concat(views, " ")) or "", graph or "", folder))
+end
+
+-- What a start from such a session shows: the file of each node view, with its place, then the node hierarchy's file and the graph panel's
+function help.started(test)
+  help.check(help.waitUntil(test, function() return test.call("onlr.previewReady") end, 60), "the preview runs")
+  test.wait(0.5)
+  help.check(test.call("onlr.folder") == help.here(test), "the project is open: " .. test.call("onlr.folder"))
+  local shown = {}
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.view" then
+      local view = test.panel(panel.id).test
+      shown[#shown + 1] = view.file and ("%s at %d"):format(view.file, view.x) or "nothing"
+    end
+  end
+  return ("%s; hierarchy %s; graph %s"):format(#shown > 0 and table.concat(shown, ", ") or "no node view", test.panel(1).test.file or "of nothing",
+    test.panel(3).test.file or "of nothing")
+end
+
 -- A path in full, since a relative one starts at the test's folder for Lua's io and at OpenECS's for fs.
 function help.full(test, path)
   return (path:find("^/") or path:find("^%a:")) and path or help.here(test) .. path
