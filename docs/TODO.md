@@ -115,6 +115,10 @@ Pending areas, planned with the owner before building:
 
 Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `f76ac9e`, and of the editor as a user meets it, updated 2026-12-27. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
 
+**Engine**
+
+- **P3 · The screen's name covers the game's top left corner in a view.** `packages/onlr/components/screen.lua`, `Screen:drawMarks`. It prints "Screen 640 × 360" inside the frame, over a title or a score that the running view shows there, and the view's own frame has the same name above it (DESIGN 13.3). Draw it only while the screen's node is chosen, or below the frame. Size: S.
+
 **Editor**
 
 - **P3 · The tile inspector shows the first tile's values where the chosen tiles differ.** `plugins/onlr/tilepanels.lua`, `propertyRows`. A notice says so, where a node's inspector shows such a field empty and such a box with a dash (DESIGN 13.4). Give the rows every tile's values, so they show as a node's do, and the notice can go. Size: S.
