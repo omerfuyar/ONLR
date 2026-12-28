@@ -143,7 +143,7 @@ local function load(view)
     if not rest and message:sub(1, #at) == at then
       rest = message:sub(#at + 1)
     end
-    send({ type = "error", view = view.id, message = rest or message, file = file or view.path, line = tonumber(line) })
+    send({ type = "error", view = view.id, path = view.path, message = rest or message, file = file or view.path, line = tonumber(line) })
   end
   view.dirty = true
   view.boundsDue = true
@@ -191,7 +191,7 @@ end
 -- drawing, or after edits only those of the edited nodes and of the nodes under them, as changed, which the editor puts in place of
 -- what it has. So a drag in a file of thousands of nodes sends a few of them.
 local function sendBounds(view)
-  local message = { type = "bounds", view = view.id }
+  local message = { type = "bounds", view = view.id, path = view.path }
   local ok, result = pcall(function()
     if view.boundsDue or not view.root then
       return view.root and treeview.bounds(view.root, pathOf) or {}
@@ -200,7 +200,7 @@ local function sendBounds(view)
   end)
   if not ok then
     view.boundsDue, view.boundsChanged = false, nil
-    send({ type = "error", view = view.id, file = view.path, message = tostring(result) })
+    send({ type = "error", view = view.id, path = view.path, file = view.path, message = tostring(result) })
     return
   end
   if view.boundsDue or not view.root then
@@ -228,14 +228,14 @@ local function draw(view)
     end
     love.graphics.setCanvas()
     view.boundsDue, view.boundsChanged = false, nil
-    send({ type = "error", view = view.id, file = view.path, message = tostring(data) })
+    send({ type = "error", view = view.id, path = view.path, file = view.path, message = tostring(data) })
     return
   end
   if not data then
     return
   end
   view.inFlight = view.inFlight + 1
-  link.sendFrame(view, { type = "frame", view = view.id, width = view.canvas:getWidth(), height = view.canvas:getHeight(),
+  link.sendFrame(view, { type = "frame", view = view.id, path = view.path, width = view.canvas:getWidth(), height = view.canvas:getHeight(),
     x = view.x, y = view.y, zoom = view.zoom, background = view.background }, data)
   -- after the frame, so the editor shows it before it reads them
   if failed then

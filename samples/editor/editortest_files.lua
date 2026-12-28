@@ -326,6 +326,26 @@ return {
     file:close()
     settle(test)
 
+    -- the view of a deleted node file is empty, and stays so when the preview draws its views again, as after a change of an image (DESIGN 12.3)
+    help.write("nodes/lone.lua", 'return {\n  format = 1,\n  id = "l0ne00",\n  name = "Lone",\n  components = { onlr = { sprite = { image = "images/coin.png" } } },\n}\n')
+    settle(test)
+    test.call("onlr.openFile", "nodes/lone.lua")
+    local lone
+    check(waitUntil(test, function()
+      for _, panel in ipairs(test.panels()) do
+        local shown = panel.type == "onlr.view" and test.panel(panel.id).test
+        lone = shown and shown.file == "nodes/lone.lua" and shown.drawn and panel.id or lone
+      end
+      return lone ~= nil
+    end, 10), "a view shows the new node file")
+    os.remove("nodes/lone.lua")
+    check(waitUntil(test, function() return test.panel(lone).test.file == nil end, 4), "the view lets the deleted file go")
+    help.write("images/coin.png", read("images/coin.png") .. "\n")
+    test.wait(0.5)
+    test.match(test.panel(lone).test.drawn, false, "and its picture, also after an image changed")
+    test.screenshot("files-deleted.png")
+    test.call("ecs.layout.close")
+
     -- a node file that does not load, such as one with git's conflict marks, shows in its view with its error; a right click on it,
     -- Select all and Paste do nothing, and raise no error (DESIGN 4.2)
     test.click(at(56, 56))

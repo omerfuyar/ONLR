@@ -229,7 +229,12 @@ function View:sync(fresh)
     })
     return
   end
-  if not self.file or self.width < 1 then
+  if not self.file then
+    -- the preview draws nothing for a view without a file, as when its file was deleted (DESIGN 12.3)
+    runners.setView(self.id, nil)
+    return
+  end
+  if self.width < 1 then
     return
   end
   runners.setView(self.id, {
@@ -249,13 +254,18 @@ end
 
 local refollow
 
+---Turns the view to another node file, or to none. A view of the running game goes on showing it, and has the file after (DESIGN 12.6).
+---@param file string?
 function View:show(file)
   self.file = file
-  self.chosen = {}
-  self:dropImage()
-  self.nodes, self.byPath, self.error = {}, {}, nil
+  if self.live then
+    self.fileChosen = {}
+  else
+    self.chosen = {}
+    self:empty()
+    self:sync(true)
+  end
   self:title()
-  self:sync(true)
   self.panel:redraw()
   if not self.picker then
     refollow()
@@ -293,8 +303,7 @@ function View:setLive(on)
   end
   self.live = on
   self.drag, self.press, self.point, self.keptPivot = nil, nil, nil, nil
-  self:dropImage()
-  self.frame, self.nodes, self.byPath, self.error = nil, {}, {}, nil
+  self:empty()
   self:title()
   -- the view dropped the nodes that it had, of the game or of the file, so it asks all of them again (DESIGN 12.3)
   self:sync(true)
@@ -352,6 +361,12 @@ function View:choosePicked(follow, file)
   if follow then
     file = mainFile()
   end
+  -- a file chosen here opens in this view, in the place of the running game (DESIGN 12.6)
+  if gameView == self then
+    gameView = nil
+    self:setLive(false)
+    shared.setRunning(false)
+  end
   if file ~= self.file then
     self:show(file)
     -- the new file's nodes come from the preview a moment later, and the view frames them all then, as F does (13.3), so a file
@@ -360,7 +375,7 @@ function View:choosePicked(follow, file)
   else
     self:title()
   end
-  if file and not self.live then
+  if file then
     project.choose(file, self.chosen, true)
   end
   self.panel:redraw()
@@ -513,6 +528,7 @@ View.cellAt = tools.cellAt
 View.tileAct = tools.tileAct
 View.tilePointer = tools.tilePointer
 View.dropImage = viewdraw.dropImage
+View.empty = viewdraw.empty
 View.dropPlace = viewinput.dropPlace
 View.ghostAt = viewinput.ghostAt
 View.drop = viewinput.drop
@@ -540,7 +556,8 @@ runners.viewListeners[#runners.viewListeners + 1] = function(kind, message, bloc
   for _, view in pairs(views) do
     if kind == "down" then
       view.panel:redraw()
-    elseif view.id == message.view and (message.live == true) == (view.live == true) then
+    elseif view.id == message.view and (message.live == true) == (view.live == true) and (view.live or message.path == view.file) then
+      -- what the preview sent of the file that the view showed before is passed over (DESIGN 12.3)
       viewdraw.applyMessage(view, kind, message, block, size)
     end
   end

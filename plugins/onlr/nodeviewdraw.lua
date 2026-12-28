@@ -26,6 +26,14 @@ function viewdraw.dropImage(self)
   end
 end
 
+-- Lets go what the view has of a file or of the running game: its frame, its nodes with where each is among them, and its error. A frame
+-- of the game's that was on its way names nodes that the view then has no more, and it asks for all of them again (DESIGN 12.6).
+---@param self onlr.editor.View
+function viewdraw.empty(self)
+  self:dropImage()
+  self.frame, self.nodes, self.byPath, self.indexOf, self.error = nil, {}, {}, {}, nil
+end
+
 -- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
 -- size that it gives the game for that window. The size is onlr.screen's Screen.sizeFor, which runs in the game, found again here from
 -- the top node's values and the type's defaults, as the editor runs no game code (DESIGN 11.10).
@@ -499,9 +507,8 @@ function viewdraw.applyMessage(view, kind, message, block, size)
       end
     end
   elseif kind == "error" then
+    view:empty()
     view.error = tostring(message.message)
-    view:dropImage()
-    view.nodes, view.byPath, view.indexOf = {}, {}, {}
     view.panel:redraw()
   end
 end
