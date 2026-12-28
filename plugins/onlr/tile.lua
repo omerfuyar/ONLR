@@ -64,6 +64,9 @@ end
 ---Chooses a tile tool, or leaves painting with nil, which gives the move tool.
 ---@param id string?
 function tile.setTool(id)
+  if id == nil then
+    state.pickingAnim = nil
+  end
   project.setTool(id or "move")
   changed()
 end

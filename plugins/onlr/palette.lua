@@ -143,13 +143,6 @@ function Palette:event(event)
   if not ts then
     return
   end
-  if kind == "keyDown" and event.key == "Escape" then
-    if tile.pickingAnimation() then
-      tile.setPickingAnimation(nil)
-      self.panel:redraw()
-    end
-    return
-  end
   if kind == "pointerDown" and (event.button == 2 or event.button == 1 and event.alt) then
     self.drag = { kind = "pan", startX = x, startY = y, scrollX = self.scrollX, scrollY = self.scrollY }
   elseif kind == "pointerDown" and event.button == 1 then
@@ -237,5 +230,24 @@ ecs.panel.registerType({
   event = Palette.event,
   saveState = Palette.saveState, testState = Palette.testState,
 })
+
+-- Escape in Palette stops animation frame picking first, else delegates to onlr.cancelPick (DESIGN 13.10).
+ecs.service.register({
+  cancelTilePick = {
+    sig = "void()",
+    doc = "Stop picking animation frames in Palette, else cancel the active pick",
+    fn = function()
+      if tile.pickingAnimation() then
+        tile.setPickingAnimation(nil)
+        return
+      end
+      local cancel = ecs.service.get("onlr.cancelPick")
+      if cancel then
+        cancel()
+      end
+    end,
+  },
+})
+ecs.key.bind("onlr.palette", "Escape", "onlr.cancelTilePick")
 
 return {}
