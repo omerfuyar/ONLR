@@ -38,7 +38,8 @@ end
 -- The same folder, asked of the system before the test runs, for a session that the test starts from.
 function help.folder()
   local pipe = assert(io.popen(package.config:sub(1, 1) == "\\" and "cd" or "pwd"))
-  local folder = pipe:read("*l"):gsub("\\", "/")
+  -- a shell may give the folder as its variable PWD names it, with a / at its end too
+  local folder = pipe:read("*l"):gsub("\\", "/"):gsub("/$", "")
   pipe:close()
   return folder .. "/"
 end

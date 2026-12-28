@@ -530,7 +530,7 @@ static void StartTest(Test *test)
             _exit(127);
         }
 
-        // PWD names the folder it runs in, as a shell's cd sets it; the editor's tests read it
+        // PWD names the folder it runs in, as a shell's cd sets it, without a separator at its end; a program that asks for its folder may get PWD as it is
         if (test->folder != NULL)
         {
             setenv("PWD", test->folder, 1);
@@ -738,7 +738,7 @@ static void AddEditorTest(const char *path, SHUFileType type, void *data)
     AddTest((Test){.name = SHU_UtilFormat("%s", name),
                    .kind = part[0] != '\0' ? SHU_UtilFormat(", the editor's test of %s", part) : ", the editor's test",
                    .log = log,
-                   .folder = SHU_UtilGetPath(work),
+                   .folder = SHU_UtilGetPath(SHU_UtilFormat("build/tests/work/%s", id)),
                    .home = SHU_UtilFormat("build/tests/home/%s.editor/", id),
                    .editor = true},
             openecs, "--test", SHU_UtilFormat("%s", file), NULL);
