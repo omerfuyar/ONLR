@@ -202,6 +202,33 @@ return {
     end
     check(otherCheck and otherCheck.ok == true and sawOtherWarn, "missing tree need on non-startNode is a warning")
 
+    -- a layer that the manifest does not declare stops the game, so setProperty refuses it, and onlr.check reports one that a node file
+    -- names, with the closest of the manifest's (DESIGN 3.2)
+    test.call("onlr.setManifest", "layers", { "default", "player" })
+    check(test.call("onlr.addComponent", "nodes/other.lua", otherTree.id, "physics.collider").ok, "add physics.collider to a node")
+    local badLayer = test.call("onlr.setProperty", "nodes/other.lua", otherTree.id, "physics.collider", "layer", "playr")
+    check(badLayer and badLayer.ok == false and badLayer.error:find("declares no layer named playr: did you mean player?", 1, true),
+      "setProperty refuses a layer that the manifest does not declare: " .. tostring(badLayer and badLayer.error))
+    check(test.call("onlr.setProperty", "nodes/other.lua", otherTree.id, "physics.collider", "layer", "player").ok, "setProperty takes one of its layers")
+    local function layerErrors()
+      local found = {}
+      for _, e in ipairs(runCheck("nodes/other.lua").errors or {}) do
+        if e.kind == "layer" then
+          found[#found + 1] = ("%s %s %s"):format(e.node, e.component, e.message)
+        end
+      end
+      return table.concat(found, "; ")
+    end
+    test.match(layerErrors(), "", "a declared layer is no error")
+    test.call("onlr.setManifest", "layers", { "default", "enemy" })
+    test.match(layerErrors(), otherTree.id .. " physics.collider Property layer: manifest.lua declares no layer named player.",
+      "onlr.check reports a layer that the manifest does not declare")
+    -- one that a property holds by its default is one too
+    test.call("onlr.setManifest", "layers", { "player" })
+    test.call("onlr.setProperty", "nodes/other.lua", otherTree.id, "physics.collider", "layer", nil)
+    check(layerErrors():find("declares no layer named default", 1, true), "also a property's default: " .. layerErrors())
+    test.call("onlr.setManifest", "layers", nil)
+
     -- what a node itself lacks is told once, as an error
     write("nodes/lacking.lua", 'return { format = 1, id = "l4ck1n", name = "Lacking", components = { bump = { body = {} } } }\n')
     test.call("onlr.added", "nodes/lacking.lua")
