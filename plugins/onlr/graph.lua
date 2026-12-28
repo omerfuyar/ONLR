@@ -87,7 +87,9 @@ function Graph.create(panel, saved)
     for _, id in ipairs(type(saved.unfolded) == "table" and saved.unfolded or {}) do
       self.folded[id] = false
     end
-    if type(saved.file) == "string" and project.graphKind(saved.file) then
+    -- a kept panel's file may be gone since, as a node view's may (DESIGN 13.2)
+    local kept = type(saved.file) == "string" and project.graphKind(saved.file) and project.file(saved.file)
+    if kept and not kept.missing then
       self.file = saved.file
       self.kind = project.graphKind(saved.file)
     end

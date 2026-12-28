@@ -311,7 +311,8 @@ local function readFile(path)
   local kind = kindOf(path)
   ---@type onlr.editor.File
   local file = { path = path, kind = kind, dirty = false, handwritten = false }
-  local text = format.readFile(absolute(path))
+  -- fs is not asked to read a file that is not there, as it would warn of it in the console: the file's own error says so where it is shown
+  local text = fs.info(absolute(path)) and format.readFile(absolute(path))
   if not text then
     file.error = path .. ": no such file"
     file.missing = true

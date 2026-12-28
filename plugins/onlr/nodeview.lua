@@ -78,7 +78,8 @@ View.__index = View
 
 local views = {} ---@type table<ecs.Panel, onlr.editor.View>
 local focused ---@type onlr.editor.View? the node view that had the focus last
--- the node view without a dropdown that had the focus last, the Node workspace's, whose node file a view that follows it shows (DESIGN 13.9)
+-- the node view without a dropdown that had the focus last, or that was seen first, while none had it: the Node workspace's, whose node file a
+-- view that follows it shows (DESIGN 13.9)
 local main ---@type onlr.editor.View?
 -- the node view that shows the running game while it plays, the one that had the focus last at Play; the others keep their files (DESIGN 12.6)
 local gameView ---@type onlr.editor.View?
@@ -314,16 +315,22 @@ local function viewOf(file, mainOnly)
   return found
 end
 
--- The Node workspace's node file: of the node view without a dropdown that had the focus last, else of any such view (DESIGN 13.9).
-local function mainFile()
-  local view = main and views[main.panel] and main or nil
-  if not view then
-    for _, other in pairs(views) do
-      if not other.picker and other.file and (not view or other.id < view.id) then
-        view = other
-      end
+-- Of the node views without a dropdown that fit, the one made first.
+---@param fits fun(view: onlr.editor.View): boolean
+---@return onlr.editor.View?
+local function firstView(fits)
+  local found
+  for _, view in pairs(views) do
+    if not view.picker and fits(view) and (not found or view.id < found.id) then
+      found = view
     end
   end
+  return found
+end
+
+-- The Node workspace's node file: of the main node view, else of the first one that shows a file (DESIGN 13.9).
+local function mainFile()
+  local view = main and views[main.panel] and main.file and main or firstView(function(other) return other.file ~= nil end)
   return view and view.file
 end
 
@@ -415,12 +422,7 @@ local function openFile(file, paths)
     return
   end
   -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
-  local empty
-  for _, other in pairs(views) do
-    if not view and not empty and not other.file and not other.picker then
-      empty = other
-    end
-  end
+  local empty = not view and firstView(function(other) return not other.file end) or nil
   if gameView and gameView == (view or empty) then
     gameView = nil
   end
@@ -446,12 +448,8 @@ local function openFile(file, paths)
     end
     return
   end
-  local target = main and views[main.panel] and main.panel or nil
-  for panel, other in pairs(views) do
-    if not target and not other.picker then
-      target = panel
-    end
-  end
+  local beside = main and views[main.panel] and main or firstView(function() return true end)
+  local target = beside and beside.panel or nil
   -- A node file opens in the Node workspace's views, and their workspace shows first, as a panel opens beside a target of the shown
   -- workspace: so a file opened from the Script workspace, whose view follows its dropdown, shows in the Node workspace, and the
   -- Script workspace stays as it was (DESIGN 13.3). With no view without a dropdown, the new one opens in the workspace named Node, as
@@ -551,7 +549,7 @@ end
 function View.create(panel, saved, version)
   local self = setmetatable({
     panel = panel, id = runners.newViewId(), x = -40, y = -40, zoom = 1, width = 0, height = 0, scale = 1, chosen = {},
-    visible = true, nodes = {}, byPath = {}, indexOf = {}, overlays = {},
+    visible = false, nodes = {}, byPath = {}, indexOf = {}, overlays = {},
   }, View)
   if version == STATE_VERSION and type(saved) == "table" then
     self.file = saved.file
@@ -573,7 +571,9 @@ function View.create(panel, saved, version)
       self.y = self.y - HEADER
     end
   end
-  if self.file and not project.file(self.file) then
+  -- a kept view may show a file that is gone since (DESIGN 13.2)
+  local shown = self.file and project.file(self.file)
+  if not shown or shown.missing then
     self.file = nil
   end
   if self.follow then
@@ -609,6 +609,15 @@ function View:event(event)
     end
   elseif kind == "shown" then
     self.visible = true
+    -- until a node view gets the focus, as in a kept layout that had it in another panel, the first one seen is the main one, and the
+    -- hierarchy and the inspector show its file (DESIGN 13.2)
+    if not main and not self.picker and self.file then
+      main = self
+      refollow()
+      if not project.chosen().file then
+        project.choose(self.file, self.chosen, true)
+      end
+    end
   elseif kind == "hidden" then
     self.visible = false
   elseif kind == "pointerLeave" then
@@ -733,18 +742,18 @@ ecs.panel.registerType({
 
 -- The project's events
 
-ecs.event.subscribe("onlr.opened", function()
+ecs.event.subscribe("onlr.opened", function(_, value)
+  -- The project that was open already keeps its views. As the editor starts, the command line's project may have taken the place of the kept
+  -- session's, whose news comes only now (DESIGN 13.2).
+  if value.already or value.folder ~= project.folder() then
+    return
+  end
   console.setFolder(project.folder())
   runners.restartPreview()
+  -- The start node opens when no node view shows a file: in one of them, or in a new one, which a kept layout goes without.
   local manifest = project.manifest()
-  for _, view in pairs(views) do
-    if not view.file or not project.file(view.file) then
-      view:show(nil)
-    end
-  end
-  -- The start node opens: in a node view that shows no file, or in a new one.
   local start = manifest and manifest.startNode
-  if start and project.file(start) and not viewOf(start, true) then
+  if start and not mainFile() and (not value.restored or firstView(function() return true end)) then
     openFile(start)
     project.choose(start, {}, true)
   end

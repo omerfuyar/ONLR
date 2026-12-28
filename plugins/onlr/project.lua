@@ -102,10 +102,17 @@ local function open(folder, restoring)
   end
   folder = at
 
+  -- The project that is open stays as it is, such as the one of the editor's kept session when the command line names it too: opened again, it
+  -- would go back to the older layout of its own session (DESIGN 13.2). The news of it closes the Start panel, as ever.
+  if cache.P and cache.P.folder == folder then
+    ecs.event.emit("onlr.opened", { folder = folder, already = true })
+    return true
+  end
+
   -- The project that is left keeps its layout and what the editor remembers of it, in its own session, written while it is still open, so
   -- the session names it (DESIGN 13.2). A fresh run of OpenECS keeps nothing, so it neither writes a project's session nor opens one.
   local fresh = ecs.app.isFresh()
-  local leaving = not fresh and cache.P and cache.P.folder ~= folder and cache.P.folder
+  local leaving = not fresh and cache.P and cache.P.folder
   if leaving then
     local saved, message = ecs.session.save(leaving .. SESSION_FILE)
     if not saved then
@@ -177,7 +184,7 @@ local function open(folder, restoring)
   if RECENT_FILE then
     format.writeFile(RECENT_FILE, format.write({ format = format.FORMAT, folders = recent }, "data"))
   end
-  ecs.event.emit("onlr.opened", { folder = folder })
+  ecs.event.emit("onlr.opened", { folder = folder, restored = restoring })
   offerRecovery()
   return true
 end
@@ -279,7 +286,11 @@ end
 ---@param unrecorded boolean?
 ---@param held boolean? the node that holds a graph, which the graph chose: the files panel stays where it is (DESIGN 13.7, 13.9)
 local function choose(file, paths, unrecorded, held)
-  local p = assert(cache.P)
+  local p = cache.P
+  -- a node view that is shown or gets the focus asks this just after the project closed too, before the news of that comes to it
+  if not p then
+    return
+  end
   -- A copy, so that the caller's list does not change a record.
   local chosen = { file = file, paths = format.copy(paths or {}), held = held or nil }
   if not unrecorded and not sameChoice(p.chosen, chosen) then
