@@ -546,7 +546,7 @@ Keep HUD nodes outside `World` so they stay screen-fixed. Move cameras via `worl
 
 By default, a `640 × 360` game draws at native `1:1` pixels in the top-left corner of larger windows. Click **Scale to the window** in **Project settings › Window** to create `nodes/top.lua` if missing and give it a **Screen** (`onlr.screen`, part of the engine) of your window's size.
 
-Enable **Resizable** or **Fullscreen** in **Project settings**, and configure `onlr.screen` options (**Pixel perfect**, **Canvas**, and **Mode**: `fixed`, `window`, `expand`, `keepWidth`, `keepHeight` — DESIGN 11.10). A camera under the screen automatically inherits the screen size (`0 × 0`). Any HUD in `top.lua` with a positive **Z** (such as `100`) draws above levels.
+Enable **Resizable** or **Fullscreen** in **Project settings**, and configure `onlr.screen` options (**Mode**: `fixed`, `window`, `expand`, `keepWidth` or `keepHeight`; **Scaling**: `draw` or `canvas`; and **Pixel perfect** — DESIGN 11.10). A camera under the screen automatically inherits the screen size (`0 × 0`). Any HUD in `top.lua` with a positive **Z** (such as `100`) draws above levels.
 
 Use the **Game** toolbar's window size dropdown (**Manifest**, phone/tablet presets), **Turn** (swap width/height), and **Touch** (simulate single-finger touch from mouse) to test mobile layouts directly on desktop.
 
