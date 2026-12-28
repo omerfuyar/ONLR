@@ -208,28 +208,31 @@ return {
     check(found[1] == "Function Marker:load components/marker.lua:8", "the search finds the function: " .. tostring(found[1]))
     test.key("Escape")
     waitUntil(test, function() return test.call("onlr.paletteShown") == nil end, 2)
-    -- a function that is a value, of a table or of a local, is found by its name too
-    help.write("steps.lua", "local Steps = {}\n\nSteps.walkFar = function() end\nlocal walkNear = function() end\nSteps.near = walkNear\n\nreturn Steps\n")
+    -- a function that is a value, of a table or of a local, is found by its name too; the closest results come first (DESIGN 13.8): the
+    -- name itself, then those that start with what is typed, then those that hold it, whatever the order of their files and lines
+    help.write("moves.lua", "local Moves = {}\n\nMoves.walkFar = function() end\nlocal walkNear = function() end\nlocal tipOver = function() end\n"
+      .. "Moves.near = walkNear\nMoves.over = tipOver\n\nreturn Moves\n")
     test.wait(1)
     test.key("Ctrl+K")
     waitUntil(test, function() return test.call("onlr.paletteShown") ~= nil end, 2)
-    test.text("walk")
-    local function walks()
-      local p = test.call("onlr.paletteShown")
-      local lines = {}
-      for _, line in ipairs(p and p.shown or {}) do
-        if line:find("steps.lua:", 1, true) then
-          lines[#lines + 1] = line
-        end
+    local function firstTwo(query, wanted)
+      test.key("Ctrl+A")
+      test.text(query)
+      local function shown()
+        local p = test.call("onlr.paletteShown")
+        return table.concat(p and p.shown or {}, ", ", 1, math.min(2, #(p and p.shown or {})))
       end
-      table.sort(lines)
-      return table.concat(lines, ", ")
+      waitUntil(test, function() return shown() == wanted end, 4)
+      check(shown() == wanted, "the first results of " .. query .. ": " .. shown())
     end
-    waitUntil(test, function() return walks() ~= "" end, 4)
-    check(walks() == "Function Steps.walkFar steps.lua:3, Function walkNear steps.lua:4", "the search finds functions given as values: " .. walks())
+    firstTwo("walk", "Function walkNear moves.lua:4, Function Moves.walkFar moves.lua:3")
+    test.key("Down")
+    waitUntil(test, function() return test.call("onlr.paletteShown").selected == 2 end, 2)
+    firstTwo("TIP ", "Node Tip nodes/part.lua, Function tipOver moves.lua:5")
+    check(test.call("onlr.paletteShown").selected == 1, "typing chooses the first again")
     test.key("Escape")
     waitUntil(test, function() return test.call("onlr.paletteShown") == nil end, 2)
-    help.remove(test, "steps.lua")
+    help.remove(test, "moves.lua")
     test.wait(0.3)
     test.click(view.x + 5, view.y + view.height - 5)
     test.wait()
