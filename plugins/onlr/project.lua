@@ -78,6 +78,19 @@ local function addLove(folder)
   end
 end
 
+---Says in a message box why a folder does not open, as nothing else would show it to the user who named it in a dialog or on the command
+---line: the console may be behind another panel (DESIGN 13.2). A headless run has no box, and says it in the log.
+---@param why string
+---@return false
+local function refuse(why)
+  if ecs.app.isHeadless() then
+    ecs.log.error(why)
+  else
+    ecs.dialog.showMessage("Open project", why, { "OK" })
+  end
+  return false
+end
+
 ---Opens the project that holds a file or a folder.
 ---@param folder string
 ---@param restoring boolean? true while the editor restores its own session, whose layout is the project's already
@@ -95,8 +108,8 @@ local function open(folder, restoring)
   while not fs.info(at .. "manifest.lua") do
     local up = at:match("^(.*/)[^/]+/$")
     if not up then
-      say(folder .. " is not a project of ONLR: it has no manifest.lua")
-      return false
+      local named = folder:gsub("(.)/$", "%1")
+      return refuse(info and ("%s is not an ONLR project: it has no manifest.lua."):format(named) or ("There is no folder %s."):format(named))
     end
     at = up
   end
