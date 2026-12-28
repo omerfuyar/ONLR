@@ -52,7 +52,6 @@ Pending areas, planned with the owner before building:
   - Node view: camera preview inset.
   - Inspector: color-picker eyedropper.
   - Files: favorite folders.
-  - Running game: Shape tool handles in running view (DESIGN 12.6).
   - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).

@@ -233,6 +233,27 @@ function viewinput.menu(self, _, x, y, functions)
   })
 end
 
+---Ends a drag that changes nodes, or that chooses them, as Escape does (DESIGN 13.3): the preview, or the running game, gets back what
+---they had before it.
+---@param self onlr.editor.View
+---@return boolean ended false without such a drag
+function viewinput.cancelDrag(self)
+  local d = self.drag
+  if not d or d.kind == "pan" then
+    return false
+  end
+  self.drag, self.press = nil, nil
+  if d.kind ~= "rectangle" then
+    if self.live then
+      changes.cancel()
+    else
+      runners.dropChanges(self.file)
+    end
+  end
+  self.panel:redraw()
+  return true
+end
+
 ---@param self onlr.editor.View
 ---@param event table
 ---@param picking onlr.editor.Picking?
@@ -267,7 +288,7 @@ function viewinput.pointer(self, event, picking, pick)
       self.press = { x = x, y = y, found = {}, handle = handle, wasChosen = true }
       self.point = handle.index and handle or nil
       self.panel:redraw()
-    elseif event.button == 1 and self.file and not self.live and project.tool() == "shape" and self.lastDown
+    elseif event.button == 1 and (self.file or self.live) and project.tool() == "shape" and self.lastDown
       and (event.clicks or 1) >= 2 and math.abs(self.lastDown.x - x) <= 3 and math.abs(self.lastDown.y - y) <= 3
       and shapetool.addPoint(self, x, y, event.ctrl) then
       -- a second press there, which the system counts as a double click (OpenECS DESIGN 8), added a point
@@ -277,7 +298,7 @@ function viewinput.pointer(self, event, picking, pick)
       local path, axis = self:handleAt(x, y)
       self.press = { x = x, y = y, found = { path }, axis = axis, wasChosen = true }
     elseif event.button == 1 and (self.file or self.live) then
-      if project.tool() == "shape" and not self.live then
+      if project.tool() == "shape" then
         self.point = nil
         self.lastDown = { x = x, y = y }
       end
@@ -379,7 +400,7 @@ function viewinput.pointer(self, event, picking, pick)
       elseif #found == 0 then
         -- a click on empty space clears the choice, with every tool (DESIGN 13.3); the Shape tool clears it once the time of a double
         -- click has passed without a second press, which adds a point beside the shape in its place
-        if project.tool() == "shape" and not self.live and #self.chosen > 0 then
+        if project.tool() == "shape" and #self.chosen > 0 then
           self.clearing = ecs.timer.start(tools.DOUBLE_CLICK, false, function()
             self.clearing = nil
             self:choose({})

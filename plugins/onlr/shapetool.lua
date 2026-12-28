@@ -1,10 +1,12 @@
 -- The node view's Shape tool (DESIGN 13.3): the handles of the chosen nodes, what a drag of one changes, and the points of a shape.
--- One chosen node has its handles in its own space. Several have one box around them, in the world, whose handles size them as one.
+-- One chosen node has its handles in its own space. Several have one box around them, in the world, whose handles size them as one. In the
+-- view of the running game, the tool changes the running node, and the inspector's Keep writes that into the node file (DESIGN 12.6).
 
 local format = require("format")
 local project = require("project")
 local resolve = require("resolve")
 local runners = require("runners")
+local changes = require("runningchanges")
 local tools = require("nodeviewtools")
 
 -- the engine's types that have a size, with the properties that the tool drags, which the preview reads too
@@ -48,8 +50,23 @@ function shapetool.setInspected(file, typeName, name, value)
   inspected = file and { file = file, type = typeName, name = name, value = value } or nil
 end
 
+-- A node of the view: its file's, or what the running game sent of it, which comes for the chosen one alone; nil for none.
+---@param self onlr.editor.View
+---@param path string
+---@return table?
+local function nodeOf(self, path)
+  if not self.live then
+    return project.tree(self.file).index[path]
+  end
+  for _, node in ipairs(runners.running.values or {}) do
+    if tostring(node.n) == path then
+      return node
+    end
+  end
+end
+
 -- The components of a node that the tool sizes, in the order of SIZES; the one that a drag changes, here or in the inspector, with its
--- values of now, which the history gets at the release.
+-- values of now, which the history gets at the release. The running game has them already.
 ---@param self onlr.editor.View
 ---@return onlr.editor.Sized[]
 local function sizedOf(self, node, path)
@@ -58,12 +75,12 @@ local function sizedOf(self, node, path)
     local typeName = size.type
     local component, info = node.components[typeName], project.typeInfo(typeName)
     if component and info then
-      local values, decls = resolve.withDefaults(component.values, info), {}
-      local change = self.drag and self.drag.kind == "shape" and self.drag.changes[path]
+      local values, decls = resolve.withDefaults(self.live and component or component.values, info), {}
+      local change = not self.live and self.drag and self.drag.kind == "shape" and self.drag.changes[path]
       for name, value in pairs(change and change.values and change.values[typeName] or {}) do
         values[name] = value
       end
-      if inspected and inspected.file == self.file and inspected.type == typeName then
+      if not self.live and inspected and inspected.file == self.file and inspected.type == typeName then
         values[inspected.name] = inspected.value
       end
       for _, decl in ipairs(info.properties) do
@@ -97,7 +114,7 @@ end
 ---@return onlr.editor.Handle[] handles, onlr.editor.Sized? pointed
 local function nodeHandles(self, path)
   local placed = self.byPath[path]
-  local node = placed and project.tree(self.file).index[path]
+  local node = placed and nodeOf(self, path)
   if not node then
     return {}
   end
@@ -140,12 +157,11 @@ function shapetool.box(self)
   return x1 and { x1, y1, x2 - x1, y2 - y1 } or nil
 end
 
----The Shape tool's handles, the last drawn first under the pointer, and the chosen node's shape while it has points. A view of the running
----game has none, as the tool writes the node file.
+---The Shape tool's handles, the last drawn first under the pointer, and the chosen node's shape while it has points.
 ---@param self onlr.editor.View
 ---@return onlr.editor.Handle[] handles, onlr.editor.Sized? pointed
 function shapetool.handles(self)
-  if self.live or not self.file then
+  if not self.live and not self.file then
     return {}
   elseif #self.chosen == 1 then
     return nodeHandles(self, self.chosen[1])
@@ -253,11 +269,11 @@ end
 ---@param self onlr.editor.View
 ---@return string[]
 local function inOrder(self)
-  local index, depth, paths = project.tree(self.file).index, {}, {}
+  local depth, paths = {}, {}
   for i, path in ipairs(self.chosen) do
-    local node, level = index[path], 0
-    while node do
-      node, level = node.parent, level + 1
+    local placed, level = self.byPath[path], 0 ---@type table?, integer
+    while placed do
+      placed, level = tools.above(self, placed), level + 1
     end
     depth[path], paths[i] = level, path
   end
@@ -274,28 +290,28 @@ end
 ---@param self onlr.editor.View
 ---@param handle onlr.editor.Handle
 function shapetool.start(self, handle)
-  local index = project.tree(self.file).index
   local d = { kind = "shape", handle = handle, nodes = {}, changes = {} }
   local movedBy = {} -- the node, for each path that the drag moves, of the nodes of the box
   for _, path in ipairs(inOrder(self)) do
-    local node, placed = index[path], self.byPath[path]
+    local node, placed = nodeOf(self, path), self.byPath[path]
     if node and placed then
       -- the nearest node above it that is chosen too: one that is scaled carries this node with it, and one whose own sizes grow only
       -- moves it
-      local above, holder = node.parent, nil
+      local parent = tools.above(self, placed)
+      local above, holder = parent, nil
       while above and not holder do
         holder = movedBy[above.path]
-        above = above.parent
+        above = tools.above(self, above)
       end
       local n = {
-        path = path, list = sizedOf(self, node, path),
+        path = path, node = node, list = sizedOf(self, node, path),
         -- a node that shows more than its components with a size, such as a sprite beside its shape, is scaled, so they stay together
         sized = placed.sized == true,
         -- a node that shows nothing and holds nothing, such as a place where enemies start, only moves
-        scaled = placed.rect ~= nil or #node.children > 0,
+        scaled = placed.rect ~= nil or node.children ~= nil and #node.children > 0,
         holder = holder, carried = holder ~= nil and (holder.carried or not holder.sized),
         place = { table.unpack(placed.place) }, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        parentPlace = node.parent and self.byPath[node.parent.path] and self.byPath[node.parent.path].place or tools.IDENTITY,
+        parentPlace = parent and parent.place or tools.IDENTITY,
       }
       movedBy[path] = n
       if not n.carried then
@@ -305,6 +321,9 @@ function shapetool.start(self, handle)
   end
   d.box = #self.chosen > 1 and handle.rect or nil
   d.place = { table.unpack(handle.placed.place) }
+  -- a drag that sets a component's values alone leaves the node's place to the running game, which may move it meanwhile
+  local decls = handle.sized and handle.sized.decls or {}
+  d.follows = handle.name ~= nil or decls.origin ~= nil or decls.x ~= nil
   self.drag = d.nodes[1] and d or nil
 end
 
@@ -396,49 +415,79 @@ local function sizeBox(d, x, y, ctrl, shift)
 end
 
 -- The drag of a point, to the grid's nearest while it snaps, or of a circle's edge, in steps of the grid's width.
-local function movePoint(d, x, y, ctrl)
+local function movePoint(d, x, y, ctrl, live)
   local h, value = d.handle, nil
   if h.middle then
     value = fitted(h.sized.decls.radius, tools.snap(math.sqrt((x - h.middle[1]) ^ 2 + (y - h.middle[2]) ^ 2), ctrl, "x"))
   else
-    value = format.copy(h.sized.values.points)
+    -- the running game gets this point alone, as its scripts may move the others meanwhile
+    value = live and {} or format.copy(h.sized.values.points)
     value[h.index] = { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") }
   end
   d.changes[d.nodes[1].path] = { values = { [h.sized.type] = { [h.name] = value } } }
 end
 
----The drag's step to a point of the panel, which the preview draws; the history gets it at the release.
+---The drag's step to a point of the panel, which the preview or the running game draws; the history gets a node file's at the release.
 ---@param self onlr.editor.View
 function shapetool.move(self, sx, sy, ctrl, shift)
   local d = self.drag --[[@as table]]
-  local x, y = tools.worldToNode(d.place, self:toWorld(sx, sy))
+  local now = self.live and d.follows and self.byPath[d.nodes[1].path]
+  local x, y = tools.worldToNode(now and now.place or d.place, self:toWorld(sx, sy))
   if d.box then
     sizeBox(d, x, y, ctrl, shift)
   elseif d.handle.edges then
     sizeNode(d, x, y, ctrl, shift)
   else
-    movePoint(d, x, y, ctrl)
+    movePoint(d, x, y, ctrl, self.live)
   end
-  for path, change in pairs(d.changes) do
-    runners.change(self.file, path, change.fields, change.values)
+  for _, n in ipairs(d.nodes) do
+    local change = d.changes[n.path]
+    if self.live then
+      changes.set("view", n.node, change, true)
+    else
+      runners.change(self.file, n.path, change.fields, change.values)
+    end
   end
 end
 
----The drag's end: what it changed is one record of the history.
+---The drag's end: what it changed is one record of the history. The running game has it already, and the inspector's Keep offers it.
 ---@param self onlr.editor.View
 ---@param d table the drag
 function shapetool.drop(self, d)
-  if next(d.changes) then
+  if self.live then
+    for _, n in ipairs(d.nodes) do
+      changes.set("view", n.node, d.changes[n.path] or {})
+    end
+  elseif next(d.changes) then
     project.setNodes(self.file, d.changes, (d.handle.edges or d.handle.middle) and "Size" or "Move a point")
   end
 end
 
 -- The points of a shape
 
--- Sets the points of the chosen node's shape, as one change.
+-- Adds a point to the chosen node's shape, or takes one out, as one change of its file; or of the running game, as its list's + and × in the
+-- inspector do.
 ---@param sized onlr.editor.Sized
-local function setPoints(self, sized, points, label)
-  project.setValues(self.file, { self.chosen[1] }, sized.type, { points = points }, label)
+---@param index integer the point's place in the list
+---@param point {x: number, y: number}? the one to add; nil takes out the one there
+local function changePoints(self, sized, index, point)
+  local path = self.chosen[1]
+  if self.live then
+    local node = nodeOf(self, path) --[[@as table]]
+    if point then
+      changes.addItem(node, sized.type, { "points", index }, point)
+    else
+      changes.removeItem(node, sized.type, { "points", index })
+    end
+    return
+  end
+  local points = format.copy(sized.values.points)
+  if point then
+    table.insert(points, index, point)
+  else
+    table.remove(points, index)
+  end
+  project.setValues(self.file, { path }, sized.type, { points = points }, point and "Add a point" or "Remove a point")
 end
 
 -- A double click adds a point to the chosen node's shape: between the two neighbouring points whose line is under the pointer, or after
@@ -449,7 +498,7 @@ function shapetool.addPoint(self, sx, sy, ctrl)
   if not sized then
     return false
   end
-  local placed, points = self.byPath[self.chosen[1]], format.copy(sized.values.points)
+  local placed, points = self.byPath[self.chosen[1]], sized.values.points
   local at = #points + 1
   for i = 2, #points do
     local ax, ay = self:toScreen(tools.nodeToWorld(placed, points[i - 1].x or 0, points[i - 1].y or 0))
@@ -462,8 +511,7 @@ function shapetool.addPoint(self, sx, sy, ctrl)
     end
   end
   local x, y = tools.worldToNode(placed.place, self:toWorld(sx, sy))
-  table.insert(points, at, { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") })
-  setPoints(self, sized, points, "Add a point")
+  changePoints(self, sized, at, { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") })
   self.point = { sized = sized, name = "points", index = at }
   return true
 end
@@ -476,9 +524,7 @@ function shapetool.removePoint(self)
   if not (p and sized and p.name == "points" and sized.values.points[p.index]) then
     return false
   end
-  local points = format.copy(sized.values.points)
-  table.remove(points, p.index)
-  setPoints(self, sized, points, "Remove a point")
+  changePoints(self, sized, p.index)
   self.point = nil
   return true
 end

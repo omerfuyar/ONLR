@@ -521,6 +521,7 @@ View.drop = viewinput.drop
 View.fit = viewinput.fit
 View.glideTo = viewinput.glideTo
 View.stopGlide = viewinput.stopGlide
+View.cancelDrag = viewinput.cancelDrag
 
 local functions
 
@@ -818,12 +819,15 @@ local function followRunning()
     gameView = viewForGame()
   end
   local n = shared.runningNode
+  -- the hierarchy shows the tree, and the chosen node's values show in the inspector and as the handles in the game's own view, which stays
+  -- beside a view of a file
+  runners.watch(shared.running, n and (shared.running or gameView) and { n } or {})
   for _, view in pairs(views) do
     view:setLive(view == gameView)
     if view == gameView then
       local chosen = n and { tostring(n) } or {}
       if not format.same(view.chosen, chosen) then
-        view.chosen = chosen
+        view.chosen, view.point = chosen, nil
         view:sync()
         view.panel:redraw()
       end
@@ -1009,16 +1013,19 @@ functions = {
   end },
   watch = { sig = "void(bool tree, value nodes)", doc = "Ask the running game for its tree, and for the values of nodes", fn = runners.watch },
   previewReady = { sig = "bool()", doc = "Whether the preview runs", fn = runners.previewReady },
-  view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = viewOf },
+  view = { sig = "value(string file)", doc = "The node view of a node file: its place, zoom and the nodes' bounds", fn = function(file)
+    local view = viewOf(file)
+    return view and { x = view.x, y = view.y, zoom = view.zoom, nodes = view.nodes } or nil
+  end },
   deleteChosen = { sig = "void()", doc = "Delete the selected nodes, blocks or Shape point", fn = function()
     if graphFocused("deleteChosen") then
       return
     end
-    if refuseRunning() then
+    local view = shared.running and gameView or current()
+    if view and project.tool() == "shape" and view.point and shapetool.removePoint(view) then
       return
     end
-    local view = current()
-    if view and project.tool() == "shape" and view.point and shapetool.removePoint(view) then
+    if refuseRunning() then
       return
     end
     onChosen(function(file, paths)
@@ -1051,7 +1058,10 @@ functions = {
       view:fit()
     end
   end },
-  cancelPick = { sig = "void()", doc = "Stop picking a node for a property, or painting tiles", fn = function()
+  cancelPick = { sig = "void()", doc = "End a drag in the node view and put its nodes back, or stop picking a node or painting tiles", fn = function()
+    if focused and views[focused.panel] and focused:cancelDrag() then
+      return
+    end
     if tile.tool() then
       tile.setTool(nil)
     end

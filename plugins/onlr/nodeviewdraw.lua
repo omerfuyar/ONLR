@@ -490,6 +490,14 @@ function viewdraw.applyMessage(view, kind, message, block, size)
       view:fit()
     end
     view.panel:redraw()
+  end
+  if kind == "bounds" and view.live then
+    -- the running game sends the parts of the chosen node's bounds each time, as they may change while the whole stays the same
+    for _, path in ipairs(view.chosen) do
+      if view.byPath[path] then
+        view.byPath[path].parts = (message.parts or {})[path]
+      end
+    end
   elseif kind == "error" then
     view.error = tostring(message.message)
     view:dropImage()

@@ -165,7 +165,9 @@ end
 -- which records and order count: the first frame of a view, or the next after the editor asked them all again, sends every record, as
 -- full; the next, only the records that changed or came into the view since the last, then the numbers of all the nodes, in the order
 -- of drawing, only when that order changed, as when a node came or went. So a game whose nodes stand still sends next to nothing.
--- The records are written into one of the view's two buffers, and compared with the other, which holds the last frame's.
+-- The records are written into one of the view's two buffers, and compared with the other, which holds the last frame's. The message's text
+-- has the parts of the chosen node's bounds, which the Shape tool's handles are on (DESIGN 13.3), each time: they may change while its record,
+-- which holds them all together, stays the same.
 local function boundsMessage(view, nodes, extents)
   local count = #nodes
   local current = records.buffer(view.spare, count)
@@ -182,7 +184,11 @@ local function boundsMessage(view, nodes, extents)
   end
   local last = view.last
   view.spare, view.last = last and last.buffer, { buffer = current, index = index, count = count }
-  local message = { type = "bounds", view = view.id, errors = errors }
+  local message = { type = "bounds", view = view.id, errors = errors, parts = {} }
+  for id in pairs(view.chosen) do
+    local node = byNumber[tonumber(id)]
+    message.parts[id] = node and not node._gone and treeview.partsOf(node) or nil
+  end
   if not last then
     message.full, message.records = true, count
     return message, ffi.string(data, count * records.BYTES)

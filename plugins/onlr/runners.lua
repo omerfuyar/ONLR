@@ -884,8 +884,11 @@ end
 ---@param tree boolean
 ---@param nodes integer[] the nodes' numbers
 function runners.watch(tree, nodes)
-  runners.watching = { type = "watch", tree = tree, nodes = nodes }
-  send(game, runners.watching)
+  local asked = { type = "watch", tree = tree, nodes = nodes }
+  if not format.same(asked, runners.watching) then
+    runners.watching = asked
+    send(game, asked)
+  end
 end
 
 ---A value of a running node: a field, or one of a component's by the path of names and items' numbers to it.
