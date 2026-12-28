@@ -9,10 +9,8 @@ local ffi = require("ffi")
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
-local component = require("onlr.library.component")
 local checks = require("onlr.library.checks")
-local curve = require("onlr.library.curve")
-local gradient = require("onlr.library.gradient")
+local property = require("onlr.library.property")
 local nodes = require("onlr.library.node")
 
 local game = {}
@@ -45,6 +43,8 @@ local lastTree, treeTime, valuesTime = nil, 0, 0
 local sentVersion
 local sentNames = setmetatable({}, { __mode = "k" })
 local statsTime, statsFrames = 0, 0
+-- the number of the editor's last change that was made here, which the values name, so the editor knows which of its own they lack
+local made = 0
 
 -- The running tree: each node's number, name, parent and components' types.
 local function tree()
@@ -308,39 +308,52 @@ end
 
 local PLACE = { name = true, posX = true, posY = true, rot = true, sclX = true, sclY = true }
 
--- What a shader's value is to setValue, which knows it by its name alone.
+-- What a shader's value is to change, which knows it by its name alone.
 local SHADERS = { kind = "value" }
 
--- Sets a component's value where a path of names, and of the numbers of a list's items, leads to, such as motion, speed and max: in place,
--- as a script sets it, so whatever else holds the group or the list sees it too. A reference stays, and nothing is set where the game has
--- no such value any more, as after a script took the item out of its list.
-local function setValue(c, properties, path, value)
-  local decl, holder, held = { fields = {} }, nil, c ---@type table, any, any
-  for _, p in ipairs(properties) do
+-- Changes a component's value where a path of names, and of the numbers of a list's items, leads to, such as motion, speed and max: in place,
+-- as a script does it, so whatever else holds the group or the list sees it too. With the message's edit, it adds the item or takes it out,
+-- which a script does with table.insert and table.remove. A reference stays, and nothing changes where the game has no such value any more, as
+-- after a script took the item out of its list.
+---@param r onlr.Record
+---@param message table
+local function change(r, message)
+  local decl, holder = { fields = {} }, r.component ---@type table, any
+  for _, p in ipairs(r.type.properties) do
     decl.fields[p.name] = p.decl
   end
-  for _, step in ipairs(path) do
+  local path, edit = message.path, message.edit
+  for i, step in ipairs(path) do
+    holder = i == 1 and holder or holder[path[i - 1]]
     local inside = decl.fields and decl.fields[step] or decl.item or decl.kind == "values" and SHADERS or nil
-    holder, held = held, type(held) == "table" and held[step]
-    if not inside or type(holder) ~= "table" or held == nil and decl.item then
+    if not inside or type(holder) ~= "table" or decl.item and holder[step] == nil and edit ~= "add" then
       return
     end
     decl = inside
   end
-  -- a kind that names a file, a node or a component is one that can name none
-  if decl.fields or decl.item or checks.isNone(decl.kind, "") then
-    return
-  elseif decl.kind == "curve" then
-    value = curve.new(value)
-  elseif decl.kind == "gradient" then
-    value = gradient.new(value)
+  local last = path[#path]
+  -- a value goes from its form in a node file to the component's, as when the engine loads one
+  local function value()
+    if decl == SHADERS then
+      return message.value
+    end
+    local ctx = { file = "the editor", node = r.node.name, component = r.type.name, holds = r.holds, lenient = true }
+    return property.convert(decl, message.value, ctx, tostring(last), function() end)
   end
-  holder[path[#path]] = value
+  if edit == "add" then
+    table.insert(holder, math.min(last, #holder + 1), value())
+  elseif edit == "remove" then
+    table.remove(holder, last)
+  elseif not (decl.fields or decl.item or checks.isNone(decl.kind, "")) then
+    -- a kind that names a file, a node or a component is one that can name none
+    holder[last] = value()
+  end
 end
 
 -- A new value for a running node, set between two frames, as a script sets a field.
 -- A node's active and z and a component's enabled are set through their functions.
 function handlers.set(message)
+  made = message.number
   local node = byNumber[message.node]
   if not node or node._gone then
     return
@@ -353,7 +366,7 @@ function handlers.set(message)
     if message.path[1] == "enabled" then
       c:setEnabled(message.value)
     else
-      setValue(c, component.type(message.component).properties, message.path, message.value)
+      change(life.records[c], message)
     end
   elseif PLACE[message.field] then
     node[message.field] = message.value
@@ -422,7 +435,7 @@ local function frame()
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now
-    link.send({ type = "values", nodes = values() })
+    link.send({ type = "values", nodes = values(), made = made })
   end
 end
 

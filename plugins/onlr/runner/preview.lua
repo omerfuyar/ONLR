@@ -294,10 +294,13 @@ local function answer(name)
 end
 
 -- What the editor asks of a shader (DESIGN 6.7, 12.5): the values that a GLSL file's text declares, with their notes, or an
--- ira-shader's properties; the error of a shader that does not compile, or of a graph that cannot be built, with the block that
--- it names; and a warning when it fails as GLSL ES, which a phone runs, or asks for GLSL 3.
+-- ira-shader's properties, and with what each starts with; the error of a shader that does not compile, or of a graph that cannot be built,
+-- with the block that it names; and a warning when it fails as GLSL ES, which a phone runs, or asks for GLSL 3.
 local function answerShader(path)
   local read = shaders.read(path)
+  for _, value in ipairs(read.values --[[@as table[] ]]) do
+    value.start = shaders.start(value)
+  end
   local out = { type = "shaderAnswer", path = path, values = read.values, error = read.error, block = read.block }
   local text = read.text
   if text then

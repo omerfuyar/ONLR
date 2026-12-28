@@ -117,6 +117,30 @@ function resolve.keyOf(path)
   return key
 end
 
+---The path that a value's key says.
+---@param key string
+---@return (string|integer)[]
+function resolve.pathOf(key)
+  local path = {}
+  for mark, step in ("." .. key):gmatch("([.#])([^.#]+)") do
+    path[#path + 1] = mark == "#" and tonumber(step) or step
+  end
+  return path
+end
+
+---The shader whose values a group holds: the one that a property beside them names (DESIGN 6.7).
+---@param decl table the group's declaration
+---@param get fun(name: string): any a field's value
+---@return string? path
+function resolve.shaderBeside(decl, get)
+  for _, field in ipairs(decl.fields or {}) do
+    local path = field.kind == "shader" and get(field.name)
+    if type(path) == "string" then
+      return path
+    end
+  end
+end
+
 ---Sets a value in what a change gives a component, which holds each property whole: as the component has it, with the new value where its
 ---path leads, such as to a group's field (project.setNodes).
 ---@param values table<string, any> the change's

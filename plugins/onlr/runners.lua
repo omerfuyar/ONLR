@@ -7,7 +7,7 @@ local console = require("console")
 local link = require("link")
 local runtimes = require("runtimes")
 local runnerlink = require("runnerlink")
-local resolve = require("resolve")
+local format = require("format")
 
 local start, send, cleanup, stop = runnerlink.start, runnerlink.send, runnerlink.cleanup, runnerlink.stop
 local sayError, sayWarning, pixelsOf, read = runnerlink.sayError, runnerlink.sayWarning, runnerlink.pixelsOf, runnerlink.read
@@ -39,9 +39,18 @@ ecs.timer.start(0.1, true, function()
   clock = clock + 0.1
 end)
 
----The running game: whether it is paused, or halted at an error, what the game sent of it, and what the user changed in its nodes, by
----their numbers as text.
-runners.running = { playing = false, paused = false, tree = nil, values = nil, changed = nil }
+---The running game: whether it is paused, or halted at an error, and what the game sent of it; and what the user changed in its nodes, by
+---their numbers as text, and the drag that goes on in one, which are runningchanges.lua's.
+---@class onlr.editor.Running
+---@field playing boolean
+---@field paused boolean
+---@field halted boolean?
+---@field tree table?
+---@field values table? of the nodes that the editor watches
+---@field stats table?
+---@field changed table<string, onlr.editor.RunningChange>?
+---@field drag onlr.editor.RunningDrag?
+runners.running = { playing = false, paused = false }
 
 ---Called with each message of the preview for a view: its type, the message, and its block with its size in bytes. The block
 ---lies in the runner's buffer, and is read during the call only.
@@ -756,7 +765,38 @@ function fromGame.stats(message)
   ecs.event.emit("onlr.runningStats")
 end
 
+-- The changes of running nodes that the game has not made yet, as far as it said, in the order sent, and the number of the last one.
+local unmade, lastChange = {}, 0
+
+-- Lays a change over what the game sent of its nodes.
+local function lay(nodes, change)
+  for _, node in ipairs(nodes or {}) do
+    if node.n == change.node and change.field then
+      node[change.field] = change.value
+    elseif node.n == change.node then
+      local held, last = node.components[change.component], #change.path
+      for i = 1, last - 1 do
+        held = type(held) == "table" and held[change.path[i]] or nil
+      end
+      if type(held) == "table" and change.edit == "add" then
+        table.insert(held, math.min(change.path[last], #held + 1), format.copy(change.value))
+      elseif type(held) == "table" and change.edit == "remove" then
+        table.remove(held, change.path[last])
+      elseif type(held) == "table" then
+        held[change.path[last]] = format.copy(change.value)
+      end
+    end
+  end
+end
+
+-- What the game sent before it made the last changes lacks them, so a control would show its old value again for a moment.
 function fromGame.values(message)
+  while unmade[1] and unmade[1].number <= message.made do
+    table.remove(unmade, 1)
+  end
+  for _, change in ipairs(unmade) do
+    lay(message.nodes, change)
+  end
   runners.running.values = message.nodes
   ecs.event.emit("onlr.runningValues")
 end
@@ -801,6 +841,7 @@ function runners.play(startPath)
   end
   game = start("game", startPath)
   runners.running = { playing = game ~= nil, paused = false }
+  unmade, lastChange = {}, 0
   ecs.event.emit("onlr.state")
   return game ~= nil
 end
@@ -847,52 +888,25 @@ function runners.watch(tree, nodes)
   send(game, runners.watching)
 end
 
--- What the user changed in a running node, which the inspector's Keep writes into its node file (DESIGN 12.6): its fields, its
--- components' values by type and key (resolve.keyOf), and its tags, those put on it as true and those taken off as false, as a script may
--- have changed others.
----@class onlr.editor.RunningChange
----@field fields table<string, any>
----@field tags table<string, boolean>
----@field values table<string, table<string, {path: (string|integer)[], value: any}>>
+---A value of a running node: a field, or one of a component's by the path of names and items' numbers to it.
+---@class onlr.editor.RunningTarget
+---@field field string?
+---@field component string?
+---@field path (string|integer)[]?
 
--- Notes a value that the user set. A set of tags is noted as what it changes of those that the game sent last.
-local function noteChange(message)
-  local running, id = runners.running, tostring(message.node)
-  running.changed = running.changed or {}
-  local change = running.changed[id] or { fields = {}, tags = {}, values = {} } ---@type onlr.editor.RunningChange
-  running.changed[id] = change
-  if message.component then
-    change.values[message.component] = change.values[message.component] or {}
-    change.values[message.component][resolve.keyOf(message.path)] = { path = message.path, value = message.value }
-  elseif message.field == "tags" then
-    local had, has = {}, {}
-    for _, node in ipairs(running.values or {}) do
-      for _, tag in ipairs(node.n == message.node and node.tags or {}) do
-        had[tag] = true
-      end
-    end
-    for _, tag in ipairs(message.value) do
-      has[tag] = true
-      if not had[tag] then
-        change.tags[tag] = true
-      end
-    end
-    for tag in pairs(had) do
-      if not has[tag] then
-        change.tags[tag] = false
-      end
-    end
-  else
-    change.fields[message.field] = message.value
-  end
-end
-
----Sets a value of a running node, and notes it, so the user can keep it.
----@param message table the node's number, and a field, or a component and the path of names and items' numbers to its value, with the value
-function runners.set(message)
-  message.type = "set"
-  send(game, message)
-  noteChange(message)
+---Sets a value of a running node (DESIGN 12.6). What the user changes goes through runningchanges.lua, which notes it for Keep.
+---@param node integer its number
+---@param target onlr.editor.RunningTarget
+---@param value any
+---@param edit ("add"|"remove")? puts the value into a list as the item that the path leads to, or takes that item out
+function runners.set(node, target, value, edit)
+  lastChange = lastChange + 1
+  local change = { type = "set", number = lastChange, node = node, field = target.field, component = target.component, path = target.path,
+    value = value, edit = edit }
+  send(game, change)
+  unmade[#unmade + 1] = change
+  lay(runners.running.values, change)
+  ecs.event.emit("onlr.runningValues")
 end
 
 -- Reading both runners
