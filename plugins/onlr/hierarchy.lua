@@ -434,8 +434,9 @@ function Hierarchy:menu(file, id, x, y)
     return
   end
   local isFirst = node == first
-  -- all that an instance changes, or what it changes of the node, as the list in the inspector applies it (DESIGN 13.5)
-  local all = one and instanceChanges.all(file, id) or nil
+  -- all that an instance changes, or what it changes of the node, as the list in the inspector applies and reverts it (DESIGN 13.5)
+  local changed = one and instanceChanges.of(file, id) or nil
+  local all, revert = changed and instanceChanges.all(file, id, changed), changed and instanceChanges.revertAll(file, id, changed)
   -- where the node is among its parent's children, for the moves, which take one node
   local siblings = node.parent and node.parent.children or {}
   local at = 0
@@ -476,6 +477,7 @@ function Hierarchy:menu(file, id, x, y)
       say(project.saveAsNodeFile(file, { id }, { shared.freeNodeFile(node.name) }))
     end },
     { label = "Apply all to base", enabled = all ~= nil and all.enabled, tooltip = all and all.tooltip, onClick = all and all.run },
+    { label = "Revert to base", enabled = revert ~= nil and revert.enabled, tooltip = revert and revert.tooltip, onClick = revert and revert.run },
     { label = "Open base", enabled = one and (node.instanceOf ~= nil or (not node.own and node.holder ~= nil)), onClick = function()
       nodeview.openFile(node.instanceOf or node.holder.instance.base)
     end },

@@ -20,7 +20,7 @@ local writeSettings, watchProject, copyFolder = cache.writeSettings, cache.watch
 local replaceFolder, whole, home, engineVersion = cache.replaceFolder, cache.whole, cache.home, cache.engineVersion
 local forget = cache.forget
 local mergeKey, setFields, setNodes = edits.mergeKey, edits.setFields, edits.setNodes
-local putBack, setValues, pasteValues = edits.putBack, edits.setValues, edits.pasteValues
+local revert, setValues, pasteValues = edits.revert, edits.setValues, edits.pasteValues
 local neededBy, conflictsOf = edits.neededBy, edits.conflictsOf
 local addComponent, moveComponent = edits.addComponent, edits.moveComponent
 local giveValues, dropChange, addInstance = edits.giveValues, edits.dropChange, edits.addInstance
@@ -614,8 +614,9 @@ local functions = {
   pasteValues = { sig = "bool(string file, value paths, string type, value values)", doc = "Give the nodes' components of a type the values of another, as one change", fn = pasteValues },
   setValues = { sig = "bool(string file, value paths, string type, value values, string label, string merge)",
     doc = "Set some values of the nodes' components of a type, as one change; the changes of one merge, such as a stroke of the Brush, are one", fn = setValues },
-  putBack = { sig = "bool(string file, value paths, value what, string label)",
-    doc = "Take values out of an instance's changes, as one change, so its base's show again: what holds fields, or type and names", fn = putBack },
+  revert = { sig = "bool(string file, value changes, string label)",
+    doc = "Take changes out of an instance, as one change, so its base's show again: each holds the path of its node, and fields, a type with names, a type that the instance adds, or added, the path of a node that it adds",
+    fn = revert },
   moveComponent = { sig = "bool(string file, value paths, string type, string where, string other)",
     doc = "Move the nodes' component of a type to \"before\" or \"after\" another in their order", fn = moveComponent },
   neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it (DESIGN 6.6)", fn = neededBy },
@@ -750,6 +751,7 @@ part.edit = edit
 part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal
+part.topmost = edits.topmost
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

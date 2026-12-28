@@ -4,7 +4,6 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
-local services = require("services")
 local nodeview = require("nodeview")
 local shared = require("shared")
 local fields = require("fields")
@@ -22,15 +21,13 @@ local VALUE_LETTERS = 28 -- of the base's value and the instance's together, in 
 
 local changes = {}
 
--- What Apply all leaves on the instance's first node, so that one instance moved, turned, renamed or turned off takes no other with it. Each
--- goes by the button of its own row.
+-- What Apply all and Revert leave on the instance's first node, so that one instance moved, turned, renamed or turned off takes no other with it,
+-- and stays where it is. Each goes by the buttons of its own row.
 local KEPT = { active = true, name = true, posX = true, posY = true, z = true, rot = true }
 
 ---A row of the list of an instance's changes.
 ---@class onlr.editor.ChangeRow : onlr.editor.Change
 ---@field id string the id of its value in the inspector, such as "t1r6bz:posX"
----@field node string the path of the node that it stands under
----@field added string? the path of a node that the instance adds, in place of a value
 ---@field folds string? the inspector's name of the section that shows the value, a group's or a list's
 ---@field texts fun(): string, string, string?, string? the base's value and the instance's, and the colours that they are, if they are
 
@@ -130,7 +127,7 @@ local function fieldRows(list, node)
       changed[#changed + 1] = node.changed[name] and name or nil
     end
     if changed[1] then
-      list[#list + 1] = { path = node.path, node = node.path, id = node.path .. ":" .. names[1], label = label, fields = changed, texts = function()
+      list[#list + 1] = { path = node.path, id = node.path .. ":" .. names[1], label = label, fields = changed, texts = function()
         return text(node.base), text(node)
       end }
     end
@@ -175,7 +172,7 @@ local function propertyRows(list, tree, node, typeName)
       changed[#changed + 1] = component.changed[name] and name or nil
     end
     if changed[1] then
-      list[#list + 1] = { path = node.path, node = node.path, id = ("%s:%s:%s"):format(node.path, typeName, names[1]),
+      list[#list + 1] = { path = node.path, id = ("%s:%s:%s"):format(node.path, typeName, names[1]),
         label = typeName .. " " .. label, type = typeName, names = changed, texts = texts, folds = folds and typeName .. ":" .. names[1] or nil }
     end
   end
@@ -238,14 +235,14 @@ function changes.of(file, path)
         if component.base and next(component.changed) then
           propertyRows(list, tree, node, typeName)
         elseif not component.base then
-          list[#list + 1] = { path = node.path, node = node.path, id = node.path .. ":" .. typeName, label = typeName, type = typeName,
+          list[#list + 1] = { path = node.path, id = node.path .. ":" .. typeName, label = typeName, type = typeName,
             texts = function()
               return "", "added"
             end }
         end
       end
       if node.changed.componentOrder then
-        list[#list + 1] = { path = node.path, node = node.path, id = node.path .. ":order", label = "Component order", fields = { "componentOrder" },
+        list[#list + 1] = { path = node.path, id = node.path .. ":order", label = "Component order", fields = { "componentOrder" },
           texts = function()
             return "", "changed"
           end }
@@ -253,7 +250,7 @@ function changes.of(file, path)
       for _, child in ipairs(change.children or {}) do
         local added = tree.index[child.id]
         if added then
-          list[#list + 1] = { path = child.id, node = node.path, id = child.id, label = added.name or "(no name)", added = child.id, texts = function()
+          list[#list + 1] = { path = node.path, id = child.id, label = added.name or "(no name)", added = child.id, texts = function()
             return "", "added node"
           end }
         end
@@ -319,10 +316,11 @@ end
 ---@param change onlr.editor.Change
 ---@param id string
 ---@param reach string what an apply reaches, as applybase.info says it
----@param props { slot: string?, color: string? }
+---@param props { slot: string?, color: string?, locked: string? } locked says why the change stays
 ---@return ui.Element
 function changes.applyButton(file, change, id, reach, props)
   local refusal, needs, stays = applybase.about(file, change)
+  refusal = props.locked or refusal
   local also = table.concat(alsoDoes(change.type, needs, stays), " ")
   local info = applybase.info(file, change.path)
   return ui.button({ { icon = "onlr.apply", color = props.color } }, {
@@ -334,7 +332,19 @@ function changes.applyButton(file, change, id, reach, props)
   })
 end
 
----The mark of a value that an instance changes: apply it to the base, and put back the base's value. With several nodes chosen, only the second,
+---The same change of each of some nodes, as project.revert takes them.
+---@param paths string[]
+---@param change onlr.editor.Change
+---@return onlr.editor.Change[]
+function changes.ofEach(paths, change)
+  local list = {}
+  for i, path in ipairs(paths) do
+    list[i] = { path = path, label = change.label, fields = change.fields, type = change.type, names = change.names }
+  end
+  return list
+end
+
+---The mark of a value that an instance changes: apply it to the base, and revert it to the base's value. With several nodes chosen, only the second,
 ---for all of them.
 ---@param file string
 ---@param paths string[] the chosen nodes
@@ -349,11 +359,39 @@ function changes.mark(file, paths, change, id, reach, slot)
     buttons[1] = changes.applyButton(file, change, id .. ":apply", reach(), { slot = slot, color = "accent" })
   end
   buttons[#buttons + 1] = ui.button({ { icon = "reset", color = "accent" } }, {
-    id = id .. ":reset", slot = slot, tooltip = "Put back the base's value", onClick = function()
-      project.putBack(file, paths, change, change.label)
+    id = id .. ":reset", slot = slot, tooltip = "Revert to the base's value", onClick = function()
+      project.revert(file, changes.ofEach(paths, change), change.label)
     end,
   })
   return buttons
+end
+
+-- Why a row's value stays when it is locked in the inspector (DESIGN 13.4), which rests its buttons there and in the list; nil when it is not.
+local function lockedRow(file, row)
+  local keys = {}
+  for _, name in ipairs(row.fields or row.names or {}) do
+    keys[#keys + 1] = row.type and row.type .. "." .. name or name
+  end
+  return rows.isLocked(file, { row.path }, keys) and "Locked in Inspector" or nil
+end
+
+-- Whether a row is of what an instance keeps as its own.
+local function ownRow(info, path, row)
+  local own = info.isRoot and row.path == path and row.fields ~= nil
+  for _, field in ipairs(row.fields or {}) do
+    own = own and KEPT[field] == true
+  end
+  return own
+end
+
+-- What a row is called beside those of other nodes.
+local function nameOf(file, path, row)
+  local of = project.tree(file).index[row.path]
+  return row.path == path and row.label or ("%s of %s"):format(row.label, of and of.name or "(no name)")
+end
+
+local function countText(list)
+  return ("%d change%s"):format(#list, #list == 1 and "" or "s")
 end
 
 ---What applies changes of an instance together: all of them, for the list's button and the node hierarchy's menu, or one component's.
@@ -370,24 +408,23 @@ function changes.all(file, path, list, what)
   end
   local go, goes = {}, {} ---@type onlr.editor.ChangeRow[], table<string, boolean>
   local kept, reasons, also, ownKept = {}, {}, {}, false
+  -- the nodes that the instance adds, which the other rows may name, as they go along
+  local nodes = {}
   for _, row in ipairs(list) do
     goes[row.path .. ":" .. (row.type or "")] = true
+    nodes[#nodes + 1] = row.added and not applybase.about(file, row) and row or nil
   end
   for _, row in ipairs(list) do
-    local own = info.isRoot and row.path == path and row.fields ~= nil
-    for _, field in ipairs(row.fields or {}) do
-      own = own and KEPT[field] == true
+    local own = ownRow(info, path, row)
+    local refusal, needs, stays = lockedRow(file, row), {}, {}
+    if not own and not refusal then
+      refusal, needs, stays = applybase.about(file, row, nodes)
     end
-    local refusal, needs, stays = nil, {}, {}
-    if not row.added and not own then
-      refusal, needs, stays = applybase.about(file, row)
-    end
-    if row.added or own or refusal then
-      local of = project.tree(file).index[row.node]
-      local name = (row.path == path or row.added) and row.label or ("%s of %s"):format(row.label, of and of.name or "(no name)")
+    if own or refusal then
+      local name = nameOf(file, path, row)
       kept[#kept + 1] = name
       ownKept = ownKept or own
-      reasons[#reasons + 1] = row.added and name .. ": a node that the instance adds stays on it." or refusal and name .. ": " .. refusal or nil
+      reasons[#reasons + 1] = refusal and name .. ": " .. refusal or nil
     else
       go[#go + 1] = row
       local lacked = {}
@@ -406,18 +443,50 @@ function changes.all(file, path, list, what)
   elseif ownKept then
     table.insert(reasons, 1, "An instance keeps its own Active, Name, Position and Rotation. A row's button applies one.")
   end
-  local count = ("%d change%s"):format(#go, #go == 1 and "" or "s")
   local said = { note }
   for _, one in ipairs(also) do
     said[#said + 1] = one
   end
   return {
     enabled = go[1] ~= nil,
-    tooltip = go[1] and ("Apply %s to %s (%s)"):format(what or count, info.base, info.reach()) .. (also[1] and ". " .. table.concat(also, " ") or "") or note,
+    tooltip = go[1] and ("Apply %s to %s (%s)"):format(what or countText(go), info.base, info.reach())
+      .. (also[1] and ". " .. table.concat(also, " ") or "") or note,
     note = note,
     why = reasons[1] and table.concat(reasons, "\n") or nil,
     run = function()
-      applybase.apply(file, path, go, what or count, said[1] and table.concat(said, " ") or nil)
+      applybase.apply(file, path, go, what or countText(go), said[1] and table.concat(said, " ") or nil)
+    end,
+  }
+end
+
+---What reverts an instance to its base, for the list's button and the node hierarchy's menu: all of its changes, or one component's, go as one change of
+---the history, but for what the instance keeps as its own and what is locked.
+---@param file string
+---@param path string
+---@param list onlr.editor.ChangeRow[]? all that changes.of gives when it is left out
+---@param what string? what the history calls them, such as a type; their number when it is left out
+---@return { enabled: boolean, tooltip: string?, run: fun() }
+function changes.revertAll(file, path, list, what)
+  list = list or changes.of(file, path)
+  local info = applybase.info(file, path)
+  if not info or not list[1] then
+    return { enabled = false, tooltip = info and "As in the base" or nil, run = function() end }
+  end
+  local go, kept = {}, {}
+  for _, row in ipairs(list) do
+    if ownRow(info, path, row) or lockedRow(file, row) then
+      kept[#kept + 1] = nameOf(file, path, row)
+    else
+      go[#go + 1] = row
+    end
+  end
+  local note = kept[1] and ("This instance keeps %s."):format(joined(kept)) or nil
+  local reverts = go[1] and ("Revert %s to %s"):format(what or countText(go), info.base)
+  return {
+    enabled = go[1] ~= nil,
+    tooltip = reverts and reverts .. (note and ". " .. note or "") or note,
+    run = function()
+      project.revert(file, go, what or countText(go))
     end,
   }
 end
@@ -462,8 +531,8 @@ end
 function List:height()
   local lines, node = 0, nil
   for _, row in ipairs(self.rows) do
-    lines = lines + (row.node ~= node and 2 or 1)
-    node = row.node
+    lines = lines + (row.path ~= node and 2 or 1)
+    node = row.path
   end
   return math.min(HEIGHT, lines * (self.line + 2 * ROW_PADDING) + 2 * PADDING + GAP + self.line)
 end
@@ -485,37 +554,30 @@ function List:go(row)
     inspector.folded[row.folds] = false
   end
   inspector.reveal = (row.names or row.fields) and row.id .. ":reset" or row.id
+  local paths = { row.added or row.path }
   if self.file == shared.file() then
-    project.choose(self.file, { row.path })
+    project.choose(self.file, paths)
   else
     -- a file that a locked inspector shows
-    nodeview.showNodes(self.file, { row.path })
+    nodeview.showNodes(self.file, paths)
   end
   inspector.panel:redraw()
 end
 
 -- The button of a row that takes the change out of the instance.
-function List:putBack(row)
-  local why, run, tooltip = nil, nil, "Put back the base's value"
+function List:revertButton(row, locked)
+  local why, tooltip = locked, "Revert to the base's value"
   if row.added then
     tooltip = "Remove the node"
-    run = function()
-      services.removeNode(self.file, { row.added })
-    end
   elseif row.type and not row.names then
     local node = project.tree(self.file).index[row.path]
     local neededBy = node and project.neededBy(node, row.type, self.file) or {}
     tooltip = "Remove the component"
     why = #neededBy > 0 and rows.needsIt(neededBy) or nil
-    run = function()
-      services.removeComponent(self.file, { row.path }, row.type)
-    end
-  else
-    run = function()
-      project.putBack(self.file, { row.path }, row, row.label)
-    end
   end
-  return ui.button({ { icon = "reset" } }, { id = row.id .. ":reset", disabled = why ~= nil, tooltip = why or tooltip, onClick = run })
+  return ui.button({ { icon = "reset" } }, { id = row.id .. ":reset", disabled = why ~= nil, tooltip = why or tooltip, onClick = function()
+    project.revert(self.file, { row }, row.label)
+  end })
 end
 
 function List:view()
@@ -524,8 +586,8 @@ function List:view()
   local reach = info and info.reach() or ""
   local items, node, height = {}, nil, self.line + 2 * ROW_PADDING
   for _, row in ipairs(self.rows) do
-    if row.node ~= node then
-      node = row.node
+    if row.path ~= node then
+      node = row.path
       local of = tree.index[node]
       items[#items + 1] = ui.row({ height = height, align = "center", selectable = false }, {
         ui.text(of and of.name or "(no name)", { style = STYLES.heading, grow = 1 }),
@@ -536,18 +598,18 @@ function List:view()
     -- the base's value leaves half of the room to the instance's, which ui cuts to what is left
     local fromLetters = math.max(VALUE_LETTERS / 2, VALUE_LETTERS - letters(to))
     local whole = letters(from) + letters(to) > VALUE_LETTERS and cut(from, 200) .. " \u{2192} " .. cut(to, 200) or nil
+    local locked = lockedRow(self.file, row)
     items[#items + 1] = ui.row({ height = height, gap = GAP, align = "center", padding = ROW_PADDING }, {
       ui.space({ grow = 0, width = INDENT }),
       ui.text(label, { width = LABEL_WIDTH, tooltip = letters(row.label) > LABEL_LETTERS and row.label or nil }),
       from ~= "" and ui.text(withColor(cut(from, fromLetters), fromColor), { color = "textDim", tooltip = whole }) or false,
       from ~= "" and ui.text("\u{2192}", { color = "textDim" }) or false,
       ui.text(withColor(to, toColor), { grow = 1, width = 0, tooltip = whole }),
-      row.added and ui.button({ { icon = "onlr.apply" } }, { id = row.id .. ":apply", disabled = true, tooltip = "A node that the instance adds stays on it" })
-        or changes.applyButton(self.file, row, row.id .. ":apply", reach, {}),
-      self:putBack(row),
+      changes.applyButton(self.file, row, row.id .. ":apply", reach, { locked = locked }),
+      self:revertButton(row, locked),
     })
   end
-  local all = changes.all(self.file, self.path, self.rows)
+  local all, revert = changes.all(self.file, self.path, self.rows), changes.revertAll(self.file, self.path, self.rows)
   local out = ui.column({ padding = PADDING, gap = GAP, grow = 1 }, {
     ui.list({ id = "changes", grow = 1, selected = self.selected, onSelect = function(i)
       self.selected = i
@@ -558,6 +620,7 @@ function List:view()
     end }, items),
     ui.row({ height = self.line, gap = GAP, align = "center" }, {
       ui.text(all.note or "", { style = STYLES.note, grow = 1, width = 0, tooltip = all.why or all.note }),
+      ui.button("Revert", { id = "revertAll", disabled = not revert.enabled, tooltip = revert.tooltip, onClick = revert.run }),
       ui.button("Apply all to base", { id = "applyAll", disabled = not all.enabled, tooltip = all.tooltip, onClick = all.run }),
     }),
   })
@@ -616,7 +679,7 @@ function changes.button(inspector, file, path)
   local label = #list == 0 and "No changes" or ("%d change%s"):format(#list, #list == 1 and "" or "s")
   return ui.button(label, { id = "changes", disabled = not list[1],
     tooltip = not list[1] and "Everything here is as in the base"
-      or ("What this instance changes of %s: apply it to the base, or put it back"):format(info and info.isRoot and info.base or "this node"),
+      or ("What this instance changes of %s: apply it to the base, or revert it"):format(info and info.isRoot and info.base or "this node"),
     onClick = function()
       local place = ui.rect(inspector.panel, "changes")
       if not place then

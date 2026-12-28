@@ -1151,8 +1151,8 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       drop = nil
     end
     -- a value that differs from its type's default shows its name in the accent and a reset after its control, which gives it the
-    -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which puts back
-    -- the base's value, and a list's item has none
+    -- default again, as OpenECS-std's Settings window does (DESIGN 13.4); an instance's change has its own mark instead, which reverts
+    -- it to the base's value, and a list's item has none
     local reset = false ---@type ui.Element|false
     if not mark and not remove and not (lock and lock.on) and not differs(value) and decl.default ~= nil and not same(value, decl.default) then
       local default = decl.default

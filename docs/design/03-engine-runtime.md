@@ -326,7 +326,7 @@ return {
 - An empty text takes away the file, the node or the component that the base names, such as `picture = ""`, since what a change leaves out is the base's (6.2). A variant that takes one away gives none to its own instances, which may name one again.
 - So an instance changes values, and adds components and children. It removes no node and no component: what it does not want of its base, it turns off, with `active = false` for a node and `enabled = false` for a component, as the sample does with the glint. What is off still loads, and stays in the tree.
 - A node of the base may be an instance too. A change names a node inside it by a path: the inner instance's id, a slash, and the node's id in that instance's base, such as `ch3st9/g1nt4k`. The inner instance's own changes are laid over first, then the outer one's.
-- A node file cannot hold itself, directly or through another.
+- A node file cannot hold itself, directly or through another. A change of an instance may add one of the same base, such as a coin on a coin, as the file that writes the change holds both.
 - An id is read in the file that writes it, since the tree holds an id once for each instance:
   - A property that names a node holds an id of its own file. In a base, it gives each instance's own node.
   - From outside, a node inside an instance is named by a path too: the instance's id, a slash, and the node's id in the base, such as `t1r6bz/g1nt4k`. The instance's first node is named by the instance's id alone.
