@@ -121,4 +121,5 @@ Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `
 
 **Runner and link**
 
+- **P2 · Design · What a script draws is missing from the view of the running game.** `plugins/onlr/runner/treeview.lua`, `drawEntry`. It calls `drawEditor` alone there, as in a node file's view, where `load` has not run. So a health bar that a script draws in `draw` shows as an icon, checked on 2026-12-28. Ways: in the running game, a component without `drawEditor` draws by its `draw`, as its `load` has run, so the view shows what the game does (recommended); or as now, and the guide says to write `Bar.drawEditor = Bar.draw`. Size: S.
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
