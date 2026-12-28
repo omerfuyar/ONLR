@@ -7,7 +7,6 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local project = require("project")
-local assets = require("projectassets")
 local format = require("format")
 local nodeview = require("nodeview")
 local runners = require("runners")
@@ -882,27 +881,6 @@ function part.openFile(path)
     target = ecs.layout.getFocus()
   end
   ecs.layout.open("onlr.graph", { file = path, kind = kind }, target, target and "center" or nil)
-end
-
----Makes a graph in its kind's folder, ira-scripts or ira-shaders, the project's or a package's, from the name that the files panel's New
----menu was given, and opens it.
----@param folder string
----@param path string
----@return boolean ok, string? message
-function part.newFile(folder, path)
-  path = path:gsub("%.lua$", "") .. ".lua"
-  local pattern = folder:gsub("%-", "%%-") .. "/"
-  if not (path:match("^" .. pattern) or path:match("^packages/[%w_]+/" .. pattern)) then
-    path = folder .. "/" .. path:match("[^/]*$")
-  end
-  -- the files panel records it (DESIGN 13.7)
-  local ok, message = assets.newGraph(assets.makeFile, path)
-  if ok then
-    part.openFile(path)
-    -- the files panels show it where it was put (DESIGN 13.7)
-    require("files").reveal(path)
-  end
-  return ok, message
 end
 
 -- Marks the block that an error names red, in the graph panels that show its graph, with the error as its tooltip, until the graph
