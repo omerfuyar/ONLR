@@ -420,17 +420,19 @@ return {
     local hero = read("nodes/a.lua")
     check(hero:find('id = "aaaaaa"') and hero:find("speed = 25"), "the new node file holds the node:\n" .. hero)
     check(not hero:find("bbbbbb"), "without the values that name a node outside it")
+    -- the instance is chosen in the node's place, so a click on it is no change
+    local instance = chosen()[1]
     test.click(at(70, 70))
+    test.match(chosen(), { instance }, "the instance is chosen")
     save(test)
     local heldText = read("nodes/start.lua")
     check(heldText:find('base = "nodes/a.lua"'), "an instance is in the node's place:\n" .. heldText)
     check(heldText:find('%["aaaaaa"%] = {\n            components = {\n              thing = {\n                friend = "bbbbbb",\n                target = "bbbbbb",'),
       "and its change sets the values that name the node outside")
-    -- the click chose the instance, a record of its own, so the second undo takes the node file back
-    test.key("Ctrl+Z")
     test.key("Ctrl+Z")
     save(test)
     check(read("nodes/start.lua") == start and read("nodes/a.lua") == "", "undoing it puts the node back, and deletes the new file")
+    test.match(chosen(), { "aaaaaa" }, "and chooses the node again")
     -- wait past the 50 ms folder watch so a deletion from the undo itself never drops its redo record before Ctrl+Y
     test.wait(0.1)
     -- a redo writes it again, and an undo deletes it again (DESIGN 13.5)
@@ -481,10 +483,34 @@ return {
       check(read("nodes/a.lua"):find('id = "aaaaaa"', 1, true) and read("nodes/b.lua"):find('id = "bbbbbb"', 1, true)
         and both:find('base = "nodes/a.lua"', 1, true) and both:find('base = "nodes/b.lua"', 1, true),
         "a drag of B with A chosen saves both, an instance in each one's place:\n" .. both)
+      check(#chosen() == 2 and both:find('id = "' .. chosen()[1] .. '",\n      instance', 1, true) and both:find('id = "' .. chosen()[2] .. '",\n      instance', 1, true),
+        "the instances are chosen in their place: " .. table.concat(chosen(), " "))
       test.key("Ctrl+Z")
       save(test)
       check(read("nodes/start.lua") == start and read("nodes/a.lua") == "" and read("nodes/b.lua") == "",
         "one change takes both back, and deletes their files:\n" .. read("nodes/start.lua"))
+      -- what an instance in the saved node changes to name a node outside goes to the new instance too, as the new file has no such node
+      test.call("onlr.moveNodes", "nodes/start.lua", { "p4rt01" }, "aaaaaa", 1)
+      -- a chosen node goes with the chosen one that holds it, and is not saved apart
+      test.call("onlr.choose", "nodes/start.lua", { "p4rt01", "aaaaaa" })
+      test.wait(0.1)
+      fromX, fromY = row(2)
+      test.drag(fromX, fromY, filesRect.x + 60, filesRect.y + 49)
+      waitUntil(test, function() return read("nodes/a.lua") ~= "" end, 2)
+      check(read("nodes/a.lua"):find('id = "p4rt01"', 1, true) and read("nodes/part_2.lua") == "" and #chosen() == 2
+        and chosen()[1] == chosen()[2] .. "/p4rt01", "Part goes with A, and both stay chosen: " .. table.concat(chosen(), " "))
+      test.key("Ctrl+Z")
+      waitUntil(test, function() return read("nodes/a.lua") == "" end, 2)
+      test.call("onlr.setProperty", "nodes/start.lua", { TIP }, "thing", "friend", "bbbbbb")
+      test.call("onlr.saveAsNodeFile", "nodes/start.lua", { "aaaaaa" }, { "nodes/held.lua" })
+      local after, new = test.call("onlr.text", "nodes/start.lua"), read("nodes/held.lua")
+      check(after:find('["p4rt01/t1p000"] = {\n            components = {\n              thing = {\n                friend = "bbbbbb",', 1, true),
+        "Tip still names B:\n" .. after)
+      check(new:find('["p4rt00"] = {', 1, true) and not new:find("t1p000", 1, true), "and the new file holds nothing of that change:\n" .. new)
+      for _ = 1, 4 do
+        test.key("Ctrl+Z")
+      end
+      check(test.call("onlr.text", "nodes/start.lua") == start, "three changes and a choice take that back:\n" .. test.call("onlr.text", "nodes/start.lua"))
       test.wait(0.1)
       test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
     end

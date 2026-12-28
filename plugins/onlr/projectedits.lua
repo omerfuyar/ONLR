@@ -89,6 +89,18 @@ local function topmost(list)
   return kept
 end
 
+---The nodes of a node file that no other of them holds.
+---@param file string
+---@param paths string[]
+---@return string[]
+local function topmostPaths(file, paths)
+  local kept = {}
+  for i, node in ipairs(topmost((nodesOf(file, paths)))) do
+    kept[i] = node.path
+  end
+  return kept
+end
+
 local function declOf(typeName, name)
   for _, p in ipairs(source.properties(typeName) or {}) do
     if p.name == name then
@@ -164,6 +176,100 @@ local function clearNames(before, touch, remap)
         end)
       end)
     end
+  end
+end
+
+-- Calls fn for the entry of a node, and for those of all the nodes under it that its file writes, the ones that an instance's changes add among
+-- them.
+local function eachNode(entry, fn)
+  fn(entry)
+  for _, child in ipairs(type(entry.children) == "table" and entry.children or {}) do
+    eachNode(child, fn)
+  end
+  for _, change in pairs(type(entry.instance) == "table" and entry.instance.changes or {}) do
+    for _, child in ipairs(type(change.children) == "table" and change.children or {}) do
+      eachNode(child, fn)
+    end
+  end
+end
+
+-- Takes out of a node, and of all under it, the values that its new file cannot hold, as they name a node that the file does not have, and gives
+-- them as the changes of an instance of that file, by the key of each node there (DESIGN 9). held gives a value as the new file writes it, or nil for
+-- one that stays outside; its key is the path of the value's node.
+---@param entry table
+---@param held fun(key: string, typeName: string, name: string, value: any): any
+---@return table<string, table>
+local function leaveOutside(entry, held)
+  local changes = {}
+  -- under is the node that a change of an instance is laid over
+  local function values(e, key, under)
+    for typeName, written in pairs(type(e.components) == "table" and resolve.flatten(e.components, source.space) or {}) do
+      for name, value in pairs(written) do
+        written[name] = held(key, typeName, name, value)
+        if written[name] == nil then
+          changes[key] = changes[key] or {}
+          resolve.component(changes[key], typeName, true)[name] = value
+        end
+      end
+      -- a change that sets nothing of a base's component any more leaves no table of it, as in setValue
+      if next(written) == nil and under and under.components[typeName] then
+        resolve.dropComponent(e, typeName)
+      end
+    end
+  end
+  eachNode(entry, function(e)
+    local instance = type(e.instance) == "table" and e.instance
+    if not instance then
+      values(e, e.id)
+      return
+    end
+    local base = tree(instance.base)
+    for key, change in pairs(instance.changes or {}) do
+      values(change, base.first and key == base.first.path and e.id or e.id .. "/" .. key, base.index[key])
+      if next(change) == nil then
+        instance.changes[key] = nil
+      end
+    end
+    if instance.changes and next(instance.changes) == nil then
+      instance.changes = nil
+    end
+  end)
+  return changes
+end
+
+-- How a name of a node reads after nodes moved to another file, which the instance that holds them there names; nil for one that names none of them.
+---@param moved table<string, string> what each id is now, by the ids that the nodes had: the instance's, a slash and the rest, or the instance's alone
+---@return fun(name: string): string?
+local function renamer(moved)
+  return function(name)
+    local before, id, after = "", name:match("^([^/]*)(.*)$")
+    while id ~= "" do
+      if moved[id] then
+        return before .. moved[id] .. after
+      end
+      before = before .. id .. after:sub(1, 1)
+      id, after = after:sub(2):match("^([^/]*)(.*)$")
+    end
+  end
+end
+
+-- Keeps the chosen nodes that a change left in the file, by the path that remap gives one that has another now. The change's record holds the choice
+-- before it, so undo chooses the others again (DESIGN 13.6).
+---@param remap? fun(path: string): string?
+local function keepChosen(remap)
+  local p = assert(cache.P)
+  local index = p.chosen.file and tree(p.chosen.file).index or {}
+  local paths = {}
+  for _, path in ipairs(p.chosen.paths) do
+    local now = index[path] and path or remap and remap(path)
+    paths[#paths + 1] = now and index[now] and now or nil
+  end
+  if not format.same(paths, p.chosen.paths) then
+    p.chosen = { file = p.chosen.file, paths = paths }
+    if p.joinable then
+      p.joinable.chosen.after = p.chosen
+    end
+    ecs.event.emit("onlr.chosen", p.chosen)
   end
 end
 
@@ -286,7 +392,7 @@ local function defaultOf(decl, name)
   return decl and decl.default
 end
 
--- Sets a value of a node's component, inside an edit: nil puts back its default, or the base's value in an instance, and an empty text is none
+-- Sets a value of a node's component, inside an edit: nil gives it its default, or the base's value in an instance, and an empty text is none
 -- for what names a file, a node or a component. What is written is what differs from that default or that value, so of a group only the
 -- fields that do (DESIGN 4.2, 9).
 local function setValue(node, typeName, name, value)
@@ -382,31 +488,6 @@ local function setValues(file, paths, typeName, values, label, merge)
       end
     end
   end, merge)
-end
-
--- Takes values out of an instance's changes, as one change, so that the base's show again (DESIGN 13.5): what holds fields, the nodes'
--- own, or names, the properties of their components of a type. label names them in the history, such as "Position".
-local function putBack(file, paths, what, label)
-  return edit("Put back " .. label, function(touch, keep)
-    touch(file)
-    local inPlace = what.fields ~= nil
-    for _, node in ipairs((nodesOf(file, paths))) do
-      if not node.own then
-        for _, field in ipairs(what.fields or {}) do
-          inPlace = setNodeField(node, field, nil) and inPlace
-        end
-        -- a component that the instance adds has no base's values
-        local component = what.type and node.components[what.type]
-        for _, name in ipairs(component and component.base and what.names or {}) do
-          setValue(node, what.type, name, nil)
-        end
-        prune(node)
-      end
-    end
-    if inPlace then
-      keep(file)
-    end
-  end)
 end
 
 -- Gives the nodes' components of a type the values of another, as one change: each value that it has, and the type's default for each
@@ -591,14 +672,36 @@ local function addComponent(file, paths, typeName)
   return changed, added
 end
 
+-- Takes a component out of a node, inside an edit, and clears the properties of the file that name it (DESIGN 13.6).
+local function dropComponent(file, node, typeName)
+  local t = target(node, true)
+  resolve.dropComponent(t, typeName)
+  if type(t.componentOrder) == "table" then
+    local kept = {}
+    for _, name in ipairs(t.componentOrder) do
+      if name ~= typeName then
+        kept[#kept + 1] = name
+      end
+    end
+    t.componentOrder = #kept > 0 and kept or nil
+  end
+  prune(node)
+  resolve.values(tree(file), source, function(values, name, decl)
+    eachReference(values, name, decl or {}, function(container, key, value, d)
+      if d and d.kind == "component" and d.type == typeName and value == node.path then
+        clear(container, key)
+      end
+    end)
+  end)
+end
+
 ---@return boolean changed
 ---@return string? message why a component stays
 local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    local list, whole = nodesOf(file, paths)
-    for _, node in ipairs(list) do
+    for _, node in ipairs((nodesOf(file, paths))) do
       local c = node.components[typeName]
       local needing = neededBy(node, typeName, file)
       if c and #needing > 0 then
@@ -607,26 +710,7 @@ local function removeComponent(file, paths, typeName)
       elseif c and c.base and not node.own then
         message = "A component of the base cannot be removed in the instance. It can be turned off."
       elseif c then
-        local t = target(node, true)
-        resolve.dropComponent(t, typeName)
-        if type(t.componentOrder) == "table" then
-          local kept = {}
-          for _, name in ipairs(t.componentOrder) do
-            if name ~= typeName then
-              kept[#kept + 1] = name
-            end
-          end
-          t.componentOrder = #kept > 0 and kept or nil
-        end
-        prune(node)
-        -- The properties of the file that name the component are cleared (DESIGN 13.6).
-        resolve.values(whole, source, function(values, name, decl)
-          eachReference(values, name, decl or {}, function(container, key, value, d)
-            if d and d.kind == "component" and d.type == typeName and value == node.path then
-              clear(container, key)
-            end
-          end)
-        end)
+        dropComponent(file, node, typeName)
       end
     end
   end)
@@ -729,22 +813,11 @@ end
 
 local function ids(data)
   local taken = {}
-  local function entry(e)
+  eachNode(data, function(e)
     if type(e.id) == "string" then
       taken[e.id] = true
     end
-    for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-      entry(child)
-    end
-    if type(e.instance) == "table" then
-      for _, change in pairs(e.instance.changes or {}) do
-        for _, child in ipairs(type(change.children) == "table" and change.children or {}) do
-          entry(child)
-        end
-      end
-    end
-  end
-  entry(data)
+  end)
   return taken
 end
 
@@ -819,39 +892,64 @@ local function deleteNodes(file, paths)
     dropTrees({ file })
     clearNames(before, touch)
   end)
-  local p = assert(cache.P)
-  -- the deleted nodes are not chosen after it, and the record's choice before it keeps them, so undo chooses them again (DESIGN 13.6)
-  if changed and p.chosen.file == file then
-    p.chosen = { file = file, paths = {} }
-    if p.joinable then
-      p.joinable.chosen.after = p.chosen
-    end
-    ecs.event.emit("onlr.chosen", p.chosen)
+  if changed then
+    keepChosen()
   end
   return changed, message
+end
+
+---Takes changes out of an instance, as one change of the history, so that the base's show again (DESIGN 13.5): values, components that the instance adds,
+---also ones that another component needs, as the base is without them, and nodes that it adds, whose names are cleared as Delete does.
+---@param file string
+---@param changes onlr.editor.Change[]
+---@param label string what they are together, such as "Position" or "3 changes"
+---@return boolean changed
+local function revert(file, changes, label)
+  local changed = edit("Revert " .. label, function(touch, keep)
+    touch(file)
+    local _, t = nodesOf(file, {})
+    local before, inPlace = nil, true
+    for _, change in ipairs(changes) do
+      before = before or change.added and namesBefore(file) or nil
+    end
+    for _, change in ipairs(changes) do
+      local node, added = t.index[change.path], t.index[change.added]
+      local component = node and change.type and node.components[change.type]
+      if added and entryOf(added) then
+        takeOut(added)
+        inPlace = false
+      elseif node and not node.own then
+        for _, field in ipairs(change.fields or {}) do
+          inPlace = setNodeField(node, field, nil) and inPlace
+        end
+        if component and not component.base and not change.names then
+          dropComponent(file, node, change.type)
+          inPlace = false
+        elseif component and component.base then
+          for _, name in ipairs(change.names or {}) do
+            setValue(node, change.type, name, nil)
+          end
+          inPlace = false
+        end
+        prune(node)
+      end
+    end
+    if before then
+      dropTrees({ file })
+      clearNames(before, touch)
+    elseif inPlace then
+      keep(file)
+    end
+  end)
+  if changed then
+    keepChosen()
+  end
+  return changed
 end
 
 -- Copies of entries with new ids. A value of a copy that names another node of the copies names that node's copy (DESIGN 13.4).
 local function clones(entries, taken)
   local map = {}
-  local function renew(e)
-    if type(e.id) == "string" then
-      local id = format.newId(taken)
-      taken[id] = true
-      map[e.id] = id
-      e.id = id
-    end
-    for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-      renew(child)
-    end
-    if type(e.instance) == "table" then
-      for _, change in pairs(e.instance.changes or {}) do
-        for _, child in ipairs(type(change.children) == "table" and change.children or {}) do
-          renew(child)
-        end
-      end
-    end
-  end
   local function rename(value)
     if type(value) == "string" then
       local head, rest = value:match("^([^/]+)(.*)$")
@@ -881,7 +979,14 @@ local function clones(entries, taken)
   local copies = {}
   for i, entry in ipairs(entries) do
     copies[i] = format.copy(entry)
-    renew(copies[i])
+    eachNode(copies[i], function(e)
+      if type(e.id) == "string" then
+        local id = format.newId(taken)
+        taken[id] = true
+        map[e.id] = id
+        e.id = id
+      end
+    end)
   end
   for _, copy in ipairs(copies) do
     values(copy)
@@ -995,57 +1100,36 @@ local function saveAsNodeFile(file, paths, newFiles)
     ecs.check(type(path) == "string", "A node's path is a string.")
   end
   local message
+  local remaps = {} ---@type (fun(name: string): string?)[] where each saved node's names went
   local changed = edit("Save as node file", function(touch)
     local data = touch(file)
     -- A node, with all under it, goes to newFile, and an instance takes its place.
     local function save(path, newFile)
       local before = namesBefore(file)
-      local list, t = nodesOf(file, { path })
-      local node = list[1]
-      if not node or not node.own or node == t.first then
+      local t = tree(file)
+      local node = t.index[path]
+      if not node.own or node == t.first then
         message = "Only a node of this file's own, other than its first, is saved as a node file."
         return
       end
-      local entry = node.raw
+      local entry = assert(node.raw)
       local children, at = locate(data, entry)
-      -- The nodes that move: the node and all under it.
-      local moved = {}
-      local function mark(n)
-        moved[n.path] = n
-        for _, child in ipairs(n.children) do
-          mark(child)
-        end
-      end
-      mark(node)
+      -- What the nodes that move, the node and all under it, are now, through the instance.
       local instanceId = format.newId(ids(data))
-      local changes = {}
+      local moved = {}
+      eachNode(entry, function(e)
+        moved[e.id] = e == entry and instanceId or instanceId .. "/" .. e.id
+      end)
       -- A value among them that names a node outside them is set by a change of the instance.
-      local function outside(e, key)
-        if type(e.components) == "table" then
-          for typeName, values in pairs(resolve.flatten(e.components, source.space)) do
-            for name in pairs(values) do
-              local leaves = false
-              eachReference(values, name, declOf(typeName, name), function(_, _, value)
-                local head = value:match("^[^/]+")
-                if t.index[value] and not moved[head] then
-                  leaves = true
-                end
-              end)
-              if leaves then
-                changes[key] = changes[key] or {}
-                resolve.component(changes[key], typeName, true)[name] = values[name]
-                values[name] = nil
-              end
-            end
-          end
+      local changes = leaveOutside(entry, function(_, typeName, name, value)
+        local leaves, holder = false, { value }
+        eachReference(holder, 1, declOf(typeName, name), function(_, _, path)
+          leaves = leaves or t.index[path] ~= nil and not moved[path:match("^[^/]+")]
+        end)
+        if not leaves then
+          return value
         end
-        for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-          if not child.instance then
-            outside(child, child.id)
-          end
-        end
-      end
-      outside(entry, entry.id)
+      end)
       local made = format.copy(entry)
       made.format = format.FORMAT
       local p = assert(cache.P)
@@ -1059,38 +1143,44 @@ local function saveAsNodeFile(file, paths, newFiles)
       p.nodeFiles = nil
       dropTrees({ file, newFile })
       -- What named one of the nodes names it through the instance.
-      clearNames(before, touch, function(name)
-        local parts = {}
-        for part in name:gmatch("[^/]+") do
-          parts[#parts + 1] = part
-        end
-        for i, part in ipairs(parts) do
-          if part == entry.id then
-            parts[i] = instanceId
-            return table.concat(parts, "/")
-          elseif moved[part] then
-            table.insert(parts, i, instanceId)
-            return table.concat(parts, "/")
-          end
-        end
-      end)
+      local remap = renamer(moved)
+      remaps[#remaps + 1] = remap
+      clearNames(before, touch, remap)
     end
+    local goesTo = {}
     for i, path in ipairs(paths) do
-      local inside = false
-      for j, other in ipairs(paths) do
-        inside = inside or (j ~= i and path:sub(1, #other + 1) == other .. "/")
-      end
-      if not inside then
-        save(path, newFiles[i])
-      end
+      goesTo[path] = newFiles[i]
+    end
+    for _, path in ipairs(topmostPaths(file, paths)) do
+      save(path, goesTo[path])
     end
   end)
+  if changed then
+    keepChosen(function(path)
+      local to
+      for _, remap in ipairs(remaps) do
+        to = remap(to or path) or to
+      end
+      return to
+    end)
+  end
   return changed, message
 end
 
 local edits = {
+  topmost = topmostPaths,
   target = target,
   prune = prune,
+  entryOf = entryOf,
+  takeOut = takeOut,
+  childrenOf = childrenOf,
+  eachNode = eachNode,
+  renamer = renamer,
+  ids = ids,
+  leaveOutside = leaveOutside,
+  namesBefore = namesBefore,
+  clearNames = clearNames,
+  keepChosen = keepChosen,
   declOf = declOf,
   setNodeField = setNodeField,
   setValue = setValue,
@@ -1100,7 +1190,7 @@ local edits = {
   setNodes = setNodes,
   setProperty = setProperty,
   setValues = setValues,
-  putBack = putBack,
+  revert = revert,
   pasteValues = pasteValues,
   neededBy = neededBy,
   needApplies = needApplies,

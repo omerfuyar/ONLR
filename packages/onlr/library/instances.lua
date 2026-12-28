@@ -11,6 +11,7 @@ local instances = {}
 ---@field file string the node file
 ---@field prefix string the path of ids before its nodes' ids, from the file that the walk started with
 ---@field nodes table<string, any> its nodes, by id, or by a path of ids inside an instance
+---@field holder onlr.Scope? the file that writes the instance of this one; nil for the file that the walk started with
 ---@field top boolean whether it is the file that the walk started with
 
 ---The changes that one instance lays over its base's nodes.
@@ -48,8 +49,7 @@ local walkFile
 ---@param scope onlr.Scope
 ---@param overlays onlr.Overlay[]
 ---@param maker onlr.Maker
----@param stack table<string, boolean> the node files that are being walked, to find one that holds itself
-local function walkEntry(entry, scope, overlays, maker, stack)
+local function walkEntry(entry, scope, overlays, maker)
   local id = entry.id
   if type(id) ~= "string" then
     error(scope.file .. ": a node has no id", 0)
@@ -85,22 +85,15 @@ local function walkEntry(entry, scope, overlays, maker, stack)
     if maker.failed then
       -- A base that does not load, such as a deleted node file, makes this instance a node of the maker's, and the rest of the
       -- file still loads.
-      local walking = {}
-      for file in pairs(stack) do
-        walking[file] = true
-      end
-      local ok, first, made = pcall(walkFile, instance.base, inner, maker, stack, scope.prefix .. id)
+      local ok, first, made = pcall(walkFile, instance.base, inner, maker, scope, scope.prefix .. id)
       if not ok then
-        for file in pairs(stack) do
-          stack[file] = walking[file]
-        end
         node = maker.failed(entry, scope, tostring(first))
         scope.nodes[id] = node
         return node
       end
       node, innerScope = first, made
     else
-      node, innerScope = walkFile(instance.base, inner, maker, stack, scope.prefix .. id)
+      node, innerScope = walkFile(instance.base, inner, maker, scope, scope.prefix .. id)
     end
     scope.nodes[id] = node
     for path, other in pairs(innerScope.nodes) do
@@ -135,7 +128,7 @@ local function walkEntry(entry, scope, overlays, maker, stack)
 
   for _, child in ipairs(type(entry.children) == "table" and entry.children or {}) do
     if type(child) == "table" then
-      maker.attach(walkEntry(child, scope, overlays, maker, stack), node)
+      maker.attach(walkEntry(child, scope, overlays, maker), node)
     elseif not maker.failed then
       error(scope.file .. ": each entry of children must be a node table", 0)
     end
@@ -144,7 +137,7 @@ local function walkEntry(entry, scope, overlays, maker, stack)
   for _, add in ipairs(added) do
     for _, child in ipairs(add.children) do
       if type(child) == "table" then
-        maker.attach(walkEntry(child, add.overlay.scope, add.overlay.overlays, maker, stack), node)
+        maker.attach(walkEntry(child, add.overlay.scope, add.overlay.overlays, maker), node)
       elseif not maker.failed then
         error(add.overlay.scope.file .. ": each entry of children must be a node table", 0)
       end
@@ -156,16 +149,19 @@ end
 ---@param path string a node file
 ---@param overlays onlr.Overlay[]
 ---@param maker onlr.Maker
----@param stack table<string, boolean>
+---@param holder onlr.Scope? the file that writes the instance which holds this one
 ---@param firstPath string? the path of ids of its first node, when an instance holds the file
-function walkFile(path, overlays, maker, stack, firstPath)
-  if stack[path] then
-    error(path .. ": a node file cannot hold itself", 0)
+function walkFile(path, overlays, maker, holder, firstPath)
+  local above = holder
+  while above do
+    if above.file == path then
+      error(path .. ": a node file cannot hold itself", 0)
+    end
+    above = above.holder
   end
   local fileData = maker.file(path)
-  stack[path] = true
   ---@type onlr.Scope
-  local scope = { file = path, prefix = firstPath and (firstPath .. "/") or "", nodes = {}, top = firstPath == nil }
+  local scope = { file = path, prefix = firstPath and (firstPath .. "/") or "", nodes = {}, holder = holder, top = holder == nil }
   -- A change to the instance's first node is written, from outside, under the instance's id.
   for _, o in ipairs(overlays) do
     if o.changes[FIRST] and type(fileData.id) == "string" then
@@ -173,11 +169,10 @@ function walkFile(path, overlays, maker, stack, firstPath)
       o.keys[fileData.id] = o.keys[FIRST]
     end
   end
-  local first = walkEntry(fileData, scope, overlays, maker, stack)
+  local first = walkEntry(fileData, scope, overlays, maker)
   if firstPath then
     maker.first(first, firstPath)
   end
-  stack[path] = nil
   return first, scope
 end
 
@@ -187,7 +182,7 @@ end
 ---@return any first the file's first node
 ---@return onlr.Scope scope the file's nodes by their ids
 function instances.walk(path, maker)
-  return walkFile(path, {}, maker, {})
+  return walkFile(path, {}, maker)
 end
 
 return instances

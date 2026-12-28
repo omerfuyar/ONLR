@@ -30,7 +30,7 @@ local shortLabel, matchPair = rows.shortLabel, rows.matchPair
 local copied
 
 -- the order of a node's components, as a change of an instance
-local ORDER = { fields = { "componentOrder" } }
+local ORDER = { label = "Component order", fields = { "componentOrder" } }
 
 local inspectorfile = {}
 
@@ -152,7 +152,7 @@ function inspectorfile.build(self, out)
     end
   end
 
-  -- the mark of a row of which an instance changes a value: apply it to the base, and put back the base's (DESIGN 13.5)
+  -- the mark of a row of which an instance changes a value: apply it to the base, and revert it to the base's (DESIGN 13.5)
   local function inRow(buttons)
     return #buttons == 1 and buttons[1] or ui.row({ gap = 2, align = "center" }, buttons)
   end
@@ -707,30 +707,25 @@ function inspectorfile.build(self, out)
         local entries = {
           move("Move up", "before", types[at - 1]),
           move("Move down", "after", types[at + 1]),
-          { label = "Put back the base's order", enabled = orderChanged, onClick = function()
-            project.putBack(file, paths, ORDER, "Component order")
+          { label = "Revert order to base", enabled = orderChanged, onClick = function()
+            project.revert(file, instanceChanges.ofEach(paths, ORDER), ORDER.label)
           end },
         }
         if instance then
-          local order = { path = first.path, label = "Component order", fields = ORDER.fields }
+          local order = instanceChanges.ofEach({ first.path }, ORDER)[1]
           local refusal = orderChanged and applybase.about(file, order) or nil
           entries[#entries + 1] = { label = "Apply order to base", enabled = orderChanged and not refusal, tooltip = refusal, onClick = function()
             applybase.apply(file, first.path, { order }, order.label)
           end }
           -- what the instance changes of the component, as its rows' buttons do for one value (DESIGN 13.5)
-          local list, names = {}, {}
+          local list = {}
           for _, row in ipairs(instanceChanges.of(file, first.path)) do
             list[#list + 1] = row.path == first.path and row.type == typeName and row or nil
           end
-          for name in pairs(first.components[typeName].changed) do
-            names[#names + 1] = name
-          end
-          local all = instanceChanges.all(file, first.path, list, typeName)
+          local all, back = instanceChanges.all(file, first.path, list, typeName), instanceChanges.revertAll(file, first.path, list, typeName)
           entries[#entries + 1] = { line = true }
           entries[#entries + 1] = { label = added and "Add component to base" or "Apply to base", enabled = all.enabled, tooltip = all.tooltip, onClick = all.run }
-          entries[#entries + 1] = { label = "Put back the base's values", enabled = not added and list[1] ~= nil, onClick = function()
-            project.putBack(file, paths, { type = typeName, names = names }, typeName)
-          end }
+          entries[#entries + 1] = { label = "Revert to base", enabled = not added and back.enabled, tooltip = back.tooltip, onClick = back.run }
         end
         entries[#entries + 1] = { line = true }
         -- Copy keeps the first chosen node's values of the component, which Paste gives to a component of the same type.

@@ -56,8 +56,14 @@ check.run(function()
   check.equal(#tree.findAll("Big coin"), 2, "an instance's nodes are nodes of the tree")
   check.equal(#tree.findAllComponents("coin"), 6, "and so are their components")
 
+  -- A change may add an instance of the same base, as the file that writes the change holds both.
+  local lower = tree.spawn("nodes/stack.lua"):getChildren()[1]
+  local upper = lower:getChildren()[2]
+  check.equal({ upper.name, upper.posY, upper.components.coin.glint }, { "Coin", -24, upper:getChildren()[1] }, "a coin on a coin")
+
   -- What cannot be made says why.
   check.fails(function() tree.spawn("nodes/self.lua") end, "cannot hold itself", "a node file that holds itself")
+  check.fails(function() tree.spawn("nodes/adder.lua") end, "cannot hold itself", "one that a change of its own adds")
   check.fails(function() tree.spawn("nodes/lost.lua") end, "changes n0such, which names no node", "a change that names no node")
   check.fails(function() tree.spawn("nodes/none.lua") end, "no such file", "a missing node file")
 end)

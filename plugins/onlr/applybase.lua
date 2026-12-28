@@ -17,6 +17,7 @@ local applybase = {}
 ---@field fields string[]? the node's own fields, as resolve.FIELDS names them
 ---@field type string? the type of the component
 ---@field names string[]? the component's properties; nil for a component that the instance adds, whole
+---@field added string? the path of a node that the instance adds under the node
 
 -- How many instances of a node file each other one holds, by the base, kept until a node file changes.
 local heldBy ---@type table<string, table<string, integer>>?
@@ -48,29 +49,16 @@ end)
 
 local function countHeld()
   local counts = {} ---@type table<string, table<string, integer>>
-  local function entry(file, e)
-    if type(e) ~= "table" then
-      return
-    end
-    if type(e.instance) == "table" and type(e.instance.base) == "string" then
-      local base = e.instance.base
-      counts[base] = counts[base] or {}
-      counts[base][file] = (counts[base][file] or 0) + 1
-      for _, change in pairs(type(e.instance.changes) == "table" and e.instance.changes or {}) do
-        for _, child in ipairs(type(change) == "table" and type(change.children) == "table" and change.children or {}) do
-          entry(file, child)
-        end
-      end
-      return
-    end
-    for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-      entry(file, child)
-    end
-  end
   for _, path in ipairs(assets.nodeFiles()) do
     local file = cache.getFile(path)
     if file and file.data then
-      entry(path, file.data)
+      edits.eachNode(file.data, function(e)
+        local base = type(e.instance) == "table" and e.instance.base
+        if type(base) == "string" then
+          counts[base] = counts[base] or {}
+          counts[base][path] = (counts[base][path] or 0) + 1
+        end
+      end)
     end
   end
   return counts
@@ -124,8 +112,9 @@ local function nameOf(node)
 end
 
 -- What an apply reads of an instance's node: the instance, and the same node in its base's tree. Nil for a node of the file's own, and for
--- one whose base does not load.
-local function context(file, path)
+-- one whose base does not load. moved holds the ids that the nodes which go along get in the base's file.
+---@param moved table<string, string>?
+local function context(file, path, moved)
   local tree = cache.tree(file)
   local node = tree.index[path]
   if not node or node.own or not node.holder or not node.key then
@@ -134,18 +123,43 @@ local function context(file, path)
   local base = node.holder.instance.base
   local baseTree = cache.tree(base)
   local baseNode = baseTree.index[node.key]
-  return baseNode and { file = file, tree = tree, node = node, holder = node.holder, base = base, baseTree = baseTree, baseNode = baseNode }
+  return baseNode and { file = file, tree = tree, node = node, holder = node.holder, base = base, baseTree = baseTree, baseNode = baseNode,
+    moved = moved or {} }
+end
+
+-- The entry of a node that the instance adds.
+local function addedEntry(ctx, change)
+  local node = ctx.tree.index[change.added]
+  return node and edits.entryOf(node)
+end
+
+-- The ids that nodes which the instance adds, and all under them, get in the base's file: their own, or new ones for those that it has already.
+---@param list onlr.editor.Change[] the changes that go to the base together
+---@return table<string, string>
+local function movedIds(ctx, list)
+  local moved, taken = {}, nil
+  for _, change in ipairs(list) do
+    local entry = change.added and addedEntry(ctx, change)
+    if entry then
+      taken = taken or edits.ids(cache.getFile(ctx.base).data)
+      edits.eachNode(entry, function(e)
+        moved[e.id] = taken[e.id] and format.newId(taken) or e.id
+        taken[moved[e.id]] = true
+      end)
+    end
+  end
+  return moved
 end
 
 -- A value of the instance as its base's file writes it, which names the nodes by the base's ids; or nil, and the name of a node that the
 -- base does not have.
 local function forBase(ctx, decl, value)
-  local inside = ctx.holder.id .. "/"
   local holder, missing = { format.copy(value) }, nil
   resolve.references(holder, 1, decl, function(container, key, path)
-    local id = path == ctx.holder.id and ctx.baseTree.first.path or path:sub(1, #inside) == inside and path:sub(#inside + 1)
-    local target = ctx.tree.index[path]
-    if id and ctx.baseTree.index[id] then
+    local head, rest = path:match("^([^/]*)/?(.*)$")
+    local moved, target = ctx.moved[head], ctx.tree.index[path]
+    local id = moved and moved .. path:sub(#head + 1) or head == ctx.holder.id and (rest ~= "" and rest or ctx.baseTree.first.path)
+    if moved or id and ctx.baseTree.index[id] then
       container[key] = id
     elseif target or decl and path ~= "" then
       -- a text of a property that the type does not declare names a node only when there is one
@@ -221,18 +235,48 @@ function applybase.info(file, path)
   } or nil
 end
 
+-- What an apply would leave on the instance of a node that it adds, as sentences; or why the base cannot take the node.
+---@return string? refusal
+---@return string[] stays
+local function aboutNode(ctx, change)
+  local entry, holds, stays = addedEntry(ctx, change) or {}, false, {}
+  edits.eachNode(entry, function(e)
+    local base = type(e.instance) == "table" and e.instance.base
+    holds = holds or type(base) == "string" and (base == ctx.base or cache.tree(base).files[ctx.base] == true)
+  end)
+  if holds then
+    return ("It holds %s, which cannot hold itself."):format(ctx.base), stays
+  end
+  edits.leaveOutside(format.copy(entry), function(path, typeName, name, value)
+    local whole, missing = forBase(ctx, edits.declOf(typeName, name), value)
+    if missing then
+      stays[#stays + 1] = ("%s %s of %s stays on the instance: it names %s, which %s does not have."):format(typeName, format.words(name),
+        nameOf(ctx.tree.index[path] or {}), missing, ctx.base)
+    end
+    return whole
+  end)
+  table.sort(stays)
+  return nil, stays
+end
+
 ---What an apply of a change would do, which its button says before (DESIGN 13.5).
 ---@param file string
 ---@param change onlr.editor.Change
+---@param along onlr.editor.Change[]? the changes that go to the base with it, whose nodes it may name
 ---@return string? refusal why the base cannot take it, if it cannot
 ---@return string[] needs the types that go along, as the component needs them and the base lacks them
----@return string[] stays a sentence for each value of an added component that stays on the instance
-function applybase.about(file, change)
+---@return string[] stays a sentence for each value of an added component or node that stays on the instance
+function applybase.about(file, change, along)
   local ctx = context(file, change.path)
   if not ctx then
     return "The base does not load.", {}, {}
   elseif ctx.base:find("^packages/") then
     return ("%s is a package's. Copy it into nodes/ to change it."):format(ctx.base), {}, {}
+  end
+  ctx.moved = movedIds(ctx, along or { change })
+  if change.added then
+    local refusal, stays = aboutNode(ctx, change)
+    return refusal, {}, stays
   elseif not change.type then
     return nil, {}, {}
   elseif change.names then
@@ -307,6 +351,44 @@ local function giveOrder(ctx)
   end
 end
 
+-- Moves nodes that an instance adds to its base, inside an edit, each with all under it, to the end of the children of the node that it was added to.
+-- What named one of them, in every file that holds the instance, names it through the instance, and their own values name the base's nodes by the
+-- base's ids; a value that names a node which the base does not have stays, as a change of the instance.
+---@param list onlr.editor.Change[]
+---@return fun(path: string): string? remap where a node that moved is now
+local function giveNodes(file, list, touch)
+  local ctx = assert(context(file, list[1].path))
+  local before, moved, stays = edits.namesBefore(file), movedIds(ctx, list), {}
+  for _, change in ipairs(list) do
+    local its, entry = context(file, change.path, moved), addedEntry(ctx, change)
+    if its and entry then
+      edits.takeOut(ctx.tree.index[change.added])
+      edits.eachNode(entry, function(e)
+        e.id = moved[e.id]
+      end)
+      for key, left in pairs(edits.leaveOutside(entry, function(_, typeName, name, value)
+        return (forBase(its, edits.declOf(typeName, name), value))
+      end)) do
+        stays[key] = left
+      end
+      table.insert(edits.childrenOf(its.baseNode), entry)
+    end
+  end
+  local instance = ctx.holder.instance
+  for key, left in pairs(stays) do
+    instance.changes = instance.changes or {}
+    instance.changes[key] = left
+  end
+  local names = {}
+  for id, new in pairs(moved) do
+    names[id] = ctx.holder.id .. "/" .. new
+  end
+  local remap = edits.renamer(names)
+  cache.dropTrees({ file, ctx.base })
+  edits.clearNames(before, touch, remap)
+  return remap
+end
+
 -- Moves a change from the instance to its base, inside an edit.
 local function give(ctx, change)
   local mine = edits.target(ctx.node, false) or {}
@@ -350,17 +432,25 @@ function applybase.apply(file, path, list, what, note)
       return
     end
   end
+  local remap ---@type (fun(path: string): string?)?
   local changed = cache.edit(("Apply %s to base"):format(what), function(touch)
     touch(file)
     touch(ctx.base)
+    -- the nodes go first, as the values may name them
+    local nodes = {}
     for _, change in ipairs(list) do
-      local its = context(file, change.path)
+      nodes[#nodes + 1] = change.added and change or nil
+    end
+    remap = nodes[1] and giveNodes(file, nodes, touch)
+    for _, change in ipairs(list) do
+      local its = not change.added and context(file, change.path)
       if its then
         give(its, change)
       end
     end
   end)
   if changed then
+    edits.keepChosen(remap)
     cache.say(("Applied %s to %s (%s).%s"):format(whose, ctx.base, reach, note and " " .. note or ""))
   end
 end

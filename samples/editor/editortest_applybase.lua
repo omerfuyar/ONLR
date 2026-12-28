@@ -3,10 +3,11 @@ local help = dofile("editorhelp.lua")
 local read, write, check, panelOf, waitUntil, inspected = help.read, help.write, help.check, help.panelOf, help.waitUntil, help.inspected
 
 local START, PART, OUTER = "nodes/start.lua", "nodes/part.lua", "nodes/outer.lua"
+local TIP = "p4rt01/t1p000"
 
 -- What an instance changes of its base (DESIGN 13.5): the list that the inspector's button opens, its rows' buttons and its Apply all; the same
--- buttons in the inspector's rows and headings; what stays on the instance; references and groups; what a component needs; the node
--- hierarchy's marks and menu; an instance in an instance's base, and a package's base. An apply is one step of the history for both files.
+-- buttons in the inspector's rows and headings; what stays on the instance; references and groups; nodes that the instance adds, and Revert; what a
+-- component needs; the node hierarchy's marks and menu; an instance in an instance's base, and a package's base. An apply is one step of the history for both files.
 local function changesTest(test)
   local inspector, hierarchy = panelOf(test, "onlr.inspector"), panelOf(test, "onlr.hierarchy")
   local original = { [START] = read(START), [PART] = read(PART), [OUTER] = read(OUTER) }
@@ -74,6 +75,15 @@ local function changesTest(test)
   end
   local function pressInList(id)
     test.click(inList(id))
+  end
+  -- what a button of the list says while the pointer is over it, such as why it is dimmed
+  local function waitSays(id, wanted)
+    test.move(inList(id))
+    local text
+    check(waitUntil(test, function()
+      text = test.tooltip() and test.tooltip().text
+      return text == wanted
+    end), ("the tooltip of %s is %q in place of %q"):format(id, tostring(text), wanted))
   end
   local function waitRows(what, rows)
     local wanted = table.concat(rows, "\n")
@@ -205,7 +215,7 @@ local function changesTest(test)
   end)
   setField("p4rt01", "sclY", 3)
   press("p4rt01:sclX:reset")
-  waitFor("the other button puts back the base's Scale", function()
+  waitFor("the other button reverts it to the base's Scale", function()
     return change("p4rt00").sclY == nil and rects()["p4rt01:sclX:reset"] == nil
   end)
 
@@ -311,30 +321,126 @@ local function changesTest(test)
   test.click(inList("p4rt01:thing:tags:apply", -200))
   waitRow("p4rt01:thing:tags#1")
 
-  -- the heading's menu puts back all that the instance changes of a component
+  -- the heading's menu reverts all that the instance changes of a component
   setProperty("p4rt01", "thing", "count", 99)
   local x, y = inspected(test, "p4rt01:thing:heading", 0.2)
   test.click(x, y, 3)
   waitFor("the heading's menu opens", function()
     return test.menu() ~= nil
   end)
-  test.choose("Put back the base's values")
-  waitFor("and puts back the base's values", function()
+  test.choose("Revert to base")
+  waitFor("and reverts to the base's values", function()
     return change("p4rt00").components == nil
   end)
   check(parse(PART).components.thing.count == 7, "which stay as they are")
 
-  -- 7. Nodes that the instance adds stay on it, and alone they leave nothing to apply
+  -- 7. A node that the instance adds goes to the base with all under it. What names it, in each file that holds the instance, names it through the
+  -- instance; its own values name the base's nodes by the base's ids, a node whose id the base has gets another, and what names a node outside stays
   putBack()
-  setField("p4rt01", "posX", 0)
-  setField("p4rt01", "posY", 0)
-  test.call("onlr.addNode", START, "p4rt01", { name = "Flag" })
+  local flag = test.call("onlr.addNode", START, "p4rt01", { name = "Flag", components = { thing = {} }, children = { { name = "Pole", components = { thing = {} } } } }).id
+  local pole = change("p4rt00").children[1].children[1].id
+  -- the base's Tip gets Pole's id
+  for _, path in ipairs({ PART, OUTER }) do
+    write(path, (original[path]:gsub("t1p000", pole)))
+  end
+  local tip = "p4rt01/" .. pole
+  waitFor("the editor reads the base's new id", function()
+    return test.call("onlr.text", PART):find(pole, 1, true) ~= nil and test.call("onlr.text", OUTER):find(pole, 1, true) ~= nil
+  end)
+  setProperty(flag, "thing", "target", tip)
+  setProperty(flag, "thing", "friend", "bbbbbb")
+  setProperty(pole, "thing", "target", flag)
+  setProperty("aaaaaa", "thing", "target", flag)
+  setProperty(tip, "thing", "target", flag)
+  test.call("onlr.setProperty", OUTER, { "0uter0" }, "thing", "target", "h0ld01/" .. flag)
+  test.call("onlr.setField", OUTER, { "h0ld01/" .. pole }, "posX", 5)
+  local function texts()
+    return { test.call("onlr.text", START), test.call("onlr.text", PART), test.call("onlr.text", OUTER) }
+  end
+  local before = texts()
   choose("p4rt01")
   openList()
-  waitRows("an added node", { "Flag: added node" })
+  waitRows("an added node", { "Position: 0, 0 -> 200, 40", "Flag: added node", "thing Target: none -> Flag" })
+  waitSays(tip .. ":thing:target:apply", "It names Flag, which nodes/part.lua does not have.")
+  pressInList(flag .. ":apply")
+  answer("Apply", "Apply Flag of Part to nodes/part.lua?", "1 other instance in 1 file: nodes/outer.lua",
+    "thing Friend of Flag stays on the instance: it names B, which nodes/part.lua does not have.")
+  waitFor("the added node goes to the base", function()
+    return #parse(PART).children == 2 and change("p4rt00").children == nil
+  end)
+  local held = parse(PART).children[2]
+  local newPole = held.children[1].id
+  check(held.id == flag and held.name == "Flag" and newPole ~= pole and held.children[1].name == "Pole", "with the node under it, which gets a free id")
+  check(held.components.thing.target == pole and held.children[1].components.thing.target == flag, "their values name the base's nodes by its ids")
+  check(held.components.thing.friend == nil and change(flag).components.thing.friend == "bbbbbb", "and what names a node outside stays on the instance")
+  check(parse(START).children[1].components.thing.target == "p4rt01/" .. flag and change(pole).components.thing.target == "p4rt01/" .. flag,
+    "what named it in the file names it through the instance")
+  local outer = parse(OUTER)
+  local outerChanges = outer.children[1].instance.changes
+  check(outer.components.thing.target == "h0ld01/p4rt01/" .. flag and outerChanges[pole] == nil and outerChanges["p4rt01/" .. newPole].posX == 5,
+    "and so in the file that holds this one")
+  waitRows("after the apply", { "Position: 0, 0 -> 200, 40", "thing Target: none -> Flag", "thing Friend: none -> B" })
+  test.key("Ctrl+Z")
+  waitFor("one Ctrl+Z puts the three files back", function()
+    return table.concat(texts()) == table.concat(before)
+  end)
+
+  -- Apply all takes the node, and the value that names it
+  waitRows("after Ctrl+Z", { "Position: 0, 0 -> 200, 40", "Flag: added node", "thing Target: none -> Flag" })
   pressInList("applyAll")
-  asksNothing("Apply all with an added node alone")
+  answer("Apply", "Apply 2 changes of Part to nodes/part.lua?", "This instance keeps Position.")
+  waitFor("Apply all gives the base the node and the value that names it", function()
+    return #parse(PART).children == 2 and parse(PART).children[1].components.thing.target == flag
+  end)
+  check(change("p4rt00").children == nil and next(change(pole)) == nil, "and the instance has neither")
   closeList()
+
+  -- a node that holds the base cannot go into it
+  putBack()
+  local again = test.call("onlr.addInstance", START, "p4rt01", PART, 0, 0)
+  choose("p4rt01")
+  openList()
+  waitRows("a node that holds the base", { "Position: 0, 0 -> 200, 40", "Part: added node" })
+  waitSays(again .. ":apply", "It holds nodes/part.lua, which cannot hold itself.")
+  pressInList("applyAll")
+  asksNothing("Apply all with that node alone")
+  pressInList(again .. ":reset")
+  waitRows("the other button removes it", { "Position: 0, 0 -> 200, 40" })
+  test.match(test.panel(hierarchy).test.chosen, { "p4rt01" }, "and the instance stays chosen")
+  closeList()
+
+  -- Revert takes every change away, as one step: values, a component and a node that the instance adds, and what names that node; the instance keeps its
+  -- own place and what is locked in the inspector, whose buttons rest in the list too
+  putBack()
+  choose(TIP)
+  setProperty(TIP, "thing", "speed", 20)
+  setProperty(TIP, "thing", "count", 3)
+  press(TIP .. ":thing:speed:lock")
+  setField("p4rt01", "sclX", 2)
+  test.call("onlr.addComponent", START, { "p4rt01" }, "marker")
+  flag = test.call("onlr.addNode", START, "p4rt01", { name = "Flag" }).id
+  setProperty("aaaaaa", "thing", "target", flag)
+  before = texts()
+  choose("p4rt01")
+  openList()
+  local rowsBefore = { "Position: 0, 0 -> 200, 40", "Scale: 1, 1 -> 2, 1", "marker: added", "Flag: added node", "thing Speed: 5 -> 20", "thing Count: 1 -> 3" }
+  waitRows("before Revert", rowsBefore)
+  waitSays(TIP .. ":thing:speed:reset", "Locked in Inspector")
+  waitSays(TIP .. ":thing:speed:apply", "Locked in Inspector")
+  waitSays("revertAll", "Revert 4 changes to nodes/part.lua. This instance keeps Position and thing Speed of Tip.")
+  pressInList("revertAll")
+  waitRows("after Revert", { "Position: 0, 0 -> 200, 40", "thing Speed: 5 -> 20" })
+  check(change("p4rt00").children == nil and change("p4rt00").components == nil and parse(START).children[1].components.thing.target == nil,
+    "the instance has no more nodes and components than its base, and nothing names the node")
+  check(parse(PART).sclX == nil, "and the base stays as it was")
+  pressInList("revertAll")
+  waitRows("Revert with nothing to revert", { "Position: 0, 0 -> 200, 40", "thing Speed: 5 -> 20" })
+  test.key("Ctrl+Z")
+  waitFor("one Ctrl+Z brings all back", function()
+    return table.concat(texts()) == table.concat(before)
+  end)
+  closeList()
+  test.call("onlr.setSetting", "lockedValues", {})
 
   -- 8. The node hierarchy marks what an instance changes of what it is, and its menu applies all
   putBack()
@@ -378,6 +484,15 @@ local function changesTest(test)
     return parse(PART).sclX == 4
   end)
   waitMarks("")
+  setField("p4rt01", "sclX", 5)
+  waitMarks("p4rt01")
+  test.click(tree.x + 60, tree.y + 71 + 21 * 3, 3)
+  waitFor("the menu opens again", function()
+    return test.menu() ~= nil
+  end)
+  test.choose("Revert to base")
+  waitMarks("")
+  check(change("p4rt00").sclX == nil and change("p4rt00").posX == 200, "Revert to base in the menu keeps the instance's place")
 
   -- 9. A node of an instance in the base goes to the instance's own base, start.lua, and not on to part.lua
   putBack()
@@ -456,10 +571,9 @@ return {
     return not hasFile("nodes/extra_ref.lua")
   end)
 
-  -- 12. None and Clear take away what the base names: the instance writes an empty text for it, in a group too, which the list shows, puts
-  -- back and applies as any change
+  -- 12. None and Clear take away what the base names: the instance writes an empty text for it, in a group too, which the list shows, reverts
+  -- and applies as any change
   putBack()
-  local TIP = "p4rt01/t1p000"
   local function setBase(name, value)
     test.call("onlr.setProperty", PART, { "t1p000" }, "thing", name, value)
   end

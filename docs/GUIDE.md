@@ -306,7 +306,7 @@ return score
 ```
 
 3. Right-click `nodes/` › **New › Node**, name it `coin`, and give its root node a yellow circle (`onlr.shape` radius `8` + `onlr.paint`) and the `coin` component.
-4. Switch back to `nodes/start.lua` and drag `nodes/coin.lua` from **Files** into **Node view** multiple times. Each drop creates an **instance**, whose row in the Hierarchy names its file: `Coin (coin.lua)`. Set **Worth** to `5` on one coin to change just that one. Its name turns to the accent color in the Hierarchy, and the reset arrow beside **Worth** puts the base's value back.
+4. Switch back to `nodes/start.lua` and drag `nodes/coin.lua` from **Files** into **Node view** multiple times. Each drop creates an **instance**, whose row in the Hierarchy names its file: `Coin (coin.lua)`. Set **Worth** to `5` on one coin to change just that one. Its name turns to the accent color in the Hierarchy, and the reset arrow beside **Worth** reverts it to the base's value.
 
 ### 3.4 The score HUD
 
@@ -525,8 +525,9 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - **Save as node file** (right-click a node or drag it from **Node hierarchy** into a folder in **Files**) extracts a node subtree to its own file and leaves an instance in its place (`Ctrl+Z` undoes both).
 - **New variant** (right-click empty space in **Node hierarchy**) creates a new node file inheriting from the currently open one.
 - An **instance** follows its base node file: change the base, and every instance changes with it. An instance can change any value, drop an image, a sound or a node that its base names (**None** or **Clear**), turn a node or a component off (**Active** / **Enabled**), and add nodes and components. The nodes that it changes show their names in the accent color in **Node hierarchy**.
-- **7 changes**, the button at the top of an instance's Inspector, lists all that the instance changes, node by node, with the base's value and its own: `1 → 5`. The up arrow at the end of a row applies the change to the base, and the reset arrow puts the base's value back. A click on a row goes to its node. The same two arrows stand beside each changed value in the Inspector.
-- **Apply all to base**, at the end of that list and in the right-click menu of **Node hierarchy**, gives the base all the changes at once. The instance keeps its own **Active**, **Name**, **Position** and **Rotation** (the arrow in their rows applies them), the nodes that it adds, and values that name a node which the base does not have. When other instances use the same base, the editor asks first and says how many. One `Ctrl+Z` takes it back in both files.
+- **7 changes**, the button at the top of an instance's Inspector, lists all that the instance changes, node by node, with the base's value and its own: `1 → 5`. The up arrow at the end of a row applies the change to the base, and the reset arrow reverts it to the base's value. A node that the instance adds is a row too: the up arrow moves it into the base, and the reset arrow removes it. A click on a row goes to its node. The same two arrows stand beside each changed value in the Inspector.
+- **Apply all to base**, at the end of that list and in the right-click menu of **Node hierarchy**, gives the base all the changes at once, with the nodes that the instance adds. The instance keeps its own **Active**, **Name**, **Position** and **Rotation** (the arrow in their rows applies them), and values that name a node which the base does not have. When other instances use the same base, the editor asks first and says how many. One `Ctrl+Z` takes it back in both files.
+- **Revert**, beside it, takes all the changes away, so the instance is as its base again, with its own **Active**, **Name**, **Position** and **Rotation**. In the menu it is **Revert to base**. A value that you lock in the Inspector stays with both buttons.
 - The node files of a package take no changes. Copy one into `nodes/` to make it your own.
 - **Open base** jumps from an instance to its base.
 - Set `preload = true` on a `nodeFile` property to load spawned prefabs upfront instead of on first `onlr.tree.spawn`.

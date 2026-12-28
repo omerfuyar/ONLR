@@ -160,7 +160,7 @@ files.setHandlers(showFile, shared.openFile, project.renameFile, usersNote)
 
 -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
 -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
--- ones, each chosen node that is not inside another is saved so, as one change (DESIGN 13.5).
+-- ones, each chosen node that no other of them holds is saved so, as one change (DESIGN 13.5).
 files.acceptDrops("onlr.node", function(value, dir)
   local t = type(value) == "table" and project.tree(value.file)
   if not (t and t.index[value.path]) then
@@ -175,18 +175,10 @@ files.acceptDrops("onlr.node", function(value, dir)
       end
     end
   end
-  local saved, newFiles, taken = {}, {}, {}
-  for _, path in ipairs(paths) do
-    local inside = false
-    for _, other in ipairs(paths) do
-      inside = inside or path:sub(1, #other + 1) == other .. "/"
-    end
-    local node = t.index[path]
-    if node and not inside then
-      saved[#saved + 1] = path
-      newFiles[#newFiles + 1] = shared.freeNodeFile(node.name, dir, taken)
-      taken[newFiles[#newFiles]] = true
-    end
+  local saved, newFiles, taken = project.topmost(value.file, paths), {}, {}
+  for i, path in ipairs(saved) do
+    newFiles[i] = shared.freeNodeFile(t.index[path].name, dir, taken)
+    taken[newFiles[i]] = true
   end
   local ok, message = project.saveAsNodeFile(value.file, saved, newFiles)
   if ok then

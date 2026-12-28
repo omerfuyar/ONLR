@@ -78,7 +78,7 @@ local function tagsTest(test)
   check(not labels():find("enemy") and labels():find("flying"), "and not one that the node has: " .. labels())
   test.key("Escape")
 
-  -- an instance's own list, whose mark puts back its base's, which has none
+  -- an instance's own list, whose mark reverts it to its base's, which has none
   choose(4, "p4rt01")
   add("p4rt01")
   test.choose("flying")
@@ -87,7 +87,7 @@ local function tagsTest(test)
   check(not read("nodes/part.lua"):find("tags", 1, true), "its base's file stays as it was")
   test.click(help.inspected(test, "p4rt01:tags:reset"))
   check(not saved("nodes/start.lua"):find('"flying", }, }, }, }', 1, true) and not rects()["p4rt01:tags:flying"],
-    "its reset puts back the base's: " .. read("nodes/start.lua"))
+    "its reset reverts it to the base's: " .. read("nodes/start.lua"))
 
   -- a chip's click takes the tag off, and an undo gives it back
   choose(2, "aaaaaa")
