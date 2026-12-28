@@ -147,11 +147,32 @@ check.run(function()
   check.equal(ring.components.particles.emitter:getCount(), count, "a node turned off holds its particles")
   ring:setActive(true)
 
-  -- The node view's picture: the system after a particle's lifetime, made once.
-  love.graphics.push("all")
-  bang:drawEditor(false)
-  love.graphics.pop()
-  check.ok(bang.shown:getCount() > 0, "the node view shows particles of an emitter that a script starts")
+  -- The view of the running game shows the game's own particles: none before a burst, and those of the burst after it.
+  local function seen()
+    local canvas = love.graphics.newCanvas(64, 64, { dpiscale = 1 })
+    love.graphics.push("all")
+    love.graphics.setCanvas(canvas)
+    love.graphics.clear(0, 0, 0, 0)
+    love.graphics.origin()
+    love.graphics.translate(32, 32)
+    bang:drawEditor(false)
+    love.graphics.pop()
+    local data, count = canvas:newImageData(), 0
+    data:mapPixel(function(_, _, r, g, b, a)
+      count = count + (a > 0 and 1 or 0)
+      return r, g, b, a
+    end)
+    return count
+  end
+  bang.space = "local"
+  check.frames(1)
+  check.equal({ bang:getCount(), seen() }, { 0, 0 }, "the running game's view shows no particles while there are none")
+  bang:emit(20)
+  check.frames(1)
+  check.ok(seen() > 0, "and shows those of a burst")
+  -- In a node file's view, where no component loads, it is a picture: the system after a particle's lifetime, made once.
+  bang.system = nil
+  check.ok(seen() > 0 and bang.shown:getCount() > 0, "the node view shows particles of an emitter that a script starts")
 
   -- Frames of a sprite sheet, cut by a grid as anim8.animation's is: a particle goes through them over its life, and
   -- LÖVE turns it around the middle of its frame.

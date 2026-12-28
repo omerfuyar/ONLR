@@ -251,6 +251,14 @@ end
 
 -- Dragging the chosen nodes with the tool
 
+---What a view has of the node above one; nil for the top one.
+---@param self onlr.editor.View
+---@param placed table what the view has of the node
+---@return table?
+function tools.above(self, placed)
+  return placed.parent and self.byPath[placed.parent]
+end
+
 ---@param self onlr.editor.View
 function tools.startToolDrag(self, sx, sy)
   -- in the running game, the places that the game sent with the bounds; in a node file, the file's own
@@ -259,25 +267,16 @@ function tools.startToolDrag(self, sx, sy)
   for _, path in ipairs(self.chosen) do
     local node, placed = index[path], self.byPath[path]
     -- A node whose parent is dragged too moves with it.
-    local carried = false
-    if self.live then
-      local parent = placed and placed.parent and self.byPath[placed.parent]
-      while parent do
-        carried = carried or self:isChosen(parent.path)
-        parent = parent.parent and self.byPath[parent.parent]
-      end
-    else
-      local parent = node and node.parent
-      while parent do
-        carried = carried or self:isChosen(parent.path)
-        parent = parent.parent
-      end
+    local carried, parent = false, placed and tools.above(self, placed)
+    local above = parent
+    while above do
+      carried = carried or self:isChosen(above.path)
+      above = tools.above(self, above)
     end
     if node and placed and not carried then
-      local parentPlace = placed.parent and self.byPath[placed.parent] and self.byPath[placed.parent].place or tools.IDENTITY
       nodes[#nodes + 1] = {
         path = path, n = self.live and tonumber(path) or nil, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        parentPlace = parentPlace, originX = placed.place[5], originY = placed.place[6],
+        parentPlace = parent and parent.place or tools.IDENTITY, originX = placed.place[5], originY = placed.place[6],
       }
     end
   end

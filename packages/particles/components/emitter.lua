@@ -438,10 +438,13 @@ function Emitter:draw()
   end
 end
 
--- The node view shows a still picture: the system as it is after it has run for its particles' lifetime, made once
--- and kept, so it is made again only when a value changes (DESIGN 6.5). It is drawn at the node, also for a world system.
+-- The node view of a file shows a still picture: the system as it is after it has run for its particles' lifetime, made once
+-- and kept, so it is made again only when a value changes (DESIGN 6.5). It is drawn at the node, also for a world system. The view of the
+-- running game shows the game's own particles (DESIGN 12.6).
 function Emitter:drawEditor()
-  if not self.shown then
+  if self.system then
+    return self:draw()
+  elseif not self.shown then
     local system = newSystem(self)
     place(self, system, false, true)
     system:start()

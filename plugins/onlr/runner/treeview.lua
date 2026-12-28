@@ -160,6 +160,16 @@ local function boundsOf(node, active, idOf)
   }
 end
 
+---The bounds of each component of a running node that has a size of its own, by its type, as boundsOf gives them for a node of a file; nil
+---for a node whose other components have none.
+---@param node onlr.Node
+---@return table<string, number[]>?
+function treeview.partsOf(node)
+  local parts = {}
+  local _, _, _, _, count, sized = rectOf(node, parts)
+  return count > 1 and sized > 0 and parts or nil
+end
+
 ---Every node's bounds, in each node's own space, with its place in the world and its own fields (DESIGN 12.3), in the order of
 ---drawing, so the panel finds the one that draws last under the pointer.
 ---@param root onlr.Node

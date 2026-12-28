@@ -245,6 +245,37 @@ return {
     before = drag("onlr.shape:radius", -30, 0)
     check(near(nodeOf("gu4rd0").components.onlr.shape.radius, 1), "at least a pixel:" .. text())
     undo(before)
+    -- Escape ends a drag, of a handle or of the node, and puts back what it changed, in the preview too; the release after it does nothing
+    local function shownNow()
+      for _, node in ipairs(test.call("onlr.view", file).nodes) do
+        if node.path == "gu4rd0" then
+          return ("%g %g"):format(node.place[5], node.rect[3])
+        end
+      end
+    end
+    local whole, edge = test.call("onlr.text", file), handles()["onlr.shape:radius"]
+    local shown = shownNow()
+    for _, across in ipairs({ 0, -20 }) do
+      local x, y = view.x + edge.x + across, view.y + edge.y
+      test.press(x, y)
+      test.move(x + 10, y)
+      test.move(x + 20, y)
+      check(waitUntil(test, function() return shownNow() ~= shown end, 4), "the preview follows the drag")
+      test.key("Escape")
+      check(waitUntil(test, function() return shownNow() == shown end, 4), "Escape puts the node back: " .. shownNow())
+      test.move(x + 30, y)
+      test.release(x + 30, y)
+      test.wait(0.3)
+      check(test.call("onlr.text", file) == whole and shownNow() == shown, "and the release changes nothing:" .. text())
+      check(names() == "onlr.shape:radius" and near(handles()["onlr.shape:radius"].x, edge.x), "the node stays chosen: " .. names())
+    end
+    -- a click on empty space waits for a double click's second press before it clears the choice, and leaves what is chosen elsewhere meanwhile
+    test.click(view.x + 5, view.y + view.height - 5)
+    choose({ "b0x000" }, SHAPE)
+    test.wait(0.8)
+    check(names() == SHAPE, "a node chosen during the wait stays chosen: " .. names())
+    test.click(view.x + 5, view.y + view.height - 5)
+    check(waitUntil(test, function() return names() == "" end, 4), "and a click on empty space alone clears the choice: " .. names())
     -- a line's points, beside a sprite
     choose({ "p4th00" }, "onlr.shape:points:1 onlr.shape:points:2")
     before = drag("onlr.shape:points:2", 10, 20)

@@ -63,14 +63,12 @@ end)
 ---@param running boolean
 function shared.setRunning(running)
   shared.running = running
-  runners.watch(running, running and shared.runningNode and { shared.runningNode } or {})
   ecs.event.emit("onlr.shown")
 end
 
 ---@param n integer?
 function shared.chooseRunning(n)
   shared.runningNode = n
-  runners.watch(true, n and { n } or {})
   ecs.event.emit("onlr.shown")
 end
 
@@ -192,7 +190,7 @@ for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
 end
 
 ecs.event.subscribe("onlr.state", function()
-  if shared.running and not runners.running.playing then
+  if not runners.running.playing and (shared.running or shared.runningNode) then
     shared.running, shared.runningNode = false, nil
     ecs.event.emit("onlr.shown")
   end

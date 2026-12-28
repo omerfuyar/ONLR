@@ -52,7 +52,6 @@ Pending areas, planned with the owner before building:
   - Node view: camera preview inset.
   - Inspector: color-picker eyedropper.
   - Files: favorite folders.
-  - Running game: Shape tool handles in running view (DESIGN 12.6).
   - Search: text inside files.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
@@ -122,4 +121,5 @@ Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `
 
 **Runner and link**
 
+- **P2 · Design · What a script draws is missing from the view of the running game.** `plugins/onlr/runner/treeview.lua`, `drawEntry`. It calls `drawEditor` alone there, as in a node file's view, where `load` has not run. So a health bar that a script draws in `draw` shows as an icon, checked on 2026-12-28. Ways: in the running game, a component without `drawEditor` draws by its `draw`, as its `load` has run, so the view shows what the game does (recommended); or as now, and the guide says to write `Bar.drawEditor = Bar.draw`. Size: S.
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
