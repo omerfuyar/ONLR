@@ -265,7 +265,7 @@ function inspectorrunning.build(self, out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
-      local control = number(key .. ":" .. name, value, set, decl)
+      local control = number({}, key .. ":" .. name, value, set, decl)
       names[#names + 1] = name
       parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
     end
@@ -321,7 +321,7 @@ function inspectorrunning.build(self, out)
         local parts = {}
         for _, one in ipairs({ decl, other }) do
           parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or format.words(one.name),
-            number(cid .. ":" .. one.name, values[one.name], setProperty(one), one))
+            number(subject, cid .. ":" .. one.name, values[one.name], setProperty(one), one))
         end
         local title, kept = keepValues(typeName, id, spec.label, { decl.name, other.name })
         body[#body + 1] = property(title, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts), kept })

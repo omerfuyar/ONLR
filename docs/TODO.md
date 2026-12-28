@@ -96,7 +96,6 @@ Pending areas, planned with the owner before building:
 - **Open items from the 2026-12-02 generic audit (still to plan):**
   - Duplicates/API: single per-element props list in `ui`; table as list; dropdown choices parity with selector (labels, tooltips, keys); naming consistency across `std`; `draw`/`gpu` parity; loaders' `decode(bytes)`; a list of the open panels; dual meanings of `ecs.layout.close` and `ecs.session.save`; theme-aware badge colors; console choice settings storing labels.
   - Generic registries & settings: Tools and workspaces menus as fixed title-bar parts; theme colors restricted to `ecs.color*`; `ui` fixed English; `syntax` built-in grammars; `console` VS Code default; root-only folder matching in `fs.registerKind` (so nested `levels/nodes/a.lua` is not tagged as a node file); new-panel share, panel minimum sizes, tree/table styles; plugin search paths and build helper; shuild `-o`; letting the user choose where OpenECS's data folder lives.
-- **Values that differ between the chosen nodes (13.4):** `ui.number` without a number, as an empty field that keeps its width, its sums and its limits, where ONLR puts a text field now; and a toggle that shows that they differ, where it shows as off (a look, so ask first).
 
 ## Tasks
 
@@ -118,6 +117,10 @@ Pending areas, planned with the owner before building:
 ## Review
 
 Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `f76ac9e`, and of the editor as a user meets it, updated 2026-12-27. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
+
+**Editor**
+
+- **P3 · The tile inspector shows the first tile's values where the chosen tiles differ.** `plugins/onlr/tilepanels.lua`, `propertyRows`. A notice says so, where a node's inspector shows such a field empty and such a box with a dash (DESIGN 13.4). Give the rows every tile's values, so they show as a node's do, and the notice can go. Size: S.
 
 **Runner and link**
 

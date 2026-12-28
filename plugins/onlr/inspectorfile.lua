@@ -168,6 +168,11 @@ function inspectorfile.build(self, out)
     end
     return changed[1] and inRow(instanceChanges.mark(file, paths, { path = first.path, label = title, fields = changed }, key .. ":" .. names[1], reach)) or nil
   end
+  -- Escape ends a drag without a change, so the handles and the preview show the file's values again (DESIGN 13.4)
+  function subject.cancel()
+    nodeview.showValues(nil)
+    runners.dropChanges(file)
+  end
   -- A live value, which a drag gives, goes to the preview alone, for each chosen node; the release's goes into the file and the history
   -- (DESIGN 13.4).
   local function setField(field)
@@ -224,7 +229,7 @@ function inspectorfile.build(self, out)
   local active = common(nodes, function(n)
     return n.active
   end)
-  ownRow("active", "Active", ui.toggle(active == true, { id = key .. ":active", onChange = setField("active") }), active, true)
+  ownRow("active", "Active", rows.toggle(active, { id = key .. ":active", tooltip = "Enable or disable this node", onChange = setField("active") }), active, true)
   ownRow("name", "Name", text(key .. ":name", common(nodes, function(n)
     return n.name
   end), setField("name")))
@@ -285,7 +290,7 @@ function inspectorfile.build(self, out)
       if name == "rot" then
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
-      local control = number(key .. ":" .. name, value, set, decl)
+      local control = number(subject, key .. ":" .. name, value, set, decl)
       parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
     end
     if isScale then
@@ -377,7 +382,7 @@ function inspectorfile.build(self, out)
     -- A component is a section on a card, which the user folds, and whose menu removes it; Enabled, Needs, Needed by, and Open sit in
     -- the heading row at its right, matching running-game mode (DESIGN 6.6, 13.4).
     local neededBy = project.neededBy(first, typeName, file)
-    local on = valueOf("enabled", true) == true
+    local enabled = valueOf("enabled", true)
     local body = {}
     local needLines, needTargets, needSeverity = {}, {}, nil
     local function jumpTo(name)
@@ -567,9 +572,9 @@ function inspectorfile.build(self, out)
         end
         local parts = {
           labelled(shortLabel(aName), opts.description or format.words(aName),
-            number(cid .. ":" .. aName, aVal, setPair(aName), decl)),
+            number(subject, cid .. ":" .. aName, aVal, setPair(aName), decl)),
           labelled(shortLabel(bName), nextOpts.description or format.words(bName),
-            number(cid .. ":" .. bName, bVal, setPair(bName), nextDecl)),
+            number(subject, cid .. ":" .. bName, bVal, setPair(bName), nextDecl)),
         }
         if spec.link then
           parts[#parts + 1] = fields.linkButton(cid .. ":" .. spec.label:lower() .. "Link", linked, function()
@@ -666,8 +671,8 @@ function inspectorfile.build(self, out)
     for _, button in ipairs(propertyMark("Enabled", { "enabled" }, "heading") or {}) do
       headingControls[#headingControls + 1] = button
     end
-    headingControls[#headingControls + 1] = ui.toggle(on, { id = cid .. ":enabled", slot = "heading", disabled = on and #neededBy > 0,
-      tooltip = on and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") })
+    headingControls[#headingControls + 1] = rows.toggle(enabled, { id = cid .. ":enabled", slot = "heading", disabled = enabled == true and #neededBy > 0,
+      tooltip = enabled == true and #neededBy > 0 and needsIt(neededBy) or "Enable or disable this component", onChange = setProperty("enabled") })
     for hi = #headingControls, 1, -1 do
       table.insert(body, 1, headingControls[hi])
     end
