@@ -792,11 +792,6 @@ function rows.control(self, subject, id, decl, value, set)
   return ui.text(type(value) == "table" and "(a table)" or tostring(value), { grow = 1 })
 end
 
--- A list's small square button, × at an item's end and + below its items, alike in size and look.
-local function listButton(id, glyph, tooltip, onClick, disabled)
-  return ui.button(glyph, { id = id, width = 28, disabled = disabled, tooltip = tooltip, onClick = onClick })
-end
-
 -- Short inline label for compact numeric tuples (quad, ranges, attenuation, pairs).
 local SHORT_LABELS = {
   x = "X", y = "Y", z = "Z", w = "W",
@@ -1204,7 +1199,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           end, live)
         end
         rows.rows(self, subject, inner, itemId, decl.item or { kind = "string" }, item.value, setItem, item.title, nil,
-          listButton(itemId .. ":remove", "\u{00D7}", itemBlocked and "Unlock this item before removing"
+          fields.listButton(itemId .. ":remove", "\u{00D7}", itemBlocked and "Unlock this item before removing"
             or differs(value) and "Remove from each node's list" or "Remove", function()
               setItem(nil)
             end, itemBlocked), itemLock, itemKey)
@@ -1216,7 +1211,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
       -- a file or a node is not chosen in the running game, so its list gets no item that would name none
       local fixed = running ~= nil and resolve.isNone(decl.item, "")
       local tip = fixed and "Add files and nodes in the node file, not while playing" or differs(value) and "Add an item to each node's list" or "Add"
-      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), listButton(id .. ":add", "+", tip, function()
+      inner[#inner + 1] = ui.row({ gap = 6 }, { ui.space(), fields.listButton(id .. ":add", "+", tip, function()
         local item = decl.item and decl.item.default
         if item == nil then
           -- a kind without a default names a file or a node, none yet; a font needs no file

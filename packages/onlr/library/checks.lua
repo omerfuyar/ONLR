@@ -3,6 +3,9 @@
 
 local checks = {}
 
+---How many layers a project may have, one for each bit of the masks that they become (DESIGN 7.2).
+checks.LAYERS = 16
+
 ---How many letters must be added, taken out, changed or swapped with the next to turn one text into another.
 ---@param a string
 ---@param b string

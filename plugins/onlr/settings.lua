@@ -6,6 +6,7 @@ local ui = require("ui")
 local project = require("project")
 local shared = require("shared")
 local fields = require("fields")
+local layerrows = require("layerrows")
 
 local STYLES = ui.styles()
 local FILTERS = { "linear", "nearest" }
@@ -23,6 +24,10 @@ local EDITOR = {
 ---A panel of the project settings.
 ---@class onlr.editor.Settings
 ---@field panel ecs.Panel
+---@field windowLinked boolean? whether the window's width and height change together
+---@field typedLayer { id: string, text: string, refused: string? }? the name of a layer that is typed, and why it was refused
+---@field newLayer string? the folder of the project that a new layer's name is typed for
+---@field ids string[]? the shown elements', for a test
 local Settings = {}
 Settings.__index = Settings
 
@@ -193,6 +198,8 @@ function Settings:view()
     number("fixedRate", "Fixed rate", manifest.fixedRate, 50, 1, "fixedUpdate steps per second"),
   })
 
+  layerrows.sections(self, out)
+
   -- The editor's own settings of the project, kept in .onlr/editor.lua, not in the manifest: snapping and its steps (DESIGN 13.2,
   -- 13.3). Each resets to the editor's default, as the manifest's fields do.
   local snap = project.setting("snap") == true
@@ -215,7 +222,9 @@ function Settings:view()
       end)
   end
   out[#out + 1] = ui.section("Editor", { id = "editor" }, editor)
-  return ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
+  local shown = ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
+  self.ids = fields.ids(shown)
+  return shown
 end
 
 -- Save, as OpenECS asks before the panel closes with changes that are not saved (DESIGN 13.6).
@@ -236,12 +245,7 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Settings:testState()
-  local found = {}
-  for _, id in ipairs({ "window.width", "window.height", "window.size:link", "scaleToWindow", "window.icon:path" }) do
-    local r = ui.rect(self.panel, id)
-    found[id] = r and { x = r.x, y = r.y, width = r.width, height = r.height }
-  end
-  return { rects = found }
+  return { rects = fields.rects(self.panel, self.ids or {}) }
 end
 
 ecs.panel.registerType(ui.panelType({
@@ -249,7 +253,7 @@ ecs.panel.registerType(ui.panelType({
   title = "Project settings",
   category = "Project",
   open = "onlr.showProjectSettings",
-  redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings" },
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.changed", "onlr.saved", "onlr.settings", "onlr.types", "onlr.packages", "onlr.disk" },
   create = Settings.create,
   view = Settings.view,
   save = Settings.save,

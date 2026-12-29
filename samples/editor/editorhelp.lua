@@ -292,15 +292,14 @@ function help.typeInto(test, id, typed)
   help.save(test)
 end
 
--- The inspector's rows are found by their ids, whose rectangles the inspector saves (DESIGN 16), as A's "aaaaaa:thing:speed".
--- A row outside the inspector's view is brought into it with the wheel, as a user scrolls. It gives the place across and down the row,
--- its middle when left out.
-function help.inspected(test, id, across, down)
-  local panel = help.panelOf(test, "onlr.inspector")
+-- The place of an element of a panel that saves its elements' rectangles by their ids (DESIGN 16), across and down it, its middle when left
+-- out. One outside the panel's view is brought into it with the wheel, as a user scrolls.
+function help.placeIn(test, type, id, across, down)
+  local panel = help.panelOf(test, type)
   local box = test.rect(panel)
   for _ = 1, 40 do
     local r = test.panel(panel).test.rects[id]
-    help.check(r ~= nil, "the inspector shows " .. id)
+    help.check(r ~= nil, type .. " shows " .. id)
     local y = box.y + r.y + r.height * (down or 0.5)
     if y >= box.y + box.height - 4 then
       test.wheel(box.x + box.width / 2, box.y + box.height / 2, -1)
@@ -311,7 +310,12 @@ function help.inspected(test, id, across, down)
     end
     test.wait(0.05)
   end
-  error(id .. " is not brought into the inspector's view")
+  error(("%s is not brought into the view of %s"):format(id, type))
+end
+
+-- A row of the inspector, such as A's "aaaaaa:thing:speed".
+function help.inspected(test, id, across, down)
+  return help.placeIn(test, "onlr.inspector", id, across, down)
 end
 
 -- A click on a component's heading folds it, and another opens it, for every node with one.
