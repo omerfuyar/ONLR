@@ -677,7 +677,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
 | `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |
-| `smiti18n`     | Localization from `languages/*.lua`       | `smiti18n.language`                                                                                                                      |
+| `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
 | `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
 | `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |
 | `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
