@@ -17,12 +17,20 @@ local viewdraw = {}
 -- The height of the bar at the top of a node view with a dropdown, which holds it (DESIGN 13.9), in layout units.
 viewdraw.HEADER = 32
 
--- Frees the view's last frame, which the graphics card holds.
+-- The picture of the game's screen while a camera is chosen, at the view's bottom right (DESIGN 13.3): the most that it takes of the
+-- view's width and height, and in layout units, the least room that makes one, how far it stays from the view's edges, and its frame's
+-- breadth and its title's height around it.
+local PICTURE_WIDTH, PICTURE_HEIGHT, PICTURE_LEAST = 0.3, 0.4, 80
+local PICTURE_EDGE, PICTURE_FRAME, PICTURE_TITLE = 12, 4, 20
+
+-- Frees the view's last frame and its picture of the game's screen, which the graphics card holds.
 ---@param self onlr.editor.View
-function viewdraw.dropImage(self)
-  if self.image then
-    self.image:free()
-    self.image = nil
+function viewdraw.dropImages(self)
+  for _, name in ipairs({ "image", "cameraImage" }) do
+    if self[name] then
+      self[name]:free()
+      self[name] = nil
+    end
   end
 end
 
@@ -30,8 +38,67 @@ end
 -- of the game's that was on its way names nodes that the view then has no more, and it asks for all of them again (DESIGN 12.6).
 ---@param self onlr.editor.View
 function viewdraw.empty(self)
-  self:dropImage()
+  self:dropImages()
   self.frame, self.nodes, self.byPath, self.indexOf, self.error, self.screen = nil, {}, {}, {}, nil, nil
+end
+
+---The most pixels of the panel that the picture of the game's screen may take of a view, which the preview fits the screen into; nil with
+---the Marks off, as it goes with the camera's frame, and in a view too small to read one in (DESIGN 13.3).
+---@param self onlr.editor.View
+---@return { width: integer, height: integer }?
+function viewdraw.pictureRoom(self)
+  local width, height = self.width * PICTURE_WIDTH, self.height * PICTURE_HEIGHT
+  if not self:shows("marks") or width < PICTURE_LEAST or height < PICTURE_LEAST then
+    return nil
+  end
+  return { width = math.floor(width * self.scale), height = math.floor(height * self.scale) }
+end
+
+---Where the picture of the game's screen is in a view, in layout units, without its title and its edge; nil while there is none.
+---@param self onlr.editor.View
+---@return number? x, number y, number width, number height
+function viewdraw.pictureRect(self)
+  if not self.cameraImage or self.live then
+    return nil, 0, 0, 0
+  end
+  local width, height = self.cameraImage:size()
+  -- on whole pixels, so each of the picture's is one of the panel's
+  local x = math.floor((self.width - PICTURE_EDGE) * self.scale - width) / self.scale
+  local y = math.floor((self.height - PICTURE_EDGE) * self.scale - height) / self.scale
+  return x, y, width / self.scale, height / self.scale
+end
+
+-- The box around the picture of the game's screen: its title above it, and its frame.
+local function pictureBox(x, y, width, height)
+  return x - PICTURE_FRAME, y - PICTURE_TITLE, width + 2 * PICTURE_FRAME, height + PICTURE_TITLE + PICTURE_FRAME
+end
+
+---Whether a place of a view is on the box of the picture of the game's screen, which hides the nodes under it.
+---@param self onlr.editor.View
+---@param x number
+---@param y number
+---@return boolean
+function viewdraw.onPicture(self, x, y)
+  local left, top, width, height = viewdraw.pictureRect(self)
+  if not left then
+    return false
+  end
+  left, top, width, height = pictureBox(left, top, width, height)
+  return x >= left and y >= top and x <= left + width and y <= top + height
+end
+
+-- Draws the picture of the game's screen in its box, above the nodes.
+---@param self onlr.editor.View
+local function drawPicture(self, surface)
+  local x, y, width, height = viewdraw.pictureRect(self)
+  if not x then
+    return
+  end
+  local left, top, boxWidth, boxHeight = pictureBox(x, y, width, height)
+  gpu.rounded(surface, left, top, boxWidth, boxHeight, PICTURE_FRAME, "panel")
+  gpu.roundedOutline(surface, left, top, boxWidth, boxHeight, PICTURE_FRAME, 1, "frame")
+  gpu.text(surface, draw.font("ui"), "Camera", x, top + 2, select(2, fields.textSizes()), "textDim")
+  gpu.image(surface, self.cameraImage, x, y, width, height)
 end
 
 -- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
@@ -51,9 +118,8 @@ end
 
 ---@return string name, number width, number height
 local function gameFrame()
-  local manifest = project.manifest()
-  local window = manifest and type(manifest.window) == "table" and manifest.window or {}
-  local ww, wh = tonumber(window.width) or 800, tonumber(window.height) or 600
+  local manifest, window = project.manifest(), project.windowSize()
+  local ww, wh = window.width, window.height
   local top = manifest and type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
   local screen = top and top.components["onlr.screen"]
   if not screen then
@@ -369,11 +435,14 @@ function viewdraw.draw(self, surface, picking)
   end
   drawTiles(self, surface)
   viewicons.drawNames(self, surface, w, h)
+  drawPicture(self, surface)
 
   self.x, self.y, self.zoom = wantX, wantY, wantZoom
 
   if picking and self.file == picking.file then
-    drawNote(surface, ecs.key.text(("Click the node for %s, here or in Node hierarchy. {onlr.cancelPick} ends it."):format(picking.label)), w, h)
+    -- beside the picture of the game's screen, as when a chosen camera's target is picked
+    drawNote(surface, ecs.key.text(("Click the node for %s, here or in Node hierarchy. {onlr.cancelPick} ends it."):format(picking.label)),
+      viewdraw.pictureRect(self) or w, h)
   end
 
   if self.live then
@@ -414,29 +483,53 @@ function viewdraw.draw(self, surface, picking)
   end
 end
 
--- Applies a frame, bounds or error message from the preview or running game to one view.
+-- Takes a message's pixels into a view's texture of that name, which is made anew for another size. Gives whether the message had
+-- pixels, and why the graphics card did not take them.
+---@param view onlr.editor.View
+---@param name "image"|"cameraImage"
+---@return boolean took, string? failure
+local function takePixels(view, name, message, block, size)
+  -- gpu copies exactly 4 bytes for each pixel from where the block lies, so a block of another size is not read.
+  if not block or type(message.width) ~= "number" or type(message.height) ~= "number" or size ~= message.width * message.height * 4 then
+    return false
+  end
+  local texture, failure = view[name], nil
+  if texture then
+    local width, height = texture:size()
+    if width ~= message.width or height ~= message.height then
+      texture:free()
+      texture = nil
+    end
+  end
+  if texture then
+    local _, why = texture:update(block)
+    failure = why
+  else
+    texture, failure = gpu.texture(message.width, message.height, block)
+  end
+  view[name] = texture
+  return true, failure ~= "" and failure or nil
+end
+
+-- Applies a frame, a picture of the game's screen, bounds or an error message from the preview or running game to one view.
 ---@param view onlr.editor.View
 function viewdraw.applyMessage(view, kind, message, block, size)
-  if kind == "frame" then
-    -- gpu copies exactly 4 bytes for each pixel from where the block lies, so a block of another size is not read.
-    if not block or type(message.width) ~= "number" or type(message.height) ~= "number" or size ~= message.width * message.height * 4 then
+  if kind == "camera" then
+    -- the picture of the game's screen, or none, as no chosen camera is on (DESIGN 13.3); one that the graphics card does not take shows
+    -- none, as the frame's own message says why
+    local took, failure = takePixels(view, "cameraImage", message, block, size)
+    if (not took or failure) and view.cameraImage then
+      view.cameraImage:free()
+      view.cameraImage = nil
+    end
+    view.panel:redraw()
+  elseif kind == "frame" then
+    local took, failure = takePixels(view, "image", message, block, size)
+    if not took then
       return
     end
-    if view.image then
-      local iw, ih = view.image:size()
-      if iw ~= message.width or ih ~= message.height then
-        view:dropImage()
-      end
-    end
-    local failure
-    if view.image then
-      local _, why = view.image:update(block)
-      failure = why
-    else
-      view.image, failure = gpu.texture(message.width, message.height, block)
-    end
     -- Without a graphics card that gpu can use, the view says so in place of the nodes.
-    if failure and failure ~= "" then
+    if failure then
       view.error = "The node view cannot show the frame: " .. failure
       view.panel:redraw()
       return

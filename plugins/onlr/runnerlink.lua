@@ -22,6 +22,7 @@ local runnerlink = {}
 ---@field server any? the link's listening end, until the runner has connected
 ---@field token string the runner's token, which its link's first message gives (DESIGN 12.2)
 ---@field pid integer? the runner's process, which its link's first message gives: the names of its memory hold it (DESIGN 12.4)
+---@field size any the window's size that it started with, such as "360x800", or nil for the manifest's own
 ---@field pending onlr.editor.Connection[] the connections that have not given the token yet
 ---@field link onlr.editor.Connection? the runner's link, once it gave the token
 ---@field connection any? the link's connection, once the runner gave the token
@@ -86,6 +87,14 @@ local function sweepMemory(pid)
 end
 sweepMemory()
 
+---The size of the preview's window, as its argument gives it: the manifest's as the editor holds it, saved or not. LÖVE takes it only when it
+---starts, so the preview starts again for another (DESIGN 12.1).
+---@return string
+function runnerlink.previewSize()
+  local size = project.windowSize()
+  return ("%dx%d"):format(math.floor(size.width), math.floor(size.height))
+end
+
 ---Starts a runner: the preview, or the game.
 ---@param mode "preview"|"game"
 ---@param startPath string?
@@ -126,9 +135,9 @@ function runnerlink.start(mode, startPath)
   if startPath then
     command[#command + 1] = "--onlr-start=" .. startPath
   end
-  -- the size of the window that Play chose, for this run only: the manifest keeps its own
-  local size = project.setting("playSize")
-  if mode == "game" and type(size) == "string" then
+  -- the size of the window that Play chose, for this run only: the manifest keeps its own; the preview's is the manifest's
+  local size = mode == "game" and project.setting("playSize") or mode == "preview" and runnerlink.previewSize() or nil
+  if type(size) == "string" then
     command[#command + 1] = "--onlr-size=" .. size
   end
   -- the Game bar's Turn and Touch, for this run only (DESIGN 14.3)
@@ -146,7 +155,7 @@ function runnerlink.start(mode, startPath)
   end
   ---@type onlr.editor.Runner
   return {
-    mode = mode, process = started, server = server, token = token, pending = {}, ready = false, output = {}, partial = "",
+    mode = mode, process = started, server = server, token = token, size = size, pending = {}, ready = false, output = {}, partial = "",
     sent = {}, live = {}, owed = {}, regions = {},
   }
 end

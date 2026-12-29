@@ -46,6 +46,7 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field clearing ecs.Timer? the Shape tool's wait to clear the choice after a click on empty space (DESIGN 13.3)
 ---@field image gpu.texture? the last frame
 ---@field frame table? where the last frame was drawn from: x, y, zoom, width and height
+---@field cameraImage gpu.texture? the picture of the game's screen, while a camera is chosen (DESIGN 13.3)
 ---@field visible boolean
 ---@field nodes table[] the nodes' bounds, in the order of drawing
 ---@field byPath table<string, table>
@@ -97,7 +98,7 @@ local OVERLAYS = {
   { id = "frame", icon = "window", label = "Window frame" },
   { id = "gizmos", icon = "axes", label = "Handles and outlines of selected nodes" },
   { id = "icons", icon = "onlr.place", label = "Icons of nodes that draw nothing (such as sounds)" },
-  { id = "marks", icon = "target", label = "Marks (such as camera bounds or light range)" },
+  { id = "marks", icon = "target", label = "Marks (such as a camera's frame and picture, or a light's range)" },
   { id = "shaders", icon = "sparkle", label = "Shaders" },
   { id = "motion", icon = "motion", label = "Animate sprites, particles, and shaders while their node is selected" },
 }
@@ -242,7 +243,7 @@ function View:sync(fresh)
   runners.setView(self.id, {
     path = self.file, x = self.x, y = self.y, zoom = self.zoom * self.scale,
     width = math.floor(self.width * self.scale), height = math.floor(self.height * self.scale), chosen = self.chosen,
-    hidden = hiddenList(self.file), overlays = self:drawnOverlays(), fresh = fresh,
+    hidden = hiddenList(self.file), overlays = self:drawnOverlays(), camera = viewdraw.pictureRoom(self), fresh = fresh,
   })
 end
 
@@ -532,7 +533,7 @@ View.tileTarget = tools.tileTarget
 View.cellAt = tools.cellAt
 View.tileAct = tools.tileAct
 View.tilePointer = tools.tilePointer
-View.dropImage = viewdraw.dropImage
+View.dropImages = viewdraw.dropImages
 View.empty = viewdraw.empty
 View.dropPlace = viewinput.dropPlace
 View.ghostAt = viewinput.ghostAt
@@ -697,12 +698,15 @@ function View:saveState()
 end
 
 -- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, a drop from another
--- application that hovers, the Shape tool's handles, and the icons with the names under the pointer (OpenECS DESIGN 4.1)
+-- application that hovers, the Shape tool's handles, the icons with the names under the pointer, and where the picture of the game's
+-- screen is (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
   state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
+  local x, y, width, height = viewdraw.pictureRect(self)
+  state.camera = x and { x = x, y = y, width = width, height = height } or nil
   return state
 end
 
@@ -722,7 +726,7 @@ function View:destroy()
   ui.forget(self.panel)
   runners.setView(self.id, nil)
   runners.setGameView(self.id, nil)
-  self:dropImage()
+  self:dropImages()
   if focused == self then
     focused = nil
   end

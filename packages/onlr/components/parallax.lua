@@ -2,7 +2,7 @@
 -- (DESIGN 10, 11.7). Works on tile grids, background sprites, or any group of nodes under an onlr.camera.view.
 -- At factor { 1, 1 } it moves with the world; at { 0.5, 0.5 } it scrolls at half speed; at { 0, 0 } it stays fixed on screen.
 -- Nested parallax nodes multiply their factors, matching Tiled's group layers. In the node view (where drawTree is not called),
--- layers stay at their authored places for editing.
+-- layers stay at their authored places for editing; its picture of the game's screen shows them shifted (DESIGN 13.3).
 local onlr = require("onlr")
 
 ---Scrolls its node and children at a fraction of camera movement.
@@ -44,7 +44,8 @@ function Parallax:drawTree(draw)
     draw()
     return
   end
-  local wx, wy = cam.node:toWorld(cam.posX + (cam.shakeX or 0), cam.posY + (cam.shakeY or 0))
+  local x, y = cam:_point()
+  local wx, wy = cam.node:toWorld(x + (cam.shakeX or 0), y + (cam.shakeY or 0))
   local dx = (wx - self.origin.x) * pfx * (1 - self.factor.x)
   local dy = (wy - self.origin.y) * pfy * (1 - self.factor.y)
   love.graphics.push()

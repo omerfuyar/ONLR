@@ -101,7 +101,7 @@ function editor.start(sample, mode, more)
       memory.close(regions[message.name])
       regions[message.name] = nil
     end
-    if message.type ~= "frame" or not message.memory or runner.stopping then
+    if (message.type ~= "frame" and message.type ~= "camera") or not message.memory or runner.stopping then
       return block
     end
     local region = regions[message.memory] or assert(memory.open(message.memory, message.memorySize), "the frame's memory does not open")
