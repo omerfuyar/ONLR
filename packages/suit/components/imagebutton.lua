@@ -14,6 +14,14 @@ ImageButton.active = onlr.property.image({ description = "Image shown while pres
 ImageButton.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Image tint color" })
 widget.declare(ImageButton)
 
+function ImageButton:_size(w, h)
+  if not self.image then
+    return nil
+  end
+  local iw, ih = self.image:getDimensions()
+  return w or iw, h or ih
+end
+
 -- SUIT's image button is as large as its image. So where the shape says another size, SUIT is asked in the image's own space, where the
 -- pointer goes with it, and the image is drawn as large as the shape.
 function ImageButton:_ask(core, opt, x, y, w, h)

@@ -243,4 +243,148 @@ check.run(function()
   click(210, 100)
   click(160, 140)
   check.equal(#coin.components.probe.told, told + 2, "and none beside it")
+
+  -- Rich-text marks in suit.label, suit.button and suit.checkbox (DESIGN 10.1, 11.13):
+  -- auto-sizing measures plain text without tags, unknown brackets and [[ stay literal, [color] tints pixels, and [wave] moves.
+  local richRoot = tree.newNode("RichTest")
+  richRoot:setZ(10)
+  richRoot.posX, richRoot.posY = 10, 120
+  local richLabel = tree.newNode("RichLabel", richRoot)
+  local lbl = richLabel:addComponent("suit.label", { text = "[color=#ff0000]Red[/color] [1] [[ok]" })
+  check.equal(lbl:rich().plain, "Red [1] [ok]", "suit.label parses marks and keeps literal brackets")
+  check.equal({ lbl:bounds() }, { 0, 0, lbl.font:getWidth("Red [1] [ok]") + 4, lbl.font:getHeight() + 4 }, "label auto-sizes to plain text")
+  local richBtn = tree.newNode("RichBtn", richRoot)
+  richBtn.posY = 24
+  local rbtn = richBtn:addComponent("suit.button", { text = "[color=#00ff00]Go[/color]" })
+  check.equal(rbtn:rich().plain, "Go", "suit.button parses marks")
+  check.equal({ rbtn:bounds() }, { 0, 0, rbtn.font:getWidth("Go") + 4, rbtn.font:getHeight() + 4 }, "button auto-sizes to plain text")
+  local richChk = tree.newNode("RichChk", richRoot)
+  richChk.posY = 48
+  local rchk = richChk:addComponent("suit.checkbox", { text = "[wave]Move[/wave]" })
+  check.equal(rchk:rich().plain, "Move", "suit.checkbox parses marks")
+  check.equal({ rchk:bounds() }, { 0, 0, rchk.font:getWidth("Move") + rchk.font:getHeight() + 4, rchk.font:getHeight() + 4 }, "checkbox auto-sizes to plain text")
+  -- Multi-line label inside a fixed-width, zero-height shape grows vertically for wrapped lines.
+  local wrapped = tree.newNode("Wrapped", richRoot)
+  wrapped.posY = 72
+  wrapped:addComponent("onlr.shape", { width = 44, height = 0 })
+  local wlbl = wrapped:addComponent("suit.label", { text = "One two three four" })
+  local _, _, ww, wh = wlbl:bounds()
+  check.equal(ww, 44, "wrapped label keeps shape width")
+  check.ok(wh > wlbl.font:getHeight() + 4, "wrapped label grows height for multiple lines")
+  -- Render check: [color=#ff0000] on white theme fg draws red pixels (r > g + 0.3, r > b + 0.3).
+  richRoot:addComponent("suit.theme", {
+    normal = { bg = { 0, 0, 0, 1 }, fg = { 1, 1, 1, 1 } },
+    hovered = { bg = { 0, 0, 0, 1 }, fg = { 1, 1, 1, 1 } },
+    active = { bg = { 0, 0, 0, 1 }, fg = { 1, 1, 1, 1 } },
+  })
+  check.frames(2)
+  local richShot
+  love.graphics.captureScreenshot(function(data)
+    richShot = data
+  end)
+  check.frames(2)
+  local redPixels = 0
+  for x = 10, 45 do
+    for y = 120, 140 do
+      local r, g, b = assert(richShot):getPixel(x, y)
+      if r > 0.5 and g < 0.1 and b < 0.1 then
+        redPixels = redPixels + 1
+      end
+    end
+  end
+  check.ok(redPixels > 0, "suit.label draws [color=#ff0000] text in red")
+  -- updateEditor advances time for moving marks in the node view.
+  local t0 = rchk._time or 0
+  rchk:updateEditor(0.25)
+  check.ok((rchk._time or 0) > t0, "updateEditor advances moving mark clock")
+  richRoot:destroy()
+  check.frames(1)
+
+  -- suit.layout: column, row, gap, padding, align (stretch/start/center/end), justify, nesting, inactive collapse, focus & disable.
+  local menu = tree.newNode("Menu")
+  menu:setZ(10)
+  menu.posX, menu.posY = 40, 20
+  local menuShape = menu:addComponent("onlr.shape", { width = 140, height = 0 })
+  local layout = menu:addComponent("suit.layout", { direction = "column", gap = 6, padding = { x = 10, y = 8 }, align = "stretch" })
+  local a = tree.newNode("A", menu)
+  a:addComponent("probe")
+  a:addComponent("onlr.shape", { width = 40, height = 20 })
+  local aBtn = a:addComponent("suit.button", { text = "A" })
+  local b = tree.newNode("B", menu)
+  b:addComponent("onlr.shape", { width = 50, height = 24, origin = { x = 25, y = 12 } })
+  local bField = b:addComponent("suit.input", { text = "hi" })
+  local subRow = tree.newNode("SubRow", menu)
+  local rowLayout = subRow:addComponent("suit.layout", { direction = "row", gap = 4, align = "center" })
+  local c1 = tree.newNode("C1", subRow)
+  c1:addComponent("onlr.shape", { width = 50, height = 16 })
+  c1:addComponent("suit.button", { text = "C1" })
+  local c2 = tree.newNode("C2", subRow)
+  c2:addComponent("probe")
+  c2:addComponent("onlr.shape", { width = 66, height = 24 })
+  c2:addComponent("suit.button", { text = "C2" })
+  check.frames(2)
+  -- Column stretched inner width is 140 - 20 = 120.
+  check.equal({ a.posX, a.posY }, { 10, 8 }, "first child starts at padding")
+  check.equal({ aBtn:bounds() }, { 0, 0, 120, 20 }, "stretch overrides child widget width to inner column width")
+  -- Child B has origin (25, 12) so posX = 10 - (-25) = 35, posY = 8 + 20 + 6 - (-12) = 46.
+  check.equal({ b.posX, b.posY }, { 35, 46 }, "child with centered shape origin lands cleanly in its slot")
+  check.equal({ bField:bounds() }, { -25, -12, 120, 24 }, "input stretches to inner width too")
+  -- SubRow sits at y = 8 + 20 + 6 + 24 + 6 = 64, and centers C1 (h=16) vertically against C2 (h=24).
+  check.equal({ subRow.posX, subRow.posY }, { 10, 64 }, "nested row sits below previous items")
+  check.equal({ c1.posX, c1.posY }, { 0, 4 }, "row aligns shorter item to center")
+  check.equal({ c2.posX, c2.posY }, { 54, 0 }, "row places second item after first + gap")
+  -- Clicking laid-out buttons works at their arranged screen positions (A stretched right side at 40+110=150, 20+18=38; C2 at 40+10+80=130, 20+64+12=96).
+  click(150, 38)
+  check.equal(a.components.probe.told, { "clicked" }, "stretched button takes clicks across its stretched width")
+  click(130, 96)
+  check.equal(c2.components.probe.told, { "clicked" }, "button inside nested row takes clicks where placed")
+  -- grabFocus works on a suit.input inside suit.layout (layout measurement must not consume forcefocus).
+  bField:grabFocus()
+  check.frames(2)
+  check.equal(bField:hasFocus(), true, "suit.input:grabFocus still works inside suit.layout")
+  click(5, 5)
+  -- Hiding a child collapses its space and gap.
+  b:setActive(false)
+  check.frames(2)
+  check.equal(subRow.posY, 8 + 20 + 6, "inactive child collapses out of suit.layout")
+  b:setActive(true)
+  check.frames(2)
+  -- Justify end inside an explicit container height pushes items to the bottom.
+  menuShape.height = 160
+  layout.justify = "end"
+  layout.align = "end"
+  check.frames(2)
+  -- Now align = "end" restores A's natural shape width 40, pushed to right: 10 + (120 - 40) = 90.
+  check.equal(a.posX, 90, "align end pushes narrower child to right edge")
+  local totalH = 20 + 6 + 24 + 6 + 24
+  check.equal(a.posY, 8 + (160 - 16 - totalH), "justify end pushes column content to bottom")
+  -- Auto-width stretch (no container shape width) stretches siblings to the widest child, and shrinks back if that child shrinks.
+  rowLayout.direction = "row"
+  menuShape.width, menuShape.height = 0, 0
+  layout.align, layout.justify = "stretch", "start"
+  check.frames(2)
+  -- SubRow is 50 + 4 + 66 = 120 wide, widest child -> A stretches to 120.
+  check.equal(aBtn._layoutW, 120, "stretch without container width stretches to widest child")
+  c2.components.onlr.shape.width = 20 -- SubRow shrinks to 50 + 4 + 20 = 74
+  check.frames(2)
+  check.equal(aBtn._layoutW, 74, "and shrinks again when the widest child shrinks")
+  -- Disabling suit.layout clears stretch overrides so children return to their own shapes.
+  layout:setEnabled(false)
+  check.equal(aBtn._layoutW, nil, "disabling suit.layout clears stretch overrides")
+  check.equal({ aBtn:bounds() }, {}, "disabled layout returns widget to its own shape bounds")
+  -- Node view preview: loadEditor arranges children without running update.
+  local previewMenu = tree.newNode("PreviewMenu")
+  local pLayout = previewMenu:addComponent("suit.layout", { direction = "row", gap = 10, align = "start" })
+  local p1 = tree.newNode("P1", previewMenu)
+  p1:addComponent("onlr.shape", { width = 30, height = 20 })
+  p1:addComponent("suit.button", { text = "1" })
+  local p2 = tree.newNode("P2", previewMenu)
+  p2:addComponent("onlr.shape", { width = 40, height = 20 })
+  p2:addComponent("suit.button", { text = "2" })
+  pLayout:loadEditor()
+  check.equal({ p1.posX, p2.posX }, { 0, 40 }, "loadEditor arranges children for the node view")
+  check.equal({ pLayout:bounds() }, { 0, 0, 80, 20 }, "layout bounds cover arranged children")
+  menu:destroy()
+  previewMenu:destroy()
+  check.frames(1)
 end)

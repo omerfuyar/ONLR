@@ -516,18 +516,21 @@ The engine's `onlr.screen` wraps Ulydev's push, which draws a game at a fixed si
 
 `suit` wraps vrld's SUIT, a small library of buttons, labels, checkboxes, sliders and text fields, for a game's menus and its screens of settings. SUIT is immediate: a game asks for each widget every frame, with its place and its size, and SUIT answers whether it was clicked; nothing is kept between frames for an editor to place. So the package gives a component for each widget, which asks SUIT for itself each frame. The user places widgets on nodes in the editor, and sees them in the node view.
 
-| Type               | Is                                                                | Tells its node                                  |
-| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------- |
-| `suit.button`      | A box with a text.                                                | `clicked()`                                     |
-| `suit.label`       | A text.                                                           | `clicked()`                                     |
-| `suit.checkbox`    | A box that a click checks, with a text beside it: `checked`.      | `changed(checked)`                              |
-| `suit.slider`      | A bar that the pointer drags from `min` to `max`: `value`.        | `changed(value)`                                |
-| `suit.input`       | A field that the keyboard types into after a click on it: `text`. | `changed(text)`, and at Enter `submitted(text)` |
-| `suit.imagebutton` | A button that is an image, with others while hovered and held.    | `clicked()`                                     |
+| Type               | Is                                                                                        | Tells its node                                  |
+| ------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `suit.button`      | A box with a text.                                                                        | `clicked()`                                     |
+| `suit.label`       | A text.                                                                                   | `clicked()`                                     |
+| `suit.checkbox`    | A box that a click checks, with a text beside it: `checked`.                              | `changed(checked)`                              |
+| `suit.slider`      | A bar that the pointer drags from `min` to `max`: `value`.                                | `changed(value)`                                |
+| `suit.input`       | A field that the keyboard types into after a click on it: `text`.                         | `changed(text)`, and at Enter `submitted(text)` |
+| `suit.imagebutton` | A button that is an image, with others while hovered and held.                            | `clicked()`                                     |
+| `suit.layout`      | Arranges direct child nodes in a `column` or `row` with `gap`, `padding`, `align`, `justify`. | —                                               |
+| `suit.theme`       | Widget colours and `cornerRadius` for widgets on its node and under it.                   | —                                               |
 
 - A widget fills its node's `onlr.shape` (10), or the rectangle around one that is no rectangle, so the Shape tool sizes a menu's button as it sizes a wall (13.3), and the shape's `origin` says which point of the widget lies at the node. Without a shape, its top left corner is at the node, and it fits what it holds: a button, a label and a checkbox their text, an image button its image, and a text field its font in height; a field is 100 pixels wide, and a slider 100 by 16, or 16 by 100 when it stands, as they hold nothing to fit. A width or a height of 0 in the shape fits too, so a label may be as wide as its column and as high as its text. SUIT's image button is always as large as its image, so the component asks SUIT in the image's own space, where it turns the pointer, and draws the image as large as the shape. The size is the shape's since 2026-12-28, as the owner decided, in place of a `width` and a `height` of each widget's own.
 - A text's widget has a `font`, and its text's `align` and `valign`, as SUIT names them; `suit.slider` takes `direction` (`"horizontal"` or `"vertical"`).
-- The texts of a button, a label and a checkbox are translated (7.4): each holds an id, or a text that no language knows, which shows as it is. A text field's `text` is what the player types, and is not.
+- The texts of a button, a label and a checkbox are translated (7.4) and parsed with `onlr.richtext` (10.1): each holds an id or plain/marked text (`[color=...]`, `[wave]`, `[shake]`, `[rainbow]`, and custom registered marks), auto-sizes to its plain text without tags, keeps unknown brackets literal and escapes `[` as `[[`, and animates moving marks in `update` and in the node view while chosen (`updateEditor`). Each exposes `:rich()`. A text field's `text` is what the player types, so it is neither translated nor parsed for marks.
+- `suit.layout` arranges direct active child nodes along `direction` (`"column"` or `"row"`) with `gap` and `padding`, cross-axis `align` (`"stretch"`, `"start"`, `"center"`, `"end"`), and main-axis `justify` (`"start"`, `"center"`, `"end"`) inside its node's `onlr.shape` (or auto-sized to its children when an axis is unset or 0). Inactive children collapse out of the layout with no leftover gap. When `align == "stretch"`, child SUIT widgets and nested `suit.layout` containers stretch across the cross axis via transient overrides without mutating saved `onlr.shape` dimensions, and disabling the layout clears those overrides. `arrange()` runs in `start`, `update`, `loadEditor`, and `drawEditor`, so menus preview in the node view as they run in the game.
 - A script reads and sets the values, such as `checkbox.checked` or `input.text`, which the widget shows from the next frame. A change by the pointer or the keyboard sets the value, then tells the node (11.3). A script that wants a menu's button calls nothing: its node's script has `clicked`.
 - `getState()` gives SUIT's state, `normal`, `hovered`, `active` while the pointer holds it, or `hit` in the frame of a click; `isHovered()` whether the pointer is over it. A text field's `grabFocus()` gives it the keyboard, and `hasFocus()` says whether it has it. `get()` gives the game's SUIT, for what the widgets do not do.
 - The game has one SUIT, which every widget asks, in the tree's order. SUIT ends its frame once a frame, after every widget asked: it reads the mouse's button then, and forgets the keys.
@@ -542,8 +545,7 @@ The engine's `onlr.screen` wraps Ulydev's push, which draws a game at a fixed si
   - A text field cuts its text to its box with a scissor, which LÖVE keeps straight: in a turned node it cuts to the box's straight bounds.
   - A widget that its node's `setPaused` pauses still draws, as it was, and takes no pointer.
   - SUIT's keyboard reads one key a frame, and all the text typed in it, which ONLR's copy of SUIT adds together (11.2): two keys pressed in one frame, such as two Backspaces, act once. A held Backspace repeats only when the game turns LÖVE's key repeat on, `love.keyboard.setKeyRepeat(true)`.
-  - SUIT's layout, which places widgets in rows and columns, is not used: nodes place them.
-  - A widget's text draws through SUIT's theme, so a text's marks (10.1) show there as they are written.
+  - `suit.layout` arranges direct children using their axis-aligned local bounds (scaled by `sclX`/`sclY`); rotated children are not rotated around their slot bounds.
 
 ### 11.14 Light and shadows
 
