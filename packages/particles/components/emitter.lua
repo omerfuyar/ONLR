@@ -441,10 +441,10 @@ end
 -- The node view of a file shows a still picture: the system as it is after it has run for its particles' lifetime, made once
 -- and kept, so it is made again only when a value changes (DESIGN 6.5). It is drawn at the node, also for a world system. The view of the
 -- running game shows the game's own particles (DESIGN 12.6).
-function Emitter:drawEditor()
-  if self.system then
-    return self:draw()
-  elseif not self.shown then
+-- Returns the pre-warmed particle system used in the node view preview (shared with shadows.particles).
+---@return love.ParticleSystem
+function Emitter:_previewSystem()
+  if not self.shown then
     local system = newSystem(self)
     place(self, system, false, true)
     system:start()
@@ -459,7 +459,14 @@ function Emitter:drawEditor()
     end
     self.shown = system
   end
-  love.graphics.draw(self.shown)
+  return self.shown
+end
+
+function Emitter:drawEditor()
+  if self.system then
+    return self:draw()
+  end
+  love.graphics.draw(self:_previewSystem())
 end
 
 -- The emitter's place, which only the editor shows (DESIGN 6.5). Its area is its node's onlr.shape, which draws its own outline.

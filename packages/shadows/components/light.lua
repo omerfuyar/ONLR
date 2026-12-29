@@ -18,6 +18,7 @@ Lamp.needs = { { "shadows.world", where = "above" } }
 
 Lamp.radius = onlr.property.number(200, { min = 1, description = "Range of the light in pixels, scaled with the node" })
 Lamp.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Light color and brightness (alpha)" })
+Lamp.height = onlr.property.number(40, { min = 1, description = "Light elevation in pixels above the 2D plane for normal-map shading" })
 Lamp.arc = onlr.property.number(2 * math.pi, {
   min = 0,
   max = 2 * math.pi,
@@ -84,6 +85,11 @@ function Lamp:_sync()
     light:SetRadius(radius)
   end
   light:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
+  local height = math.max(1, self.height * scale)
+  if light._onlrHeight ~= height then
+    light._onlrHeight = height
+    light.AppearanceChanged = true
+  end
   -- Shädows takes the arc in degrees, and lights all around from 360
   light.Arc, light.Blur, light.SizeRadius = math.min(360, math.deg(self.arc)), self.blur, self.sizeRadius * scale
   local given = self.given or {}
