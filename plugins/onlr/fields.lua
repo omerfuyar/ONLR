@@ -267,6 +267,17 @@ function fields.rgba(text)
   return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a ~= "" and tonumber(a, 16) / 255 or 1 }
 end
 
+---A list's small square button, × at an item's end and + below its items, alike in size and look in every panel (DESIGN 13.4).
+---@param id string
+---@param glyph string
+---@param tooltip string
+---@param onClick fun()
+---@param disabled boolean?
+---@return ui.Element
+function fields.listButton(id, glyph, tooltip, onClick, disabled)
+  return ui.button(glyph, { id = id, width = 28, disabled = disabled, tooltip = tooltip, onClick = onClick })
+end
+
 ---A row of controls that share a property's controls' part, side by side, such as a vector's numbers and a lock (DESIGN 13.4).
 ---@param children ui.Child[]
 ---@return ui.Element

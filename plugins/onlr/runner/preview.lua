@@ -411,6 +411,19 @@ local FIELDS = { name = true, posX = true, posY = true, rot = true, sclX = true,
 
 local handlers = {}
 
+-- How images are scaled, as the manifest says it, which the engine set before anything loaded (DESIGN 3.2). Once the manifest says another,
+-- what loaded is let go, so it loads again with it.
+local filter ---@type string?
+local function setFilter()
+  local ok, manifest = pcall(data.manifest)
+  local now = ok and type(manifest) == "table" and manifest.defaultFilter or nil
+  if now ~= filter then
+    filter = now
+    love.graphics.setDefaultFilter(now or "linear", now or "linear")
+    data.forget()
+  end
+end
+
 -- A node file as the editor holds it, saved or not, its text in the block: it is read in place of the project's file. One that is gone has none,
 -- and what was read of it is let go. Only the views made of it are made again, and those that did not load, which it may mend.
 function handlers.file(message, block)
@@ -426,6 +439,7 @@ function handlers.file(message, block)
   end
   -- manifest.lua or topNode (or one of its bases): re-run topNode's loadEditor before rebuilding views (DESIGN 12.3)
   if message.path == "manifest.lua" or (topFiles and topFiles[message.path]) then
+    setFilter()
     richtext.clear()
     loadTop()
     loadAll()
@@ -733,6 +747,7 @@ end
 ---@param keep fun(name: string, value: function, take: fun(value: any): function) keeps a function of LÖVE's, whatever main.lua sets
 function preview.start(keep)
   life.mode = "preview"
+  filter = data.manifest().defaultFilter
   hideWindow()
   if love.audio then
     love.audio.setVolume(0)

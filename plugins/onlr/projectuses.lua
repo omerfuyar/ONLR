@@ -80,7 +80,8 @@ local function holds(names, value)
 end
 
 -- Goes through the texts of a component's values that name a thing by itself, as their declarations' pick says, which the preview answered
--- (DESIGN 6.2, 12.5): a component's property, such as player.coins in onlr.saved's list, or a file of a folder, such as a language.
+-- (DESIGN 6.2, 12.5): a component's property, such as player.coins in onlr.saved's list, a file of a folder, such as a language, a tag or
+-- a layer.
 ---@param info table? what the preview answered of the component's type
 ---@param values table
 ---@param visit fun(holder: table, key: any, options: table, name: string) the table and the key of a text, its options, and the property's name
@@ -95,7 +96,7 @@ local function eachPicked(info, values, visit)
       for _, field in ipairs(decl.fields) do
         go(value, field.name, field, name)
       end
-    elseif type(value) == "string" and options and (options.pick == "property" or options.pick == "name" and options.folder) then
+    elseif type(value) == "string" and options and options.pick then
       visit(holder, key, options, name)
     end
   end
@@ -119,17 +120,21 @@ local function stem(path)
   return path:match("^(.+)%.[^./]+$") or path
 end
 
--- Whether a text that a declaration's pick explains names it.
+-- Whether a text that a declaration's pick explains names it, which a tag and a layer never do.
 local function picks(names, text, options)
   if options.pick == "property" then
     return names.types[pickedType(text) or ""] ~= nil
+  elseif options.pick ~= "name" then
+    return false
   end
   local file = pickedFile(text, options)
   return names.folder and file:sub(1, #names.inside) == names.inside or not names.folder and file == stem(names.path)
 end
 
--- Every data file of the project that the editor reads, and its packages': the manifest, the node files, the graphs and the tilesets.
-local function eachDataFile(visit)
+---Goes through every data file of the project that the editor reads, and its packages': the manifest, the node files, the graphs and the
+---tilesets.
+---@param visit fun(path: string)
+function uses.eachDataFile(visit)
   local function each(path)
     if cache.isEditorsFile(path) then
       visit(path)
@@ -149,8 +154,22 @@ local function eachDataFile(visit)
   end
 end
 
--- The nodes of a node file that name it, by what the file itself writes: an instance of it, its component, or a value. What a node has
--- from its base is the base's file's.
+---What a node file itself writes of a component of one of its nodes: what the node has from its base is the base's file's.
+---@param node onlr.editor.Node
+---@param typeName string
+---@return table<string, any> values
+---@return boolean own whether the component is the file's own, not its base's
+function uses.written(node, typeName)
+  local c = node.components[typeName]
+  if node.own or c.base == nil then
+    return c.values, true
+  end
+  local changes = node.holder and node.holder.instance.changes
+  local change = changes and changes[node.key]
+  return change and resolve.component(change, typeName) or {}, false
+end
+
+-- The nodes of a node file that name it, by what the file itself writes: an instance of it, its component, or a value.
 local function inNodes(names, file, add)
   local t = tree(file)
   for _, node in ipairs(t.order) do
@@ -159,15 +178,11 @@ local function inNodes(names, file, add)
     if entry and holds(names, entry.instance.base) then
       how[1] = "Instance of " .. entry.instance.base
     end
-    local changes = not node.own and node.holder and node.holder.instance.changes
-    local change = changes and changes[node.key]
     for _, typeName in ipairs(cache.ordered(node.components, node.componentOrder)) do
-      local c = node.components[typeName]
-      local added = node.own or c.base == nil
-      if added and names.types[typeName] then
+      local written, own = uses.written(node, typeName)
+      if own and names.types[typeName] then
         how[#how + 1] = "Has the component " .. typeName
       end
-      local written = added and c.values or change and resolve.component(change, typeName) or {}
       local values, found = {}, {}
       for name, value in pairs(written) do
         found[name] = holds(names, value) or nil
@@ -350,15 +365,22 @@ end
 ---@field names onlr.editor.Names
 ---@field add fun(use: onlr.editor.Use)
 
+---Goes through the scripts of the project and of its packages. What the build made is no source.
+---@param visit fun(path: string, package: string?) gets a package's script with the package's folder
+function uses.eachScript(visit)
+  walk("", function(path)
+    if path:match("%.lua$") and not cache.isEditorsFile(path) and not path:match("^build/") then
+      visit(path, path:match("^packages/[^/]+/"))
+    end
+  end)
+end
+
 -- Finds the lines of the project's scripts that name what each search looks for. A package's own scripts count for a file of the package
--- alone, as they name one another; and what the build made is no source.
+-- alone, as they name one another.
 ---@param searches onlr.editor.UseSearch[]
 local function inScripts(searches)
-  walk("", function(path)
-    if not path:match("%.lua$") or cache.isEditorsFile(path) or path:match("^build/") then
-      return
-    end
-    local package, text = path:match("^packages/[^/]+/"), nil
+  uses.eachScript(function(path, package)
+    local text
     for _, search in ipairs(searches) do
       local names = search.names
       if (not package or package == names.path:match("^packages/[^/]+/")) and not isPath(names, path) then
@@ -395,7 +417,7 @@ function uses.ofAll(paths)
   if not searches[1] then
     return out
   end
-  eachDataFile(function(file)
+  uses.eachDataFile(function(file)
     local held = getFile(file)
     local data = held and held.data
     if not (held and data) then
@@ -468,13 +490,47 @@ local function renamePaths(names, to, t, whole)
   return any
 end
 
--- Changes the types' names in a node file's entries, and in the changes of its instances, and what the values of its components pick.
+-- Goes through what a node file writes: the entries of its nodes, and the changes of its instances.
+---@param e table a node's entry, the file's first at first, or a change
+---@param visit fun(e: table)
+local function eachEntry(e, visit)
+  visit(e)
+  for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
+    eachEntry(child, visit)
+  end
+  if type(e.instance) == "table" then
+    for _, change in pairs(type(e.instance.changes) == "table" and e.instance.changes or {}) do
+      eachEntry(change, visit)
+    end
+  end
+end
+
+---Changes the name of a layer in what a node file writes: in the values whose pick is "layer", of the types that the preview answered of
+---(DESIGN 13.2).
+---@param data table the node file's
+---@param from string
+---@param to string
+function uses.renameLayer(data, from, to)
+  local P = assert(cache.P)
+  eachEntry(data, function(e)
+    for typeName, values in pairs(resolve.flatten(type(e.components) == "table" and e.components or {}, P.space)) do
+      eachPicked(P.types[typeName], values, function(holder, key, options)
+        if options.pick == "layer" and holder[key] == from then
+          holder[key] = to
+        end
+      end)
+    end
+  end)
+end
+
+-- Changes the types' names in a node's entry or in a change, and what the values of its components pick.
 ---@param names onlr.editor.Names
 ---@param to string
 ---@param types table<string, string> the types whose names change, each with its new one
 ---@param was table<string, string> the other way round
----@param e table a node's entry, or a change
-local function renameInNodes(names, to, types, was, e)
+---@param e table
+---@return boolean any whether anything changed
+local function renameInEntry(names, to, types, was, e)
   local any = false
   for i, name in ipairs(type(e.componentOrder) == "table" and e.componentOrder or {}) do
     if types[name] then
@@ -514,14 +570,6 @@ local function renameInNodes(names, to, types, was, e)
         any = true
       end
     end)
-  end
-  for _, child in ipairs(type(e.children) == "table" and e.children or {}) do
-    any = renameInNodes(names, to, types, was, child) or any
-  end
-  if type(e.instance) == "table" then
-    for _, change in pairs(type(e.instance.changes) == "table" and e.instance.changes or {}) do
-      any = renameInNodes(names, to, types, was, change) or any
-    end
   end
   return any
 end
@@ -657,7 +705,9 @@ function uses.rename(names, to, turns)
   local function changeNames(file)
     local any = renamePaths(names, to, file.data)
     if file.kind == "node" then
-      any = renameInNodes(names, to, types, was, file.data) or any
+      eachEntry(file.data, function(e)
+        any = renameInEntry(names, to, types, was, e) or any
+      end)
     elseif file.kind == "graph" then
       any = renameInGraph(names, module, types, file.data) or any
     elseif file.kind == "manifest" and type(file.data.exclude) == "table" then
@@ -667,7 +717,7 @@ function uses.rename(names, to, turns)
     return any
   end
   local changed, made = {}, {}
-  eachDataFile(function(path)
+  uses.eachDataFile(function(path)
     local file = getFile(path)
     if not (file and file.data) then
       return

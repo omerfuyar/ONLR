@@ -3,11 +3,12 @@
 -- bump's collision filter, and Shädows' caster/light masks).
 local bit = require("bit")
 local data = require("onlr.library.data")
+local checks = require("onlr.library.checks")
 
 ---@class onlr.layers
 local layers = {}
 
-local MAX = 16
+local MAX = checks.LAYERS
 local DEFAULT = { "default" }
 local SYMMETRIC = { collisions = true }
 

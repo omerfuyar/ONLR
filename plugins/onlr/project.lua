@@ -11,6 +11,7 @@ local edits = require("projectedits")
 local assets = require("projectassets")
 local packaging = require("projectpackages")
 local uses = require("projectuses")
+local layers = require("projectlayers")
 local say, absolute, there, bringIn, isNodeFile = cache.say, cache.absolute, cache.there, cache.bringIn, cache.isNodeFile
 local graphKind, graphType, eachNodeFile, getFile = cache.graphKind, cache.graphType, cache.eachNodeFile, cache.getFile
 local tree, scanTypes, emitChanged, dropHistory = cache.tree, cache.scanTypes, cache.emitChanged, cache.dropHistory
@@ -538,6 +539,16 @@ local functions = {
       end
     end)
   end },
+  layerNames = { sig = "value<string[]>()", doc = "The names of the project's layers, in the order that the manifest declares them (DESIGN 7.2)", fn = layers.list },
+  layerUses = { sig = "value(string name)", doc = "Which nodes use a layer: count, and files, the node files that say so", fn = layers.uses },
+  whyLayerStays = { sig = "value(string name)", doc = "Why a layer cannot be removed, such as the nodes that use it, or nil when it can be", fn = layers.whyStays },
+  addLayer = { sig = "bool(string name, out string error)", doc = "Add a layer after the others", fn = layers.add },
+  renameLayer = { sig = "bool(string from, string to, out string error)",
+    doc = "Rename a layer in the manifest and in every node that uses it, as one change", fn = layers.rename },
+  removeLayer = { sig = "bool(string name, out string error)", doc = "Remove a layer that no node uses", fn = layers.remove },
+  layerMatrices = { sig = "value()", doc = "The tables of which layers meet that the project's packages read, such as collisions: each its name, and whether it is symmetric", fn = layers.matrices },
+  layersMeet = { sig = "bool(string matrix, string row, string column)", doc = "Whether two layers meet in a matrix, such as collisions; in shadows the row is the light's layer", fn = layers.meet },
+  setLayersMeet = { sig = "bool(string matrix, string row, string column, bool on, out string error)", doc = "Set whether two layers meet in a matrix", fn = layers.setMeet },
   heldFiles = { sig = "value(string kind)", doc = "The paths of the files of a kind that the editor holds, such as graph, in order", fn = function(kind)
     local list = {}
     for path, file in pairs(cache.P and cache.P.files or {}) do

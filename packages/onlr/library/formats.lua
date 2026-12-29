@@ -86,12 +86,22 @@
 ---@field license string the licence of ONLR's files in the package, such as its components
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
 ---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
+---@field matrices onlr.PackageMatrix[]? the project's tables of which layers meet that its components read, which Project settings shows as grids
 
 ---A message that a package's components send to their node (DESIGN 6.8, 11.3).
 ---@class (exact) onlr.PackageMessage
 ---@field name string such as "contact", the function that node:send names
 ---@field arguments string its arguments, as a Message block's are: "other: node, nx: number, ny: number"
 ---@field doc string? when it is sent, which the block's tooltip shows
+
+---A table of the project's manifest that says for two layers whether they meet, which a package's components read with onlr.layers (DESIGN 7.2).
+---@class (exact) onlr.PackageMatrix
+---@field name string the manifest's field, such as "collisions"
+---@field symmetric boolean? whether two layers meet both ways or not at all, as in collisions
+---@field rows string? whose layer a row's is, such as "light", when the two ways differ
+---@field columns string? whose layer a column's is, such as "shape"
+---@field on string? what a pair that meets does, with %s for the row's layer and then for the column's: "%s and %s collide"
+---@field off string? what a pair that does not meet does
 
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary

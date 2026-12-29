@@ -248,14 +248,14 @@ end
 
 ---What a test reads of a view's markers that show: each one's node, icon and place in the panel, and the names under the pointer.
 ---@param view onlr.editor.View
----@return { path: string, icon: string?, x: number, y: number }[] shown, string[] names
+---@return { path: string, icon: string?, x: number, y: number, failed: boolean? }[] shown, string[] names
 function viewicons.testState(view)
   local shown = {}
   for _, marker in ipairs(viewicons.markers(view)) do
     local node = view.byPath[marker.path]
     if node and viewicons.isShown(view, node) then
       local x, y = view:toScreen(node.place[5], node.place[6])
-      shown[#shown + 1] = { path = marker.path, icon = marker.icon, x = x, y = y }
+      shown[#shown + 1] = { path = marker.path, icon = marker.icon, x = x, y = y, failed = node.errors ~= nil or nil }
     end
   end
   return shown, (namesOf(view))

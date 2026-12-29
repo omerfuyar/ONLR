@@ -99,6 +99,7 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 - **Phone:** **Faces** (`Landscape`, `Portrait`, or `Follow the phone`) and **Microphone** (`t.audio.mic`, requests audio recording permission on mobile).
 - **Graphics:** **Default filter** (`nearest` or `linear`).
 - **Logic:** **Fixed rate** (`fixedUpdate` steps per second, default `50`).
+- **Layers**, **Collisions** and **Shadows:** Which things touch each other, and which cast a shadow in which light. They show once your project has the `physics`, `bump` or `shadows` package (section 7).
 - **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
 
 ## 2. The editor
@@ -691,7 +692,14 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - A collider or a joint without a body on its node or one above it warns in Inspector, with **Add here**, which puts the body on that node, and **Add on root** (a mouse joint needs none); incompatible packages on one node (such as `bump.body` and `physics.body`) warn in Inspector.
 - A body or a light needs its world on some node: `bump.world`, `physics.world` or `shadows.world` (for a light or caster, on its node or one above it). Put it on the root node of each level, or on your **Top node** if a top-node body or light needs it. The game does not add one: a tree without it stops with an error that names the body. A body's card warns when no node has its world, with **Add on root**, which puts one on the file's first node so you can change its settings. A light's or caster's card warns when neither its node nor one above it has one (a world on a node beside it does not count), with **Add here** and **Add on root**.
 - A node's scale sizes what its package components cover: a `bump.body`'s box, and a `shadows.light`'s reach and cookie. A light on a node stretched one way reaches as far as its longer side.
-- **Layers and sensors (`physics`, `bump`, `shadows`):** Declare up to 16 named layers in `manifest.lua` (`layers = { "default", "player", "enemy", "bullet" }`, defaults to `{ "default" }`), then disable unwanted pairs in the symmetric `collisions` matrix (shared by `physics.collider` and `bump.body`) or the directed `shadows` matrix (`lightLayer -> casterLayer`, used by `shadows.light` and `shadows.caster`). Assign each component's `layer` property (for example `layer = "bullet"`), enable `sensor = true` on `bump.body` or `physics.collider` for trigger-only overlaps, and call `onlr.layers.set("collisions", "player", "enemy", false)` (or `"shadows"`) to toggle interactions live at runtime.
+- **Layers (`physics`, `bump`, `shadows`):** Layers decide which things meet, such as a ghost that passes through walls.
+  1. Open **Project settings › Layers**, press **+**, type a name such as `ghost`, and press Enter. A project has up to 16 layers, and `default` is always there.
+  2. Choose the ghost's node, and set **Layer** to `ghost` in its **Body** or **Collider**.
+  3. In **Collisions**, take the tick off where the row `default` meets the column with the number of `ghost`. Point at a box to read which two layers it is about.
+  - **Shadows** says which shapes and normal maps a light ignores: the rows are the light's layer, the columns theirs.
+  - Renaming a layer renames it in every node. The **Console** lists the lines of your scripts that still have the old name. **×** removes a layer that no node uses; point at a dimmed **×** to see which files use it.
+  - In a script, `onlr.layers.set("collisions", "player", "enemy", false)` changes a pair while the game runs, such as for a power-up.
+- **Sensors (`physics`, `bump`):** Turn **Sensor** on in a `bump.body` or `physics.collider` that should notice what touches it and let it through, such as a coin.
 - **Node view** shows a `shadows.world`'s lights and shadows as the game does when it starts.
 - You can require any package's underlying Lua library directly by its upstream name (e.g. `require("bump")`), or drop custom Lua libraries into `packages/`.
 - Every shipped package has a dedicated sample in `samples/` and a room in `samples/gallery`.

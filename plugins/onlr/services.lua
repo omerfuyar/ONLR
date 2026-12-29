@@ -7,7 +7,7 @@ local source = require("projectfiles").source
 local edits = require("projectedits")
 local resolve = require("resolve")
 local runners = require("runners")
-local layerrows = require("layerrows")
+local layers = require("projectlayers")
 
 local FIELDS = {}
 for _, field in ipairs(resolve.FIELDS) do
@@ -110,8 +110,8 @@ end
 
 -- What is wrong with a layer that a property's value names, at any depth of it; nil when the manifest declares each (DESIGN 3.2).
 local function layerProblem(decl, value, path)
-  local name = layerrows.unknown(decl, value)
-  return name and ("Property %s: manifest.lua declares no layer named %s"):format(path, name) .. ending(name, layerrows.list()) or nil
+  local name = layers.unknown(decl, value)
+  return name and ("Property %s: manifest.lua declares no layer named %s"):format(path, name) .. ending(name, layers.list()) or nil
 end
 
 -- What is wrong with a value of a property, at every depth of it; nil when nothing is. A number stays between its least and most value,
