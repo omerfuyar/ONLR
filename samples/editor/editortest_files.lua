@@ -413,8 +413,9 @@ return {
     test.call("ecs.layout.close")
     settle(test)
 
-    -- a file without an ending that comes and goes at once, as the one that Vim tries a folder with at each save, is no folder that took
-    -- scripts along, so the preview does not start again; a folder of images that goes starts it
+    -- a file without an ending that comes and goes, as the one that Vim tries a folder with at each save, is no folder that took scripts
+    -- along, so the preview does not start again, whether the editor reads both at once or one after the other; a folder of images that goes
+    -- starts it
     local function starts()
       local count = 0
       for _, entry in ipairs(test.call("console.entries")) do
@@ -423,11 +424,14 @@ return {
       return count
     end
     local before = starts()
-    help.write("images/4913", "")
-    os.remove("images/4913")
-    test.wait(1)
-    settle(test)
-    test.match(starts(), before, "a file that comes and goes at once starts no preview")
+    for _, seconds in ipairs({ 0, 0.4 }) do
+      help.write("images/4913", "")
+      test.wait(seconds)
+      os.remove("images/4913")
+      test.wait(1)
+      settle(test)
+      test.match(starts(), before, ("a file that goes %g seconds after it came starts no preview"):format(seconds))
+    end
     help.makeFolder(test, "images/more")
     test.wait(0.5)
     check(test.call("fs.trash", help.here(test) .. "images/more"), "a folder of images goes")

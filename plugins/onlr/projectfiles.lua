@@ -913,6 +913,7 @@ end
 -- Watching the folder
 
 local pending = {} ---@type table<string, string> the paths that changed on disk, and how
+local came = {} ---@type table<string, true> the paths that came since the project opened, until they go or show to be folders
 local pendingTimer
 
 -- Keeps the editor's changes of a file over what is on disk now, its new text or nil when it is gone. The file is unsaved against that
@@ -943,16 +944,20 @@ local function diskChanged()
   end
   -- A folder that is gone, deleted or moved away, took all in it along, of which fs's watch tells nothing (OpenECS-std DESIGN 10): the files
   -- that the editor holds of it are gone, and the preview starts again without its scripts and images. A name without an ending is taken for a
-  -- folder's, unless it came and went at once, as the file that Vim tries a folder with at each save.
+  -- folder's, unless it came while the project is open and was none, as the file that Vim tries a folder with at each save.
   local along = {} ---@type table<string, string>
   for path, change in pairs(changes) do
-    if not fs.info(absolute(path)) then
+    local info = fs.info(absolute(path))
+    if not info then
       for held in pairs(p.files) do
         if held:sub(1, #path + 1) == path .. "/" then
           along[held] = "removed"
         end
       end
-      code = code or (change == "removed" and not path:find("%.[^/]*$"))
+      code = code or (change == "removed" and not path:find("%.[^/]*$") and not came[path])
+    end
+    if change == "removed" or (info and info.type == "folder") then
+      came[path] = nil
     end
   end
   for held, change in pairs(along) do
@@ -1007,7 +1012,7 @@ local function diskChanged()
     elseif path:match("%.lua$") then
       code = true
     else
-      ecs.event.emit("onlr.disk", { path = path, kind = "asset", change = change })
+      ecs.event.emit("onlr.disk", { path = path, kind = "asset" })
     end
   end
   if #reread > 0 then
@@ -1043,6 +1048,7 @@ end
 -- (OpenECS-std DESIGN 10).
 local function watchProject()
   local p = assert(cache.P)
+  pending, came = {}, {}
   local folder = absolute("")
   -- the folder that a change comes with is the project's folder and the path in it, ending with a slash
   local root = #folder:match("^(.-)[/\\]*$") + 2
@@ -1063,11 +1069,8 @@ local function watchProject()
       return
     else
       local path = dir == "" and name or (dir .. "/" .. name)
-      -- what came since the last read is still new when it changes, and was never there when it goes
-      if pending[path] == "added" then
-        change = change == "removed" and "passed" or "added"
-      end
       pending[path] = change
+      came[path] = came[path] or change == "added" or nil
     end
     if not pendingTimer then
       pendingTimer = ecs.timer.start(0.05, false, diskChanged)
