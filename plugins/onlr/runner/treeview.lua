@@ -22,6 +22,11 @@ local swap
 local stamp = 0
 -- How far past the view's edges, in the screen's pixels, a node still draws, for a shader that reads pixels beside its own (DESIGN 12.4).
 local MARGIN = 64
+-- The engine's groups that a node view draws as if there were none, so the nodes stay where they are edited. The picture of the game's
+-- screen draws them as the game does, by their drawTree (DESIGN 6.5, 12.3).
+local AS_IN_GAME = { ["onlr.camera.view"] = true, ["onlr.parallax"] = true }
+-- How many times larger the picture of the game's screen is drawn on each side than it is sent, so a small one has smooth edges.
+local FINER = 2
 
 local function swapShader()
   return love.graphics.newShader([[
@@ -32,14 +37,17 @@ local function swapShader()
   ]])
 end
 
--- The components of a node that draw it and all under it as a group in the node view, by their drawTreeEditor, in the node's
--- order, the first outermost, as the game chains drawTree (DESIGN 6.5); nil when none does.
-local function groupOf(node)
+-- The components of a node that draw it and all under it as a group in the node view, each with the function that does, its
+-- drawTreeEditor, in the node's order, the first outermost, as the game chains drawTree (DESIGN 6.5); nil when none does. With game, for
+-- the picture of the game's screen, the engine's camera and parallax draw theirs as in the game.
+local function groupOf(node, game)
   local list
   for _, r in ipairs(node._records) do
-    if r.enabled and r.component.drawTreeEditor then
+    local c = r.component
+    local draws = r.enabled and (c.drawTreeEditor or game and AS_IN_GAME[r.type.name] and c.drawTree)
+    if draws then
       list = list or {}
-      list[#list + 1] = r.component
+      list[#list + 1] = { component = c, draws = draws }
     end
   end
   return list
@@ -48,7 +56,7 @@ end
 ---The nodes of a tree in the order of drawing: by z, and in the tree's order within one z (DESIGN 5). With groups, a node whose
 ---component draws a group stands for itself and all under it, with group set; inside lists a group's own nodes from its node.
 ---@param root onlr.Node
----@param groups boolean?
+---@param groups boolean|"game"|nil "game" for those of the picture of the game's screen
 ---@param inside boolean?
 function treeview.ordered(root, groups, inside)
   local list, seq = {}, 0
@@ -56,7 +64,7 @@ function treeview.ordered(root, groups, inside)
     z = z + node._z
     active = active and node._active
     seq = seq + 1
-    local group = groups and not (inside and first) and groupOf(node) or nil
+    local group = groups and not (inside and first) and groupOf(node, groups == "game") or nil
     list[#list + 1] = { node = node, z = z, seq = seq, active = active, group = group }
     if not group then
       for _, child in ipairs(node._children) do
@@ -360,6 +368,7 @@ end
 ---A view that sets extents, a table with weak keys, draws only the nodes whose bounds are in the view, and keeps each node's rectangle
 ---in the world in it, which the view drops when the node's place or bounds may change, and those of the nodes under it (DESIGN 12.4).
 ---Chosen nodes, nodes with no bounds, the nodes that a group's drawTreeEditor draws and every node's marks always draw.
+---A view that sets game is the picture of the game's screen: over the game's background, through the engine's cameras (DESIGN 12.3).
 ---@param hidden (fun(node: onlr.Node): boolean)? a node that the user hid, which draws nothing, nor the nodes under it; nil for none
 ---@param chosen fun(node: onlr.Node): boolean
 ---@return love.ImageData? pixels nil for a view of no size; the caller releases them
@@ -369,9 +378,14 @@ function treeview.draw(view, root, hidden, chosen)
   if w < 1 or h < 1 then
     return nil, false
   end
-  if not view.canvas or view.canvas:getWidth() ~= w or view.canvas:getHeight() ~= h then
-    view.canvas = treeview.canvas(w, h)
+  local finer = view.game and FINER or 1
+  if not view.canvas or view.canvas:getWidth() ~= w * finer or view.canvas:getHeight() ~= h * finer then
+    view.canvas = treeview.canvas(w * finer, h * finer)
     view.swapped = treeview.canvas(w, h)
+    if view.game then
+      -- whatever the game's default filter is, each pixel sent is the middle of those drawn
+      view.canvas:setFilter("linear", "linear")
+    end
   end
   swap = swap or swapShader()
   -- the colour behind the project's nodes, which the editor fills the screen's frame with (DESIGN 13.3)
@@ -382,7 +396,7 @@ function treeview.draw(view, root, hidden, chosen)
   local function place()
     love.graphics.setCanvas({ view.canvas, stencil = true })
     love.graphics.origin()
-    love.graphics.scale(view.zoom)
+    love.graphics.scale(view.zoom * finer)
     love.graphics.translate(-view.x, -view.y)
   end
   local outer = love.graphics.getStackDepth()
@@ -395,7 +409,11 @@ function treeview.draw(view, root, hidden, chosen)
     fresh()
   end
   place()
-  love.graphics.clear(0, 0, 0, 0)
+  if view.game then
+    love.graphics.clear(red, green, blue, 1)
+  else
+    love.graphics.clear(0, 0, 0, 0)
+  end
   local failed = false
   stamp = stamp - 1
   -- the world's rectangle that the view shows, and its margin
@@ -409,17 +427,18 @@ function treeview.draw(view, root, hidden, chosen)
   -- the order of drawing of the tree, and of each group's own nodes, kept by a view that keeps it
   local orders = view.keepOrder and (view.orders or { inside = {} }) or nil
   view.orders = orders
+  local groups = view.game and "game" or true
   local function orderedOf(node, inside)
     if not orders then
-      return treeview.ordered(node, true, inside)
+      return treeview.ordered(node, groups, inside)
     elseif inside then
-      orders.inside[node] = orders.inside[node] or treeview.ordered(node, true, true)
+      orders.inside[node] = orders.inside[node] or treeview.ordered(node, groups, true)
       return orders.inside[node]
     end
-    orders.top = orders.top or treeview.ordered(node, true)
+    orders.top = orders.top or treeview.ordered(node, groups)
     return orders.top
   end
-  -- Draws a node's components, or its group through the group's drawTreeEditor, which draws the group's nodes in their order. A node
+  -- Draws a node's components, or its group through the group's functions, which draw the group's nodes in their order. A node
   -- out of the view draws only its marks.
   local function drawEntry(entry, out)
     local node = entry.node
@@ -441,16 +460,16 @@ function treeview.draw(view, root, hidden, chosen)
       -- All of LÖVE's drawing state is saved before drawTreeEditor and restored after, as for drawEditor (DESIGN 6.5).
       local depth = love.graphics.getStackDepth()
       love.graphics.push("all")
-      -- a group may draw its nodes elsewhere, or many times, so they all draw; each drawTreeEditor draws the next one inside it
+      -- a group may draw its nodes elsewhere, or many times, so they all draw; each function draws the next one inside it
       local fn = function()
         grouped = grouped + 1
         drawList(orderedOf(node, true))
         grouped = grouped - 1
       end
       for i = #entry.group, 1, -1 do
-        local inner, component = fn, entry.group[i]
+        local inner, own = fn, entry.group[i]
         fn = function()
-          component:drawTreeEditor(inner)
+          own.draws(own.component, inner)
         end
       end
       local ok, err = pcall(fn)
@@ -563,7 +582,7 @@ function treeview.draw(view, root, hidden, chosen)
   love.graphics.clear(0, 0, 0, 0)
   love.graphics.setBlendMode("replace", "premultiplied")
   love.graphics.setShader(swap)
-  love.graphics.draw(view.canvas)
+  love.graphics.draw(view.canvas, 0, 0, 0, 1 / finer)
   while love.graphics.getStackDepth() > outer do
     love.graphics.pop()
   end

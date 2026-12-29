@@ -177,7 +177,7 @@ The grey **Window** outline marks your game's viewport. The **Overlays** toolbar
 | **Window**  | Window frame with your game's background color (or `onlr.screen` frame on Top node). |
 | **Axes**    | Transform gizmos and selected node outlines.                                         |
 | **Pin**     | Icons of nodes with nothing to see, such as sounds, timers and empty nodes.          |
-| **Target**  | Editor-only marks (camera bounds, light ranges, collision shapes).                   |
+| **Target**  | Editor-only marks (camera frame and picture, light ranges, collision shapes).        |
 | **Sparkle** | Node shaders (when off, nodes draw unshaded).                                        |
 | **Motion**  | Live previews for animations, particles, and time-based shaders on selected nodes.   |
 
@@ -540,7 +540,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 ### 6.1 Camera
 
 1. Group world nodes under a `World` parent node in **Node hierarchy**.
-2. Add `onlr.camera.view` to `World` (draws children centered around its view point). A blue frame in Node view shows what it sees.
+2. Add `onlr.camera.view` to `World` (draws children centered around its view point). A blue frame in Node view shows what it sees. While `World` is selected, a small picture in the view's corner shows the whole screen as **Play** would start it, with your score and buttons on top.
 3. Add `onlr.camera.follow` and assign `Player` to **Target**. Adding `follow` automatically adds `view` if missing; A component's header shows a **Needs** icon (a plug with an arrow going in) and a **Needed by** icon (an arrow going out); hover one to see the names, and click it to jump to that card. You cannot remove or turn off a component while another needs it (hover the dimmed control to see which). The header's switch turns a component on and off, also while the game runs. **Console** says what was added for you. If a script adds a new dependency later, the **Needs** icon turns red and the card shows what is missing, with an **Add** button. The game does not add them: a node file that lacks one stops with an error that names the node and what it lacks, until you add it. A script's `node:addComponent` still adds what the new component needs.
 
 Keep HUD nodes outside `World` so they stay screen-fixed. Move cameras via `world.components.onlr.camera.view.posX` / `posY`. Use `onlr.camera.limits`, `onlr.camera.shake`, `onlr.parallax` (on any background tile grid, sprite, or node group under the camera to scroll at a fraction of camera movement), and `camera:toWorld(love.mouse.getPosition())` (DESIGN 10).

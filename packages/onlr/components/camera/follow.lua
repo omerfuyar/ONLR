@@ -83,15 +83,16 @@ function Follow:lateUpdate(dt)
   limit(self)
 end
 
--- In the node view, the deadzone, around the camera's point.
+-- In the node view, the deadzone, around the point that the camera starts at.
 function Follow:drawMarks(chosen)
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local w, h = self.deadzone.x, self.deadzone.y
   if w <= 0 and h <= 0 then
     return
   end
+  local x, y = camera:_point()
   love.graphics.setColor(0.38, 0.69, 0.94, chosen and 0.8 or 0.4)
-  love.graphics.rectangle("line", camera.posX - w / 2, camera.posY - h / 2, w, h)
+  love.graphics.rectangle("line", x - w / 2, y - h / 2, w, h)
 end
 
 return Follow

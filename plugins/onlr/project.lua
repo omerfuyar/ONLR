@@ -495,6 +495,11 @@ local functions = {
     local file = getFile("manifest.lua")
     return file and file.data
   end },
+  windowSize = { sig = "value()", doc = "The size of the game's window that the manifest gives, as width and height: LÖVE's own 800 × 600 where it gives none", fn = function()
+    local file = getFile("manifest.lua")
+    local window = file and file.data and type(file.data.window) == "table" and file.data.window or {}
+    return { width = tonumber(window.width) or 800, height = tonumber(window.height) or 600 }
+  end },
   setManifest = { sig = "void(string field, value value)", doc = "Set a field of the manifest; a dot names a field of a table, as window.width", fn = function(field, value)
     edit("Change " .. field, function(touch)
       local t = touch("manifest.lua")

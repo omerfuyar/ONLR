@@ -266,7 +266,7 @@ local function sendView(id)
     send(preview, {
       type = "view", id = id, path = view.path, text = view.text, x = view.x, y = view.y, zoom = view.zoom,
       width = view.width, height = view.height, chosen = view.chosen, hidden = view.hidden, overlays = view.overlays, ghost = view.ghost,
-      fresh = view.fresh,
+      camera = view.camera or false, fresh = view.fresh,
     })
     -- a view that dropped its nodes asks all their bounds once (DESIGN 12.3)
     view.fresh = nil
@@ -470,7 +470,8 @@ end
 
 ---Sets what a node view shows, and asks the preview to draw it.
 ---@param id integer the view's number
----@param view table? its node file, its place, zoom and size, and the chosen nodes; nil closes it
+---@param view table? its node file, its place, zoom and size, the chosen nodes, and as camera the most pixels, { width, height }, that
+---the picture of the game's screen may take while a camera is chosen, or none (DESIGN 13.3); nil closes it
 function runners.setView(id, view)
   if view then
     runners.views[id] = view
@@ -569,9 +570,14 @@ function runners.dropChanges(path)
   end
 end
 
----Files of the project changed in the editor: the preview gets those that are node files.
+---Files of the project changed in the editor: the preview gets those that are node files. It starts again when the manifest gives the
+---game's window another size, which LÖVE takes only when it starts (DESIGN 12.1).
 ---@param paths string[]
 function runners.filesChanged(paths)
+  if preview and preview.size ~= runnerlink.previewSize() then
+    runners.restartPreview()
+    return
+  end
   runners.ensurePreview()
   sendFiles(paths)
 end
@@ -659,6 +665,18 @@ function fromPreview.frame(message, block, size)
   -- after the frame went to the graphics card, as its memory may be written again then; the runner draws the next while the
   -- editor shows this one (DESIGN 12.4)
   send(runner, { type = "shown", id = message.view })
+end
+
+-- The picture of the game's screen of a view whose chosen nodes have a camera, or a message without a size when none has one now (DESIGN
+-- 12.3, 13.3).
+function fromPreview.camera(message, block, size)
+  local runner = assert(preview)
+  if not message.width then
+    runners.onView("camera", message)
+    return
+  end
+  runners.onView("camera", message, pixelsOf(runner, message, block, size))
+  send(runner, { type = "shown", id = message.view, camera = true })
 end
 
 function fromPreview.memoryGone(message)

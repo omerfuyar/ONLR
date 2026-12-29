@@ -6,7 +6,8 @@
 --   --onlr-mode=preview|game  the mode
 --   --onlr-port=PORT       where the editor listens, on 127.0.0.1
 --   --onlr-start=PATH      in the game, the node file to run as the first root in place of the manifest's start node
---   --onlr-size=WxH       in the game, the window's size in place of the manifest's, such as a phone's
+--   --onlr-size=WxH       the window's size in place of the manifest's: in the game the one that Play chose, such as a phone's, and in the
+--                         preview the manifest's as the editor holds it, saved or not
 --   --onlr-turn=1         in the game, the window turned on its side: its width and height swapped (DESIGN 14.3)
 --   --onlr-touch=1        in the game, the mouse as one finger (DESIGN 14.3, runner/touch.lua)
 
@@ -220,7 +221,7 @@ function runner.conf(t)
     end
   end
   local width, height = (options.size or ""):match("^(%d+)x(%d+)$")
-  if options.mode == "game" and width then
+  if width then
     t.window.width, t.window.height = tonumber(width), tonumber(height)
     t.window.fullscreen = false
   end

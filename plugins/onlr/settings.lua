@@ -114,8 +114,8 @@ function Settings:view()
   })
 
   local window = type(manifest.window) == "table" and manifest.window or {}
-  local wVal = tonumber(window.width) or 800
-  local hVal = tonumber(window.height) or 600
+  local size = project.windowSize()
+  local wVal, hVal = size.width, size.height
   local windowChanged = window.width ~= nil or window.height ~= nil
   local sizeLinked = self.windowLinked == true
   local function setWindowDim(which, value)

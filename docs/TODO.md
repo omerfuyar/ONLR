@@ -49,7 +49,6 @@ Pending areas, planned with the owner before building:
   - Engine/compiler limits listed in DESIGN 6.8 (60-character Lua path truncation, untyped Message/Send arguments, touch `id`, runtime `nil` Get Component, static property kind on Get/Set, duplicated multi-flow blocks, unsupported `group`/`list`/`component`/`values` properties).
   - Investigate flaky turn-snap check in `samples/editor/editortest_nodeview.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
 - **Candidate editor ideas (from Unity, undecided):**
-  - Node view: camera preview inset.
   - Inspector: color-picker eyedropper.
   - Files: favorite folders.
   - Dedicated panels: sprite-sheet quad cutter; animation timeline.

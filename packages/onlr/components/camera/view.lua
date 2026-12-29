@@ -2,6 +2,7 @@
 -- It draws its node and all under it as a group, moved, turned and zoomed so that the middle of its screen,
 -- the window by default, shows its point. What is outside its node, such as a score, it does not move.
 local onlr = require("onlr")
+local life = require("onlr.library.life")
 local marks = require("onlr.library.marks")
 
 ---2D camera that transforms its node and children into view.
@@ -35,6 +36,27 @@ local function screen(self)
     w, h = w <= 0 and sw or w, h <= 0 and sh or h
   end
   return w, h
+end
+
+-- The point at the middle of its screen: its own, and in the node view, where nothing moves it, the one that a game starts it at, as
+-- its node's follow goes to its target and the limits keep it in when they are turned on (DESIGN 10). What draws by the camera, such as
+-- onlr.parallax, asks it too.
+---@return number x, number y
+function Camera:_point()
+  local x, y = self.posX, self.posY
+  if life.mode ~= "preview" then
+    return x, y
+  end
+  local own = self.node.components.onlr.camera
+  if own.follow and own.follow:isEnabled() then
+    own.follow:snap()
+  end
+  if own.limits and own.limits:isEnabled() then
+    own.limits:clamp()
+  end
+  local startX, startY = self.posX, self.posY
+  self.posX, self.posY = x, y
+  return startX, startY
 end
 
 ---The size of the camera's screen in pixels. Divided by zoom, it is the size of what it shows.
@@ -74,7 +96,7 @@ local view
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group.
 -- The nodes draw at their places in the world, so the view first takes the camera's node's place off.
 -- A shake moves only the drawing: toWorld and toScreen, and the camera's own point, stay still.
--- In the node view it is not called, so the camera does not move the view.
+-- In the node view it is not called, so the camera does not move the view, but for the picture of the game's screen (DESIGN 13.3).
 -- A camera whose node has a scale of 0, or one above it, shows nothing, as its group is drawn at no size.
 ---@param draw fun()
 function Camera:drawTree(draw)
@@ -90,7 +112,8 @@ function Camera:drawTree(draw)
   love.graphics.translate(w / 2, h / 2)
   love.graphics.rotate(-(self.rot + (self.shakeRot or 0)))
   love.graphics.scale(zoomOf(self))
-  love.graphics.translate(-(self.posX + (self.shakeX or 0)), -(self.posY + (self.shakeY or 0)))
+  local x, y = self:_point()
+  love.graphics.translate(-(x + (self.shakeX or 0)), -(y + (self.shakeY or 0)))
   love.graphics.applyTransform(view)
   draw()
   love.graphics.pop()
@@ -102,7 +125,8 @@ function Camera:bounds()
   w, h = w / zoomOf(self), h / zoomOf(self)
   local cos, sin = math.abs(math.cos(self.rot)), math.abs(math.sin(self.rot))
   local bw, bh = w * cos + h * sin, w * sin + h * cos
-  return self.posX - bw / 2, self.posY - bh / 2, bw, bh
+  local x, y = self:_point()
+  return x - bw / 2, y - bh / 2, bw, bh
 end
 
 -- In the node view, the frame of what it shows, named while its node is chosen.
@@ -112,8 +136,9 @@ function Camera:drawMarks(chosen)
   local w, h = screen(self)
   w, h = w / zoomOf(self), h / zoomOf(self)
   local cos, sin = math.cos(self.rot), math.sin(self.rot)
-  local worldX, worldY = self.node:toWorld(self.posX - cos * w / 2 + sin * h / 2, self.posY - sin * w / 2 - cos * h / 2)
-  love.graphics.translate(self.posX, self.posY)
+  local x, y = self:_point()
+  local worldX, worldY = self.node:toWorld(x - cos * w / 2 + sin * h / 2, y - sin * w / 2 - cos * h / 2)
+  love.graphics.translate(x, y)
   love.graphics.rotate(self.rot)
   love.graphics.setColor(0.38, 0.69, 0.94, chosen and 1 or 0.7)
   marks.frame(-w / 2, -h / 2, w, h, 3, chosen and "Camera" or nil, worldX, worldY)

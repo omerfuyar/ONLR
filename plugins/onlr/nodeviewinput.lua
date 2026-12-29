@@ -10,6 +10,7 @@ local fields = require("fields")
 local tools = require("nodeviewtools")
 local changes = require("runningchanges")
 local shapetool = require("shapetool")
+local viewdraw = require("nodeviewdraw")
 local viewicons = require("nodeviewicons")
 
 local viewinput = {}
@@ -277,6 +278,12 @@ end
 ---@param pick fun(file: string, path: string?): boolean
 function viewinput.pointer(self, event, picking, pick)
   local x, y = event.x / self.scale, event.y / self.scale
+  -- The picture of the game's screen hides the nodes under it, so a click there chooses none, and opens no menu; a pan and the wheel move
+  -- the view from there too, and a drag that began beside it goes on over it (DESIGN 13.3).
+  local onPicture = not self.drag and not self.press and not self.tileDrag and viewdraw.onPicture(self, x, y)
+  if onPicture and (event.button == 3 or event.type == "pointerDown" and event.button == 1 and not event.alt) then
+    return
+  end
   if self:tilePointer(event, x, y) then
     return
   end
@@ -328,7 +335,7 @@ function viewinput.pointer(self, event, picking, pick)
       end
     end
   elseif event.type == "pointerMove" then
-    viewicons.follow(self, x, y)
+    viewicons.follow(self, not onPicture and x or nil, y)
     local d, press = self.drag, self.press
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
       if press.handle then

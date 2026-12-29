@@ -572,6 +572,100 @@ local function topNodeEffectsView()
   runner.stopped()
 end
 
+-- The picture of the game's screen beside a view whose chosen nodes have a camera (DESIGN 12.3, 13.3): what a game that starts with the
+-- file shows first. The camera is on its follow's target and inside its limits, a parallax shifts its nodes, the score that no camera
+-- holds stands on the screen, and the top node's bar over them all, at the size of its onlr.screen.
+local function screenPicture()
+  local runner = editor.start("coinrun", "preview")
+  runner.expect("hello")
+  runner.send({ type = "file", path = "nodes/bar.lua" }, [[
+    return {
+      format = 1,
+      id = "b4r000",
+      name = "Top",
+      components = { onlr = { screen = { width = 100, height = 50 } } },
+      children = {
+        { id = "b4r001", name = "Bar", z = 10, components = { onlr = { shape = { width = 100, height = 5 }, paint = { color = { 0, 0, 1, 1 } } } } },
+      },
+    }
+  ]])
+  runner.send({ type = "file", path = "manifest.lua" },
+    [[return { format = 1, name = "Picture", id = "org.onlr.picture", startNode = "nodes/level.lua", topNode = "nodes/bar.lua" }]])
+  -- the file's own place of the camera, which its follow and its limits take over: the target's x, and the middle of a level of 50
+  local function level(more)
+    return [[
+      return {
+        format = 1,
+        id = "l3v000",
+        name = "Level",
+        children = {
+          {
+            id = "w0r000",
+            name = "World",
+            components = { onlr = { camera = {
+              view = { posX = 1000, posY = 1000 ]] .. more .. [[ },
+              follow = { target = "p1a000" },
+              limits = { width = 400, height = 50 },
+            } } },
+            children = {
+              { id = "p1a000", name = "Player", posX = 300, posY = 40,
+                components = { onlr = { shape = { width = 10, height = 10 }, paint = { color = { 1, 0, 0, 1 } } } } },
+              { id = "f4r000", name = "Far", posX = 120, posY = 20,
+                components = { onlr = { parallax = { factor = { x = 0.5, y = 1 } }, shape = { width = 10, height = 10 },
+                  paint = { color = { 0, 1, 0, 1 } } } } },
+            },
+          },
+          { id = "sc0000", name = "Score", posY = 10, components = { onlr = { shape = { width = 10, height = 10 }, paint = { color = { 1, 1, 1, 1 } } } } },
+        },
+      }
+    ]]
+  end
+  runner.send({ type = "file", path = "nodes/screen.lua" }, level(""))
+  -- a view that shows none of the nodes, and hides one: the picture is the game's, whatever the view shows
+  runner.send({ type = "view", id = 1, path = "nodes/screen.lua", x = 5000, y = 0, zoom = 1, width = 64, height = 64, chosen = { "w0r000" },
+    hidden = { "p1a000" }, camera = { width = 200, height = 200 } })
+  runner.expect("frame")
+  runner.send({ type = "shown", id = 1 })
+  local picture, block = runner.expect("camera")
+  assert(picture and block, "no picture of the game's screen")
+  runner.send({ type = "shown", id = 1, camera = true })
+  check.equal({ picture.view, picture.path, picture.width, picture.height, #block }, { 1, "nodes/screen.lua", 200, 100, 200 * 100 * 4 },
+    "the game's screen, as large as the room lets it be")
+  local red, green, blue, white, black = "0 0 255 255", "0 255 0 255", "255 0 0 255", "255 255 255 255", "0 0 0 255"
+  check.equal({ pixel(block, 200, 110, 90), pixel(block, 200, 90, 90) }, { red, black }, "the target at the middle, though the view hides it")
+  check.equal({ pixel(block, 200, 50, 50), pixel(block, 200, 70, 50) }, { green, black }, "a parallax shifted by half of the camera's way")
+  check.equal(pixel(block, 200, 10, 30), white, "the score, which the camera does not move")
+  check.equal({ pixel(block, 200, 10, 5), pixel(block, 200, 190, 5) }, { blue, blue }, "the top node's bar above them")
+  check.equal({ pixel(block, 200, 199, 60), pixel(block, 200, 60, 99) }, { black, black }, "no frame of the camera, over the game's background")
+
+  -- a change of the nodes draws it again, a pan does not
+  runner.send({ type = "view", id = 1, x = 5010 })
+  runner.expect("frame")
+  runner.send({ type = "shown", id = 1 })
+  check.equal(runner.expect("camera", 0.3), nil, "no picture for a pan")
+  runner.send({ type = "change", path = "nodes/screen.lua", node = "sc0000", fields = { posX = 20 } })
+  picture, block = runner.expect("camera")
+  check.equal(picture and { pixel(block, 200, 10, 30), pixel(block, 200, 50, 30) }, { black, white }, "a node that moved")
+  runner.send({ type = "shown", id = 1, camera = true })
+  runner.send({ type = "shown", id = 1 })
+
+  -- another choice, or a camera that is off, takes the picture away
+  runner.send({ type = "view", id = 1, chosen = { "sc0000" } })
+  picture = runner.expect("camera")
+  check.equal(picture and { picture.view, picture.width }, { 1, nil }, "none for a node without a camera")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "w0r000", "sc0000" } })
+  picture = runner.expect("camera")
+  check.equal(picture and picture.width, 200, "one for a choice that holds a camera")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "shown", id = 1, camera = true })
+  runner.send({ type = "file", path = "nodes/screen.lua" }, level(", enabled = false"))
+  picture = runner.expect("camera")
+  check.equal(picture and picture.width, nil, "none for a camera that is off")
+  runner.send({ type = "stop" })
+  check.equal(runner.stopped(), true, "the preview ends")
+end
+
 check.run(function()
   reading()
   touch()
@@ -582,6 +676,7 @@ check.run(function()
   slowEditor()
   animationView()
   topNodeEffectsView()
+  screenPicture()
   game()
   errors()
 end)
