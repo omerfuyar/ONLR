@@ -2,7 +2,7 @@
 local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
 
--- a component whose properties take a tag, which this part alone has
+-- a component whose properties take a tag or a layer, which this part alone has
 do
   local f = assert(io.open("components/chaser.lua", "wb"))
   f:write([[local onlr = require("onlr")
@@ -10,6 +10,8 @@ local Chaser = {}
 Chaser.prey = onlr.property.string("coin", { pick = "tag" })
 Chaser.leader = onlr.property.string("", { pick = "tag", required = true })
 Chaser.fears = onlr.property.list(onlr.property.string("", { pick = "tag" }))
+Chaser.layer = onlr.property.string("default", { pick = "layer" })
+Chaser.home = onlr.property.string("", { pick = "layer" })
 return Chaser
 ]])
   f:close()
@@ -133,6 +135,34 @@ local function tagsTest(test)
   test.click(help.inspected(test, "aaaaaa:chaser:fears#1"))
   test.choose("flying")
   check(saved("nodes/start.lua"):find('fears = { "flying", }', 1, true), "a list's item holds its tag: " .. read("nodes/start.lua"))
+
+
+  -- a property whose pick is "layer" is a dropdown of the manifest's layers (DESIGN 3.2, 6.2): one, default, when it declares none; a layer that
+  -- it does not declare stands first, and None where the property's default is empty
+  local function layersOf(name)
+    test.click(help.inspected(test, "aaaaaa:chaser:" .. name))
+    return labels()
+  end
+  test.match(layersOf("layer"), "default", "a manifest without layers has one")
+  test.key("Escape")
+  test.call("onlr.setManifest", "layers", { "default", "player", "ghost" })
+  test.wait(0.2)
+  test.match(layersOf("layer"), "default, player, ghost", "the manifest's layers, in its order")
+  test.choose("ghost")
+  check(saved("nodes/start.lua"):find('layer = "ghost"', 1, true), "it holds the layer as a text: " .. read("nodes/start.lua"))
+  test.match(layersOf("home"), "None, default, player, ghost", "None, where the property's default is empty")
+  test.choose("player")
+  check(saved("nodes/start.lua"):find('home = "player"', 1, true), "it holds the layer: " .. read("nodes/start.lua"))
+  test.match(layersOf("home"), "None, default, player, ghost", "None still stands in it, two above the chosen one")
+  test.key("Up")
+  test.key("Up")
+  test.key("Return")
+  check(not saved("nodes/start.lua"):find("home = ", 1, true), "None is the default again: " .. read("nodes/start.lua"))
+  test.call("onlr.setManifest", "layers", { "default", "player" })
+  test.wait(0.2)
+  test.match(layersOf("layer"), "ghost, default, player", "a layer that the manifest lost stands first, as the node has it")
+  test.key("Escape")
+  test.call("onlr.setManifest", "layers", nil)
 
   test.call("onlr.removeComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
 

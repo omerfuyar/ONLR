@@ -346,6 +346,108 @@ return {
     test.screenshot("files-deleted.png")
     test.call("ecs.layout.close")
 
+    -- New asks for the name in the kind's folder, wherever it was chosen: a script of images/ goes into components/, and a node file of a
+    -- folder of a package's into the package's own nodes/; an undo takes the file away and a redo brings it back (DESIGN 13.7)
+    local function new(from, kind, name)
+      test.call("files.reveal", from)
+      test.wait()
+      local panel = panelOf(test, "files.tree")
+      local shown = test.rect(panel)
+      test.click(shown.x + shown.width - 30, shown.y + shown.height - 20, 3)
+      test.choose("New")
+      test.choose(kind)
+      test.wait()
+      local dir = test.panel(panel).test.dir
+      test.text(name)
+      test.key("Return")
+      return dir
+    end
+    local function undoAndRedo(path)
+      local made = read(path)
+      test.key("Ctrl+Z")
+      check(waitUntil(test, function() return not help.exists(path) end, 4), "an undo takes " .. path .. " away")
+      test.key("Ctrl+Y")
+      check(waitUntil(test, function() return help.exists(path) end, 4) and read(path) == made, "a redo brings it back")
+      test.key("Ctrl+Z")
+      check(waitUntil(test, function() return not help.exists(path) end, 4), "and an undo takes it away again")
+    end
+    showTab(test, "files.tree", "console.log", 30)
+    test.match(new("images/coin.png", "Script", "walker"), "components/", "New › Script in images/ asks in components/")
+    check(waitUntil(test, function() return help.exists("components/walker.lua") end, 4), "the script is in components/")
+    test.match(test.panel(panelOf(test, "files.tree")).test, { dir = "components/", selected = "components/walker.lua" }, "and chosen there")
+    undoAndRedo("components/walker.lua")
+    test.match(new("packages/moonshine/effects/crt.glsl", "Node", "gloom"), "packages/moonshine/nodes/", "New › Node in a package asks in its nodes/")
+    check(waitUntil(test, function() return help.exists("packages/moonshine/nodes/gloom.lua") end, 4), "the node file is in the package")
+    check(waitUntil(test, function()
+      return (test.call("onlr.chosen") or {}).file == "packages/moonshine/nodes/gloom.lua"
+    end, 4), "and a node view shows it")
+    undoAndRedo("packages/moonshine/nodes/gloom.lua")
+    -- its view, empty now, has the focus
+    test.call("ecs.layout.close")
+
+    -- a folder that goes takes its files along: a kind's folder that New made goes with the file at an undo, and the graph's panel shows the
+    -- file no more; a view of a node file in a deleted folder is empty (DESIGN 13.6)
+    local function openIn(type, file)
+      for _, panel in ipairs(test.panels()) do
+        if panel.type == type and (test.panel(panel.id).test or {}).file == file then
+          return true
+        end
+      end
+      return false
+    end
+    test.match(new("images/coin.png", "Ira-Script", "steps"), "", "New › Ira-Script asks at the top, as there is no ira-scripts/ yet")
+    check(waitUntil(test, function() return openIn("onlr.graph", "ira-scripts/steps.lua") end, 4), "the graph is made and shown")
+    settle(test)
+    test.key("Ctrl+Z")
+    check(waitUntil(test, function() return not openIn("onlr.graph", "ira-scripts/steps.lua") end, 4), "an undo takes it away, and its panel shows it no more")
+    check(not help.exists("ira-scripts/steps.lua"), "the file is gone")
+    test.key("Alt+W")
+    test.key("1")
+    test.call("fs.write", help.here(test) .. "nodes/deep/lone.lua", 'return {\n  format = 1,\n  id = "l0ne01",\n  name = "Lone",\n}\n')
+    settle(test)
+    test.call("onlr.openFile", "nodes/deep/lone.lua")
+    check(waitUntil(test, function() return openIn("onlr.view", "nodes/deep/lone.lua") end, 4), "a view shows a node file of a new folder")
+    -- as the files panel's Delete does: the folder goes in one step, and the watch names it alone
+    check(test.call("fs.trash", help.here(test) .. "nodes/deep"), "the folder goes to the trash")
+    check(waitUntil(test, function() return not openIn("onlr.view", "nodes/deep/lone.lua") end, 4), "and the view lets the file go")
+    test.call("ecs.layout.close")
+    settle(test)
+
+    -- a file without an ending that comes and goes at once, as the one that Vim tries a folder with at each save, is no folder that took
+    -- scripts along, so the preview does not start again; a folder of images that goes starts it
+    local function starts()
+      local count = 0
+      for _, entry in ipairs(test.call("console.entries")) do
+        count = count + (entry.text:find("the preview runs the engine", 1, true) and entry.count or 0)
+      end
+      return count
+    end
+    local before = starts()
+    help.write("images/4913", "")
+    os.remove("images/4913")
+    test.wait(1)
+    settle(test)
+    test.match(starts(), before, "a file that comes and goes at once starts no preview")
+    help.makeFolder(test, "images/more")
+    test.wait(0.5)
+    check(test.call("fs.trash", help.here(test) .. "images/more"), "a folder of images goes")
+    check(waitUntil(test, function() return starts() > before end, 6), "and the preview starts again without it")
+    settle(test)
+
+    -- a file that goes while the watch loses changes, as more come at once than the system keeps, is let go too
+    help.write("nodes/lost.lua", 'return {\n  format = 1,\n  id = "l0st01",\n  name = "Lost",\n}\n')
+    settle(test)
+    test.call("onlr.openFile", "nodes/lost.lua")
+    check(waitUntil(test, function() return openIn("onlr.view", "nodes/lost.lua") end, 4), "a view shows a node file")
+    for i = 1, 9000 do
+      help.write("images/lost.txt", tostring(i))
+    end
+    os.remove("images/lost.txt")
+    os.remove("nodes/lost.lua")
+    check(waitUntil(test, function() return not openIn("onlr.view", "nodes/lost.lua") end, 6), "the view lets the lost file go")
+    test.call("ecs.layout.close")
+    settle(test)
+
     -- a node file that does not load, such as one with git's conflict marks, shows in its view with its error; a right click on it,
     -- Select all and Paste do nothing, and raise no error (DESIGN 4.2)
     test.click(at(56, 56))

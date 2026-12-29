@@ -7,6 +7,7 @@ local source = require("projectfiles").source
 local edits = require("projectedits")
 local resolve = require("resolve")
 local runners = require("runners")
+local layerrows = require("layerrows")
 
 local FIELDS = {}
 for _, field in ipairs(resolve.FIELDS) do
@@ -84,6 +85,12 @@ local function knownType(typeName)
   return false
 end
 
+-- The end of an error about a name that is none of the names: the names that it may mean, or a full stop.
+local function ending(name, names)
+  local hint = checks.hint(name, names)
+  return hint ~= "" and hint or "."
+end
+
 -- A declaration of a list by its name, or nil and what an error says of the name, with the names that it may mean.
 local function findDecl(list, name, owner)
   local names = {}
@@ -93,7 +100,13 @@ local function findDecl(list, name, owner)
     end
     names[i] = decl.name
   end
-  return nil, ("%s has no property %s%s."):format(owner, tostring(name), checks.hint(name, names))
+  return nil, ("%s has no property %s"):format(owner, tostring(name)) .. ending(name, names)
+end
+
+-- What is wrong with a layer that a property's value names, at any depth of it; nil when the manifest declares each (DESIGN 3.2).
+local function layerProblem(decl, value, path)
+  local name = layerrows.unknown(decl, value)
+  return name and ("Property %s: manifest.lua declares no layer named %s"):format(path, name) .. ending(name, layerrows.list()) or nil
 end
 
 -- What is wrong with a value of a property, at every depth of it; nil when nothing is. A number stays between its least and most value,
@@ -108,6 +121,8 @@ local function valueProblem(decl, value, path)
     if options.min and value < options.min or options.max and value > options.max then
       return ("Property %s: %s is not between %s and %s."):format(path, value, options.min or "any number", options.max or "any number")
     end
+  elseif kind == "string" then
+    return layerProblem(decl, value, path)
   elseif kind == "list" then
     for i, item in ipairs(value) do
       local problem = valueProblem(decl.item, item, ("%s[%d]"):format(path, i))
@@ -201,7 +216,8 @@ local function nodeProblem(entry)
 end
 
 -- Adds to the preview's errors what the editor alone knows of node files, and gives the warnings (DESIGN 6.6): needs that nothing above a
--- node or in its tree meets, and components that conflict. What a node itself lacks is among the preview's errors already.
+-- node or in its tree meets, components that conflict, and layers that the manifest does not declare, which stop the game once it plays
+-- (DESIGN 3.2). What a node itself lacks is among the preview's errors already.
 local function collectIssues(files, errors)
   local warnings = {}
   local manifest = project.file("manifest.lua")
@@ -217,6 +233,14 @@ local function collectIssues(files, errors)
         table.sort(names)
         local seenClashes = {}
         for _, typeName in ipairs(names) do
+          local info = project.typeInfo(typeName)
+          for _, decl in ipairs(info and info.properties or {}) do
+            local value = node.components[typeName].values[decl.name]
+            local problem = layerProblem(decl, value == nil and decl.default or value, decl.name)
+            if problem then
+              errors[#errors + 1] = { file = file, node = node.path, component = typeName, kind = "layer", message = problem }
+            end
+          end
           for _, entry in ipairs(project.componentNeeds(file, { node }, typeName)) do
             if #entry.lacking > 0 and entry.where ~= "node" then
               local target = entry.where == "tree" and file == startNode and errors or warnings

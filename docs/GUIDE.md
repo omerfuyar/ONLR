@@ -115,7 +115,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9).                                                                                                                                                          |
 | **Viewer**                       | Bottom right               | Previews the image, audio, or text selected in **Files**.                                                                                                                                                      |
 | **Action**                       | Top right                  | Undo, Redo, Save, and unsaved change count.                                                                                                                                                                    |
-| **Files**                        | Bottom                     | Folder tree and file grid. Supports multi-select (marquee, `Ctrl+Click`, `Shift+Click`, `Ctrl+A`), drag/move, delete, Back/Forward history (`Alt+Left`/`Alt+Right` or mouse buttons), and external file drops. |
+| **Files**                        | Bottom                     | Folder tree and file grid. **New** makes a file in the folder of its kind, wherever you right-click: a script in `components/`, a node file in `nodes/`. Supports multi-select (marquee, `Ctrl+Click`, `Shift+Click`, `Ctrl+A`), drag/move, delete, Back/Forward history (`Alt+Left`/`Alt+Right` or mouse buttons), and external file drops. |
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
@@ -364,7 +364,7 @@ Declare Inspector-editable properties with `onlr.property` and read them via `se
 | ------------------------ | ------------------------------------------------------- | ---------------------------------------- |
 | `bool`                   | Checkbox/toggle                                         | `boolean`                                |
 | `integer`, `number`      | Number field (plus slider when `min` and `max` are set) | `number`                                 |
-| `string`                 | Text field; with `pick = "tag"`, a dropdown of tags     | `string`                                 |
+| `string`                 | Text field; dropdown with `pick = "tag"` or `"layer"`   | `string`                                 |
 | `choice`                 | Dropdown of `choices`                                   | Selected `string`                        |
 | `color`                  | Color swatch/picker                                     | `{ r, g, b, a }`                         |
 | `image`, `sound`, `font` | Asset picker + preview                                  | Loaded LÖVE `Image`, `Source`, or `Font` |

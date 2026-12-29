@@ -709,6 +709,8 @@ function View:save()
 end
 
 function View:destroy()
+  -- the timers of a glide and of a click hold the view, whose panel is gone
+  self:stopGlide()
   if self.clearing then
     self.clearing:stop()
   end

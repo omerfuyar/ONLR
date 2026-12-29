@@ -13,6 +13,9 @@ local function scriptTest(test)
   local function waitUntil(condition, seconds)
     return help.waitUntil(test, condition, seconds)
   end
+  local function stopped()
+    return not test.call("onlr.running").playing
+  end
   test.call("onlr.newGraph", "ira-scripts/door.lua")
   test.call("onlr.openGraph", "ira-scripts/door.lua")
   local graphPanel = panelOf(test, "onlr.graph", 2)
@@ -316,7 +319,7 @@ return Mover
   test.screenshot("script-play-file.png")
   help.noFault(test)
   test.key("Shift+F5")
-  test.wait(0.5)
+  check(waitUntil(stopped, 10), "the game stops")
   -- following the Node workspace again, Play plays the game from its start
   os.remove("played.txt")
   test.key("F5")
@@ -347,7 +350,8 @@ return Mover
   test.match(test.panel(viewPanel).title, "Running game", "and shows the game")
   test.screenshot("script-opens-node.png")
   test.key("Shift+F5")
-  test.wait(0.5)
+  check(waitUntil(stopped, 10), "the game stops again")
+  test.wait(0.1)
   test.match(test.panel(viewPanel).title, "Follow Node workspace: doortest.lua", "and the opened file after the game, which it followed to")
   -- its view closes again, and the Script workspace shows, where the graph is
   test.call("ecs.layout.close")
