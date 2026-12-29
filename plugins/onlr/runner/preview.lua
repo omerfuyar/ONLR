@@ -9,6 +9,7 @@ local treeview = part("treeview")
 local shaderview = part("shaderview")
 local ordered, mark = treeview.ordered, treeview.mark
 
+local onlr = require("onlr")
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 local build = require("onlr.library.build")
@@ -169,6 +170,7 @@ local topFiles
 local function loadTop()
   topLoaded = true
   topFiles = { ["manifest.lua"] = true }
+  onlr.setScreenSize(nil, nil)
   local okManifest, manifest = pcall(data.read, "manifest.lua")
   local path = okManifest and type(manifest) == "table" and type(manifest.topNode) == "string" and manifest.topNode ~= "" and manifest.topNode or nil
   if not path then
@@ -177,6 +179,14 @@ local function loadTop()
   topFiles[path] = true
   local ok, root = pcall(build.file, path, true)
   if ok then
+    -- the size that the game gets from the top node's onlr.screen, which the preview never enables, so a camera's frame shows what the
+    -- camera shows (DESIGN 11.10)
+    for _, r in ipairs(root._active and root._records or {}) do
+      local c = r.component ---@type table
+      if r.enabled and r.type.name == "onlr.screen" then
+        onlr.setScreenSize(c:getGameSize())
+      end
+    end
     for _, entry in ipairs(ordered(root)) do
       topFiles[entry.node._file or path] = true
       topFiles[entry.node._base or path] = true

@@ -2,6 +2,7 @@
 -- It draws its node and all under it as a group, moved, turned and zoomed so that the middle of its screen,
 -- the window by default, shows its point. What is outside its node, such as a score, it does not move.
 local onlr = require("onlr")
+local marks = require("onlr.library.marks")
 
 ---2D camera that transforms its node and children into view.
 ---@class onlr.camera.view : onlr.Component
@@ -104,26 +105,18 @@ function Camera:bounds()
   return self.posX - bw / 2, self.posY - bh / 2, bw, bh
 end
 
--- In the node view, the frame of what it shows.
--- It is blue and 3 pixels wide, named "Camera" inside its top left, so it is told from the window's frame, which the node view
--- draws grey and thin, and names above it; the two are often the same rectangle.
+-- In the node view, the frame of what it shows, named while its node is chosen.
+-- It is blue and 3 pixels wide, so it is told from the window's frame, which the node view draws grey and thin; the two are often the
+-- same rectangle.
 function Camera:drawMarks(chosen)
   local w, h = screen(self)
   w, h = w / zoomOf(self), h / zoomOf(self)
+  local cos, sin = math.cos(self.rot), math.sin(self.rot)
+  local worldX, worldY = self.node:toWorld(self.posX - cos * w / 2 + sin * h / 2, self.posY - sin * w / 2 - cos * h / 2)
   love.graphics.translate(self.posX, self.posY)
   love.graphics.rotate(self.rot)
-  -- the line and the name keep their sizes on the screen at any zoom of the view
-  local x0, y0 = love.graphics.transformPoint(0, 0)
-  local x1, y1 = love.graphics.transformPoint(1, 0)
-  local scale = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
-  if scale <= 0 then
-    return
-  end
   love.graphics.setColor(0.38, 0.69, 0.94, chosen and 1 or 0.7)
-  love.graphics.setLineWidth(3 / scale)
-  love.graphics.rectangle("line", -w / 2, -h / 2, w, h)
-  love.graphics.setLineWidth(1)
-  love.graphics.print("Camera", -w / 2 + 6 / scale, -h / 2 + 4 / scale, 0, 1 / scale)
+  marks.frame(-w / 2, -h / 2, w, h, 3, chosen and "Camera" or nil, worldX, worldY)
 end
 
 return Camera

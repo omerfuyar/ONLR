@@ -2,8 +2,9 @@
 -- which the game writes with LuaJIT's FFI, without a table for each node, and the editor reads from where the link's block lies.
 -- Both ends load this file, as wire.lua. A record holds, in this order: the node's number, its parent's or -1, its place in the world
 -- (a, b, c, d, tx, ty), its bounds in its own space (x, y, width, height, NaN for a node without bounds), its posX, posY, rot, sclX
--- and sclY, and two flags: 1 when it has errors, which the message's text holds, and 2 when a node under it has bounds, which the node
--- view asks for the icons of nodes with nothing to see (DESIGN 13.3), as it gets the nodes in the view alone.
+-- and sclY, and two flags: 1 when it has errors, which the message's text holds, and 2 when it holds something to see beside its bounds,
+-- a node with bounds under it, or what a script draws without any, which the node view asks for the icons of nodes with nothing to see
+-- (DESIGN 13.3), as it gets the nodes in the view alone.
 
 local ffi = require("ffi")
 
@@ -37,7 +38,7 @@ end
 ---@param rect number[]? x, y, width, height
 ---@param node table posX, posY, rot, sclX, sclY
 ---@param errors boolean
----@param holds boolean? whether a node under it has bounds
+---@param holds boolean? whether it holds something to see beside its bounds
 function records.write(data, i, n, parent, place, rect, node, errors, holds)
   local at = i * records.RECORD
   data[at], data[at + 1] = n, parent

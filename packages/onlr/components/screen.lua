@@ -3,6 +3,7 @@
 -- window, or with canvas into push's canvas, at the game's size, which push then draws into the window. On the top node, it holds the whole game.
 local onlr = require("onlr")
 local push = require("onlr.library.push.push")
+local marks = require("onlr.library.marks")
 
 ---Scales the game canvas or virtual resolution to fit the window.
 ---@class onlr.screen : onlr.Component
@@ -127,6 +128,10 @@ end
 ---Get the current virtual screen width and height.
 ---@return integer width, integer height
 function Screen:getGameSize()
+  if running ~= self then
+    -- one that does not run, as in the node view, by its own values
+    return Screen.sizeFor(self.mode, self.width, self.height, self.divide, love.graphics.getDimensions())
+  end
   self:_fresh()
   return push:getDimensions()
 end
@@ -144,14 +149,14 @@ function Screen:drawTree(draw)
   love.graphics.pop()
 end
 
--- In the node view, the frame of the game's screen, as a camera's (DESIGN 10): the window's frame shows the
--- manifest's window, which push scales the game into.
+-- In the node view, the frame of the game's screen, green, and named while its node is chosen, as a camera's (DESIGN 10), but for the
+-- game's own, the top node's, whose frame the node view draws and names itself (DESIGN 13.3).
 function Screen:drawMarks(chosen)
   local w, h = self:getGameSize()
+  local gameWidth, gameHeight = onlr.getScreenSize()
+  local named = chosen and not (w == gameWidth and h == gameHeight)
   love.graphics.setColor(0.4, 0.9, 0.5, chosen and 1 or 0.7)
-  love.graphics.setLineWidth(2)
-  love.graphics.rectangle("line", 0, 0, w, h)
-  love.graphics.print(("Screen %d × %d"):format(w, h), 4, 4)
+  marks.frame(0, 0, w, h, 2, named and ("Screen %d × %d"):format(w, h) or nil, self.node:toWorld(0, 0))
 end
 
 function Screen:bounds()

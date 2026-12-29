@@ -70,6 +70,7 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field press table? active pointer press before a drag begins
 ---@field live boolean? whether the view shows the running game
 ---@field background string? the project's background, as "#rrggbb", from the last frame; black until one came
+---@field screen {name: string, width: number, height: number}? the running game's screen, from its last frame, with the name of its frame
 ---@field markers table? the nodes without bounds, by their icons, which nodeviewicons.lua keeps
 ---@field pointerX number? where the pointer is over the view, in layout units; nil while it is not
 ---@field pointerY number?
