@@ -35,6 +35,13 @@ runtimes.KNOWN = {
     size = 4909597,
     inside = "love-11.5-linux-x86_64/",
   },
+  -- AppImage/type2-runtime 20251108 static ELF stub, mirrored on runtimes-11.5 (DESIGN 14.2, 15.2)
+  ["appimage-x86_64"] = {
+    url = "https://github.com/omerfuyar/ONLR/releases/download/runtimes-11.5/appimage-runtime-20251108-x86_64",
+    file = "appimage-runtime-20251108-x86_64",
+    sha256 = "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
+    size = 944632,
+  },
 }
 
 ---What is known of the runtimes: runtimes.KNOWN, or the table that the Lua file which the variable ONLR_RUNTIMES names
@@ -73,6 +80,14 @@ local function defaultRuntimeFolder(platform)
   return dataFolder() .. platform .. "/love/"
 end
 
+local function appimageFolder()
+  return (ecs.path.data() or "./") .. "runtimes/appimage/"
+end
+
+local function defaultAppImageRuntime()
+  return appimageFolder() .. "runtime-x86_64"
+end
+
 ---The platform of the editor's own system, whose runtime the runners run.
 runtimes.OWN = isWindows and "windows-x86_64" or "linux-x86_64"
 
@@ -95,6 +110,12 @@ for _, platform in ipairs({ "linux", "windows" }) do
     default = defaultRuntimeFolder(platform == "linux" and "linux-x86_64" or "windows-x86_64"),
   })
 end
+ecs.setting.declare({
+  name = "appimageRuntime",
+  type = "path",
+  description = "AppImage Type-2 runtime file used for Linux AppImage exports",
+  default = defaultAppImageRuntime(),
+})
 
 ---A path that a setting names, without the spaces around it and one pair of double quotes around it, as Windows' Copy as path
 ---gives it, such as "C:\Program Files\LOVE\love.exe" with its quotes; nil when it names none (DESIGN 15.2).
@@ -262,6 +283,92 @@ function runtimes.find(platform)
       platform, setting)
   end
   return nil, ("LÖVE's runtime for %s is not downloaded yet."):format(platform), { url = entry.url, size = entry.size }
+end
+
+local function isAppImageFile(path)
+  local info = fs.info(path)
+  return info ~= nil and info.type == "file" and (info.size or 0) > 0
+end
+
+---Finds the AppImage Type-2 ELF runtime stub for Linux AppImage exports, downloading nothing (DESIGN 14.2, 15.2).
+---@return string? file path to the runtime binary; nil when missing
+---@return string? message why it is missing
+---@return {url: string, size: integer?}? download where ONLR downloads it from, when known
+function runtimes.findAppImage()
+  local setting = "onlr.appimageRuntime"
+  local set = runtimes.settingPath(setting)
+  if not set then
+    return nil, ("The setting %s is empty."):format(setting)
+  end
+  local clean = set:gsub("\\", "/")
+  if isAppImageFile(clean) then
+    return clean
+  end
+  if clean ~= defaultAppImageRuntime():gsub("\\", "/") then
+    return nil, ("The setting %s names %s, which holds no AppImage runtime."):format(setting, clean)
+  end
+  local all, message = known()
+  if not all then
+    return nil, message
+  end
+  local entry = all["appimage-x86_64"] or {}
+  if not entry.url or not entry.file then
+    return nil, ("ONLR has no address to download the AppImage runtime from. The setting %s names a file to use."):format(setting)
+  end
+  return nil, "The AppImage runtime is not downloaded yet.", { url = entry.url, size = entry.size }
+end
+
+---Downloads the AppImage Type-2 runtime stub, verified against its pinned SHA-256 hash (DESIGN 14.2, 15.2).
+---@param done fun(file: string?, message: string?)
+function runtimes.downloadAppImage(done)
+  local found, message, download = runtimes.findAppImage()
+  if found or not download then
+    return done(found, message)
+  end
+  local key = "appimage-x86_64"
+  local entry = (known() or {})[key]
+  if waiting[key] then
+    table.insert(waiting[key], done)
+    return
+  end
+  waiting[key] = { done }
+  local function finish(path, why)
+    local callbacks = waiting[key]
+    waiting[key] = nil
+    for _, each in ipairs(callbacks) do
+      each(path, why)
+    end
+  end
+  local request, err = web.get(entry.url, function(request)
+    if request:status() ~= 200 then
+      return finish(nil, ("The AppImage runtime was not downloaded from %s: %s"):format(entry.url,
+        request:status() == -1 and request:error() or ("status " .. request:status())))
+    end
+    local body = request:body()
+    local sum = hash.of("sha256", body)
+    if sum ~= entry.sha256 then
+      return finish(nil, ("The AppImage runtime from %s is not the file that ONLR knows: its SHA-256 hash is %s, not %s. It is not used."):format(
+        entry.url, sum, tostring(entry.sha256)))
+    end
+    local folder = appimageFolder()
+    local target = defaultAppImageRuntime()
+    local part = target .. ".part"
+    fs.makeFolder(folder)
+    fs.remove(part)
+    fs.remove(target)
+    if not fs.write(part, body) then
+      return finish(nil, "The AppImage runtime could not be written to " .. target)
+    end
+    local moved, moveErr = fs.move(part, target)
+    if moved ~= true then
+      fs.remove(part)
+      return finish(nil, "The AppImage runtime could not be moved into place: " .. tostring(moveErr))
+    end
+    finish(target)
+  end)
+  if not request then
+    finish(nil, "The download could not start: " .. tostring(err))
+  end
 end
 
 ---Whether a platform's runtime is being downloaded.
