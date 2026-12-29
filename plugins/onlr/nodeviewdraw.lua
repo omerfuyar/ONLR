@@ -31,7 +31,7 @@ end
 ---@param self onlr.editor.View
 function viewdraw.empty(self)
   self:dropImage()
-  self.frame, self.nodes, self.byPath, self.indexOf, self.error = nil, {}, {}, {}, nil
+  self.frame, self.nodes, self.byPath, self.indexOf, self.error, self.screen = nil, {}, {}, {}, nil, nil
 end
 
 -- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
@@ -237,11 +237,15 @@ function viewdraw.draw(self, surface, picking)
   gridLines(surface, self, stepX, stepY, 0, 0, w, h, "tab")
 
   -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
-  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10). It is
-  -- filled with the project's background, LÖVE's black at first, so the nodes stand on what the player sees in every theme.
+  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10). The
+  -- running game says its own, as Play may have given it a window of another size. It is filled with the project's background, LÖVE's
+  -- black at first, so the nodes stand on what the player sees in every theme.
   local x0, y0 = self:toScreen(0, 0)
   local framed = self:shows("frame") and (self.file ~= nil or self.live)
   local name, fw, fh = gameFrame()
+  if self.live and self.screen then
+    name, fw, fh = self.screen.name, self.screen.width, self.screen.height
+  end
   if framed then
     local background = self.background or "#000000"
     local left, top = math.max(x0, 0), math.max(y0, 0)
@@ -444,6 +448,9 @@ function viewdraw.applyMessage(view, kind, message, block, size)
     }
     if type(message.background) == "string" and message.background:find("^#%x%x%x%x%x%x$") then
       view.background = message.background
+    end
+    if type(message.screenWidth) == "number" and type(message.screenHeight) == "number" then
+      view.screen = { name = message.scaled and "Screen" or "Window", width = message.screenWidth, height = message.screenHeight }
     end
     view.error = nil
     view.panel:redraw()

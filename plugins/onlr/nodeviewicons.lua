@@ -1,6 +1,6 @@
 -- The icons of a node view (DESIGN 13.3), for the nodes that have nothing to see there, such as a sound, a timer or the place where
 -- enemies start: each says at its node's place what the node is, as large at every zoom, and a click, a drag and a right click reach the
--- node by it. A node that has nothing of its own to see, but holds nodes that do, keeps a small square there.
+-- node by it. A node that has no bounds, but holds nodes that do, or draws something all the same, keeps a small square there.
 
 local draw = require("draw")
 local gpu = require("gpu")
@@ -70,12 +70,12 @@ function viewicons.markers(view)
   if kept and kept.tree == tree and kept.byPath == view.byPath then
     return kept
   end
-  -- which nodes hold one with bounds: the walk up from each ends at a node that another marked already. A view of the running game has
-  -- only the nodes in it, so the game says it of each (DESIGN 12.6)
+  -- which nodes hold one to see, which has bounds, or draws something without them, as its own holds says: the walk up from each ends at a
+  -- node that another marked already. A view of the running game has only the nodes in it, so the game says it of each (DESIGN 12.6)
   local holds = {}
   for _, node in ipairs(view.nodes) do
     holds[node.path] = holds[node.path] or node.holds
-    local above = node.rect and view.byPath[node.parent]
+    local above = (node.rect or node.holds) and view.byPath[node.parent]
     while above and not holds[above.path] do
       holds[above.path] = true
       above = view.byPath[above.parent]

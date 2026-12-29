@@ -237,8 +237,12 @@ local function drawView(view, now)
     return
   end
   view.inFlight = view.inFlight + 1
+  -- the game's screen as it is now, which the window's size changes, and whether a component scales the game into the window
+  local screenWidth, screenHeight = onlr.getScreenSize()
+  local windowWidth, windowHeight = love.graphics.getDimensions()
   link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom,
-    background = view.background }, data)
+    background = view.background, screenWidth = screenWidth, screenHeight = screenHeight,
+    scaled = screenWidth ~= windowWidth or screenHeight ~= windowHeight }, data)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
   link.send(boundsMessage(view, nodes, extents or {}))
 end
@@ -254,7 +258,8 @@ function handlers.view(message)
     views[message.id] = nil
     return
   end
-  local view = views[message.id] or { id = message.id, inFlight = 0, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
+  local view = views[message.id]
+    or { id = message.id, running = true, inFlight = 0, drawn = 0, chosen = {}, x = 0, y = 0, zoom = 1, width = 0, height = 0 }
   views[message.id] = view
   view.x, view.y, view.zoom = message.x or view.x, message.y or view.y, message.zoom or view.zoom
   view.width, view.height = math.floor(message.width or view.width), math.floor(message.height or view.height)

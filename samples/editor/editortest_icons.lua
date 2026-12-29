@@ -11,6 +11,43 @@ local FILE = "nodes/places.lua"
 help.write("components/spawner.lua", "return {}\n")
 help.write("components/alarm.lua", 'return { editorIcon = "onlr.timer" }\n')
 help.write("components/odd.lua", 'return { editorIcon = "no.such" }\n')
+-- a script that draws in the game, by a stencil and with the font that its load set, and one that looks otherwise in the editor
+help.write("components/bar.lua", [[
+local Bar = {}
+
+function Bar:load()
+  love.graphics.setFont(love.graphics.newFont(40))
+end
+
+function Bar:draw()
+  love.graphics.stencil(function()
+    love.graphics.rectangle("fill", 0, 0, 60, 20)
+  end)
+  love.graphics.setStencilTest("greater", 0)
+  love.graphics.setColor(0, 1, 1)
+  love.graphics.rectangle("fill", 0, 0, 120, 20)
+  love.graphics.setStencilTest()
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.rectangle("fill", 0, 30, love.graphics.getFont():getHeight(), 10)
+end
+
+return Bar
+]])
+help.write("components/both.lua", [[
+local Both = {}
+
+function Both:draw()
+  love.graphics.setColor(1, 0, 0)
+  love.graphics.rectangle("fill", 0, 0, 60, 20)
+end
+
+function Both:drawEditor()
+  love.graphics.setColor(0, 0, 1)
+  love.graphics.rectangle("fill", 0, 0, 60, 20)
+end
+
+return Both
+]])
 help.write(FILE, [[
 return {
   format = 1,
@@ -26,6 +63,8 @@ return {
       { id = "sh4pe0", name = "Shape", posX = 60, components = { onlr = { shape = { width = 20, height = 20 } } } },
     } },
     { id = "p4irs0", name = "First", posX = 280, posY = 40, children = { { id = "p4irs1", name = "Second" } } },
+    { id = "b4r000", name = "Bar", posX = 40, posY = 280, components = { bar = {} } },
+    { id = "b0th00", name = "Both", posX = 200, posY = 280, components = { both = {} } },
     { id = "p1le00", name = "Low", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
     { id = "p1le01", name = "Middle", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
     { id = "p1le02", name = "High", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
@@ -38,7 +77,7 @@ return {
   files = { "manifest.lua" },
   run = function(test)
     help.ready(test)
-    help.waitTypes(test, { "alarm", "odd", "spawner", "onlr.shape" })
+    help.waitTypes(test, { "alarm", "bar", "both", "odd", "spawner", "onlr.shape" })
     test.call("onlr.openFile", FILE)
     local id = panelOf(test, "onlr.view")
     for _, panel in ipairs(test.panels()) do
@@ -75,6 +114,13 @@ return {
       { "onlr.empty", "fileCode", "onlr.timer", "no.such", "onlr.empty" }, "the icons")
     check(shown.gr0up0 and not shown.gr0up0.icon and shown.l3v3l0 and not shown.l3v3l0.icon, "nodes that hold seen ones show squares")
     check(not shown.gr0und and not shown.sh4pe0, "a seen node shows no icon")
+    -- what a script draws in the game does not show in a node file, whose components do not load, and its node shows an icon; one that draws
+    -- something here has a square, as nothing says where it draws
+    local function colorAt(x, y)
+      return test.pixel(view.x + 40 + x, view.y + 40 + y)
+    end
+    check(shown.b4r000.icon == "fileCode" and shown.b0th00 and not shown.b0th00.icon, "an icon for a script that draws in the game alone")
+    test.match({ colorAt(70, 295) ~= "#00FFFF", colorAt(230, 295) }, { true, "#0000FF" }, "what the scripts draw in a node file")
     -- they are as large at every zoom, at their nodes' places
     test.match({ shown.sp4wn0.x, shown.sp4wn0.y }, { 80, 80 }, "the icon's place")
     local function seen(path)
@@ -179,6 +225,11 @@ return {
     local found = byPlace()
     test.match({ found["80 80"], found["260 80"], found["320 80"], found["80 160"] }, { "onlr.empty ", "no.such ", "onlr.empty onlr.empty ", "square " },
       "the running game's icons, by their places")
+    -- a script's draw shows there, as its load has run, by its stencil and with the font that it set, under a square in place of the icon;
+    -- one with a drawEditor keeps that
+    check(waitUntil(test, function() return colorAt(70, 295) == "#00FFFF" end, 5), "the running bar shows: " .. colorAt(70, 295))
+    test.match({ colorAt(130, 295) == "#00FFFF", colorAt(75, 315), colorAt(230, 295) }, { false, "#FFFFFF", "#0000FF" }, "what the scripts draw in the game")
+    test.match({ found["80 320"], found["240 320"] }, { "square ", "square " }, "the squares of the nodes that draw")
     test.move(view.x + 200, view.y + 80)
     check(waitUntil(test, function() return names() == "Alarm" end, 2), "a running node's name: " .. names())
     test.click(view.x + 200, view.y + 80)

@@ -110,6 +110,29 @@ function treeview.mark(node, message)
   return true
 end
 
+-- What draws a component in a view: its drawEditor, or in a view of the running game, where its load has run, its draw, when it has no
+-- drawEditor, so the view shows what a script draws (DESIGN 6.5, 12.6). nil for one that draws nothing there.
+---@param r table the component's record
+---@param running boolean?
+---@return fun(self: onlr.Component, chosen: boolean)?
+local function drawerOf(r, running)
+  if not r.enabled then
+    return nil
+  end
+  local c = r.component
+  return c.drawEditor or running and r.drawn and c.draw or nil
+end
+
+-- Whether a component of a node draws in a view without bounds of its own, so nothing says where.
+local function drawsAnywhere(node, running)
+  for _, r in ipairs(node._records) do
+    if not r.component.bounds and drawerOf(r, running) then
+      return true
+    end
+  end
+  return false
+end
+
 -- The rectangle of a node's bounds in its own space, all its components' together, as left, top, right and bottom, or nil for a node
 -- with none; how many components have bounds, and how many of those have a size of their own. A bounds that fails marks the node. parts
 -- gets the bounds of each component with a size, by its type.
@@ -140,7 +163,8 @@ end
 
 -- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); as parts,
 -- those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has bounds too;
--- and as sized, whether all that has bounds has such a size.
+-- as sized, whether all that has bounds has such a size; and as holds, whether a node without bounds draws something all the same, so the
+-- node view shows no icon over it (13.3).
 local function boundsOf(node, active, idOf)
   local parts = {}
   local x1, y1, x2, y2, count, sized = rectOf(node, parts)
@@ -153,6 +177,7 @@ local function boundsOf(node, active, idOf)
     active = active,
     place = { a, b, c, d, tx, ty },
     rect = x1 and { x1, y1, x2 - x1, y2 - y1 },
+    holds = not x1 and drawsAnywhere(node) or nil,
     parts = count > 1 and sized > 0 and parts or nil,
     sized = sized > 0 and sized == count or nil,
     errors = node._errors,
@@ -211,14 +236,15 @@ function treeview.boundsUnder(changed, idOf)
 end
 
 -- Where a node draws in the node view: its bounds (DESIGN 12.3), as a rectangle in the world, and whether it draws marks, which
--- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4). It keeps the node's place
--- and its bounds in its own space too, as the editor gets them.
-local function extentOf(node)
+-- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4), and in the running game for one
+-- with a script whose draw has none, such as a health bar beside its enemy. It keeps the node's place and its bounds in its own space too,
+-- as the editor gets them, and whether it draws something though it has no bounds.
+local function extentOf(node, running)
   local x1, y1, x2, y2 = rectOf(node)
   local a, b, c, d, tx, ty = node:_world()
   local place = { a, b, c, d, tx, ty }
   if not x1 then
-    return { always = true, place = place }
+    return { always = true, place = place, holds = drawsAnywhere(node, running) or nil }
   end
   local marks = false
   for _, r in ipairs(node._records) do
@@ -233,6 +259,7 @@ local function extentOf(node)
   local top, bottom = math.min(ay, by, cy, dy), math.max(ay, by, cy, dy)
   return {
     left = left, right = right, top = top, bottom = bottom, marks = marks, place = place, rect = { x1, y1, x2 - x1, y2 - y1 },
+    always = running and drawsAnywhere(node, running) or nil,
   }
 end
 
@@ -244,9 +271,9 @@ end
 
 ---The nodes of a view of the running game whose bounds it sends (DESIGN 12.6): those whose bounds are in the view or near its edges,
 ---a node with no bounds by its place, and the chosen ones, in the order of drawing, then the nodes above them. Each node's place and
----rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height }, holds = true above a node
----with a rectangle }, which the bounds are written from, and the draw that follows passes over the nodes out of the view by them, as the
----preview's do (DESIGN 12.4).
+---rectangle go into a new view.extents, as { place = { a, b, c, d, tx, ty }, rect = { x, y, width, height }, holds = true for one without a
+---rectangle that draws something, or that holds a node to see }, which the bounds are written from, and the draw that follows passes over the
+---nodes out of the view by them, as the preview's do (DESIGN 12.4).
 ---@param view table x, y, zoom, width and height
 ---@param root onlr.Node
 ---@param chosen fun(node: onlr.Node): boolean
@@ -262,10 +289,10 @@ function treeview.boundsInView(view, root, chosen)
   local ordered = treeview.ordered(root)
   for _, entry in ipairs(ordered) do
     local node = entry.node
-    local extent = extentOf(node)
+    local extent = extentOf(node, view.running)
     extents[node] = extent
     local inside
-    if extent.always then
+    if not extent.rect then
       local x, y = extent.place[5], extent.place[6]
       inside = x >= left and x <= right and y >= top and y <= bottom
     else
@@ -280,14 +307,15 @@ function treeview.boundsInView(view, root, chosen)
   for i = 1, #nodes do
     local above = nodes[i]._parent
     while above and not sentOf[above] do
-      extents[above] = extents[above] or extentOf(above)
+      extents[above] = extents[above] or extentOf(above, view.running)
       add(above)
       above = above._parent
     end
   end
-  -- which nodes hold one with bounds, wherever that one is: the walk up from each ends at a node that another marked already
+  -- which nodes hold one to see, wherever that one is: the walk up from each ends at a node that another marked already
   for _, entry in ipairs(ordered) do
-    local above = extents[entry.node].rect and entry.node._parent
+    local extent = extents[entry.node]
+    local above = (extent.rect or extent.holds) and entry.node._parent
     while above and extents[above] and not extents[above].holds do
       extents[above].holds = true
       above = above._parent
@@ -315,7 +343,9 @@ end
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
 ---nodes then draw as if there were no group. All of LÖVE's drawing state is saved before and restored after, so a
 ---running game's own state stays as it set it.
----@param view table x, y, zoom, width, height and overlays; it keeps its canvases
+---A view that sets running shows the running game: a component without drawEditor draws by its draw there, and what the game set once, such
+---as a font, holds for the nodes, as in the game's own frames (DESIGN 12.6).
+---@param view table x, y, zoom, width, height, overlays and running; it keeps its canvases
 ---@param root onlr.Node?
 ---A view that sets keepOrder keeps the order of drawing in view.orders, and draws from it until the view drops it (view.orders = nil),
 ---which the preview does when the order may have changed: so a pan of a view of thousands of nodes does not sort them again.
@@ -340,13 +370,24 @@ function treeview.draw(view, root, hidden, chosen)
   local red, green, blue = love.graphics.getBackgroundColor()
   view.background = ("#%02x%02x%02x"):format(byte(red), byte(green), byte(blue))
 
+  -- the view's canvas and place; with a stencil, as the window and every group's canvas have one, which a draw may use
+  local function place()
+    love.graphics.setCanvas({ view.canvas, stencil = true })
+    love.graphics.origin()
+    love.graphics.scale(view.zoom)
+    love.graphics.translate(-view.x, -view.y)
+  end
   local outer = love.graphics.getStackDepth()
   love.graphics.push("all")
-  love.graphics.reset()
-  love.graphics.setCanvas(view.canvas)
+  if view.running then
+    -- what cuts the drawing goes by the window's pixels, not the view's
+    love.graphics.setScissor()
+    love.graphics.setStencilTest()
+  else
+    love.graphics.reset()
+  end
+  place()
   love.graphics.clear(0, 0, 0, 0)
-  love.graphics.scale(view.zoom)
-  love.graphics.translate(-view.x, -view.y)
   local failed = false
   stamp = stamp - 1
   -- the world's rectangle that the view shows, and its margin
@@ -370,7 +411,7 @@ function treeview.draw(view, root, hidden, chosen)
     orders.top = orders.top or treeview.ordered(node, true)
     return orders.top
   end
-  -- Draws a node's drawEditor, or its group through the group's drawTreeEditor, which draws the group's nodes in their order. A node
+  -- Draws a node's components, or its group through the group's drawTreeEditor, which draws the group's nodes in their order. A node
   -- out of the view draws only its marks.
   local function drawEntry(entry, out)
     local node = entry.node
@@ -419,15 +460,16 @@ function treeview.draw(view, root, hidden, chosen)
       if r.enabled and c.drawMarks and overlays.marks ~= false and not ghosting then
         marked[#marked + 1] = node
       end
-      if r.enabled and c.drawEditor and not out then
-        -- All of LÖVE's drawing state is saved before each drawEditor and restored after (DESIGN 6.5).
+      local drawer = not out and drawerOf(r, view.running)
+      if drawer then
+        -- All of LÖVE's drawing state is saved before each drawEditor or draw and restored after (DESIGN 6.5).
         local depth = love.graphics.getStackDepth()
         love.graphics.push("all")
         if not transform then
           transform, isChosen = node:_drawTransform(stamp), chosen(node)
         end
         love.graphics.applyTransform(transform)
-        local ok, err = pcall(c.drawEditor, c, isChosen)
+        local ok, err = pcall(drawer, c, isChosen)
         while love.graphics.getStackDepth() > depth do
           love.graphics.pop()
         end
@@ -468,7 +510,7 @@ function treeview.draw(view, root, hidden, chosen)
       view.ghostCanvas = treeview.canvas(w, h)
     end
     love.graphics.push("all")
-    love.graphics.setCanvas(view.ghostCanvas)
+    love.graphics.setCanvas({ view.ghostCanvas, stencil = true })
     love.graphics.clear(0, 0, 0, 0)
     love.graphics.applyTransform(root:_drawTransform())
     ghosting = true
@@ -482,7 +524,10 @@ function treeview.draw(view, root, hidden, chosen)
     love.graphics.draw(view.ghostCanvas)
     love.graphics.pop()
   end
-  -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5)
+  -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5), and with
+  -- LÖVE's own font and line, whatever the running game set
+  love.graphics.reset()
+  place()
   local done = {}
   for _, node in ipairs(marked) do
     if not done[node] then
