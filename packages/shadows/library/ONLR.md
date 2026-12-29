@@ -27,6 +27,9 @@ and make the same changes:
 5. `Shaders.lua`'s `DropShadows` names its `extern vec2 textureSize` `shadowTextureSize`, and `Functions.lua` sends that
    name: GLSL 1.30 and later have a function `textureSize`, so a stricter compiler, such as Windows drivers', refuses
    the shader with "textureSize redeclared".
+6. `LightWorld.lua` adds an empty `LightWorld:DrawNormals(Light)` callback (beside `DrawShadows` and `DrawSprites`),
+   and `Light.lua` invokes it on `self.Canvas` right after compositing `ShadowCanvas`, so `shadows.normal` shades
+   sprites with crisp surface detail unaffected by penumbra blur.
 
 Until `ccb3597`, `LightWorld.lua` got a `GetCanvas()` too, so the package could draw the light turned with a camera.
 Since `2e08991`, upstream gives it: a world's `GetCamera()` is its `LightCamera`, whose `Canvas` is documented.

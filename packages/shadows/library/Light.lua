@@ -473,6 +473,15 @@ function Light:Update()
 		love.graphics.setBlendMode("alpha", "alphamultiply")
 		love.graphics.setShader()
 
+		-- ONLR: shade normal maps onto the light's final canvas after penumbra blur so surface detail stays sharp
+		if self.World and self.World.DrawNormals then
+			love.graphics.push("all")
+			love.graphics.origin()
+			love.graphics.translate(self.Radius - x, self.Radius - y)
+			self.World:DrawNormals(self)
+			love.graphics.pop()
+		end
+
 		self.World:InvalidateLight(self)
 		self.Changed = nil
 		self.ShadowChanged = nil
