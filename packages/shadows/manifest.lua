@@ -20,7 +20,7 @@ return {
   -- components/shape/box.lua is shadows.shape.box.
   -- the matrices of layers that its components read, which Project settings shows as grids (DESIGN 7.2, 11.2)
   matrices = {
-    { name = "shadows", rows = "light", columns = "shape", on = "A light on %s casts the shadows of shapes on %s",
-      off = "A light on %s shines through shapes on %s" },
+    { name = "shadows", rows = "light", columns = "shape, normal map", on = "A light on %s casts the shadows of shapes on %s, and shades its normal maps",
+      off = "A light on %s shines through shapes on %s, and leaves its normal maps flat" },
   },
 }

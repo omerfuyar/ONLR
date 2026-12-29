@@ -677,7 +677,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
-| `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |
+| `shadows`      | 2D dynamic lighting, shadows & normal maps | `shadows.caster`, `shadows.light`, `shadows.normal`, `shadows.particles`, `shadows.world`                                               |
 | `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
 | `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
 | `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |
@@ -696,7 +696,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
   1. Open **Project settings › Layers**, press **+**, type a name such as `ghost`, and press Enter. A project has up to 16 layers, and `default` is always there.
   2. Choose the ghost's node, and set **Layer** to `ghost` in its **Body** or **Collider**.
   3. In **Collisions**, take the tick off where the row `default` meets the column with the number of `ghost`. Point at a box to read which two layers it is about.
-  - **Shadows** says which shapes a light ignores: the rows are the light's layer, the columns the shape's.
+  - **Shadows** says which shapes and normal maps a light ignores: the rows are the light's layer, the columns theirs.
   - Renaming a layer renames it in every node. The **Console** lists the lines of your scripts that still have the old name. **×** removes a layer that no node uses; point at a dimmed **×** to see which files use it.
   - In a script, `onlr.layers.set("collisions", "player", "enemy", false)` changes a pair while the game runs, such as for a power-up.
 - **Sensors (`physics`, `bump`):** Turn **Sensor** on in a `bump.body` or `physics.collider` that should notice what touches it and let it through, such as a coin.

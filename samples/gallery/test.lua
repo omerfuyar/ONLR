@@ -262,6 +262,61 @@ check.run(function()
       r, g, b = shot:getPixel(30 * 1.5, 330 * 1.5)
       check.ok(math.abs(r - 0.2) < 0.01 and math.abs(g - 0.4) < 0.01 and math.abs(b - 0.9) < 0.01,
         ("the sky is not darkened by the world of light after it: %.2f %.2f %.2f"):format(r, g, b))
+    elseif root.name == "Lights" then
+      local stone = assert(tree.find("Stone"))
+      local sparks = assert(tree.find("Sparks"))
+      local pLight = assert(sparks.components.shadows.particles)
+      check.ok(stone.components.shadows.normal.image ~= nil, "Stone has a shadows.normal map")
+      check.ok(pLight:get() ~= nil, "Sparks creates a Shädows ParticleLight")
+      check.ok(sparks.components.particles.emitter:getCount() > 0, "Sparks emits glowing particles")
+      -- Verify Sparks (world space) illuminates the dark left area around (140, 155), well above ambient (0.08).
+      local shot
+      love.graphics.captureScreenshot(function(data)
+        shot = data
+      end)
+      check.frames(2)
+      local maxBright = 0
+      for sx = 115, 165, 5 do
+        for sy = 125, 180, 5 do
+          local r, g = assert(shot):getPixel(sx * 1.5, sy * 1.5)
+          if r + g > maxBright then
+            maxBright = r + g
+          end
+        end
+      end
+      check.ok(maxBright > 0.45, ("shadows.particles illuminates the dark area in world space: %.2f"):format(maxBright))
+      -- Verify local-space particles illuminate too.
+      sparks.components.particles.emitter.space = "local"
+      sparks.components.particles.emitter:emit(12)
+      check.frames(4)
+      local localShot
+      love.graphics.captureScreenshot(function(data)
+        localShot = data
+      end)
+      check.frames(2)
+      local maxLocal = 0
+      for sx = 115, 165, 5 do
+        for sy = 125, 180, 5 do
+          local r, g = assert(localShot):getPixel(sx * 1.5, sy * 1.5)
+          if r + g > maxLocal then
+            maxLocal = r + g
+          end
+        end
+      end
+      check.ok(maxLocal > 0.45, ("shadows.particles illuminates in local space too: %.2f"):format(maxLocal))
+      -- Turning off shadows.particles dims that corner back near ambient.
+      pLight:setEnabled(false)
+      sparks.components.particles.emitter:setEnabled(false)
+      check.frames(2)
+      local darkShot
+      love.graphics.captureScreenshot(function(data)
+        darkShot = data
+      end)
+      check.frames(2)
+      local dr, dg = assert(darkShot):getPixel(140 * 1.5, 155 * 1.5)
+      check.ok(dr + dg < 0.35, ("disabling shadows.particles removes particle illumination: %.2f"):format(dr + dg))
+      sparks.components.particles.emitter:setEnabled(true)
+      pLight:setEnabled(true)
     elseif root.name == "Shaders" then
       check.ok(tree.find("Flash").components.onlr.shader.passes[1].shader ~= nil, "a node draws through its shader")
       check.equal(tree.find("Wave").components.onlr.shader.covers, "picture", "and a group as one picture")
