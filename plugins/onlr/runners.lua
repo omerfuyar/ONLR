@@ -833,7 +833,11 @@ end
 ---@param startPath string? for Play this node, the node file to run as the first root
 ---@return boolean started
 function runners.play(startPath)
-  if project.folder() == "" or not project.saveAll() then
+  if project.folder() == "" then
+    return false
+  elseif not project.saveAll() then
+    -- as the project says its own lines, so the one that says which file is not saved comes first
+    ecs.event.emit("onlr.said", { text = "The project is not saved, so the game does not play.", targets = { { save = true } }, level = "warn" })
     return false
   end
   if game then

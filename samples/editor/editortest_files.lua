@@ -335,6 +335,51 @@ return {
     test.key("Ctrl+S")
     answer("Save nodes/start.lua")
     check(read("nodes/start.lua"):find('name = "Twice"') and not read("nodes/start.lua"):find("a person's note"), "Replace writes the editor's")
+    -- several files that a person wrote are one question, which names them: they stay as they are when the user keeps them, and nothing plays; each has
+    -- a question of its own when the user wants it; and all are written at once
+    local NOTED = { "nodes/noted1.lua", "nodes/noted2.lua", "nodes/noted3.lua" }
+    local lone = 'return { -- a note\n  format = 1,\n  id = "n0ted%d",\n  name = "Lone",\n}\n'
+    for i, path in ipairs(NOTED) do
+      help.write(path, lone:format(i))
+    end
+    settle(test)
+    for i, path in ipairs(NOTED) do
+      test.match(test.call("onlr.setField", path, "n0ted" .. i, "posX", 10), { ok = true }, "a change of " .. path)
+    end
+    local function said(text)
+      return table.concat(test.panel(help.panelOf(test, "console.log")).test.order or {}, "\n"):find(text, 1, true) ~= nil
+    end
+    local function asks(key, title, keys)
+      test.key(key)
+      local asked = test.dialog()
+      test.match(asked, { title = title }, key .. " asks")
+      for _, each in ipairs(keys) do
+        test.key(each)
+      end
+      return asked and asked.message or ""
+    end
+    local message = asks("Ctrl+S", "Save 3 files", { "Escape" })
+    check(message:find(table.concat(NOTED, "\n"), 1, true), "the question names the files: " .. message)
+    check(test.dialog() == nil and said("3 files are not saved, so their code and comments stay."), "Keep the files asks no more")
+    asks("F5", "Save 3 files", { "Escape" })
+    check(said("The project is not saved, so the game does not play."), "nothing plays, and the console says why")
+    test.match(test.call("onlr.unsavedFiles"), NOTED, "every one is as its author wrote it")
+    asks("Ctrl+S", "Save 3 files", { "Right", "Return" })
+    test.match(test.dialog(), { title = "Save " .. NOTED[1] }, "Ask for each asks for the first")
+    test.key("Return")
+    test.match(test.dialog(), { title = "Save " .. NOTED[2] }, "and for the second")
+    test.key("Escape")
+    test.match(test.dialog(), { title = "Save " .. NOTED[3] }, "and for the third")
+    test.key("Escape")
+    test.match(test.call("onlr.unsavedFiles"), { NOTED[2], NOTED[3] }, "the first is saved")
+    check(read(NOTED[2]) == lone:format(2), "a file that is kept is as its author wrote it:\n" .. read(NOTED[2]))
+    asks("Ctrl+S", "Save 2 files", { "Return" })
+    test.match(test.call("onlr.unsavedFiles"), {}, "Replace all writes them")
+    check(read(NOTED[3]):find("posX = 10", 1, true) and not read(NOTED[3]):find("a note", 1, true), "with their values:\n" .. read(NOTED[3]))
+    for _, path in ipairs(NOTED) do
+      os.remove(path)
+    end
+    settle(test)
     file = assert(io.open("nodes/start.lua", "wb"))
     file:write(start)
     file:close()
