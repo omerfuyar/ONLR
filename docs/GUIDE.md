@@ -676,7 +676,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
-| `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |
+| `shadows`      | 2D dynamic lighting, shadows & normal maps | `shadows.caster`, `shadows.light`, `shadows.normal`, `shadows.particles`, `shadows.world`                                               |
 | `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
 | `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
 | `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |

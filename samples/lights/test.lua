@@ -278,4 +278,147 @@ check.run(function()
   check.fails(function() early:addComponent("shadows.caster") end, "shadows.caster on Early finds no shadows.world", "a caster on the top node without a world")
   early:destroy()
   check.frames(1)
+
+  -- Normal maps on sprites (DESIGN 11.14): shadows.normal shades an onlr.sprite per light, respecting height, strength,
+  -- flipY, transparent alpha, sprite quad/origin, node rotation/flip, layers, and node-view preview.
+  local litNode = assert(tree.find("Lit"))
+  -- 24x24 diffuse white square (transparent 2px border) + matching 24x24 normal map with 4 distinct bevel quadrants:
+  -- left half faces left (-X), right half faces right (+X); we'll also test top/bottom (+Y/-Y) on a second sprite.
+  local diffData = love.image.newImageData(24, 24)
+  local normData = love.image.newImageData(24, 24)
+  for py = 0, 23 do
+    for px = 0, 23 do
+      local inside = px >= 2 and px <= 21 and py >= 2 and py <= 21
+      if not inside then
+        diffData:setPixel(px, py, 1, 1, 1, 0)
+        normData:setPixel(px, py, 0.5, 0.5, 1, 0)
+      else
+        diffData:setPixel(px, py, 1, 1, 1, 1)
+        if py < 12 then
+          -- Top half: left faces (-0.95, 0, 0.31), right faces (+0.95, 0, 0.31)
+          local nx = px < 12 and -0.95 or 0.95
+          normData:setPixel(px, py, nx * 0.5 + 0.5, 0.5, 0.31 * 0.5 + 0.5, 1)
+        else
+          -- Bottom half: left faces UP (0, +0.95, 0.31), right faces DOWN (0, -0.95, 0.31) in OpenGL +Y up
+          local ny = px < 12 and 0.95 or -0.95
+          normData:setPixel(px, py, 0.5, ny * 0.5 + 0.5, 0.31 * 0.5 + 0.5, 1)
+        end
+      end
+    end
+  end
+  local diffImg = love.graphics.newImage(diffData)
+  local normImg = love.graphics.newImage(normData)
+  diffImg:setFilter("nearest", "nearest")
+  normImg:setFilter("nearest", "nearest")
+
+  -- Move wall out of the way and position lamp to the RIGHT of the sprite (sprite at 40..64, 50..74; lamp at 95, 62).
+  wall:setActive(false)
+  lamp.posX, lamp.posY = 95, 62
+  light.radius, light.height = 240, 15
+  local plaque = tree.newNode("Plaque", litNode)
+  plaque.posX, plaque.posY = 40, 50
+  local sprite = plaque:addComponent("onlr.sprite", { image = diffImg })
+  local normal = plaque:addComponent("shadows.normal", { image = normImg, strength = 1 })
+  check.frames(2)
+
+  -- Right-facing top quadrant (58, 55) faces the lamp at (95, 62) -> bright; left-facing (46, 55) faces away -> dark.
+  local rightR = (rgb(58, 55))
+  local leftR = (rgb(46, 55))
+  check.ok(rightR > leftR + 80, ("normal map lights face toward lamp and darkens away: right=%d left=%d"):format(rightR, leftR))
+  -- Transparent border pixel (40, 50) leaves background ground fully lit (normal map alpha = 0 does not darken background).
+  bright(40, 50, "transparent normal map pixels leave background untouched")
+
+  -- Move lamp ABOVE the plaque (52, 20): OpenGL +Y up quadrant (46, 68) faces lamp -> bright; -Y down (58, 68) faces away -> dark.
+  lamp.posX, lamp.posY = 52, 20
+  check.frames(2)
+  local upR = (rgb(46, 68))
+  local downR = (rgb(58, 68))
+  check.ok(upR > downR + 80, ("lamp above lights +Y normal and darkens -Y: up=%d down=%d"):format(upR, downR))
+
+  -- Move lamp BELOW the plaque (52, 105): shading flips cleanly! (-Y down is bright, +Y up is dark — catches upstream -abs bug).
+  lamp.posX, lamp.posY = 52, 105
+  check.frames(2)
+  local upBelow = (rgb(46, 68))
+  local downBelow = (rgb(58, 68))
+  check.ok(downBelow > upBelow + 80, ("lamp below flips shading cleanly: down=%d up=%d"):format(downBelow, upBelow))
+
+  -- flipY inverts green channel (DirectX convention): with lamp still below, up quadrant becomes brighter than down quadrant.
+  normal.flipY = true
+  check.frames(2)
+  local upFlip = (rgb(46, 68))
+  local downFlip = (rgb(58, 68))
+  check.ok(upFlip > downFlip + 80, ("flipY inverts Y normal shading: up=%d down=%d"):format(upFlip, downFlip))
+  normal.flipY = false
+
+  -- light.height: higher lamp softens contrast (raises dark face because L.z grows).
+  lamp.posX, lamp.posY = 74, 62
+  light.height = 10
+  check.frames(2)
+  local lowLeft = (rgb(46, 55))
+  light.height = 200
+  check.frames(2)
+  local highLeft = (rgb(46, 55))
+  check.ok(highLeft > lowLeft + 25, ("higher light.height raises illumination on oblique faces: low=%d high=%d"):format(lowLeft, highLeft))
+  lamp.posX, lamp.posY = 95, 62
+  light.height = 15
+
+  -- strength = 0 turns relief flat (left pixel equals ground illumination right beside it).
+  normal.strength = 0
+  check.frames(2)
+  local flatL, flatBg = (rgb(46, 55)), (rgb(46, 48))
+  check.ok(math.abs(flatL - flatBg) < 15 and flatL > 140, ("strength 0 flattens normal shading: sprite=%d ground=%d"):format(flatL, flatBg))
+  normal.strength = 1
+
+  -- Horizontal flip (sclX = -1, centered origin) swaps left/right normals in world space!
+  sprite.origin.x, sprite.origin.y = 12, 12
+  plaque.posX, plaque.posY = 52, 62
+  plaque.sclX = -1
+  check.frames(2)
+  -- With sclX = -1, local +X (original right-facing pixels) is now on the left (x=46) and its normal points LEFT (away from lamp at 95),
+  -- while local -X (original left-facing pixels) is now on the right (x=58) and its normal points RIGHT (toward lamp at 95)!
+  local flipRight = (rgb(58, 55))
+  local flipLeft = (rgb(46, 55))
+  check.ok(flipRight > flipLeft + 80, ("flipped sprite transforms normals into world space: right=%d left=%d"):format(flipRight, flipLeft))
+  plaque.sclX = 1
+
+  -- Rotation by 90 degrees clockwise: original left-facing normal (-X) rotates to point UP (-Y), and original right-facing (+X) points DOWN (+Y).
+  plaque.rot = math.pi / 2
+  lamp.posX, lamp.posY = 52, 20 -- lamp above
+  check.frames(2)
+  -- Local (-6, -6) rotated 90 deg CW lands at (+6, -6) -> world (58, 56), normal rotated from left to UP (facing lamp)!
+  -- Local (+6, -6) rotated 90 deg CW lands at (+6, +6) -> world (58, 68), normal rotated from right to DOWN (away from lamp)!
+  local rotUp = (rgb(58, 56))
+  local rotDown = (rgb(58, 68))
+  check.ok(rotUp > rotDown + 80, ("rotated sprite rotates tangent normals cleanly: up=%d down=%d"):format(rotUp, rotDown))
+  plaque.rot = 0
+
+  -- Layer filtering: plaque on layer "ghost" is ignored by default light (manifest.shadows.default.ghost = false), so it stays flatly lit.
+  lamp.posX, lamp.posY = 95, 62
+  normal.layer = "ghost"
+  check.frames(2)
+  local ghostLeft = (rgb(46, 55))
+  check.ok(ghostLeft > 120, ("normal map on ignored shadow layer is not shaded by default light: %d"):format(ghostLeft))
+  light.layer = "torch" -- torch sees ghost
+  check.frames(2)
+  local torchLeft = (rgb(46, 55))
+  check.ok(torchLeft < ghostLeft - 60, ("torch light shades ghost normal map: %d"):format(torchLeft))
+  normal.layer, light.layer = "default", "default"
+
+  -- Unknown layer on shadows.normal fails clearly.
+  check.fails(function()
+    local badN = tree.newNode("BadNormal", litNode)
+    badN:addComponent("onlr.sprite", { image = diffImg })
+    badN:addComponent("shadows.normal", { image = normImg, layer = "nope" })
+  end, "shadows.normal on BadNormal: unknown layer \"nope\"", "unknown layer on shadows.normal fails clearly")
+
+  -- Disabling shadows.normal removes its shading cleanly.
+  normal:setEnabled(false)
+  check.frames(2)
+  bright(46, 55, "disabling shadows.normal restores flat lighting")
+
+  plaque:destroy()
+  wall:setActive(true)
+  lamp.posX, lamp.posY = 30, 30
+  light.radius, light.height = 120, 40
+  check.frames(1)
 end)

@@ -10,7 +10,8 @@ local LightWorld = require("shadows.LightWorld")
 ---@class shadows.world : onlr.Component
 ---@field private picture love.Canvas? the world's nodes, drawn and lit, before they go where the drawing goes
 ---@field private lit table? Shädows' LightWorld
----@field private members table[] its lights and casters, which it moves to their nodes before it draws
+---@field private members table[] its lights, casters, normals and particle lights, synced before draw
+---@field private normals shadows.normal[] normal-mapped sprites shaded onto each light's canvas
 ---@field private side number? the side of the square whose light Shädows draws, in what the world draws into
 ---@field private shown table[]? in the node view, the lights and casters that it enabled at its last draw
 local World = {}
@@ -31,6 +32,9 @@ World.quality = onlr.property.choice("high", {
 function World:_world()
   if not self.lit then
     self.lit = LightWorld:new()
+    self.lit.DrawNormals = function(_, light)
+      self:_drawNormals(light)
+    end
   end
   return self.lit
 end
@@ -49,8 +53,37 @@ function World:_remove(member)
   end
 end
 
+function World:_addNormal(normal)
+  self.normals = self.normals or {}
+  self.normals[#self.normals + 1] = normal
+end
+
+function World:_removeNormal(normal)
+  for i, n in ipairs(self.normals or {}) do
+    if n == normal then
+      table.remove(self.normals, i)
+      return
+    end
+  end
+end
+
+function World:_drawNormals(light)
+  local normals = self.normals
+  if not normals or #normals == 0 then
+    return
+  end
+  local lx, ly = light:GetPosition()
+  local radius = light:GetRadius()
+  local height = light._onlrHeight or 40
+  local dpi = light.Canvas and light.Canvas:getDPIScale() or 1
+  for _, normal in ipairs(normals) do
+    normal:_drawForLight(light, lx, ly, radius, height, dpi)
+  end
+end
+
 function World:load()
   self.members = self.members or {}
+  self.normals = self.normals or {}
   self:_world()
 end
 
@@ -139,8 +172,15 @@ local function gather(node, found, top)
   if own.light and own.light:isEnabled() then
     found[#found + 1] = own.light
   end
+  local parts = rawget(node.components, "particles")
+  if own.particles and own.particles:isEnabled() and parts and rawget(parts, "emitter") then
+    found[#found + 1] = own.particles
+  end
   if own.caster and own.caster:isEnabled() and node.components.onlr.shape then
     found[#found + 1] = own.caster
+  end
+  if own.normal and own.normal:isEnabled() and node.components.onlr.sprite then
+    found[#found + 1] = own.normal
   end
   for _, child in ipairs(node:getChildren()) do
     gather(child, found)

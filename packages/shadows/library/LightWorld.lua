@@ -484,6 +484,12 @@ function LightWorld:DrawSprites(Light)
 	-- Light object can be of type 'Light' or 'Star'
 end
 
+--- @description Callback for normal-map shading composited onto each light's final canvas. -- ONLR: normal map hook
+--- @param Light Light|Star Light currently rendering.
+--- @return nil
+function LightWorld:DrawNormals(Light)
+end
+
 --- @description Marks the world as changed to force shadow regeneration.
 --- @return nil
 function LightWorld:ForceUpdate()

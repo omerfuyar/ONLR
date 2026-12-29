@@ -1,4 +1,4 @@
--- shadows: the room is dark but where two lights reach, and shapes in their way cast shadows.
+-- shadows: the room is dark but where lights and glowing particles reach, shapes cast shadows, and a stone medallion is shaded by its normal map.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -6,7 +6,7 @@ return {
   name = "Lights",
   components = {
     room = {
-      about = "shadows.world darkens the room. A lamp circles and a red beam sweeps; glass casts blue for the lamp only (ghost layer), and a cookie lights a window.",
+      about = "shadows.world darkens the room. Lights, a window cookie, and shadows.particles glow; glass filters by layer, and shadows.normal shades the stone.",
       title = "Light and shadows (shadows)",
     },
     shadows = {
@@ -170,6 +170,77 @@ return {
               image = "images/window.png",
             },
             radius = 70,
+          },
+        },
+      },
+    },
+    -- An embossed stone medallion shaded in 3D by its normal map as the lamp orbits around it.
+    {
+      id = "st0n15",
+      name = "Stone",
+      posX = 345,
+      posY = 205,
+      components = {
+        onlr = {
+          sprite = {
+            image = "images/stone.png",
+            origin = { x = 24, y = 24 },
+          },
+        },
+        shadows = {
+          normal = {
+            image = "images/stone_normal.png",
+            strength = 1,
+          },
+        },
+      },
+    },
+    -- Glowing embers: particles.emitter + shadows.particles illuminating the dark left corner.
+    {
+      id = "sp4r15",
+      name = "Sparks",
+      posX = 140,
+      posY = 165,
+      components = {
+        onlr = {
+          shape = {
+            kind = "circle",
+            radius = 28,
+          },
+        },
+        particles = {
+          emitter = {
+            area = "uniform",
+            emission = {
+              particleLifetime = { max = 1.6, min = 0.9 },
+              rate = 18,
+            },
+            image = "images/glow.png",
+            look = {
+              colors = {
+                blend = "smooth",
+                stops = {
+                  { color = { 1, 0.95, 0.55, 0.9 }, position = 0 },
+                  { color = { 1, 0.55, 0.15, 0.7 }, position = 0.6 },
+                  { color = { 1, 0.3, 0.05, 0 }, position = 1 },
+                },
+              },
+              size = 2.2,
+              sizes = { { x = 0, y = 0.5 }, { x = 0.3, y = 1.2 }, { x = 1, y = 0.3 } },
+            },
+            motion = {
+              direction = -1.57,
+              speed = { max = 28, min = 10 },
+              spread = 1.4,
+            },
+            space = "world",
+          },
+        },
+        shadows = {
+          particles = {
+            blur = false,
+            color = { 1, 0.85, 0.45, 1 },
+            radius = 120,
           },
         },
       },
