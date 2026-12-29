@@ -1095,7 +1095,12 @@ local function diskChanged()
     ecs.event.emit("onlr.disk", { kind = "code" })
     ecs.event.emit("onlr.types")
   end
-  ecs.event.emit("onlr.disk", { kind = "files" })
+  local paths = {}
+  for path in pairs(changes) do
+    paths[#paths + 1] = path
+  end
+  table.sort(paths)
+  ecs.event.emit("onlr.disk", { kind = "files", paths = paths })
 end
 
 -- Marks each file of a folder, and of the folders in it, as changed, so they are read again, as after an overflow.

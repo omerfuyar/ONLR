@@ -134,6 +134,10 @@ local function load(view)
     view.root, view.scope, view.files = root, scope, {}
     for _, entry in ipairs(ordered(root)) do
       view.files[entry.node._file or view.path] = true
+      if entry.node._base then
+        -- a base that does not load now may come, or be mended
+        view.files[entry.node._base] = true
+      end
       loadEditor(entry.node)
     end
   else
@@ -175,6 +179,7 @@ local function loadTop()
   if ok then
     for _, entry in ipairs(ordered(root)) do
       topFiles[entry.node._file or path] = true
+      topFiles[entry.node._base or path] = true
       loadEditor(entry.node)
     end
     life.finish(root, data)
@@ -396,10 +401,10 @@ local FIELDS = { name = true, posX = true, posY = true, rot = true, sclX = true,
 
 local handlers = {}
 
--- A node file as the editor holds it, saved or not, its text in the block: it is read in place of the project's file.
--- Only the views made of it are made again, and those that did not load, which it may mend.
+-- A node file as the editor holds it, saved or not, its text in the block: it is read in place of the project's file. One that is gone has none,
+-- and what was read of it is let go. Only the views made of it are made again, and those that did not load, which it may mend.
 function handlers.file(message, block)
-  data.texts[message.path] = block
+  data.texts[message.path] = not message.gone and block or nil
   data.forget(message.path)
   -- a graph's text: its pictures, and the node views whose nodes draw with it as an ira-shader (DESIGN 13.9)
   if graph.kind(message.path) then

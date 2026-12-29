@@ -25,6 +25,7 @@ local wires = model.wires
 ---@class onlr.editor.Graph
 ---@field panel ecs.Panel
 ---@field file string? the graph's path
+---@field lost string? the graph that it showed until its file went, which it shows again once it comes back (DESIGN 13.6)
 ---@field kind "script"|"shader" the kind of graph it shows, or of its workspace while it shows none
 ---@field pictureView integer? the number of its blocks' pictures at the preview, while it shows an ira-shader
 ---@field pictures table<string, draw.image> the blocks' pictures, by the blocks' ids
@@ -565,7 +566,8 @@ end
 ---Shows a graph, or none.
 ---@param path string?
 function Graph:show(path)
-  local other = path ~= self.file
+  local other, back = path ~= self.file, path ~= nil and path == self.lost
+  self.lost = nil
   if other then
     self:dropPictures()
     self.problem = nil
@@ -585,7 +587,8 @@ function Graph:show(path)
   if path then
     ui.fit(self.panel, "board", nil)
     self:refreshCalls()
-    if other then
+    -- a graph that comes back leaves the chosen nodes as they are
+    if other and not back then
       self:goToHolder()
     end
   end
@@ -767,10 +770,7 @@ ecs.event.subscribe("onlr.changed", function(_, value)
     end
   end
   for _, g in pairs(graphs) do
-    local file = g.file and project.file(g.file)
-    if g.file and (not file or file.missing) then
-      g:show(nil)
-    end
+    shared.followFile(g)
     g:title()
   end
   -- Undoing or redoing a change of a graph that no panel shows opens it, as a node file's opens a node view (DESIGN 13.6).

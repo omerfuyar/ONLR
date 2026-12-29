@@ -71,6 +71,15 @@ local function addComponent(self, out, key, file, paths, offered, conflictsMap)
     end })
 end
 
+-- The button that opens an instance's base, dimmed while the file is not there, as a reference's Open is (fields.openButton).
+local function openBase(base)
+  local exists = fs.info(project.folder() .. base) ~= nil
+  return ui.button("Open base", { id = "openBase", disabled = not exists, tooltip = exists and "Open base node file" or "Missing file: " .. base,
+    onClick = function()
+      nodeview.openFile(base)
+    end })
+end
+
 function inspectorfile.build(self, out)
   local lock = self.lock
   local file = lock and lock.file or shared.file()
@@ -100,10 +109,6 @@ function inspectorfile.build(self, out)
     })
     return
   end
-  ---@type onlr.editor.Subject
-  local subject = { file = file, paths = paths, nodes = nodes, tree = tree }
-  self.showing = { file = file, paths = paths }
-  local key = table.concat(paths, ",")
   local first = nodes[1]
 
   out[#out + 1] = ui.row({ gap = 6, align = "center" }, {
@@ -131,16 +136,39 @@ function inspectorfile.build(self, out)
       ui.text(banner((first.instanceOf or ""):match("[^/]*$"), base:match("[^/]*$")), { style = STYLES.note, grow = 1, width = 0,
         tooltip = banner(first.instanceOf, base) }),
       instance and instanceChanges.button(self, file, first.path) or false,
-      ui.button("Open base", { id = "openBase", tooltip = "Open base node file", onClick = function()
-        nodeview.openFile(first.instanceOf or base)
-      end }),
+      openBase(first.instanceOf or base),
     })
   end
+  local said = {} -- several instances of one file that does not load have one error
   for _, node in ipairs(nodes) do
     for _, message in ipairs(node.errors) do
-      out[#out + 1] = ui.notice("error", message)
+      if not said[message] then
+        said[message] = true
+        out[#out + 1] = ui.notice("error", message)
+      end
     end
   end
+  -- An instance whose base does not load shows no values, as the base's are not known, and none of them can change (DESIGN 13.6): the rows are the
+  -- other nodes'.
+  local whole, wholePaths = {}, {}
+  for i, node in ipairs(nodes) do
+    if not node.broken then
+      whole[#whole + 1], wholePaths[#wholePaths + 1] = node, paths[i]
+    end
+  end
+  local broken = #nodes - #whole
+  if broken > 0 then
+    out[#out + 1] = ui.notice("info", #nodes == 1 and "Its values show again once its base loads."
+      or ("%d of these nodes %s no values until %s base loads."):format(broken, broken == 1 and "shows" or "show", broken == 1 and "its" or "their"))
+  end
+  nodes, paths, first = whole, wholePaths, whole[1]
+  if not first then
+    return
+  end
+  ---@type onlr.editor.Subject
+  local subject = { file = file, paths = paths, nodes = nodes, tree = tree }
+  self.showing = { file = file, paths = paths }
+  local key = table.concat(paths, ",")
   -- A change of an instance that names no node is marked, and can be cleared (DESIGN 13.6).
   if #nodes == 1 and first.holder and first.path == first.holder.id then
     for _, unused in ipairs(tree.unused[first.path] or {}) do

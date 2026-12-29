@@ -117,7 +117,7 @@ end
 local function context(file, path, moved)
   local tree = cache.tree(file)
   local node = tree.index[path]
-  if not node or node.own or not node.holder or not node.key then
+  if not node or node.own or node.broken or not node.holder or not node.key then
     return nil
   end
   local base = node.holder.instance.base

@@ -217,11 +217,11 @@ end
 ---the order of the tree.
 ---@param file string
 ---@param path string the instance's first node, or one of its others
----@return onlr.editor.ChangeRow[] rows empty for a node of the file's own
+---@return onlr.editor.ChangeRow[] rows empty for a node of the file's own, and for one whose base does not load
 function changes.of(file, path)
   local tree = project.tree(file)
   local chosen, list = tree.index[path], {} ---@type onlr.editor.Node?, onlr.editor.ChangeRow[]
-  local holder = chosen and not chosen.own and chosen.key and chosen.holder
+  local holder = chosen and not chosen.own and not chosen.broken and chosen.key and chosen.holder
   if not holder then
     return list
   end

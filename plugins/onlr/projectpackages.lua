@@ -297,7 +297,8 @@ local function scaleToWindow()
   local top = named and fs.info(absolute(named)) and named or "nodes/top.lua"
   local made = not fs.info(absolute(top))
   local file = not made and getFile(top)
-  if not made and not (file and file.data) then
+  local there = file and file.data and tree(top).first
+  if not made and (not there or there.broken) then
     return false, top .. " is not a node file that loads."
   end
   local window = type(data.window) == "table" and data.window or {}

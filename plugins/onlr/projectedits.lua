@@ -19,9 +19,6 @@ local function target(node, create)
     return node.raw
   end
   local holder = node.holder
-  if not holder or not node.key then
-    error(("the node %s cannot be changed: its base does not load"):format(node.path), 0)
-  end
   local changes = holder.instance.changes
   if not changes then
     if not create then
@@ -66,6 +63,31 @@ local function nodesOf(file, paths)
     end
   end
   return list, t
+end
+
+-- The nodes among them whose values can change: all but an instance whose base does not load, as its changes are written by the ids that the
+-- nodes have in that file (DESIGN 13.6).
+local function changeable(file, paths)
+  local list = {}
+  for _, node in ipairs((nodesOf(file, paths))) do
+    list[#list + 1] = not node.broken and node or nil
+  end
+  return list
+end
+
+-- The node that new nodes go under: the one at a path, or the file's first when none is there.
+---@param path string?
+---@return onlr.editor.Node
+local function parentAt(file, path)
+  local list, t = nodesOf(file, { path })
+  return list[1] or t.first --[[@as onlr.editor.Node]]
+end
+
+-- Why nothing goes into a node, a node under it or a component, or nil when it does.
+---@param parent onlr.editor.Node
+---@return string?
+local function closed(parent)
+  return parent.broken and ("Nothing goes into this instance while %s does not load."):format(parent.broken) or nil
 end
 
 -- The topmost of the nodes: those that no other of them holds, so a group whose children are chosen too, as Shift+A chooses them,
@@ -374,7 +396,7 @@ local function setField(file, paths, field, value)
   return edit("Change " .. field, function(touch, keep)
     touch(file)
     local inPlace = true
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       inPlace = setNodeField(node, field, value) and inPlace
       prune(node)
     end
@@ -429,7 +451,7 @@ local function setNodes(file, changes, label)
   return edit(label or "Change", function(touch, keep)
     touch(file)
     local inPlace = true
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local change = changes[node.path]
       for field, value in pairs(change.fields or {}) do
         inPlace = setNodeField(node, field, value) and inPlace
@@ -462,7 +484,7 @@ end
 local function setProperty(file, paths, typeName, name, value)
   return edit("Change " .. name, function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local new = value
       if type(value) == "function" then
         local c = node.components[typeName]
@@ -482,7 +504,7 @@ end
 local function setValues(file, paths, typeName, values, label, merge)
   return edit(label or ("Change " .. typeName), function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       for name, value in pairs(values) do
         setValue(node, typeName, name, value)
       end
@@ -495,7 +517,7 @@ end
 local function pasteValues(file, paths, typeName, values)
   return edit("Paste " .. typeName, function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local c = node.components[typeName]
       if c then
         local names = {}
@@ -634,7 +656,7 @@ local function addComponent(file, paths, typeName, before)
     if before and not before(make) then
       return
     end
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local function add(name, seen)
         if seen[name] then
           return
@@ -705,7 +727,7 @@ local function removeComponent(file, paths, typeName)
   local message
   local changed = edit("Remove " .. typeName, function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local c = node.components[typeName]
       local needing = neededBy(node, typeName, file)
       if c and #needing > 0 then
@@ -749,7 +771,7 @@ end
 -- Why a component of the nodes cannot move to before or after another of them, or nil when it can.
 ---@return string?
 local function moveRefusal(file, paths, typeName, where, other)
-  for _, node in ipairs((nodesOf(file, paths))) do
+  for _, node in ipairs(changeable(file, paths)) do
     local _, refusal = moved(node, typeName, where, other)
     if refusal then
       return refusal
@@ -762,7 +784,7 @@ end
 local function moveComponent(file, paths, typeName, where, other)
   return edit("Move " .. typeName, function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local order = moved(node, typeName, where, other)
       if order then
         local default = cache.ordered(node.components, not node.own and node.base.componentOrder or nil)
@@ -779,7 +801,7 @@ end
 local function giveValues(file, paths, typeName, toType, name, toName)
   return edit("Give values", function(touch)
     touch(file)
-    for _, node in ipairs((nodesOf(file, paths))) do
+    for _, node in ipairs(changeable(file, paths)) do
       local entry = target(node, false)
       local values = entry and resolve.component(entry, typeName)
       if values and name then
@@ -833,12 +855,16 @@ local function childrenOf(parent)
 end
 
 ---@return string? id the new node's id
+---@return string? message why there is none
 local function addNode(file, parentPath, entry)
   local id
+  local parent = parentAt(file, parentPath)
+  local message = closed(parent)
+  if message then
+    return nil, message
+  end
   edit("Add a node", function(touch)
     local data = touch(file)
-    local list, t = nodesOf(file, { parentPath })
-    local parent = list[1] or t.first
     entry = format.copy(entry or {})
     local taken = ids(data)
     local function complete(e) -- the node and its children get ids of their own, and a name
@@ -922,7 +948,7 @@ local function revert(file, changes, label)
       if added and entryOf(added) then
         takeOut(added)
         inPlace = false
-      elseif node and not node.own then
+      elseif node and not node.own and not node.broken then
         for _, field in ipairs(change.fields or {}) do
           inPlace = setNodeField(node, field, nil) and inPlace
         end
@@ -1031,16 +1057,21 @@ local function copyNodes(file, paths)
 end
 
 ---@return string[] ids the pasted nodes' ids
+---@return string? message why there are none
 local function paste(file, parentPath)
   local made = {}
   -- a file that does not load has no node to paste under (DESIGN 4.2)
   if #clipboard == 0 or not tree(file).first then
     return made
   end
+  local parent = parentAt(file, parentPath)
+  local message = closed(parent)
+  if message then
+    return made, message
+  end
   edit("Paste", function(touch)
     local data = touch(file)
-    local list, t = nodesOf(file, { parentPath })
-    local children = childrenOf(list[1] or t.first)
+    local children = childrenOf(parent)
     for _, copy in ipairs(clones(clipboard, ids(data))) do
       copy.format = nil
       children[#children + 1] = copy
@@ -1068,6 +1099,8 @@ local function moveNodes(file, paths, parentPath, index)
         message = "A node of the base cannot be moved in the instance."
       elseif inside then
         message = "A node cannot be moved under itself."
+      elseif parent.broken then
+        message = closed(parent)
       else
         takeOut(node)
         local to = childrenOf(parent)
@@ -1170,6 +1203,7 @@ local function saveAsNodeFile(file, paths, newFiles)
 end
 
 local edits = {
+  closed = closed,
   topmost = topmostPaths,
   target = target,
   prune = prune,

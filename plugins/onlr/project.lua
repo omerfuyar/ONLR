@@ -578,6 +578,13 @@ local functions = {
           addComponent(file, paths, name)
         end
       end
+      for _, path in ipairs(count > 0 and paths or {}) do
+        local node = tree(file).index[path]
+        local closed = node and edits.closed(node)
+        if closed then
+          say(closed, nil, "warn")
+        end
+      end
       return count
     end },
   typeInfo = { sig = "value(string type)", doc = "What the preview answered of a type: its properties, or nil; after a change, the old answer until the new one comes", fn = function(name)

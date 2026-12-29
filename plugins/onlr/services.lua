@@ -63,14 +63,19 @@ local function openTree(file)
   return t
 end
 
-local function checkNodes(t, node)
+-- The paths of nodes that a service gets, or nil and why it does not take them.
+---@param values boolean? whether the service changes their values, which an instance whose base does not load does not show (DESIGN 13.6)
+local function checkNodes(t, node, values)
   local paths, err = normalizePaths(node)
   if not paths then
     return nil, err
   end
   for _, path in ipairs(paths) do
-    if not t.index[path] then
+    local found = t.index[path]
+    if not found then
       return nil, "Node not found: " .. path
+    elseif values and found.broken then
+      return nil, ("Node %s cannot be changed: %s, its base, does not load."):format(path, found.broken)
     end
   end
   return paths
@@ -333,9 +338,9 @@ local function addNode(file, parent, props)
       return fail(problem)
     end
   end
-  local id = edits.addNode(file, parentPath, props)
+  local id, message = edits.addNode(file, parentPath, props)
   if not id then
-    return fail("Could not add node.")
+    return fail(message or "Could not add node.")
   end
   return { ok = true, id = id }
 end
@@ -370,7 +375,7 @@ local function addComponent(file, node, typeName)
   if not t then
     return fail(err)
   end
-  local paths, pathErr = checkNodes(t, node)
+  local paths, pathErr = checkNodes(t, node, true)
   if not paths then
     return fail(pathErr)
   end
@@ -394,7 +399,7 @@ local function removeComponent(file, node, typeName)
   if not t then
     return fail(err)
   end
-  local paths, pathErr = checkNodes(t, node)
+  local paths, pathErr = checkNodes(t, node, true)
   if not paths then
     return fail(pathErr)
   end
@@ -429,7 +434,7 @@ local function setField(file, node, field, value)
   if not t then
     return fail(err)
   end
-  local paths, pathErr = checkNodes(t, node)
+  local paths, pathErr = checkNodes(t, node, true)
   if not paths then
     return fail(pathErr)
   end
@@ -456,7 +461,7 @@ local function setProperty(file, node, typeName, property, value)
   if not t then
     return fail(err)
   end
-  local paths, pathErr = checkNodes(t, node)
+  local paths, pathErr = checkNodes(t, node, true)
   if not paths then
     return fail(pathErr)
   end

@@ -172,12 +172,32 @@ function shared.chooseFile(path, paths)
   ecs.event.emit("onlr.shown")
 end
 
----The node file that the panels show: that of the chosen nodes.
+---Whether a file that the editor holds is there: false for one that is gone, until it comes back, as at the undo of a delete.
+---@param path string?
+---@return boolean
+function shared.isThere(path)
+  local file = path and project.file(path)
+  return file ~= nil and not file.missing
+end
+
+---The node file that the panels show: that of the chosen nodes, while it is there.
 ---@return string?
 function shared.file()
-  local file = project.chosen().file
-  if file and project.file(file) then
-    return file
+  local path = project.chosen().file
+  return shared.isThere(path) and path or nil
+end
+
+---Shows no file in a panel whose file is gone, and the file again once it comes back, as at the undo of a delete, unless the panel showed
+---another one since (DESIGN 13.6).
+---@param panel onlr.editor.View|onlr.editor.Graph with the file that it shows, or the one that it lost, which its show forgets
+function shared.followFile(panel)
+  local path = panel.file or panel.lost
+  local there = shared.isThere(path)
+  if panel.file and not there then
+    panel:show(nil)
+    panel.lost = path
+  elseif panel.lost and there then
+    panel:show(path)
   end
 end
 
@@ -188,6 +208,23 @@ for _, name in ipairs({ "onlr.chosen", "onlr.opened", "onlr.closed" }) do
     shared.chosenFiles = nil
   end)
 end
+
+-- So does its going, as a delete does.
+ecs.event.subscribe("onlr.disk", function(_, value)
+  local chosen = shared.chosenFiles
+  if value.kind ~= "files" or not chosen then
+    return
+  end
+  local kept = {}
+  for _, path in ipairs(chosen) do
+    if fs.info(project.folder() .. path) then
+      kept[#kept + 1] = path
+    end
+  end
+  if #kept < #chosen then
+    shared.chooseFile(kept[1], kept)
+  end
+end)
 
 ecs.event.subscribe("onlr.state", function()
   if not runners.running.playing and (shared.running or shared.runningNode) then
