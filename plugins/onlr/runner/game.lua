@@ -43,7 +43,8 @@ local lastTree, treeTime, valuesTime = nil, 0, 0
 -- life's version and each node's name when the tree was sent last, so the tree is made only when it changed
 local sentVersion
 local sentNames = setmetatable({}, { __mode = "k" })
-local statsTime = 0
+-- when the stats were sent last, and at first the time of the first turn: before it, however long the game loaded, no frame ran to tell of
+local statsTime
 -- the time of update and of draw in each of the last frames that the game ran, in milliseconds, the oldest first, and how many of them the
 -- editor does not have yet (DESIGN 12.6)
 local FRAMES = 240
@@ -464,6 +465,7 @@ local function frame()
   end
   -- twice a second, the frames a second, the mean time of update and draw in the frames of about that half second, in milliseconds, and
   -- what the game's memory holds, in bytes (DESIGN 12.6)
+  statsTime = statsTime or now
   if now - statsTime >= 0.5 then
     statsTime = now
     local fps = love.timer.getFPS()
