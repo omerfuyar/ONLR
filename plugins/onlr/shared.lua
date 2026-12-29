@@ -172,27 +172,35 @@ function shared.chooseFile(path, paths)
   ecs.event.emit("onlr.shown")
 end
 
----Whether a file that the editor holds is there: false for one that is gone, until it comes back, as at the undo of a delete.
+---Whether a file is there for the panels of a kind: false for one that is gone, until it comes back, as at the undo of a delete, and for one
+---that is of that kind no more, as a node file that moved out of nodes/ (DESIGN 13.7).
 ---@param path string?
+---@param kind "node"|"script"|"shader"
 ---@return boolean
-function shared.isThere(path)
+function shared.isThere(path, kind)
   local file = path and project.file(path)
-  return file ~= nil and not file.missing
+  return file ~= nil and not file.missing and (project.graphKind(file.path) or file.kind) == kind
 end
 
 ---The node file that the panels show: that of the chosen nodes, while it is there.
 ---@return string?
 function shared.file()
   local path = project.chosen().file
-  return shared.isThere(path) and path or nil
+  return shared.isThere(path, "node") and path or nil
 end
 
 ---Shows no file in a panel whose file is gone, and the file again once it comes back, as at the undo of a delete, unless the panel showed
 ---another one since (DESIGN 13.6).
 ---@param panel onlr.editor.View|onlr.editor.Graph with the file that it shows, or the one that it lost, which its show forgets
-function shared.followFile(panel)
+---@param kind "node"|"script"|"shader" what the panel shows
+---@param renamed { from: string, to: string }? a rename or a move, which the panel's file goes along with
+function shared.followFile(panel, kind, renamed)
   local path = panel.file or panel.lost
-  local there = shared.isThere(path)
+  if renamed and path and (path == renamed.from or path:sub(1, #renamed.from + 1) == renamed.from .. "/") then
+    path = renamed.to .. path:sub(#renamed.from + 1)
+    panel[panel.file and "file" or "lost"] = path
+  end
+  local there = shared.isThere(path, kind)
   if panel.file and not there then
     panel:show(nil)
     panel.lost = path

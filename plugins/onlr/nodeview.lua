@@ -793,7 +793,7 @@ end)
 ecs.event.subscribe("onlr.changed", function(_, value)
   runners.filesChanged(value and value.files or {})
   for _, view in pairs(views) do
-    shared.followFile(view)
+    shared.followFile(view, "node")
     view:title()
   end
   -- Undoing or redoing a change made in a file that no node view shows opens a view of it; the files that it changed only to keep
@@ -804,11 +804,12 @@ ecs.event.subscribe("onlr.changed", function(_, value)
   end
 end)
 
--- A node view of a file that was renamed or moved shows it under its new path.
+-- A node view of a file that was renamed or moved shows it under its new path, while it is a node file there.
 ecs.event.subscribe("onlr.renamed", function(_, value)
   for _, view in pairs(views) do
-    if view.file and (view.file == value.from or view.file:sub(1, #value.from + 1) == value.from .. "/") then
-      view.file = value.to .. view.file:sub(#value.from + 1)
+    local was = view.file
+    shared.followFile(view, "node", value)
+    if view.file and view.file ~= was then
       view:title()
       view:sync()
     end
@@ -972,7 +973,7 @@ end
 local function shownFile()
   local view = current()
   local file = view and view.file or project.chosen().file
-  return shared.isThere(file) and file or nil
+  return shared.isThere(file, "node") and file or nil
 end
 
 -- A node and every node under it, in the tree's order, once each, after what `out` holds.

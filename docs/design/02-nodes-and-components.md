@@ -136,7 +136,7 @@ return Player
   | The engine's own | `onlr.`, then its path in the engine's `components/`: `onlr.sprite`.           | `packages/onlr/components/sprite.lua` (10) |
 
 - The engine looks for a type in the project's `components/` and `ira-scripts/` first, then in the packages'. So a script or a graph cannot have the name of the engine or of a package, and a script and a graph cannot have one name: the editor says so, and the engine refuses both.
-- Each part of a type's name is a name in Lua, since a script reads it so: `components.enemies.bat`. The editor makes no file or folder in `components/` whose name is not one, and the engine refuses such a type.
+- Each part of a type's name is a name in Lua, since a script reads it so: `components.enemies.bat`. The editor makes no script and no ira-script whose name, or whose folder's, is not one (13.7), and the engine refuses such a type.
 - A node has at most one component of a type. Giving it a second is an error.
 - The engine loads a type's file with `require`, under the name that its path gives: `components.player`, or `packages.bump.components.body`. So a script that loads a type's file the same way gets the same table. An ira-script's type is built from its graph instead (`graph.loadScript`, 6.8), and a script reaches it only through its components. A script and an ira-script of one name are refused, with `a script and an ira-script cannot have one name: door`.
 - A node keeps its components in `components`, by their types' names. A dot in a name is a table in a table: `bump.body` is `components.bump.body`. A node file writes them so (5), and a script reads them so: `self.node.components.bump.body`.

@@ -833,16 +833,27 @@ end
 -- a clean close takes the folder away; so a project that opens with copies there was left by an editor that ended without a close.
 local RECOVERY = ".onlr/recovery/"
 
-local function saveFile(file)
+-- Files in a question, each on a line of its own, and how many more there are, as a box of many lines would not fit the window.
+local NAMED = 10
+local function listed(paths)
+  local left = #paths - NAMED
+  return table.concat(paths, "\n", 1, math.min(#paths, NAMED)) .. (left > 0 and ("\nand %d more"):format(left) or "")
+end
+
+-- Writes a file with changes, and gives false when it is not written. The save of one that a person wrote asks first (DESIGN 4.2).
+---@param file onlr.editor.File
+---@param sure boolean? the user has said already that it may be written over
+local function saveFile(file, sure)
   if not file.dirty or not file.data then
     return true
   end
-  if file.handwritten then
+  if file.handwritten and not sure then
     local answer = ecs.dialog.showMessage("Save " .. file.path,
       file.path .. " holds code or comments that a person wrote. Saving writes its values only, and they are lost.",
       { "Replace", "Keep the file" })
     if answer ~= 1 then
       file.kept = true
+      say(("%s is not saved, so its code and comments stay."):format(file.path))
       return false
     end
   end
@@ -909,7 +920,7 @@ local function offerRecovery()
     return
   end
   local answer = ecs.dialog.showMessage("Restore changes that were not saved",
-    "The editor ended without saving changes of these files, and kept a copy of them:\n\n" .. table.concat(paths, "\n")
+    "The editor ended without saving changes of these files, and kept a copy of them:\n\n" .. listed(paths)
       .. "\n\nRestore opens them as changes that are not saved, to look at and save. Discard deletes the copies.", { "Restore", "Discard" })
   local p = assert(cache.P)
   local restored = {}
@@ -943,7 +954,8 @@ local function offerRecovery()
   end
 end
 
--- Saves files with changes, every one of the project when none are named, and gives false when one is not saved.
+-- Saves files with changes, every one of the project when none are named, and gives false when one is not saved. Several files that a person
+-- wrote are one question, as a rename changes every file that names the renamed one (DESIGN 4.2, 13.7).
 ---@param files onlr.editor.File[]?
 ---@param unasked boolean? leaves out the files that a person wrote, whose save asks
 local function saveAll(files, unasked)
@@ -951,15 +963,31 @@ local function saveAll(files, unasked)
   if not p then
     return true
   end
-  local paths, all = {}, true
+  local dirty, written = {}, {}
   for _, file in pairs(files or p.files) do
     if file.dirty and not (unasked and file.handwritten) then
-      if saveFile(file) then
-        paths[#paths + 1] = file.path
-      else
-        all = false
-      end
+      dirty[#dirty + 1] = file
     end
+  end
+  table.sort(dirty, function(a, b) return a.path < b.path end)
+  for _, file in ipairs(dirty) do
+    written[#written + 1] = file.handwritten and file.data and file.path or nil
+  end
+  local answer = #written > 1 and ecs.dialog.showMessage(("Save %d files"):format(#written),
+    "These files hold code or comments that a person wrote. Saving writes their values only, and the code and comments are lost.\n\n"
+      .. listed(written), { "Replace all", "Ask for each", "Keep the files" }) or 2
+  local paths, all = {}, true
+  for _, file in ipairs(dirty) do
+    if answer == 3 and file.handwritten and file.data then
+      file.kept, all = true, false
+    elseif saveFile(file, answer == 1) then
+      paths[#paths + 1] = file.path
+    else
+      all = false
+    end
+  end
+  if answer == 3 then
+    say(("%d files are not saved, so their code and comments stay."):format(#written))
   end
   if #paths > 0 then
     table.sort(paths)

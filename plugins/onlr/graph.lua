@@ -770,7 +770,7 @@ ecs.event.subscribe("onlr.changed", function(_, value)
     end
   end
   for _, g in pairs(graphs) do
-    shared.followFile(g)
+    shared.followFile(g, g.kind)
     g:title()
   end
   -- Undoing or redoing a change of a graph that no panel shows opens it, as a node file's opens a node view (DESIGN 13.6).
@@ -836,13 +836,11 @@ ecs.event.subscribe("onlr.closed", function()
   end
 end)
 
--- A graph panel of a file that was renamed or moved shows it under its new path.
+-- A graph panel of a file that was renamed or moved shows it under its new path, while it is a graph of the panel's kind there.
 ecs.event.subscribe("onlr.renamed", function(_, value)
   for _, g in pairs(graphs) do
-    if g.file and (g.file == value.from or g.file:sub(1, #value.from + 1) == value.from .. "/") then
-      g.file = value.to .. g.file:sub(#value.from + 1)
-      g:title()
-    end
+    shared.followFile(g, g.kind, value)
+    g:title()
   end
 end)
 
