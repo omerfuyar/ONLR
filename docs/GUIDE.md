@@ -456,7 +456,7 @@ end
 
 With **None** chosen, the property is an empty text, which no node has as a tag. For several tags, declare a list: `onlr.property.list(onlr.property.string("", { pick = "tag" }))`.
 
-**Loading ahead.** `loadRoot` stops the game while the new level's images and sounds load, which you notice when they are large. `loadAhead` loads them while the game goes on, so you can show a progress bar, or load the next room while the player is still in this one:
+**Loading ahead.** `loadRoot` stops the game while the new level's images, sounds, and nodes are loaded and built, which you notice when a level is large. `loadAhead` loads the files and builds the nodes over several frames while the game goes on (without running `load`, `enable`, or `start` until you switch), so you can show a progress bar, or prepare the next room while the player is still in this one:
 
 ``` lua
 function Door:start()

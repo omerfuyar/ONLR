@@ -22,7 +22,7 @@ Pending areas, planned with the owner before building:
   - Shaded filled `onlr.shape` batching: rectangles as a white image's quads if mesh draw calls ever hurt.
   - Gradients and noise: per-stop blend, linear-light blending, gradients declared and read in ira-scripts, and 3D or auto-animated noise.
 - **Marks of a text, for later (DESIGN 10.1):** marks that change font, size, bold/italic, or embed inline images (`[font]`, `[scale]`, `[image]`).
-- **Loading ahead, ideas for later (DESIGN 7.5):** spreading node creation of a large root across frames, and preloading dynamic file lists not named in node files.
+- **Loading ahead, ideas for later (DESIGN 7.5):** preloading dynamic file lists not named in node files.
 
 ## Runner and link
 

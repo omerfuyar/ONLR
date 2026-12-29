@@ -177,4 +177,121 @@ check.run(function()
   check.equal({ data.isLoaded("font::30"), data.isLoaded("font::12") }, { true, false },
     "loadAhead loads the base font without loading the default 12px font")
   textInst:cancel()
+
+  -- Incremental detached node building for a large root (DESIGN 7.5):
+  -- builds across multiple frames with monotonic 0..1 progress, calls no lifecycle hooks until loadRoot,
+  -- attaches without rebuilding, updates translations if the translator changes while waiting, and cleans up on cancel.
+  local build = require("onlr.library.build")
+  local life = require("onlr.library.life")
+  local watchType = require("onlr.library.component").type("watch").table
+  local function recordCount()
+    local n = 0
+    for _ in pairs(life.records) do
+      n = n + 1
+    end
+    return n
+  end
+
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  local baseRecords = recordCount()
+  watchType.counts.load, watchType.counts.enable, watchType.counts.start = 0, 0, 0
+  onlr.setTranslator(function(id)
+    return id == "hello" and "Hi" or id
+  end)
+
+  local many = onlr.tree.loadAhead("nodes/many.lua")
+  local manyFrames, sawMiddle = 0, false
+  local prev = many:getProgress()
+  while not many:isReady() and manyFrames < 600 do
+    check.frames(1)
+    manyFrames = manyFrames + 1
+    local p = many:getProgress()
+    check.ok(p >= prev, "large-root progress is monotonic")
+    if p > 0 and p < 1 then
+      sawMiddle = true
+    end
+    prev = p
+  end
+  check.ok(many:isReady() and many:getProgress() == 1, "large root finishes loading ahead")
+  check.ok(manyFrames >= 2 and sawMiddle, "large root builds nodes across multiple frames with intermediate progress")
+  check.equal({ watchType.counts.load, watchType.counts.enable, watchType.counts.start }, { 0, 0, 0 },
+    "no lifecycle callbacks run while detached nodes wait in loadAhead")
+
+  -- Changing the translator while the prebuilt root waits updates its translated properties too.
+  onlr.setTranslator(function(id)
+    return id == "hello" and "Merhaba" or id
+  end)
+
+  local buildCalls = 0
+  local origBuildFile = build.file
+  build.file = function(...)
+    buildCalls = buildCalls + 1
+    return origBuildFile(...)
+  end
+  onlr.tree.loadRoot("nodes/many.lua")
+  check.frames(1)
+  build.file = origBuildFile
+  check.equal(buildCalls, 0, "loadRoot attaches the prebuilt tree without calling build.file")
+  check.equal({ onlr.tree.root.name, #onlr.tree.root:getChildren() }, { "Many", 1500 }, "all 1500 prebuilt nodes attached")
+  local w = onlr.tree.root.components.watch
+  check.equal({ w.target and w.target.posX, w.label }, { 1500, "Merhaba" },
+    "prebuilt node references and live translator updates stay intact")
+  check.equal({ watchType.counts.load, watchType.counts.enable, watchType.counts.start }, { 1, 1, 1 },
+    "lifecycle callbacks run once when the prebuilt root attaches")
+  onlr.setTranslator(nil)
+
+  -- Cancelling a large load both mid-build and after ready leaks zero engine records and zero asset holds.
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal({ recordCount(), data.isLoaded("image:images/two.png") }, { baseRecords, false },
+    "leaving the large root frees its records and image")
+  local midCancel = onlr.tree.loadAhead("nodes/many.lua")
+  check.frames(2)
+  midCancel:cancel()
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal({ recordCount(), data.isLoaded("image:images/two.png") }, { baseRecords, false },
+    "cancelling mid-build leaks no records or asset holds")
+  local readyCancel = onlr.tree.loadAhead("nodes/many.lua")
+  waitFor(readyCancel)
+  readyCancel:cancel()
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  check.equal({ recordCount(), data.isLoaded("image:images/two.png") }, { baseRecords, false },
+    "cancelling after ready leaks no records or asset holds")
+
+  -- Calling loadRoot before isReady finishes the in-progress incremental build instead of starting over.
+  local early = onlr.tree.loadAhead("nodes/many.lua")
+  check.frames(2)
+  check.equal(early:isReady(), false, "early loadRoot interrupts a build still in progress")
+  buildCalls = 0
+  build.file = function(...)
+    buildCalls = buildCalls + 1
+    return origBuildFile(...)
+  end
+  onlr.tree.loadRoot("nodes/many.lua")
+  check.frames(1)
+  build.file = origBuildFile
+  check.equal({ onlr.tree.root.name, #onlr.tree.root:getChildren(), early:isReady() }, { "Many", 1500, true },
+    "early loadRoot finishes the partial build cleanly")
+
+  -- spawn uses a prebuilt tree once, then builds fresh nodes on later spawns.
+  onlr.tree.loadRoot("nodes/next.lua")
+  check.frames(1)
+  local spLoad = onlr.tree.loadAhead("nodes/spark.lua")
+  waitFor(spLoad)
+  buildCalls = 0
+  build.file = function(...)
+    buildCalls = buildCalls + 1
+    return origBuildFile(...)
+  end
+  local s1 = onlr.tree.spawn("nodes/spark.lua", 10, 20)
+  local s2 = onlr.tree.spawn("nodes/spark.lua", 30, 40)
+  build.file = origBuildFile
+  check.equal({ buildCalls, s1 ~= s2, s1.posX, s1.posY, s2.posX, s2.posY }, { 1, true, 10, 20, 30, 40 },
+    "first spawn uses prebuilt node; second spawn builds fresh")
+  s1:destroy()
+  s2:destroy()
+  check.frames(1)
 end)

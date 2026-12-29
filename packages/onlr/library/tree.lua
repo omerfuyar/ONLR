@@ -37,7 +37,7 @@ local function walk(node, visit)
 end
 
 local function makeRoot(path, index)
-  local root = build.file(path)
+  local root = ahead.take(path) or build.file(path)
   ahead.used(path)
   nodes.attach(root, tree.top, index)
   tree.root, tree.rootFile = root, path
@@ -302,7 +302,7 @@ function tree.spawn(path, x, y, parent)
     error("onlr.tree.spawn: y must be a number", 2)
   end
   parent = parentOf(parent, "onlr.tree.spawn")
-  local node = build.file(path)
+  local node = ahead.take(path) or build.file(path)
   ahead.used(path)
   -- a spawned node is a scope of its own, whose nodes a save finds by their ids in its file (DESIGN 7.3)
   node._spawned = path

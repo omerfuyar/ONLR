@@ -1,15 +1,17 @@
--- Loading the files of a node file while the game runs, for onlr.tree.loadAhead (DESIGN 7.5). A thread decodes the images and the
--- sounds (decoder.lua), and each frame the main thread makes what is ready, for a short time, so the game goes on smoothly.
--- What is loaded is held until the node file is the root, is spawned, or its load is cancelled.
+-- Loading the files and detached nodes of a node file while the game runs, for onlr.tree.loadAhead (DESIGN 7.5). A thread decodes
+-- the images and the sounds (decoder.lua), and each frame the main thread makes what is ready and then builds the detached nodes,
+-- for a short time, so the game goes on smoothly. What is loaded is held until the node file is the root, is spawned, or its load is cancelled.
 
 local data = require("onlr.library.data")
 
 local ahead = {}
 
--- The seconds of a frame that the main thread spends on what is ready; one file at least, however long it takes.
+-- The seconds of a frame that the main thread spends on what is ready; one file or batch at least, however long it takes.
 local BUDGET = 0.003
 -- What a file counts for in the progress beside its bytes, so a level of small files moves on too.
 local EACH = 2000
+-- What each node of the file counts for in the progress beside the files' weights.
+local NODE_WEIGHT = 500
 
 ---@class onlr.AheadFile
 ---@field kind "image"|"font"|"sound"|"shader"|"tileset"
@@ -26,8 +28,15 @@ local EACH = 2000
 ---@field nextMain integer
 ---@field work love.Channel?
 ---@field results love.Channel?
+---@field nodeCount integer expected number of nodes in the file
+---@field nodesTotal number total progress weight for building nodes
+---@field filesDone number progress weight completed for files
+---@field nodesDone number progress weight completed for nodes
 ---@field total number
 ---@field done number
+---@field builder onlr.BuildJob? incremental node builder once files are loaded
+---@field built onlr.Node? detached prebuilt root waiting for loadRoot or spawn
+---@field buildDone boolean? whether incremental node building finished (or failed cleanly)
 ---@field ended boolean? it was used or cancelled, and holds nothing
 ---@field cancelled boolean?
 
@@ -93,9 +102,13 @@ function ahead.start(path)
     end
   end
   ---@type onlr.AheadJob
-  local job = { path = path, keys = {}, files = {}, decoding = 0, main = {}, nextMain = 1, total = 0, done = 0 }
+  local job = {
+    path = path, keys = {}, files = {}, decoding = 0, main = {}, nextMain = 1,
+    nodeCount = 1, nodesTotal = NODE_WEIGHT, filesDone = 0, nodesDone = 0, total = 0, done = 0,
+  }
   -- the node files are read now, so one that is not there is an error of the call
   data.load("node", path)
+  local build = require("onlr.library.build")
   local seen, toDecode = {}, {}
   local function visit(kind, file, option)
     if kind == "node" then
@@ -123,7 +136,10 @@ function ahead.start(path)
       job.main[#job.main + 1] = entry
     end
   end
-  require("onlr.library.build").files(path, visit)
+  build.files(path, visit)
+  job.nodeCount = math.max(1, build.count(path))
+  job.nodesTotal = job.nodeCount * NODE_WEIGHT
+  job.total = job.total + job.nodesTotal
   if #toDecode > 0 then
     job.work, job.results = love.thread.newChannel(), love.thread.newChannel()
     for _, item in ipairs(toDecode) do
@@ -142,10 +158,10 @@ function ahead.ready(job)
   if job.cancelled then
     return false
   end
-  return job.ended or job.decoding == 0 and job.nextMain > #job.main
+  return job.ended or (job.decoding == 0 and job.nextMain > #job.main and job.buildDone == true)
 end
 
----How much of a load is done, from 0 to 1, by the files' bytes.
+---How much of a load is done, from 0 to 1, by the files' weights and the nodes built.
 ---@param job onlr.AheadJob
 ---@return number
 function ahead.progress(job)
@@ -155,8 +171,26 @@ function ahead.progress(job)
   return job.total > 0 and job.done / job.total or 0
 end
 
--- Makes the next file of a job that can be made now; gives whether there was one.
-local function step(job)
+-- Computes node-build progress fraction in [0, 1] across walk (0..0.2), make (0.2..0.6), and assign (0.6..1.0).
+---@param job onlr.AheadJob
+---@param builder onlr.BuildJob
+local function nodeFraction(job, builder)
+  if builder.phase == "done" then
+    return 1
+  end
+  if builder.phase == "walk" then
+    return math.min(1, builder.walked / job.nodeCount) * 0.2
+  end
+  local count = #builder.ctx.todo
+  local part = count > 0 and math.min(1, (builder.index - 1) / count) or 1
+  if builder.phase == "make" then
+    return 0.2 + part * 0.4
+  end
+  return 0.6 + part * 0.4
+end
+
+-- Makes the next file of a job that can be made now, or steps its detached node build; gives whether work ran.
+local function step(job, deadline)
   local file, decoded
   if job.decoding > 0 then
     local result = job.results:pop()
@@ -165,19 +199,40 @@ local function step(job)
     end
     job.decoding = job.decoding - 1
     file, decoded = job.files[result.index], result.decoded
-  else
+  elseif job.nextMain <= #job.main then
     file = job.main[job.nextMain]
-    if not file then
+    job.nextMain = job.nextMain + 1
+  else
+    if job.buildDone then
       return false
     end
-    job.nextMain = job.nextMain + 1
+    local build = require("onlr.library.build")
+    if not job.builder then
+      job.builder = build.start(job.path)
+    end
+    local builder = job.builder
+    local done = build.step(builder, deadline)
+    job.nodesDone = math.max(job.nodesDone, nodeFraction(job, builder) * job.nodesTotal)
+    job.done = job.filesDone + job.nodesDone
+    if done then
+      job.buildDone = true
+      job.nodesDone = job.nodesTotal
+      job.done = job.total
+      if not builder.failed then
+        job.built = builder.root
+      end
+      job.builder = nil
+      return false
+    end
+    return true
   end
   hold(job, file.kind, file.path, file.option, decoded)
   if decoded then
     -- its pixels or samples are LÖVE's own copy now, and can be large
     decoded:release()
   end
-  job.done = job.done + file.weight
+  job.filesDone = job.filesDone + file.weight
+  job.done = job.filesDone + job.nodesDone
   return true
 end
 
@@ -187,23 +242,31 @@ function ahead.update()
   if #jobs == 0 then
     return
   end
-  local start = love.timer.getTime()
+  local deadline = love.timer.getTime() + BUDGET
   for _, job in ipairs(jobs) do
-    while step(job) do
-      if love.timer.getTime() - start > BUDGET then
+    while step(job, deadline) do
+      if love.timer.getTime() >= deadline then
         return
       end
     end
   end
 end
 
----Ends a load: it lets go of its files, which stay while something else holds them, and the thread takes no more.
+---Ends a load: it lets go of its files and any unused prebuilt nodes, and the thread takes no more.
 ---@param job onlr.AheadJob
 function ahead.stop(job)
   if job.ended then
     return
   end
   job.ended = true
+  if job.builder then
+    require("onlr.library.build").discard(job.builder, data)
+    job.builder = nil
+  end
+  if job.built then
+    require("onlr.library.build").discardNode(job.built, data)
+    job.built = nil
+  end
   if job.work then
     local skipped = 0
     job.work:performAtomic(function(ch)
@@ -235,6 +298,34 @@ function ahead.cancel(job)
     job.cancelled = true
     ahead.stop(job)
   end
+end
+
+---Returns the prebuilt detached root for path if loadAhead built (or started building) it, ending the load.
+---Returns nil when no load exists, files are still loading, or building failed (caller falls back to build.file).
+---@param path string
+---@return onlr.Node?
+function ahead.take(path)
+  for _, job in ipairs(jobs) do
+    if job.path == path then
+      local root = job.built
+      local builder = job.builder
+      if not root and builder then
+        local build = require("onlr.library.build")
+        job.builder = nil
+        build.finish(builder)
+        if not builder.failed then
+          root = builder.root
+        end
+      end
+      if root then
+        job.built = nil
+        ahead.stop(job)
+        return root
+      end
+      return nil
+    end
+  end
+  return nil
 end
 
 ---Ends the load of a node file whose nodes are made, which hold its files now.

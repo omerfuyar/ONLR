@@ -365,6 +365,248 @@ local function assign(node, ctx)
   end
 end
 
+---Counts the total nodes that building path will create (expanding instances, with memoization per file).
+---@param path string
+---@return integer
+function build.count(path)
+  local memo, visiting = {}, {}
+  local function countFile(file)
+    if memo[file] then
+      return memo[file]
+    end
+    if visiting[file] then
+      return 0
+    end
+    visiting[file] = true
+    local ok, fileData = pcall(data.load, "node", file)
+    local total = 0
+    if ok and type(fileData) == "table" then
+      local function countEntry(entry)
+        if type(entry) ~= "table" then
+          return 0
+        end
+        if type(entry.instance) == "table" then
+          local n = type(entry.instance.base) == "string" and countFile(entry.instance.base) or 0
+          if type(entry.instance.changes) == "table" then
+            for _, change in pairs(entry.instance.changes) do
+              if type(change) == "table" and type(change.children) == "table" then
+                for _, child in ipairs(change.children) do
+                  n = n + countEntry(child)
+                end
+              end
+            end
+          end
+          return n
+        end
+        local n = 1
+        if type(entry.children) == "table" then
+          for _, child in ipairs(entry.children) do
+            n = n + countEntry(child)
+          end
+        end
+        return n
+      end
+      total = countEntry(fileData)
+    end
+    visiting[file] = nil
+    memo[file] = total
+    return total
+  end
+  return countFile(path)
+end
+
+-- Releases any asset holds and engine component records on detached nodes that were built ahead and discarded.
+local function discardNodes(list, dataModule)
+  for i = 1, #list do
+    local records = list[i]._records
+    for j = 1, #records do
+      local r = records[j]
+      for k = 1, #r.holds do
+        dataModule.release(r.holds[k])
+      end
+      life.records[r.component] = nil
+    end
+  end
+end
+
+---Releases asset holds and component records of a detached node tree that was never attached.
+---@param root onlr.Node
+---@param dataModule table
+function build.discardNode(root, dataModule)
+  local list = {}
+  local function collect(node)
+    list[#list + 1] = node
+    for _, child in ipairs(node._children) do
+      collect(child)
+    end
+  end
+  collect(root)
+  discardNodes(list, dataModule)
+end
+
+---State of an incremental node build stepped across frames by onlr.tree.loadAhead (DESIGN 7.5).
+---@class onlr.BuildJob
+---@field path string
+---@field ctx onlr.BuildContext
+---@field phase "walk"|"make"|"assign"|"done"
+---@field co thread?
+---@field deadline number
+---@field walked integer
+---@field index integer
+---@field root onlr.Node?
+---@field scope onlr.Scope?
+---@field failed boolean?
+
+-- Nodes processed between deadline checks, keeping timer calls cheap while staying close to the frame budget.
+local STEP_BATCH = 16
+
+---Releases any partial nodes, asset holds, and component records held by an incremental build job.
+---@param job onlr.BuildJob
+---@param dataModule table
+function build.discard(job, dataModule)
+  job.co = nil
+  job.root = nil
+  job.scope = nil
+  job.phase = "done"
+  discardNodes(job.ctx.todo, dataModule)
+  job.ctx.todo = {}
+end
+
+---Starts an incremental build of a node file, stepped by build.step until phase == "done" (DESIGN 7.5).
+---@param path string
+---@return onlr.BuildJob
+function build.start(path)
+  ---@type onlr.BuildContext
+  local ctx = { lenient = false, todo = {} }
+  ---@type onlr.BuildJob
+  local job = { path = path, ctx = ctx, phase = "walk", deadline = 0, walked = 0, index = 1 }
+  local m = maker(ctx)
+  local origNode = m.node
+  local batch = 0
+  m.node = function(entry, scope)
+    local node = origNode(entry, scope)
+    job.walked = job.walked + 1
+    batch = batch + 1
+    if batch >= STEP_BATCH then
+      batch = 0
+      if love.timer.getTime() >= job.deadline then
+        coroutine.yield()
+      end
+    end
+    return node
+  end
+  job.co = coroutine.create(function()
+    return instances.walk(path, m)
+  end)
+  return job
+end
+
+local function makeBatch(job, stop)
+  local todo, ctx, path = job.ctx.todo, job.ctx, job.path
+  for i = job.index, stop do
+    local node = todo[i]
+    node._from = path
+    life.building = node
+    make(node, ctx)
+    job.index = i + 1
+  end
+  life.building = nil
+end
+
+local function assignBatch(job, stop)
+  local todo, ctx = job.ctx.todo, job.ctx
+  for i = job.index, stop do
+    local node = todo[i]
+    life.building = node
+    assign(node, ctx)
+    job.index = i + 1
+  end
+  life.building = nil
+end
+
+---Advances an incremental build until deadline (in love.timer.getTime() seconds) or completion.
+---Errors are caught and discard partial state so the real error surfaces when the node file is used (DESIGN 7.5).
+---@param job onlr.BuildJob
+---@param deadline number
+---@return boolean done
+function build.step(job, deadline)
+  if job.phase == "done" then
+    return true
+  end
+  if job.phase == "walk" then
+    job.deadline = deadline
+    local ok, first, scope = coroutine.resume(assert(job.co))
+    if not ok then
+      job.failed = true
+      build.discard(job, data)
+      return true
+    end
+    if coroutine.status(job.co) == "dead" then
+      job.root, job.scope = first, scope
+      job.co = nil
+      job.phase = "make"
+      job.index = 1
+      if love.timer.getTime() >= deadline then
+        return false
+      end
+    else
+      return false
+    end
+  end
+  local todo = job.ctx.todo
+  while job.phase == "make" do
+    if job.index > #todo then
+      job.phase = "assign"
+      job.index = 1
+      break
+    end
+    local stop = math.min(job.index + STEP_BATCH - 1, #todo)
+    local ok = pcall(makeBatch, job, stop)
+    life.building = nil
+    if not ok then
+      job.failed = true
+      build.discard(job, data)
+      return true
+    end
+    if job.index > #todo then
+      job.phase = "assign"
+      job.index = 1
+      break
+    end
+    if love.timer.getTime() >= deadline then
+      return false
+    end
+  end
+  while job.phase == "assign" do
+    if job.index > #todo then
+      job.phase = "done"
+      return true
+    end
+    local stop = math.min(job.index + STEP_BATCH - 1, #todo)
+    local ok = pcall(assignBatch, job, stop)
+    life.building = nil
+    if not ok then
+      job.failed = true
+      build.discard(job, data)
+      return true
+    end
+    if job.index > #todo then
+      job.phase = "done"
+      return true
+    end
+    if love.timer.getTime() >= deadline then
+      return false
+    end
+  end
+  return job.phase == "done"
+end
+
+---Finishes an in-progress incremental build immediately (used when loadRoot or spawn runs before isReady).
+---@param job onlr.BuildJob
+function build.finish(job)
+  while not build.step(job, math.huge) do end
+end
+
 ---Makes the nodes of a node file, with their components and values. The nodes are not in the tree yet.
 ---@param path string a node file, such as "nodes/coin.lua"
 ---@param lenient boolean? in the node view: problems are noted on their nodes as _errors, and the rest is made
