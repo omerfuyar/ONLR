@@ -190,7 +190,7 @@ end
   - A warning (7.2) reads the stack too, but names the innermost component whose function the engine called, not one whose function that component called: a body that warns is named, and not its world.
   - `onlr.start` sets `love.errorhandler` to `onlr.errors.handler` when nothing set one before. A game may set its own handler, as LÖVE allows, and `onlr.errors.explain(message)`, called in it, gives the same text. Played from the editor, the runner's handler stays, and its screen shows the same text (12.6).
 - Played from the editor, the stopped game still shows its nodes there (12.6).
-- In an exported game the loop does this and nothing else. What serves the editor is not in the project: the engine loads it from the editor's plugin, and only when the editor starts it (12.1).
+- In an exported game the loop does this and nothing else. What serves the editor is not in the project: the engine loads it from the editor's plugin, and only when the editor starts it (12.1). The loop then calls the runner's files twice in each turn, before the events, where they read the link, and between the steps 4 and 5, where they draw over the game, and it times what the game does in its update and in its draw (12.6).
 
 ### 8.2 How the tree is kept
 
