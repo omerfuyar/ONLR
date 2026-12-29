@@ -120,7 +120,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
 | **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
 | **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands (**Panel › onlr › Node › Search** pins it as a panel).                                                                          |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                    |
 
 Tooltips show bound shortcuts dimmed at the end.
 

@@ -30,9 +30,10 @@ local function usesOf(path)
   return found[path]
 end
 
--- Goes to a place that uses a file: the node, chosen in a node view, the block in a graph panel, the script's line in the code editor, or
--- the file where it is edited.
-local function open(use)
+---Goes to a place of the project, such as one that uses a file or that the search found: the node, chosen in a node view, the block in a graph
+---panel, the script's line in the code editor, or the file where it is edited.
+---@param use onlr.editor.Use
+function usedby.open(use)
   if use.node then
     nodeview.showNodes(use.file, { use.node })
   elseif use.block then
@@ -64,7 +65,7 @@ function usedby.show(panel, path)
       end
     end
     entries[#entries + 1] = { label = use.name or labels[use.block] or use.block, tooltip = use.how, onClick = function()
-      open(use)
+      usedby.open(use)
     end }
   end
   if not entries[1] then
