@@ -46,14 +46,14 @@ static struct
 
 // the flags, which shuild reads and prints the help of, as OpenECS's shuild.c does
 static const SHUFlag FLAGS[] = {
-    SHU_FLAG_LIST("-e", "--editor", "PROJECT", &CONFIG.FLAGS.editor, "Then start the editor, on a project's folder if one is named."),
+    SHU_FLAG_LIST("-e", "--editor", "PROJECT", &CONFIG.FLAGS.editor, "Then start the editor, on a project's folder if one is named: a full path, or one from this folder."),
     SHU_FLAG_SWITCH("-i", "--install", &CONFIG.FLAGS.install, "Add the editor to the system's launcher."),
     SHU_FLAG_SWITCH("-u", "--uninstall", &CONFIG.FLAGS.uninstall, "Remove it from the system's launcher."),
     SHU_FLAG_LIST("-t", "--test", "SAMPLE", &CONFIG.FLAGS.tests,
                   "Then run the tests of the samples named, such as gallery, or all samples. Prints pass or FAIL for each."),
     SHU_FLAG_STRING("-j", "--jobs", "N", &CONFIG.FLAGS.jobs,
                     "How many tests run at once, up to 64; 0 runs as many as the computer has processors. (default 0)"),
-    SHU_FLAG_STRING("-o", "--openecs", "FOLDER", &CONFIG.FLAGS.openecs, "The folder of OpenECS's build, relative to this folder. (default 'OpenECS/')"),
+    SHU_FLAG_STRING("-o", "--openecs", "FOLDER", &CONFIG.FLAGS.openecs, "The folder of OpenECS's build: a full path, or one from this folder. (default 'OpenECS/')"),
     SHU_FLAG_STRING("-l", "--love", "PROGRAM", &CONFIG.FLAGS.love, "LÖVE 11.5's executable command or path, or LOVE env var. (default 'love')"),
     SHU_FLAG_STRING("-c", "--compiler", "CC", &CONFIG.FLAGS.compiler, "The compiler that compiles this file again when it changes. (default 'gcc' on Linux, 'clang' on Windows)"),
     SHU_FLAG_SWITCH("-h", "--help", &CONFIG.FLAGS.help, "Show this help message."),
