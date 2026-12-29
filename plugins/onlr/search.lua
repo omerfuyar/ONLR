@@ -1,32 +1,38 @@
 -- The search over everything (DESIGN 13.8): one key opens it, and it finds the project's nodes, files, component types, the
--- blocks of its graphs and the functions that its scripts define, and the editor's functions (similar to Unity's search). Return opens what is chosen. It shows in two
--- places: the palette, a popup below the title bar's box, and the Search panel, which stays open; both show the same results, and
--- what was opened last before anything is typed.
+-- blocks of its graphs and the functions that its scripts define, and the editor's functions (similar to Unity's search), then the texts inside
+-- the project's files (searchtext.lua). Return opens what is chosen. It shows in two places: the palette, a popup below the title bar's box, and
+-- the Search panel, which stays open; both show the same results, and what was opened last before anything is typed.
 
 local ecs = require("ecs")
 local ui = require("ui")
-local fs = require("fs")
+local draw = require("draw")
 local format = require("format")
 local project = require("project")
-local nodeview = require("nodeview")
 local console = require("console")
 local files = require("files")
 local shared = require("shared")
+local fields = require("fields")
+local usedby = require("usedby")
+local searchtext = require("searchtext")
 
 local STYLES = ui.styles()
 local LIMIT = 200 -- the most results that show, so a short query in a big project stays quick
 local RECENT = 10 -- the most results that the search remembers as opened last
 local PALETTE_WIDTH, PALETTE_HEIGHT = 640, 420 -- the palette's size, in layout units
+local KIND_WIDTH, GAP, BAR = 70, 8, 12 -- the width of a result's kind, the room between the parts of its row, and the list's scroll bar's
+local AFTER = 12 -- how many characters of a long line show at least after the first word found in it
 
 ---What the search finds.
 ---@class onlr.editor.Found
----@field kind string Node, File, Type, Function, Block or Command
----@field label string what it is called
+---@field kind string Node, File, Type, Function, Block, Command or Text
+---@field label string what it is called, or the line that holds what is typed
 ---@field detail string where it is, which the search matches too
----@field open fun() what Return does
+---@field place onlr.editor.Use? where it is, which Return goes to
+---@field open fun()? what Return does, for one without a place
 
 local searches = {} ---@type table<ecs.Panel|ecs.Popup, onlr.editor.Search> every open search, by its panel or the palette's popup
-local index -- every item, made again when the project changes
+local index ---@type onlr.editor.Found[]? every item but the texts inside the files, made again when the project changes
+local paths = {} ---@type string[] the project's files, in the index's order
 local target -- the panel that had the focus when the search was opened, for a command that acts on a panel
 
 -- The project's files, apart from what starts with a dot, with their paths from the project's folder.
@@ -58,32 +64,29 @@ local DEFINITIONS = {
 -- The functions that a script defines, such as `function Player:jump(`, `local function step(` and `Player.jump = function(`, with
 -- their lines.
 local function functionsOf(path, out)
-  local whole = fs.read(project.folder() .. path)
-  if not whole then
+  local texts = searchtext.ofScript(path)
+  if not texts then
     return
   end
   local line = 0
-  for text in (whole .. "\n"):gmatch("([^\r\n]*)\r?\n") do
+  for text in (texts.text .. "\n"):gmatch("(.-)\n") do
     line = line + 1
     local name
     for _, definition in ipairs(DEFINITIONS) do
       name = name or text:match(definition)
     end
     if name then
-      local at = line
-      out[#out + 1] = { kind = "Function", label = name, detail = path .. ":" .. at, open = function()
-        files.reveal(path)
-        console.open(path, at)
-      end }
+      out[#out + 1] = { kind = "Function", label = name, detail = path .. ":" .. line, place = { file = path, line = line } }
     end
   end
 end
 
 local function build()
-  local items = {}
+  local items = {} ---@type onlr.editor.Found[]
   local folder = project.folder()
+  paths = {}
   if folder ~= "" then
-    local paths = eachFile(folder, "", {})
+    eachFile(folder, "", paths)
     table.sort(paths)
     for _, path in ipairs(paths) do
       -- the nodes of every node file, its own ones: an instance's are found in its base's file
@@ -91,7 +94,6 @@ local function build()
         local tree = project.tree(path)
         for _, node in ipairs(tree.order or {}) do
           if node.own then
-            local nodePath = node.path
             local detail = path
             if node.tags and #node.tags > 0 then
               local tagged = {}
@@ -100,27 +102,18 @@ local function build()
               end
               detail = path .. "  " .. table.concat(tagged, " ")
             end
-            items[#items + 1] = { kind = "Node", label = node.name or "(no name)", detail = detail, open = function()
-              nodeview.showNodes(path, { nodePath })
-            end }
+            items[#items + 1] = { kind = "Node", label = node.name or "(no name)", detail = detail, place = { file = path, node = node.path } }
           end
         end
       end
       -- the functions of the project's own code, not of the engine and the packages, which it holds as copies, nor of the graphs,
       -- whose code is built from their blocks (DESIGN 6.8)
-      if path:match("%.lua$") and not path:match("^packages/") and not path:match("^nodes/") and path ~= "manifest.lua"
-        and not project.graphKind(path) then
+      if path:match("%.lua$") then
         functionsOf(path, items)
       end
       -- the blocks of every graph, as the graph panel's Ctrl+F finds them, and those of its functions, which open there (DESIGN 13.9)
       for _, block in ipairs(project.graphKind(path) and shared.graphBlocks(path) or {}) do
-        items[#items + 1] = { kind = "Block", label = block.label, detail = block.inside and ("%s  %s"):format(path, block.inside) or path, open = function()
-          files.reveal(path)
-          local show = ecs.service.get("onlr.showBlock")
-          if show then
-            show(path, block.id)
-          end
-        end }
+        items[#items + 1] = { kind = "Block", label = block.label, detail = block.place, place = { file = path, block = block.id } }
       end
       items[#items + 1] = { kind = "File", label = path:match("[^/]*$"), detail = path, open = function()
         openFile(path)
@@ -162,12 +155,13 @@ local function recentItems()
     return {}
   end
   local byKey = {}
-  for _, item in ipairs(index) do
+  for _, item in ipairs(index or {}) do
     byKey[keyOf(item)] = byKey[keyOf(item)] or item
   end
   local items = {}
   for _, key in ipairs(keys) do
-    items[#items + 1] = byKey[key]
+    local kind, label, detail = key:match("^(.-)\n(.-)\n(.*)$")
+    items[#items + 1] = kind == "Text" and searchtext.again(label, detail) or byKey[key]
   end
   return items
 end
@@ -185,7 +179,15 @@ local function open(item)
   if project.folder() ~= "" then
     project.setSetting("recentSearch", keys)
   end
-  item.open()
+  if item.open then
+    item.open()
+    return
+  end
+  local place = assert(item.place)
+  if not place.node then
+    files.reveal(place.file)
+  end
+  usedby.open(place)
 end
 
 ---A search: the Search panel, or the palette.
@@ -230,9 +232,17 @@ function Search:find()
       end
     end
     self.items = {}
+    local functions = {} -- the places of the functions found, whose lines are not found again as texts
     for _, group in ipairs(found) do
       for _, item in ipairs(group) do
         self.items[#self.items + 1] = #self.items < LIMIT and item or nil
+        functions[item.detail] = item.kind == "Function" or nil
+      end
+    end
+    -- the texts inside the files come after every name, as the owner chose on 2026-12-29
+    if #self.items < LIMIT then
+      for _, item in ipairs(searchtext.find(query, paths, LIMIT - #self.items, functions)) do
+        self.items[#self.items + 1] = item
       end
     end
   end
@@ -256,16 +266,95 @@ function Search:choose(i)
   end
 end
 
+-- How wide a text of a result is, and how wide its place is, in a note's size.
+---@param text string
+---@param note boolean?
+---@return number
+local function widthOf(text, note)
+  local size, small = fields.textSizes()
+  return (draw.font("ui"):measure(text, note and small or size, 1))
+end
+
+-- A result's name with what is typed in it in bold: the whole of it where the name holds it, else each of its words. A line that is longer than
+-- its room starts later, after an ellipsis, when the first of them would not show.
+---@param label string
+---@param query string
+---@param room number
+---@return ui.Text
+local function marked(label, query, room)
+  local lower, marks = label:lower(), {}
+  query = query:lower():match("^%s*(.-)%s*$")
+  for needle in query:gmatch(lower:find(query, 1, true) and ".+" or "%S+") do
+    local at, last = lower:find(needle, 1, true)
+    while at and last do
+      marks[#marks + 1] = { at = at, last = last }
+      at, last = lower:find(needle, last + 1, true)
+    end
+  end
+  if not marks[1] then
+    return label
+  end
+  table.sort(marks, function(a, b)
+    return a.at < b.at
+  end)
+  local from, spans = 1, {}
+  local shown = label:sub(1, marks[1].last + AFTER)
+  local width = widthOf(shown)
+  if width > room and marks[1].at > 1 then
+    -- as many characters less as the room lacks, and one for the ellipsis, from where one starts, as one of UTF-8 has several bytes
+    from = math.min(marks[1].at, math.ceil((width - room) / width * #shown) + 2)
+    while label:byte(from) >= 0x80 and label:byte(from) < 0xC0 do
+      from = from - 1
+    end
+    spans[1] = "\u{2026}"
+  end
+  for _, mark in ipairs(marks) do
+    if mark.last >= from then
+      local at = math.max(mark.at, from)
+      if at > from then
+        spans[#spans + 1] = label:sub(from, at - 1)
+      end
+      spans[#spans + 1] = { text = label:sub(at, mark.last), bold = true }
+      from = mark.last + 1
+    end
+  end
+  spans[#spans + 1] = from <= #label and label:sub(from) or nil
+  return spans
+end
+
+-- A result's place in at most half of its row, without its first folders when it is longer, so the name and the file's name both show.
+---@param text string
+---@param room number the width of the row's name and place
+---@return string
+---@return number width
+---@return boolean cut whether it is still wider, so it is cut at its end
+local function placed(text, room)
+  local shown, width = text, widthOf(text, true)
+  while width > room / 2 do
+    text = text:match("/(.*)$")
+    if not text then
+      return shown, room / 2, true
+    end
+    shown = "\u{2026}/" .. text
+    width = widthOf(shown, true)
+  end
+  return shown, width, false
+end
+
 -- The results' rows, only those in view.
 function Search:rows()
   local first, last = ui.range(self.panel, "results", #self.items)
+  local list = ui.rect(self.panel, "results")
+  local room = (list and list.width or PALETTE_WIDTH) - KIND_WIDTH - 2 * GAP - 2 * STYLES.item.padding - BAR
   local rows = {}
   for i = first, last do
     local item = self.items[i]
-    rows[#rows + 1] = ui.row({ style = STYLES.item, gap = 8 }, {
-      ui.text(item.kind, { style = STYLES.note, width = 70 }),
-      ui.text(item.label),
-      ui.text(item.detail, { style = STYLES.note, grow = 1 }),
+    local place, width, cut = placed(item.detail, room)
+    rows[#rows + 1] = ui.row({ style = STYLES.item, gap = GAP }, {
+      ui.text(item.kind, { style = STYLES.note, width = KIND_WIDTH }),
+      -- what does not fit shows whole as the tooltip
+      ui.text(marked(item.label, self.query, room - width), { grow = 1, tooltip = widthOf(item.label) > room - width and item.label or nil }),
+      ui.text(place, { style = STYLES.note, width = cut and width or nil, tooltip = place ~= item.detail and item.detail or nil }),
     })
   end
   return rows, first
@@ -280,7 +369,7 @@ function Search:view()
   local list
   if #self.items == 0 then
     list = ui.list({ id = "results", grow = 1 }, {
-      ui.text(self.query == "" and "Type to find nodes, files, types, blocks, functions and commands." or "Nothing matches the search.",
+      ui.text(self.query == "" and "Type to find nodes, files, types, blocks, functions, commands, and words in your scripts and nodes." or "Nothing matches the search.",
         { style = STYLES.note, wrap = true, selectable = false }),
     })
   else
@@ -440,7 +529,7 @@ end
 
 search.functions = {
   search = { sig = "void()", doc = "Open Search panel", fn = search.open },
-  palette = { sig = "void()", doc = "Quick search across nodes, files, types, and commands", fn = search.palette },
+  palette = { sig = "void()", doc = "Search everything: names, commands, and words in scripts and nodes", fn = search.palette },
   paletteShown = { sig = "value()", doc = "What the palette shows, as a test reads it: its query, each result's kind, name and place, and the chosen one's number; nil when it is closed",
     fn = function()
       local shown = palette()

@@ -104,7 +104,10 @@ local function editorOf(path)
   return kind and PLACES[kind.name]
 end
 
-local function isCode(path)
+---Whether a file is code, a Lua or a GLSL file, which the user's code editor opens.
+---@param path string
+---@return boolean
+function shared.isCode(path)
   return path:match("%.lua$") ~= nil or path:match("%.glsl$") ~= nil
 end
 
@@ -114,7 +117,7 @@ end
 function shared.placeOf(path)
   local place = editorOf(path)
   local program = not place and process.words(process.programOf(path))[1]
-  return place or program and program:match("[^/\\]*$") or isCode(path) and "the code editor" or "the asset viewer"
+  return place or program and program:match("[^/\\]*$") or shared.isCode(path) and "the code editor" or "the asset viewer"
 end
 
 ---Opens a file that ONLR does not edit: with the program that the user chose for its ending (OpenECS-std DESIGN 20), else a Lua or GLSL
@@ -126,7 +129,7 @@ function shared.openOther(path)
     if not opened then
       console.add(("%s did not open: %s"):format(path, tostring(why)), "warn", nil, "onlr")
     end
-  elseif isCode(path) then
+  elseif shared.isCode(path) then
     console.open(path, 1)
   else
     require("viewer").open(project.folder() .. path)
@@ -282,7 +285,8 @@ end
 
 ---The blocks of a graph's file, those of its functions too, as a search lists them (DESIGN 13.7, 13.8).
 ---@param path string
----@return { id: string, label: string, inside: string? }[] each with its label (shared.blockLabel), and the name of the function that holds it
+---@return { id: string, label: string, inside: string?, place: string, values: table? }[] each with its label (shared.blockLabel), the name of
+---the function that holds it, its place in words, the graph and the function, and the values that it holds
 function shared.graphBlocks(path)
   local out = {}
   local file, kind = project.file(path), project.graphKind(path)
@@ -295,7 +299,9 @@ function shared.graphBlocks(path)
     -- a block that uses a function is called by the function's name, which the graph's own file gives (DESIGN 6.8)
     local known = types and wires.withFunctions(types, data, f, kind)
     for _, block in ipairs(type(holder.blocks) == "table" and holder.blocks or {}) do
-      out[#out + 1] = { id = block.id, label = shared.blockLabel(block, known), inside = f and tostring(f.name) or nil }
+      local inside = f and tostring(f.name) or nil
+      out[#out + 1] = { id = block.id, label = shared.blockLabel(block, known), inside = inside, place = inside and path .. "  " .. inside or path,
+        values = block.values }
     end
   end
   return out
