@@ -129,8 +129,7 @@ return { de = { hud = { hello = "Hallo" }, menu = { start = "Starten" } } }
 - A text that a script sets is the script's: a change of the language leaves it, and sets only the properties whose texts are still those that the engine gave. A script that makes a text, such as a score, makes it with `onlr.translate(id, ...)`, which gives the text of an id now, with what the translator takes beside it, such as smiti18n's values for its `%{name}`s: `onlr.translate("hud.score", { score = 5 })`. Made each frame, it follows the language.
 - A `list` or a `group` of such strings is translated item by item.
 - The limits, as they are now:
-  - The node view shows the ids, as the preview has no language: the top node, which holds it, is not loaded there (6.5).
-  - The inspector edits the id as a text, and does not show its translation, nor offer the ids that the languages hold.
+  - The preview loads `manifest.topNode` and runs its components' `loadEditor` callbacks (12.3), so a node view shows translated text when the top node has a translator component such as `smiti18n.language` (11.16); the inspector still edits the id as a text, and does not show its translation, nor offer the ids that the languages hold.
   - A translated text that a script has set does not come back to its id: the script sets it again, or `onlr.translate`s it.
 
 ### 7.5 Loading ahead

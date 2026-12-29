@@ -66,5 +66,108 @@ check.run(function()
   language:setEnabled(true)
   check.equal(text("Title"), "Welcome", "turned on, the texts come back")
 
+  -- Live reloading of languages/ files (DESIGN 11.16): edited and added files show without restarting, broken files warn
+  -- and keep the previous working translations, and reload() refreshes immediately on demand.
+  local function cleanup()
+    love.filesystem.remove("languages/en.lua")
+    love.filesystem.remove("languages/fr.lua")
+    love.filesystem.remove("languages")
+  end
+  cleanup()
+  local okLive, liveErr = pcall(function()
+    assert(love.filesystem.createDirectory("languages"))
+    local topHud = onlr.tree.top.components.hud
+    topHud.told = nil
+
+    -- 1. Edit languages/en.lua on disk (via save-dir override): watch picks it up automatically and notifies languageChanged.
+    assert(love.filesystem.write("languages/en.lua", [[
+return {
+  en = {
+    menu = { title = "Welcome live!", start = "Go live", onlyEnglish = "Only in English" },
+    hud = { hello = "Hello live", score = "Score: %{score}", tips = { jump = "Jump live", run = "Run live" } },
+    story = { line = "Live [wave]sea[/wave]." },
+  },
+}
+]]))
+    check.frames(35) -- > 0.5 s at 1/60
+    check.equal(text("Title"), "Welcome live!", "edited language file live-reloads top node text")
+    check.equal(text("Start"), "Go live", "edited language file live-reloads root text")
+    check.equal(hud.greeting, "Hello live", "edited language file live-reloads script properties")
+    check.equal(hud.tips[2], "Run live", "edited language file live-reloads translated lists")
+    check.equal(topHud.told, "en", "live reload sends languageChanged to the language's node")
+
+    -- 2. Save a syntax error: warns and keeps the previous working translations until fixed.
+    topHud.told = nil
+    assert(love.filesystem.write("languages/en.lua", "return { en = { broken "))
+    check.frames(35)
+    check.equal(text("Title"), "Welcome live!", "syntax error keeps previous translations")
+    check.equal(topHud.told, nil, "failed live reload does not send languageChanged")
+
+    -- 3. Save a valid Lua table with an invalid smiti18n value (a number): rolls back cleanly and keeps previous translations.
+    assert(love.filesystem.write("languages/en.lua", "return { en = { bad = 123 } }"))
+    check.frames(35)
+    check.equal(text("Title"), "Welcome live!", "invalid smiti18n value rolls back and keeps previous translations")
+
+    -- 4. Fix the file: live reload resumes automatically.
+    assert(love.filesystem.write("languages/en.lua", [[
+return {
+  en = {
+    menu = { title = "Welcome fixed!", start = "Start", onlyEnglish = "Only in English" },
+    hud = { hello = "Hello", score = "Score: %{score}", tips = { jump = "Jump with Space", run = "Run with Shift" } },
+    story = { line = "The [wave]sea[/wave] is calm." },
+  },
+}
+]]))
+    check.frames(35)
+    check.equal(text("Title"), "Welcome fixed!", "fixing the file resumes live reload")
+    check.equal(topHud.told, "en", "recovered live reload sends languageChanged")
+
+    -- 5. Add a brand-new language file while running and switch to it.
+    assert(love.filesystem.write("languages/fr.lua", [[
+return {
+  fr = {
+    menu = { title = "Bienvenue", start = "Jouer" },
+    hud = { hello = "Bonjour" },
+  },
+}
+]]))
+    language.language = "fr"
+    check.frames(2)
+    check.equal(text("Title"), "Bienvenue", "a newly added language file works live without restarting")
+    check.equal(text("Only"), "Only in English", "and falls back to the fallback language")
+    language.language = "en"
+    check.frames(2)
+
+    -- 6. Manual language:reload() reloads immediately even when size and modtime match, and reports errors cleanly.
+    assert(love.filesystem.write("languages/en.lua", [[
+return {
+  en = {
+    menu = { title = "Welcome FIXED!", start = "Start", onlyEnglish = "Only in English" },
+    hud = { hello = "Hello", score = "Score: %{score}", tips = { jump = "Jump with Space", run = "Run with Shift" } },
+    story = { line = "The [wave]sea[/wave] is calm." },
+  },
+}
+]]))
+    local okReload = language:reload()
+    check.equal(okReload, true, "manual language:reload() succeeds")
+    check.equal(text("Title"), "Welcome FIXED!", "manual reload applies same-size edit immediately")
+
+    -- 7. loadEditor() translates in preview when enabled and clears translator when disabled.
+    onlr.setTranslator(nil)
+    check.equal(text("Title"), "menu.title", "without translator, shows id")
+    language:loadEditor()
+    check.equal(text("Title"), "Welcome FIXED!", "loadEditor() installs translator for node views")
+    language:setEnabled(false)
+    language:loadEditor()
+    check.equal(text("Title"), "menu.title", "loadEditor() clears translator when disabled")
+    language:setEnabled(true)
+    language:loadEditor()
+    check.equal(text("Title"), "Welcome FIXED!", "loadEditor() restores translator when enabled")
+  end)
+  cleanup()
+  if not okLive then
+    error(liveErr, 0)
+  end
+
   check.equal(rawget(_G, "i18n"), nil, "the library sets no global")
 end)

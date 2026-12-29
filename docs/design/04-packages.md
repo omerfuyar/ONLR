@@ -634,14 +634,15 @@ language.language = "de"   -- every translated text is German from the next fram
 ```
 
 - A script that sets `language` or `fallback` changes the texts in the next frame, as a field of every package does (11.3), and the language's node is told `languageChanged(language)`. A language whose file the folder lacks is an error that names the file.
-- `getLanguages()` gives the names of the folder's files, such as `{ "de", "en", "tr" }`, for a menu of languages.
+- `getLanguages()` gives the names of the folder's files, such as `{ "de", "en", "tr" }`, for a menu of languages. `reload()` re-reads every `.lua` file in `languages/`, refreshes translated properties, and sends `languageChanged(language)` to its node.
+- Live reloading: in unpacked runs (`not love.filesystem.isFused()`), `smiti18n.language` checks `languages/*.lua` metadata every 0.5 seconds in `update` (and when switching `language`/`fallback` to a newly added file). When any file is added, removed, or changed, all language files are parsed first and loaded atomically; if any file has a syntax error, invalid table, or missing active language, `smiti18n.language` keeps the previous working translations and logs `onlr.warn` naming the broken file until it is fixed. On success it updates every translated property and sends `languageChanged(language)` so dynamic `onlr.translate(...)` scripts refresh too.
+- In the editor's preview, `loadEditor()` loads `languages/` and sets the translator from `manifest.topNode` (12.3), so node views show translated text and refresh immediately whenever a file in `languages/` is saved on disk (12.5). Disabling `smiti18n.language` clears the translator.
 - Turned off, the component takes the translator back, and the texts show their ids.
 - smiti18n's own functions are the script's, through `require("smiti18n")`: a plural by `count`, a list of languages in their order of preference, numbers, money and dates written as a language writes them. `onlr.translate(id, values)` gives its text with values (7.4).
 - `library/` holds the files of smiti18n's folder `smiti18n/`, as its author ships them: it keeps every rule of 11.2, and reads its files with `love.filesystem`, inside a `.love` too, so ONLR changes nothing in it. Its repository's `locales/`, a phrase book of 650 phrases of games in 53 languages, is not shipped: a game's texts are its own.
 - The limits, as they are now:
-  - The languages' files load once, when the component first loads: a file changed while the game runs shows at the next run.
   - smiti18n reads a list of a language's file by its keys, not by numbers: `hud.tips.jump`, not `hud.tips.1`.
-  - The node view and the inspector show ids (7.4).
+  - The inspector edits and shows ids (7.4). Live reload in the running game detects changes by file names, sizes, and modification times (`modtime`, 1-second resolution in LÖVE); a script can call `reload()` directly to force an immediate reload.
 
 ### 11.17 State machines
 

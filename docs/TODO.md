@@ -72,7 +72,7 @@ Pending areas, planned with the owner before building:
 
 - **Open package limits (DESIGN 11.4–11.18):**
   - `binser`: threaded writes.
-  - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
+  - `smiti18n`: showing translated text in Inspector; offering translation IDs.
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
   - `astar`: Jump Point Search.
   - `onlr.grid` / Tiles: grid-level properties.
@@ -107,6 +107,7 @@ Pending areas, planned with the owner before building:
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **OpenECS follow-ups:** consider `ui.graph` for running-game frame times.
 - **Editor: layers and matrices UI (plan with the owner):** Project settings show and change `manifest.lua`'s `layers`, the symmetric `collisions` and the directed `shadows` matrices (`plugins/onlr/settings.lua`, `layerrows.lua`); a renamed layer changes its name in the node files too.
+- **Editor: preview translator edge cases (`plugins/onlr/runner/preview.lua`):** clear `onlr.setTranslator(nil)` before `loadTop()` (matching `richtext.clear()`) so removing `smiti18n.language` from `topNode` clears translation without restarting the preview, and re-translate `translate = true` fields in `handlers.change` when edited incrementally in Inspector.
 - **Editor: rotated/flipped tile stamp preview:** draw the Brush stamp preview tiles in `plugins/onlr/nodeviewdraw.lua` (`drawTiles`) when the grid node is rotated or flipped (currently only outlines show).
 - **Editor: painting on multiple grids at once:** support painting across multiple selected `onlr.grid` nodes simultaneously in `plugins/onlr/nodeviewtools.lua` and `nodeviewdraw.lua`.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
