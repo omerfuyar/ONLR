@@ -1,6 +1,7 @@
 -- The editor's test of what uses a file (DESIGN 13.7, 16): the inspector's row Used by and the menu Show uses, there and in the files panel,
--- which goes to a node, and to a block in its graph's function, as Search does too (13.8); and a rename, which changes what names the file in
--- every node file, graph and tileset, says which lines of scripts still name it, and is a record of the history, which an undo goes past (13.6).
+-- which goes to a node, and to a block in its graph's function, as Search does too (13.8); a rename, which changes what names the file in
+-- every node file, graph and tileset, says which lines of scripts still name it, and is a record of the history, which an undo goes past (13.6),
+-- and which gives each file its text back, also where something named the new path before; and the names that no component can have (6.1).
 -- Runs beside editortest.lua on a copy of the sample of its own.
 
 local help = dofile("editorhelp.lua")
@@ -339,6 +340,103 @@ return {
     test.match(asked(), 1, "the user is asked once, at the first rename")
     test.call("history.goTo", project, position - 1)
     help.settle(test)
+
+    -- nodes that name what is not there, as a script or an image that is gone, before a rename gives a file that name: an undo leaves them their
+    -- names, and gives back only those that the rename changed; so does a redo, and a move of two files, which is one change (DESIGN 13.6)
+    local GAPS = "nodes/gaps.lua"
+    help.write(GAPS, [[
+return {
+  format = 1,
+  id = "g4p000",
+  name = "Gaps",
+  components = { door = {}, thing = { picture = "images/coin.png" } },
+  children = {
+    { id = "g4p001", name = "Gone", components = { gate = {}, thing = { picture = "images/gold.png" } } },
+    { id = "g4p002", name = "Away", components = { thing = { picture = "pictures/coin.png" } } },
+  },
+}
+]])
+    help.write("images/gem.png", read(COIN))
+    help.makeFolder(test, "pictures")
+    help.settle(test)
+    help.write(GAPS, test.call("onlr.text", GAPS))
+    help.settle(test)
+    local function undone(what, change)
+      local first, done = read(GAPS), test.call("onlr.historyState").position
+      change()
+      local second, now = read(GAPS), test.call("onlr.historyState").position
+      check(second ~= first and now > done, what .. " changes the names in the file:\n" .. second)
+      for _, step in ipairs({ { done, first, "undo" }, { now, second, "redo" }, { done, first, "second undo" } }) do
+        test.call("history.goTo", project, step[1])
+        check(read(GAPS) == step[2], ("the %s of %s gives the file its text:\n%s"):format(step[3], what, read(GAPS)))
+      end
+      help.settle(test)
+    end
+    undone("a rename of an image", function()
+      rename(COIN, "images/gold.png")
+    end)
+    undone("a rename of an ira-script", function()
+      rename(DOOR, "ira-scripts/gate.lua")
+    end)
+    undone("a rename in the files panel", function()
+      choose(DOOR)
+      test.key("F2")
+      test.wait()
+      test.key("Ctrl+A")
+      test.text("gate.lua")
+      test.key("Return")
+      check(waitUntil(test, function() return help.exists("ira-scripts/gate.lua") end, 4), "the files panel renames the ira-script")
+    end)
+    undone("a move of two files", function()
+      local x, y = tile(COIN)
+      local box, state = test.rect(files), test.panel(files).test
+      local gem, folder = state.tileRects["images/gem.png"], state.treeRects.pictures
+      test.click(x, y)
+      test.click(box.x + gem.x + gem.width / 2, box.y + gem.y + gem.height / 2, 1, "Ctrl")
+      test.drag(x, y, box.x + folder.x + folder.width / 2, box.y + folder.y + folder.height / 2)
+      check(waitUntil(test, function() return help.exists("pictures/coin.png") and help.exists("pictures/gem.png") end, 4), "the files panel moves both images")
+    end)
+
+    -- a name that is taken for a component, or is none in Lua, is refused, and nothing changes; an ira-script has the name lamp (DESIGN 6.1)
+    test.call("onlr.newGraph", "ira-scripts/lamp.lua")
+    test.call("onlr.newScript", "components/bump/speed.lua")
+    test.call("onlr.save")
+    local names = test.call("onlr.historyState")
+    local function refused(from, to, message)
+      local ok, why = test.call("onlr.renameFile", from, to)
+      test.match(why, message, to .. " is refused")
+      check(not ok and help.exists(from) and not help.exists(to), from .. " stays where it is")
+    end
+    refused("components/shop.lua", "components/lamp.lua", "ira-scripts/lamp.lua has the name lamp already.")
+    refused("ira-scripts/lamp.lua", "ira-scripts/shop.lua", "components/shop.lua has the name shop already.")
+    refused("components/shop.lua", "components/lamp/small.lua", "ira-scripts/lamp.lua has the name lamp already.")
+    refused("components/shop.lua", "components/foes.lua", "The folder components/foes/ has the name foes already.")
+    refused("components/foes", "components/shop", "components/shop.lua has the name shop already.")
+    refused("components/foes", "components/onlr", "The package onlr has the name onlr already.")
+    refused("components/shop.lua", "components/my-shop.lua", "my-shop cannot be a component's name: it takes letters, digits and _, and no digit first.")
+    refused("components/foes", "components/2 foes", "2 foes cannot be a component's name: it takes letters, digits and _, and no digit first.")
+    refused("components/shop.lua", "components/end.lua", "end is a word of Lua, so it cannot be a component's name.")
+    test.match(select(2, test.call("onlr.newScript", "components/foes/bat/wing.lua")), "components/foes/bat.lua has the name foes.bat already.",
+      "so is a new script")
+    test.match(select(2, test.call("onlr.newGraph", "ira-scripts/foes/bat.lua")), "components/foes/bat.lua has the name foes.bat already.", "a new ira-script")
+    test.match(select(2, test.call("onlr.addPackage", "bump")), "The folder components/bump/ has the name bump already, so the package is not added.", "and a package")
+    check(not help.exists("components/foes/bat") and not help.exists("ira-scripts/foes") and not help.exists("packages/bump"), "and nothing comes")
+    test.match(test.call("onlr.historyState"), names, "nothing is recorded")
+    -- in the files panel, the field stays, and the panel says why
+    choose("components/shop.lua")
+    test.key("F2")
+    test.wait()
+    test.key("Ctrl+A")
+    test.text("lamp.lua")
+    test.key("Return")
+    test.wait()
+    test.match({ test.panel(files).test.message, help.exists("components/shop.lua") }, { "ira-scripts/lamp.lua has the name lamp already.", true },
+      "the files panel says why")
+    test.key("Escape")
+    -- a script with an init.lua has the folder for itself, so a file beside it is a module and has any name; a file that is no Lua file has any too
+    for _, move in ipairs({ { "shared/prices.lua", "shared/init.lua" }, { "shared", "components/till" }, { "components/shop.lua", "components/till/my-shop.lua" } }) do
+      rename(move[1], move[2])
+    end
 
     -- LÖVE and the editor find these by their names, so nothing needs to name them
     choose("main.lua")

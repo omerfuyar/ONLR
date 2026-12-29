@@ -247,7 +247,16 @@ local function copyIn(name)
   if not src then
     return false, ("ONLR's %s package is not in %spackages/."):format(name, home())
   end
-  local done, why = copyFolder(src, absolute("packages/" .. name))
+  local folder = "packages/" .. name
+  local coming = { [folder] = "folder" }
+  for _, dir in ipairs({ "/components", "/ira-scripts" }) do
+    coming[folder .. dir] = fs.info(src .. dir) and "folder" or nil
+  end
+  local refused = cache.typeRefused(folder, coming)
+  if refused then
+    return false, refused:gsub("%.$", "") .. ", so the package is not added."
+  end
+  local done, why = copyFolder(src, absolute(folder))
   if not done then
     return false, ("%s could not be copied: %s"):format(name, tostring(why))
   end

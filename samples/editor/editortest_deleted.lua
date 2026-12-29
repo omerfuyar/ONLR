@@ -166,7 +166,8 @@ return {
     undoBrings(GRAPH)
     check(waitUntil(test, function() return graphs() == GRAPH end, 4), "until it is back: " .. graphs())
 
-    -- a script that the viewer shows is read again when a code editor saves it: its second page's line numbers come
+    -- a script that the viewer shows is read again when a code editor saves it: its second page's line numbers come; and it shows no more when its
+    -- folder goes, of which the disk tells nothing but the folder (13.6)
     local viewer = test.rect(panelOf(test, "viewer.file"))
     local function lower()
       local least = 255
@@ -177,13 +178,16 @@ return {
       end
       return least
     end
-    help.write("components/shown.lua", "return {}\n")
+    help.makeFolder(test, "components/seen")
+    help.write("components/seen/shown.lua", "return {}\n")
     settle(test)
-    test.call("viewer.show", help.here(test) .. "components/shown.lua")
+    test.call("viewer.show", help.here(test) .. "components/seen/shown.lua")
     test.wait(0.3)
     local empty = lower()
-    help.write("components/shown.lua", ("-- a line\n"):rep(100) .. "return {}\n")
+    help.write("components/seen/shown.lua", ("-- a line\n"):rep(100) .. "return {}\n")
     check(waitUntil(test, function() return lower() < empty - 40 end, 4), "the viewer shows the file as it is on disk now")
+    assert(os.rename("components/seen", "seen.away"))
+    check(waitUntil(test, function() return lower() >= empty end, 4), "and no more of it once its folder is gone")
     help.noFault(test)
   end,
 }

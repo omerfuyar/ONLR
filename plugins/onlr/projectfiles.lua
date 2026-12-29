@@ -38,6 +38,9 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field file string?
 ---@field paths string[]
 
+---The texts of the data files before and after a rename, by the path that each has once it is done.
+---@alias onlr.editor.Turns table<string, { was: string, now: string }>
+
 ---@class onlr.editor.Project
 ---@field folder string the project's folder, ending with a slash
 ---@field files table<string, onlr.editor.File>
@@ -57,6 +60,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
 ---@field formerNames table<string, table<string, true>> the names that a renamed file had before, by the name that it has now (DESIGN 13.6)
+---@field renames table<any, table<string, onlr.editor.Turns>> what each rename did, by the change that it is part of and its two paths, for its undo and its redo (DESIGN 13.6)
 ---@field aside table<integer, table<string, onlr.editor.File>> the files that each change of the files panel's took away, by their paths, as the editor held them (DESIGN 13.6)
 ---@field watch fs.watch? the watch of the project's folder and the folders in it
 ---@field gone true? the project's folder is gone, and the project closes
@@ -494,6 +498,86 @@ local function scanTypes()
     writeFile(".onlr/components.lua", table.concat(lines, "\n") .. "\n")
   end
   return changed
+end
+
+-- Why files and folders cannot come to the project's folder as component types, or nil: a part of the path that the user names is no name in Lua, or
+-- another script, ira-script, folder or package has the name, when the engine refuses both (DESIGN 6.1). What is beside a script's init.lua is the
+-- script's own, such as a module, and no type (3.1).
+---@param to string the path that the user names
+---@param coming table<string, string> what comes, "file" or "folder" by its path: at that path, and for a folder what is in it
+---@param from string? what a rename takes away for it
+---@return string? why
+local function typeRefused(to, coming, from)
+  -- what is at a path once the change is made
+  local function at(path)
+    local leaves = from and (path == from or path:sub(1, #from + 1) == from .. "/")
+    local info = not leaves and fs.info(absolute(path)) or nil
+    return coming[path] or info and info.type
+  end
+  -- a package's types are in a space of its name
+  local function hasTypes(package)
+    return at("packages/" .. package .. "/components") or at("packages/" .. package .. "/ira-scripts")
+  end
+  -- what else than a path has a name in the components/ and ira-scripts/ of a place, "" or a package's folder: a file, or a folder when asked for
+  local function holder(place, name, path, folders)
+    local script, graph = place .. "components/" .. name, place .. "ira-scripts/" .. name
+    for _, file in ipairs({ script .. ".lua", script .. "/init.lua", graph .. ".lua" }) do
+      if file ~= path and at(file) == "file" then
+        return file
+      end
+    end
+    for _, folder in ipairs(folders and { script, graph } or {}) do
+      if folder .. "/init.lua" ~= path and at(folder) == "folder" then
+        return "The folder " .. folder .. "/"
+      end
+    end
+  end
+  local function taken(held, name)
+    return held and ("%s has the name %s already."):format(held, (name:gsub("/", "."))) or nil
+  end
+  local function refused(path, kind)
+    local package = kind == "folder" and path:match("^packages/([^/]+)$")
+    if package then
+      return hasTypes(package) and taken(holder("", package, path, true), package) or nil
+    end
+    local place = path:match("^packages/[^/]+/") or ""
+    local dir, inner = path:sub(#place + 1):match("^([^/]+)/(.+)$")
+    if inner and kind == "file" then
+      inner = inner:match("^(.+)%.lua$")
+      inner = inner and dir == "components" and inner:gsub("(.)/init$", "%1") or inner
+    end
+    if not inner or dir ~= "components" and dir ~= "ira-scripts" then
+      return nil
+    end
+    local name
+    for part in inner:gmatch("[^/]+") do
+      if not format.isName(part) then
+        -- a file of a folder that moves is no more a type than before
+        return path == to and (part:match("^[%a_][%w_]*$") and ("%s is a word of Lua, so it cannot be a component's name."):format(part)
+          or ("%s cannot be a component's name: it takes letters, digits and _, and no digit first."):format(part)) or nil
+      end
+      name = name and name .. "/" .. part or part
+      local whole = kind == "file" and name == inner
+      if not whole and dir == "components" and at(place .. "components/" .. name .. "/init.lua") then
+        return nil
+      end
+      local held = holder(place, name, path, whole) or place == "" and name == part and hasTypes(part) and "The package " .. part
+      if held then
+        return taken(held, place:gsub("^packages/", "") .. name)
+      end
+    end
+  end
+  local paths = {}
+  for path in pairs(coming) do
+    paths[#paths + 1] = path
+  end
+  table.sort(paths)
+  for _, path in ipairs(paths) do
+    local why = refused(path, coming[path])
+    if why then
+      return why
+    end
+  end
 end
 
 -- The history
@@ -1254,6 +1338,7 @@ cache.tree = tree
 cache.ordered = ordered
 cache.forgetTypes = forgetTypes
 cache.scanTypes = scanTypes
+cache.typeRefused = typeRefused
 cache.emitChanged = emitChanged
 cache.dropHistory = dropHistory
 cache.push = push
