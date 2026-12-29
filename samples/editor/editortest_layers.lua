@@ -43,6 +43,19 @@ return {
 }
 ]])
 
+-- a component that shows in a node view how the manifest scales images: green for nearest, red for linear
+help.write("components/lens.lua", [[
+local Lens = {}
+
+function Lens:drawEditor()
+  local nearest = love.graphics.getDefaultFilter() == "nearest"
+  love.graphics.setColor(nearest and 0 or 1, nearest and 1 or 0, 0)
+  love.graphics.rectangle("fill", 0, 0, 40, 40)
+end
+
+return Lens
+]])
+
 return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
@@ -218,6 +231,59 @@ return {
     press("layer:add")
     check(shows("layer:16") and shows("collisions:1:16") and not shows("layer:new"), "with 16 layers the + is dimmed")
     test.match(tostring(select(2, test.call("onlr.addLayer", "more"))), "A project has at most 16 layers.", "and a script is told")
+
+    -- the preview has the manifest as the editor holds it, which is not saved here: a light may be on a layer that was just added, and images
+    -- are scaled as Project settings says. A light on a layer that is not there fails, and its world with it
+    help.write("nodes/lamp.lua", [[
+return {
+  format = 1,
+  id = "l4mp00",
+  name = "Lamp",
+  components = { lens = {} },
+  children = {
+    { id = "l4mp01", name = "Room", posX = 100, components = { shadows = { world = {} } }, children = {
+      { id = "l4mp02", name = "Light", components = { shadows = { light = { layer = "l4" } } } },
+    } },
+  },
+}
+]])
+    help.waitTypes(test, { "lens", "shadows.light", "shadows.world" })
+    test.call("onlr.openFile", "nodes/lamp.lua")
+    local lamp ---@type integer
+    check(waitUntil(test, function()
+      for _, panel in ipairs(test.panels()) do
+        local state = panel.type == "onlr.view" and test.panel(panel.id).test
+        if state and state.file == "nodes/lamp.lua" and state.drawn then
+          lamp = panel.id
+          return true
+        end
+      end
+    end), "the lamp's file shows")
+    local function fails()
+      for _, icon in ipairs(test.panel(lamp).test.icons) do
+        if icon.failed then
+          return true
+        end
+      end
+      return false
+    end
+    local function lens()
+      local view = test.rect(lamp)
+      return test.pixel(view.x + 60, view.y + 60)
+    end
+    test.wait(0.5)
+    check(not fails(), "a light on a layer that is not saved yet works")
+    test.call("onlr.setValues", "nodes/lamp.lua", { "l4mp02" }, "shadows.light", { layer = "nowhere" }, "Set layer", "")
+    check(waitUntil(test, fails), "one on a layer that is not there fails")
+    test.key("Ctrl+Z")
+    check(waitUntil(test, function()
+      return not fails()
+    end), "and works again after an undo")
+    check(lens() == "#FF0000", "images are scaled linear without a default filter")
+    test.call("onlr.setManifest", "defaultFilter", "nearest")
+    check(waitUntil(test, function()
+      return lens() == "#00FF00"
+    end), "and as the default filter says once it is chosen")
 
     -- a component that does not load says nothing of its texts, so one that has the layer's name keeps the layer, and it is not renamed
     help.write("components/broken.lua", "return nil + 1\n")

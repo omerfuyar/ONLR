@@ -262,8 +262,8 @@ local function oweFrames(path)
   end
 end
 
--- Sends the node files and the graphs that the editor holds otherwise than the preview does (DESIGN 12.2): those of paths, which changed in the
--- editor or on disk, or every node file with changes, when the preview starts. A file's text is the one that its last change wrote,
+-- Sends the node files, the graphs, the tilesets and the manifest that the editor holds otherwise than the preview does (DESIGN 12.2): those of
+-- paths, which changed in the editor or on disk, or each with changes, when the preview starts. A file's text is the one that its last change wrote,
 -- or the one on disk when it does not load, so the preview fails on it too and empties its views (DESIGN 4.2).
 local function sendFiles(paths)
   if not (preview and preview.ready) then
@@ -275,7 +275,7 @@ local function sendFiles(paths)
   local owe = {}
   local all = paths
   if not all then
-    all = {}
+    all = { "manifest.lua" }
     for _, list in ipairs({ project.nodeFiles(), project.heldFiles("graph"), project.heldFiles("tileset") }) do
       for _, path in ipairs(list) do
         all[#all + 1] = path
@@ -285,8 +285,10 @@ local function sendFiles(paths)
   for _, path in ipairs(all) do
     local file = project.file(path)
     -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
-    -- and a tileset's, so the grids draw the change of its inspector before it is saved (DESIGN 13.10)
-    local held = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset")
+    -- and a tileset's, so the grids draw the change of its inspector before it is saved (DESIGN 13.10); and the manifest's, so a node may be
+    -- on a layer that was added just before (DESIGN 13.2)
+    local held = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset"
+      or file.kind == "manifest" and not file.missing)
     local text = held and (file.text or file.disk)
     if paths and held and file.missing then
       -- a file that went, such as a base that was deleted, whose instances show so (DESIGN 13.6)
@@ -298,8 +300,8 @@ local function sendFiles(paths)
       send(preview, { type = "file", path = path }, text)
       if file.kind == "node" then
         owe[#owe + 1] = path
-      elseif project.graphKind(path) == "shader" or file.kind == "tileset" then
-        -- every view draws again for an ira-shader, and for a tileset, which the preview does not know who reads
+      elseif project.graphKind(path) == "shader" or file.kind == "tileset" or file.kind == "manifest" then
+        -- every view draws again for an ira-shader and for the manifest, and for a tileset, which the preview does not know who reads
         owe.all = true
       end
     end

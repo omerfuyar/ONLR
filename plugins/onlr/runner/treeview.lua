@@ -338,6 +338,14 @@ local function byte(value)
   return math.floor(math.min(math.max(value, 0), 1) * 255 + 0.5)
 end
 
+-- LÖVE's drawing state as a game starts with it. love.graphics.reset takes the default filter back too, which the manifest sets (DESIGN 3.2),
+-- so what a component makes while it draws, such as a font or a canvas, is scaled as in the game.
+local function fresh()
+  local min, mag, anisotropy = love.graphics.getDefaultFilter()
+  love.graphics.reset()
+  love.graphics.setDefaultFilter(min, mag, anisotropy)
+end
+
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
 ---(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
@@ -384,7 +392,7 @@ function treeview.draw(view, root, hidden, chosen)
     love.graphics.setScissor()
     love.graphics.setStencilTest()
   else
-    love.graphics.reset()
+    fresh()
   end
   place()
   love.graphics.clear(0, 0, 0, 0)
@@ -526,7 +534,7 @@ function treeview.draw(view, root, hidden, chosen)
   end
   -- each node's marks, as a camera's frame, above every node and outside every group, so no shader shades them (DESIGN 6.5), and with
   -- LÖVE's own font and line, whatever the running game set
-  love.graphics.reset()
+  fresh()
   place()
   local done = {}
   for _, node in ipairs(marked) do
