@@ -61,7 +61,6 @@ Pending areas, planned with the owner before building:
 
 ## Export
 
-- **Linux AppImage and icon:** packaging a single-file AppImage (`appimagetool`) and a `.desktop` entry with the game's icon.
 - **Windows 32-bit and ARM:** not planned unless asked for.
 - **macOS (for later):** bundling into `love.app` and updating `Info.plist`; signing waits for a Mac.
 - **iOS (waits for a Mac):** download `love-11.5-ios-source.zip` and `love-11.5-apple-libraries.zip` under Needs, unify `android.packageId` into shared `appId` (decided 2026-12-04); open whether ONLR stops at an Xcode project or runs `xcodebuild` on macOS.

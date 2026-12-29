@@ -44,6 +44,143 @@ function exporthelp.writeTar(test, path, files)
   help.write(path, (assert(test.call("compress.gzip.pack", assert(test.call("compress.tar.pack", files)), 0))))
 end
 
+---Independently reads an uncompressed SquashFS 4.0 image embedded at `offset` inside `bytes` (e.g. a Type-2 AppImage),
+---returning entries keyed by relative path with `{ kind, executable, data, target }` (DESIGN 14.2, 16).
+---@param bytes string
+---@param offset integer byte offset where the SquashFS superblock begins
+---@return table<string, { kind: "dir"|"file"|"symlink", executable: boolean?, data: string?, target: string? }>
+function exporthelp.readSquashfs(bytes, offset)
+  local function r16(at)
+    local a, b = bytes:byte(at + 1, at + 2)
+    return a + b * 256
+  end
+  local function rs16(at)
+    local v = r16(at)
+    return v >= 32768 and v - 65536 or v
+  end
+  local function r32(at)
+    local a, b, c, d = bytes:byte(at + 1, at + 4)
+    return a + b * 256 + c * 65536 + d * 16777216
+  end
+  local function r64(at)
+    return r32(at) + r32(at + 4) * 4294967296
+  end
+
+  assert(bytes:sub(offset + 1, offset + 4) == "hsqs", "missing SquashFS magic")
+  assert(r16(offset + 28) == 4 and r16(offset + 30) == 0, "expected SquashFS 4.0")
+  local blockSize = r32(offset + 12)
+  local rootLo, rootHi = r32(offset + 32), r32(offset + 36)
+  local rootBlock = math.floor(rootLo / 65536) + rootHi * 65536
+  local rootOffset = rootLo % 65536
+  local inodeStart = offset + r64(offset + 64)
+  local dirStart = offset + r64(offset + 72)
+
+  -- Reads `len` uncompressed bytes across 8 KiB metadata blocks starting at (tableStart + blockOff, inBlockOff).
+  local function readMeta(tableStart, blockOff, inBlockOff, len)
+    local parts, need = {}, len
+    local curBlock, curOff = blockOff, inBlockOff
+    while need > 0 do
+      local hdr = r16(tableStart + curBlock)
+      assert(hdr >= 0x8000, "expected uncompressed metadata block")
+      local blkLen = hdr - 0x8000
+      local avail = blkLen - curOff
+      local take = math.min(need, avail)
+      local dataStart = tableStart + curBlock + 2 + curOff
+      parts[#parts + 1] = bytes:sub(dataStart + 1, dataStart + take)
+      need = need - take
+      curOff = curOff + take
+      if curOff == blkLen then
+        curBlock = curBlock + 2 + blkLen
+        curOff = 0
+      end
+    end
+    return table.concat(parts), curBlock, curOff
+  end
+
+  local function b16(s, i)
+    local a, b = s:byte(i, i + 1)
+    return a + b * 256
+  end
+  local function bs16(s, i)
+    local v = b16(s, i)
+    return v >= 32768 and v - 65536 or v
+  end
+  local function b32(s, i)
+    local a, b, c, d = s:byte(i, i + 3)
+    return a + b * 256 + c * 65536 + d * 16777216
+  end
+
+  local out = {}
+  local function readDir(prefix, blkOff, inOff)
+    local hdr, nb, no = readMeta(inodeStart, blkOff, inOff, 16)
+    local kind = b16(hdr, 1)
+    local mode = b16(hdr, 3)
+    local exec = math.floor(mode / 64) % 2 == 1
+    if kind == 1 or kind == 8 then
+      local dirBlk, dirSize, dirOff
+      if kind == 1 then
+        local body = readMeta(inodeStart, nb, no, 16)
+        dirBlk, dirSize, dirOff = b32(body, 1), b16(body, 9), b16(body, 11)
+      else
+        local body = readMeta(inodeStart, nb, no, 24)
+        dirSize, dirBlk, dirOff = b32(body, 5), b32(body, 9), b16(body, 19)
+      end
+      if prefix ~= "" then
+        out[prefix] = { kind = "dir", executable = exec }
+      end
+      local raw = readMeta(dirStart, dirBlk, dirOff, dirSize - 3)
+      local pos = 1
+      while pos <= #raw do
+        local count = b32(raw, pos) + 1
+        local childBlock = b32(raw, pos + 4)
+        pos = pos + 12
+        for _ = 1, count do
+          local childOff = b16(raw, pos)
+          local _ = bs16(raw, pos + 2)
+          local nameLen = b16(raw, pos + 6) + 1
+          local name = raw:sub(pos + 8, pos + 7 + nameLen)
+          pos = pos + 8 + nameLen
+          readDir(prefix == "" and name or (prefix .. "/" .. name), childBlock, childOff)
+        end
+      end
+    elseif kind == 2 or kind == 9 then
+      local blocksStart, fileSize
+      if kind == 2 then
+        local body
+        body, nb, no = readMeta(inodeStart, nb, no, 16)
+        blocksStart, fileSize = b32(body, 1), b32(body, 13)
+      else
+        local body
+        body, nb, no = readMeta(inodeStart, nb, no, 40)
+        blocksStart = b32(body, 1) + b32(body, 5) * 4294967296
+        fileSize = b32(body, 9) + b32(body, 13) * 4294967296
+      end
+      local numBlocks = fileSize == 0 and 0 or math.ceil(fileSize / blockSize)
+      local sizesRaw = numBlocks > 0 and readMeta(inodeStart, nb, no, numBlocks * 4) or ""
+      local chunks, at = {}, offset + blocksStart
+      for i = 1, numBlocks do
+        local rawSz = b32(sizesRaw, (i - 1) * 4 + 1)
+        assert(rawSz >= 0x01000000, "expected uncompressed data block")
+        local len = rawSz - 0x01000000
+        chunks[i] = bytes:sub(at + 1, at + len)
+        at = at + len
+      end
+      out[prefix] = { kind = "file", executable = exec, data = table.concat(chunks) }
+    elseif kind == 3 then
+      local body
+      body, nb, no = readMeta(inodeStart, nb, no, 8)
+      local tLen = b32(body, 5)
+      local target = readMeta(inodeStart, nb, no, tLen)
+      out[prefix] = { kind = "symlink", target = target }
+    else
+      error("unexpected SquashFS inode type: " .. tostring(kind), 0)
+    end
+  end
+
+  readDir("", rootBlock, rootOffset)
+  return out
+end
+
 local CONF = [[
 function love.conf(t)
 t.window = false

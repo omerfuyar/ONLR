@@ -1,11 +1,12 @@
--- Background export worker (DESIGN 14, OpenECS DESIGN 3.4): streams .love, Linux .tar.gz, and Windows .zip archives
--- directly from disk so the editor keeps answering and never holds the whole project in memory.
--- Runs in its own Lua state with no OpenECS-std plugins: uses only LuaJIT stdlib, bit, ffi, ecs, and exe.
+-- Background export worker (DESIGN 14, OpenECS DESIGN 3.4): streams .love, Linux .tar.gz / .AppImage, and Windows .zip
+-- archives directly from disk so the editor keeps answering and never holds the whole project in memory.
+-- Runs in its own Lua state with no OpenECS-std plugins: uses only LuaJIT stdlib, bit, ffi, ecs, exe, and squashfs.
 
 local ecs = require("ecs")
 local bit = require("bit")
 local ffi = require("ffi")
 local exe = require("exe")
+local squashfs = require("squashfs")
 
 local job = ...
 
@@ -650,6 +651,146 @@ local function projectEntries(files)
   return entries
 end
 
+-- Escapes an executable name for a freedesktop .desktop Exec= value.
+local function desktopExec(name)
+  if name:find('[ \t\n"\'\\><~|&;$*?#()`]') then
+    return '"' .. name:gsub('[\\"`$]', "\\%0") .. '"'
+  end
+  return name
+end
+
+-- Builds a freedesktop .desktop entry for Linux .AppImage and .tar.gz exports (DESIGN 14.2).
+local function desktopEntry(displayName, execName, iconName)
+  local cleanName = tostring(displayName or execName):gsub("%c", "")
+  if cleanName == "" then
+    cleanName = execName
+  end
+  local lines = {
+    "[Desktop Entry]",
+    "Type=Application",
+    "Name=" .. cleanName,
+    "Exec=" .. desktopExec(execName),
+  }
+  if iconName and iconName ~= "" then
+    lines[#lines + 1] = "Icon=" .. iconName
+  end
+  lines[#lines + 1] = "Categories=Game;"
+  lines[#lines + 1] = "Terminal=false"
+  return table.concat(lines, "\n") .. "\n"
+end
+
+-- Stock LÖVE desktop/icon files replaced by the game's own desktop entry and icon.
+local function isLoveBranding(path, hasCustomIcon)
+  if path == "love.desktop" or path == "share/applications/love.desktop"
+    or path == "share/pixmaps/love.svg" or path:match("^share/icons/") then
+    return true
+  end
+  return hasCustomIcon and path == "love.svg"
+end
+
+-- Collects the Linux file entries for either .tar.gz (nested under name/) or .AppImage (at AppDir root).
+local function buildLinuxEntries(isAppImage)
+  local name = job.name
+  local hasCustomIcon = type(job.iconPng) == "string" and #job.iconPng > 0
+  local hasLoveSvg = false
+  local prefix = isAppImage and "" or (name .. "/")
+  local entries = isAppImage and {} or { { name = prefix, isDir = true } }
+  local folders = {}
+
+  local function ensureDirs(target)
+    if isAppImage then
+      return
+    end
+    local dir = target:match("^(.*/)")
+    if dir and not folders[dir] then
+      local at = ""
+      for part in dir:gmatch("[^/]+/") do
+        at = at .. part
+        if not folders[at] then
+          folders[at] = true
+          entries[#entries + 1] = { name = prefix .. at, isDir = true }
+        end
+      end
+    end
+  end
+
+  for _, file in ipairs(job.runtimeFiles) do
+    local path = file.name
+    if not isLoveBranding(path, hasCustomIcon) then
+      if path == "love.svg" then
+        hasLoveSvg = true
+      end
+      local target = path
+      local executable = path:match("^bin/") ~= nil or path:match("%.so") ~= nil
+      local sources = { { path = file.path } }
+      if path == "bin/love" then
+        -- LÖVE runs a .love file joined to the end of its executable.
+        sources[2] = { path = job.tempLove }
+      elseif path == "AppRun" then
+        target = isAppImage and "AppRun" or name
+        executable = true
+      end
+      ensureDirs(target)
+      entries[#entries + 1] = { name = prefix .. target, sources = sources, executable = executable }
+    end
+  end
+
+  local iconName, iconFile = nil, nil
+  if hasCustomIcon then
+    iconName = name
+    iconFile = name .. ".png"
+    entries[#entries + 1] = { name = prefix .. iconFile, sources = { { data = job.iconPng } } }
+  elseif hasLoveSvg then
+    iconName = "love"
+    iconFile = "love.svg"
+  end
+
+  entries[#entries + 1] = {
+    name = prefix .. name .. ".desktop",
+    sources = { { data = desktopEntry(job.displayName, name, iconName) } },
+  }
+  if isAppImage and iconFile then
+    entries[#entries + 1] = { name = ".DirIcon", symlink = iconFile }
+  end
+  return entries
+end
+
+-- Writes a Type-2 Linux AppImage: static ELF runtime stub followed immediately by a SquashFS 4.0 filesystem image.
+local function writeAppImage(outPath, runtimePath, entries, stepNum)
+  local part = outPath .. ".part"
+  fsIO.remove(part)
+  local out, openErr = fsIO.open(part, "wb")
+  if not out then
+    error(openErr or ("cannot write " .. outPath), 0)
+  end
+
+  local ok, err = pcall(function()
+    local runtimeSize = 0
+    local magic = ""
+    streamSources({ { path = runtimePath } }, stepNum, "AppImage runtime", function(chunk)
+      if #magic < 4 then
+        magic = magic .. chunk:sub(1, 4 - #magic)
+      end
+      if not out:write(chunk) then
+        error("could not write to " .. outPath, 0)
+      end
+      runtimeSize = runtimeSize + #chunk
+    end)
+    if runtimeSize < 64 or magic ~= "\127ELF" then
+      error("The AppImage runtime is not a valid Linux ELF executable.", 0)
+    end
+    squashfs.write(out, runtimeSize, entries, os.time(), streamSources, report, stepNum)
+  end)
+
+  out:close()
+  if not ok then
+    fsIO.remove(part)
+    error(err, 0)
+  end
+
+  finish(part, outPath, stepNum)
+end
+
 local function run()
   if job.kind == "love" or job.kind == "androidLove" then
     report(1, "Packing the .love file", true)
@@ -662,34 +803,16 @@ local function run()
     writeZip(job.tempLove, projectEntries(job.projectFiles), 1)
 
     report(2, "Packing the Linux build", true)
-    local name = job.name
-    local entries = { { name = name .. "/", isDir = true } }
-    local folders = {}
-    for _, file in ipairs(job.runtimeFiles) do
-      local path = file.name
-      local target = path
-      local executable = path:match("^bin/") ~= nil or path:match("%.so") ~= nil
-      local sources = { { path = file.path } }
-      if path == "bin/love" then
-        -- LÖVE runs a .love file joined to the end of its executable.
-        sources[2] = { path = job.tempLove }
-      elseif path == "AppRun" then
-        target, executable = name, true
-      end
-      local dir = target:match("^(.*/)")
-      if dir and not folders[dir] then
-        local at = ""
-        for part in dir:gmatch("[^/]+/") do
-          at = at .. part
-          if not folders[at] then
-            folders[at] = true
-            entries[#entries + 1] = { name = name .. "/" .. at, isDir = true }
-          end
-        end
-      end
-      entries[#entries + 1] = { name = name .. "/" .. target, sources = sources, executable = executable }
-    end
-    writeTarGz(job.outPath, entries, 2)
+    writeTarGz(job.outPath, buildLinuxEntries(false), 2)
+    return
+  end
+
+  if job.kind == "linuxAppImage" then
+    report(1, "Packing the .love file", true)
+    writeZip(job.tempLove, projectEntries(job.projectFiles), 1)
+
+    report(2, "Packing the Linux AppImage", true)
+    writeAppImage(job.outPath, job.appimageRuntime, buildLinuxEntries(true), 2)
     return
   end
 

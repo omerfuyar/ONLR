@@ -396,41 +396,27 @@ local function runtimeFiles(folder)
   return files
 end
 
----Makes the Linux build on a background worker: LÖVE's files, with the .love file joined to the end of LÖVE's executable,
----in a .tar.gz archive, and a launcher named after the game (DESIGN 14.2).
-local function exportLinux()
-  if exportBusy() then
-    return say("An export runs already.", true)
-  end
-  -- the runtime first, so a build that cannot be made writes nothing
-  local runtime, message, download = runtimes.find("linux-x86_64")
-  if not runtime then
-    return say(missing("Linux", message, download), true)
-  end
-  local folder = prepare()
-  if not folder then
-    return
-  end
-  local name = fileName()
-  local tempLove = folder .. name .. ".love.tmp"
-  local path = folder .. name .. "-linux-x86_64.tar.gz"
-  local job = {
-    kind = "linux",
-    name = name,
-    tempLove = tempLove,
-    outPath = path,
-    projectFiles = collectPaths(),
-    runtimeFiles = runtimeFiles(runtime),
-  }
-  startWorker({ "Packing the .love file", "Packing the Linux build" }, job, { tempLove, path .. ".part" }, function(ok, result)
-    if not ok then
-      return ended("The Linux build was not written: " .. tostring(result), true)
+-- The Linux build formats in the Export panel's Format dropdown (DESIGN 14.2, 14.4).
+local LINUX_FORMATS = {
+  { id = "appimage", label = "AppImage (.AppImage)", ending = "-linux-x86_64.AppImage",
+    tooltip = "Single-file Linux AppImage with LÖVE runtime, desktop entry, and game icon" },
+  { id = "targz", label = "Archive (.tar.gz)", ending = "-linux-x86_64.tar.gz",
+    tooltip = "Packaged Linux build (.tar.gz) with LÖVE runtime, launcher, desktop entry, and game icon" },
+}
+
+-- The Linux format kept for the project in .onlr/editor.lua, AppImage at first.
+local function chosenLinuxFormat()
+  local id = project.setting("linuxFormat")
+  for i, fmt in ipairs(LINUX_FORMATS) do
+    if fmt.id == id then
+      return fmt, i
     end
-    endedWith(path)
-  end)
+  end
+  return LINUX_FORMATS[1], 1
 end
 
 local ICON_SIZES = { 16, 24, 32, 48, 64, 256 } -- the sizes that Windows shows an executable's icon at
+local LINUX_ICON_SIZE = 256 -- size of the square PNG icon written into Linux .AppImage and .tar.gz builds
 
 ---The game's icon, the manifest's window.icon, at each of the sizes: square, centred, and stretched to fit (DESIGN 14.2, 14.3).
 ---@param sizes integer[]
@@ -474,6 +460,91 @@ local function squareIcons(sizes)
     icons[#icons + 1] = { size = size, pixels = table.concat(rows) }
   end
   return icons
+end
+
+-- Encodes one square icon into PNG bytes using OpenECS-std's image writer via a short-lived temp file.
+local function encodeIconPng(icon, folder)
+  local picture = draw.newImage(icon.size, icon.size, icon.pixels)
+  if not picture then
+    return nil, "The icon could not be prepared."
+  end
+  local tempPath = folder .. ".onlr-icon-tmp.png"
+  local saved = image.save(picture, tempPath)
+  draw.freeImage(picture)
+  if not saved then
+    fs.remove(tempPath)
+    return nil, "The icon PNG could not be written."
+  end
+  local bytes = fs.read(tempPath)
+  fs.remove(tempPath)
+  if not bytes or #bytes == 0 then
+    return nil, "The icon PNG could not be read back."
+  end
+  return bytes
+end
+
+---Makes the Linux build on a background worker: either a single-file Type-2 .AppImage (default) or a .tar.gz archive,
+---both with LÖVE fused to the .love file, a .desktop entry, and the game's icon (DESIGN 14.2).
+local function exportLinux()
+  if exportBusy() then
+    return say("An export runs already.", true)
+  end
+  local fmt = chosenLinuxFormat()
+  -- the runtime first, so a build that cannot be made writes nothing
+  local runtime, message, download = runtimes.find("linux-x86_64")
+  if not runtime then
+    return say(missing("Linux", message, download), true)
+  end
+  local appimage
+  if fmt.id == "appimage" then
+    local aiMsg, aiDl
+    appimage, aiMsg, aiDl = runtimes.findAppImage()
+    if not appimage then
+      return say("The Linux AppImage build needs the AppImage runtime. " .. (aiDl and "Download it in the Export panel, under Needs." or aiMsg or ""), true)
+    end
+  end
+  local icons, iconError = squareIcons({ LINUX_ICON_SIZE })
+  if not icons then
+    return say(iconError, true)
+  end
+  local folder = prepare()
+  if not folder then
+    return
+  end
+  local iconPng
+  if icons[1] then
+    local pngErr
+    iconPng, pngErr = encodeIconPng(icons[1], folder)
+    if not iconPng then
+      return say(pngErr, true)
+    end
+  end
+  local name = fileName()
+  local manifest = project.manifest() or {}
+  local tempLove = folder .. name .. ".love.tmp"
+  local path = folder .. name .. fmt.ending
+  local isAppImage = fmt.id == "appimage"
+  local job = {
+    kind = isAppImage and "linuxAppImage" or "linux",
+    name = name,
+    displayName = tostring(manifest.name or name),
+    tempLove = tempLove,
+    outPath = path,
+    projectFiles = collectPaths(),
+    runtimeFiles = runtimeFiles(runtime),
+    appimageRuntime = appimage,
+    iconPng = iconPng,
+  }
+  local stepLabel = isAppImage and "Packing the Linux AppImage" or "Packing the Linux build"
+  startWorker({ "Packing the .love file", stepLabel }, job, { tempLove, path .. ".part" }, function(ok, result)
+    if not ok then
+      return ended("The Linux build was not written: " .. tostring(result), true)
+    end
+    if isAppImage then
+      fs.setExecutable(path, true)
+    end
+    endedWith(path)
+  end)
 end
 
 ---Makes the Windows build on a background worker: love.exe with the game's icon and details, and the .love file joined to
@@ -835,6 +906,23 @@ local function downloadAndroid()
   end
 end
 
+-- Downloads the AppImage Type-2 runtime stub, from its button in the Export panel (DESIGN 14.2, 14.4).
+local function downloadAppImage()
+  if runtimes.downloading("appimage-x86_64") then
+    return
+  end
+  runtimes.downloadAppImage(function(file, message)
+    if file then
+      say("The AppImage runtime is in " .. file)
+    else
+      say(message or "The AppImage runtime was not downloaded.", true)
+    end
+  end)
+  if runtimes.downloading("appimage-x86_64") then
+    say("Downloading the AppImage runtime.")
+  end
+end
+
 -- Downloads a platform's runtime, from its button in the Export panel (DESIGN 14.4).
 local function downloadRuntime(platform)
   if runtimes.downloading(platform) then
@@ -858,7 +946,7 @@ end
 local TARGETS = {
   { id = "love", label = ".love file", tooltip = "Single .love archive that runs with LÖVE on any platform", export = function() exportLove() end },
   { id = "linux", label = "Linux", platform = "linux-x86_64",
-    tooltip = "Packaged Linux build (.tar.gz) with LÖVE runtime and launcher", export = exportLinux },
+    tooltip = "Packaged Linux build (.AppImage or .tar.gz) with LÖVE runtime and game icon", export = exportLinux },
   { id = "windows", label = "Windows", platform = "windows-x86_64",
     tooltip = "Packaged Windows build (.zip) with LÖVE runtime and custom .exe icon", export = exportWindows },
   { id = "android", label = "Android", tooltip = "Android .apk or .aab built with Gradle", export = function()
@@ -978,6 +1066,22 @@ local function needs(target)
       or (message or "") .. " "
     rows[#rows + 1] = guideText("guide:" .. target.id, { guide, setting(settingName) })
   end
+  if target.id == "linux" and chosenLinuxFormat().id == "appimage" then
+    local appPath, aiMessage, aiDownload = runtimes.findAppImage()
+    need(rows, appPath ~= nil, "AppImage runtime", appPath, aiDownload and ui.button(runtimes.downloading("appimage-x86_64") and "Downloading…" or
+      ("Download" .. (aiDownload.size and " " .. megabytes(aiDownload.size) or "")),
+      { id = "download:appimage", tooltip = "Download the AppImage Type-2 runtime from " .. aiDownload.url,
+        onClick = downloadAppImage }) or nil)
+    if not appPath then
+      if not missingText then
+        missingText = "AppImage runtime is missing." .. (aiDownload and " Download it above first." or " See above for how to add it.")
+      end
+      local aiGuide = aiDownload and "Or name a runtime file to use in the setting "
+        or aiMessage and aiMessage:find("onlr.appimageRuntime", 1, true) and "ONLR cannot download it here. Name a runtime file in the setting "
+        or (aiMessage or "") .. " "
+      rows[#rows + 1] = guideText("guide:appimage", { aiGuide, setting("onlr.appimageRuntime") })
+    end
+  end
   return rows, missingText
 end
 
@@ -1027,6 +1131,18 @@ local function targetSettings(target)
       rows[#rows + 1] = ui.notice("info", "Password is requested each export and never saved. Keep the keystore outside the project and back up both the file and password.")
     end
     rows[#rows + 1] = ui.notice("info", "Screen orientation and microphone permission come from Project settings.")
+  elseif target.id == "linux" then
+    local fmt, fmtIndex = chosenLinuxFormat()
+    local fmtLabels = {}
+    for i, each in ipairs(LINUX_FORMATS) do
+      fmtLabels[i] = each.label
+    end
+    rows[#rows + 1] = ui.property("Format", { tooltip = fmt.tooltip }, {
+      ui.dropdown(fmtIndex, fmtLabels, { id = "linuxFormat", onChange = function(choice)
+        project.setSetting("linuxFormat", LINUX_FORMATS[choice].id)
+      end }),
+    })
+    rows[#rows + 1] = ui.notice("info", "Uses the game name and window icon from Project settings.")
   elseif target.id == "windows" then
     rows[#rows + 1] = ui.notice("info", "The .exe uses the game name, version, and window icon from Project settings.")
   end
@@ -1064,12 +1180,13 @@ function Export:view(surface)
     children[#children + 1] = ui.section("Settings", { id = "settings" }, settings)
   end
   -- dimmed while a need is missing, its tooltip saying which (DESIGN 14.4)
+  local exportTooltip = target.id == "linux" and chosenLinuxFormat().tooltip or target.tooltip
   children[#children + 1] = ui.button("Export " .. target.label, { id = "export", stretch = true, disabled = missingText ~= nil,
-    tooltip = missingText or target.tooltip, onClick = target.export })
+    tooltip = missingText or exportTooltip, onClick = target.export })
   -- while a long export or a download runs, the panel's controls wait, so another export cannot change its settings or start beside
   -- it, and its steps show under them (DESIGN 14.4)
   local busy = task ~= nil or android.building() or android.downloading() or runtimes.downloading("linux-x86_64")
-    or runtimes.downloading("windows-x86_64")
+    or runtimes.downloading("windows-x86_64") or runtimes.downloading("appimage-x86_64")
   local out = { ui.column({ gap = 8, disabled = busy }, children) }
   if task then
     local seconds = os.difftime(os.time(), task.started)
@@ -1145,6 +1262,7 @@ local functions = {
   downloadLinuxRuntime = { sig = "void()", doc = "Download the Linux LÖVE runtime", fn = function()
     downloadRuntime("linux-x86_64")
   end },
+  downloadAppImageRuntime = { sig = "void()", doc = "Download the AppImage Type-2 runtime for Linux AppImage exports", fn = downloadAppImage },
   downloadWindowsRuntime = { sig = "void()", doc = "Download the Windows LÖVE runtime", fn = function()
     downloadRuntime("windows-x86_64")
   end },

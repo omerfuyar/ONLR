@@ -719,7 +719,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 Open **Panel › onlr › Project › Export**, set the output **Folder** (relative paths like `out` stay inside the project and are excluded from exports), and pick a **Target**:
 
 - **`.love` file:** Cross-platform LÖVE 11.5 archive (no extra dependencies).
-- **Linux** (`.tar.gz`) / **Windows** (`.zip`): Standalone builds bundling LÖVE. Download each platform's runtime under **Needs** (or set `onlr.linuxRuntime` on Windows to an extracted AppImage folder). Windows builds embed your project **Icon**, **Name**, and **Game version** (use an icon ≥ 256 px).
+- **Linux** (`.AppImage` / `.tar.gz`) / **Windows** (`.zip`): Standalone builds bundling LÖVE. Download each platform's runtime under **Needs** (or set `onlr.linuxRuntime` / `onlr.appimageRuntime` in Settings). Under Linux **Settings**, pick **AppImage (.AppImage)** for a single runnable file (also downloads the 0.9 MB AppImage runtime under **Needs**) or **Archive (.tar.gz)**; both include a `.desktop` file and your project's **Name** and **Icon**. Windows builds embed your project **Icon**, **Name**, and **Game version** in the `.exe` (use an icon ≥ 256 px).
 - **Android** (`.apk` / `.aab`): Built with `love-android` and Gradle. Under **Needs**, download `love-android`, point `onlr.jdk` (or `JAVA_HOME`) to **JDK 17** (later JDKs are unsupported by love-android Gradle), and install **Android Studio** with a writable SDK folder (`~/Android/Sdk`, `%LOCALAPPDATA%\Android\Sdk`) containing **API 34**, **NDK 25.2.9519653**, **Build-Tools 34**, and **Command-line Tools**.
 
   | System  | JDK 17                                          | Android Studio                               |

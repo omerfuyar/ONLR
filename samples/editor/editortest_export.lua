@@ -218,7 +218,13 @@ local function exportTest(test)
     { name = "love-11.5-linux-x86_64/AppRun", data = "AppRun\n", executable = true },
     { name = "love-11.5-linux-x86_64/bin/love", data = "bin/love\n", executable = true },
     { name = "love-11.5-linux-x86_64/license.txt", data = "license.txt\n" },
+    { name = "love-11.5-linux-x86_64/love.desktop", data = "[Desktop Entry]\nName=LOVE\n" },
+    { name = "love-11.5-linux-x86_64/love.svg", data = "<svg>love</svg>\n" },
+    { name = "love-11.5-linux-x86_64/share/applications/love.desktop", data = "[Desktop Entry]\nName=LOVE\n" },
+    { name = "love-11.5-linux-x86_64/share/pixmaps/love.svg", data = "<svg>love</svg>\n" },
   })
+  local fakeAppImageRuntime = "\127ELF" .. ("APPIMAGE_STUB_"):rep(8)
+  help.write(server .. "appimage-runtime", fakeAppImageRuntime)
   -- love.exe is the smallest executable of Windows, of one section and no resources, whose icon and details the export
   -- writes (DESIGN 14.2)
   assert(test.call("compress.zip.write", help.full(test, server .. "win.zip"), {
@@ -229,6 +235,7 @@ local function exportTest(test)
   local stopServer = exporthelp.serve(test, server, {
     ["windows-x86_64"] = { url = "win.zip", file = "win.zip", inside = "love-11.5-win64/" },
     ["linux-x86_64"] = { url = "love-linux.tar.gz", file = "love-linux.tar.gz", inside = "love-11.5-linux-x86_64/" },
+    ["appimage-x86_64"] = { url = "appimage-runtime", file = "appimage-runtime", size = #fakeAppImageRuntime },
   })
   local function served(file)
     local text = "\n" .. read(server .. "log.txt")
@@ -249,9 +256,10 @@ local function exportTest(test)
   -- unpacked AppImage or ONLR's unpacked runtime on Linux, whose launcher runs the game, and LÖVE's own folder on Windows. Any other
   -- runtime is downloaded, and the build holds its files (DESIGN 15.2, 16)
   local own = ownRuntime()
-  -- the Linux build is LÖVE's files with the .love file joined to LÖVE's executable. A build downloads nothing by itself: its runtime
-  -- comes from its button in the Export panel (DESIGN 14.4)
+  -- the Linux build defaults to .AppImage (Format dropdown under Settings, DESIGN 14.2, 14.4) and supports .tar.gz too.
+  -- Neither downloads its runtime by itself: downloads come only from their buttons in the Export panel.
   local ownLinux = own and not isWindows
+  test.call("onlr.setSetting", "linuxFormat", "targz")
   if not ownLinux then
     test.call("onlr.exportLinux")
     test.wait(0.3)
@@ -268,7 +276,7 @@ local function exportTest(test)
   end
   os.remove("out/Editor.love")
   test.call("onlr.exportLinux")
-  local linuxState = waitExport("exportLinux")
+  local linuxState = waitExport("exportLinux tar.gz without icon")
   check(linuxState.status:find("Wrote ", 1, true) == 1, "exportLinux reports status: " .. tostring(linuxState.status))
   check(read("out/Editor.love.tmp") == "" and read("out/Editor-linux-x86_64.tar.gz.part") == "", "no temp files left after Linux export")
   do
@@ -277,7 +285,13 @@ local function exportTest(test)
     for i, file in ipairs(exporthelp.readTar(test, "out/Editor-linux-x86_64.tar.gz")) do
       linux[file.name], names[i] = file, file.name
     end
-    check(linux["Editor/Editor"] and linux["Editor/bin/love"] and linux["Editor/license.txt"], "the Linux build holds LÖVE's files:\n" .. table.concat(names, "\n"))
+    check(linux["Editor/Editor"] and linux["Editor/bin/love"] and linux["Editor/license.txt"] and linux["Editor/Editor.desktop"],
+      "the Linux .tar.gz holds LÖVE's files and the game's .desktop:\n" .. table.concat(names, "\n"))
+    check(not linux["Editor/love.desktop"] and not linux["Editor/share/applications/love.desktop"] and not linux["Editor/share/pixmaps/love.svg"],
+      "the Linux .tar.gz strips LÖVE's stock .desktop and pixmap")
+    check(linux["Editor/Editor.desktop"].data:find("Name=Editor\n", 1, true) ~= nil
+      and linux["Editor/Editor.desktop"].data:find("Exec=Editor\n", 1, true) ~= nil,
+      "the Linux .tar.gz .desktop names the game")
     check(linux["Editor/Editor"].executable and linux["Editor/bin/love"].executable and not linux["Editor/license.txt"].executable,
       "the Linux build's launcher and LÖVE can run")
   end
@@ -286,14 +300,80 @@ local function exportTest(test)
     check(plays("out/linux/Editor/Editor", "out/linux-played/"), "the Linux build runs the game")
   end
 
-  -- the Windows build is made from LÖVE's runtime, which its button downloads and checks against the hash that ONLR knows. What
-  -- an unpack that was cut short left is taken away; two clicks while it downloads wait for one download
-  -- the build's executable shows the window's icon, and the game's name and version
+  -- With window.icon set, both Linux .tar.gz and Linux .AppImage embed the 256x256 PNG icon and <name>.desktop (DESIGN 14.2).
   manifest = read("manifest.lua")
   file = assert(io.open("manifest.lua", "wb"))
   file:write((manifest:gsub("\n  window = {", '\n  window = {\n    icon = "images/coin.png",', 1)))
   file:close()
   test.wait(0.5)
+
+  -- Linux .tar.gz with custom icon replaces love.svg with Editor.png and points Editor.desktop at Icon=Editor.
+  os.remove("out/Editor-linux-x86_64.tar.gz")
+  test.call("onlr.exportLinux")
+  waitExport("exportLinux tar.gz with icon")
+  do
+    local linux = {}
+    for _, entry in ipairs(exporthelp.readTar(test, "out/Editor-linux-x86_64.tar.gz")) do
+      linux[entry.name] = entry
+    end
+    check(linux["Editor/Editor.png"] and linux["Editor/Editor.png"].data:sub(1, 4) == "\137PNG",
+      "the Linux .tar.gz holds the game's icon as a PNG")
+    check(not linux["Editor/love.svg"], "custom icon replaces LÖVE's stock love.svg in .tar.gz")
+    check(linux["Editor/Editor.desktop"] and linux["Editor/Editor.desktop"].data:find("Icon=Editor\n", 1, true) ~= nil,
+      "the Linux .tar.gz .desktop points at Icon=Editor")
+  end
+
+  -- Linux .AppImage (default format): refuses without AppImage runtime, downloads once, then writes ELF stub + SquashFS 4.0.
+  test.call("onlr.setSetting", "linuxFormat", "appimage")
+  test.call("onlr.exportLinux")
+  test.wait(0.3)
+  check(not help.exists("out/Editor-linux-x86_64.AppImage") and served("appimage-runtime") == 0,
+    "a Linux AppImage build without its runtime downloads nothing")
+  test.call("onlr.downloadAppImageRuntime")
+  test.call("onlr.downloadAppImageRuntime")
+  check(help.waitUntil(test, function()
+    return help.exists(runtimes .. "appimage/runtime-x86_64")
+  end, 10), "the AppImage runtime is downloaded")
+  check(served("appimage-runtime") == 1, "two clicks of Download download the AppImage runtime once, not " .. served("appimage-runtime") .. " times")
+  test.call("onlr.exportLinux")
+  local appImageState = waitExport("exportLinux AppImage")
+  check(appImageState.status:find("Wrote ", 1, true) == 1, "exportLinux AppImage reports status: " .. tostring(appImageState.status))
+  check(read("out/Editor.love.tmp") == "" and read("out/Editor-linux-x86_64.AppImage.part") == "", "no temp files left after AppImage export")
+  if not isWindows then
+    check(os.execute('[ -x "out/Editor-linux-x86_64.AppImage" ]') == true, "the exported .AppImage is marked executable")
+  end
+  do
+    local bytes = read("out/Editor-linux-x86_64.AppImage")
+    check(bytes:sub(1, #fakeAppImageRuntime) == fakeAppImageRuntime, "the .AppImage starts with the AppImage runtime stub")
+    local sqfs = exporthelp.readSquashfs(bytes, #fakeAppImageRuntime)
+    check(sqfs["AppRun"] and sqfs["AppRun"].executable, "the .AppImage holds executable AppRun")
+    check(sqfs["bin/love"] and sqfs["bin/love"].executable and sqfs["bin/love"].data:find("main.lua", 1, true) ~= nil,
+      "the .AppImage holds executable bin/love with the .love archive fused to its end")
+    check(sqfs["license.txt"] and not sqfs["license.txt"].executable, "the .AppImage holds license.txt")
+    check(sqfs["Editor.png"] and sqfs["Editor.png"].data:sub(1, 4) == "\137PNG", "the .AppImage holds Editor.png")
+    check(sqfs[".DirIcon"] and sqfs[".DirIcon"].kind == "symlink" and sqfs[".DirIcon"].target == "Editor.png",
+      "the .AppImage links .DirIcon to Editor.png")
+    check(sqfs["Editor.desktop"] and sqfs["Editor.desktop"].data:find("Name=Editor\n", 1, true) ~= nil
+      and sqfs["Editor.desktop"].data:find("Icon=Editor\n", 1, true) ~= nil,
+      "the .AppImage holds Editor.desktop with game name and icon")
+    check(not sqfs["love.desktop"] and not sqfs["love.svg"] and not sqfs["share/applications/love.desktop"]
+      and not sqfs["share/pixmaps/love.svg"], "the .AppImage strips LÖVE's stock desktop and icon files")
+  end
+  -- Clearing onlr.appimageRuntime disables fallback, and a quoted path works as with other runtime settings.
+  os.remove("out/Editor-linux-x86_64.AppImage")
+  test.setSetting("onlr.appimageRuntime", "")
+  test.call("onlr.exportLinux")
+  test.wait(0.3)
+  check(read("out/Editor-linux-x86_64.AppImage") == "", "cleared appimageRuntime exports nothing instead of falling back")
+  test.setSetting("onlr.appimageRuntime", ' "' .. runtimes .. 'appimage/runtime-x86_64" ')
+  test.call("onlr.exportLinux")
+  waitExport("exportLinux AppImage quoted runtime")
+  check(read("out/Editor-linux-x86_64.AppImage"):sub(1, 4) == "\127ELF", "quoted appimageRuntime exports .AppImage")
+  test.setSetting("onlr.appimageRuntime", nil)
+
+  -- the Windows build is made from LÖVE's runtime, which its button downloads and checks against the hash that ONLR knows. What
+  -- an unpack that was cut short left is taken away; two clicks while it downloads wait for one download
+  -- the build's executable shows the window's icon, and the game's name and version
   local ownWindows = own and isWindows
   if not ownWindows then
     help.makeFolder(test, runtimes .. "11.5/windows-x86_64/unpacking/love-11.5-win64")
@@ -387,9 +467,10 @@ local function exportTest(test)
   end
   check(tostring(test.setting("onlr.windowsRuntime")):find("windows-x86_64/love/", 1, true) ~= nil, "windowsRuntime defaults to runtime folder")
   check(tostring(test.setting("onlr.linuxRuntime")):find("linux-x86_64/love/", 1, true) ~= nil, "linuxRuntime defaults to runtime folder")
+  check(tostring(test.setting("onlr.appimageRuntime")):find("runtimes/appimage/runtime-x86_64", 1, true) ~= nil, "appimageRuntime defaults to runtime file")
   check(tostring(test.setting("onlr.androidSdk")) ~= "", "androidSdk has non-empty default folder")
   check(type(test.setting("onlr.jdk")) == "string", "jdk setting has string folder default")
-  for _, name in ipairs({ "onlr.love", "onlr.windowsRuntime", "onlr.linuxRuntime", "onlr.androidSdk", "onlr.jdk" }) do
+  for _, name in ipairs({ "onlr.love", "onlr.windowsRuntime", "onlr.linuxRuntime", "onlr.appimageRuntime", "onlr.androidSdk", "onlr.jdk" }) do
     test.call("settings.show", name)
     test.wait()
     check(test.panel(panelOf(test, "settings.window")).test.selected == name, "Settings shows " .. name)
