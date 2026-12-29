@@ -62,12 +62,12 @@ Puts the engine and the packages into every sample so they are usable with LOVE:
 Usage: ./shuild.exe [FLAG...]
 
 Flags:
-  -e, --editor [PROJECT...]  Then start the editor, on a project's folder if one is named.
+  -e, --editor [PROJECT...]  Then start the editor, on a project's folder if one is named: a full path, or one from this folder.
   -i, --install              Add the editor to the system's launcher.
   -u, --uninstall            Remove it from the system's launcher.
   -t, --test [SAMPLE...]     Then run the tests of the samples named, such as gallery, or all samples. Prints pass or FAIL for each.
   -j, --jobs N               How many tests run at once, up to 64; 0 runs as many as the computer has processors. (default 0)
-  -o, --openecs FOLDER       The folder of OpenECS's build, relative to this folder. (default 'OpenECS/')
+  -o, --openecs FOLDER       The folder of OpenECS's build: a full path, or one from this folder. (default 'OpenECS/')
   -l, --love PROGRAM         LÖVE 11.5's executable command or path, or LOVE env var. (default 'love')
   -c, --compiler CC          The compiler that compiles this file again when it changes. (default 'gcc' on Linux, 'clang' on Windows)
   -h, --help                 Show this help message.
