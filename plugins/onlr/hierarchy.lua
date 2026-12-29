@@ -26,6 +26,7 @@ local STATE_VERSION = 2
 ---@field staying table<string, true>? those of the choice before a click in the tree, which close when the pointer leaves it
 ---@field closed table<string, true> those that the user closed since the choice, which stay closed
 ---@field chosen string[] what was chosen last
+---@field choice integer? the number of that choice, as a choice of the same nodes is another one
 ---@field reveal string? the chosen node to scroll to at the next show
 ---@field changes integer how many times what is open changed, which the kept rows compare
 local OpenNodes = {}
@@ -50,12 +51,18 @@ function OpenNodes:set(id, open)
 end
 
 ---Opens the closed nodes above what is chosen, and closes those of the choice before; after a click in the tree they stay until settle, so
----no row moves under the pointer. A choice made elsewhere is scrolled to: the first node that was not chosen before.
+---no row moves under the pointer. A choice made elsewhere is scrolled to: the first node that was not chosen before. A choice of the same
+---nodes again, such as a click on the chosen one in the node view, shows them as a new one does: those that the user closed above them open.
 ---@param chosen string[]
 ---@param parents fun(id: string): string? the node above a node
+---@param choice integer? the number of the choice
 ---@param clicked boolean? whether a click in the tree chose them
-function OpenNodes:follow(chosen, parents, clicked)
-  if not format.same(self.chosen, chosen) then
+function OpenNodes:follow(chosen, parents, choice, clicked)
+  local again = choice ~= self.choice and not clicked and format.same(self.chosen, chosen)
+  self.choice = choice
+  if again then
+    self.closed, self.reveal = {}, chosen[1]
+  elseif not format.same(self.chosen, chosen) then
     local before = {}
     for _, id in ipairs(self.chosen) do
       before[id] = true
@@ -568,7 +575,7 @@ function Hierarchy:fileTree(file, children)
   open:follow(paths, function(path)
     local node = tree.index[path]
     return node and node.parent and node.parent.path
-  end, self.clicked and self.over)
+  end, chosen.n, self.clicked and self.over)
   self.clicked = nil
   children[#children + 1] = ui.search(self.search or "", {
     placeholder = "Search nodes", tooltip = "Filter by node name, t:type for components, or #tag for tags", keys = "{ui.find}",
@@ -650,7 +657,7 @@ function Hierarchy:view()
     local nodes, parents = runningNodes(running.tree, open.own, self.seenRunning)
     open:follow(chosen, function(id)
       return parents[id]
-    end, self.clicked and self.over)
+    end, shared.runningChoice, self.clicked and self.over)
     self.clicked = nil
     children[#children + 1] = ui.tree(nodes, {
       id = "running", open = open:all(), selected = chosen, grow = 1,

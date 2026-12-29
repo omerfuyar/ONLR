@@ -65,6 +65,9 @@ return {
     { id = "p4irs0", name = "First", posX = 280, posY = 40, children = { { id = "p4irs1", name = "Second" } } },
     { id = "b4r000", name = "Bar", posX = 40, posY = 280, components = { bar = {} } },
     { id = "b0th00", name = "Both", posX = 200, posY = 280, components = { both = {} } },
+    { id = "p1le00", name = "Low", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
+    { id = "p1le01", name = "Middle", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
+    { id = "p1le02", name = "High", posX = 40, posY = 200, components = { onlr = { shape = { width = 40, height = 40 } } } },
   },
 }
 ]])
@@ -142,6 +145,24 @@ return {
     test.wait(0.6)
     test.click(at("p4irs0"))
     test.match(chosen(), { "p4irs0" }, "another click takes the icon under it")
+
+    -- of three nodes at one place, each click takes the one under the last, and the first again after them, also where the square of the
+    -- chosen one's gizmo takes the press, 14 pixels from its place; a drag from there moves the one that the click chose, under the others
+    local pile = { view.x + 94, view.y + 254 }
+    local function clickPile()
+      test.wait(0.6)
+      test.click(pile[1], pile[2])
+      return chosen()
+    end
+    test.match({ clickPile(), clickPile(), clickPile(), clickPile(), clickPile() },
+      { { "p1le02" }, { "p1le01" }, { "p1le00" }, { "p1le02" }, { "p1le01" } }, "the clicks on three nodes")
+    test.drag(pile[1], pile[2], pile[1] + 20, pile[2] + 10)
+    check(help.waitText(test, 'name = "Middle",\n      posX = 60,\n      posY = 210,', 4, FILE), "a drag moves the chosen one:\n" .. test.call("onlr.text", FILE))
+    test.key("Ctrl+Z")
+    -- a click on the gizmo's arrow, past the nodes, keeps the choice
+    test.wait(0.6)
+    test.click(view.x + 80 + 56, view.y + 240)
+    test.match(chosen(), { "p1le01" }, "a click on the arrow")
 
     -- the names of the nodes whose icons are under the pointer show, and no more once it left
     test.move(at("p4irs0"))
