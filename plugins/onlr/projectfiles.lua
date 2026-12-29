@@ -37,6 +37,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@class onlr.editor.Chosen
 ---@field file string?
 ---@field paths string[]
+---@field n integer? the number of the choice, counted from the project's opening
 
 ---The texts of the data files before and after a rename, by the path that each has once it is done.
 ---@alias onlr.editor.Turns table<string, { was: string, now: string }>
@@ -47,6 +48,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field history history.history OpenECS-std's history of the project, which every record goes to (DESIGN 13.6)
 ---@field last onlr.editor.Record? the record pushed last, while no undo or redo came after it
 ---@field chosen onlr.editor.Chosen
+---@field choices integer? how many choices were made
 ---@field joinable onlr.editor.Record? the change just made, which a choice that follows it in the same frame joins
 ---@field tool "move"|"turn"|"scale"|"shape"
 ---@field settings table what the editor keeps for the project in .onlr/

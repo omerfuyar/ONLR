@@ -184,6 +184,11 @@ return {
     test.move(arrowX - 24, arrowY)
     test.click(arrowX - 24, arrowY)
     check(waitUntil(test, function() return not rowShows() end, 2), "a click on its arrow closes Part")
+    -- an arrow chooses nothing, so the inspector stays at the node that the user works on, whose row a click on it in the view shows again
+    test.match(chosen(), { TIP }, "Tip stays chosen in the closed Part")
+    test.click(at(208, 112))
+    check(waitUntil(test, rowShows, 2), "a click on the chosen Tip in the view opens Part")
+    test.match(chosen(), { TIP }, "and keeps it chosen")
     test.click(row(4))
     test.call("onlr.choose", "nodes/start.lua", { "p4rt01", TIP }, false, false)
     check(waitUntil(test, rowShows, 2), "Part opens for a choice of both")

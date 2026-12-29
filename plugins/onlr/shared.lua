@@ -16,6 +16,8 @@ shared.running = false
 ---The chosen running node's number.
 ---@type integer?
 shared.runningNode = nil
+---How many times a running node was chosen, as a choice of the same one is another one (DESIGN 13.4).
+shared.runningChoice = 0
 ---The file that a click chose in the files panel, which the inspector shows until nodes are chosen (DESIGN 13.7).
 ---@type string?
 shared.chosenFile = nil
@@ -68,7 +70,7 @@ end
 
 ---@param n integer?
 function shared.chooseRunning(n)
-  shared.runningNode = n
+  shared.runningNode, shared.runningChoice = n, shared.runningChoice + 1
   ecs.event.emit("onlr.shown")
 end
 
