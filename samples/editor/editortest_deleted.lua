@@ -1,6 +1,6 @@
--- A part of the editor's test (DESIGN 16): what a file that is deleted leaves. An instance whose base is gone shows so and stays as it is, in its
--- file and in a file that holds an instance of that one; a panel that showed the file shows it again once an undo brings it back, unless it
--- showed another by then; and the inspector and the viewer follow a file on disk (DESIGN 13.4 to 13.7).
+-- A part of the editor's test (DESIGN 16): what a file that is deleted, or moved out of its kind's folder, leaves. An instance whose base is gone
+-- shows so and stays as it is, in its file and in a file that holds an instance of that one; a panel that showed the file shows it again once an undo
+-- brings it back, unless it showed another by then; and the inspector and the viewer follow a file on disk (DESIGN 13.4 to 13.7).
 
 local help = dofile("editorhelp.lua")
 local check, panelOf, waitUntil, settle = help.check, help.panelOf, help.waitUntil, help.settle
@@ -144,6 +144,15 @@ return {
     help.showTab(test, "files.tree", "console.log", 30)
     undoBrings(OUTER)
     shownIs({ files = { PART, START } }, "and keeps it")
+    -- a node file is one by its folder, so a view lets go of one that moves out of nodes/ as of one that is gone (13.7)
+    test.call("onlr.choose", PART, { "t1p000" })
+    test.call("onlr.save")
+    for _, to in ipairs({ "shared/part.lua", "tilesets/part.lua", "ira-scripts/part.lua" }) do
+      check(test.call("onlr.renameFile", PART, to), PART .. " moves to " .. to)
+      shownIs({ files = { START, "none" }, tree = "none" }, "a view shows " .. to .. " no more")
+      test.call("onlr.undo")
+      shownIs({ files = { PART, START }, tree = PART, chosen = { "t1p000" } }, "until it is back from " .. to)
+    end
 
     -- a graph's panel does as a node view does
     local function graphs()
@@ -165,6 +174,12 @@ return {
     check(waitUntil(test, function() return graphs() == "" end, 4), "and shows it no more: " .. graphs())
     undoBrings(GRAPH)
     check(waitUntil(test, function() return graphs() == GRAPH end, 4), "until it is back: " .. graphs())
+    for _, to in ipairs({ "tilesets/steps.lua", "nodes/steps.lua", "shared/steps.lua", "ira-shaders/steps.lua" }) do
+      check(test.call("onlr.renameFile", GRAPH, to), GRAPH .. " moves to " .. to)
+      check(waitUntil(test, function() return graphs() == "" end, 4), "a panel of ira-scripts shows " .. to .. " no more: " .. graphs())
+      test.call("onlr.undo")
+      check(waitUntil(test, function() return graphs() == GRAPH end, 4), "until it is back from " .. to .. ": " .. graphs())
+    end
 
     -- a script that the viewer shows is read again when a code editor saves it: its second page's line numbers come; and it shows no more when its
     -- folder goes, of which the disk tells nothing but the folder (13.6)
