@@ -19,6 +19,11 @@ widget.declare(Slider)
 -- How long and how thick a slider is without a shape to say so, as it holds nothing that it could fit.
 local LENGTH, THICKNESS = 100, 16
 
+function Slider:_size(w, h)
+  local vertical = self.direction == "vertical"
+  return w or (vertical and THICKNESS or LENGTH), h or (vertical and LENGTH or THICKNESS)
+end
+
 function Slider:_ask(core, opt, x, y, w, h)
   if self.max <= self.min then
     error(("suit.slider on %s: max is not more than min"):format(self.node.name), 0)

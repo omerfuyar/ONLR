@@ -116,12 +116,22 @@ check.run(function()
       tree.find("Pause the hum"):send("changed", false)
       check.ok(hum.components.audio.source:isPlaying(), "and they go on")
     elseif root.name == "Interface" then
+      local heading = assert(tree.find("Heading"))
+      local sizeNode = assert(tree.find("Size"))
+      local actions = assert(tree.find("Actions"))
+      local resetNode = assert(tree.find("Reset"))
+      check.equal(heading.components.suit.label:rich().plain, "Controls live", "suit.label strips rich-text marks")
+      check.ok(sizeNode.posY > heading.posY and actions.posY > sizeNode.posY, "suit.layout stacks the menu column")
+      check.ok(resetNode.posX > assert(tree.find("Button")).posX, "nested suit.layout places action buttons in a row")
       tree.find("Size"):send("changed", 50)
       check.equal(tree.find("Shown").components.onlr.shape.radius, 50, "the slider sizes the circle")
       tree.find("Field"):send("submitted", "Hi")
       check.equal(tree.find("Shown").components.onlr.text.text, "Hi", "the field's text is shown")
       local say = tree.find("Button").components.suit
       check.equal(say.button.drawn[2].color.normal.bg, say.theme.normal.bg, "the button takes its node's theme")
+      resetNode:send("clicked")
+      check.equal(tree.find("Shown").components.onlr.shape.radius, 30, "Reset restores the circle")
+      check.equal(tree.find("Shown").components.onlr.text.text, "Type below", "and its text")
     elseif root.name == "Text" then
       -- the box's first line typed to its [wait], which Space moves past, and the hint shows while it waits
       local line = assert(tree.find("Line"))

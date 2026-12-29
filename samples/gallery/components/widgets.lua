@@ -27,4 +27,16 @@ function Widgets:say(text)
   end
 end
 
+function Widgets:reset()
+  if self.shape then
+    self.shape.radius = 30
+  end
+  if self.paint then
+    self.paint:setEnabled(true)
+  end
+  if self.text then
+    self.text.text = "Type below"
+  end
+end
+
 return Widgets

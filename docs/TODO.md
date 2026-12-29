@@ -70,7 +70,6 @@ Pending areas, planned with the owner before building:
 
 ## Libraries
 
-- **SUIT widgets and rich-text marks (DESIGN 10.1, 11.13):** drawing SUIT labels and buttons with `onlr.richtext` (plan with the owner).
 - **Open package limits (DESIGN 11.4–11.18):**
   - `binser`: threaded writes.
   - `smiti18n`: showing translated text in Node view and Inspector; offering translation IDs; live-reloading language files.
@@ -80,7 +79,6 @@ Pending areas, planned with the owner before building:
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, normal/height maps, particle lights with `particles.emitter`.
-  - `suit`: row/column layout components for child widgets.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.
 
 ## LÖVE

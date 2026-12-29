@@ -8,14 +8,25 @@ local Button = {}
 
 Button.description = "Clickable text button, as large as its text or its node's onlr.shape."
 
-Button.text = onlr.property.string("Button", { translate = true, description = "Label shown on the button" })
+Button.text = onlr.property.string("Button", { translate = true, description = "Label shown on the button, with optional rich-text marks" })
 Button.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
 Button.align = onlr.property.choice("center", { choices = { "left", "center", "right" }, description = "Horizontal text alignment" })
 Button.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Button)
 
+Button.rich = widget.rich
+Button.updateEditor = widget.step
+
+function Button:_size(w, h)
+  local font = self.font or love.graphics.getFont()
+  local plain = widget.rich(self).plain
+  return w or font:getWidth(plain) + 4, h or widget.autoHeight(font, plain, w)
+end
+
 function Button:_ask(core, opt, x, y, w, h)
-  return core:Button(self.text, opt, x, y, w, h)
+  local font = opt.font or love.graphics.getFont()
+  local plain = widget.rich(self).plain
+  return core:Button(plain, opt, x, y, w, h or widget.autoHeight(font, plain, w))
 end
 
 function Button:_answer(result)
@@ -24,8 +35,12 @@ function Button:_answer(result)
   end
 end
 
-function Button:_draw(...)
-  widget.core.theme.Button(...)
+function Button:_draw(_, opt, x, y, w, h)
+  local theme = widget.core.theme
+  local c = theme.getColorForState(opt)
+  theme.drawBox(x, y, w, h, c, opt.cornerRadius)
+  love.graphics.setColor(c.fg)
+  widget.drawText(self, opt, x + 2, y, w - 4, h, "center")
 end
 
 return Button

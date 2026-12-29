@@ -1,5 +1,5 @@
--- SUIT: a button, a checkbox, a slider and a text field, which tell their nodes, and a script that shows it. The button
--- has a theme of its own.
+-- SUIT: a suit.layout column with a nested row places widgets without hand-typed coordinates, rich-text marks style labels,
+-- checkboxes and buttons, and a suit.theme gives a button its own colours.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +7,7 @@ return {
   name = "Interface",
   components = {
     room = {
-      about = "suit's widgets on nodes: each tells its node of a click or a change, and relay passes it to the shown node. A suit.theme on the button's node gives it colours of its own.",
+      about = "suit.layout arranges widgets in columns and rows, with rich-text marks on labels, checkboxes and buttons. A suit.theme gives a button colours of its own.",
       title = "An interface inside the game (SUIT)",
     },
   },
@@ -27,66 +27,98 @@ return {
       },
     },
     {
-      id = "s1ze13",
-      name = "Size",
+      id = "m3nu13",
+      name = "Menu",
       posX = 60,
-      posY = 80,
+      posY = 76,
       components = {
         onlr = {
-          shape = { height = 20, width = 200 },
+          shape = { height = 150, width = 200 },
         },
-        relay = { call = "grow", to = "sh0wn3" },
         suit = {
-          slider = { max = 80, min = 5, value = 30 },
+          layout = { align = "stretch", direction = "column", gap = 12 },
         },
       },
-    },
-    {
-      id = "v1s113",
-      name = "Visible",
-      posX = 60,
-      posY = 120,
-      components = {
-        onlr = {
-          shape = { height = 24, width = 200 },
+      children = {
+        {
+          id = "h3ad13",
+          name = "Heading",
+          components = {
+            suit = {
+              label = { align = "left", text = "[color=#ffd966]Controls[/color] [wave amplitude=2]live[/wave]" },
+            },
+          },
         },
-        relay = { call = "show", to = "sh0wn3" },
-        suit = {
-          checkbox = { checked = true, text = "Show the circle" },
+        {
+          id = "s1ze13",
+          name = "Size",
+          components = {
+            relay = { call = "grow", to = "sh0wn3" },
+            suit = {
+              slider = { max = 80, min = 5, value = 30 },
+            },
+          },
         },
-      },
-    },
-    {
-      id = "f1eld3",
-      name = "Field",
-      posX = 60,
-      posY = 160,
-      components = {
-        onlr = {
-          shape = { height = 26, width = 200 },
+        {
+          id = "v1s113",
+          name = "Visible",
+          components = {
+            relay = { call = "show", to = "sh0wn3" },
+            suit = {
+              checkbox = { checked = true, text = "Show the [color=#66b3ff]circle[/color]" },
+            },
+          },
         },
-        relay = { call = "say", to = "sh0wn3" },
-        suit = {
-          input = { text = "Hello" },
+        {
+          id = "f1eld3",
+          name = "Field",
+          components = {
+            relay = { call = "say", to = "sh0wn3" },
+            suit = {
+              input = { text = "Hello" },
+            },
+          },
         },
-      },
-    },
-    {
-      id = "b4tt13",
-      name = "Button",
-      posX = 60,
-      posY = 200,
-      components = {
-        onlr = {
-          shape = { height = 28, width = 200 },
-        },
-        relay = { call = "say", to = "sh0wn3" },
-        suit = {
-          button = { text = "Say nothing" },
-          theme = {
-            active = { bg = { 0.9, 0.9, 0.3, 1 }, fg = { 0.1, 0.1, 0.1, 1 } },
-            hovered = { bg = { 0.75, 0.45, 0.9, 1 }, fg = { 1, 1, 1, 1 } },
-            normal = { bg = { 0.5, 0.25, 0.65, 1 }, fg = { 1, 1, 1, 1 } },
+        {
+          id = "a6ts13",
+          name = "Actions",
+          components = {
+            suit = {
+              layout = { align = "stretch", direction = "row", gap = 8 },
+            },
+          },
+          children = {
+            {
+              id = "b4tt13",
+              name = "Button",
+              components = {
+                onlr = {
+                  shape = { height = 28, width = 112 },
+                },
+                relay = { call = "say", to = "sh0wn3" },
+                suit = {
+                  button = { text = "[color=#ffe680]Say[/color] nothing" },
+                  theme = {
+                    active = { bg = { 0.9, 0.9, 0.3, 1 }, fg = { 0.1, 0.1, 0.1, 1 } },
+                    hovered = { bg = { 0.75, 0.45, 0.9, 1 }, fg = { 1, 1, 1, 1 } },
+                    normal = { bg = { 0.5, 0.25, 0.65, 1 }, fg = { 1, 1, 1, 1 } },
+                  },
+                },
+              },
+            },
+            {
+              id = "r3st13",
+              name = "Reset",
+              components = {
+                onlr = {
+                  shape = { height = 28, width = 80 },
+                },
+                relay = { call = "reset", to = "sh0wn3" },
+                suit = {
+                  button = { text = "Reset" },
+                },
+              },
+            },
           },
         },
       },

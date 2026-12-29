@@ -28,11 +28,19 @@ local top, drawnTop
 
 ---@class suit.widget : onlr.Component
 ---@field font love.Font?
+---@field text string?
 ---@field align string?
 ---@field valign string?
 ---@field drawn table? what SUIT would draw: the theme's arguments
 ---@field space number[]? the node's space, from the drawing's, as it was last drawn: ox, oy, xx, xy, yx, yy
 ---@field result table? what SUIT answered this frame
+---@field _isSuitWidget boolean?
+---@field _layoutW number? width override set by an enclosing suit.layout when stretching
+---@field _layoutH number? height override set by an enclosing suit.layout when stretching
+---@field _time number? elapsed seconds for moving rich-text marks
+---@field _parsed onlr.RichText?
+---@field _parsedVersion integer?
+---@field _size (fun(self: suit.widget, w: number?, h: number?): number?, number?)? pure size measurement with no SUIT side effects
 ---@field _ask fun(self: suit.widget, core: suit.Core, opt: table, x: number, y: number, width: number?, height: number?): table asks SUIT for
 ---the widget in a rectangle of its node's space, whose size SUIT fits to what the widget holds where it is nil
 ---@field _answer fun(self: suit.widget, result: table) acts on what SUIT answered
@@ -54,17 +62,95 @@ local function themeOf(node)
   end
 end
 
----A widget's rectangle in its node's space: the one around the node's onlr.shape. Without a shape it starts at the node, and has no size;
----nor has it a size that is 0 in the shape. What has no size fits what the widget holds.
+---A widget's rectangle in its node's space: the one around the node's onlr.shape, overridden on any axis stretched by a parent
+---suit.layout. Without a shape it starts at the node, and has no size; nor has it a size that is 0 in the shape. What has no size
+---fits what the widget holds.
 ---@param self suit.widget
 ---@return number x, number y, number? width, number? height
 function widget.fromShape(self)
+  local x, y, w, h = 0, 0, nil, nil
   local shape = self.node.components.onlr.shape
-  if not shape then
-    return 0, 0
+  if shape then
+    local sx, sy, sw, sh = shape:bounds()
+    x, y = sx or 0, sy or 0
+    w = sw and sw > 0 and sw or nil
+    h = sh and sh > 0 and sh or nil
   end
-  local x, y, w, h = shape:bounds()
-  return x or 0, y or 0, w and w > 0 and w or nil, h and h > 0 and h or nil
+  if self._layoutW and self._layoutW > 0 then
+    w = self._layoutW
+  end
+  if self._layoutH and self._layoutH > 0 then
+    h = self._layoutH
+  end
+  return x, y, w, h
+end
+
+---The widget's text parsed with onlr.richtext, cached until text or custom marks change (DESIGN 10.1, 11.13).
+---@param self suit.widget
+---@return onlr.RichText
+function widget.rich(self)
+  local text = self.text or ""
+  if self._parsed == nil or self._parsed.source ~= text or self._parsedVersion ~= onlr.richtext.version then
+    self._parsed = onlr.richtext.parse(text)
+    self._parsedVersion = onlr.richtext.version
+  end
+  return self._parsed
+end
+
+---Auto-sized height for a label or button, growing for wrapped or newline-separated lines when height is unset.
+---@param font love.Font
+---@param plain string
+---@param w number? explicit box width, or nil when auto-sized horizontally
+---@return number
+function widget.autoHeight(font, plain, w)
+  if w then
+    local _, lines = font:getWrap(plain, math.max(1, w - 4))
+    if #lines > 1 then
+      return (#lines - 1) * font:getHeight() * font:getLineHeight() + font:getHeight() + 4
+    end
+  elseif plain:find("\n", 1, true) then
+    local _, breaks = plain:gsub("\n", "\n")
+    return breaks * font:getHeight() * font:getLineHeight() + font:getHeight() + 4
+  end
+  return font:getHeight() + 4
+end
+
+-- Vertical offset inside height h for single-line or wrapped rich text, matching SUIT's theme.getVerticalOffsetForAlign for one line.
+local function verticalOffset(valign, font, plain, limit, h)
+  local _, lines = font:getWrap(plain, math.max(1, limit))
+  local count = math.max(1, #lines)
+  local th = count == 1 and font:getHeight() or (count - 1) * font:getHeight() * font:getLineHeight() + font:getHeight()
+  if valign == "top" then
+    return 0
+  elseif valign == "bottom" then
+    return h - th
+  end
+  return (h - th) / 2
+end
+
+---Draws a widget's rich text inside x, y, w, h using the current graphics color (DESIGN 10.1, 11.13).
+---@param self suit.widget
+---@param opt table
+---@param x number
+---@param y number
+---@param w number
+---@param h number
+---@param defaultAlign? "left"|"center"|"right"|"justify"
+function widget.drawText(self, opt, x, y, w, h, defaultAlign)
+  local rich = widget.rich(self)
+  local limit = math.max(0, w)
+  local ty = y + verticalOffset(opt.valign, opt.font, rich.plain, limit, h)
+  love.graphics.push()
+  love.graphics.translate(x, ty)
+  rich:draw(opt.font, limit, opt.align or defaultAlign, opt._scale or 1, self._time or 0)
+  love.graphics.pop()
+end
+
+---Advances the widget's animation clock for moving rich-text marks.
+---@param self suit.widget
+---@param dt number?
+function widget.step(self, dt)
+  self._time = (self._time or 0) + (dt or 0)
 end
 
 -- Asks SUIT for the widget on a SUIT, with the pointer at x, y in the node's space, and keeps what it would draw.
@@ -104,7 +190,8 @@ local function pointer(self)
   return x, y
 end
 
-function Widget:update()
+function Widget:update(dt)
+  widget.step(self, dt)
   if ended then
     -- the first widget of the frame: the one on top is what the last frame's drawing found
     top, drawnTop = drawnTop, nil
@@ -161,7 +248,7 @@ local function show(self, d)
   for k, v in pairs(opt) do
     o[k] = v
   end
-  o.font, o.cornerRadius = sharp, (opt.cornerRadius or suit.theme.cornerRadius) / scale
+  o.font, o.cornerRadius, o._scale = sharp, (opt.cornerRadius or suit.theme.cornerRadius) / scale, scale
   args[2] = o
   for i = 3, 6 do
     args[i] = args[i] / scale
@@ -209,11 +296,57 @@ function Widget:drawEditor()
   end
 end
 
--- The widget's rectangle, from what SUIT would draw. One as large as its node's shape has none of its own, as the shape's is the same, so
--- the node view sizes the node by its shape (DESIGN 13.3).
+---Measures a widget's rectangle in its node's space without mutating SUIT state (used by suit.layout).
+---@param self suit.widget
+---@return number? x, number? y, number? w, number? h
+function widget.measure(self)
+  local x, y, w, h = widget.fromShape(self)
+  if self._size then
+    local sw, sh = self:_size(w, h)
+    if sw and sh then
+      return x, y, sw, sh
+    end
+    return
+  end
+  local prev = self.drawn
+  ask(self, still, math.huge, math.huge, false)
+  local d = self.drawn
+  self.drawn = prev
+  if d then
+    return self:_rectangle(unpack(d, 1, d.n))
+  end
+end
+
+-- If this widget sits under one or more suit.layout ancestors in the node view, re-arrange from the topmost one when its
+-- properties change so sibling widgets stay aligned in preview.
+function Widget:loadEditor()
+  local top
+  local n = self.node:getParent()
+  while n do
+    local own = rawget(n.components, "suit")
+    local layout = own and rawget(own, "layout")
+    if layout and layout:isEnabled() then
+      top = layout
+    end
+    n = n:getParent()
+  end
+  if top then
+    top:arrange()
+  end
+end
+
+-- The widget's rectangle, from what SUIT would draw. One as large as its node's shape (and not stretched by a suit.layout)
+-- has none of its own, as the shape's is the same, so the node view sizes the node by its shape (DESIGN 13.3).
 function Widget:bounds()
-  local _, _, width, height = widget.fromShape(self)
-  if width and height then
+  local x, y, width, height = widget.fromShape(self)
+  if width and height and not self._layoutW and not self._layoutH then
+    return
+  end
+  if self._size then
+    local sw, sh = self:_size(width, height)
+    if sw and sh then
+      return x, y, sw, sh
+    end
     return
   end
   if not self.drawn then
@@ -261,6 +394,7 @@ end
 -- Gives a type the functions that every widget has; the type's own come after them.
 ---@param Type table
 function widget.declare(Type)
+  Type._isSuitWidget = true
   for key, value in pairs(Widget) do
     if Type[key] == nil then
       Type[key] = value

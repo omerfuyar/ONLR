@@ -578,7 +578,7 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
 
 ### 6.4 Text and dialogue
 
-`onlr.text` supports inline rich-text tags:
+`onlr.text`, `suit.label`, `suit.button`, and `suit.checkbox` support inline rich-text tags:
 
 | Tag                                  | Effect                           |
 | ------------------------------------ | -------------------------------- |
@@ -679,7 +679,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `shadows`      | 2D dynamic lighting & shadows             | `shadows.caster`, `shadows.light`, `shadows.world`                                                                                       |
 | `smiti18n`     | Localization from `languages/*.lua`       | `smiti18n.language`                                                                                                                      |
 | `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
-| `suit`         | In-game UI widgets                        | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.slider`, `suit.theme`                             |
+| `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |
 | `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
 
 > **bump or physics?** Use `bump` for simple grid or box games (platformers, top-down) where you move nodes yourself and want sliding, bouncing, or overlap checks without rotation. Use `physics` when you want gravity, rotation, slopes, forces, friction, or joints simulated by Box2D. Do not put `bump.body` and `physics.body` on the same node.

@@ -16,6 +16,11 @@ widget.declare(Input)
 -- How wide a field is without a shape to say so: a text of any length goes in it, so it does not fit its text.
 local WIDTH = 100
 
+function Input:_size(w, h)
+  local font = self.font or love.graphics.getFont()
+  return w or WIDTH, h or font:getHeight() + 4
+end
+
 function Input:_ask(core, opt, x, y, w, h)
   local field = self.field or {}
   self.field = field

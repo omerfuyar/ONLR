@@ -13,6 +13,8 @@
 ---@class suit.Theme
 ---@field cornerRadius number
 ---@field color {normal: suit.Colors, hovered: suit.Colors, active: suit.Colors}
+---@field getColorForState fun(opt: table): suit.Colors
+---@field drawBox fun(x: number, y: number, w: number, h: number, colors?: suit.Colors, cornerRadius?: number)
 ---@field Button fun(text: string, opt: table, x: number, y: number, w: number, h: number)
 ---@field Label fun(text: string, opt: table, x: number, y: number, w: number, h: number)
 ---@field Checkbox fun(checkbox: table, opt: table, x: number, y: number, w: number, h: number)

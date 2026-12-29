@@ -7,14 +7,25 @@ local Label = {}
 
 Label.description = "Text label drawn inside the game UI, as large as its text or its node's onlr.shape."
 
-Label.text = onlr.property.string("Label", { translate = true, description = "Text shown on the label" })
+Label.text = onlr.property.string("Label", { translate = true, description = "Text shown on the label, with optional rich-text marks" })
 Label.font = onlr.property.font({ size = 12, description = "Font file and size (uses default font if no file is set)" })
 Label.align = onlr.property.choice("left", { choices = { "left", "center", "right" }, description = "Horizontal text alignment" })
 Label.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Label)
 
+Label.rich = widget.rich
+Label.updateEditor = widget.step
+
+function Label:_size(w, h)
+  local font = self.font or love.graphics.getFont()
+  local plain = widget.rich(self).plain
+  return w or font:getWidth(plain) + 4, h or widget.autoHeight(font, plain, w)
+end
+
 function Label:_ask(core, opt, x, y, w, h)
-  return core:Label(self.text, opt, x, y, w, h)
+  local font = opt.font or love.graphics.getFont()
+  local plain = widget.rich(self).plain
+  return core:Label(plain, opt, x, y, w, h or widget.autoHeight(font, plain, w))
 end
 
 function Label:_answer(result)
@@ -23,8 +34,10 @@ function Label:_answer(result)
   end
 end
 
-function Label:_draw(...)
-  widget.core.theme.Label(...)
+function Label:_draw(_, opt, x, y, w, h)
+  local theme = widget.core.theme
+  love.graphics.setColor((opt.color and opt.color.normal or {}).fg or theme.color.normal.fg)
+  widget.drawText(self, opt, x + 2, y, w - 4, h, "center")
 end
 
 return Label
