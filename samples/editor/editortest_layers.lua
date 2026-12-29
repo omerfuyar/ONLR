@@ -233,7 +233,8 @@ return {
     test.match(tostring(select(2, test.call("onlr.addLayer", "more"))), "A project has at most 16 layers.", "and a script is told")
 
     -- the preview has the manifest as the editor holds it, which is not saved here: a light may be on a layer that was just added, and images
-    -- are scaled as Project settings says. A light on a layer that is not there fails, and its world with it
+    -- are scaled as Project settings says. A light on a layer that is not there fails, and its world with it. The light is a small one, as a
+    -- computer that draws in software takes long for soft edges
     help.write("nodes/lamp.lua", [[
 return {
   format = 1,
@@ -241,8 +242,8 @@ return {
   name = "Lamp",
   components = { lens = {} },
   children = {
-    { id = "l4mp01", name = "Room", posX = 100, components = { shadows = { world = {} } }, children = {
-      { id = "l4mp02", name = "Light", components = { shadows = { light = { layer = "l4" } } } },
+    { id = "l4mp01", name = "Room", posX = 100, components = { shadows = { world = { quality = "low" } } }, children = {
+      { id = "l4mp02", name = "Light", components = { shadows = { light = { layer = "l4", radius = 20, blur = false } } } },
     } },
   },
 }
@@ -250,15 +251,18 @@ return {
     help.waitTypes(test, { "lens", "shadows.light", "shadows.world" })
     test.call("onlr.openFile", "nodes/lamp.lua")
     local lamp ---@type integer
+    local views ---@type string
     check(waitUntil(test, function()
+      views = ""
       for _, panel in ipairs(test.panels()) do
         local state = panel.type == "onlr.view" and test.panel(panel.id).test
         if state and state.file == "nodes/lamp.lua" and state.drawn then
           lamp = panel.id
           return true
         end
+        views = state and ("%s %s, drawn %s, error %s;"):format(views, tostring(state.file), tostring(state.drawn), tostring(state.error)) or views
       end
-    end), "the lamp's file shows")
+    end, 30), "the lamp's file shows:" .. tostring(views) .. " the preview is ready: " .. tostring(test.call("onlr.previewReady")))
     local function fails()
       for _, icon in ipairs(test.panel(lamp).test.icons) do
         if icon.failed then
