@@ -65,6 +65,39 @@ check.run(function()
   check.frames(7)
   check.equal(pixel(grid, 24, 24), "1 0 0 1", "an animated tile changes")
 
+  -- Partial SpriteBatch cell updates (DESIGN 11.7): set, clear, refill, flip, and animated <-> static transitions update in place.
+  local builds0 = rawget(grid, "_buildCount")
+  grid:set(1, 2, 1)
+  check.equal(pixel(grid, 8, 24), "1 0 0 1", "setting an empty cell draws the new tile")
+  check.equal(rawget(grid, "_buildCount"), builds0, "single-cell set updates in place without full SpriteBatch rebuild")
+  grid:set(1, 2, 0)
+  check.equal(pixel(grid, 8, 24), "0 0 0 0", "clearing a cell hides its SpriteBatch slot")
+  -- Repeated clear/refill reuses freed slots without exceeding capacity
+  for k = 1, 10 do
+    grid:set(1, 2, (k % 2) + 1)
+    pixel(grid, 8, 24)
+    grid:set(1, 2, 0)
+    pixel(grid, 8, 24)
+  end
+  check.equal(pixel(grid, 8, 24), "0 0 0 0", "repeated clear/refill leaves cleared cell empty")
+  -- Replacing an animated tile with a static tile stops animating that cell, and restoring it resumes animation.
+  grid:set(2, 2, 1)
+  check.equal(pixel(grid, 24, 24), "1 0 0 1", "replacing animated tile 2 with static tile 1 draws red")
+  check.frames(7)
+  check.equal(pixel(grid, 24, 24), "1 0 0 1", "static replacement stays red after animation interval")
+  grid:set(2, 2, 2)
+  local beforeAnim = pixel(grid, 24, 24)
+  check.frames(7)
+  local afterAnim = pixel(grid, 24, 24)
+  check.ok(beforeAnim ~= afterAnim, ("restoring animated tile 2 animates again (%s -> %s)"):format(beforeAnim, afterAnim))
+  -- Direct grid.cells row edit also updates only changed cells cleanly.
+  local row2Saved = grid.cells[2]
+  grid.cells[2] = "1 2 0 0"
+  check.equal(pixel(grid, 8, 24), "1 0 0 1", "direct row assignment updates newly filled cell")
+  grid.cells[2] = row2Saved
+  check.equal(pixel(grid, 8, 24), "0 0 0 0", "restoring row assignment clears cell again")
+  check.equal(rawget(grid, "_buildCount"), builds0, "row edits update in place without rebuilding the SpriteBatch")
+
   -- bump.body on the grid's node: neighbouring collidable cells merge into boxes (1 per row of 4 here), at the node's place.
   -- A box that moves down stops on the top row, whose top is at 8, and the contact names the grid's node.
   local body = node.components.bump.body --[[@as bump.body]]

@@ -528,9 +528,136 @@ function part.inspect(out, inspector, path)
   end
   out[#out + 1] = ui.section("Collision", { id = "tile:tiles:collision", icon = "rect", fold = false }, collisionRows)
   propertyRows(out, "tile:tiles", props, setter(path, ids))
-  if first and type(first.animation) == "table" and #first.animation > 0 then
-    out[#out + 1] = ui.text(("Animation: %d frames, which the tileset's file lists"):format(#first.animation), { style = STYLES.note })
+  -- Animation editor section (DESIGN 11.7, 13.10)
+  local animRows = {}
+  if #ids > 1 then
+    local shown = {}
+    for i = 1, math.min(#ids, 8) do
+      shown[i] = tostring(ids[i])
+    end
+    local listText = table.concat(shown, ", ") .. (#ids > 8 and ", ..." or "")
+    animRows[#animRows + 1] = ui.text(("%d tiles selected (%s)."):format(#ids, listText), { style = STYLES.note, wrap = true })
+    if first and type(first.animation) == "table" and #first.animation > 0 then
+      animRows[#animRows + 1] = ui.text(("Replaces Tile %d's current %d-frame animation."):format(ids[1], #first.animation), { style = STYLES.note, wrap = true })
+    end
+    animRows[#animRows + 1] = ui.button(("Animate on tile %d"):format(ids[1]), {
+      id = "tile:anim:fromSelection",
+      tooltip = ("Create an animation on tile %d from the %d selected tiles"):format(ids[1], #ids),
+      onClick = function()
+        tile.animateTiles(path, ids)
+      end,
+    })
+  else
+    local tileId = ids[1]
+    local maxTile = ts and ts.count or 9999
+    local frames = first and type(first.animation) == "table" and first.animation or {}
+    local function copyFrames()
+      local c = {}
+      for i, f in ipairs(frames) do
+        c[i] = { tile = f.tile, duration = f.duration }
+      end
+      return c
+    end
+    if #frames == 0 then
+      animRows[#animRows + 1] = ui.text("No animation frames yet.", { style = STYLES.note })
+    else
+      local total = 0
+      for _, f in ipairs(frames) do
+        total = total + (tonumber(f.duration) or 0)
+      end
+      animRows[#animRows + 1] = ui.text(("%d %s, %.2fs total"):format(#frames, #frames == 1 and "frame" or "frames", total), { style = STYLES.note })
+      for i, frame in ipairs(frames) do
+        local rowChildren = {}
+        local thumb = tile.thumb(ts, tonumber(frame.tile) or 0, 20)
+        if thumb then
+          rowChildren[#rowChildren + 1] = ui.image(thumb, { width = 20, height = 20 })
+        end
+        rowChildren[#rowChildren + 1] = ui.number(tonumber(frame.tile) or 1, {
+          id = "tile:anim:tile:" .. i, min = 1, max = maxTile, step = 1, width = 56,
+          tooltip = "Frame tile number",
+          onSubmit = function(n)
+            local nextFrames = copyFrames()
+            nextFrames[i].tile = math.max(1, math.min(maxTile, math.floor(n + 0.5)))
+            tile.setTileAnimation(path, tileId, nextFrames, "Change animation frame")
+          end,
+        })
+        rowChildren[#rowChildren + 1] = ui.number(tonumber(frame.duration) or tile.DEFAULT_FRAME_DURATION, {
+          id = "tile:anim:dur:" .. i, min = 0.01, step = 0.01, unit = "s", width = 0, grow = 1,
+          tooltip = "Frame duration in seconds",
+          onSubmit = function(d)
+            local nextFrames = copyFrames()
+            nextFrames[i].duration = math.max(0.01, d)
+            tile.setTileAnimation(path, tileId, nextFrames, "Change frame duration")
+          end,
+        })
+        rowChildren[#rowChildren + 1] = ui.button("\u{2191}", {
+          id = "tile:anim:up:" .. i, width = 24, disabled = i == 1,
+          tooltip = "Move frame up",
+          onClick = function()
+            local nextFrames = copyFrames()
+            nextFrames[i - 1], nextFrames[i] = nextFrames[i], nextFrames[i - 1]
+            tile.setTileAnimation(path, tileId, nextFrames, "Move animation frame")
+          end,
+        })
+        rowChildren[#rowChildren + 1] = ui.button("\u{2193}", {
+          id = "tile:anim:down:" .. i, width = 24, disabled = i == #frames,
+          tooltip = "Move frame down",
+          onClick = function()
+            local nextFrames = copyFrames()
+            nextFrames[i], nextFrames[i + 1] = nextFrames[i + 1], nextFrames[i]
+            tile.setTileAnimation(path, tileId, nextFrames, "Move animation frame")
+          end,
+        })
+        rowChildren[#rowChildren + 1] = ui.button("\u{00D7}", {
+          id = "tile:anim:rm:" .. i, width = 24,
+          tooltip = "Remove frame",
+          onClick = function()
+            local nextFrames = copyFrames()
+            table.remove(nextFrames, i)
+            tile.setTileAnimation(path, tileId, nextFrames, "Remove animation frame")
+          end,
+        })
+        animRows[#animRows + 1] = ui.row({ gap = 4, align = "center" }, rowChildren)
+      end
+    end
+    local picking = tile.pickingAnimation()
+    local isPicking = picking ~= nil and picking.path == path and picking.tile == tileId
+    local actions = {
+      ui.button("+ Add frame", {
+        id = "tile:anim:add",
+        tooltip = "Append a frame (defaults to the next tile in the sheet)",
+        onClick = function()
+          tile.addAnimationFrame(path, tileId)
+        end,
+      }),
+      ui.button(isPicking and "Done picking" or "Pick frames", {
+        id = "tile:anim:pick",
+        color = isPicking and "accent" or nil,
+        tooltip = isPicking and "Stop picking frames from the Palette (Esc)" or "Click tiles in the Palette to append animation frames",
+        onClick = function()
+          if isPicking then
+            tile.setPickingAnimation(nil)
+          else
+            tile.setPickingAnimation(path, tileId)
+          end
+        end,
+      }),
+    }
+    if #frames > 0 then
+      actions[#actions + 1] = ui.button("Clear", {
+        id = "tile:anim:clear",
+        tooltip = "Remove all animation frames from this tile",
+        onClick = function()
+          tile.setTileAnimation(path, tileId, nil, "Clear tile animation")
+        end,
+      })
+    end
+    animRows[#animRows + 1] = ui.row({ gap = 6, align = "center", wrap = true }, actions)
+    if isPicking then
+      animRows[#animRows + 1] = ui.text("Click tiles in Palette to add frames (Esc to finish).", { style = STYLES.note, wrap = true })
+    end
   end
+  out[#out + 1] = ui.section("Animation", { id = "tile:tiles:animation", icon = "play", fold = false }, animRows)
 end
 
 return part
