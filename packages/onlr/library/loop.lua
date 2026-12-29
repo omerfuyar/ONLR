@@ -13,14 +13,20 @@ local loop = {}
 local rest = 0
 
 -- What the runner's files set when the editor started the game (DESIGN 12.1): frame() is called once
--- in each turn of the loop, and while paused is true the loop draws and calls nothing of the game.
--- step asks for one frame of a fixed step while paused. The loop adds the seconds that it spends in update and in draw to
--- updateTime and drawTime, for the editor's count of them (DESIGN 12.6); an exported game has no runner, and measures nothing.
----@type {frame: fun()?, paused: boolean?, step: boolean?, updateTime: number?, drawTime: number?}?
+-- in each turn of the loop, and over() once the game is drawn, before the frame shows. While paused is true the loop draws and calls
+-- nothing else of the game; step asks for one frame of a fixed step while paused. The loop says of each turn whether the game ran in it,
+-- in ran, and how many seconds its update and its draw took, in updateTime and drawTime, for the editor's graph of them (DESIGN 12.6);
+-- an exported game has no runner, and measures nothing.
+---@type {frame: fun()?, over: fun()?, paused: boolean?, step: boolean?, ran: boolean?, updateTime: number?, drawTime: number?}?
 loop._runner = nil
 
 -- Whether the engine's own love.run runs, and not a game's.
 loop._running = false
+
+-- The clock of a loop that no runner measures.
+local function still()
+  return 0
+end
 
 ---Loads the top node and the first root. Called once, after love.load.
 function loop.load()
@@ -88,8 +94,14 @@ function loop.run()
       runner.frame()
     end
     local paused = runner and runner.paused and not runner.step
+    -- the time of update is all that the game does outside its draw: what it does on the events, and at the end of the frame, as when it loads
+    -- a new root; pump and present wait for the system and the screen, so they are left out
+    local clock = runner and love.timer and love.timer.getTime or still
     if love.event then
       love.event.pump()
+    end
+    local started = clock()
+    if love.event then
       for name, a, b, c, d, e, f in love.event.poll() do
         if name == "quit" then
           local stay = not paused and love.quit and love.quit()
@@ -106,6 +118,7 @@ function loop.run()
         end
       end
     end
+    local updateTime = clock() - started
 
     if love.timer then
       dt = love.timer.step()
@@ -114,36 +127,38 @@ function loop.run()
       dt = 1 / (data.manifest().fixedRate or 50)
       rest = 0
     end
-    local started = runner and love.timer and love.timer.getTime()
+    started = clock()
     if not paused then
       if love.update then
         love.update(dt)
       end
       loop.update(dt)
     end
-    if runner and started then
-      local now = love.timer.getTime()
-      runner.updateTime, started = (runner.updateTime or 0) + now - started, now
-    end
+    updateTime = updateTime + clock() - started
 
     if love.graphics and love.graphics.isActive() then
+      started = clock()
       love.graphics.origin()
       love.graphics.clear(love.graphics.getBackgroundColor())
       loop.draw()
       if love.draw then
         love.draw()
       end
-      -- the time of draw leaves out present, which waits for the screen
-      if runner and started then
-        runner.drawTime = (runner.drawTime or 0) + love.timer.getTime() - started
+      if runner then
+        runner.drawTime = clock() - started
+        if runner.over then
+          runner.over()
+        end
       end
       love.graphics.present()
     end
 
+    started = clock()
     if not paused then
       loop.endFrame()
     end
     if runner then
+      runner.ran, runner.updateTime = not paused, updateTime + clock() - started
       runner.step = false
     end
     if love.timer then

@@ -9,6 +9,7 @@ local fields = require("fields")
 local nodeview = require("nodeview")
 local runners = require("runners")
 local runtimes = require("runtimes")
+local shared = require("shared")
 
 local STYLES = ui.styles()
 local TOOLS = { "move", "turn", "scale", "shape" }
@@ -97,22 +98,23 @@ function Transform:testState()
 end
 
 -- What the Game bar says of the game while it plays: its state, or its frames a second once the game sent them; and its tooltip, with the
--- time of update and draw, which a game with its own love.run does not send (DESIGN 12.6).
+-- time of update and draw, which a game with its own love.run does not send (DESIGN 12.6). A click on it shows the Frame times panel.
 local function gameNote(s)
   if not s.playing then
     return "", nil
   elseif s.halted then
-    return "Stopped at an error", "The game stopped at an error: its nodes show as it left them"
+    return "Stopped at an error", "The game stopped at an error: its nodes show as it left them.\nShow how long its frames took"
   elseif s.paused then
-    return "Paused", nil
-  elseif not s.stats then
-    return "Playing", nil
+    return "Paused", "Show how long the frames before the pause took"
+  elseif not s.stats or s.stats.fps == 0 then
+    -- LÖVE counts the frames of its first second before it says any
+    return "Playing", "Show how long each frame takes"
   end
   local tooltip = ("%d frames per second"):format(s.stats.fps or 0)
   if s.stats.update and s.stats.draw then
     tooltip = tooltip .. ("\nUpdate %.2f ms, draw %.2f ms"):format(s.stats.update, s.stats.draw)
   end
-  return ("%d fps"):format(s.stats.fps or 0), tooltip
+  return ("%d fps"):format(s.stats.fps or 0), tooltip .. "\nShow how long each frame takes"
 end
 
 -- a button of a function that cannot run now is dimmed, and its tooltip says why
@@ -184,8 +186,12 @@ function Game:view()
       "Simulate touch input with the mouse when playing", function(on)
         project.setSetting("playTouch", on or nil)
       end),
-    -- on the room left of the bar's first line, as the Action bar's count is
-    ui.text(note, { id = "stats", style = STYLES.note, color = running.halted and "error" or nil, width = 0, grow = 1, tooltip = noteTooltip }),
+    -- on the room left of the bar's first line, as the Action bar's count is; a click shows the Frame times panel, as the owner chose on
+    -- 2026-12-29 (DESIGN 12.6)
+    ui.row({ width = 0, grow = 1 }, { note ~= "" and ui.button(note, { id = "stats", color = running.halted and "error" or nil, tooltip = noteTooltip,
+      onClick = function()
+        shared.show("onlr.frameTimes")
+      end }) }),
   })
 end
 

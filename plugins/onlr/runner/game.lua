@@ -5,6 +5,7 @@ local part = ...
 local link = part("link")
 local treeview = part("treeview")
 local records = part("records")
+local overlay = part("overlay")
 local ffi = require("ffi")
 
 local data = require("onlr.library.data")
@@ -16,8 +17,8 @@ local nodes = require("onlr.library.node")
 local game = {}
 
 local onlr
--- What the engine's loop reads (onlr.loop._runner).
-local state = { paused = false, step = false, updateTime = 0, drawTime = 0 }
+-- What the engine's loop reads and says of each turn (onlr.loop._runner).
+local state = { paused = false, step = false, ran = false, updateTime = 0, drawTime = 0 }
 
 -- A running node has no id of a file, so each gets a number for the link.
 local numbers = setmetatable({}, { __mode = "k" })
@@ -42,7 +43,11 @@ local lastTree, treeTime, valuesTime = nil, 0, 0
 -- life's version and each node's name when the tree was sent last, so the tree is made only when it changed
 local sentVersion
 local sentNames = setmetatable({}, { __mode = "k" })
-local statsTime, statsFrames = 0, 0
+local statsTime = 0
+-- the time of update and of draw in each of the last frames that the game ran, in milliseconds, the oldest first, and how many of them the
+-- editor does not have yet (DESIGN 12.6)
+local FRAMES = 240
+local updates, draws, unsent, framesTime = {}, {}, 0, 0
 -- the number of the editor's last change that was made here, which the values name, so the editor knows which of its own they lack
 local made = 0
 
@@ -395,8 +400,38 @@ function handlers.set(message)
   end
 end
 
+-- Keeps the times of the frame that ended; a paused one ran nothing, so the graph of them stands still and can be read.
+local function keepTimes()
+  if state.ran then
+    updates[#updates + 1], draws[#draws + 1] = state.updateTime * 1000, state.drawTime * 1000
+    if #updates > FRAMES then
+      table.remove(updates, 1)
+      table.remove(draws, 1)
+    end
+    unsent = math.min(unsent + 1, FRAMES)
+  end
+  state.ran = false
+end
+
+-- The mean of the last numbers of a list.
+local function mean(list, count)
+  local sum = 0
+  for i = #list - count + 1, #list do
+    sum = sum + list[i]
+  end
+  return sum / count
+end
+
+-- Whether the game's window shows the times of its frames, as the editor's setting onlr.frameTimesInGame says (DESIGN 12.6).
+function handlers.frameTimes(message)
+  state.over = message.shown and function()
+    overlay.draw(updates, draws)
+  end or nil
+end
+
 -- Called once in each turn of the engine's loop: reads the link, and sends what the editor watches.
 local function frame()
+  keepTimes()
   for _, item in ipairs(link.poll()) do
     local handler = handlers[item[1].type]
     if handler then
@@ -427,16 +462,27 @@ local function frame()
       link.send({ type = "tree", nodes = list })
     end
   end
-  -- twice a second, the frames a second and the mean time of update and draw in a frame, in milliseconds (DESIGN 12.6)
-  statsFrames = statsFrames + 1
+  -- twice a second, the frames a second, the mean time of update and draw in the frames of about that half second, in milliseconds, and
+  -- what the game's memory holds, in bytes (DESIGN 12.6)
   if now - statsTime >= 0.5 then
-    local frames = math.max(1, statsFrames - 1)
+    statsTime = now
+    local fps = love.timer.getFPS()
+    local count = math.min(math.max(1, math.ceil(fps / 2)), #updates)
     link.send({
-      type = "stats", fps = love.timer.getFPS(),
-      update = onlr.loop._running and state.updateTime * 1000 / frames or nil,
-      draw = onlr.loop._running and state.drawTime * 1000 / frames or nil,
+      type = "stats", fps = fps,
+      update = count > 0 and mean(updates, count) or nil, draw = count > 0 and mean(draws, count) or nil,
+      memory = math.floor(collectgarbage("count") * 1024),
+      images = love.graphics and love.graphics.isActive() and love.graphics.getStats().texturememory or nil,
     })
-    statsTime, statsFrames, state.updateTime, state.drawTime = now, 1, 0, 0
+  end
+  -- ten times a second, the times of the frames since the last, update and draw by turns, in whole microseconds, which are short to write
+  if unsent > 0 and now - framesTime >= 0.1 then
+    local times = {}
+    for i = #updates - unsent + 1, #updates do
+      times[#times + 1], times[#times + 2] = math.floor(updates[i] * 1000 + 0.5), math.floor(draws[i] * 1000 + 0.5)
+    end
+    link.send({ type = "frames", times = times })
+    framesTime, unsent = now, 0
   end
   -- the views of the running game, each while fewer than two of its frames are on their way, at most VIEW_RATE times a second
   for _, view in pairs(views) do

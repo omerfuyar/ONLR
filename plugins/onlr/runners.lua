@@ -52,6 +52,17 @@ end)
 ---@field drag onlr.editor.RunningDrag?
 runners.running = { playing = false, paused = false }
 
+---What the last game sent of its frames, which the Frame times panel shows, also once the game stopped, until the next Play: the time of
+---update and of draw in each of its last frames, in milliseconds, the oldest first, and the bytes that its Lua and its images hold.
+---@class onlr.editor.FrameTimes
+---@field list number[][] each { update, draw }
+---@field memory integer?
+---@field images integer?
+runners.frameTimes = { list = {} }
+
+-- How many frames are kept, 4 seconds of them at 60 frames a second, as many as the game keeps for a link that waits.
+runners.FRAMES = 240
+
 ---Called with each message of the preview for a view: its type, the message, and its block with its size in bytes. The block
 ---lies in the runner's buffer, and is read during the call only.
 ---@type fun(type: string, message: table, block: ffi.cdata*?, size: integer?)
@@ -97,6 +108,7 @@ ecs.event.declare("state", "A runner started, ended, paused or went on")
 -- the watched values, which come ten times a second, or on the frames a second
 ecs.event.declare("runningTree", "The game sent the running tree")
 ecs.event.declare("runningStats", "The game sent its frames a second")
+ecs.event.declare("runningFrames", "The game sent the times of its last frames, or a new game has none yet")
 ecs.event.declare("runningValues", "The game sent the watched nodes' values")
 ecs.event.declare("graphError", "An error named a graph and maybe its block: the graph panel marks it, and with open, shows the graph at it (DESIGN 13.9)")
 
@@ -198,6 +210,22 @@ ecs.setting.declare({
   type = "bool",
   description = "Clear Console output before starting Play",
   default = true,
+})
+
+-- Tells the game whether its window shows the times of its frames (DESIGN 12.6).
+local function sendFrameTimes()
+  if game and game.ready then
+    send(game, { type = "frameTimes", shown = ecs.setting.get("onlr.frameTimesInGame") == true })
+  end
+end
+
+ecs.setting.declare({
+  name = "frameTimesInGame",
+  type = "bool",
+  description = "Show the frame times over the game's window while it plays from the editor; an exported game never shows them",
+  default = false,
+  -- the game that plays shows them, or no more, at once
+  changed = sendFrameTimes,
 })
 
 ecs.setting.declare({
@@ -737,6 +765,7 @@ local fromGame = {}
 function fromGame.hello()
   local runner = assert(game)
   runner.ready = true
+  sendFrameTimes()
   if runners.watching then
     send(runner, runners.watching)
   end
@@ -771,10 +800,23 @@ function fromGame.tree(message)
   ecs.event.emit("onlr.runningTree")
 end
 
--- The frames a second and the time of update and draw, twice a second.
+-- The frames a second and the time of update and draw, and what the game's memory holds, twice a second.
 function fromGame.stats(message)
   runners.running.stats = { fps = message.fps, update = message.update, draw = message.draw }
+  runners.frameTimes.memory, runners.frameTimes.images = message.memory, message.images
   ecs.event.emit("onlr.runningStats")
+end
+
+-- The times of update and draw by turns, in microseconds, of the frames since the last message.
+function fromGame.frames(message)
+  local list, times = runners.frameTimes.list, message.times
+  for i = 1, #times, 2 do
+    list[#list + 1] = { times[i] / 1000, times[i + 1] / 1000 }
+  end
+  for _ = runners.FRAMES + 1, #list do
+    table.remove(list, 1)
+  end
+  ecs.event.emit("onlr.runningFrames")
 end
 
 -- The changes of running nodes that the game has not made yet, as far as it said, in the order sent, and the number of the last one.
@@ -857,8 +899,10 @@ function runners.play(startPath)
   end
   game = start("game", startPath)
   runners.running = { playing = game ~= nil, paused = false }
+  runners.frameTimes = { list = {} }
   unmade, lastChange = {}, 0
   ecs.event.emit("onlr.state")
+  ecs.event.emit("onlr.runningFrames")
   return game ~= nil
 end
 
@@ -872,8 +916,10 @@ function runners.close()
   stop(game)
   game = nil
   runners.running = { playing = false, paused = false }
+  runners.frameTimes = { list = {} }
   ecs.event.emit("onlr.state")
   ecs.event.emit("onlr.runningTree")
+  ecs.event.emit("onlr.runningFrames")
   runners.stopPreview()
 end
 

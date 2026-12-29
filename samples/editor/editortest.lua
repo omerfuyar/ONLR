@@ -104,7 +104,7 @@ return {
       waitUntil(test, function() return test.menu() == nil end, 2)
       check(folders == "onlr, std", "the Panel menu's folders: " .. folders)
       check(categories == "Graphs, Node, Project, Tiles, Toolbars", "ONLR's categories: " .. categories)
-      check(nodes == "Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
+      check(nodes == "Frame times, Inspector, Node hierarchy, Node view, Search" and projects == "Export, Packages, Project settings, Start",
         "Node's and Project's panels: " .. nodes .. "; " .. projects)
       check(node.Inspector.keys == "\u{2022}" and project["Project settings"].keys == nil, "open panel types in Node are marked with a bullet")
       local window = menuLabels(parts[5])
