@@ -255,6 +255,20 @@ function help.closeViewer(test)
   end, 2)
 end
 
+-- Deletes a file as a user does: its tile in the files panel, which shows, Delete, and the question's first button.
+function help.deleteFile(test, path)
+  test.call("files.reveal", path)
+  help.settle(test)
+  local panel = help.panelOf(test, "files.tree")
+  local shown, tile = test.rect(panel), test.panel(panel).test.tileRects[path]
+  test.click(shown.x + tile.x + tile.width / 2, shown.y + tile.y + tile.height / 2)
+  test.key("Delete")
+  test.match(test.dialog(), { title = "Delete " .. path }, "Delete asks")
+  test.key("Return")
+  help.check(help.waitUntil(test, function() return not help.exists(path) end, 4), path .. " is deleted")
+  help.settle(test)
+end
+
 -- Waits until the editor's in-memory text of a node file (nodes/start.lua by default) holds needle.
 function help.waitText(test, needle, seconds, file)
   return help.waitUntil(test, function()

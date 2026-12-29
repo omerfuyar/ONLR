@@ -438,16 +438,7 @@ return {
       test.call("history.goTo", project, last.position)
       isBack("a step to the last record")
       -- Delete asks once, and Ctrl+Z goes on from the file to its changes
-      test.call("files.reveal", FRESH)
-      settle(test)
-      local panel = panelOf(test, "files.tree")
-      local shown, tile = test.rect(panel), test.panel(panel).test.tileRects[FRESH]
-      test.click(shown.x + tile.x + tile.width / 2, shown.y + tile.y + tile.height / 2)
-      test.key("Delete")
-      test.match(test.dialog(), { title = "Delete " .. FRESH }, "Delete asks")
-      test.key("Return")
-      check(waitUntil(test, function() return not help.exists(FRESH) end, 4), "the file is deleted")
-      settle(test)
+      help.deleteFile(test, FRESH)
       check(test.dialog() == nil, "and nothing more is asked")
       test.key("Ctrl+Z")
       check(waitUntil(test, function() return help.exists(FRESH) end, 4), "an undo brings it back")

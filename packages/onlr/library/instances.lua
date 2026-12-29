@@ -87,6 +87,12 @@ local function walkEntry(entry, scope, overlays, maker)
       -- file still loads.
       local ok, first, made = pcall(walkFile, instance.base, inner, maker, scope, scope.prefix .. id)
       if not ok then
+        -- a change that reaches into it from outside names a node of that file, as far as can be told
+        for _, o in ipairs(inner) do
+          for key in pairs(o.changes) do
+            use(o, key)
+          end
+        end
         node = maker.failed(entry, scope, tostring(first))
         scope.nodes[id] = node
         return node

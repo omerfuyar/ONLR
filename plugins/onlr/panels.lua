@@ -212,9 +212,10 @@ end)
 
 ecs.event.subscribe("onlr.opened", showFolder)
 ecs.event.subscribe("onlr.closed", showFolder)
+-- The viewer shows a file as it is on disk, so it reads each one that changed there again, as a script that a code editor saved.
 ecs.event.subscribe("onlr.disk", function(_, value)
-  if value.kind == "asset" then
-    viewer.reload(project.folder() .. value.path)
+  for _, path in ipairs(value.paths or {}) do
+    viewer.reload(project.folder() .. path)
   end
 end)
 showFolder()

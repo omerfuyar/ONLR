@@ -4,10 +4,12 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local fs = require("fs")
 local fields = require("fields")
 local project = require("project")
 local format = require("format")
 local services = require("services")
+local edits = require("projectedits")
 local nodeview = require("nodeview")
 local console = require("console")
 local shared = require("shared")
@@ -112,7 +114,7 @@ end
 ---@field open table<string, onlr.editor.OpenNodes> the open nodes of each node file that it showed, by the file's whole path
 ---@field openRunning onlr.editor.OpenNodes the open nodes of the running game, by number
 ---@field seenRunning table<string, true> the running game's nodes shown once, which open the first time
----@field file string? the node file that it showed last
+---@field file string? the node file whose nodes it shows, if it does
 ---@field tree { id: string, open: onlr.editor.OpenNodes }? the tree that it shows, the node file's or the running game's
 ---@field over boolean whether the pointer is over the panel
 ---@field clicked boolean? whether a click in the tree chose the nodes, since the last show
@@ -290,10 +292,15 @@ local function movingOf(file, value)
   return paths, moving
 end
 
--- Whether dragged nodes may land on a node, which the tree asks at each move, so it marks only a landing that a drop takes: a node never
--- lands on itself or inside itself, nor in another node file (DESIGN 13.4).
--- Whether dragged data lands on a node of the tree, and why not, which ui says by the pointer (OpenECS-std's onDragOver).
-local function lands(file, id, dataType, value)
+-- Whether dragged data lands on a node of the tree, and why not, which ui says by the pointer (OpenECS-std's onDragOver). The tree asks at
+-- each move, so it marks only a landing that a drop takes: a node never lands on itself or inside itself, nor in another node file, and
+-- nothing goes into an instance whose base does not load (DESIGN 13.4, 13.6).
+local function lands(file, id, where, dataType, value)
+  local node = id and project.tree(file).index[id]
+  local closed = node and (dataType ~= "onlr.node" or where == "into") and edits.closed(node)
+  if closed then
+    return false, closed
+  end
   if dataType ~= "onlr.node" then
     return true
   end
@@ -301,7 +308,6 @@ local function lands(file, id, dataType, value)
     return false, "A node moves only within its own node file"
   end
   local _, moving = movingOf(file, value)
-  local node = id and project.tree(file).index[id]
   while node do
     if moving[node.path] then
       return false, "A node cannot go inside itself"
@@ -354,7 +360,7 @@ local function dropped(file, id, where, dataType, value)
     return
   end
   local paths, moving = movingOf(file, value)
-  if moving[target.path] or not lands(file, id, dataType, value) then
+  if moving[target.path] or not lands(file, id, where, dataType, value) then
     return
   end
   if where == "into" or not id or not target.parent then
@@ -385,9 +391,11 @@ function Hierarchy:openIn(file)
   return self.open[path]
 end
 
--- Asks for the chosen node's new name in its row, and ends a search that hides it.
+-- Asks for the chosen node's new name in its row, and ends a search that hides it. An instance whose base does not load has none to change
+-- (DESIGN 13.6).
 function Hierarchy:rename(file, path)
-  if not project.tree(file).index[path] then
+  local node = project.tree(file).index[path]
+  if not node or node.broken then
     return
   end
   local shown = false
@@ -436,6 +444,7 @@ function Hierarchy:menu(file, id, x, y)
     return
   end
   local isFirst = node == first
+  local base = node.instanceOf or not node.own and node.holder and node.holder.instance.base or nil
   -- all that an instance changes, or what it changes of the node, as the list in the inspector applies and reverts it (DESIGN 13.5)
   local changed = one and instanceChanges.of(file, id) or nil
   local all, revert = changed and instanceChanges.all(file, id, changed), changed and instanceChanges.revertAll(file, id, changed)
@@ -448,8 +457,8 @@ function Hierarchy:menu(file, id, x, y)
     end
   end
   self.panel:openMenu({
-    { label = "Add child", enabled = one, onClick = function() add(id) end },
-    { label = "Rename", keys = "{onlr.renameNode}", enabled = one, onClick = function() self:rename(file, id) end },
+    { label = "Add child", enabled = one and not node.broken, onClick = function() add(id) end },
+    { label = "Rename", keys = "{onlr.renameNode}", enabled = one and not node.broken, onClick = function() self:rename(file, id) end },
     { label = "Duplicate", keys = "{onlr.duplicateChosen}", enabled = not isFirst, onClick = function()
       local made = project.duplicate(file, paths)
       if #made > 0 then
@@ -480,8 +489,9 @@ function Hierarchy:menu(file, id, x, y)
     end },
     { label = "Apply all to base", enabled = all ~= nil and all.enabled, tooltip = all and all.tooltip, onClick = all and all.run },
     { label = "Revert to base", enabled = revert ~= nil and revert.enabled, tooltip = revert and revert.tooltip, onClick = revert and revert.run },
-    { label = "Open base", enabled = one and (node.instanceOf ~= nil or (not node.own and node.holder ~= nil)), onClick = function()
-      nodeview.openFile(node.instanceOf or node.holder.instance.base)
+    { label = "Open base", enabled = one and base ~= nil and fs.info(project.folder() .. base) ~= nil,
+      tooltip = one and base ~= nil and not fs.info(project.folder() .. base) and "Missing file: " .. base or nil, onClick = function()
+      nodeview.openFile(base --[[@as string]])
     end },
   })
 end
@@ -609,8 +619,8 @@ function Hierarchy:fileTree(file, children)
     onDrag = function(id)
       return "onlr.node", { file = file, path = id }
     end,
-    onDragOver = function(id, _, dataType, value)
-      return lands(file, id, dataType, value)
+    onDragOver = function(id, where, dataType, value)
+      return lands(file, id, where, dataType, value)
     end,
     onDrop = function(id, where, dataType, value)
       dropped(file, id, where, dataType, value)
@@ -622,7 +632,7 @@ function Hierarchy:view()
   local file = shared.file()
   local running = nodeview.running()
   local children = {}
-  self.tree = nil
+  self.file, self.tree = nil, nil
 
   if running.playing then
     children[#children + 1] = ui.selector(shared.running and 2 or 1, { "Node file", "Running game" }, {

@@ -317,8 +317,7 @@ function viewinput.pointer(self, event, picking, pick)
         shapetool.start(self, press.handle)
       elseif press.found[1] and (not press.shift or press.wasChosen) then
         -- Shift on a chosen node drags it on one axis; on another node, or on empty space, it adds a rectangle to the choice (DESIGN 13.3)
-        self:startToolDrag(press.x, press.y)
-        self.drag.axis = press.axis
+        self:startToolDrag(press.x, press.y, press.axis)
       else
         self.drag = { kind = "rectangle", startX = press.x, startY = press.y, x = x, y = y, shift = press.shift }
       end

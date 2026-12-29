@@ -60,6 +60,7 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field follow boolean? while it has the dropdown: whether it follows the Node workspace, the node file of the node view without one that had the focus last
 ---@field pickerHover true? whether the pointer is over the dropdown
 ---@field pickerPress true? whether the first button was pressed on the dropdown
+---@field lost string? the node file that it showed until the file went, which it shows again once it comes back (DESIGN 13.6)
 ---@field overlays table<string, false> what the view leaves out, of OVERLAYS by id; what it does not name shows (DESIGN 13.3)
 ---@field externalDrop true? whether files from outside the project are hovering over the view
 ---@field glide ecs.Timer? active framing glide timer
@@ -254,14 +255,17 @@ end
 
 local refollow
 
----Turns the view to another node file, or to none. A view of the running game goes on showing it, and has the file after (DESIGN 12.6).
+---Turns the view to another node file, or to none, with the nodes that are chosen in it. A view of the running game goes on showing it, and
+---has the file after (DESIGN 12.6).
 ---@param file string?
 function View:show(file)
-  self.file = file
+  self.file, self.lost = file, nil
+  local chosen = project.chosen()
+  local paths = file and chosen.file == file and chosen.paths or {}
   if self.live then
-    self.fileChosen = {}
+    self.fileChosen = paths
   else
-    self.chosen = {}
+    self.chosen = paths
     self:empty()
     self:sync(true)
   end
@@ -789,11 +793,7 @@ end)
 ecs.event.subscribe("onlr.changed", function(_, value)
   runners.filesChanged(value and value.files or {})
   for _, view in pairs(views) do
-    -- A node view of a file that is gone shows no file.
-    local file = view.file and project.file(view.file)
-    if view.file and (not file or file.missing) then
-      view:show(nil)
-    end
+    shared.followFile(view)
     view:title()
   end
   -- Undoing or redoing a change made in a file that no node view shows opens a view of it; the files that it changed only to keep
@@ -972,9 +972,7 @@ end
 local function shownFile()
   local view = current()
   local file = view and view.file or project.chosen().file
-  if file and project.file(file) then
-    return file
-  end
+  return shared.isThere(file) and file or nil
 end
 
 -- A node and every node under it, in the tree's order, once each, after what `out` holds.
@@ -1073,7 +1071,8 @@ functions = {
     end
     local chosen = project.chosen()
     if chosen.file then
-      local made = project.paste(chosen.file, chosen.paths[1] or "")
+      local made, message = project.paste(chosen.file, chosen.paths[1] or "")
+      say(nil, message)
       if #made > 0 then
         project.choose(chosen.file, made)
       end

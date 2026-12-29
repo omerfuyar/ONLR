@@ -80,6 +80,15 @@ local function boundsMiddle(node)
   return node.place[5], node.place[6]
 end
 
+-- What the view has of a node that the tools change, or nil: an instance whose base does not load stays as it is (DESIGN 13.6).
+---@param self onlr.editor.View
+---@param path string
+---@return table?
+function tools.placedOf(self, path)
+  local node = not self.live and self.file and project.tree(self.file).index[path] or nil
+  return not (node and node.broken) and self.byPath[path] or nil
+end
+
 -- The rectangle in the world that holds every chosen node, their bounds' corners or their places, as left, top, right and bottom; nothing
 -- when none is chosen.
 ---@param self onlr.editor.View
@@ -91,7 +100,7 @@ function tools.selectionRect(self)
     x2, y2 = math.max(x2 or x, x), math.max(y2 or y, y)
   end
   for _, path in ipairs(self.chosen) do
-    local node = self.byPath[path]
+    local node = tools.placedOf(self, path)
     if node and node.rect then
       local r = node.rect
       add(tools.nodeToWorld(node, r[1], r[2]))
@@ -140,7 +149,7 @@ end
 function tools.gizmo(self)
   local lead
   for i = #self.chosen, 1, -1 do
-    lead = lead or self.byPath[self.chosen[i]]
+    lead = lead or tools.placedOf(self, self.chosen[i])
   end
   if not lead then
     return nil
@@ -260,12 +269,13 @@ function tools.above(self, placed)
 end
 
 ---@param self onlr.editor.View
-function tools.startToolDrag(self, sx, sy)
+---@param axis "x"|"y"|"both"|nil the handle that is dragged; nil for a node
+function tools.startToolDrag(self, sx, sy, axis)
   -- in the running game, the places that the game sent with the bounds; in a node file, the file's own
   local index = self.live and self.byPath or project.tree(self.file).index
   local nodes = {}
   for _, path in ipairs(self.chosen) do
-    local node, placed = index[path], self.byPath[path]
+    local node, placed = index[path], tools.placedOf(self, path)
     -- A node whose parent is dragged too moves with it.
     local carried, parent = false, placed and tools.above(self, placed)
     local above = parent
@@ -279,6 +289,9 @@ function tools.startToolDrag(self, sx, sy)
         parentPlace = parent and parent.place or tools.IDENTITY, originX = placed.place[5], originY = placed.place[6],
       }
     end
+  end
+  if not nodes[1] then
+    return
   end
   -- Each node turns and scales around its pivot, a setting of the project (DESIGN 13.3): its own place, the middle of its bounds, or
   -- the middle of the choice. The pointer's turn and distance are seen from the gizmo, so every node turns and scales by one amount.
@@ -308,7 +321,7 @@ function tools.startToolDrag(self, sx, sy)
   end
   self.drag = {
     kind = "tool", tool = project.tool() == "shape" and "move" or project.tool(), nodes = nodes, startX = wx, startY = wy, centerX = centerX, centerY = centerY, fields = {},
-    axes = { x = { ux, uy }, y = { vx, vy } }, lead = leading,
+    axes = { x = { ux, uy }, y = { vx, vy } }, lead = leading, axis = axis,
   }
 end
 

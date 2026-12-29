@@ -27,6 +27,8 @@ local resolve = {}
 ---@field holder table? the table, in the shown file, of the instance that a node comes from, or of the instance itself
 ---@field key string? the key of the node's change in that instance
 ---@field instanceOf string? the base, when the node is the first node of an instance
+---@field broken string? the base that does not load, that one or one that its base is an instance of, so the node shows none of its values, and
+---none can change (DESIGN 13.6)
 ---@field name string?
 ---@field posX number
 ---@field posY number
@@ -441,6 +443,7 @@ local function maker(ctx)
       ---@type onlr.editor.Node
       local broken = {
         path = scope.prefix .. entry.id, id = entry.id, file = scope.file, own = false, instanceOf = entry.instance.base,
+        broken = entry.instance.base,
         posX = 0, posY = 0, rot = 0, sclX = 1, sclY = 1, z = 0, active = true, tags = {},
         base = {}, changed = {}, components = {}, children = {}, errors = { message },
       }

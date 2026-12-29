@@ -50,13 +50,15 @@ function shapetool.setInspected(file, typeName, name, value)
   inspected = file and { file = file, type = typeName, name = name, value = value } or nil
 end
 
--- A node of the view: its file's, or what the running game sent of it, which comes for the chosen one alone; nil for none.
+-- A node of the view: its file's, or what the running game sent of it, which comes for the chosen one alone; nil for none, and for an
+-- instance whose base does not load, which the tools leave as it is (DESIGN 13.6).
 ---@param self onlr.editor.View
 ---@param path string
 ---@return table?
 local function nodeOf(self, path)
   if not self.live then
-    return project.tree(self.file).index[path]
+    local node = project.tree(self.file).index[path]
+    return node and not node.broken and node or nil
   end
   for _, node in ipairs(runners.running.values or {}) do
     if tostring(node.n) == path then

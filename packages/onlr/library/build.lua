@@ -160,7 +160,7 @@ local function maker(ctx)
       node._id = entry.id
       node._path = scope.prefix .. entry.id
       node._layers = {}
-      node._file = scope.file
+      node._file, node._base = scope.file, entry.instance.base
       node._errors = { message }
       lay(node, { posX = entry.posX, posY = entry.posY, rot = entry.rot, sclX = entry.sclX, sclY = entry.sclY, z = entry.z, active = entry.active }, scope, false, ctx)
       ctx.todo[#ctx.todo + 1] = node

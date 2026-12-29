@@ -286,8 +286,13 @@ local function sendFiles(paths)
     local file = project.file(path)
     -- a graph's text goes too, so the node views, the Preview panel and the blocks' pictures show it before it is saved (DESIGN 13.9)
     -- and a tileset's, so the grids draw the change of its inspector before it is saved (DESIGN 13.10)
-    local text = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset") and (file.text or file.disk)
-    if text and preview.sent[path] ~= text and (paths or file.dirty) then
+    local held = file and (file.kind == "node" or file.kind == "graph" or file.kind == "tileset")
+    local text = held and (file.text or file.disk)
+    if paths and held and file.missing then
+      -- a file that went, such as a base that was deleted, whose instances show so (DESIGN 13.6)
+      preview.sent[path], preview.live[path] = nil, nil
+      send(preview, { type = "file", path = path, gone = true })
+    elseif text and preview.sent[path] ~= text and (paths or file.dirty) then
       preview.sent[path], preview.live[path] = text, nil
       -- the text goes as the message's block, which is sent as it is, not written as a Lua text with its lines escaped
       send(preview, { type = "file", path = path }, text)
@@ -706,6 +711,11 @@ function fromPreview.warning(message)
 end
 
 function fromPreview.error(message)
+  local view = message.view and runners.views[message.view]
+  if message.view and (not view or view.path ~= message.path) then
+    -- of a file that the view shows no more, such as one that went a moment ago (DESIGN 12.3)
+    return
+  end
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
   sayError("preview", where .. tostring(message.message), message)
   -- only the error that ends the preview has a stack
