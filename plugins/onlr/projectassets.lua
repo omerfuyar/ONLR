@@ -177,11 +177,23 @@ local function renameFile(from, to)
   if fs.info(absolute(to)) then
     return false, to .. " is there already."
   end
-  -- Every file with changes is saved first: the rename writes the files that name the renamed one on disk, and the files panel's
-  -- record of it renames back through here (DESIGN 13.7).
-  if not saveAll() then
+  local function moves(path)
+    return path == from or path:sub(1, #from + 1) == from .. "/"
+  end
+  -- Every file with changes is saved first, but for those that a person wrote, whose save asks: they keep their changes in the editor. So an undo of
+  -- a rename, which renames back through here, never fails for an answer (DESIGN 13.7).
+  if not saveAll(nil, true) then
     return false, "The project is not saved."
   end
+  for path, file in pairs(p.files) do
+    local now = moves(path) and to .. path:sub(#from + 1)
+    if now and file.dirty and not (cache.isEditorsFile(now) and cache.kindOf(now) == file.kind) then
+      -- the editor holds it no more, as a node file that leaves nodes/
+      saveAll({ file })
+    end
+  end
+  -- the types are those on disk now, as an undo before this one may have brought a script back
+  scanTypes()
   local names = uses.namesOf(from)
   -- fs makes the folders above the new path
   local ok, err = fs.move(absolute(from), absolute(to))
@@ -191,7 +203,7 @@ local function renameFile(from, to)
   -- The files that moved are read again under their new paths, and what was kept of a file that had such a path before is let go.
   local moved, before = {}, {}
   for path in pairs(p.files) do
-    if path == from or path:sub(1, #from + 1) == from .. "/" then
+    if moves(path) then
       moved[#moved + 1] = path
     elseif path == to or path:sub(1, #to + 1) == to .. "/" then
       before[#before + 1] = path
@@ -209,17 +221,31 @@ local function renameFile(from, to)
     local names = p.formerNames[path] or {}
     names[path], names[now] = true, nil
     p.formerNames[path], p.formerNames[now] = nil, names
+    local was = p.files[path]
     p.files[path] = nil
-    getFile(now)
+    local file = getFile(now)
+    if file then
+      file.kept = was.kept
+      if was.dirty and was.kind == file.kind then
+        file.data = was.data
+        refresh(file)
+      end
+    end
+    if was.recovered then
+      fs.remove(absolute(cache.RECOVERY .. path))
+    end
   end
   p.nodeFiles = nil
   -- a choice after the rename is a record of its own
   p.last, p.joinable = nil, nil
   scanTypes()
-  local changed = {}
+  local changed, unsaved = {}, {}
   for _, file in ipairs(uses.rename(names, to)) do
     changed[#changed + 1] = file.path
     refresh(file)
+    if not file.kept then
+      unsaved[#unsaved + 1] = file
+    end
   end
   forgetTypes(p)
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
@@ -227,7 +253,7 @@ local function renameFile(from, to)
   end
   -- the panels follow the file before anything else happens, as a panel of a file that is gone would ask for it at the save
   ecs.event.emit("onlr.renamed", { from = from, to = to })
-  saveAll()
+  saveAll(unsaved)
   emitChanged(changed, true)
   ecs.event.emit("onlr.types")
   -- a script is its author's, so the editor changes none, and says which lines still name the file as it was, each a link of the console's
@@ -397,6 +423,7 @@ return {
   newComponent = newComponent,
   renameFile = renameFile,
   renameAsChange = renameAsChange,
+  followPanel = cache.followPanel,
   nodeFiles = nodeFiles,
   filesEnding = filesEnding,
   nodeFilesUsing = nodeFilesUsing,

@@ -21,6 +21,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field saved string? what the editor writes for the table on disk
 ---@field dirty boolean it has changes that are not saved
 ---@field handwritten boolean a person wrote its text, so a save asks first (DESIGN 4.2)
+---@field kept true? the user answered that save with Keep the file, so a rename does not ask again (DESIGN 13.7)
 ---@field text string? its table as the editor writes it now, made again at each change; nil when it does not load
 ---@field missing boolean? the project has no such file
 ---@field recovered string? the text of its copy in .onlr/recovery/, while it has changes that are not saved (DESIGN 13.6)
@@ -56,6 +57,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
 ---@field formerNames table<string, table<string, true>> the names that a renamed file had before, by the name that it has now (DESIGN 13.6)
+---@field aside table<integer, table<string, onlr.editor.File>> the files that each change of the files panel's took away, by their paths, as the editor held them (DESIGN 13.6)
 ---@field watch fs.watch? the watch of the project's folder and the folders in it
 ---@field gone true? the project's folder is gone, and the project closes
 ---@field touch (fun(path: string))?
@@ -696,10 +698,16 @@ function step(record, field)
     elseif change[field] then
       local file = getFile(path)
       if file then
+        local packages = path == "manifest.lua" and file.data and file.data.packages or nil
         file.data = format.read(change[field], path)
         file.error = nil
         -- The record's text is the one that the editor wrote for that table, so it is not written again.
         file.text = change[field]
+        if path == "manifest.lua" then
+          -- a package comes and goes outside the history, so the list of packages stays as it is (DESIGN 13.11)
+          file.data.packages = packages
+          file.text = format.write(file.data, file.kind)
+        end
         file.dirty = file.text ~= file.saved
         paths[#paths + 1] = path
       end
@@ -750,6 +758,7 @@ local function saveFile(file)
       file.path .. " holds code or comments that a person wrote. Saving writes its values only, and they are lost.",
       { "Replace", "Keep the file" })
     if answer ~= 1 then
+      file.kept = true
       return false
     end
   end
@@ -763,7 +772,7 @@ local function saveFile(file)
     say(("%s is not saved: %s"):format(file.path, tostring(err)), { { save = true } }, "warn")
     return false
   end
-  file.disk, file.saved, file.dirty, file.handwritten, file.text = text, text, false, false, text
+  file.disk, file.saved, file.dirty, file.handwritten, file.kept, file.text = text, text, false, false, nil, text
   if file.recovered then
     fs.remove(absolute(RECOVERY .. file.path))
     file.recovered = nil
@@ -850,16 +859,19 @@ local function offerRecovery()
   end
 end
 
-local function saveAll()
+-- Saves files with changes, every one of the project when none are named, and gives false when one is not saved.
+---@param files onlr.editor.File[]?
+---@param unasked boolean? leaves out the files that a person wrote, whose save asks
+local function saveAll(files, unasked)
   local p = cache.P
   if not p then
     return true
   end
   local paths, all = {}, true
-  for path, file in pairs(p.files) do
-    if file.dirty then
+  for _, file in pairs(files or p.files) do
+    if file.dirty and not (unasked and file.handwritten) then
       if saveFile(file) then
-        paths[#paths + 1] = path
+        paths[#paths + 1] = file.path
       else
         all = false
       end
@@ -933,6 +945,56 @@ local function keepEditors(file, text)
     file.handwritten = text:gsub("\r\n", "\n") ~= file.saved
   end
   file.dirty = file.text ~= file.saved
+end
+
+-- Follows a change of the files panel's, or an undo or a redo of one (OpenECS-std DESIGN 29), which tells the paths that it took away and brought,
+-- and the number that the change, its undo and its redo have. A file that it takes away is set aside as the editor holds it, with its changes that are
+-- not saved, and is taken up again when the same change brings it back. So its records stay, as the history brings it back before it comes to them, and
+-- the editor asks nothing, as it does of a file that goes outside it (DESIGN 13.6).
+---@param gone string[]
+---@param came string[]
+---@param change integer
+local function followPanel(gone, came, change)
+  local p = cache.P
+  if not p then
+    return
+  end
+  local aside, changed = p.aside[change] or {}, {}
+  p.aside[change] = aside
+  for path, file in pairs(p.files) do
+    for _, away in ipairs(gone) do
+      if path == away or path:sub(1, #away + 1) == away .. "/" then
+        aside[path], p.files[path] = not file.missing and file or nil, nil
+        if file.recovered then
+          fs.remove(absolute(RECOVERY .. path))
+          file.recovered = nil
+        end
+        changed[#changed + 1] = path
+        break
+      end
+    end
+  end
+  -- one that was not set aside is read, so the disk's news, which come later, find what is on disk
+  local function bring(path)
+    if aside[path] or isEditorsFile(path) and (not p.files[path] or p.files[path].missing) then
+      p.files[path], aside[path] = aside[path], nil
+      getFile(path)
+      changed[#changed + 1] = path
+    end
+  end
+  for _, path in ipairs(came) do
+    local info = fs.info(absolute(path))
+    if info and info.type == "folder" then
+      walk(path, bring)
+    else
+      bring(path)
+    end
+  end
+  p.nodeFiles = nil
+  if #changed > 0 then
+    table.sort(changed)
+    emitChanged(changed, true)
+  end
 end
 
 local function diskChanged()
@@ -1175,6 +1237,7 @@ cache.bringIn = bringIn
 cache.isNodeFile = isNodeFile
 cache.isEditorsFile = isEditorsFile
 cache.graphKind = graphKind
+cache.kindOf = kindOf
 cache.graphType = graphType
 cache.walk = walk
 cache.eachNodeFile = eachNodeFile
@@ -1200,6 +1263,7 @@ cache.isDirty = isDirty
 cache.readSettings = readSettings
 cache.writeSettings = writeSettings
 cache.watchProject = watchProject
+cache.followPanel = followPanel
 -- Whether two directories hold the same non-hidden files with identical bytes (DESIGN 3.3, 11.2, 13.11).
 ---@param dirA string
 ---@param dirB string
