@@ -77,6 +77,10 @@ local function newGraph(make, path)
   elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
+  local why = cache.typeRefused(path, { [path] = "file" })
+  if why then
+    return false, why
+  end
   local data = { format = format.FORMAT, properties = {}, blocks = {} }
   local types = assert(cache.P).blockTypes
   if kind == "shader" and types and types["output.color"] then
@@ -118,6 +122,10 @@ local function newScript(make, path)
   elseif fs.info(absolute(path)) then
     return false, path .. " is there already."
   end
+  local why = cache.typeRefused(path, { [path] = "file" })
+  if why then
+    return false, why
+  end
   return make(path, scriptText(path))
 end
 
@@ -137,8 +145,8 @@ local function newFile(label, maker, path, settings)
 end
 
 -- Makes a script or an ira-script for a component of its own and adds it to nodes, as one change, as Add component's New Lua script and New
--- ira-script do (DESIGN 13.4): named from what was typed, in small letters with _, script when nothing was, and a number after it when a
--- file or a type of that name is there, as an ira-script's type and a script's share their names (6.1, 6.8).
+-- ira-script do (DESIGN 13.4): named from what was typed, in small letters with _, script when nothing was, and a number after it when the
+-- name is taken, or is a word of Lua (6.1).
 ---@param kind "script"|"graph"
 ---@param name string? what was typed
 ---@return string? path the file made, or nil
@@ -146,16 +154,17 @@ end
 local function newComponent(kind, name, file, paths)
   local base = (name or ""):lower():gsub("[^%w_]+", "_"):gsub("^_+", ""):gsub("_+$", "")
   base = base == "" and "script" or base:match("^%d") and ("script_" .. base) or base
+  local folder = kind == "graph" and "ira-scripts/" or "components/"
   local function taken(candidate)
-    return fs.info(absolute("components/" .. candidate .. ".lua")) or fs.info(absolute("components/" .. candidate))
-      or fs.info(absolute("ira-scripts/" .. candidate .. ".lua")) or (cache.P and cache.P.types[candidate] ~= nil)
+    local path = folder .. candidate .. ".lua"
+    return fs.info(absolute(path)) or cache.typeRefused(path, { [path] = "file" }) or (cache.P and cache.P.types[candidate] ~= nil)
   end
   local free, number = base, 1
   while taken(free) do
     number = number + 1
     free = base .. "_" .. number
   end
-  local path = (kind == "graph" and "ira-scripts/" or "components/") .. free .. ".lua"
+  local path = folder .. free .. ".lua"
   local ok, why
   edits.addComponent(file, paths, free, function(make)
     ok, why = (kind == "graph" and newGraph or newScript)(make, path)
@@ -168,11 +177,21 @@ end
 
 -- Files: renaming, moving and deleting (DESIGN 13.7)
 
+-- What a rename of one path to another did in a change, by the change's key (renames), and its two paths, for its undo and its redo
+local function turnKey(from, to)
+  return from .. "\n" .. to
+end
+
 -- Renames a file or a folder, and changes what names it in every data file. No record is dropped: the rename is a record too, the files
--- panel's or renameAsChange's, whose undo renames back before an older one is undone.
+-- panel's or renameAsChange's, whose undo renames back before an older one is undone. An undo and a redo come through here too, with the key of
+-- their change, and give each data file the very text that it had: its names alone do not tell which of them the rename changed, as a node may have
+-- named the new path before it, such as a script that is gone (DESIGN 13.6).
+---@param from string
+---@param to string
+---@param change any the key of the change that it is part of: the files panel's number of it, or a table of its own
 ---@return boolean ok
 ---@return string? message
-local function renameFile(from, to)
+local function renameFile(from, to, change)
   local p = assert(cache.P)
   if fs.info(absolute(to)) then
     return false, to .. " is there already."
@@ -180,14 +199,34 @@ local function renameFile(from, to)
   local function moves(path)
     return path == from or path:sub(1, #from + 1) == from .. "/"
   end
+  local function after(path)
+    return moves(path) and to .. path:sub(#from + 1) or path
+  end
+  local done = p.renames[change] or {}
+  local turns, info = done[turnKey(from, to)], fs.info(absolute(from))
+  -- an undo gives back what was there, so only a new rename is refused
+  if info and not turns then
+    local coming = { [to] = info.type }
+    if info.type == "folder" then
+      walk(from, function(path)
+        coming[after(path)] = "file"
+      end, function(path)
+        coming[after(path)] = "folder"
+      end)
+    end
+    local why = cache.typeRefused(to, coming, from)
+    if why then
+      return false, why
+    end
+  end
   -- Every file with changes is saved first, but for those that a person wrote, whose save asks: they keep their changes in the editor. So an undo of
   -- a rename, which renames back through here, never fails for an answer (DESIGN 13.7).
   if not saveAll(nil, true) then
     return false, "The project is not saved."
   end
   for path, file in pairs(p.files) do
-    local now = moves(path) and to .. path:sub(#from + 1)
-    if now and file.dirty and not (cache.isEditorsFile(now) and cache.kindOf(now) == file.kind) then
+    local now = after(path)
+    if moves(path) and file.dirty and not (cache.isEditorsFile(now) and cache.kindOf(now) == file.kind) then
       -- the editor holds it no more, as a node file that leaves nodes/
       saveAll({ file })
     end
@@ -216,7 +255,7 @@ local function renameFile(from, to)
     p.files[path] = nil
   end
   for _, path in ipairs(moved) do
-    local now = to .. path:sub(#from + 1)
+    local now = after(path)
     -- its records are tagged with the name that it had when each was made
     local names = p.formerNames[path] or {}
     names[path], names[now] = true, nil
@@ -239,14 +278,19 @@ local function renameFile(from, to)
   -- a choice after the rename is a record of its own
   p.last, p.joinable = nil, nil
   scanTypes()
-  local changed, unsaved = {}, {}
-  for _, file in ipairs(uses.rename(names, to)) do
+  local changed, unsaved, back = {}, {}, {}
+  local files, made = uses.rename(names, to, turns)
+  for _, file in ipairs(files) do
     changed[#changed + 1] = file.path
-    refresh(file)
     if not file.kept then
       unsaved[#unsaved + 1] = file
     end
   end
+  for path, turn in pairs(made) do
+    local moved = path == to or path:sub(1, #to + 1) == to .. "/"
+    back[moved and from .. path:sub(#to + 1) or path] = { was = turn.now, now = turn.was }
+  end
+  done[turnKey(from, to)], done[turnKey(to, from)], p.renames[change] = made, back, done
   forgetTypes(p)
   if p.chosen.file and (p.chosen.file == from or p.chosen.file:sub(1, #from + 1) == from .. "/") then
     p.chosen = { file = to .. p.chosen.file:sub(#from + 1), paths = p.chosen.paths }
@@ -271,13 +315,14 @@ end
 ---@return boolean ok
 ---@return string? message
 local function renameAsChange(from, to)
-  local ok, why = renameFile(from, to)
+  local change = {}
+  local ok, why = renameFile(from, to, change)
   if not ok then
     return false, why
   end
   local function step(a, b)
     return function()
-      local done, problem = renameFile(a, b)
+      local done, problem = renameFile(a, b, change)
       if not done then
         error(problem, 0)
       end

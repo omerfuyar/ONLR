@@ -598,15 +598,15 @@ end
 local function renameMarks(names, to, types)
   local settings, any = assert(cache.P).settings, false
   for _, kind in ipairs({ "hidden", "locked", "lockedValues" }) do
-    local all = {}
+    local all, moved = {}, {}
     for file, marks in pairs(type(settings[kind]) == "table" and settings[kind] or {}) do
-      local moved = isPath(names, file)
-      all[moved and to .. file:sub(#names.path + 1) or file] = marks
-      any = any or moved
+      (isPath(names, file) and moved or all)[file] = marks
     end
-    if next(all) then
-      settings[kind] = all
+    for file, marks in pairs(moved) do
+      -- over those of a file that had the name before
+      all[to .. file:sub(#names.path + 1)], any = marks, true
     end
+    settings[kind] = next(all) and all or settings[kind]
   end
   for _, byNode in pairs(next(types) and type(settings.lockedValues) == "table" and settings.lockedValues or {}) do
     for path, keys in pairs(byNode) do
@@ -633,11 +633,14 @@ uses.namesOf = namesOf
 
 ---Changes what names a file that moved, in every data file of the project and in the editor's own marks of its nodes: its path, its
 ---component type, and the module that a graph calls. A file that is a component type no longer, as one that moved out of components/, keeps
----its type's name in the files, so its values stay.
+---its type's name in the files, so its values stay. An undo or a redo of a rename gives the texts that the rename turned, and a data file that has
+---the one gets the other; one that changed since, as outside the editor, has its names changed.
 ---@param names onlr.editor.Names what named it before it moved
 ---@param to string its new path
----@return onlr.editor.File[] changed the files that changed, whose texts are to be written again
-function uses.rename(names, to)
+---@param turns onlr.editor.Turns? the texts to turn, for an undo or a redo
+---@return onlr.editor.File[] changed the files that changed
+---@return onlr.editor.Turns made every data file's text before and after
+function uses.rename(names, to, turns)
   local after = namesOf(to, names.folder)
   local byFile = {}
   for name, file in pairs(after.types) do
@@ -651,12 +654,7 @@ function uses.rename(names, to)
     end
   end
   local module = after.module ~= names.module and after.module or nil
-  local changed = {}
-  eachDataFile(function(path)
-    local file = getFile(path)
-    if not (file and file.data) then
-      return
-    end
+  local function changeNames(file)
     local any = renamePaths(names, to, file.data)
     if file.kind == "node" then
       any = renameInNodes(names, to, types, was, file.data) or any
@@ -666,12 +664,29 @@ function uses.rename(names, to)
       -- what the export leaves out may be a folder as a whole (DESIGN 3.2)
       any = renamePaths(names, to, file.data.exclude, true) or any
     end
+    return any
+  end
+  local changed, made = {}, {}
+  eachDataFile(function(path)
+    local file = getFile(path)
+    if not (file and file.data) then
+      return
+    end
+    local text, turn, any = file.text, turns and turns[path], nil
+    if turn and turn.was == text then
+      any = turn.now ~= text
+      file.data = any and format.read(turn.now, path) or file.data
+    else
+      any = changeNames(file)
+    end
     if any then
+      cache.refresh(file)
       changed[#changed + 1] = file
     end
+    made[path] = { was = text, now = file.text }
   end)
   renameMarks(names, to, types)
-  return changed
+  return changed, made
 end
 
 ---The lines of the project's scripts that still name a file which moved.

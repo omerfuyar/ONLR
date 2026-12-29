@@ -178,7 +178,7 @@ local function open(folder, restoring)
   cache.P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
     space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {}, formerNames = {},
-    aside = {},
+    renames = {}, aside = {},
   }
   -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
   history.useDefault(cache.P.history)
@@ -673,19 +673,19 @@ local functions = {
       say(message)
     end
   end },
-  newNodeFile = { sig = "bool(string path, string base)", doc = "Make a node file; with a base, a variant of it", fn = function(path, base)
+  newNodeFile = { sig = "bool(string path, string base, out string error)", doc = "Make a node file; with a base, a variant of it", fn = function(path, base)
     return newFile(base and base ~= "" and "New variant" or "New node file", assets.newNodeFile, path, base)
   end },
-  newTileset = { sig = "bool(string path, value settings)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = function(path, settings)
+  newTileset = { sig = "bool(string path, value settings, out string error)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = function(path, settings)
     return newFile("New tileset", assets.newTileset, path, settings)
   end },
-  newScript = { sig = "bool(string path)", doc = "Make a script from the template", fn = function(path)
+  newScript = { sig = "bool(string path, out string error)", doc = "Make a script from the template", fn = function(path)
     return newFile("New script", assets.newScript, path)
   end },
   newComponent = { sig = "value(string kind, string name, string file, value paths)",
     doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
     fn = assets.newComponent },
-  addPackage = { sig = "bool(string name)", doc = "Copy a package of ONLR's, such as bump, into the project when it lacks it", fn = function(name)
+  addPackage = { sig = "bool(string name, out string error)", doc = "Copy a package of ONLR's, such as bump, into the project when it lacks it", fn = function(name)
     local ok, why = addPackage(name)
     if ok then
       ecs.event.emit("onlr.packages")
@@ -697,9 +697,9 @@ local functions = {
     doc = "Add a component of a package that the project lacks: the package, then the component", fn = addPackageComponent },
   packages = { sig = "value()", doc = "ONLR's packages and the project's: name, ours and theirs, their manifests, and whether the project's is older", fn = packages },
   packageUses = { sig = "value(string name)", doc = "Every place of the project that uses a package, as usesOf gives them", fn = packageUses },
-  updatePackage = { sig = "bool(string name)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },
-  removePackage = { sig = "bool(string name)", doc = "Remove a package from the project, refused while anything uses it", fn = removePackage },
-  changePackages = { sig = "bool(value adds, value removes)",
+  updatePackage = { sig = "bool(string name, out string error)", doc = "Replace a package of the project with ONLR's version", fn = updatePackage },
+  removePackage = { sig = "bool(string name, out string error)", doc = "Remove a package from the project, refused while anything uses it", fn = removePackage },
+  changePackages = { sig = "bool(value adds, value removes, out string error)",
     doc = "Add packages of ONLR's to the project and move others to the trash, in one step; a package that anything uses stays", fn = changePackages },
   unusedPackages = { sig = "value()", doc = "The project's packages that nothing uses", fn = unusedPackages },
   usesOfPackages = { sig = "value()", doc = "Every place of the project that uses each of its packages, by name, as usesOf gives them", fn = usesOfPackages },
@@ -708,7 +708,7 @@ local functions = {
     getFile(path)
     emitChanged({ path }, true)
   end },
-  newGraph = { sig = "bool(string path)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = function(path)
+  newGraph = { sig = "bool(string path, out string error)", doc = "Make a graph: an ira-script in ira-scripts/, an ira-shader in ira-shaders/", fn = function(path)
     return newFile(graphKind(path) == "shader" and "New ira-shader" or "New ira-script", assets.newGraph, path)
   end },
   graphKind = { sig = "value(string path)", doc = "A graph's kind by its folder: script or shader, or nil for another file", fn = graphKind },
@@ -723,7 +723,7 @@ local functions = {
       ecs.event.emit("onlr.types")
     end
   end },
-  renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = assets.renameAsChange },
+  renameFile = { sig = "bool(string from, string to, out string error)", doc = "Rename or move a file, and change what names it", fn = assets.renameAsChange },
   usesOf = { sig = "value(string path)",
     doc = "Every place of the project that names a file, or a file in a folder: its file, how it names it, and the node, the block or the line",
     fn = uses.of },
