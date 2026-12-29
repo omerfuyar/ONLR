@@ -27,7 +27,7 @@ local giveValues, dropChange, addInstance = edits.giveValues, edits.dropChange, 
 local duplicate, copyNodes = edits.duplicate, edits.copyNodes
 local paste, moveNodes, saveAsNodeFile = edits.paste, edits.moveNodes, edits.saveAsNodeFile
 local newFile = assets.newFile
-local renameFile, nodeFiles, filesEnding, nodeFilesUsing = assets.renameFile, assets.nodeFiles, assets.filesEnding, assets.nodeFilesUsing
+local nodeFiles, filesEnding, nodeFilesUsing = assets.nodeFiles, assets.filesEnding, assets.nodeFilesUsing
 local nodeFilesWith, holderOf = assets.nodeFilesWith, assets.holderOf
 local packageSource, restoreMissingPackages = packaging.packageSource, packaging.restoreMissingPackages
 local addPackage, scaleToWindow = packaging.addPackage, packaging.scaleToWindow
@@ -177,7 +177,7 @@ local function open(folder, restoring)
 
   cache.P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
-    space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {},
+    space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {}, formerNames = {},
   }
   -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
   history.useDefault(cache.P.history)
@@ -715,7 +715,7 @@ local functions = {
       ecs.event.emit("onlr.types")
     end
   end },
-  renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = renameFile },
+  renameFile = { sig = "bool(string from, string to)", doc = "Rename or move a file, and change what names it", fn = assets.renameAsChange },
   usesOf = { sig = "value(string path)",
     doc = "Every place of the project that names a file, or a file in a folder: its file, how it names it, and the node, the block or the line",
     fn = uses.of },

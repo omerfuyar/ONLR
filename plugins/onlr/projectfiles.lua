@@ -55,6 +55,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
+---@field formerNames table<string, table<string, true>> the names that a renamed file had before, by the name that it has now (DESIGN 13.6)
 ---@field watch fs.watch? the watch of the project's folder and the folders in it
 ---@field gone true? the project's folder is gone, and the project closes
 ---@field touch (fun(path: string))?
@@ -511,9 +512,15 @@ local function emitChanged(paths, history, fresh, kept, shows, made)
 end
 
 -- Takes out of the history every record that changed a file, when the file goes back to what is on disk (DESIGN 13.6). A record's
--- tags are the paths of the files that it changed.
+-- tags are the paths of the files that it changed, as they were then, so the records under the file's names before a rename go too.
 local function dropHistory(path)
-  history.drop(assert(cache.P).history, path)
+  local p = assert(cache.P)
+  local names = p.formerNames[path] or {}
+  p.formerNames[path] = nil
+  history.drop(p.history, path)
+  for name in pairs(names) do
+    history.drop(p.history, name)
+  end
 end
 
 -- Writes a new file of the project, a node file, a graph, a tileset or a script, and reads it as the editor reads it.

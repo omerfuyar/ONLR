@@ -202,6 +202,9 @@ return {
       waitUntil(test, function() return test.panel(panelOf(test, "files.tree")).test.dir == "nodes/" end, 2)
     end
     test.match(test.panel(panelOf(test, "files.tree")).test, { dir = "nodes/" }, "the files panel's grid shows nodes/")
+    -- a change of start.lua, which names part.lua, before the rename
+    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "posX", 7).ok, "a node moves")
+    local moved = test.call("onlr.text", "nodes/start.lua")
     -- part.lua is the second tile of the grid, which starts beside the tree, 160 wide, and its divider
     local partX, partY = files.x + 216 + 88, files.y + 96
     -- a click on a file shows it in the inspector, and a second click soon after opens it (DESIGN 13.7)
@@ -219,7 +222,7 @@ return {
     test.key("Return")
     test.wait(0.5)
     check(read("nodes/piece.lua") ~= "" and read("nodes/part.lua") == "", "the file has its new name")
-    check(read("nodes/start.lua") == start:gsub("nodes/part.lua", "nodes/piece.lua"), "the instance names the file by its new name")
+    check(read("nodes/start.lua") == moved:gsub("nodes/part.lua", "nodes/piece.lua"), "the instance names the file by its new name")
     -- the second click opened the file in a node view, which follows it to its new name
     local followed = false
     for _, panel in ipairs(test.panels()) do
@@ -234,11 +237,22 @@ return {
     for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
       check(not line:find("did not answer", 1, true), "a view closed while it waits for a frame does not end the preview: " .. line)
     end
-    os.rename("nodes/piece.lua", "nodes/part.lua")
-    file = assert(io.open("nodes/start.lua", "wb"))
-    file:write(start)
-    file:close()
-    test.wait(0.5)
+    -- Ctrl+Z gives the file its name back, and the change before the rename is undone after it (DESIGN 13.6)
+    local function undoUntil(what, done)
+      for _ = 1, 10 do
+        if done() then
+          return
+        end
+        test.key("Ctrl+Z")
+        test.wait(0.3)
+      end
+      check(done(), what)
+    end
+    undoUntil("an undo renames the file back", function() return read("nodes/piece.lua") == "" end)
+    check(read("nodes/part.lua") ~= "" and read("nodes/start.lua") == moved, "and the instance names it as before")
+    undoUntil("the move before the rename is undone", function() return test.call("onlr.text", "nodes/start.lua") == start end)
+    save(test)
+    settle(test)
 
     -- a file that changes on disk is read again
     local part = read("nodes/part.lua"):gsub('name = "Part"', 'name = "Piece"')
@@ -423,6 +437,9 @@ return {
       end
       return count
     end
+    -- the start after nodes/deep went is counted first
+    check(waitUntil(test, function() return test.call("onlr.previewReady") end, 30), "the preview runs again")
+    test.wait()
     local before = starts()
     for _, seconds in ipairs({ 0, 0.4 }) do
       help.write("images/4913", "")

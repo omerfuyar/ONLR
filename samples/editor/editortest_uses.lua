@@ -1,6 +1,7 @@
 -- The editor's test of what uses a file (DESIGN 13.7, 16): the inspector's row Used by and the menu Show uses, there and in the files panel,
 -- which goes to a node, and to a block in its graph's function, as Search does too (13.8); and a rename, which changes what names the file in
--- every node file, graph and tileset, and says which lines of scripts still name it. Runs beside editortest.lua on a copy of the sample of its own.
+-- every node file, graph and tileset, says which lines of scripts still name it, and is a record of the history, which an undo goes past (13.6).
+-- Runs beside editortest.lua on a copy of the sample of its own.
 
 local help = dofile("editorhelp.lua")
 local read, check, panelOf, waitUntil = help.read, help.check, help.panelOf, help.waitUntil
@@ -234,8 +235,16 @@ return {
     -- the editor's own marks of a node file's nodes too: the eye, and a value's lock, by its component (DESIGN 13.3)
     test.call("onlr.setSetting", "hidden", { [LEVEL] = { b4t000 = true }, ["nodes/start.lua"] = { aaaaaa = true } })
     test.call("onlr.setSetting", "lockedValues", { [LEVEL] = { b4t000 = { ["foes.bat.speed"] = true, ["thing.speed"] = true } } })
+    -- changes of a node before, among and after the renames, for the undo below
+    local function move(file, x)
+      local moved = test.call("onlr.setField", file, "b4t000", "posX", x)
+      check(moved.ok, tostring(moved.error))
+    end
+    local start = test.call("onlr.historyState").position
+    move(LEVEL, 12)
     rename(COIN, "images/gold.png")
     rename("components/foes", "components/enemies")
+    move(LEVEL, 24)
     rename("components/enemies/bat.lua", "components/enemies/owl.lua")
     rename("shared/prices.lua", "shared/costs.lua")
     rename(DOOR, "ira-scripts/gate.lua")
@@ -255,9 +264,10 @@ return {
     test.match(test.call("onlr.setting", "lockedValues"), { [LEVEL] = { b4t000 = { ["enemies.owl.speed"] = true, ["thing.speed"] = true } } },
       "the value stays locked")
     rename(LEVEL, "nodes/world.lua")
+    DATA[1] = "nodes/world.lua"
+    move("nodes/world.lua", 36)
     test.match(test.call("onlr.setting", "hidden"), { ["nodes/world.lua"] = { b4t000 = true }, ["nodes/start.lua"] = { aaaaaa = true } },
       "a renamed node file keeps its hidden nodes")
-    rename("nodes/world.lua", LEVEL)
     check(read("components/shop.lua"):find('"images/coin.png"\n  self.bat', 1, true), "a script stays as its author wrote it")
     check(waitUntil(test, function()
       return console("components/shop.lua:8 still names images/coin.png, which is images/gold.png now.")
@@ -266,17 +276,39 @@ return {
     check(console("components/shop.lua:2 still names shared/prices.lua, which is shared/costs.lua now."), "and the module")
     check(not console("components/shop.lua:1 "), "but no comment")
 
-    -- the names back give the files back
-    rename("ira-scripts/gate.lua", DOOR)
-    DATA[2] = DOOR
-    rename("shared/costs.lua", "shared/prices.lua")
-    rename("components/enemies/owl.lua", "components/enemies/bat.lua")
-    rename("components/enemies", "components/foes")
-    rename("images/gold.png", COIN)
-    for path, text in pairs(texts()) do
-      check(text == before[path] and read(path) == text, path .. " is as it was:\n" .. text)
+    -- each rename is a record as each change is, so an undo gives the files their names back and goes on to the changes before, and a redo
+    -- makes all again; the news of the disk that follow drop nothing (DESIGN 13.6)
+    local after, held, project = texts(), test.call("onlr.historyState"), test.call("history.open", "onlr")
+    check(held.position == start + 9 and held.count == held.position, "the renames and the changes are nine records: " .. held.position - start)
+    local function goTo(position, paths, wanted, what)
+      test.call("history.goTo", project, position)
+      DATA = paths
+      for path, text in pairs(texts()) do
+        check(text == wanted[path], ("%s %s:\n%s"):format(path, what, text))
+      end
+      help.settle(test)
+      test.match(test.call("onlr.historyState"), { position = position, count = held.count }, "every record is there still")
+    end
+    local renamed = DATA
+    goTo(start, { LEVEL, DOOR, GROUND }, before, "is as it was before every rename")
+    check(help.exists(COIN) and help.exists("components/foes/bat.lua") and help.exists("shared/prices.lua"), "under the names that they had")
+    goTo(held.position, renamed, after, "is as it was after them")
+    goTo(start, { LEVEL, DOOR, GROUND }, before, "is as it was at first")
+    test.call("onlr.save")
+    for path, text in pairs(before) do
+      check(read(path) == text, path .. " is on disk as it was:\n" .. read(path))
     end
     check(not console("is not there"), "and nothing asks for a file by its old name")
+
+    -- a file that is written outside the editor loses its changes from before a rename too (DESIGN 13.6)
+    move(LEVEL, 12)
+    rename(LEVEL, "nodes/world.lua")
+    test.wait(0.5)
+    help.write("nodes/world.lua", read("nodes/world.lua") .. "-- written outside the editor\n")
+    help.settle(test)
+    test.match(test.call("onlr.historyState"), { position = start + 1, count = start + 1 }, "the rename is left, and no change")
+    test.call("onlr.undo")
+    check(help.exists(LEVEL) and read(LEVEL):find("written outside", 1, true) and not help.exists("nodes/world.lua"), "its undo renames it back")
 
     -- LÖVE and the editor find these by their names, so nothing needs to name them
     choose("main.lua")

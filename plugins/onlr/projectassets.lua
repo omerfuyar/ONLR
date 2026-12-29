@@ -4,6 +4,7 @@
 local ecs = require("ecs")
 local fs = require("fs")
 local format = require("format")
+local history = require("history")
 local cache = require("projectfiles")
 local edits = require("projectedits")
 local uses = require("projectuses")
@@ -167,6 +168,8 @@ end
 
 -- Files: renaming, moving and deleting (DESIGN 13.7)
 
+-- Renames a file or a folder, and changes what names it in every data file. No record is dropped: the rename is a record too, the files
+-- panel's or renameAsChange's, whose undo renames back before an older one is undone.
 ---@return boolean ok
 ---@return string? message
 local function renameFile(from, to)
@@ -186,27 +189,36 @@ local function renameFile(from, to)
     return false, err
   end
   -- The files that moved are read again under their new paths, and what was kept of a file that had such a path before is let go.
-  local moved = {}
+  local moved, before = {}, {}
   for path in pairs(p.files) do
     if path == from or path:sub(1, #from + 1) == from .. "/" then
-      moved[path] = to .. path:sub(#from + 1)
+      moved[#moved + 1] = path
     elseif path == to or path:sub(1, #to + 1) == to .. "/" then
-      moved[path] = path
+      before[#before + 1] = path
     end
   end
-  for path in pairs(moved) do
-    dropHistory(path)
+  for _, path in ipairs(before) do
+    if not p.files[path].missing then
+      dropHistory(path)
+    end
     p.files[path] = nil
   end
-  for _, path in pairs(moved) do
-    getFile(path)
+  for _, path in ipairs(moved) do
+    local now = to .. path:sub(#from + 1)
+    -- its records are tagged with the name that it had when each was made
+    local names = p.formerNames[path] or {}
+    names[path], names[now] = true, nil
+    p.formerNames[path], p.formerNames[now] = nil, names
+    p.files[path] = nil
+    getFile(now)
   end
   p.nodeFiles = nil
+  -- a choice after the rename is a record of its own
+  p.last, p.joinable = nil, nil
   scanTypes()
   local changed = {}
   for _, file in ipairs(uses.rename(names, to)) do
     changed[#changed + 1] = file.path
-    dropHistory(file.path)
     refresh(file)
   end
   forgetTypes(p)
@@ -226,6 +238,26 @@ local function renameFile(from, to)
   if #left > LINES then
     cache.say(("%d more lines of scripts still name %s, which is %s now."):format(#left - LINES, from, to), nil, "warn")
   end
+  return true
+end
+
+-- Renames a file as a change of its own, for a script or an agent; what the files panel renames is the panel's to record.
+---@return boolean ok
+---@return string? message
+local function renameAsChange(from, to)
+  local ok, why = renameFile(from, to)
+  if not ok then
+    return false, why
+  end
+  local function step(a, b)
+    return function()
+      local done, problem = renameFile(a, b)
+      if not done then
+        error(problem, 0)
+      end
+    end
+  end
+  history.push(assert(cache.P).history, ("Rename %s to %s"):format(from, to), "", {}, step(to, from), step(from, to), nil)
   return true
 end
 
@@ -364,6 +396,7 @@ return {
   newScript = newScript,
   newComponent = newComponent,
   renameFile = renameFile,
+  renameAsChange = renameAsChange,
   nodeFiles = nodeFiles,
   filesEnding = filesEnding,
   nodeFilesUsing = nodeFilesUsing,
