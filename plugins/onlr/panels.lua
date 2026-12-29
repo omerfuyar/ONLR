@@ -138,8 +138,9 @@ local function usersNote(path)
   return #users > 0 and ("These files name it: %s%s."):format(shown, left > 0 and (" and %d more"):format(left) or "") or ""
 end
 
--- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile), and a rename goes on in what names the file.
-files.setHandlers(showFile, shared.openFile, project.renameFile, usersNote)
+-- A double click opens a file of no kind of ONLR's where it is edited (shared.openFile), and a rename goes on in what names the file; the files
+-- panel records it (DESIGN 13.7).
+files.setHandlers(showFile, shared.openFile, assets.renameFile, usersNote)
 
 -- A node dragged from the node hierarchy onto a folder is saved as a node file there, as its Save as node file does, under its name
 -- or a free one, and an instance takes its place; a folder outside nodes/ gives it to nodes/. When the dragged node is among the chosen
