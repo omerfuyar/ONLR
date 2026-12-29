@@ -315,6 +315,10 @@ local function choose(file, paths, unrecorded, held)
       p.joinable = nil
     end
   end
+  -- its number: a choice of what is chosen already is a new one too, so the hierarchy shows its row again (DESIGN 13.4), but a view's own
+  -- choice is not
+  p.choices = (p.choices or 0) + (unrecorded and 0 or 1)
+  chosen.n = p.choices
   p.chosen = chosen
   ecs.event.emit("onlr.chosen", p.chosen)
 end

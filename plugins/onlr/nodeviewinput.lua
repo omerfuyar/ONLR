@@ -254,6 +254,23 @@ function viewinput.cancelDrag(self)
   return true
 end
 
+-- Where the chosen node is among those under the pointer, when the last click chose it at this place: a click there goes on to the next one
+-- under it, and a drag there moves it, though another node lies above it (DESIGN 13.3).
+---@param self onlr.editor.View
+---@param found string[]
+---@return integer?
+local function chosenHere(self, found, x, y)
+  local last = self.lastClick
+  if last and #self.chosen == 1 and self.chosen[1] == last.path and math.abs(last.x - x) <= 3 and math.abs(last.y - y) <= 3 then
+    for i, path in ipairs(found) do
+      if path == last.path then
+        return i
+      end
+    end
+  end
+  return nil
+end
+
 ---@param self onlr.editor.View
 ---@param event table
 ---@param picking onlr.editor.Picking?
@@ -294,18 +311,19 @@ function viewinput.pointer(self, event, picking, pick)
       -- a second press there, which the system counts as a double click (OpenECS DESIGN 8), added a point
       self.lastDown = nil
     elseif event.button == 1 and (self.file or self.live) and self:handleAt(x, y) then
-      -- a handle of the move or scale tool is above the nodes, and drags the chosen nodes along its axis, or both
-      local path, axis = self:handleAt(x, y)
-      self.press = { x = x, y = y, found = { path }, axis = axis, wasChosen = true }
+      -- a handle of the move, turn or scale tool is above the nodes, and drags the chosen ones, along its axis or both
+      local _, axis = self:handleAt(x, y)
+      local found = self:hits(x, y)
+      self.press = { x = x, y = y, found = found, axis = axis, shift = event.shift, here = chosenHere(self, found, x, y) }
     elseif event.button == 1 and (self.file or self.live) then
       if project.tool() == "shape" then
         self.point = nil
         self.lastDown = { x = x, y = y }
       end
       local found = self:hits(x, y)
-      local top = found[1]
-      self.press = { x = x, y = y, found = found, shift = event.shift, wasChosen = top ~= nil and self:isChosen(top) }
-      if top and not event.shift and not self:isChosen(top) then
+      local top, here = found[1], chosenHere(self, found, x, y)
+      self.press = { x = x, y = y, found = found, shift = event.shift, here = here, wasChosen = here ~= nil or top ~= nil and self:isChosen(top) }
+      if top and not event.shift and not self.press.wasChosen then
         self:choose({ top })
       end
     end
@@ -315,7 +333,7 @@ function viewinput.pointer(self, event, picking, pick)
     if press and not d and (math.abs(x - press.x) > 3 or math.abs(y - press.y) > 3) then
       if press.handle then
         shapetool.start(self, press.handle)
-      elseif press.found[1] and (not press.shift or press.wasChosen) then
+      elseif press.axis or press.found[1] and (not press.shift or press.wasChosen) then
         -- Shift on a chosen node drags it on one axis; on another node, or on empty space, it adds a rectangle to the choice (DESIGN 13.3)
         self:startToolDrag(press.x, press.y, press.axis)
       else
@@ -379,7 +397,7 @@ function viewinput.pointer(self, event, picking, pick)
         end
       end
       self:choose(paths)
-    elseif press and not d and not press.axis and not press.handle then
+    elseif press and not d and not press.handle then
       local found = press.found
       if press.shift then
         -- Shift adds the node to the choice, or takes it out.
@@ -396,6 +414,9 @@ function viewinput.pointer(self, event, picking, pick)
           paths[#paths + 1] = found[1]
         end
         self:choose(paths)
+      elseif press.axis and not press.here then
+        -- a handle is the chosen nodes', so a click on it is one on them: it takes no node from the choice, and the hierarchy shows them
+        self:choose(self.chosen)
       elseif #found == 0 then
         -- a click on empty space clears the choice, with every tool (DESIGN 13.3); the Shape tool clears it once the time of a double
         -- click has passed without a second press, which adds a point beside the shape in its place
@@ -415,16 +436,8 @@ function viewinput.pointer(self, event, picking, pick)
           self:choose({})
         end
       else
-        -- Another click at the same place chooses the node under the chosen one.
-        local last = self.lastClick
-        local chosen = found[1]
-        if last and press.wasChosen and math.abs(last.x - x) <= 3 and math.abs(last.y - y) <= 3 then
-          for i, path in ipairs(found) do
-            if path == last.path then
-              chosen = found[i % #found + 1]
-            end
-          end
-        end
+        -- another click at the same place chooses the node under the chosen one, and after the last the first again
+        local chosen = found[(press.here or 0) % #found + 1]
         self.lastClick = { x = x, y = y, path = chosen }
         self:choose({ chosen })
       end
