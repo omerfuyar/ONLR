@@ -39,6 +39,7 @@ local state = {
   tileset = nil, ---@type string? the palette's tileset, which it shows and its inspector edits
   chosen = {}, ---@type integer[] the tiles of the palette's tileset that its inspector shows, by their numbers from 1
   stroke = 0, ---@type integer which stroke of a tool an edit is of, so a stroke is one change
+  pickingAnim = nil, ---@type { path: string, tile: integer }? active animation frame pick target in Palette
 }
 
 ecs.event.declare("tile", "The tile tools' state changed: the stamp, the palette's tileset or its chosen tiles (DESIGN 13.10)")
@@ -63,6 +64,9 @@ end
 ---Chooses a tile tool, or leaves painting with nil, which gives the move tool.
 ---@param id string?
 function tile.setTool(id)
+  if id == nil then
+    state.pickingAnim = nil
+  end
   project.setTool(id or "move")
   changed()
 end
@@ -70,9 +74,18 @@ end
 -- Images
 
 -- Images as the panels draw them, by their path in the project: made once, and again when the file changes on disk.
-local textures = {} ---@type table<string, { texture: gpu.texture?, width: integer, height: integer, error: string? }>
+local textures = {} ---@type table<string, { texture: gpu.texture?, raw: any, thumbs: table<string, draw.image>?, width: integer, height: integer, error: string? }>
 
----A texture of an image of the project, its colours multiplied by its alpha, as gpu takes them.
+local function freeTexture(kept)
+  if kept.texture then
+    kept.texture:free()
+  end
+  for _, img in pairs(kept.thumbs or {}) do
+    img:free()
+  end
+end
+
+---A texture of an image of the project, its colours multiplied by its alpha, as gpu takes them, plus raw ARGB pixels for tile thumbnails.
 ---@param path string
 function tile.texture(path)
   local kept = textures[path]
@@ -86,6 +99,8 @@ function tile.texture(path)
     local w, h = draw.imageSize(loaded)
     local pixels = draw.imagePixels(loaded)
     local n = w * h
+    local raw = ffi.new("uint32_t[?]", n)
+    ffi.copy(raw, pixels, n * 4)
     local out = ffi.new("uint32_t[?]", n)
     ffi.copy(out, pixels, n * 4)
     for i = 0, n - 1 do
@@ -104,21 +119,81 @@ function tile.texture(path)
     if texture then
       gpu.setTextureFilter(texture, "nearest")
     end
-    kept = { texture = texture, width = w, height = h, error = (not texture) and failure or nil }
+    kept = { texture = texture, raw = raw, thumbs = {}, width = w, height = h, error = (not texture) and failure or nil }
   end
   textures[path] = kept
   return kept
 end
 
+---A nearest-neighbor scaled draw.image thumbnail for a single tile in a tileset (cached per tileset geometry).
+---@param ts onlr.editor.Tileset?
+---@param tileId integer
+---@param size integer?
+---@return draw.image?
+function tile.thumb(ts, tileId, size)
+  if not ts or not ts.texture or not ts.texture.raw or tileId < 1 or tileId > ts.count then
+    return nil
+  end
+  size = size or 20
+  local tex = ts.texture
+  local thumbs = tex.thumbs
+  if not thumbs then
+    thumbs = {}
+    tex.thumbs = thumbs
+  end
+  local key = ("%d:%d:%d:%d:%d:%d"):format(tileId, size, ts.tileWidth, ts.tileHeight, ts.margin, ts.spacing)
+  if thumbs[key] then
+    return thumbs[key]
+  end
+  local sx, sy, tw, th = tile.tileRect(ts, tileId)
+  if tw < 1 or th < 1 or tex.width < 1 or tex.height < 1 then
+    return nil
+  end
+  local scale = math.min(size / tw, size / th)
+  local dw = math.max(1, math.floor(tw * scale + 0.5))
+  local dh = math.max(1, math.floor(th * scale + 0.5))
+  local ox = math.floor((size - dw) / 2)
+  local oy = math.floor((size - dh) / 2)
+  local buf = ffi.new("uint32_t[?]", size * size)
+  local raw = tex.raw
+  local iw, ih = tex.width, tex.height
+  for py = 0, dh - 1 do
+    local srcY = sy + math.min(th - 1, math.floor(py * th / dh))
+    if srcY >= 0 and srcY < ih then
+      local dstRow = (oy + py) * size + ox
+      local srcRow = srcY * iw
+      for px = 0, dw - 1 do
+        local srcX = sx + math.min(tw - 1, math.floor(px * tw / dw))
+        if srcX >= 0 and srcX < iw then
+          buf[dstRow + px] = raw[srcRow + srcX]
+        end
+      end
+    end
+  end
+  local img = draw.newImage(size, size, buf)
+  if img then
+    thumbs[key] = img
+  end
+  return img
+end
+
 ecs.event.subscribe("onlr.disk", function(_, value)
   local kept = value and textures[value.path]
   if kept then
-    if kept.texture then
-      kept.texture:free()
-    end
+    freeTexture(kept)
     textures[value.path] = nil
   end
 end)
+
+local function clearSession()
+  state.pickingAnim = nil
+  for k, kept in pairs(textures) do
+    freeTexture(kept)
+    textures[k] = nil
+  end
+end
+ecs.event.subscribe("onlr.closed", clearSession)
+ecs.event.subscribe("onlr.opened", clearSession)
 
 -- Tilesets
 
@@ -356,9 +431,28 @@ function tile.resizeTileset(path, key, value, label)
       end
       state.stamp = hasTile and { width = state.stamp.width, height = state.stamp.height, cells = outCells, tileset = path } or nil
     end
+    if state.pickingAnim and state.pickingAnim.path == path then
+      local m = remapTile(state.pickingAnim.tile)
+      state.pickingAnim = m > 0 and { path = path, tile = m } or nil
+    end
     changed()
   end
   return ok
+end
+
+local function pruneTiles(data)
+  if type(data.tiles) ~= "table" then
+    return
+  end
+  for i = #data.tiles, 1, -1 do
+    local e = data.tiles[i]
+    if not e.properties and not e.animation and not e.shapes then
+      table.remove(data.tiles, i)
+    end
+  end
+  table.sort(data.tiles, function(a, b)
+    return (a.tile or 0) < (b.tile or 0)
+  end)
 end
 
 ---Gives the chosen tiles' entries a property, or takes it with nil, as one change: an entry with nothing left goes.
@@ -383,15 +477,7 @@ function tile.setTileProperty(path, ids, name, value)
         end
       end
     end
-    for i = #data.tiles, 1, -1 do
-      local e = data.tiles[i]
-      if not e.properties and not e.animation and not e.shapes then
-        table.remove(data.tiles, i)
-      end
-    end
-    table.sort(data.tiles, function(a, b)
-      return (a.tile or 0) < (b.tile or 0)
-    end)
+    pruneTiles(data)
   end)
 end
 
@@ -516,16 +602,115 @@ function tile.setTileCollision(path, ids, presetId)
         end
       end
     end
-    for i = #data.tiles, 1, -1 do
-      local e = data.tiles[i]
-      if not e.properties and not e.animation and not e.shapes then
-        table.remove(data.tiles, i)
-      end
-    end
-    table.sort(data.tiles, function(a, b)
-      return (a.tile or 0) < (b.tile or 0)
-    end)
+    pruneTiles(data)
   end)
+end
+
+-- Tile animations (DESIGN 11.7, 13.10)
+tile.DEFAULT_FRAME_DURATION = 0.15
+
+---Active animation frame pick mode target in the Palette, or nil.
+---@return { path: string, tile: integer }?
+function tile.pickingAnimation()
+  return state.pickingAnim
+end
+
+---Enables or disables clicking tiles in Palette to append animation frames for tileId.
+---@param path string?
+---@param tileId integer?
+function tile.setPickingAnimation(path, tileId)
+  local nextPick = (path and tileId) and { path = path, tile = tileId } or nil
+  local cur = state.pickingAnim
+  if (cur == nil and nextPick == nil) or (cur and nextPick and cur.path == nextPick.path and cur.tile == nextPick.tile) then
+    return
+  end
+  state.pickingAnim = nextPick
+  changed()
+end
+
+---Sets or clears a tile's animation frames in one undoable change (DESIGN 11.7, 13.10).
+---@param path string
+---@param tileId integer
+---@param frames { tile: integer, duration: number }[]?
+---@param label string?
+function tile.setTileAnimation(path, tileId, frames, label)
+  return tile.editTileset(path, label or "Change tile animation", function(data)
+    data.tiles = type(data.tiles) == "table" and data.tiles or {}
+    local entry = tile.entry(data, tileId)
+    local clean = {}
+    for _, frame in ipairs(frames or {}) do
+      local f = math.max(1, math.floor(tonumber(frame.tile) or 1))
+      local d = math.max(0.01, tonumber(frame.duration) or tile.DEFAULT_FRAME_DURATION)
+      clean[#clean + 1] = { tile = f, duration = d }
+    end
+    if #clean == 0 then
+      if entry then
+        entry.animation = nil
+      end
+    else
+      if not entry then
+        entry = { tile = tileId }
+        data.tiles[#data.tiles + 1] = entry
+      end
+      entry.animation = clean
+    end
+    pruneTiles(data)
+  end)
+end
+
+---Appends a frame to a tile's animation (auto-incrementing from the last frame's tile ID when frameTile is nil).
+---@param path string
+---@param tileId integer
+---@param frameTile integer?
+---@param duration number?
+function tile.addAnimationFrame(path, tileId, frameTile, duration)
+  local file = project.file(path)
+  local data = file and file.data
+  if not data then
+    return false
+  end
+  local ts = tile.tileset(path)
+  local maxTile = ts and ts.count or 9999
+  local entry = tile.entry(data, tileId)
+  local cur = entry and type(entry.animation) == "table" and entry.animation or {}
+  local frames = {}
+  for i, f in ipairs(cur) do
+    frames[i] = { tile = f.tile, duration = f.duration }
+  end
+  local nextTile = frameTile
+  if not nextTile then
+    if #frames == 0 then
+      nextTile = tileId
+    else
+      nextTile = math.min(maxTile, (tonumber(frames[#frames].tile) or tileId) + 1)
+    end
+  end
+  local nextDur = duration or (#frames > 0 and tonumber(frames[#frames].duration)) or tile.DEFAULT_FRAME_DURATION
+  frames[#frames + 1] = { tile = nextTile, duration = nextDur }
+  return tile.setTileAnimation(path, tileId, frames, "Add animation frame")
+end
+
+---Creates an animation on ids[1] using all selected tile IDs in order, then selects ids[1] (DESIGN 13.10).
+---@param path string
+---@param ids integer[]
+---@param duration number?
+function tile.animateTiles(path, ids, duration)
+  if #ids < 2 then
+    return false
+  end
+  local d = duration or tile.DEFAULT_FRAME_DURATION
+  local frames = {}
+  for i, id in ipairs(ids) do
+    frames[i] = { tile = id, duration = d }
+  end
+  local ok = tile.setTileAnimation(path, ids[1], frames, "Create tile animation")
+  if ok then
+    state.pickingAnim = nil
+    state.chosen = { ids[1] }
+    state.stamp = { width = 1, height = 1, cells = { tostring(ids[1]) }, tileset = path }
+    changed()
+  end
+  return ok
 end
 
 -- Grids
@@ -581,6 +766,9 @@ end
 function tile.setPaletteTileset(path)
   state.tileset = path
   state.chosen = {}
+  if state.pickingAnim and state.pickingAnim.path ~= path then
+    state.pickingAnim = nil
+  end
   if path then
     shared.chooseFile(path)
   end
@@ -596,6 +784,9 @@ end
 ---@param ids integer[]
 function tile.chooseTiles(ids)
   state.chosen = ids
+  if state.pickingAnim and (#ids ~= 1 or ids[1] ~= state.pickingAnim.tile) then
+    state.pickingAnim = nil
+  end
   changed()
 end
 
@@ -689,6 +880,9 @@ function tile.setStamp(stamp)
       end
     end
     state.chosen = ids
+  end
+  if state.pickingAnim and (#state.chosen ~= 1 or state.chosen[1] ~= state.pickingAnim.tile or (stamp and stamp.tileset ~= state.pickingAnim.path)) then
+    state.pickingAnim = nil
   end
   -- choosing tiles gives the Brush, after Pick and Erase too, as Tiled does; Fill and Rectangle stay, and put them
   local t = tile.tool()
