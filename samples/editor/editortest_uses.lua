@@ -405,7 +405,9 @@ return {
     local function refused(from, to, message)
       local ok, why = test.call("onlr.renameFile", from, to)
       test.match(why, message, to .. " is refused")
-      check(not ok and help.exists(from) and not help.exists(to), from .. " stays where it is")
+      -- a folder is there when a file in it is, as Windows opens no folder
+      local inside = from:find("%.lua$") and "" or "/bat.lua"
+      check(not ok and help.exists(from .. inside) and not help.exists(to .. inside), from .. " stays where it is")
     end
     refused("components/shop.lua", "components/lamp.lua", "ira-scripts/lamp.lua has the name lamp already.")
     refused("ira-scripts/lamp.lua", "ira-scripts/shop.lua", "components/shop.lua has the name shop already.")
@@ -420,7 +422,8 @@ return {
       "so is a new script")
     test.match(select(2, test.call("onlr.newGraph", "ira-scripts/foes/bat.lua")), "components/foes/bat.lua has the name foes.bat already.", "a new ira-script")
     test.match(select(2, test.call("onlr.addPackage", "bump")), "The folder components/bump/ has the name bump already, so the package is not added.", "and a package")
-    check(not help.exists("components/foes/bat") and not help.exists("ira-scripts/foes") and not help.exists("packages/bump"), "and nothing comes")
+    check(not help.exists("components/foes/bat/wing.lua") and not help.exists("ira-scripts/foes/bat.lua") and not help.exists("packages/bump/manifest.lua"),
+      "and nothing comes")
     test.match(test.call("onlr.historyState"), names, "nothing is recorded")
     -- in the files panel, the field stays, and the panel says why
     choose("components/shop.lua")
