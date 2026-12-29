@@ -310,6 +310,36 @@ return {
     test.call("onlr.undo")
     check(help.exists(LEVEL) and read(LEVEL):find("written outside", 1, true) and not help.exists("nodes/world.lua"), "its undo renames it back")
 
+    -- the save of a file that a person wrote asks, and a rename goes on whatever the answer is, so its undo does too: the file stays as it is on disk,
+    -- and the editor keeps its changes, and the names, unsaved. OpenECS answers with Keep the file here, as a test's call waits for no one
+    local written, plain = read(LEVEL), test.call("onlr.text", LEVEL)
+    local function asked()
+      local times = 0
+      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
+        times = times + (line:find("'Save nodes/", 1, true) and 1 or 0)
+      end
+      return times
+    end
+    move(LEVEL, 48)
+    local position = test.call("onlr.historyState").position
+    rename(COIN, "images/gold.png")
+    rename(LEVEL, "nodes/world.lua")
+    local kept = test.call("onlr.text", "nodes/world.lua")
+    check(kept:find("posX = 48", 1, true) and select(2, kept:gsub("images/gold.png", "")) == 3, "the changes go along, with the image's new name:\n" .. kept)
+    check(read("nodes/world.lua") == written, "and the file is as its author wrote it:\n" .. read("nodes/world.lua"))
+    test.match(test.call("onlr.unsavedFiles"), { "nodes/world.lua" }, "so it is not saved")
+    test.call("history.goTo", project, position - 1)
+    help.settle(test)
+    test.match(test.call("onlr.historyState"), { position = position - 1, count = position + 2 }, "every record is there after the undos")
+    check(read(LEVEL) == written and test.call("onlr.text", LEVEL) == plain, "and the file as it was:\n" .. test.call("onlr.text", LEVEL))
+    test.match(test.call("onlr.unsavedFiles"), {}, "with nothing to save")
+    test.call("history.goTo", project, position + 2)
+    help.settle(test)
+    check(test.call("onlr.text", "nodes/world.lua") == kept and read("nodes/world.lua") == written, "a redo makes them again")
+    test.match(asked(), 1, "the user is asked once, at the first rename")
+    test.call("history.goTo", project, position - 1)
+    help.settle(test)
+
     -- LÖVE and the editor find these by their names, so nothing needs to name them
     choose("main.lua")
     check(not rows().showUses, "main.lua has no uses to show")

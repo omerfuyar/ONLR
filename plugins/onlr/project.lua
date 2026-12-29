@@ -178,6 +178,7 @@ local function open(folder, restoring)
   cache.P = {
     folder = folder, files = {}, history = history.open("onlr"), chosen = { paths = {} }, tool = "move", settings = {},
     space = {}, typeNames = {}, typeFiles = {}, types = {}, answered = {}, shaders = {}, trees = {}, formerNames = {},
+    aside = {},
   }
   -- Ctrl+Z acts on the project's history in every panel, the console's and the files' too (DESIGN 13.6)
   history.useDefault(cache.P.history)
@@ -651,8 +652,8 @@ local functions = {
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
-  addInstance = { sig = "string(string file, string parent, string base, double x, double y)",
-    doc = "Add an instance of a node file under a node; gives its id", fn = addInstance },
+  addInstance = { sig = "value<string>(string file, string parent, string base, double x, double y)",
+    doc = "Add an instance of a node file under a node; gives its id, or nil when the base does not load or holds the file itself", fn = addInstance },
   duplicate = { sig = "value(string file, value paths)", doc = "Duplicate nodes; gives the copies' ids", fn = duplicate },
   copyNodes = { sig = "int(string file, value paths)", doc = "Copy nodes", fn = copyNodes },
   paste = { sig = "value(string file, string parent)", doc = "Paste the copied nodes under a node; gives their ids", fn = paste },

@@ -399,6 +399,79 @@ return {
     -- its view, empty now, has the focus
     test.call("ecs.layout.close")
 
+    -- the changes of a file that an undo of New, or a delete, takes away come back with it, those that are not saved too, and the editor asks
+    -- nothing, as it does of a file that goes outside it (DESIGN 13.6)
+    do
+      local project, FRESH = test.call("history.open", "onlr"), "nodes/fresh.lua"
+      local first = test.call("onlr.historyState").position
+      new("nodes/start.lua", "Node", "fresh")
+      check(waitUntil(test, function() return help.exists(FRESH) end, 4), "New makes " .. FRESH)
+      settle(test)
+      local function add(name)
+        check(test.call("onlr.addNode", FRESH, "", { name = name }).ok, "a node is added: " .. name)
+        return test.call("onlr.text", FRESH)
+      end
+      local one = add("One")
+      test.call("onlr.save")
+      local two, last = add("Two"), test.call("onlr.historyState")
+      local function isBack(what)
+        check(help.exists(FRESH) and test.call("onlr.text", FRESH) == two, what .. " brings back the file with its nodes:\n" .. test.call("onlr.text", FRESH))
+        settle(test)
+        test.match(test.call("onlr.historyState"), last, "every record is there still, and as many are done")
+        test.match(test.call("onlr.unsavedFiles"), { FRESH }, "and what was not saved is not")
+        check(test.dialog() == nil, "nothing is asked")
+      end
+      -- one key at a time, so the news of the disk come between; then all in one step, as a click in the History panel takes them
+      for _ = first + 1, last.position do
+        test.key("Ctrl+Z")
+        test.wait(0.3)
+      end
+      check(not help.exists(FRESH) and test.dialog() == nil, "undos of the nodes and of New take the file away, and ask nothing")
+      for _ = first + 1, last.position do
+        test.key("Ctrl+Y")
+        test.wait(0.3)
+      end
+      isBack("redo")
+      test.call("history.goTo", project, first)
+      settle(test)
+      check(not help.exists(FRESH) and test.dialog() == nil, "so does a step back before New")
+      test.call("history.goTo", project, last.position)
+      isBack("a step to the last record")
+      -- Delete asks once, and Ctrl+Z goes on from the file to its changes
+      test.call("files.reveal", FRESH)
+      settle(test)
+      local panel = panelOf(test, "files.tree")
+      local shown, tile = test.rect(panel), test.panel(panel).test.tileRects[FRESH]
+      test.click(shown.x + tile.x + tile.width / 2, shown.y + tile.y + tile.height / 2)
+      test.key("Delete")
+      test.match(test.dialog(), { title = "Delete " .. FRESH }, "Delete asks")
+      test.key("Return")
+      check(waitUntil(test, function() return not help.exists(FRESH) end, 4), "the file is deleted")
+      settle(test)
+      check(test.dialog() == nil, "and nothing more is asked")
+      test.key("Ctrl+Z")
+      check(waitUntil(test, function() return help.exists(FRESH) end, 4), "an undo brings it back")
+      settle(test)
+      test.match({ test.call("onlr.text", FRESH), test.dialog() }, { two }, "with the node that was not saved")
+      for _ = 1, 4 do
+        test.key("Ctrl+Z")
+        if test.call("onlr.text", FRESH) == one then
+          break
+        end
+      end
+      check(test.call("onlr.text", FRESH) == one, "and an undo takes that node away:\n" .. test.call("onlr.text", FRESH))
+      test.call("history.goTo", project, first)
+      settle(test)
+      -- the view of the file, empty now
+      for _, each in ipairs(test.panels()) do
+        if each.type == "onlr.view" and each.title == "Node view" then
+          local empty = test.rect(each.id)
+          test.click(empty.x + empty.width / 2, empty.y + empty.height / 2)
+          test.call("ecs.layout.close")
+        end
+      end
+    end
+
     -- a folder that goes takes its files along: a kind's folder that New made goes with the file at an undo, and the graph's panel shows the
     -- file no more; a view of a node file in a deleted folder is empty (DESIGN 13.6)
     local function openIn(type, file)

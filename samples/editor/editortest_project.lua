@@ -560,8 +560,22 @@ local function newProjectTest(test, save, waitUntil)
       and read(made .. "packages/bump/manifest.lua") ~= "" and m:find("bump = {", 1, true) ~= nil and not m:find("flux = {", 1, true)
   end), "Apply takes binser and flux, keeps bump, and syncs manifest.packages")
 
+  -- a package comes and goes outside the history, so an undo and a redo of a change of the manifest from before it keep the list of packages
+  -- (DESIGN 13.11)
+  do
+    test.call("onlr.scaleToWindow")
+    check(test.call("onlr.addPackage", "physics"), "addPackage copies physics into the project")
+    for _, step in ipairs({ { nil, true, "as it comes" }, { "onlr.undo", false, "after an undo" }, { "onlr.redo", true, "after a redo" }, { "onlr.undo", false, "after another undo" } }) do
+      if step[1] then
+        test.call(step[1])
+      end
+      local text = test.call("onlr.text", "manifest.lua")
+      check((text:find('topNode = "nodes/top.lua"', 1, true) ~= nil) == step[2], "Scale to window sets the top node, " .. step[3] .. ":\n" .. text)
+      check(text:find("physics = {", 1, true), "the manifest lists physics " .. step[3] .. ":\n" .. text)
+    end
+    save()
+  end
   -- Physics + collider ergonomics and component conflicts in Inspector (DESIGN 11.4, 13.4)
-  check(test.call("onlr.addPackage", "physics"), "addPackage copies physics into the project")
   check(waitUntil(function()
     return test.call("onlr.previewReady")
       and table.concat(test.call("onlr.typeNames") or {}, ","):find("physics.collider", 1, true) ~= nil
