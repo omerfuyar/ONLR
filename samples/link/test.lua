@@ -204,6 +204,64 @@ local function outOfView()
   runner.stopped()
 end
 
+-- Unchosen emitters' particles that fly past their node's shape stay visible when the shape leaves the view, while selection bounds stay
+-- tight on the shape and emitters far outside particle reach are still culled (DESIGN 6.5, 12.4).
+local function particleCullingView()
+  local runner = editor.start("particles", "preview")
+  runner.send({ type = "file", path = "nodes/fly.lua" }, [[
+    return {
+      format = 1,
+      id = "f1y000",
+      name = "Fly",
+      children = {
+        {
+          id = "em1t00",
+          name = "Jet",
+          components = {
+            onlr = { shape = { width = 16, height = 16 } },
+            particles = {
+              emitter = {
+                area = "uniform",
+                emission = { rate = 200, particleLifetime = { min = 1, max = 1 } },
+                motion = { direction = 0, spread = 0, speed = { min = 250, max = 250 } },
+              },
+            },
+          },
+        },
+      },
+    }
+  ]])
+  -- View starts at x = 150 (134 px past the 16x16 shape, well beyond the 64 px margin), with Jet unchosen
+  runner.send({ type = "view", id = 1, path = "nodes/fly.lua", x = 150, y = -20, zoom = 1, width = 80, height = 60 })
+  local frame, block = runner.expect("frame", 10)
+  local bounds = assert(runner.expect("bounds", 10), "no bounds for particle culling test")
+  check.equal(assert(nodeOf(bounds, "em1t00")).rect, { 0, 0, 16, 16 }, "selection bounds stay tight on the emitter's shape")
+  local lit = 0
+  if frame and block then
+    for i = 4, #block, 4 do
+      if block:byte(i) > 0 then
+        lit = lit + 1
+      end
+    end
+  end
+  check.ok(lit > 20, "unchosen emitter's particles draw past its off-screen shape: lit pixels = " .. lit)
+  runner.send({ type = "shown", id = 1 })
+  -- Panning far past particle reach (x = 500 > 250 + 64) still culls the emitter cleanly
+  runner.send({ type = "view", id = 1, x = 500 })
+  frame, block = runner.expect("frame", 10)
+  local farLit = 0
+  if frame and block then
+    for i = 4, #block, 4 do
+      if block:byte(i) > 0 then
+        farLit = farLit + 1
+      end
+    end
+  end
+  check.equal(farLit, 0, "emitter far beyond particle reach is still culled")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
 -- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
 local function slowEditor()
@@ -718,6 +776,7 @@ check.run(function()
   touch()
   preview()
   outOfView()
+  particleCullingView()
   brokenView()
   keptView()
   slowEditor()
