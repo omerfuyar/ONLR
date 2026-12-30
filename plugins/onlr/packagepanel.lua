@@ -5,7 +5,9 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
+local console = require("console")
 local project = require("project")
+local packaging = require("projectpackages")
 local fields = require("fields")
 local shared = require("shared")
 local usedby = require("usedby")
@@ -41,13 +43,24 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Packages:testState()
-  local ids = { "all", "none", "apply", "cancel", "showUses", "section:builtin", "section:firstParty", "section:user",
+  local ids = { "all", "none", "apply", "cancel", "showUses", "checkUpdates", "showDynamic", "packages",
+    "section:builtin", "section:firstParty", "section:user",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
     ids[#ids + 1] = "tick:" .. entry.name
     ids[#ids + 1] = "Update" .. entry.name
+    ids[#ids + 1] = "Open" .. entry.name
   end
-  return { chosen = self.chosen, want = self.want, message = self.message, rects = fields.rects(self.panel, ids) }
+  return {
+    chosen = self.chosen,
+    want = self.want,
+    message = self.message,
+    status = packaging.remoteStatus(),
+    checkingUpdates = packaging.isCheckingUpdates(),
+    dynamicRequires = project.folder() ~= "" and packaging.dynamicRequires() or {},
+    remoteUpdates = packaging.remoteUpdates(),
+    rects = fields.rects(self.panel, ids),
+  }
 end
 
 local function uses()
@@ -57,19 +70,70 @@ local function uses()
   return usesCache
 end
 
--- What a row says of a package: its version, or the project's and ONLR's newer/changed copy with Update, or that it is the project's own.
-local function version(entry)
+-- What a row says of a package: its version, or the project's and ONLR's/remote's newer/changed copy with Update/Open, or that it is the project's own.
+local function version(entry, remote)
   local upstream = entry.ours or entry.user
   if not entry.theirs then
-    return upstream and upstream.version or ""
+    return upstream and upstream.version or "", nil
   elseif entry.older then
-    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), true
+    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", upstream.version or "?"), "local"
   elseif entry.changed then
-    return ("%s · changed"):format(entry.theirs.version or "?"), true
+    return ("%s · changed"):format(entry.theirs.version or "?"), "local"
+  elseif remote and remote.older then
+    return ("%s \u{2192} %s"):format(entry.theirs.version or "?", remote.version or "?"), remote.archive and "remote" or "open"
   elseif not upstream then
-    return (entry.theirs.version or "") .. "  the project's own"
+    return (entry.theirs.version or "") .. "  the project's own", nil
   end
-  return entry.theirs.version or ""
+  return entry.theirs.version or "", nil
+end
+
+-- Lists dynamic require(...) script lines in a menu, grouped by file, matching usedby.show (DESIGN 13.11).
+local function showDynamicMenu(panel, list)
+  local entries, file = {}, nil
+  for _, item in ipairs(list) do
+    if item.file ~= file then
+      file = item.file
+      entries[#entries + 1] = { label = file, heading = true }
+    end
+    entries[#entries + 1] = {
+      label = "line " .. item.line,
+      tooltip = item.text,
+      onClick = function()
+        console.open(item.file, item.line)
+      end,
+    }
+  end
+  panel:openMenu(entries)
+end
+
+-- Counts distinct script files in a dynamicRequires() list.
+local function dynamicFileCount(list)
+  local seen, n = {}, 0
+  for _, item in ipairs(list) do
+    if not seen[item.file] then
+      seen[item.file] = true
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- Downloads and replaces a user package from its remote archive after explicit confirmation (DESIGN 11.2, 13.11).
+local function updateRemote(self, entry, remote)
+  local name = entry.name
+  local checkNote = remote.sha256 and "SHA-256 will be verified before unpacking." or "No SHA-256 checksum was provided by the remote manifest."
+  local message = ("Download %s %s from %s and replace packages/%s/? Changes made inside packages/%s/ will be lost.\n\n%s"):format(
+    name, tostring(remote.version or ""), tostring(remote.archive), name, name, checkNote)
+  local answer = ecs.dialog.showMessage("Update " .. name, message, { "Update", "Cancel" })
+  if answer == 1 then
+    self.message = nil
+    packaging.updateRemotePackage(name, function(ok, why)
+      if not ok then
+        self.message = why
+      end
+      self.panel:redraw()
+    end)
+  end
 end
 
 -- Human-readable label for a package's recorded source.
@@ -115,8 +179,14 @@ end
 local function apply(self)
   local adds, removes = pending(self)
   if #removes > 0 then
-    local answer = ecs.dialog.showMessage("Remove packages",
-      ("%s will be moved from packages/ to the trash."):format(table.concat(removes, ", ")), { "Apply", "Cancel" })
+    local msg = ("%s will be moved from packages/ to the trash."):format(table.concat(removes, ", "))
+    local dynamic = packaging.dynamicRequires()
+    if #dynamic > 0 then
+      local files = dynamicFileCount(dynamic)
+      msg = msg .. ("\n\nNote: %d script%s call%s require(...) dynamically, so unused marks may miss packages loaded that way."):format(
+        files, files == 1 and "" or "s", files == 1 and "s" or "")
+    end
+    local answer = ecs.dialog.showMessage("Remove packages", msg, { "Apply", "Cancel" })
     if answer ~= 1 then
       return
     end
@@ -148,7 +218,15 @@ function Packages:details(entry)
   local out = {}
   out[#out + 1] = ui.text(manifest.description or "No description.", { wrap = true })
   out[#out + 1] = ui.property("Version", nil, { ui.text(tostring(manifest.version or "?"), {}) })
-  out[#out + 1] = ui.property("Source", nil, { ui.text(sourceLabel(entry), {}) })
+  out[#out + 1] = ui.property("Source", { tooltip = type(manifest.source) == "string" and manifest.source or nil }, {
+    ui.text(type(manifest.source) == "string" and manifest.source or sourceLabel(entry), { wrap = true }),
+  })
+  local remote = packaging.remoteUpdates()[entry.name]
+  if remote and remote.error then
+    out[#out + 1] = ui.notice("warning", "Update check failed: " .. remote.error)
+  elseif remote and remote.older then
+    out[#out + 1] = ui.notice("info", ("Version %s is available from %s."):format(tostring(remote.version), tostring(remote.page or manifest.source)))
+  end
   if manifest.license then
     out[#out + 1] = ui.property("Licence", nil, { ui.text(manifest.license, {}) })
   end
@@ -173,6 +251,8 @@ function Packages:view()
   end
   local list = project.packages()
   local used = uses()
+  local dynamic = packaging.dynamicRequires()
+  local remotes = packaging.remoteUpdates()
   local groups = { builtin = {}, firstParty = {}, user = {} }
   local groupEntries = { builtin = {}, firstParty = {}, user = {} }
   local chosenEntry, held = nil, 0
@@ -189,12 +269,42 @@ function Packages:view()
     if entry.name == self.chosen then
       chosenEntry = entry
     end
-    local text, newer = version(entry)
+    local remote = remotes[entry.name]
+    local text, action = version(entry, remote)
+    local updating = packaging.isUpdatingRemote(entry.name)
     local mark = want == true and "to add" or want == false and "to remove" or (holds and count == 0 and "unused") or nil
     local locked = holds and count > 0
     local bucket = groups[entry.group] or groups.firstParty
     local entries = groupEntries[entry.group] or groupEntries.firstParty
     entries[#entries + 1] = entry
+    ---@type ui.Element|false
+    local actionBtn = false
+    if updating then
+      actionBtn = ui.button("Updating\u{2026}", { id = "Update" .. entry.name, disabled = true })
+    elseif action == "local" then
+      actionBtn = ui.button("Update", { id = "Update" .. entry.name,
+        tooltip = entry.changed and "Files differ from the source copy; click to replace" or "Replace the project's copy with the newer one",
+        onClick = function()
+          self.chosen = entry.name
+          update(self, entry)
+        end })
+    elseif action == "remote" then
+      actionBtn = ui.button("Update", { id = "Update" .. entry.name,
+        tooltip = "Download and replace with version " .. tostring(remote.version or ""),
+        onClick = function()
+          self.chosen = entry.name
+          updateRemote(self, entry, remote)
+        end })
+    elseif action == "open" then
+      actionBtn = ui.button("Open", { id = "Open" .. entry.name,
+        tooltip = "Open " .. tostring(remote.page or "") .. " in your browser",
+        onClick = function()
+          self.chosen = entry.name
+          if remote.page then
+            ecs.app.openURL(remote.page)
+          end
+        end })
+    end
     bucket[#bucket + 1] = ui.row({ gap = 8 }, {
       ui.toggle(on, { id = "tick:" .. entry.name, disabled = locked,
         tooltip = locked and ("Used in %d place%s; remove those uses first"):format(count, count == 1 and "" or "s")
@@ -207,12 +317,7 @@ function Packages:view()
       ui.text(entry.name, { grow = 1, width = 0, style = on and nil or STYLES.note }),
       mark and ui.text(mark, { style = STYLES.note }) or false,
       ui.text(text, { style = STYLES.note }),
-      newer and ui.button("Update", { id = "Update" .. entry.name,
-        tooltip = entry.changed and "Files differ from the source copy; click to replace" or "Replace the project's copy with the newer one",
-        onClick = function()
-          self.chosen = entry.name
-          update(self, entry)
-        end }) or false,
+      actionBtn,
     })
   end
   local sections = {}
@@ -251,9 +356,24 @@ function Packages:view()
     end
     label = "Apply: " .. table.concat(parts, ", ")
   end
+  local checking = packaging.isCheckingUpdates()
+  local canCheck = not checking and packaging.hasRemoteSources()
+  local remoteStatus = packaging.remoteStatus()
+  local dynFiles = #dynamic > 0 and dynamicFileCount(dynamic) or 0
   local out = {
     ui.row({ gap = 8 }, {
       ui.text(("%d in the project"):format(held), { style = STYLES.note, grow = 1, width = 0 }),
+      ui.button(checking and "Checking\u{2026}" or "Check updates", {
+        id = "checkUpdates",
+        disabled = not canCheck,
+        tooltip = checking and "Checking user packages for updates"
+          or (canCheck and "Check installed user packages with a source URL for newer versions"
+            or "No installed user packages declare a remote source URL"),
+        onClick = function()
+          self.message = nil
+          packaging.checkRemoteUpdates()
+        end,
+      }),
       ui.button("All", { id = "all", tooltip = "Tick every package", onClick = function()
         tickAll(self, true)
       end }),
@@ -262,6 +382,14 @@ function Packages:view()
       end }),
     }),
     ui.notice("info", "Each package increases export size; remove unused ones."),
+    dynFiles > 0 and ui.notice("warning",
+      ("%d script%s call%s require(...) dynamically; unused marks may be incomplete."):format(
+        dynFiles, dynFiles == 1 and "" or "s", dynFiles == 1 and "s" or ""), nil, {
+        ui.button("Show", { id = "showDynamic", tooltip = "List dynamic require(...) calls to open each line", onClick = function()
+          showDynamicMenu(self.panel, dynamic)
+        end }),
+      }) or false,
+    remoteStatus and ui.notice("info", remoteStatus) or false,
     self.message and ui.notice("warning", self.message) or false,
     ui.scroll({ id = "packages", grow = 1, height = 0 }, sections),
     ui.row({ gap = 8 }, {
@@ -275,7 +403,10 @@ function Packages:view()
         self.message = nil
       end }),
     }),
-    chosenEntry and self:details(chosenEntry) or false,
+    ui.scroll({ id = "chosenScroll", height = 230, grow = 0 }, {
+      chosenEntry and self:details(chosenEntry)
+        or ui.text("Select a package to see its details.", { style = STYLES.note }),
+    }),
   }
   return ui.column({ padding = 8, gap = 8 }, out)
 end

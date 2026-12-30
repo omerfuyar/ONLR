@@ -72,7 +72,6 @@ Pending areas, planned with the owner before building:
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, height maps.
-  - Packages panel: finding dynamic `require` usage; checking user packages for updates.
 
 ## LÖVE
 

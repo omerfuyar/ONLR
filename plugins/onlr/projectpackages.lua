@@ -3,8 +3,13 @@
 
 local ecs = require("ecs")
 local fs = require("fs")
+local web = require("web")
+local parse = require("parse")
+local hash = require("hash")
+local compress = require("compress")
 local format = require("format")
 local resolve = require("resolve")
+local runtimes = require("runtimes")
 local cache = require("projectfiles")
 local edits = require("projectedits")
 local assets = require("projectassets")
@@ -355,6 +360,25 @@ end
 -- What packages() found last, kept until a package or the project's files change, as the panels that show it draw it again on each
 -- hover, and finding it reads every package's folder and manifest (DESIGN 13.11).
 local packagesFound
+-- Cached list of dynamic require(...) calls found in project scripts (DESIGN 13.11).
+---@type { file: string, line: integer, text: string }[]?
+local dynamicCache
+-- Cached remote update check results for user packages, by package name, cleared when a project opens/closes or the package changes.
+---@class onlr.editor.RemoteUpdate
+---@field version string? latest remote version
+---@field older boolean whether the project's installed version is older than version
+---@field archive string? downloadable .zip or .tar.gz URL
+---@field sha256 string? optional expected SHA-256 hex digest
+---@field inside string? optional folder prefix inside the archive
+---@field page string? human-viewable URL to open in a browser
+---@field error string? why the remote check failed
+---@type table<string, onlr.editor.RemoteUpdate>
+local remoteUpdates = {}
+---@type table<string, boolean>
+local remoteUpdating = {}
+local remoteChecking = false
+local remoteCheckId = 0
+local remoteStatus ---@type string?
 
 -- The folders of a folder, or none when it is not there, as the user's packages folder is until the user makes it.
 local function folders(dir)
@@ -437,7 +461,559 @@ end
 for _, name in ipairs({ "onlr.packages", "onlr.opened", "onlr.closed", "onlr.disk" }) do
   ecs.event.subscribe(name, function()
     packagesFound = nil
+    dynamicCache = nil
+    if name == "onlr.opened" or name == "onlr.closed" then
+      remoteCheckId = remoteCheckId + 1
+      remoteUpdates = {}
+      remoteUpdating = {}
+      remoteChecking = false
+      remoteStatus = nil
+    end
   end)
+end
+ecs.event.subscribe("onlr.saved", function()
+  dynamicCache = nil
+end)
+
+-- Dynamic require(...) scanner (DESIGN 13.11): tokenizes Lua source skipping comments and string literals,
+-- flagging any require(...) call whose argument is not a single string literal (ignoring field/method .require or :require).
+local function dynamicRequiresIn(text)
+  local len = #text
+  local i, line = 1, 1
+  local tokens = {} ---@type { kind: string, value: string, line: integer }[]
+
+  local function advanceLines(from, to)
+    for _ in text:sub(from, to):gmatch("\n") do
+      line = line + 1
+    end
+  end
+
+  local function longBracket(at)
+    if text:sub(at, at) ~= "[" then
+      return nil
+    end
+    local j = at + 1
+    while text:sub(j, j) == "=" do
+      j = j + 1
+    end
+    if text:sub(j, j) ~= "[" then
+      return nil
+    end
+    local close = "]" .. ("="):rep(j - at - 1) .. "]"
+    local stop = text:find(close, j + 1, true)
+    return stop and (stop + #close) or (len + 1)
+  end
+
+  while i <= len do
+    local ch = text:sub(i, i)
+    if ch == "\n" then
+      line = line + 1
+      i = i + 1
+    elseif ch:match("%s") then
+      i = i + 1
+    elseif ch == "-" and text:sub(i + 1, i + 1) == "-" then
+      local after = longBracket(i + 2)
+      if after then
+        advanceLines(i, after - 1)
+        i = after
+      else
+        local nl = text:find("\n", i + 2, true)
+        i = nl or (len + 1)
+      end
+    elseif ch == '"' or ch == "'" then
+      local startLine = line
+      local q = ch
+      i = i + 1
+      while i <= len do
+        local c = text:sub(i, i)
+        if c == "\\" then
+          if text:sub(i + 1, i + 1) == "\n" then
+            line = line + 1
+          end
+          i = i + 2
+        elseif c == q then
+          i = i + 1
+          break
+        else
+          if c == "\n" then
+            line = line + 1
+          end
+          i = i + 1
+        end
+      end
+      tokens[#tokens + 1] = { kind = "str", value = "", line = startLine }
+    elseif ch == "[" and (text:sub(i + 1, i + 1) == "[" or text:sub(i + 1, i + 1) == "=") then
+      local startLine = line
+      local after = longBracket(i)
+      if after then
+        advanceLines(i, after - 1)
+        i = after
+        tokens[#tokens + 1] = { kind = "str", value = "", line = startLine }
+      else
+        tokens[#tokens + 1] = { kind = "sym", value = "[", line = line }
+        i = i + 1
+      end
+    elseif ch:match("[%a_]") then
+      local s, e = text:find("^[%a_][%w_]*", i)
+      tokens[#tokens + 1] = { kind = "id", value = text:sub(s, e), line = line }
+      i = e + 1
+    elseif ch:match("%d") then
+      local _, e = text:find("^%d[%w%.]*", i)
+      tokens[#tokens + 1] = { kind = "num", value = "", line = line }
+      i = e + 1
+    else
+      tokens[#tokens + 1] = { kind = "sym", value = ch, line = line }
+      i = i + 1
+    end
+  end
+
+  local lines
+  local function lineText(n)
+    if not lines then
+      lines = {}
+      local pos = 1
+      while true do
+        local nl = text:find("\n", pos, true)
+        if not nl then
+          lines[#lines + 1] = text:sub(pos):match("^%s*(.-)%s*$")
+          break
+        end
+        lines[#lines + 1] = text:sub(pos, nl - 1):match("^%s*(.-)%s*$")
+        pos = nl + 1
+      end
+    end
+    return lines[n] or ""
+  end
+
+  local found, seenLine = {}, {}
+  for idx = 1, #tokens do
+    local tok = tokens[idx]
+    local prev = tokens[idx - 1]
+    local nextTok = tokens[idx + 1]
+    if tok.kind == "id" and tok.value == "require"
+      and not (prev and prev.kind == "sym" and (prev.value == "." or prev.value == ":"))
+      and nextTok and nextTok.kind == "sym" and nextTok.value == "(" then
+      -- Static only when the call has a single string-literal token directly inside (...)
+      local arg1, arg2 = tokens[idx + 2], tokens[idx + 3]
+      local isStatic = arg1 and arg1.kind == "str" and arg2 and arg2.kind == "sym" and arg2.value == ")"
+      if not isStatic and not seenLine[tok.line] then
+        seenLine[tok.line] = true
+        found[#found + 1] = { line = tok.line, text = lineText(tok.line) }
+      end
+    end
+  end
+  return found
+end
+
+---Lists all non-literal require(...) calls in the project's own Lua scripts (excluding packages/) (DESIGN 13.11).
+---@return { file: string, line: integer, text: string }[]
+local function dynamicRequires()
+  if not cache.P then
+    return {}
+  end
+  if dynamicCache then
+    return dynamicCache
+  end
+  local out = {}
+  projectuses.eachScript(function(path, pkg)
+    if pkg then
+      return
+    end
+    local text = format.readFile(absolute(path))
+    if text and text:find("require", 1, true) then
+      for _, hit in ipairs(dynamicRequiresIn(text)) do
+        out[#out + 1] = { file = path, line = hit.line, text = hit.text }
+      end
+    end
+  end)
+  table.sort(out, function(a, b)
+    if a.file ~= b.file then
+      return a.file < b.file
+    end
+    return a.line < b.line
+  end)
+  dynamicCache = out
+  return out
+end
+
+-- Remote user-package update checking & downloading (DESIGN 11.2, 13.11).
+
+local function isHttpUrl(url)
+  return type(url) == "string" and (url:match("^https?://") ~= nil)
+end
+
+-- Resolves an absolute or relative URL against a base HTTP(S) URL.
+local function resolveUrl(baseUrl, ref)
+  if type(ref) ~= "string" or ref == "" then
+    return nil
+  end
+  if isHttpUrl(ref) then
+    return ref
+  end
+  local origin = baseUrl:match("^(https?://[^/]+)")
+  if not origin then
+    return nil
+  end
+  if ref:sub(1, 1) == "/" then
+    return origin .. ref
+  end
+  local dir = baseUrl:match("^(https?://.*/)") or (origin .. "/")
+  return dir .. ref
+end
+
+local function githubRepo(url)
+  if type(url) ~= "string" then
+    return nil
+  end
+  local owner, repo = url:match("^https?://github%.com/([%w%-%._]+)/([%w%-%._]+)/?$")
+  if owner and repo then
+    repo = repo:gsub("%.git$", "")
+    return owner, repo
+  end
+end
+
+-- Returns the HTTP(S) source URL declared in an installed user package's manifest, or nil.
+local function remoteSourceOf(entry)
+  local m = entry and entry.group == "user" and entry.theirs
+  if m and isHttpUrl(m.source) then
+    return m.source
+  end
+end
+
+-- Parses a remote manifest.lua body safely via format.read (sandboxed empty env).
+local function parseRemoteManifest(body, url)
+  local ok, data = pcall(format.read, body or "", url)
+  if not ok or type(data) ~= "table" then
+    return nil, "remote manifest is not a valid package manifest"
+  end
+  if type(data.version) ~= "string" or data.version == "" then
+    return nil, "remote manifest names no version"
+  end
+  return {
+    version = data.version,
+    archive = resolveUrl(url, data.archive),
+    sha256 = type(data.sha256) == "string" and data.sha256 ~= "" and data.sha256 or nil,
+    inside = type(data.inside) == "string" and data.inside ~= "" and data.inside or nil,
+  }
+end
+
+-- Checks one user package's remote source URL and calls cb(result).
+local function checkOneRemote(entry, cb)
+  local source = remoteSourceOf(entry)
+  local installedVer = entry.theirs and entry.theirs.version or ""
+  local owner, repo = githubRepo(source)
+
+  local function finish(info, err)
+    if err and not info then
+      cb({ older = false, page = source, error = err })
+      return
+    end
+    local ver = info.version
+    cb({
+      version = ver,
+      older = ver ~= nil and older(installedVer, ver),
+      archive = info.archive,
+      sha256 = info.sha256,
+      inside = info.inside,
+      page = info.page or source,
+    })
+  end
+
+  if owner and repo then
+    local rawUrl = ("https://raw.githubusercontent.com/%s/%s/HEAD/manifest.lua"):format(owner, repo)
+    local req, reqErr = web.get(rawUrl, function(r)
+      local fromManifest
+      if r:status() == 200 then
+        fromManifest = parseRemoteManifest(r:body(), rawUrl)
+      end
+      if fromManifest and fromManifest.archive then
+        fromManifest.page = source
+        return finish(fromManifest)
+      end
+      -- Query latest GitHub release for tag version and archive URL.
+      local apiUrl = ("https://api.github.com/repos/%s/%s/releases/latest"):format(owner, repo)
+      local headers = { "Accept: application/vnd.github+json", "User-Agent: ONLR" }
+      local r2, err2 = web.request("GET", apiUrl, headers, "", function(rel)
+        if rel:status() == 200 then
+          local obj = parse.json.read(rel:body())
+          if type(obj) == "table" then
+            local tag = type(obj.tag_name) == "string" and obj.tag_name:gsub("^[vV]", "") or nil
+            local archiveUrl
+            for _, asset in ipairs(type(obj.assets) == "table" and obj.assets or {}) do
+              local u = type(asset) == "table" and asset.browser_download_url
+              if type(u) == "string" and (u:match("%.zip$") or u:match("%.tar%.gz$") or u:match("%.tgz$")) then
+                archiveUrl = u
+                break
+              end
+            end
+            archiveUrl = archiveUrl or (type(obj.zipball_url) == "string" and obj.zipball_url or nil)
+            local pageUrl = type(obj.html_url) == "string" and obj.html_url or source
+            if fromManifest then
+              local useRel = tag and older(fromManifest.version, tag)
+              return finish({
+                version = useRel and tag or fromManifest.version,
+                archive = archiveUrl,
+                sha256 = useRel and nil or fromManifest.sha256,
+                inside = useRel and nil or fromManifest.inside,
+                page = pageUrl,
+              })
+            elseif tag then
+              return finish({ version = tag, archive = archiveUrl, page = pageUrl })
+            end
+          end
+        end
+        if fromManifest then
+          fromManifest.page = source
+          return finish(fromManifest)
+        end
+        local status = rel:status()
+        finish(nil, status == -1 and rel:error() or ("could not reach " .. source .. " (status " .. status .. ")"))
+      end)
+      if not r2 then
+        if fromManifest then
+          fromManifest.page = source
+          return finish(fromManifest)
+        end
+        finish(nil, tostring(err2))
+      end
+    end)
+    if not req then
+      finish(nil, tostring(reqErr))
+    end
+    return
+  end
+
+  local req, reqErr = web.get(source, function(r)
+    if r:status() ~= 200 then
+      local status = r:status()
+      return finish(nil, status == -1 and r:error() or ("HTTP status " .. status))
+    end
+    local info, perr = parseRemoteManifest(r:body(), source)
+    if not info then
+      return finish(nil, perr)
+    end
+    info.page = source
+    finish(info)
+  end)
+  if not req then
+    finish(nil, tostring(reqErr))
+  end
+end
+
+---Whether any installed user package declares an http(s) source URL for remote update checks (DESIGN 13.11).
+---@return boolean
+local function hasRemoteSources()
+  if not cache.P then
+    return false
+  end
+  for _, entry in ipairs(packages()) do
+    if remoteSourceOf(entry) then
+      return true
+    end
+  end
+  return false
+end
+
+---Manually checks all installed user packages with an http(s) source URL for newer remote versions (DESIGN 13.11).
+---@param done? fun(results: table<string, onlr.editor.RemoteUpdate>, status: string)
+local function checkRemoteUpdates(done)
+  if not cache.P or remoteChecking then
+    return
+  end
+  local targets = {}
+  for _, entry in ipairs(packages()) do
+    if remoteSourceOf(entry) then
+      targets[#targets + 1] = entry
+    end
+  end
+  if #targets == 0 then
+    remoteStatus = "No user packages declare a remote source URL."
+    ecs.event.emit("onlr.packages")
+    if done then
+      done(remoteUpdates, remoteStatus)
+    end
+    return
+  end
+  remoteCheckId = remoteCheckId + 1
+  local id = remoteCheckId
+  remoteChecking = true
+  remoteStatus = nil
+  ecs.event.emit("onlr.packages")
+  local remaining = #targets
+  local foundNew, failed = 0, 0
+  for _, entry in ipairs(targets) do
+    checkOneRemote(entry, function(res)
+      if id ~= remoteCheckId then
+        return
+      end
+      remoteUpdates[entry.name] = res
+      if res.older then
+        foundNew = foundNew + 1
+      elseif res.error then
+        failed = failed + 1
+      end
+      remaining = remaining - 1
+      if remaining == 0 then
+        remoteChecking = false
+        if foundNew > 0 then
+          remoteStatus = ("Found %d package update%s."):format(foundNew, foundNew == 1 and "" or "s")
+        elseif failed > 0 then
+          remoteStatus = ("Could not check %d package%s."):format(failed, failed == 1 and "" or "s")
+        else
+          remoteStatus = "All user packages are up to date."
+        end
+        ecs.event.emit("onlr.packages")
+        if done then
+          done(remoteUpdates, remoteStatus)
+        end
+      end
+    end)
+  end
+end
+
+-- Unpacks a downloaded .zip or .tar.gz archive safely into stagingDir, validating every entry path against traversal.
+local function unpackPackageArchive(archiveUrl, body, stagingDir)
+  local cleanUrl = archiveUrl:gsub("[?#].*$", ""):lower()
+  if cleanUrl:match("%.tar%.gz$") or cleanUrl:match("%.tgz$") then
+    return runtimes.unpackTar(body, stagingDir, "")
+  end
+  -- Treat .zip or GitHub zipball URLs as zip archives.
+  if not cleanUrl:match("%.zip$") and not cleanUrl:find("/zipball/", 1, true) then
+    return false, "only .zip and .tar.gz archives are supported"
+  end
+  local tmpZip = stagingDir .. "_download.zip"
+  if not fs.write(tmpZip, body) then
+    return false, "could not write temporary archive"
+  end
+  local entries, listErr = compress.zip.list(tmpZip)
+  if not entries then
+    fs.remove(tmpZip)
+    return false, listErr or "could not read zip archive"
+  end
+  for _, e in ipairs(entries) do
+    if not runtimes.insideName(e.name) then
+      fs.remove(tmpZip)
+      return false, "archive contains unsafe path: " .. tostring(e.name)
+    end
+  end
+  local ok, extErr = compress.zip.extract(tmpZip, stagingDir)
+  fs.remove(tmpZip)
+  if not ok then
+    return false, extErr or "could not unpack zip archive"
+  end
+  return true
+end
+
+-- Locates the folder holding manifest.lua inside a staging folder (at optional inside prefix, root, or single top-level directory).
+local function locatePackageRoot(stagingDir, inside)
+  if inside and inside ~= "" then
+    if not runtimes.insideName(inside) then
+      return nil, "remote inside path is unsafe: " .. inside
+    end
+    local dir = stagingDir .. inside:gsub("/+$", "")
+    if fs.info(dir .. "/manifest.lua") then
+      return dir
+    end
+    return nil, "manifest.lua not found under " .. inside
+  end
+  if fs.info(stagingDir .. "manifest.lua") then
+    return stagingDir:gsub("/+$", "")
+  end
+  local top = format.list(stagingDir)
+  if #top == 1 and top[1].type == "folder" then
+    local sub = stagingDir .. top[1].name
+    if fs.info(sub .. "/manifest.lua") then
+      return sub
+    end
+  end
+  return nil, "archive contains no manifest.lua at its root or in a single top-level folder"
+end
+
+local packagesChanged -- below
+
+---Downloads, verifies, unpacks, and replaces an installed user package from its cached remote archive (DESIGN 11.2, 13.11).
+---@param name string
+---@param done? fun(ok: boolean, message: string?)
+local function updateRemotePackage(name, done)
+  local function reply(ok, why)
+    remoteUpdating[name] = nil
+    ecs.event.emit("onlr.packages")
+    if done then
+      done(ok, why)
+    end
+  end
+  if not cache.P or not name:match("^[%w_]+$") or name == "onlr" then
+    return reply(false, "No such package.")
+  end
+  local remote = remoteUpdates[name]
+  if not (remote and isHttpUrl(remote.archive)) then
+    return reply(false, ("No downloadable archive is known for %s."):format(name))
+  end
+  if remoteUpdating[name] then
+    return
+  end
+  local projectFolder = cache.P.folder
+  remoteUpdating[name] = true
+  ecs.event.emit("onlr.packages")
+
+  local req, reqErr = web.get(remote.archive, function(r)
+    if not cache.P or cache.P.folder ~= projectFolder then
+      remoteUpdating[name] = nil
+      return
+    end
+    if r:status() ~= 200 then
+      local status = r:status()
+      return reply(false, ("Could not download %s from %s: %s"):format(name, remote.archive,
+        status == -1 and r:error() or ("HTTP status " .. status)))
+    end
+    local body = r:body()
+    if remote.sha256 then
+      local sum = hash.of("sha256", body)
+      if sum:lower() ~= remote.sha256:lower() then
+        return reply(false, ("%s download did not match SHA-256 (%s, expected %s). Update cancelled."):format(
+          name, sum, remote.sha256))
+      end
+    end
+    local staging = absolute(".onlr/pkg-update-" .. name .. "/")
+    fs.remove(staging)
+    fs.makeFolder(staging)
+    local okUnpack, unpackErr = unpackPackageArchive(remote.archive, body, staging)
+    if not okUnpack then
+      fs.remove(staging)
+      return reply(false, ("Could not unpack %s: %s"):format(name, tostring(unpackErr)))
+    end
+    local pkgDir, locErr = locatePackageRoot(staging, remote.inside)
+    if not pkgDir then
+      fs.remove(staging)
+      return reply(false, ("Invalid %s package archive: %s"):format(name, tostring(locErr)))
+    end
+    local manifest = packageManifest(pkgDir)
+    if not manifest then
+      fs.remove(staging)
+      return reply(false, ("The downloaded %s manifest.lua could not be read."):format(name))
+    end
+    if manifest.name and manifest.name ~= name then
+      fs.remove(staging)
+      return reply(false, ("Archive is for package %s, not %s."):format(tostring(manifest.name), name))
+    end
+    local okReplace, repErr = replaceFolder(pkgDir, absolute("packages/" .. name))
+    fs.remove(staging)
+    if not okReplace then
+      return reply(false, ("%s could not be replaced: %s"):format(name, tostring(repErr)))
+    end
+    remoteUpdates[name] = nil
+    syncManifestPackages({ name }, {})
+    local ver = type(manifest.version) == "string" and (" " .. manifest.version) or ""
+    cache.say(("Updated %s%s from %s in packages/%s/."):format(name, ver, remote.archive, name))
+    remoteUpdating[name] = nil
+    packagesChanged()
+    if done then
+      done(true)
+    end
+  end)
+  if not req then
+    reply(false, "Could not start download: " .. tostring(reqErr))
+  end
 end
 
 -- What of the project uses each of some packages (projectuses.lua, DESIGN 13.7): what names its folder's files, component types and module. Its
@@ -464,7 +1040,7 @@ local function packageUses(name)
 end
 
 -- After a package came, went or changed: its types known again, and the preview started again, as it loads them when it starts.
-local function packagesChanged()
+packagesChanged = function()
   scanTypes()
   forgetTypes(assert(cache.P))
   ecs.event.emit("onlr.restartPreview")
@@ -670,6 +1246,14 @@ local packaging = {
   changePackages = changePackages,
   unusedPackages = unusedPackages,
   usesOfPackages = usesOfPackages,
+  dynamicRequires = dynamicRequires,
+  remoteUpdates = function() return remoteUpdates end,
+  remoteStatus = function() return remoteStatus end,
+  isCheckingUpdates = function() return remoteChecking end,
+  isUpdatingRemote = function(name) return remoteUpdating[name] == true end,
+  hasRemoteSources = hasRemoteSources,
+  checkRemoteUpdates = checkRemoteUpdates,
+  updateRemotePackage = updateRemotePackage,
 }
 ---The manifests of the project's packages, each with its folder's name, by name: what each declares for the editor, such as the
 ---messages that its components send and its effects (DESIGN 6.8, 11.2). A manifest that does not read is passed over.
