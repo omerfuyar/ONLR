@@ -68,12 +68,20 @@ local function importTest(test)
   orientation = "orthogonal",
   width = 2, height = 1, tilewidth = 16, tileheight = 16,
   tilesets = { { name = "exttiles", firstgid = 1, tilewidth = 16, tileheight = 16, columns = 2, image = "ext_tile.png" } },
-  layers = { { type = "tilelayer", name = "base", width = 2, height = 1, data = { 1, 2 } } },
+  layers = { {
+    type = "tilelayer", name = "base", width = 2, height = 1, data = { 1, 2 },
+    properties = { damage = 12, slippery = true, zone = "ice" },
+  } },
 }]])
   check(test.call("onlr.importMapFile", help.full(test, external .. "extmap.lua")) == "nodes/extmap.lua",
     "a Tiled Lua map imports with its tileset and copies its external image")
-  check(read("nodes/extmap.lua") ~= "" and read("tilesets/exttiles.lua") ~= "" and read("images/ext_tile.png") ~= "",
+  local extNode = read("nodes/extmap.lua")
+  check(extNode ~= "" and read("tilesets/exttiles.lua") ~= "" and read("images/ext_tile.png") ~= "",
     "imported node file, tileset, and copied image exist")
+  check(extNode:find('name = "damage"', 1, true) and extNode:find('kind = "number"', 1, true) and extNode:find("number = 12", 1, true)
+    and extNode:find('name = "slippery"', 1, true) and extNode:find('kind = "bool"', 1, true) and extNode:find("flag = true", 1, true)
+    and extNode:find('name = "zone"', 1, true) and extNode:find('text = "ice"', 1, true),
+    "Tiled tile-layer properties import straight into onlr.grid.properties:\n" .. extNode)
   test.key("Ctrl+Z")
   check(help.waitUntil(test, function()
     return read("nodes/extmap.lua") == "" and read("tilesets/exttiles.lua") == ""
