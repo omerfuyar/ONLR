@@ -101,7 +101,7 @@ Pending areas, planned with the owner before building:
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
-- **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
+- **Editor: enable Android export test on Windows in `shuild.c`:** `samples/editor/editortest_android.lua` now uses cross-platform pure-Lua LÖVE stand-ins (`lovec.exe` fused on Windows, `LOVE` wrapper on POSIX) and `compress`/`fs` (no POSIX shell); remove the `SHUM_HOST_WINDOWS && strcmp(part, "android") == 0` skip in `shuild.c` (around line 726) and update the Windows comment in `.github/workflows/checks.yml` (around line 276) and `docs/design/07-export-and-tests.md` line 120.
 - **Rulesets:** owner imports `.github/rulesets/` in repository settings.
 
 ## Review
