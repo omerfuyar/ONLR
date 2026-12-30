@@ -233,6 +233,9 @@ end
 client:close()
 end
 end
+log:close()
+listener:close()
+os.exit(0)
 ]==]
 
 ---Makes the server's folder, with nothing of an earlier run in it.
@@ -247,8 +250,9 @@ end
 ---Starts the server, which gives the files of its folder, and names it to the editor in the file of ONLR_RUNTIMES, in place of LÖVE's
 ---releases (DESIGN 15.2). The server is a LÖVE program of no modules, which answers each GET with the file that it names, one at a time,
 ---with LÖVE's LuaSocket. It writes its port when it listens, and each request to log.txt, and ends when the file stop is there, or by itself.
----@param known table<string, table> what ONLR_RUNTIMES's file returns, where a url is the name of a file of the server's
+---@param known table<string, table>? optional what ONLR_RUNTIMES's file returns, where a url is the name of a file of the server's
 ---@return fun() stop ends the server
+---@return string port listening TCP port on 127.0.0.1
 function exporthelp.serve(test, folder, known)
   help.write(folder .. "conf.lua", CONF)
   help.write(folder .. "main.lua", MAIN)
@@ -259,28 +263,35 @@ function exporthelp.serve(test, folder, known)
   end, 10)
   local port = help.read(folder .. "port")
   help.check(port ~= "", "the test's server starts")
-  -- the table is written as Lua, each url with the server's address and each file with its hash
-  local function written(value)
-    if type(value) ~= "table" then
-      return type(value) == "string" and ("%q"):format(value) or tostring(value)
+  if known then
+    -- the table is written as Lua, each url with the server's address and each file with its hash
+    local function written(value)
+      if type(value) ~= "table" then
+        return type(value) == "string" and ("%q"):format(value) or tostring(value)
+      end
+      local parts = {}
+      if value.url then
+        value.sha256 = test.call("hash.of", "sha256", help.read(folder .. value.url))
+        value.url = ("http://127.0.0.1:%s/%s"):format(port, value.url)
+      end
+      for key, item in pairs(value) do
+        parts[#parts + 1] = ("[%s] = %s"):format(written(key), written(item))
+      end
+      return "{ " .. table.concat(parts, ", ") .. " }"
     end
-    local parts = {}
-    if value.url then
-      value.sha256 = test.call("hash.of", "sha256", help.read(folder .. value.url))
-      value.url = ("http://127.0.0.1:%s/%s"):format(port, value.url)
-    end
-    for key, item in pairs(value) do
-      parts[#parts + 1] = ("[%s] = %s"):format(written(key), written(item))
-    end
-    return "{ " .. table.concat(parts, ", ") .. " }"
+    help.write(assert(os.getenv("ONLR_RUNTIMES"), "shuild names the file of the runtimes in ONLR_RUNTIMES"), "return " .. written(known) .. "\n")
   end
-  help.write(assert(os.getenv("ONLR_RUNTIMES"), "shuild names the file of the runtimes in ONLR_RUNTIMES"), "return " .. written(known) .. "\n")
   return function()
     help.write(folder .. "stop", "")
-    help.waitUntil(test, function()
+    if not help.waitUntil(test, function()
       return test.call("process.exited", program)
-    end, 5)
-  end
+    end, 5) then
+      test.call("process.kill", program, true)
+      help.waitUntil(test, function()
+        return test.call("process.exited", program)
+      end, 2)
+    end
+  end, port
 end
 
 return exporthelp

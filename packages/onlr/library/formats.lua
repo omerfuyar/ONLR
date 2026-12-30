@@ -84,6 +84,10 @@
 ---@field description string
 ---@field version string the package's own version, which grows when ONLR changes the package, as its components, even with the same library
 ---@field license string the licence of ONLR's files in the package, such as its components
+---@field source string? optional http(s) URL to a remote manifest.lua or GitHub repository (https://github.com/owner/repo) for update checks
+---@field archive string? optional .zip or .tar.gz download URL (or path relative to source) offered by a remote manifest
+---@field sha256 string? optional SHA-256 hex digest verified before unpacking archive
+---@field inside string? optional subfolder prefix inside archive holding manifest.lua
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
 ---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
 ---@field matrices onlr.PackageMatrix[]? the project's tables of which layers meet that its components read, which Project settings shows as grids
