@@ -442,6 +442,56 @@ local function paintTest(test)
     save()
     check(read("tilesets/tiles.lua") == tilesBefore, "one Undo removes multi-select animation cleanly")
   end
+  -- Multi-selected tiles whose properties differ show mixed controls (dash toggle, empty number/text) and edits set all (DESIGN 13.4, 13.10)
+  do
+    local tilesBefore = read("tilesets/tiles.lua")
+    local inspRect = test.rect(tileInspector)
+    local accent = test.setting("ecs.colorAccent")
+    local function inspAt(id, fx, fy)
+      local r = test.waitUntil(function()
+        return (test.panel(tileInspector).test.rects or {})[id]
+      end, 5, "inspector shows " .. id)
+      return inspRect.x + r.x + r.width * (fx or 0.5), inspRect.y + r.y + r.height * (fy or 0.5)
+    end
+    local function box(id)
+      test.move(inspRect.x + 4, inspRect.y + 4)
+      test.wait()
+      return test.pixel(inspAt(id, 0.5, 0.25)) == accent, test.pixel(inspAt(id, 0.5, 0.5)) == accent
+    end
+    -- Select tile 2 (no properties) then Shift+Click tile 1 (collidable = true, cost = 3): both properties appear mixed
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.1)
+    test.click(palette.x + first.x, palette.y + first.y, 1, "Shift")
+    test.wait(0.15)
+    check(chosenTiles() == "1 2", "Shift+Click selects tiles 1 and 2 for mixed property test: " .. chosenTiles())
+    check(test.waitUntil(function()
+      local r = test.panel(tileInspector).test.rects
+      return r and r["tile:tiles:v:collidable"] ~= nil and r["tile:tiles:v:cost"] ~= nil
+    end, 5), "both differing properties show in the tile inspector")
+    test.match({ box("tile:tiles:v:collidable") }, { true, false }, "differing boolean property shows a mixed dash")
+    -- Clicking the mixed toggle sets collidable = true on both tiles
+    test.click(inspAt("tile:tiles:v:collidable"))
+    test.wait(0.2)
+    save()
+    local afterToggle = read("tilesets/tiles.lua")
+    local _, collCount = afterToggle:gsub("collidable = true", "")
+    check(collCount == 2, "clicking a mixed toggle sets collidable = true on both chosen tiles:\n" .. afterToggle)
+    -- Submitting a number in the mixed cost field sets cost = 5 on both tiles
+    test.click(inspAt("tile:tiles:v:cost", 0.3))
+    test.key("Ctrl+A")
+    test.text("5")
+    test.key("Return")
+    test.wait(0.2)
+    save()
+    local afterCost = read("tilesets/tiles.lua")
+    local _, costCount = afterCost:gsub("cost = 5", "")
+    check(costCount == 2, "typing into a mixed number field sets cost on both chosen tiles:\n" .. afterCost)
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "two Undos restore both mixed property edits:\n" .. read("tilesets/tiles.lua"))
+  end
 end
 
 -- A package's nodes/ holds node files as the project's does (DESIGN 11.2), and its kind's opener opens one in a node view, not in the
