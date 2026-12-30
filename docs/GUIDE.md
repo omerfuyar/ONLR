@@ -669,7 +669,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | Package        | Purpose                                   | Components                                                                                                                               |
 | -------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `anim8`        | Sprite-sheet animations                   | `anim8.animation`                                                                                                                        |
-| `astar`        | Grid A* pathfinding (with unit clearance and live repathing) | `astar.finder`, `astar.mover`                                                                                                            |
+| `astar`        | Grid pathfinding (weighted A* and automatic Jump Point Search on uniform diagonal grids, with unit clearance and live repathing) | `astar.finder`, `astar.mover`                                                                                                            |
 | `audio`        | Positional audio sources, listener, mixer | `audio.listener`, `audio.mixer`, `audio.source`                                                                                          |
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
 | `binser`       | Save/load `onlr.saved` state (`write`, `read`, `list`, `info`, `exists`, `remove`) | module: `require("binser.save")` |

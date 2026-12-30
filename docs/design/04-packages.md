@@ -615,7 +615,7 @@ end
 - `library/` is ONLR's own copy of binser (11.2): its `writeFile`, `appendFile` and `readFile` opened their files with Lua's `io.open`, which cannot write inside a `.love`, and read from the folder that LÖVE started in; in LÖVE they go through `love.filesystem`, in the save folder. `packages/binser/library/ONLR.md` says how to change a newer version the same way, and the `save` sample's test checks them (16).
 - The limits, as they are now:
   - binser keeps a function as its bytecode, which a read loads and runs. A snapshot holds none, but a save file that someone else made is code: a game reads only its own saves.
-  - A save is written at once, on the frame that asks: a large one waits for the disk.
+  - A save is written synchronously on the frame that calls `save.write`, so an immediate `save.read` or quit sees the file and custom `binser.register` types work without copying snapshots across threads.
 
 ### 11.16 Translation
 
@@ -690,7 +690,7 @@ end
 - The grid is the one owner of tiles (0.1): a tile is set in its node file, by a script with `grid:set`, or by Import from Tiled (13.10), and read by the finder and by the bodies (11.7) in one place. Weighed on 2026-12-09: STI's maps as the owner, which the finder read through `sti.map`; the owner chose the engine's `onlr.grid` that day, so the finder needs no package beside its own.
 - What a tile is, its properties in its tileset say, as `collidable` says what collides (11.7): a tile that collides is blocked for paths too, so one wall stops a body and a path; and `cost` is what a step into it costs, such as 4 for mud and 0.5 for a road, more than 0, and 1 when it has none. A cell that holds no tile is open, and costs 1.
 - The finder reads the grids that its `grids` names, or every grid of its node and under it, so it goes on the level's node, whose children are its layers of tiles. A cell is blocked when a tile of any of them collides there; else its cost is that of the topmost tile, by the `z` that they draw at, that names one, so a road on the walls' grid over a swamp costs the road's. The grids lie on one another: one cell's size, and their cells at the same places; grids of other sizes or places are an error that names them. Its area is the largest grid's.
-- astar was chosen over Jumper on 2026-12-09, since Jumper costs only the distance: its Jump Point Search, the fastest of its finders, needs every open cell to cost the same. So `astar` has no Jump Point Search.
+- astar lets grids carry per-tile `cost` weights. When `diagonal` is on and every tile in the read tilesets has uniform cost (`1` or unset), `astar.finder` automatically runs strict no-corner-cutting Jump Point Search (including multi-tile footprints), expanding jump-point segments back into step-by-step cells so `find` and `findCells` return the same format and optimal cost. Weighted tilesets or 4-way searches (`diagonal = false`) use weighted A*.
 
 | Type           | Property          | Is                                                                                                                                                                              |
 | -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -725,4 +725,4 @@ end
   - The walker goes from where it is to the middle of the next tile, so a walker that stands off its tile's middle may cross a corner of a blocked tile on its first step.
   - Orthogonal grids only (11.7): the finder steps through columns and rows of the grids' cell size. A node's turn and scale turn and scale the grids, and the path with them.
   - A cell is open or blocked, never half, as pathfinding reads whole cells (`tileset:isCollidable`).
-  - The finder searches the whole path in one call, and reads each cell it reaches through every grid that it reads: a search across a very large level, of thousands of cells, costs its frame that time.
+  - The finder searches the whole path in one call: uniform-cost diagonal grids use Jump Point Search to skip open spans, while weighted or 4-way searches visit each reached cell through every read grid.

@@ -13,6 +13,7 @@ local AStar = require("astar")
 ---@field private width integer the columns of the largest grid
 ---@field private height integer the rows of the largest grid
 ---@field private cheapest number the least cost of a step, which the estimate of the way left multiplies
+---@field private uniform boolean whether every tile across the read tilesets has cost 1
 ---@field private first onlr.grid the first grid that it reads, whose cells place the paths
 ---@field private unitW integer unit width in tiles for the current search
 ---@field private unitH integer unit height in tiles for the current search
@@ -202,7 +203,7 @@ function Finder:_read()
     end
     return order[a] > order[b]
   end)
-  self.read, self.tiles, self.width, self.height, self.cheapest = {}, {}, 0, 0, 1
+  self.read, self.tiles, self.width, self.height, self.cheapest, self.uniform = {}, {}, 0, 0, 1, true
   local first, fx, fy, fw, fh
   for _, grid in ipairs(found) do
     local w, h = grid:getCellSize()
@@ -222,6 +223,9 @@ function Finder:_read()
         local cost = checkCost(self, entry.properties and entry.properties.cost, tile, grid.tileset)
         if cost then
           self.cheapest = math.min(self.cheapest, cost)
+          if cost ~= 1 then
+            self.uniform = false
+          end
         end
       end
     end
@@ -244,7 +248,286 @@ function Finder:_toWorld(column, row, uw, uh)
   return self.first.node:toWorld((column - 1 + uw * 0.5) * (w or 0), (row - 1 + uh * 0.5) * (h or 0))
 end
 
+-- Jump Point Search for uniform-cost diagonal grids with strict no-corner-cutting (DESIGN 11.18).
+-- Expands jump-point segments back into step-by-step cells so the return value matches weighted A*.
+local function jpsFind(self, fc, fr, tc, tr, uw, uh)
+  local width, height = self.width, self.height
+  local read, tiles = self.read, self.tiles
+  local ngrids = #read
+  local stride = width + 1
+
+  local function cellOpen(c, r)
+    if c < 1 or r < 1 or c > width or r > height then
+      return false
+    end
+    for i = 1, ngrids do
+      local line = tiles[i][r]
+      local t = line and line[c]
+      if t and t > 0 and read[i].tileset:isCollidable(t) then
+        return false
+      end
+    end
+    return true
+  end
+
+  local function isOpen(c, r)
+    if uw == 1 and uh == 1 then
+      return cellOpen(c, r)
+    end
+    if c < 1 or r < 1 or c + uw - 1 > width or r + uh - 1 > height then
+      return false
+    end
+    for rr = r, r + uh - 1 do
+      for cc = c, c + uw - 1 do
+        if not cellOpen(cc, rr) then
+          return false
+        end
+      end
+    end
+    return true
+  end
+
+  if fc < 1 or fr < 1 or fc + uw - 1 > width or fr + uh - 1 > height or not isOpen(tc, tr) then
+    return nil
+  end
+  if fc == tc and fr == tr then
+    return {}, 0
+  end
+
+  -- Under strict no-corner-cutting, a cardinal move into (nx, ny) has a forced neighbor at (nx, ny +/- 1)
+  -- when the cell behind that neighbor (x, ny +/- 1) is blocked and (nx, ny +/- 1) is open.
+  local function jumpHoriz(x, y, dx)
+    while true do
+      local nx = x + dx
+      if not isOpen(nx, y) then
+        return nil
+      end
+      if nx == tc and y == tr then
+        return nx, y
+      end
+      if (not isOpen(x, y - 1) and isOpen(nx, y - 1))
+        or (not isOpen(x, y + 1) and isOpen(nx, y + 1)) then
+        return nx, y
+      end
+      x = nx
+    end
+  end
+
+  local function jumpVert(x, y, dy)
+    while true do
+      local ny = y + dy
+      if not isOpen(x, ny) then
+        return nil
+      end
+      if x == tc and ny == tr then
+        return x, ny
+      end
+      if (not isOpen(x - 1, y) and isOpen(x - 1, ny))
+        or (not isOpen(x + 1, y) and isOpen(x + 1, ny)) then
+        return x, ny
+      end
+      y = ny
+    end
+  end
+
+  -- Diagonal steps require both adjacent cardinal placements to be open and have no forced diagonal neighbors.
+  local function jumpDiag(x, y, dx, dy)
+    while true do
+      local nx, ny = x + dx, y + dy
+      if not isOpen(nx, ny) or not isOpen(nx, y) or not isOpen(x, ny) then
+        return nil
+      end
+      if nx == tc and ny == tr then
+        return nx, ny
+      end
+      if jumpHoriz(nx, ny, dx) or jumpVert(nx, ny, dy) then
+        return nx, ny
+      end
+      x, y = nx, ny
+    end
+  end
+
+  local function octile(x1, y1, x2, y2)
+    local dx, dy = math.abs(x1 - x2), math.abs(y1 - y2)
+    if dx > dy then
+      return dx + (SQRT2 - 1) * dy
+    end
+    return dy + (SQRT2 - 1) * dx
+  end
+
+  -- Flat-array binary min-heap keyed by y * stride + x.
+  local heapK, heapF, heapN = {}, {}, 0
+  local heapPos = {}
+  local gScore, parent, closed = {}, {}, {}
+
+  local function pushOrUpdate(k, f)
+    local i = heapPos[k]
+    if not i then
+      heapN = heapN + 1
+      i = heapN
+      heapK[i], heapF[i], heapPos[k] = k, f, i
+    else
+      heapF[i] = f
+    end
+    while i > 1 do
+      local p = math.floor(i / 2)
+      if heapF[p] <= heapF[i] then
+        break
+      end
+      local pk, pf = heapK[p], heapF[p]
+      heapK[p], heapF[p] = heapK[i], heapF[i]
+      heapK[i], heapF[i] = pk, pf
+      heapPos[heapK[p]] = p
+      heapPos[pk] = i
+      i = p
+    end
+  end
+
+  local function pop()
+    local topK = heapK[1]
+    heapPos[topK] = nil
+    local lastK, lastF = heapK[heapN], heapF[heapN]
+    heapK[heapN], heapF[heapN] = nil, nil
+    heapN = heapN - 1
+    if heapN > 0 then
+      heapK[1], heapF[1], heapPos[lastK] = lastK, lastF, 1
+      local i = 1
+      while true do
+        local l, r = i * 2, i * 2 + 1
+        local s = i
+        if l <= heapN and heapF[l] < heapF[s] then
+          s = l
+        end
+        if r <= heapN and heapF[r] < heapF[s] then
+          s = r
+        end
+        if s == i then
+          break
+        end
+        local sk, sf = heapK[s], heapF[s]
+        heapK[s], heapF[s] = heapK[i], heapF[i]
+        heapK[i], heapF[i] = sk, sf
+        heapPos[heapK[s]] = s
+        heapPos[sk] = i
+        i = s
+      end
+    end
+    return topK
+  end
+
+  local startK = fr * stride + fc
+  local goalK = tr * stride + tc
+  gScore[startK] = 0
+  pushOrUpdate(startK, octile(fc, fr, tc, tr))
+
+  local dirsX, dirsY = {}, {}
+  local function addDir(n, dx, dy)
+    n = n + 1
+    dirsX[n], dirsY[n] = dx, dy
+    return n
+  end
+
+  while heapN > 0 do
+    local k = pop()
+    if k == goalK then
+      local ptsX, ptsY, pn = {}, {}, 0
+      local cur = k
+      while cur do
+        pn = pn + 1
+        ptsX[pn] = cur % stride
+        ptsY[pn] = math.floor(cur / stride)
+        cur = parent[cur]
+      end
+      local cells, cn = {}, 0
+      for i = pn, 2, -1 do
+        local x, y = ptsX[i], ptsY[i]
+        local tx, ty = ptsX[i - 1], ptsY[i - 1]
+        local sdx = tx > x and 1 or (tx < x and -1 or 0)
+        local sdy = ty > y and 1 or (ty < y and -1 or 0)
+        while x ~= tx or y ~= ty do
+          x, y = x + sdx, y + sdy
+          cn = cn + 2
+          cells[cn - 1], cells[cn] = x, y
+        end
+      end
+      return cells, gScore[goalK]
+    end
+    closed[k] = true
+    local x = k % stride
+    local y = math.floor(k / stride)
+    local pk = parent[k]
+    local dn = 0
+    if not pk then
+      dn = addDir(dn, 1, 0); dn = addDir(dn, -1, 0); dn = addDir(dn, 0, 1); dn = addDir(dn, 0, -1)
+      dn = addDir(dn, 1, 1); dn = addDir(dn, 1, -1); dn = addDir(dn, -1, 1); dn = addDir(dn, -1, -1)
+    else
+      local px = pk % stride
+      local py = math.floor(pk / stride)
+      local dx = x > px and 1 or (x < px and -1 or 0)
+      local dy = y > py and 1 or (y < py and -1 or 0)
+      if dx ~= 0 and dy ~= 0 then
+        local ox = isOpen(x + dx, y)
+        local oy = isOpen(x, y + dy)
+        if ox then dn = addDir(dn, dx, 0) end
+        if oy then dn = addDir(dn, 0, dy) end
+        if ox and oy then dn = addDir(dn, dx, dy) end
+      elseif dx ~= 0 then
+        local fwd = isOpen(x + dx, y)
+        if fwd then dn = addDir(dn, dx, 0) end
+        if not isOpen(x - dx, y - 1) and isOpen(x, y - 1) then
+          dn = addDir(dn, 0, -1)
+          if fwd then dn = addDir(dn, dx, -1) end
+        end
+        if not isOpen(x - dx, y + 1) and isOpen(x, y + 1) then
+          dn = addDir(dn, 0, 1)
+          if fwd then dn = addDir(dn, dx, 1) end
+        end
+      else
+        local fwd = isOpen(x, y + dy)
+        if fwd then dn = addDir(dn, 0, dy) end
+        if not isOpen(x - 1, y - dy) and isOpen(x - 1, y) then
+          dn = addDir(dn, -1, 0)
+          if fwd then dn = addDir(dn, -1, dy) end
+        end
+        if not isOpen(x + 1, y - dy) and isOpen(x + 1, y) then
+          dn = addDir(dn, 1, 0)
+          if fwd then dn = addDir(dn, 1, dy) end
+        end
+      end
+    end
+
+    local gk = gScore[k]
+    for i = 1, dn do
+      local ddx, ddy = dirsX[i], dirsY[i]
+      local jx, jy
+      if ddx == 0 then
+        jx, jy = jumpVert(x, y, ddy)
+      elseif ddy == 0 then
+        jx, jy = jumpHoriz(x, y, ddx)
+      else
+        jx, jy = jumpDiag(x, y, ddx, ddy)
+      end
+      if jx then
+        local jk = jy * stride + jx
+        if not closed[jk] then
+          local ng = gk + octile(x, y, jx, jy)
+          local prevG = gScore[jk]
+          if not prevG or ng < prevG then
+            gScore[jk] = ng
+            parent[jk] = k
+            pushOrUpdate(jk, ng + octile(jx, jy, tc, tr))
+          end
+        end
+      end
+    end
+  end
+  return nil
+end
+
 function Finder:_findCells(fromColumn, fromRow, toColumn, toRow, uw, uh)
+  if self.uniform and self.diagonal then
+    return jpsFind(self, fromColumn, fromRow, toColumn, toRow, uw, uh)
+  end
   if fromColumn < 1 or fromRow < 1 or fromColumn + uw - 1 > self.width or fromRow + uh - 1 > self.height
     or not footprintCost(self, toColumn, toRow, uw, uh) then
     return nil
