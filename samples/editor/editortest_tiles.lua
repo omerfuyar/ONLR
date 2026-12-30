@@ -258,6 +258,168 @@ local function paintTest(test)
   save()
   check(read("nodes/level.lua") == level, "two Undos take both strokes back")
 
+  -- Multi-grid painting and rotated/flipped stamp preview (DESIGN 13.10)
+  do
+    -- Rotate ground 90° clockwise and verify Brush stamp preview draws blue tile 2 over empty cell (3, 1)
+    test.call("onlr.choose", "nodes/level.lua", { ground })
+    test.click(palette.x + second.x, palette.y + second.y)
+    test.wait(0.1)
+    check(test.call("onlr.tool") == "brush", "Brush active for rotated stamp preview test")
+    local levelBefore = read("nodes/level.lua")
+    check(test.call("onlr.setFields", "nodes/level.lua", { [ground] = { rot = math.pi / 2 } }, "Rotate grid"), "rotate ground 90 deg")
+    test.call("onlr.frame")
+    test.waitUntil(function()
+      local s = test.panel(viewId).test
+      local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
+      if math.abs(mx - (-16)) < 1 and math.abs(my - 24) < 1 then
+        return true
+      end
+      test.wait(0.1)
+      local now = test.panel(viewId).test
+      if now.x == s.x and now.y == s.y and now.zoom == s.zoom then
+        test.call("onlr.frame")
+      end
+    end, 10, "F frames the rotated ground")
+    local rs = test.panel(viewId).test
+    -- Under rot = +pi/2 around (0, 0), node local (lx, ly) maps to world (-ly, lx); cell (3, 1) center is (40, 8) -> world (-8, 40)
+    local hx, hy = view.x + (-8 - rs.x) * rs.zoom, view.y + (40 - rs.y) * rs.zoom
+    test.move(view.x + 4, view.y + 4)
+    test.waitUntil(function()
+      return test.pixel(hx, hy) ~= "#0000FF"
+    end, 10, "rotated grid frame shows empty cell (3, 1) before hover")
+    local beforeHex = test.pixel(hx, hy)
+    test.move(hx, hy)
+    test.waitUntil(function()
+      return test.pixel(hx, hy) == "#0000FF"
+    end, 10, ("rotated grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(
+      tostring(beforeHex), tostring(test.pixel(hx, hy))))
+    -- Flip ground horizontally (sclX = -1, rot = 0): cell (3, 1) center (40, 8) -> world (-40, 8)
+    check(test.call("onlr.setFields", "nodes/level.lua", { [ground] = { rot = 0, sclX = -1 } }, "Flip grid"), "flip ground horizontally")
+    test.call("onlr.frame")
+    test.waitUntil(function()
+      local s = test.panel(viewId).test
+      local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
+      if math.abs(mx - (-24)) < 1 and math.abs(my - 16) < 1 then
+        return true
+      end
+      test.wait(0.1)
+      local now = test.panel(viewId).test
+      if now.x == s.x and now.y == s.y and now.zoom == s.zoom then
+        test.call("onlr.frame")
+      end
+    end, 10, "F frames the flipped ground")
+    local fs = test.panel(viewId).test
+    local fx, fy = view.x + (-40 - fs.x) * fs.zoom, view.y + (8 - fs.y) * fs.zoom
+    test.move(view.x + 4, view.y + 4)
+    test.waitUntil(function()
+      return test.pixel(fx, fy) ~= "#0000FF"
+    end, 10, "flipped grid frame shows empty cell (3, 1) before hover")
+    local flipBefore = test.pixel(fx, fy)
+    test.move(fx, fy)
+    test.waitUntil(function()
+      return test.pixel(fx, fy) == "#0000FF"
+    end, 10, ("flipped grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(
+      tostring(flipBefore), tostring(test.pixel(fx, fy))))
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua") == levelBefore
+    end, 10, "two Undos restore ground transform")
+    test.call("onlr.frame")
+    test.waitUntil(function()
+      local s = test.panel(viewId).test
+      local mx, my = s.x + view.width / 2 / s.zoom, s.y + view.height / 2 / s.zoom
+      if math.abs(mx - 24) < 0.5 and math.abs(my - 16) < 0.5 then
+        return true
+      end
+      test.wait(0.1)
+      local now = test.panel(viewId).test
+      if now.x == s.x and now.y == s.y and now.zoom == s.zoom then
+        test.call("onlr.frame")
+      end
+    end, 10, "F re-frames upright ground")
+    state = test.panel(viewId).test
+
+    -- Multi-grid painting: add a second grid at the same origin, select both, paint with Brush, Rectangle, Fill and Erase (one Undo each)
+    local topId = level:match('id = "(%w+)",%s*name = "Level"')
+    local added = test.call("onlr.addNode", "nodes/level.lua", topId, {
+      name = "overlay",
+      z = 2,
+      components = { onlr = { grid = { tileset = "tilesets/tiles.lua", columns = 3, rows = 2, cells = { "0 0 0", "0 0 0" } } } },
+    })
+    check(added and added.ok and added.id, "added second grid node overlay: " .. tostring(added and added.error))
+    local overlay = added.id
+    test.wait(0.2)
+    save()
+    local withOverlay = read("nodes/level.lua")
+    test.call("onlr.choose", "nodes/level.lua", { ground, overlay })
+    test.wait(0.15)
+    test.key("B")
+    check(test.call("onlr.tool") == "brush", "Brush active with two grids chosen")
+    -- Brush paints cell (3, 1) on both ground ("1 2 2") and overlay ("0 0 2")
+    test.click(cell(3, 1))
+    test.waitUntil(function()
+      save()
+      local txt = read("nodes/level.lua")
+      return txt:find('"1 2 2",', 1, true) and txt:find('"0 0 2",', 1, true)
+    end, 10, "Brush paints both chosen grids at once:\n" .. read("nodes/level.lua"))
+    test.key("Ctrl+Z")
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua") == withOverlay
+    end, 10, "one Undo reverts multi-grid Brush stroke on both grids")
+    -- Rectangle paints (1, 2)..(2, 2) on both ground ("2 2 2") and overlay ("2 2 0")
+    test.key("R")
+    local rax, ray = cell(1, 2)
+    local rbx, rby = cell(2, 2)
+    test.press(rax, ray)
+    test.move((rax + rbx) / 2, ray)
+    test.move(rbx, rby)
+    test.release(rbx, rby)
+    test.waitUntil(function()
+      save()
+      local txt = read("nodes/level.lua")
+      return txt:find('"2 2 2",', 1, true) and txt:find('"2 2 0",', 1, true)
+    end, 10, "Rectangle paints both chosen grids at once:\n" .. read("nodes/level.lua"))
+    -- Erase at (1, 2) clears both back to 0 at column 1 of row 2
+    test.key("E")
+    test.click(cell(1, 2))
+    test.waitUntil(function()
+      save()
+      local txt = read("nodes/level.lua")
+      return txt:find('"0 2 2",', 1, true) and txt:find('"0 2 0",', 1, true)
+    end, 10, "Erase clears both chosen grids at once:\n" .. read("nodes/level.lua"))
+    test.key("Ctrl+Z")
+    test.key("Ctrl+Z")
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua") == withOverlay
+    end, 10, "two Undos revert multi-grid Erase and Rectangle")
+    -- Fill at (3, 1) (empty on both) fills empty region on ground and all of overlay in one undoable step
+    test.key("F")
+    test.click(cell(3, 1))
+    test.waitUntil(function()
+      save()
+      local txt = read("nodes/level.lua")
+      return txt:find('"1 2 2",', 1, true) and txt:find('"2 2 2",%s*"2 2 2",')
+    end, 10, "Fill floods both chosen grids at once:\n" .. read("nodes/level.lua"))
+    test.key("Ctrl+Z")
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua") == withOverlay
+    end, 10, "one Undo reverts multi-grid Fill")
+    -- Remove temporary overlay grid so level.lua returns to its original state
+    check(test.call("onlr.removeNode", "nodes/level.lua", overlay).ok, "remove temporary overlay grid")
+    test.waitUntil(function()
+      save()
+      return read("nodes/level.lua") == level
+    end, 10, "removing temporary overlay grid restores level.lua")
+    test.call("onlr.choose", "nodes/level.lua", { ground })
+    test.key("Escape")
+    test.wait(0.1)
+  end
+
   -- the tile tools paint in the Tile workspace's view only: in the Node workspace's, B chooses no tool, F frames, and a click paints nothing,
   -- with a tile tool chosen too (DESIGN 13.10)
   do

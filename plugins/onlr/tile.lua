@@ -743,13 +743,27 @@ function tile.gridOf(file, path)
   }
 end
 
----The grid that the tools paint: that of the one chosen node, or nil.
+---The grids that the tools paint: every chosen node of the chosen file that has onlr.grid, in selection order (DESIGN 13.10).
+---@return onlr.editor.Grid[]
+function tile.chosenGrids()
+  local chosen = project.chosen()
+  local grids = {}
+  if not chosen.file then
+    return grids
+  end
+  for _, path in ipairs(chosen.paths) do
+    local grid = tile.gridOf(chosen.file, path)
+    if grid then
+      grids[#grids + 1] = grid
+    end
+  end
+  return grids
+end
+
+---The first chosen grid, or nil when no chosen node has onlr.grid.
 ---@return onlr.editor.Grid?
 function tile.chosenGrid()
-  local chosen = project.chosen()
-  if chosen.file and #chosen.paths == 1 then
-    return tile.gridOf(chosen.file, chosen.paths[1])
-  end
+  return tile.chosenGrids()[1]
 end
 
 ---The palette's tileset: the one that it chose, else the chosen grid's.
@@ -815,13 +829,8 @@ function tile.split(word)
   return tonumber(n) or 0, flips or ""
 end
 
----Puts cells' texts into a grid's rows, as one change of the stroke: each { column, row, text }, the cells outside the grid left out.
----A row is written whole, its cells from the left, as the grid's set writes it (DESIGN 11.7).
----@param grid onlr.editor.Grid
----@param cells table[]
----@param label string?
----@return boolean changed
-function tile.paint(grid, cells, label)
+-- Builds the new cells rows table for a grid with cells applied, or nil when nothing in bounds changed.
+local function buildRows(grid, cells)
   local rows, touched = {}, false
   for _, cell in ipairs(cells) do
     local c, r, word = cell[1], cell[2], cell[3]
@@ -838,7 +847,7 @@ function tile.paint(grid, cells, label)
     end
   end
   if not touched then
-    return false
+    return nil
   end
   local out, last = {}, 0
   for r = 1, grid.rows do
@@ -851,8 +860,49 @@ function tile.paint(grid, cells, label)
   for r = #out, last + 1, -1 do
     out[r] = nil
   end
-  project.setValues(grid.file, { grid.path }, "onlr.grid", { cells = out }, label or "Paint tiles", "tile:" .. state.stroke)
+  return out
+end
+
+---Puts cells' texts into one or more grids of the same file as one change: each entry is { grid, cells }, cells outside a grid left out.
+---With merge true (default), merges into the current stroke's history record (DESIGN 11.7, 13.10).
+---@param edits { [1]: onlr.editor.Grid, [2]: table[] }[]
+---@param label string?
+---@param merge boolean?
+---@return boolean changed
+function tile.paintMany(edits, label, merge)
+  local updated = {}
+  for _, entry in ipairs(edits) do
+    local out = buildRows(entry[1], entry[2])
+    if out then
+      updated[#updated + 1] = { grid = entry[1], cells = out }
+    end
+  end
+  if #updated == 0 then
+    return false
+  end
+  if merge == false then
+    local changes = {}
+    for _, u in ipairs(updated) do
+      changes[u.grid.path] = { values = { ["onlr.grid"] = { cells = u.cells } } }
+    end
+    project.setNodes(updated[1].grid.file, changes, label or "Paint tiles")
+    return true
+  end
+  local key = "tile:" .. state.stroke
+  for _, u in ipairs(updated) do
+    project.setValues(u.grid.file, { u.grid.path }, "onlr.grid", { cells = u.cells }, label or "Paint tiles", key)
+  end
   return true
+end
+
+---Puts cells' texts into a grid's rows, as one change of the stroke: each { column, row, text }, the cells outside the grid left out.
+---A row is written whole, its cells from the left, as the grid's set writes it (DESIGN 11.7).
+---@param grid onlr.editor.Grid
+---@param cells table[]
+---@param label string?
+---@return boolean changed
+function tile.paint(grid, cells, label)
+  return tile.paintMany({ { grid, cells } }, label, true)
 end
 
 ---Starts a stroke of a tool: its edits merge into one change, until the next stroke.

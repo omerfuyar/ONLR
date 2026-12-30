@@ -66,7 +66,8 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field externalDrop true? whether files from outside the project are hovering over the view
 ---@field glide ecs.Timer? active framing glide timer
 ---@field tileDrag table? active tile tool stroke or drag
----@field hoverCell integer[]? hovered tile grid column and row
+---@field hoverPos number[]? hovered pointer position for tile preview, in layout units
+---@field stampBuffer gpu.buffer? vertex buffer for tile stamp preview quads
 ---@field keptPivot table? remembered selection pivot after a turn or scale drag
 ---@field press table? active pointer press before a drag begins
 ---@field live boolean? whether the view shows the running game
@@ -529,7 +530,7 @@ View.hits = tools.hits
 View.handleAt = tools.handleAt
 View.startToolDrag = tools.startToolDrag
 View.toolDrag = tools.toolDrag
-View.tileTarget = tools.tileTarget
+View.tileTargets = tools.tileTargets
 View.cellAt = tools.cellAt
 View.tileAct = tools.tileAct
 View.tilePointer = tools.tilePointer
@@ -644,10 +645,10 @@ function View:event(event)
   elseif kind == "hidden" then
     self.visible = false
   elseif kind == "pointerLeave" then
-    -- nothing is under the pointer any more: neither an icon, whose name shows, nor the dropdown
+    -- nothing is under the pointer any more: neither an icon, whose name shows, nor the dropdown, nor a tile stamp preview
     viewicons.follow(self, nil)
-    if self.pickerHover then
-      self.pickerHover = nil
+    if self.pickerHover or self.hoverPos then
+      self.pickerHover, self.hoverPos = nil, nil
       self.panel:redraw()
     end
   elseif kind == "dragOver" then

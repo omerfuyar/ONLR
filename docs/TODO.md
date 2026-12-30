@@ -99,8 +99,6 @@ Pending areas, planned with the owner before building:
 - **Package managers (after 1.0.0 of ONLR and OpenECS):**
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
-- **Editor: rotated/flipped tile stamp preview:** draw the Brush stamp preview tiles in `plugins/onlr/nodeviewdraw.lua` (`drawTiles`) when the grid node is rotated or flipped (currently only outlines show).
-- **Editor: painting on multiple grids at once:** support painting across multiple selected `onlr.grid` nodes simultaneously in `plugins/onlr/nodeviewtools.lua` and `nodeviewdraw.lua`.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
 - **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
