@@ -115,8 +115,6 @@ Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `
 **Editor**
 
 - **P3 · The tile inspector shows the first tile's values where the chosen tiles differ.** `plugins/onlr/tilepanels.lua`, `propertyRows`. A notice says so, where a node's inspector shows such a field empty and such a box with a dash (DESIGN 13.4). Give the rows every tile's values, so they show as a node's do, and the notice can go. Size: S.
-- **P2 · Import map… takes any Lua file for a map.** `plugins/onlr/tileimport.lua`, `import.read`. Its `.lua` branch asks only for a table, so a node file or a tileset that a person picks there by mistake makes an empty node file of its name, and the console says that the map was brought in, checked on 2026-12-28; the `.tmx` and `.tmj` branches say "not a map of Tiled's". Ask for `orientation` and `layers`, which each export of Tiled's holds, and say the same. Size: S.
-- **P3 · An undo leaves what Import map… brought in.** `plugins/onlr/tileimport.lua`, `import.bringIn`. It writes its files itself, so Ctrl+Z takes back the change before it, where every other maker of a file is a change that an undo takes back with the file (DESIGN 13.6). Write the node file and the tilesets with the `make` of `cache.edit`, as one change, and leave the images that it copied, as a picked file's copy stays. Size: S.
 
 **Runner and link**
 
