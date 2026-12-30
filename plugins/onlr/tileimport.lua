@@ -898,8 +898,8 @@ function import.bringIn(path)
       end
       node.components = { onlr = { parallax = parallax } }
     end
-    if next(l.properties or {}) then
-      leave("the properties of the layer %s, %s, are left: a grid has none, so set them on its tiles (DESIGN 11.7)", node.name,
+    if l.type ~= "tilelayer" and next(l.properties or {}) then
+      leave("the properties of the layer %s, %s, are left: only tile layers hold grid properties (DESIGN 11.7)", node.name,
         names(l.properties))
     end
     return node
@@ -1052,6 +1052,37 @@ function import.bringIn(path)
     return node
   end
 
+  -- Converts Tiled tile-layer properties into onlr.grid's properties list (sorted by name for deterministic output) (DESIGN 11.7, 13.10).
+  local function gridProperties(raw, layerName)
+    if not (type(raw) == "table" and next(raw)) then
+      return nil
+    end
+    local keys = {}
+    for k in pairs(raw) do
+      keys[#keys + 1] = k
+    end
+    table.sort(keys)
+    local out, skipped = {}, {}
+    for _, k in ipairs(keys) do
+      local v = valueOf(raw[k])
+      local vt = type(v)
+      if vt == "string" then
+        out[#out + 1] = { name = k, kind = "string", text = v }
+      elseif vt == "number" then
+        out[#out + 1] = { name = k, kind = "number", number = v }
+      elseif vt == "boolean" then
+        out[#out + 1] = { name = k, kind = "bool", flag = v }
+      else
+        skipped[k] = true
+      end
+    end
+    if next(skipped) then
+      leave("some properties of the layer %s, %s, are left: grid properties hold strings, numbers, or booleans (DESIGN 11.7)",
+        layerName, names(skipped))
+    end
+    return #out > 0 and out or nil
+  end
+
   local layers
   local function layer(l)
     local node = layerNode(l)
@@ -1084,6 +1115,10 @@ function import.bringIn(path)
       if #order == 0 then
         local first = (map.tilesets or {})[1]
         if not (first and first.image) then
+          if next(l.properties or {}) then
+            leave("the properties of the empty layer %s, %s, are left: the map has no tileset for a grid (DESIGN 11.7)",
+              node.name, names(l.properties))
+          end
           return node
         end
         order[1], rows[first] = first, {}
@@ -1091,6 +1126,7 @@ function import.bringIn(path)
       table.sort(order, function(a, b)
         return a.firstgid < b.firstgid
       end)
+      local layerProps = gridProperties(l.properties, node.name)
       local grids = {}
       for _, ts in ipairs(order) do
         if ts.tilewidth ~= map.tilewidth or ts.tileheight ~= map.tileheight then
@@ -1101,7 +1137,7 @@ function import.bringIn(path)
         for r, row in ipairs(rows[ts]) do
           cells[r] = table.concat(row, " ")
         end
-        local grid = { tileset = tilesetFile(ts), columns = width, rows = height, cells = cells, color = tint(l) }
+        local grid = { tileset = tilesetFile(ts), columns = width, rows = height, cells = cells, color = tint(l), properties = layerProps }
         local offset = ts.tileoffset or {}
         grids[#grids + 1] = { grid = grid, x = offset.x ~= 0 and offset.x or nil, y = offset.y ~= 0 and offset.y or nil, ts = ts }
       end

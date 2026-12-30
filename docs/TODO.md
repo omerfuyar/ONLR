@@ -69,7 +69,6 @@ Pending areas, planned with the owner before building:
   - `smiti18n`: showing translated text in Inspector; offering translation IDs.
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
   - `astar`: Jump Point Search.
-  - `onlr.grid` / Tiles: grid-level properties.
   - `baton`: Inspector listening for a key/button press to bind.
   - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, height maps.

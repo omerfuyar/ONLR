@@ -209,7 +209,7 @@ check.run(function()
       local swamp = false
       for i = 1, #path, 2 do
         local column, row = finder:toTile(path[i], path[i + 1])
-        swamp = swamp or ground:getProperties(column, row).cost == 4
+        swamp = swamp or ground:getTileProperties(column, row).cost == 4
       end
       check.ok(not swamp, "round the swamp, which costs more than going round")
       check.frames(240)

@@ -36,6 +36,27 @@ Grid.cells = onlr.property.list(onlr.property.string(""), {
   description = "Tile rows with space-separated tile IDs (0 = empty; append h, v, d flags to flip)",
 })
 Grid.color = onlr.property.color({ 1, 1, 1, 1 }, { description = "Tint color for all tiles in the grid" })
+Grid.properties = onlr.property.list(onlr.property.group({
+  name = onlr.property.string("", { required = true, description = "Property name" }),
+  kind = onlr.property.choice("string", {
+    choices = { "string", "number", "bool" },
+    description = "Value type",
+  }),
+  text = onlr.property.string("", {
+    when = { kind = "string" },
+    description = "Text value",
+  }),
+  number = onlr.property.number(0, {
+    when = { kind = "number" },
+    description = "Numeric value",
+  }),
+  flag = onlr.property.bool(false, {
+    when = { kind = "bool" },
+    description = "Boolean value",
+  }),
+}), {
+  description = "Custom properties of the whole grid",
+})
 
 local FLIP_H, FLIP_V, FLIP_D = 1, 2, 4
 local LETTERS = { [0] = "", "h", "v", "hv", "d", "hd", "vd", "hvd" }
@@ -504,11 +525,98 @@ local function mergeRects(rects)
   return out
 end
 
----Get the tileset custom properties for a 1-based cell.
+local function entryValue(entry)
+  local kind = entry.kind or "string"
+  if kind == "number" then
+    return entry.number or 0
+  elseif kind == "bool" then
+    return entry.flag == true
+  end
+  return entry.text or ""
+end
+
+---Get custom properties of the whole grid as a table of name to value (DESIGN 11.7).
+---@return table<string, string|number|boolean>
+function Grid:getProperties()
+  local out = {}
+  for _, entry in ipairs(self.properties or {}) do
+    if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= "" then
+      out[entry.name] = entryValue(entry)
+    end
+  end
+  return out
+end
+
+---Get one custom property of the whole grid by name, or nil when absent (DESIGN 11.7).
+---@param name string
+---@return string|number|boolean|nil
+function Grid:getProperty(name)
+  local props = self.properties
+  if not props then
+    return nil
+  end
+  local found
+  for _, entry in ipairs(props) do
+    if type(entry) == "table" and entry.name == name then
+      found = entryValue(entry)
+    end
+  end
+  return found
+end
+
+---Set or remove a custom property on the whole grid (string, number, boolean, or nil to remove) (DESIGN 11.7).
+---@param name string
+---@param value string|number|boolean|nil
+function Grid:setProperty(name, value)
+  if type(name) ~= "string" or name == "" then
+    error(("onlr.grid of the node %s: property name must be a non-empty string"):format(self.node.name), 2)
+  end
+  local props = self.properties
+  if not props then
+    props = {}
+    self.properties = props
+  end
+  if value == nil then
+    for i = #props, 1, -1 do
+      if type(props[i]) == "table" and props[i].name == name then
+        table.remove(props, i)
+      end
+    end
+    return
+  end
+  local vt = type(value)
+  local entry
+  if vt == "string" then
+    entry = { name = name, kind = "string", text = value, number = 0, flag = false }
+  elseif vt == "number" then
+    entry = { name = name, kind = "number", text = "", number = value, flag = false }
+  elseif vt == "boolean" then
+    entry = { name = name, kind = "bool", text = "", number = 0, flag = value }
+  else
+    error(("onlr.grid of the node %s: property %q must be a string, number, boolean, or nil, not %s"):format(
+      self.node.name, name, vt), 2)
+  end
+  local updated = false
+  for i = #props, 1, -1 do
+    if type(props[i]) == "table" and props[i].name == name then
+      if not updated then
+        props[i] = entry
+        updated = true
+      else
+        table.remove(props, i)
+      end
+    end
+  end
+  if not updated then
+    props[#props + 1] = entry
+  end
+end
+
+---Get the tileset custom properties for a 1-based cell (DESIGN 11.7).
 ---@param column integer
 ---@param row integer
 ---@return table<string, any>
-function Grid:getProperties(column, row)
+function Grid:getTileProperties(column, row)
   local tile = self:get(column, row)
   local tileset = self.tileset
   if not tile or tile == 0 or not tileset then

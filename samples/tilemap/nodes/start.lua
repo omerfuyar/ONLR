@@ -28,6 +28,11 @@ return {
               "1 1 1 1",
             },
             columns = 4,
+            properties = {
+              { name = "zone", kind = "string", text = "cave" },
+              { name = "damage", kind = "number", number = 10 },
+              { name = "slippery", kind = "bool", flag = true },
+            },
             rows = 3,
             tileset = "tilesets/tiles.lua",
           },
