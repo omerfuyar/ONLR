@@ -263,42 +263,78 @@ local function freeName(props, base)
 end
 
 -- The rows of the tiles' properties, each its name, its value by its kind and a button that takes it away, and Add property, which
--- offers the ones that the packages read first. set(fn, label) changes the properties of every chosen tile.
-local function propertyRows(out, id, props, set)
-  local names = {}
-  for name in pairs(props) do
-    names[#names + 1] = name
+-- offers the ones that the packages read first. propsList holds each chosen tile's properties table, so differing values show empty
+-- or as a mixed dash as the node inspector does (DESIGN 13.4, 13.10). set(fn, label) changes the properties of every chosen tile.
+local function propertyRows(out, id, propsList, set)
+  local all, names = {}, {}
+  for _, props in ipairs(propsList) do
+    for name in pairs(props) do
+      if not all[name] then
+        all[name] = true
+        names[#names + 1] = name
+      end
+    end
   end
   table.sort(names)
   local rows = {}
   for _, name in ipairs(names) do
-    local value = props[name]
+    local firstVal = propsList[1][name]
+    local mixed, kind = false, nil
+    for i = 1, #propsList do
+      local v = propsList[i][name]
+      if v ~= firstVal then
+        mixed = true
+      end
+      if v ~= nil then
+        local t = type(v)
+        if kind == nil then
+          kind = t
+        elseif kind ~= t then
+          kind = "string"
+        end
+      end
+    end
     local control
-    if type(value) == "boolean" then
-      control = ui.toggle(value, { id = id .. ":v:" .. name, onChange = function(on)
-        set(function(p)
-          p[name] = on
-        end, "Set property")
-      end })
-    elseif type(value) == "number" then
-      control = ui.number(value, { id = id .. ":v:" .. name, width = 110, onSubmit = function(n)
-        set(function(p)
-          p[name] = n
-        end, "Set property")
-      end })
+    if kind == "boolean" then
+      control = ui.toggle(not mixed and firstVal == true, {
+        id = id .. ":v:" .. name, mixed = mixed,
+        tooltip = (mixed and "Selected tiles differ. " or "") .. "Toggle on/off",
+        onChange = function(on)
+          set(function(p)
+            p[name] = on
+          end, "Set property")
+        end,
+      })
+    elseif kind == "number" then
+      control = ui.number(not mixed and firstVal or nil, {
+        id = id .. ":v:" .. name, width = 110,
+        tooltip = mixed and "Selected tiles differ. Type a number and press Enter to set all"
+          or "Enter confirms, Up/Down steps, drag to scrub",
+        onSubmit = function(n)
+          set(function(p)
+            p[name] = n
+          end, "Set property")
+        end,
+      })
     else
-      control = ui.field(tostring(value), { id = id .. ":v:" .. name, width = 110, onSubmit = function(text)
-        set(function(p)
-          p[name] = text
-        end, "Set property")
-      end })
+      control = ui.field(not mixed and tostring(firstVal) or "", {
+        id = id .. ":v:" .. name, width = 110,
+        tooltip = mixed and "Selected tiles differ. Press Enter to set all" or "Press Enter to apply",
+        onSubmit = function(text)
+          set(function(p)
+            p[name] = text
+          end, "Set property")
+        end,
+      })
     end
     rows[#rows + 1] = ui.row({ gap = 6, align = "center" }, {
       ui.field(name, { id = id .. ":n:" .. name, width = 0, grow = 1, tooltip = "Property name",
         onSubmit = function(text)
           if text ~= "" and text ~= name then
             set(function(p)
-              p[text], p[name] = p[name], nil
+              if p[name] ~= nil then
+                p[text], p[name] = p[name], nil
+              end
             end, "Rename property")
           end
         end }),
@@ -312,7 +348,7 @@ local function propertyRows(out, id, props, set)
   end
   local choices, adds = {}, {}
   for _, s in ipairs(SUGGESTED) do
-    if props[s.name] == nil then
+    if not all[s.name] then
       choices[#choices + 1], adds[#choices + 1] = s.label, s
     end
   end
@@ -323,8 +359,9 @@ local function propertyRows(out, id, props, set)
     tooltip = "Built-in packages read collidable and cost; scripts read any property with grid:getProperties",
     onChange = function(choice)
       local add = adds[choice]
+      local newName = add.name or freeName(all, "property")
       set(function(p)
-        p[add.name or freeName(p, "property")] = add.value
+        p[newName] = add.value
       end, "Add property")
     end })
   out[#out + 1] = ui.section("Properties", { id = id .. ":props", icon = "fileData", fold = false }, rows)
@@ -468,22 +505,12 @@ function part.inspect(out, inspector, path)
     return
   end
   out[#out + 1] = ui.text(#ids == 1 and ("Tile %d"):format(ids[1]) or ("%d tiles"):format(#ids), { style = STYLES.title })
-  -- the properties of the first tile, which a change sets on every chosen tile
+  -- each chosen tile's properties, shown mixed where tiles differ and written to all chosen tiles on edit (DESIGN 13.4, 13.10)
   local first = tile.entry(data, ids[1])
-  local props = first and first.properties or {}
-  local differ = false
-  for i = 2, #ids do
-    local other = tile.entry(data, ids[i])
-    local p = other and other.properties or {}
-    for k, v in pairs(props) do
-      differ = differ or p[k] ~= v
-    end
-    for k in pairs(p) do
-      differ = differ or props[k] == nil
-    end
-  end
-  if differ then
-    out[#out + 1] = ui.notice("info", "Selected tiles have different values; editing updates all selected tiles.")
+  local propsList = {}
+  for i = 1, #ids do
+    local entry = tile.entry(data, ids[i])
+    propsList[i] = entry and entry.properties or {}
   end
   -- Collision shape preset dropdown (DESIGN 11.7, 13.10)
   local presetLabels = {}
@@ -529,7 +556,7 @@ function part.inspect(out, inspector, path)
       table.concat(kinds, ", ")), { style = STYLES.note, wrap = true })
   end
   out[#out + 1] = ui.section("Collision", { id = "tile:tiles:collision", icon = "rect", fold = false }, collisionRows)
-  propertyRows(out, "tile:tiles", props, setter(path, ids))
+  propertyRows(out, "tile:tiles", propsList, setter(path, ids))
   -- Animation editor section (DESIGN 11.7, 13.10)
   local animRows = {}
   if #ids > 1 then
