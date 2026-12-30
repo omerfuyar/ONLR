@@ -31,9 +31,7 @@ Pending areas, planned with the owner before building:
 - **Reloading while playing (for later):** live-reloading changed scripts or images without restarting (open: preserving component state).
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
-- **Node view culling and macOS shared memory (left, DESIGN 12.4):**
-  - Unchosen emitters' particles that fly past their node's shape do not show when the shape leaves the view.
-  - `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
+- **macOS shared memory (left, DESIGN 12.4):** `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
 
 ## Editor
 

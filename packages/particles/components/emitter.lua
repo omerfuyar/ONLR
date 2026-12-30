@@ -496,4 +496,55 @@ function Emitter:bounds()
   end
 end
 
+-- Conservative draw bounds in local space so particles that fly past the node's shape stay visible when the shape leaves the view
+-- (DESIGN 6.5, 11.6, 12.4). A running world-space emitter returns nil (uncullable) because its trails stay behind in the world.
+function Emitter:drawBounds()
+  if self.system and self.space == "world" then
+    return nil
+  end
+  local ax, ay, hx, hy = 0, 0, 0, 0
+  if self.area ~= "none" then
+    local ok, _, x, y, dx, dy = pcall(areaOf, self)
+    if not ok then
+      return nil
+    end
+    local factor = self.area == "normal" and 4 or 1
+    ax, ay, hx, hy = x, y, dx * factor, dy * factor
+  end
+  local em, mo, lk = self.emission, self.motion, self.look
+  local T = math.max(0, em.particleLifetime.min, em.particleLifetime.max)
+  local v = math.max(math.abs(mo.speed.min), math.abs(mo.speed.max))
+  local la = mo.linearAcceleration
+  local minAx = math.min(0, la.min.x, la.max.x)
+  local maxAx = math.max(0, la.min.x, la.max.x)
+  local minAy = math.min(0, la.min.y, la.max.y)
+  local maxAy = math.max(0, la.min.y, la.max.y)
+  local accRT = math.max(math.abs(mo.radialAcceleration.min), math.abs(mo.radialAcceleration.max))
+    + math.max(math.abs(mo.tangentialAcceleration.min), math.abs(mo.tangentialAcceleration.max))
+  local fw, fh
+  if self.frames.width > 0 and self.frames.height > 0 then
+    fw, fh = self.frames.width, self.frames.height
+  else
+    fw, fh = (self.image or dotImage()):getDimensions()
+  end
+  local maxScale = 0
+  for i = 0, SAMPLES - 1 do
+    maxScale = math.max(maxScale, math.abs(lk.size * lk.sizes:at(i / (SAMPLES - 1))))
+  end
+  local radius
+  if lk.customOffset then
+    local rx = math.max(math.abs(lk.offset.x), math.abs(fw - lk.offset.x))
+    local ry = math.max(math.abs(lk.offset.y), math.abs(fh - lk.offset.y))
+    radius = maxScale * math.sqrt(rx * rx + ry * ry)
+  else
+    radius = maxScale * 0.5 * math.sqrt(fw * fw + fh * fh)
+  end
+  local spread = v * T + 0.5 * accRT * T * T + radius
+  local x1 = ax - hx - spread + 0.5 * minAx * T * T
+  local x2 = ax + hx + spread + 0.5 * maxAx * T * T
+  local y1 = ay - hy - spread + 0.5 * minAy * T * T
+  local y2 = ay + hy + spread + 0.5 * maxAy * T * T
+  return x1, y1, x2 - x1, y2 - y1
+end
+
 return Emitter

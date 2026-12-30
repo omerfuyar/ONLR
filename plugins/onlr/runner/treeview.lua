@@ -243,31 +243,54 @@ function treeview.boundsUnder(changed, idOf)
   return nodes
 end
 
--- Where a node draws in the node view: its bounds (DESIGN 12.3), as a rectangle in the world, and whether it draws marks, which
--- draw wherever its bounds are; always, for a node with no bounds, which may draw anywhere (DESIGN 12.4), and in the running game for one
--- with a script whose draw has none, such as a health bar beside its enemy. It keeps the node's place and its bounds in its own space too,
--- as the editor gets them, and whether it draws something though it has no bounds.
+-- Where a node draws in the node view: its bounds (DESIGN 12.3), widened by any component's drawBounds() when it draws past its
+-- selection bounds, as a rectangle in the world, and whether it draws marks, which draw wherever its bounds are; always, for a node
+-- with no bounds, for a component whose drawBounds() returns nil (such as a world-space emitter), or for a component that draws
+-- without bounds of its own (DESIGN 6.5, 12.4). It keeps the node's place and its selection bounds in its own space too, as the
+-- editor gets them, and whether it draws something though it has no bounds.
 local function extentOf(node, running)
   local x1, y1, x2, y2 = rectOf(node)
   local a, b, c, d, tx, ty = node:_world()
   local place = { a, b, c, d, tx, ty }
-  if not x1 then
-    return { always = true, place = place, holds = drawsAnywhere(node, running) or nil }
-  end
+  local cx1, cy1, cx2, cy2 = x1, y1, x2, y2
+  local always = (not x1) or nil
   local marks = false
   for _, r in ipairs(node._records) do
-    marks = marks or r.enabled and r.component.drawMarks ~= nil
+    local comp = r.component
+    if r.enabled and comp.drawMarks then
+      marks = true
+    end
+    if drawerOf(r, running) then
+      if comp.drawBounds then
+        local ok, dx, dy, dw, dh = pcall(comp.drawBounds, comp)
+        if ok and type(dx) == "number" and type(dh) == "number" then
+          cx1, cy1 = math.min(cx1 or dx, dx), math.min(cy1 or dy, dy)
+          cx2, cy2 = math.max(cx2 or (dx + dw), dx + dw), math.max(cy2 or (dy + dh), dy + dh)
+        elseif ok then
+          always = true
+        else
+          treeview.mark(node, tostring(dx))
+        end
+      elseif not comp.bounds then
+        always = true
+      end
+    end
+  end
+  if not cx1 then
+    return { always = true, marks = marks, place = place, holds = drawsAnywhere(node, running) or nil }
   end
   -- the four corners in the world, and the rectangle around them
-  local ax, ay = a * x1 + c * y1 + tx, b * x1 + d * y1 + ty
-  local bx, by = a * x2 + c * y1 + tx, b * x2 + d * y1 + ty
-  local cx, cy = a * x2 + c * y2 + tx, b * x2 + d * y2 + ty
-  local dx, dy = a * x1 + c * y2 + tx, b * x1 + d * y2 + ty
+  local ax, ay = a * cx1 + c * cy1 + tx, b * cx1 + d * cy1 + ty
+  local bx, by = a * cx2 + c * cy1 + tx, b * cx2 + d * cy1 + ty
+  local cx, cy = a * cx2 + c * cy2 + tx, b * cx2 + d * cy2 + ty
+  local dx, dy = a * cx1 + c * cy2 + tx, b * cx1 + d * cy2 + ty
   local left, right = math.min(ax, bx, cx, dx), math.max(ax, bx, cx, dx)
   local top, bottom = math.min(ay, by, cy, dy), math.max(ay, by, cy, dy)
   return {
-    left = left, right = right, top = top, bottom = bottom, marks = marks, place = place, rect = { x1, y1, x2 - x1, y2 - y1 },
-    always = running and drawsAnywhere(node, running) or nil,
+    left = left, right = right, top = top, bottom = bottom, marks = marks, place = place,
+    rect = x1 and { x1, y1, x2 - x1, y2 - y1 } or nil,
+    holds = not x1 and drawsAnywhere(node, running) or nil,
+    always = always,
   }
 end
 
