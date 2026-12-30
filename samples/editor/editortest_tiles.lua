@@ -54,6 +54,40 @@ local function importTest(test)
     and shapedTs:find('kind = "circle"', 1, true) and shapedTs:find("radius = 2", 1, true)
     and shapedTs:find('kind = "polygon"', 1, true) and shapedTs:find('kind = "line"', 1, true),
     "tile collision shapes import into tilesets/shaped.lua:\n" .. shapedTs)
+  -- Import refuses a Lua file that is not a Tiled map (such as a node file or a tileset) and makes nothing (DESIGN 13.10)
+  check(test.call("onlr.importMapFile", here .. "nodes/part.lua") == "", "a node file is refused by Import map")
+  check(read("nodes/part 2.lua") == "", "a refused Lua file writes no node file")
+  check(test.call("onlr.importMapFile", here .. "tilesets/tiles.lua") == "", "a tileset file is refused by Import map")
+  check(read("nodes/tiles.lua") == "", "a refused tileset writes no node file")
+  -- Undo takes back the node file and new tileset that Import map made, and Redo restores both (DESIGN 13.6, 13.10)
+  local external = "../" .. here:match("([^/]+)/$") .. "-ext-import/"
+  help.remove(test, external)
+  help.makeFolder(test, external)
+  help.write(external .. "ext_tile.png", read("tiled/tiles.png") .. "\0")
+  help.write(external .. "extmap.lua", [[return {
+  orientation = "orthogonal",
+  width = 2, height = 1, tilewidth = 16, tileheight = 16,
+  tilesets = { { name = "exttiles", firstgid = 1, tilewidth = 16, tileheight = 16, columns = 2, image = "ext_tile.png" } },
+  layers = { { type = "tilelayer", name = "base", width = 2, height = 1, data = { 1, 2 } } },
+}]])
+  check(test.call("onlr.importMapFile", help.full(test, external .. "extmap.lua")) == "nodes/extmap.lua",
+    "a Tiled Lua map imports with its tileset and copies its external image")
+  check(read("nodes/extmap.lua") ~= "" and read("tilesets/exttiles.lua") ~= "" and read("images/ext_tile.png") ~= "",
+    "imported node file, tileset, and copied image exist")
+  test.key("Ctrl+Z")
+  check(help.waitUntil(test, function()
+    return read("nodes/extmap.lua") == "" and read("tilesets/exttiles.lua") == ""
+  end, 5), "one Undo removes both the imported node file and its new tileset")
+  check(read("images/ext_tile.png") ~= "", "Undo leaves the copied external image on disk")
+  test.key("Ctrl+Y")
+  check(help.waitUntil(test, function()
+    return read("nodes/extmap.lua") ~= "" and read("tilesets/exttiles.lua") ~= ""
+  end, 5), "Redo restores both the imported node file and its new tileset")
+  test.key("Ctrl+Z")
+  check(help.waitUntil(test, function()
+    return read("nodes/extmap.lua") == "" and read("tilesets/exttiles.lua") == ""
+  end, 5), "Undo cleans up the test import before painting tests")
+  help.remove(test, external)
 end
 
 -- Painting (DESIGN 13.10): in the Tile workspace, a tile chosen in the palette and a click in the node view on the chosen grid paint it

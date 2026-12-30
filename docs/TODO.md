@@ -114,11 +114,6 @@ Pending areas, planned with the owner before building:
 
 Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `f76ac9e`, and of the editor as a user meets it, updated 2026-12-27. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
 
-**Editor**
-
-- **P2 · Import map… takes any Lua file for a map.** `plugins/onlr/tileimport.lua`, `import.read`. Its `.lua` branch asks only for a table, so a node file or a tileset that a person picks there by mistake makes an empty node file of its name, and the console says that the map was brought in, checked on 2026-12-28; the `.tmx` and `.tmj` branches say "not a map of Tiled's". Ask for `orientation` and `layers`, which each export of Tiled's holds, and say the same. Size: S.
-- **P3 · An undo leaves what Import map… brought in.** `plugins/onlr/tileimport.lua`, `import.bringIn`. It writes its files itself, so Ctrl+Z takes back the change before it, where every other maker of a file is a change that an undo takes back with the file (DESIGN 13.6). Write the node file and the tilesets with the `make` of `cache.edit`, as one change, and leave the images that it copied, as a picked file's copy stays. Size: S.
-
 **Runner and link**
 
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.

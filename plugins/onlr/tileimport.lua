@@ -444,6 +444,9 @@ function import.read(path)
     if type(map) ~= "table" then
       error(tostring(why), 0)
     end
+    if type(map.orientation) ~= "string" or type(map.layers) ~= "table" then
+      error(path .. ": not a map of Tiled's", 0)
+    end
     for _, ts in ipairs(map.tilesets or {}) do
       if ts.filename then
         error(("%s: the tileset %s is a file of its own; Tiled's export option Embed tilesets embeds it"):format(path, ts.filename), 0)
@@ -483,14 +486,15 @@ local function fileName(text, fallback)
   return name ~= "" and name or fallback
 end
 
-local function freePath(to, bytes)
+local function freePath(to, bytes, planned)
   -- every path that an import writes is in a folder of the project, its name made by fileName
   assert(not to:find("^/") and not to:find("^%a:") and fs.isInside(project.folder() .. to, project.folder()), "a path outside the project")
   local base, ending = to:match("^(.-)(%.[^./]*)$")
   base, ending = base or to, ending or ""
   local n = 1
-  while fs.info(project.folder() .. to) do
-    if bytes and format.readFile(project.folder() .. to) == bytes then
+  while fs.info(project.folder() .. to) or (planned and planned[to] ~= nil) do
+    local existing = planned and planned[to] or (bytes and format.readFile(project.folder() .. to) or nil)
+    if bytes and existing == bytes then
       return to, true
     end
     n = n + 1
@@ -808,8 +812,10 @@ function import.bringIn(path)
     return v
   end
 
-  -- Tilesets, made when a layer or an object first uses them
+  -- Tilesets, collected when a layer or an object first uses them and written with the node file in one undoable edit (DESIGN 13.6, 13.10)
   local made = {} ---@type table<table, string>
+  local planned = {} ---@type table<string, string>
+  local newTilesets = {} ---@type { path: string, text: string }[]
   local function tilesetFile(ts)
     if made[ts] then
       return made[ts]
@@ -855,12 +861,11 @@ function import.bringIn(path)
     if #tiles > 0 then
       out.tiles = tiles
     end
-    local text = "---@type onlr.TilesetFile\n" .. format.write(out, "data"):gsub("^return", "return", 1)
-    local to, same = freePath("tilesets/" .. fileName(ts.name, name) .. ".lua", text)
+    local text = format.write(out, "tileset")
+    local to, same = freePath("tilesets/" .. fileName(ts.name, name) .. ".lua", text, planned)
     if not same then
-      fs.makeFolder(project.folder() .. "tilesets")
-      format.writeFile(project.folder() .. to, text)
-      project.added(to)
+      planned[to] = text
+      newTilesets[#newTilesets + 1] = { path = to, text = text }
     end
     made[ts] = to
     return to
@@ -1153,10 +1158,20 @@ function import.bringIn(path)
     if #root.children == 0 then
       root.children = nil
     end
-    local to = freePath("nodes/" .. name .. ".lua")
-    fs.makeFolder(project.folder() .. "nodes")
-    format.writeFile(project.folder() .. to, format.write(root, "node"))
-    project.added(to)
+    local to = freePath("nodes/" .. name .. ".lua", nil, planned)
+    local nodeText = format.write(root, "node")
+    project.edit("Import map " .. name, function(_, _, make)
+      local okNode, errNode = make(to, nodeText)
+      if not okNode then
+        error(tostring(errNode or (to .. " could not be written")), 0)
+      end
+      for _, tsFile in ipairs(newTilesets) do
+        local okTs, errTs = make(tsFile.path, tsFile.text)
+        if not okTs then
+          error(tostring(errTs or (tsFile.path .. " could not be written")), 0)
+        end
+      end
+    end)
     return to
   end)
   if not made2 then
