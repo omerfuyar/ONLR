@@ -415,23 +415,25 @@ function tools.paints(view)
   return tile.tool() ~= nil and view ~= nil and view.pickerKind == "tile"
 end
 
--- The grid that the tile tools paint in this view, its node's bounds and its tileset, or nil: while it paints, the one chosen node of the
--- view's file with onlr.grid.
+-- The grids that the tile tools paint in this view, each with its node's bounds and tileset, or nil: while it paints, every chosen node
+-- of the view's file with onlr.grid whose tileset loads (DESIGN 13.10).
 ---@param self onlr.editor.View
-function tools.tileTarget(self)
+---@return { grid: onlr.editor.Grid, placed: table, ts: onlr.editor.Tileset }[]?
+function tools.tileTargets(self)
   if not tools.paints(self) or not self.file or self.live then
     return nil
   end
-  local grid = tile.chosenGrid()
-  if not grid or grid.file ~= self.file then
-    return nil
+  local targets = {}
+  for _, grid in ipairs(tile.chosenGrids()) do
+    if grid.file == self.file then
+      local placed = self.byPath[grid.path]
+      local ts = placed and tile.tileset(grid.tileset)
+      if ts then
+        targets[#targets + 1] = { grid = grid, placed = placed, ts = ts }
+      end
+    end
   end
-  local placed = self.byPath[grid.path]
-  local ts = placed and tile.tileset(grid.tileset)
-  if not ts then
-    return nil
-  end
-  return grid, placed, ts
+  return #targets > 0 and targets or nil
 end
 
 -- The cell of a grid under a point of the view, its column and row from 1, inside the grid or not.
@@ -447,66 +449,143 @@ function tools.span(a, b)
   return c0, r0, math.abs(a[1] - b[1]) + 1, math.abs(a[2] - b[2]) + 1
 end
 
--- What a tool does at a cell while its stroke goes on: the Brush puts the stamp with its top left there, and Erase takes the tile.
----@param self onlr.editor.View
-function tools.tileAct(self, c, r)
-  local grid = tile.chosenGrid()
-  if not grid then
-    return
+-- The cell of each target grid under a point of the view, keyed by node path.
+local function cellsFor(self, targets, x, y)
+  local at = {}
+  for _, target in ipairs(targets) do
+    local c, r = self:cellAt(target.placed, target.ts, x, y)
+    at[target.grid.path] = { c, r }
   end
+  return at
+end
+
+-- Picks one target grid for the Pick tool: the topmost drawn target with a non-empty tile under the pointer, else the topmost whose bounds
+-- contain the cell, else the first target.
+local function pickTarget(self, targets, at)
+  local bestFilled, bestFilledIdx = nil, -1
+  local bestInside, bestInsideIdx = nil, -1
+  for _, target in ipairs(targets) do
+    local path = target.grid.path
+    local cell = at[path]
+    local word = cell and tile.cellAt(target.grid, cell[1], cell[2])
+    local idx = self.indexOf[path] or 0
+    if word and word ~= "0" and idx > bestFilledIdx then
+      bestFilled, bestFilledIdx = target, idx
+    elseif word and idx > bestInsideIdx then
+      bestInside, bestInsideIdx = target, idx
+    end
+  end
+  return bestFilled or bestInside or targets[1]
+end
+
+-- What a tool does at each target's cell while its stroke goes on: Brush puts the stamp with its top left there, and Erase takes the tile,
+-- across all chosen grids whose hovered cell moved since prev (DESIGN 13.10).
+---@param self onlr.editor.View
+function tools.tileAct(self, targets, at, prev)
   local t = tile.tool()
   local stamp = tile.stamp()
-  if t == "brush" and stamp then
-    tile.paint(grid, tile.stampCells(stamp, c, r), "Paint tiles")
-  elseif t == "erase" then
-    tile.paint(grid, { { c, r, "0" } }, "Erase tiles")
+  if t ~= "erase" and (t ~= "brush" or not stamp) then
+    return
+  end
+  local edits = {}
+  for _, target in ipairs(targets) do
+    local path = target.grid.path
+    local cell = at[path]
+    local old = prev and prev[path]
+    if cell and (not old or old[1] ~= cell[1] or old[2] ~= cell[2]) then
+      if t == "brush" then
+        edits[#edits + 1] = { target.grid, tile.stampCells(stamp, cell[1], cell[2]) }
+      else
+        edits[#edits + 1] = { target.grid, { { cell[1], cell[2], "0" } } }
+      end
+    end
+  end
+  if #edits > 0 then
+    tile.paintMany(edits, t == "brush" and "Paint tiles" or "Erase tiles", true)
   end
 end
 
 -- The tile tools' pointer: a stroke of the Brush or Erase, a click of Fill, a drag of Rectangle or Pick, and Pick with a right drag at
--- every tool. The middle button and Alt still move the view, and a click with no grid chosen chooses as the move tool does.
+-- every tool, acting across all chosen grids at once. The middle button and Alt still move the view, and a click with no grid chosen
+-- chooses as the move tool does (DESIGN 13.10).
 ---@param self onlr.editor.View
 ---@return boolean handled
 function tools.tilePointer(self, event, x, y)
-  local grid, placed, ts = self:tileTarget()
-  if not grid or not placed or not ts then
+  local targets = self:tileTargets()
+  if not targets then
     return false
   end
-  local c, r = self:cellAt(placed, ts, x, y)
   local d = self.tileDrag
   if event.type == "pointerDown" and (event.button == 1 and not event.alt or event.button == 3) then
     tile.newStroke()
     local t = event.button == 3 and "pick" or tile.tool()
-    self.tileDrag = { tool = t, from = { c, r }, to = { c, r } }
+    local at = cellsFor(self, targets, x, y)
     if t == "fill" then
-      tile.paint(grid, tile.fillCells(grid, c, r, tile.stamp()), "Fill tiles")
+      local stamp = tile.stamp()
+      local edits = {}
+      for _, target in ipairs(targets) do
+        local cell = at[target.grid.path]
+        edits[#edits + 1] = { target.grid, tile.fillCells(target.grid, cell[1], cell[2], stamp) }
+      end
+      tile.paintMany(edits, "Fill tiles", false)
       self.tileDrag = nil
+    elseif t == "pick" then
+      local chosen = pickTarget(self, targets, at)
+      local cell = at[chosen.grid.path]
+      self.tileDrag = { tool = "pick", target = chosen.grid.path, from = { cell[1], cell[2] }, to = { cell[1], cell[2] } }
+    elseif t == "rectangle" then
+      self.tileDrag = { tool = "rectangle", from = at, to = at }
     elseif t == "brush" or t == "erase" then
-      self:tileAct(c, r)
+      self.tileDrag = { tool = t, to = at }
+      self:tileAct(targets, at, nil)
     end
   elseif event.type == "pointerMove" then
-    -- the hovered cell shows at every move, and a move that is not a tile's stroke, such as the middle button's pan, goes on to the view
-    self.hoverCell = { c, r }
+    -- the hovered cells show at every move, and a move that is not a tile's stroke, such as the middle button's pan, goes on to the view
+    self.hoverPos = { x, y }
     if not d then
       self.panel:redraw()
       return false
     end
-    if d.to[1] ~= c or d.to[2] ~= r then
-      d.to = { c, r }
-      if d.tool == "brush" or d.tool == "erase" then
-        self:tileAct(c, r)
+    if d.tool == "pick" then
+      for _, target in ipairs(targets) do
+        if target.grid.path == d.target then
+          local c, r = self:cellAt(target.placed, target.ts, x, y)
+          d.to = { c, r }
+          break
+        end
       end
+    elseif d.tool == "rectangle" then
+      d.to = cellsFor(self, targets, x, y)
+    elseif d.tool == "brush" or d.tool == "erase" then
+      local at = cellsFor(self, targets, x, y)
+      self:tileAct(targets, at, d.to)
+      d.to = at
     end
   elseif event.type == "pointerUp" and d then
     self.tileDrag = nil
-    local c0, r0, w, h = tools.span(d.from, d.to)
     if d.tool == "rectangle" then
       local stamp = tile.stamp()
       if stamp then
-        tile.paint(grid, tile.stampCells(stamp, c0, r0, w, h), "Fill a rectangle")
+        local edits = {}
+        for _, target in ipairs(targets) do
+          local from, to = d.from[target.grid.path], d.to[target.grid.path]
+          if from and to then
+            local c0, r0, w, h = tools.span(from, to)
+            edits[#edits + 1] = { target.grid, tile.stampCells(stamp, c0, r0, w, h) }
+          end
+        end
+        tile.paintMany(edits, "Fill a rectangle", false)
       end
     elseif d.tool == "pick" then
-      tile.setStamp(tile.pickStamp(grid, c0, r0, w, h))
+      local chosen = targets[1]
+      for _, target in ipairs(targets) do
+        if target.grid.path == d.target then
+          chosen = target
+          break
+        end
+      end
+      local c0, r0, w, h = tools.span(d.from, d.to)
+      tile.setStamp(tile.pickStamp(chosen.grid, c0, r0, w, h))
     end
   else
     return false

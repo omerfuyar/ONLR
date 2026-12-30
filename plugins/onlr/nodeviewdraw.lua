@@ -2,6 +2,7 @@
 -- Draws the grid, the preview frame texture, the window frame, node outlines, tool gizmos, tile previews and picker header.
 
 local ecs = require("ecs")
+local ffi = require("ffi")
 local draw = require("draw")
 local gpu = require("gpu")
 local project = require("project")
@@ -23,10 +24,10 @@ viewdraw.HEADER = 32
 local PICTURE_WIDTH, PICTURE_HEIGHT, PICTURE_LEAST = 0.3, 0.4, 80
 local PICTURE_EDGE, PICTURE_FRAME, PICTURE_TITLE = 12, 4, 20
 
--- Frees the view's last frame and its picture of the game's screen, which the graphics card holds.
+-- Frees the view's last frame, its picture of the game's screen, and its tile stamp vertex buffer on the graphics card.
 ---@param self onlr.editor.View
 function viewdraw.dropImages(self)
-  for _, name in ipairs({ "image", "cameraImage" }) do
+  for _, name in ipairs({ "image", "cameraImage", "stampBuffer" }) do
     if self[name] then
       self[name]:free()
       self[name] = nil
@@ -203,56 +204,205 @@ local function drawNote(surface, sentence, w, h)
   gpu.text(surface, draw.font("ui"), text, 12, h - height - 6, size, "accent")
 end
 
--- The tile tools' marks: the cells that a click would change, the stamp's tiles over them, and the rectangle of a drag, each cell's
--- outline in the accent (similar to Tiled).
----@param self onlr.editor.View
-local function drawTiles(self, surface)
-  local grid, placed, ts = self:tileTarget()
-  if not grid or not placed or not ts then
+-- Textured quad pipeline for drawing tile stamp previews with full grid transform (rotation, flips, shear) and per-cell h/v/d flips
+-- (DESIGN 13.10). Created once lazily; returns nil when OpenECS runs without a GPU shader device.
+local stampPipeline, stampPipelineTried
+local function getStampPipeline()
+  if not stampPipelineTried then
+    stampPipelineTried = true
+    local vert = gpu.shader({
+      stage = "vertex",
+      glsl = [[
+#version 450
+layout(location = 0) in vec4 vert;
+layout(location = 0) out vec2 uv;
+void main() {
+  gl_Position = vec4(vert.xy, 0.0, 1.0);
+  uv = vert.zw;
+}
+]],
+    })
+    local frag = gpu.shader({
+      stage = "fragment",
+      glsl = [[
+#version 450
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+layout(set = 2, binding = 0) uniform sampler2D image;
+void main() {
+  color = texture(image, uv);
+}
+]],
+    })
+    if vert and frag then
+      stampPipeline = gpu.pipeline({
+        vertex = vert,
+        fragment = frag,
+        attributes = { "float4" },
+        depth = false,
+        cull = "none",
+        blend = "premultiplied",
+      })
+    end
+  end
+  return stampPipeline
+end
+
+local function overlapsGrid(grid, c0, r0, w, h)
+  return c0 <= grid.columns and c0 + w - 1 >= 1 and r0 <= grid.rows and r0 + h - 1 >= 1
+end
+
+-- Appends two triangles (6 vertices of ndcX, ndcY, u, v) per non-empty stamp cell onto verts, honouring both placed.place and cell h/v/d flips.
+local function appendStampVerts(verts, self, placed, ts, stamp, c0, r0, sw, sh)
+  local tw, th = ts.tileWidth, ts.tileHeight
+  local t = ts.texture
+  if not t or not t.texture or t.width < 1 or t.height < 1 or sw < 1 or sh < 1 then
     return
   end
-  local d, hover = self.tileDrag, self.hoverCell
-  local c0, r0, w, h
-  local stamp = tile.stamp()
-  if d and (d.tool == "rectangle" or d.tool == "pick") then
-    c0, r0, w, h = tools.span(d.from, d.to)
-  elseif hover then
-    c0, r0 = hover[1], hover[2]
-    w, h = 1, 1
-    if stamp and tile.tool() == "brush" then
-      w, h = stamp.width, stamp.height
+  local invW, invH = 1 / t.width, 1 / t.height
+  local invSw, invSh = 2 / sw, 2 / sh
+  local function cornerNdc(cc, rr)
+    local x, y = self:toScreen(tools.nodeToWorld(placed, (cc - 1) * tw, (rr - 1) * th))
+    return x * invSw - 1, 1 - y * invSh
+  end
+  local function uvOf(sx, sy, lx, ly, fh, fv, fd)
+    local px = fh and (1 - lx) or lx
+    local py = fv and (1 - ly) or ly
+    if fd then
+      px, py = py, px
     end
-  else
+    return (sx + px * tw) * invW, (sy + py * th) * invH
+  end
+  local nVerts = #verts
+  for i, word in ipairs(stamp.cells) do
+    local n, flips = tile.split(word)
+    if n > 0 and n <= ts.count then
+      local cc, rr = c0 + (i - 1) % stamp.width, r0 + math.floor((i - 1) / stamp.width)
+      local ax, ay = cornerNdc(cc, rr)
+      local bx, by = cornerNdc(cc + 1, rr)
+      local cx, cy = cornerNdc(cc + 1, rr + 1)
+      local dx, dy = cornerNdc(cc, rr + 1)
+      local sx, sy = tile.tileRect(ts, n)
+      local fh = flips:find("h", 1, true) ~= nil
+      local fv = flips:find("v", 1, true) ~= nil
+      local fd = flips:find("d", 1, true) ~= nil
+      local au, av = uvOf(sx, sy, 0, 0, fh, fv, fd)
+      local bu, bv = uvOf(sx, sy, 1, 0, fh, fv, fd)
+      local cu, cv = uvOf(sx, sy, 1, 1, fh, fv, fd)
+      local du, dv = uvOf(sx, sy, 0, 1, fh, fv, fd)
+      -- triangle 1: A, B, C; triangle 2: A, C, D
+      verts[nVerts + 1], verts[nVerts + 2], verts[nVerts + 3], verts[nVerts + 4] = ax, ay, au, av
+      verts[nVerts + 5], verts[nVerts + 6], verts[nVerts + 7], verts[nVerts + 8] = bx, by, bu, bv
+      verts[nVerts + 9], verts[nVerts + 10], verts[nVerts + 11], verts[nVerts + 12] = cx, cy, cu, cv
+      verts[nVerts + 13], verts[nVerts + 14], verts[nVerts + 15], verts[nVerts + 16] = ax, ay, au, av
+      verts[nVerts + 17], verts[nVerts + 18], verts[nVerts + 19], verts[nVerts + 20] = cx, cy, cu, cv
+      verts[nVerts + 21], verts[nVerts + 22], verts[nVerts + 23], verts[nVerts + 24] = dx, dy, du, dv
+      nVerts = nVerts + 24
+    end
+  end
+end
+
+-- Fallback stamp preview when OpenECS has no GPU shader pipeline (upright unflipped grids only).
+local function drawStampUpright(self, surface, placed, ts, stamp, c0, r0)
+  local p = placed.place
+  if p[2] ~= 0 or p[3] ~= 0 or p[1] <= 0 or p[4] <= 0 then
     return
   end
   local tw, th = ts.tileWidth, ts.tileHeight
-  local function corner(cc, rr)
-    return self:toScreen(tools.nodeToWorld(placed, (cc - 1) * tw, (rr - 1) * th))
-  end
-  -- the stamp's tiles, drawn where the grid is neither turned nor flipped, as the image's tiles are straight rectangles
-  local p = placed.place
-  if stamp and tile.tool() == "brush" and not d and stamp.tileset == grid.tileset and p[2] == 0 and p[3] == 0 and p[1] > 0 and p[4] > 0 then
-    local t = ts.texture
-    for i, word in ipairs(stamp.cells) do
-      local n = tile.split(word)
-      if n > 0 and n <= ts.count then
-        local cc, rr = c0 + (i - 1) % stamp.width, r0 + math.floor((i - 1) / stamp.width)
-        local x, y = corner(cc, rr)
-        local x2, y2 = corner(cc + 1, rr + 1)
-        local sx, sy = tile.tileRect(ts, n)
-        local kx, ky = (x2 - x) / tw, (y2 - y) / th
-        gpu.clip(surface, x, y, x2 - x, y2 - y, function()
-          gpu.imageTransformed(surface, t.texture, x - sx * kx, y - sy * ky, t.width * kx, t.height * ky, 0, "#ffffff")
-        end)
-      end
+  local t = ts.texture
+  for i, word in ipairs(stamp.cells) do
+    local n = tile.split(word)
+    if n > 0 and n <= ts.count then
+      local cc, rr = c0 + (i - 1) % stamp.width, r0 + math.floor((i - 1) / stamp.width)
+      local x, y = self:toScreen(tools.nodeToWorld(placed, (cc - 1) * tw, (rr - 1) * th))
+      local x2, y2 = self:toScreen(tools.nodeToWorld(placed, cc * tw, rr * th))
+      local sx, sy = tile.tileRect(ts, n)
+      local kx, ky = (x2 - x) / tw, (y2 - y) / th
+      gpu.clip(surface, x, y, x2 - x, y2 - y, function()
+        gpu.imageTransformed(surface, t.texture, x - sx * kx, y - sy * ky, t.width * kx, t.height * ky, 0, "#ffffff")
+      end)
     end
   end
-  local ax, ay = corner(c0, r0)
-  local bx, by = corner(c0 + w, r0)
-  local cx, cy = corner(c0 + w, r0 + h)
-  local dx, dy = corner(c0, r0 + h)
-  for _, l in ipairs({ { ax, ay, bx, by }, { bx, by, cx, cy }, { cx, cy, dx, dy }, { dx, dy, ax, ay } }) do
-    gpu.line(surface, l[1], l[2], l[3], l[4], 2, "accent")
+end
+
+-- The tile tools' marks: the cells that a click would change, the stamp's tiles over them (including rotated/flipped grids and flipped
+-- stamp cells), and the rectangle of a drag, across all chosen grids, each cell's outline in the accent (similar to Tiled, DESIGN 13.10).
+---@param self onlr.editor.View
+local function drawTiles(self, surface)
+  local targets = self:tileTargets()
+  if not targets then
+    return
+  end
+  local d, hoverPos = self.tileDrag, self.hoverPos
+  local stamp = tile.stamp()
+  local tool = tile.tool()
+  local sw, sh = surface.width / surface.scale, surface.height / surface.scale
+  local pipeline = getStampPipeline()
+  local verts, stampTexture = {}, nil
+  local outlines = {}
+  for _, target in ipairs(targets) do
+    local grid, placed, ts = target.grid, target.placed, target.ts
+    local c0, r0, w, h
+    if d and d.tool == "pick" then
+      if grid.path == d.target then
+        c0, r0, w, h = tools.span(d.from, d.to)
+      end
+    elseif d and d.tool == "rectangle" then
+      local from, to = d.from[grid.path], d.to[grid.path]
+      if from and to then
+        local rc0, rr0, rw, rh = tools.span(from, to)
+        if #targets == 1 or overlapsGrid(grid, rc0, rr0, rw, rh) then
+          c0, r0, w, h = rc0, rr0, rw, rh
+        end
+      end
+    elseif not d and hoverPos then
+      local hc0, hr0 = self:cellAt(placed, ts, hoverPos[1], hoverPos[2])
+      local hw, hh = 1, 1
+      if stamp and tool == "brush" then
+        hw, hh = stamp.width, stamp.height
+      end
+      if #targets == 1 or overlapsGrid(grid, hc0, hr0, hw, hh) then
+        c0, r0, w, h = hc0, hr0, hw, hh
+      end
+    end
+    if c0 then
+      if stamp and tool == "brush" and not d and stamp.tileset == grid.tileset then
+        if pipeline then
+          appendStampVerts(verts, self, placed, ts, stamp, c0, r0, sw, sh)
+          stampTexture = ts.texture and ts.texture.texture or stampTexture
+        else
+          drawStampUpright(self, surface, placed, ts, stamp, c0, r0)
+        end
+      end
+      outlines[#outlines + 1] = { placed = placed, ts = ts, c0 = c0, r0 = r0, w = w, h = h }
+    end
+  end
+  if pipeline and stampTexture and #verts > 0 then
+    local data = ffi.new("float[?]", #verts)
+    for i = 1, #verts do
+      data[i - 1] = verts[i]
+    end
+    if self.stampBuffer then
+      self.stampBuffer:update(data)
+    else
+      self.stampBuffer = gpu.buffer("vertex", data)
+    end
+    if self.stampBuffer then
+      gpu.draw(surface, pipeline, { vertices = self.stampBuffer, count = #verts / 4, texture = stampTexture })
+    end
+  end
+  for _, o in ipairs(outlines) do
+    local tw, th = o.ts.tileWidth, o.ts.tileHeight
+    local function corner(cc, rr)
+      return self:toScreen(tools.nodeToWorld(o.placed, (cc - 1) * tw, (rr - 1) * th))
+    end
+    local ax, ay = corner(o.c0, o.r0)
+    local bx, by = corner(o.c0 + o.w, o.r0)
+    local cx, cy = corner(o.c0 + o.w, o.r0 + o.h)
+    local dx, dy = corner(o.c0, o.r0 + o.h)
+    for _, l in ipairs({ { ax, ay, bx, by }, { bx, by, cx, cy }, { cx, cy, dx, dy }, { dx, dy, ax, ay } }) do
+      gpu.line(surface, l[1], l[2], l[3], l[4], 2, "accent")
+    end
   end
 end
 

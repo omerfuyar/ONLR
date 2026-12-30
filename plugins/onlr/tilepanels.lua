@@ -50,14 +50,16 @@ function TilesBar:view()
     end
   end
   local stamp = tile.stamp()
-  local grid = tile.chosenGrid()
+  local grids = tile.chosenGrids()
   local note
-  if not grid then
+  if #grids == 0 then
     note = "Select a node with onlr.grid to paint on it"
   elseif not stamp then
     note = "No stamp: choose tiles in the palette"
+  elseif #grids == 1 then
+    note = ("Stamp %d × %d on %s"):format(stamp.width, stamp.height, grids[1].node.name or "the grid")
   else
-    note = ("Stamp %d × %d on %s"):format(stamp.width, stamp.height, grid.node.name or "the grid")
+    note = ("Stamp %d × %d on %d grids"):format(stamp.width, stamp.height, #grids)
   end
   return fields.bar({
     ui.selector(selected, choices, {
