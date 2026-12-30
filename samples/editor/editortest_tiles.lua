@@ -284,13 +284,15 @@ local function paintTest(test)
     -- Under rot = +pi/2 around (0, 0), node local (lx, ly) maps to world (-ly, lx); cell (3, 1) center is (40, 8) -> world (-8, 40)
     local hx, hy = view.x + (-8 - rs.x) * rs.zoom, view.y + (40 - rs.y) * rs.zoom
     test.move(view.x + 4, view.y + 4)
-    test.wait(0.15)
+    test.waitUntil(function()
+      return test.pixel(hx, hy) ~= "#0000FF"
+    end, 10, "rotated grid frame shows empty cell (3, 1) before hover")
     local beforeHex = test.pixel(hx, hy)
     test.move(hx, hy)
-    test.wait(0.15)
-    local afterHex = test.pixel(hx, hy)
-    check(beforeHex ~= afterHex and afterHex == "#0000FF",
-      ("rotated grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(tostring(beforeHex), tostring(afterHex)))
+    test.waitUntil(function()
+      return test.pixel(hx, hy) == "#0000FF"
+    end, 10, ("rotated grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(
+      tostring(beforeHex), tostring(test.pixel(hx, hy))))
     -- Flip ground horizontally (sclX = -1, rot = 0): cell (3, 1) center (40, 8) -> world (-40, 8)
     check(test.call("onlr.setFields", "nodes/level.lua", { [ground] = { rot = 0, sclX = -1 } }, "Flip grid"), "flip ground horizontally")
     test.call("onlr.frame")
@@ -309,13 +311,15 @@ local function paintTest(test)
     local fs = test.panel(viewId).test
     local fx, fy = view.x + (-40 - fs.x) * fs.zoom, view.y + (8 - fs.y) * fs.zoom
     test.move(view.x + 4, view.y + 4)
-    test.wait(0.15)
+    test.waitUntil(function()
+      return test.pixel(fx, fy) ~= "#0000FF"
+    end, 10, "flipped grid frame shows empty cell (3, 1) before hover")
     local flipBefore = test.pixel(fx, fy)
     test.move(fx, fy)
-    test.wait(0.15)
-    local flipAfter = test.pixel(fx, fy)
-    check(flipBefore ~= flipAfter and flipAfter == "#0000FF",
-      ("flipped grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(tostring(flipBefore), tostring(flipAfter)))
+    test.waitUntil(function()
+      return test.pixel(fx, fy) == "#0000FF"
+    end, 10, ("flipped grid draws blue stamp preview at hovered empty cell: before=%s after=%s"):format(
+      tostring(flipBefore), tostring(test.pixel(fx, fy))))
     test.key("Ctrl+Z")
     test.key("Ctrl+Z")
     test.waitUntil(function()
