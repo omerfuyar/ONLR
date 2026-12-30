@@ -204,6 +204,64 @@ local function outOfView()
   runner.stopped()
 end
 
+-- Unchosen emitters' particles that fly past their node's shape stay visible when the shape leaves the view, while selection bounds stay
+-- tight on the shape and emitters far outside particle reach are still culled (DESIGN 6.5, 12.4).
+local function particleCullingView()
+  local runner = editor.start("particles", "preview")
+  runner.send({ type = "file", path = "nodes/fly.lua" }, [[
+    return {
+      format = 1,
+      id = "f1y000",
+      name = "Fly",
+      children = {
+        {
+          id = "em1t00",
+          name = "Jet",
+          components = {
+            onlr = { shape = { width = 16, height = 16 } },
+            particles = {
+              emitter = {
+                area = "uniform",
+                emission = { rate = 200, particleLifetime = { min = 1, max = 1 } },
+                motion = { direction = 0, spread = 0, speed = { min = 250, max = 250 } },
+              },
+            },
+          },
+        },
+      },
+    }
+  ]])
+  -- View starts at x = 150 (134 px past the 16x16 shape, well beyond the 64 px margin), with Jet unchosen
+  runner.send({ type = "view", id = 1, path = "nodes/fly.lua", x = 150, y = -20, zoom = 1, width = 80, height = 60 })
+  local frame, block = runner.expect("frame", 10)
+  local bounds = assert(runner.expect("bounds", 10), "no bounds for particle culling test")
+  check.equal(assert(nodeOf(bounds, "em1t00")).rect, { 0, 0, 16, 16 }, "selection bounds stay tight on the emitter's shape")
+  local lit = 0
+  if frame and block then
+    for i = 4, #block, 4 do
+      if block:byte(i) > 0 then
+        lit = lit + 1
+      end
+    end
+  end
+  check.ok(lit > 20, "unchosen emitter's particles draw past its off-screen shape: lit pixels = " .. lit)
+  runner.send({ type = "shown", id = 1 })
+  -- Panning far past particle reach (x = 500 > 250 + 64) still culls the emitter cleanly
+  runner.send({ type = "view", id = 1, x = 500 })
+  frame, block = runner.expect("frame", 10)
+  local farLit = 0
+  if frame and block then
+    for i = 4, #block, 4 do
+      if block:byte(i) > 0 then
+        farLit = farLit + 1
+      end
+    end
+  end
+  check.equal(farLit, 0, "emitter far beyond particle reach is still culled")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- An editor that stops reading, here during a frame larger than the system holds of a connection, breaks nothing: the runner
 -- keeps the rest and sends it at its next frames, and the link goes on (DESIGN 12.2).
 local function slowEditor()
@@ -572,6 +630,53 @@ local function topNodeEffectsView()
   runner.stopped()
 end
 
+-- Preview translator edge cases (DESIGN 12.2, 12.3): topNode's smiti18n.language translates views; removing it from topNode clears
+-- the translator without restarting the preview; and incremental change messages re-translate translate = true fields.
+local function previewTranslatorView()
+  local runner = editor.start("language", "preview")
+  runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 0, zoom = 1, width = 320, height = 180 })
+  runner.expect("frame", 10)
+  local bounds = assert(runner.expect("bounds", 10), "no bounds for language sample")
+  local wStart = assert(nodeOf(bounds, "st4rt0"), "Start bounds").rect[3]
+  local wOnly = assert(nodeOf(bounds, "0n1y00"), "Only bounds").rect[3]
+  check.ok(wStart < wOnly - 30, ("Start (%.0f) is narrower than Only in English (%.0f)"):format(wStart, wOnly))
+  runner.send({ type = "shown", id = 1 })
+
+  -- Incremental change on a translate = true field translates the new key immediately
+  runner.send({ type = "change", path = "nodes/start.lua", node = "st4rt0", values = { ["onlr.text"] = { text = "menu.onlyEnglish" } } })
+  runner.expect("frame", 10)
+  bounds = assert(runner.expect("bounds", 10), "no bounds after change to menu.onlyEnglish")
+  local wChanged = assert(nodeOf(bounds, "st4rt0"), "Start bounds after change").rect[3]
+  check.equal(wChanged, wOnly, "incremental change translates menu.onlyEnglish to Only in English")
+  runner.send({ type = "shown", id = 1 })
+
+  runner.send({ type = "change", path = "nodes/start.lua", node = "st4rt0", values = { ["onlr.text"] = { text = "menu.start" } } })
+  runner.expect("frame", 10)
+  bounds = assert(runner.expect("bounds", 10), "no bounds after change back to menu.start")
+  local wBack = assert(nodeOf(bounds, "st4rt0"), "Start bounds after change back").rect[3]
+  check.equal(wBack, wStart, "incremental change translates menu.start back to Start")
+  runner.send({ type = "shown", id = 1 })
+
+  -- Removing smiti18n.language from topNode clears the translator immediately without restarting the preview
+  runner.send({ type = "file", path = "nodes/top.lua" }, [[return { format = 1, id = "t0p000", name = "Top" }]])
+  runner.expect("frame", 10)
+  bounds = assert(runner.expect("bounds", 10), "no bounds after removing smiti18n.language from topNode")
+  local wRaw = assert(nodeOf(bounds, "st4rt0"), "Start bounds without translator").rect[3]
+  check.ok(wRaw > wStart + 20, ("removing smiti18n.language clears translation (raw %.0f vs translated %.0f)"):format(wRaw, wStart))
+  runner.send({ type = "shown", id = 1 })
+
+  -- Restoring smiti18n.language on topNode translates Start again
+  runner.send({ type = "file", path = "nodes/top.lua" },
+    [[return { format = 1, id = "t0p000", name = "Top", components = { smiti18n = { language = {} } } }]])
+  runner.expect("frame", 10)
+  bounds = assert(runner.expect("bounds", 10), "no bounds after restoring smiti18n.language")
+  local wRestored = assert(nodeOf(bounds, "st4rt0"), "Start bounds restored").rect[3]
+  check.equal(wRestored, wStart, "restoring smiti18n.language on topNode translates views again")
+
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 -- The picture of the game's screen beside a view whose chosen nodes have a camera (DESIGN 12.3, 13.3): what a game that starts with the
 -- file shows first. The camera is on its follow's target and inside its limits, a parallax shifts its nodes, the score that no camera
 -- holds stands on the screen, and the top node's bar over them all, at the size of its onlr.screen.
@@ -671,11 +776,13 @@ check.run(function()
   touch()
   preview()
   outOfView()
+  particleCullingView()
   brokenView()
   keptView()
   slowEditor()
   animationView()
   topNodeEffectsView()
+  previewTranslatorView()
   screenPicture()
   game()
   errors()

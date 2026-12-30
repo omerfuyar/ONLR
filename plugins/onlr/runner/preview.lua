@@ -18,6 +18,7 @@ local shaders = require("onlr.library.shader")
 local graph = require("onlr.library.graph")
 local save = require("onlr.library.save")
 local richtext = require("onlr.library.richtext")
+local translate = require("onlr.library.translate")
 
 local preview = {}
 
@@ -238,6 +239,7 @@ local function loadTop()
   topLoaded, topPath = true, nil
   topFiles = { ["manifest.lua"] = true }
   onlr.setScreenSize(nil, nil)
+  onlr.setTranslator(nil)
   local okManifest, manifest = pcall(data.read, "manifest.lua")
   local path = okManifest and type(manifest) == "table" and type(manifest.topNode) == "string" and manifest.topNode ~= "" and manifest.topNode or nil
   if not path then
@@ -682,10 +684,15 @@ function handlers.change(message)
           local r = life.records[c]
           for name, value in pairs(values) do
             local decl = declOf(r, name)
+            local translated = decl and translate.has(decl)
             if decl and decl.kind == "group" and type(value) == "table" then
-              c[name] = mergeGroup(decl, c[name], value)
+              local base = translated and translate.ids(c, name) or c[name]
+              c[name] = mergeGroup(decl, base, value)
             else
               c[name] = value
+            end
+            if translated then
+              translate.give(c, name, decl)
             end
           end
         end

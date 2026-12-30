@@ -31,9 +31,7 @@ Pending areas, planned with the owner before building:
 - **Reloading while playing (for later):** live-reloading changed scripts or images without restarting (open: preserving component state).
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
-- **Node view culling and macOS shared memory (left, DESIGN 12.4):**
-  - Unchosen emitters' particles that fly past their node's shape do not show when the shape leaves the view.
-  - `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
+- **macOS shared memory (left, DESIGN 12.4):** `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
 
 ## Editor
 
@@ -102,7 +100,6 @@ Pending areas, planned with the owner before building:
 - **Package managers (after 1.0.0 of ONLR and OpenECS):**
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.
-- **Editor: preview translator edge cases (`plugins/onlr/runner/preview.lua`):** clear `onlr.setTranslator(nil)` before `loadTop()` (matching `richtext.clear()`) so removing `smiti18n.language` from `topNode` clears translation without restarting the preview, and re-translate `translate = true` fields in `handlers.change` when edited incrementally in Inspector.
 - **Checks' speed notes:** `gallery` software shadows (~17 s CI), `animation` cold start (~6 s CI).
 - **LÖVE version migration prompt:** offer to migrate a project naming another LÖVE version (DESIGN 15.1).
 - **The Android export's test on Windows:** it runs on Linux only (DESIGN 16), as its stand-ins for the JDK and the Android SDK are scripts of a POSIX shell. On Windows they would be small programs, such as LÖVE with a script, or a `.cmd`.
