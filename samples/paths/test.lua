@@ -324,4 +324,168 @@ check.run(function()
   check.equal(walker.components.walker.arrivals, arrivalsBefore + 1, "2x2 mover arrives")
   local bx, by = walker:toWorld(0, 0)
   check.ok(near(bx, bigGoalX) and near(by, bigGoalY), "2x2 mover stops at its 2x2 footprint center")
+
+  -- Jump Point Search on uniform-cost diagonal grids (DESIGN 11.18): verify every path matches Dijkstra's
+  -- exact cost, steps cell-by-cell without cutting blocked corners, and works for larger unit footprints.
+  local savedCosts = {}
+  for tile, entry in pairs(open.tileset.tiles) do
+    if entry.properties and entry.properties.cost ~= nil then
+      savedCosts[tile] = entry.properties.cost
+      entry.properties.cost = nil
+    end
+  end
+
+  local function cheapestFootprint(gridCells, uw, uh, fc, fr, tc, tr)
+    local rows, cols = #gridCells, #gridCells[1]
+    local function openRect(c, r)
+      if c < 1 or r < 1 or c + uw - 1 > cols or r + uh - 1 > rows then
+        return false
+      end
+      for rr = r, r + uh - 1 do
+        for cc = c, c + uw - 1 do
+          if gridCells[rr][cc] == 2 then
+            return false
+          end
+        end
+      end
+      return true
+    end
+    if fc < 1 or fr < 1 or fc + uw - 1 > cols or fr + uh - 1 > rows or not openRect(tc, tr) then
+      return nil
+    end
+    local best, done = { [fr * 1000 + fc] = 0 }, {}
+    while true do
+      local key, low
+      for k, v in pairs(best) do
+        if not done[k] and (not low or v < low) then
+          key, low = k, v
+        end
+      end
+      if not key then
+        return nil
+      end
+      local c, r = key % 1000, math.floor(key / 1000)
+      if c == tc and r == tr then
+        return low
+      end
+      done[key] = true
+      for dr = -1, 1 do
+        for dc = -1, 1 do
+          if dc ~= 0 or dr ~= 0 then
+            local diag = dc ~= 0 and dr ~= 0
+            if openRect(c + dc, r + dr) and (not diag or (openRect(c + dc, r) and openRect(c, r + dr))) then
+              local k, v = (r + dr) * 1000 + c + dc, low + (diag and SQRT2 or 1)
+              if not best[k] or v < best[k] then
+                best[k] = v
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local function validSteps(gridCells, uw, uh, fc, fr, tc, tr, pathCells)
+    local rows, cols = #gridCells, #gridCells[1]
+    local function openRect(c, r)
+      if c < 1 or r < 1 or c + uw - 1 > cols or r + uh - 1 > rows then
+        return false
+      end
+      for rr = r, r + uh - 1 do
+        for cc = c, c + uw - 1 do
+          if gridCells[rr][cc] == 2 then
+            return false
+          end
+        end
+      end
+      return true
+    end
+    local pc, pr = fc, fr
+    local measured = 0
+    for i = 1, #pathCells, 2 do
+      local nc, nr = pathCells[i], pathCells[i + 1]
+      local dc, dr = nc - pc, nr - pr
+      if math.abs(dc) > 1 or math.abs(dr) > 1 or (dc == 0 and dr == 0) then
+        return false, -1
+      end
+      if not openRect(nc, nr) then
+        return false, -1
+      end
+      if dc ~= 0 and dr ~= 0 and (not openRect(pc + dc, pr) or not openRect(pc, pr + dr)) then
+        return false, -1
+      end
+      measured = measured + ((dc ~= 0 and dr ~= 0) and SQRT2 or 1)
+      pc, pr = nc, nr
+    end
+    return pc == tc and pr == tr, measured
+  end
+
+  local jpsRandom = love.math.newRandomGenerator(19)
+  local uniformTiles = { 1, 1, 1, 2 }
+  local jpsWrong, jpsInvalid = 0, 0
+  for _ = 1, 1500 do
+    local grid = {}
+    for r = 1, 12 do
+      grid[r] = {}
+      for c = 1, 12 do
+        grid[r][c] = uniformTiles[jpsRandom:random(#uniformTiles)]
+      end
+      open.cells[r] = table.concat(grid[r], " ")
+    end
+    local fc, fr, tc, tr = jpsRandom:random(12), jpsRandom:random(12), jpsRandom:random(12), jpsRandom:random(12)
+    local pathCells, found = openFinder:findCells(fc, fr, tc, tr)
+    local least = cheapestFootprint(grid, 1, 1, fc, fr, tc, tr)
+    if not (found == least or near(found, least)) then
+      jpsWrong = jpsWrong + 1
+    elseif pathCells then
+      local okSteps, measured = validSteps(grid, 1, 1, fc, fr, tc, tr, pathCells)
+      if not okSteps or not near(measured, found) then
+        jpsInvalid = jpsInvalid + 1
+      end
+    end
+  end
+  check.equal(jpsWrong, 0, "JPS finds optimal cost on 1500 random uniform 12x12 grids (1x1)")
+  check.equal(jpsInvalid, 0, "JPS returns valid contiguous no-corner-cutting steps on all 1500 grids (1x1)")
+
+  -- Multi-tile footprints (2x2 and 2x1) on random uniform-cost grids.
+  local bigWrong, bigInvalid = 0, 0
+  local sparseTiles = { 1, 1, 1, 1, 1, 2 }
+  for i = 1, 500 do
+    local uw, uh = (i % 2 == 0) and 2 or 2, (i % 2 == 0) and 2 or 1
+    local grid = {}
+    for r = 1, 12 do
+      grid[r] = {}
+      for c = 1, 12 do
+        grid[r][c] = sparseTiles[jpsRandom:random(#sparseTiles)]
+      end
+      open.cells[r] = table.concat(grid[r], " ")
+    end
+    local fc, fr = jpsRandom:random(13 - uw), jpsRandom:random(13 - uh)
+    local tc, tr = jpsRandom:random(13 - uw), jpsRandom:random(13 - uh)
+    local pathCells, found = openFinder:findCells(fc, fr, tc, tr, uw, uh)
+    local least = cheapestFootprint(grid, uw, uh, fc, fr, tc, tr)
+    if not (found == least or near(found, least)) then
+      bigWrong = bigWrong + 1
+    elseif pathCells then
+      local okSteps, measured = validSteps(grid, uw, uh, fc, fr, tc, tr, pathCells)
+      if not okSteps or not near(measured, found) then
+        bigInvalid = bigInvalid + 1
+      end
+    end
+  end
+  check.equal(bigWrong, 0, "JPS finds optimal cost on 500 random uniform grids for 2x2 and 2x1 footprints")
+  check.equal(bigInvalid, 0, "JPS returns valid contiguous no-corner-cutting steps for 2x2 and 2x1 footprints")
+
+  -- Multi-grid uniform JPS (Ground + Walls) and clean fallback to weighted A* once a custom cost is restored.
+  check.equal(finder:findCells(1, 1, 4, 1), nil, "JPS on multi-grid sees collidable tile on upper grid")
+  local uCells, uCost = finder:findCells(1, 1, 5, 1)
+  check.ok(uCells ~= nil and near(uCost, cheapest(kinds(ground, walls), { [0] = 1, [1] = 1, [3] = 1, [4] = 1, [5] = 1 }, true, 1, 1, 5, 1)),
+    "JPS routes cleanly across layered uniform grids")
+
+  -- Restore custom tile costs and verify weighted A* kicks back in.
+  for tile, cost in pairs(savedCosts) do
+    open.tileset.tiles[tile].properties.cost = cost
+  end
+  local weightedCells = assert(finder:findCells(5, 3, 8, 3))
+  check.ok(not stepsInto(ground, walls, weightedCells, 3), "restoring a custom tile cost falls back to weighted A* and avoids swamp")
 end)

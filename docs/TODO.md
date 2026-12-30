@@ -65,10 +65,8 @@ Pending areas, planned with the owner before building:
 ## Libraries
 
 - **Open package limits (DESIGN 11.4–11.18):**
-  - `binser`: threaded writes.
   - `smiti18n`: showing translated text in Inspector; offering translation IDs.
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
-  - `astar`: Jump Point Search.
   - `baton`: Inspector listening for a key/button press to bind.
   - `shadows`: heights, rooms, stars, height maps.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.
