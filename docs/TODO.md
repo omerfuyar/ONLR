@@ -70,7 +70,6 @@ Pending areas, planned with the owner before building:
   - `statemachine`: state diagram panel / dedicated workspace paired with animation states (like Unity's Animator; owner idea 2026-12-27).
   - `astar`: Jump Point Search.
   - `baton`: Inspector listening for a key/button press to bind.
-  - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, height maps.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.
 

@@ -6,7 +6,7 @@ return {
   name = "Tweens",
   components = {
     room = {
-      about = "flux.tweens slides each box, with an ease of its own, the last by a curve drawn in the inspector; tick.timers gives it a new colour now and then. The ring beats by a curve.",
+      about = "flux.tweens slides each box (scripted and declarative autoplay, previewed live in the node view), with named eases or a curve; tick.timers changes colour. The ring beats by a curve.",
       title = "Tweens and timers (flux, tick)",
     },
   },
@@ -91,6 +91,40 @@ return {
       components = {
         pulse = {},
         onlr = { paint = { color = { 0.9, 0.6, 0.2, 1 }, lineWidth = 3, mode = "line" }, shape = { kind = "circle", radius = 20 } },
+      },
+    },
+    {
+      id = "tw08x0",
+      name = "Declarative",
+      posX = 240,
+      posY = 80,
+      components = {
+        flux = {
+          tweens = {
+            tweens = {
+              {
+                name = "glide",
+                property = "position",
+                relative = true,
+                to = { x = 180, y = 0 },
+                duration = 1.2,
+                ease = "sineinout",
+                loop = "pingpong",
+                autoplay = true,
+              },
+              {
+                name = "pulse",
+                property = "alpha",
+                alpha = 0.35,
+                duration = 1.2,
+                ease = "sineinout",
+                loop = "pingpong",
+                autoplay = true,
+              },
+            },
+          },
+        },
+        onlr = { paint = { color = { 0.35, 0.85, 1, 1 } }, shape = { height = 24, width = 24 } },
       },
     },
   },

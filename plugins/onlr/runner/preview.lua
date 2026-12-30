@@ -272,10 +272,33 @@ local function ensureTop()
   end
 end
 
+-- Restores any temporary preview-only transform/visual overrides on a node (such as flux.tweens preview) back to its saved state.
+local function resetPreview(view, node)
+  local any = false
+  for _, r in ipairs(node and node._records or {}) do
+    local fn = r.component._resetEditor
+    if fn then
+      local ok, restored = pcall(fn, r.component)
+      if ok and restored then
+        any = true
+      end
+    end
+  end
+  if any then
+    dropExtents(view, node)
+    touch(view, true)
+  end
+end
+
 -- Sends the nodes' bounds, in each node's own space, with its place in the world (DESIGN 12.3): all of them, as a list in the order of
 -- drawing, or after edits only those of the edited nodes and of the nodes under them, as changed, which the editor puts in place of
 -- what it has. So a drag in a file of thousands of nodes sends a few of them.
 local function sendBounds(view)
+  if view.scope then
+    for path in pairs(view.chosen) do
+      resetPreview(view, view.scope.nodes[path])
+    end
+  end
   local message = { type = "bounds", view = view.id, path = view.path }
   local ok, result = pcall(function()
     if view.boundsDue or not view.root then
@@ -668,6 +691,7 @@ function handlers.change(message)
   for _, view in pairs(views) do
     local node = view.path == message.path and view.scope and view.scope.nodes[message.node]
     if node then
+      resetPreview(view, node)
       for field, value in pairs(message.fields or {}) do
         if FIELDS[field] then
           node[field] = value
@@ -749,7 +773,12 @@ function handlers.view(message)
       changed = changed or not before[id]
     end
     for id in pairs(before) do
-      changed = changed or not view.chosen[id]
+      if not view.chosen[id] then
+        changed = true
+        if view.scope then
+          resetPreview(view, view.scope.nodes[id])
+        end
+      end
     end
     -- a pan sends the same choice again, which leaves the picture of the game's screen as it is; another may have no camera, or one
     if changed and view.camera then
@@ -842,6 +871,11 @@ local function move(view, now)
   -- with Motion off in the node view's Overlays bar, nothing moves (DESIGN 13.3)
   if view.overlays and view.overlays.motion == false then
     view.moved = nil
+    if view.scope then
+      for path in pairs(view.chosen) do
+        resetPreview(view, view.scope.nodes[path])
+      end
+    end
     return
   end
   local dt = now - (view.moved or now)
@@ -854,15 +888,18 @@ local function move(view, now)
     for _, r in ipairs(node and node._active and node._records or {}) do
       local c = r.component
       if r.enabled and c.updateEditor and not c._stopped then
-        -- what the node draws may change with it, such as an animation's frame, or its place
-        dropExtents(view, node)
-        local ok, err = pcall(c.updateEditor, c, math.min(dt, 0.1))
+        local ok, res = pcall(c.updateEditor, c, math.min(dt, 0.1))
         if not ok then
           c._stopped = true
-          mark(node, tostring(err))
+          mark(node, tostring(res))
           view.boundsDue = true
+          dropExtents(view, node)
+          moved = true
+        elseif res ~= false then
+          -- what the node draws may change with it, such as an animation's frame, or its place
+          dropExtents(view, node)
+          moved = true
         end
-        moved = true
       end
     end
   end
