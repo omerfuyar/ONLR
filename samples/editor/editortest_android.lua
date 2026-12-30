@@ -1,24 +1,182 @@
 -- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
--- The Android build (DESIGN 14.3), with stand-ins for love-android, the JDK and the Android SDK, which are scripts of a POSIX shell, so
--- this part runs on Linux only.
+-- The Android build (DESIGN 14.3), with pure-Lua LÖVE stand-ins for the JDK and Android SDK tools (wrapped with LOVE on POSIX and
+-- fused onto lovec.exe on Windows) and archives built with OpenECS-std's compress, so this part runs on both Linux and Windows.
 local help = dofile("editorhelp.lua")
 local exporthelp = dofile("exporthelp.lua")
 local read, check = help.read, help.check
+
+local isWindows = package.config:sub(1, 1) == "\\"
+
+local TOOL_CONF = [[
+function love.conf(t)
+  t.window = false
+  for name in pairs(t.modules) do
+    t.modules[name] = false
+  end
+end
+]]
+
+-- Common helpers for the stand-in JDK/SDK tools run inside LÖVE (fused on Windows, via .love on POSIX).
+local TOOL_HEAD = [[
+local function readAll(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+local function writeAll(path, text)
+  local f = assert(io.open(path, "wb"))
+  f:write(text)
+  f:close()
+end
+local function say(text)
+  io.stdout:write(text, "\n")
+  io.stdout:flush()
+end
+local function fail(text)
+  if text then say(text) end
+  os.exit(1)
+end
+local start = (not love.filesystem.isFused() and arg[1] and arg[1]:match("%.love$")) and 2 or 1
+local args = {}
+for i = start, #arg do
+  args[#args + 1] = arg[i]
+end
+local joined = table.concat(args, " ")
+]]
+
+local JAVA_TOOL = [[
+local norm = joined:gsub("\\", "/")
+if norm:find("GradleWrapperMain", 1, true) then
+  local task = args[#args] or ""
+  if not readAll("gradle/wrapper/gradle-wrapper.jar") then
+    fail("no wrapper here")
+  end
+  local outputs = {
+    assembleEmbedNoRecordDebug = "app/build/outputs/apk/embedNoRecord/debug/app-embed-noRecord-debug.apk",
+    bundleEmbedRecordRelease = "app/build/outputs/bundle/embedRecordRelease/app-embed-record-release.aab",
+    assembleEmbedNoRecordRelease = "app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk",
+  }
+  local out = outputs[task]
+  if not out then
+    fail("no task " .. task)
+  end
+  say("> Task :app:" .. task)
+  local props = (readAll("gradle.properties") or ""):gsub("\r\n", "\n"):gsub("\n$", "")
+  local hasGame = readAll("app/src/embed/assets/game.love") ~= nil
+  local icon = readAll("app/src/main/res/drawable-xxxhdpi/love.png") or ""
+  local lines = {
+    "task " .. task,
+    "java " .. (os.getenv("JAVA_HOME") or ""),
+    "sdk " .. (os.getenv("ANDROID_SDK_ROOT") or ""),
+    props,
+    hasGame and "game.love" or "",
+    "icon " .. (icon == "love\n" and "default" or "replaced"),
+  }
+  writeAll(out, table.concat(lines, "\n") .. "\n")
+  say("BUILD SUCCESSFUL")
+  os.exit(0)
+elseif norm:find("/9.0.0/lib/apksigner.jar", 1, true) then
+  fail()
+elseif norm:find("-jar ", 1, true) and norm:find("/lib/apksigner.jar", 1, true) then
+  local out, alias, prev, input = "", "", nil, ""
+  for _, a in ipairs(args) do
+    if prev == "--out" then
+      out = a
+    elseif prev == "--ks-key-alias" then
+      alias = a
+    end
+    prev, input = a, a
+  end
+  writeAll(out, (readAll(input) or "") .. "apksigned by " .. alias .. " with " .. (os.getenv("ONLR_KEY_PASSWORD") or "") .. "\n")
+  os.exit(0)
+else
+  fail("java was given: " .. joined)
+end
+]]
+
+local KEYTOOL_TOOL = [[
+if joined:find("--", 1, true) then
+  fail("a password on the command line")
+end
+local ks, dn, prev, gen = "", "", nil, false
+for _, a in ipairs(args) do
+  if prev == "-keystore" then
+    ks = a
+  elseif prev == "-dname" then
+    dn = a
+  end
+  if a == "-genkeypair" then
+    gen = true
+  end
+  prev = a
+end
+local pass = os.getenv("ONLR_KEY_PASSWORD") or ""
+if gen then
+  writeAll(ks, "key " .. pass .. " " .. dn .. "\n")
+  os.exit(0)
+end
+local body = readAll(ks) or ""
+local prefix = "key " .. pass .. " "
+if body:sub(1, #prefix) ~= prefix then
+  fail("keytool error: password was incorrect")
+end
+say("Alias name: upload\nCreation date: today\nEntry type: PrivateKeyEntry")
+os.exit(0)
+]]
+
+local JARSIGNER_TOOL = [[
+local out, prev = "", nil
+for _, a in ipairs(args) do
+  if prev == "-signedjar" then
+    out = a
+  end
+  prev = a
+end
+local input, alias = args[#args - 1] or "", args[#args] or ""
+writeAll(out, (readAll(input) or "") .. "jarsigned by " .. alias .. " with " .. (os.getenv("ONLR_KEY_PASSWORD") or "") .. "\n")
+os.exit(0)
+]]
+
+local ZIPALIGN_TOOL = [[
+local input, out = args[#args - 1] or "", args[#args] or ""
+writeAll(out, (readAll(input) or "") .. "aligned\n")
+os.exit(0)
+]]
+
+local FAIL_TOOL = [[
+fail()
+]]
+
+local function shQuote(text)
+  return "'" .. text:gsub("'", "'\\''") .. "'"
+end
 
 local function androidTest(test)
   -- in full, as Gradle and the SDK's tools get it
   local server = help.full(test, exporthelp.serverFolder(test))
   -- love-android's source and LÖVE's: a stand-in project, whose Gradle wrapper the stand-in JDK's java runs below, so the test
   -- checks how the editor fills the project and runs Gradle, without Android's tools (DESIGN 14.3, 16)
-  os.execute("cd " .. server .. " && mkdir -p la/love-android-x/app/src/embed/assets la/love-android-x/love/src/jni"
-    .. " la/love-x/src && echo 'apply' > la/love-android-x/app/build.gradle && touch la/love-android-x/app/src/embed/assets/.gitkeep"
-    .. " && echo 'int main;' > la/love-x/src/love.cpp"
-    .. " && printf 'app.name=LOVE\\napp.application_id=org.love2d.android\\n\\n# No need to modify anything past this line!\\nandroid.useAndroidX=true\\n'"
-    .. " > la/love-android-x/gradle.properties"
-    .. " && for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do mkdir -p la/love-android-x/app/src/main/res/drawable-$d"
-    .. " && echo love > la/love-android-x/app/src/main/res/drawable-$d/love.png; done"
-    .. " && mkdir -p la/love-android-x/gradle/wrapper && echo wrapper > la/love-android-x/gradle/wrapper/gradle-wrapper.jar && "
-    .. "(cd la && tar -czf ../love-android.tar.gz love-android-x && tar -czf ../love-source.tar.gz love-x)")
+  local androidFiles = {
+    { name = "love-android-x/app/build.gradle", data = "apply\n" },
+    { name = "love-android-x/app/src/embed/assets/.gitkeep", data = "" },
+    { name = "love-android-x/love/src/jni/.gitkeep", data = "" },
+    { name = "love-android-x/gradle.properties",
+      data = "app.name=LOVE\napp.application_id=org.love2d.android\n\n# No need to modify anything past this line!\nandroid.useAndroidX=true\n" },
+    { name = "love-android-x/gradle/wrapper/gradle-wrapper.jar", data = "wrapper\n" },
+    -- pre-create Gradle output folders so the stand-in java writes outputs directly with io.open on every OS
+    { name = "love-android-x/app/build/outputs/apk/embedNoRecord/debug/.gitkeep", data = "" },
+    { name = "love-android-x/app/build/outputs/bundle/embedRecordRelease/.gitkeep", data = "" },
+    { name = "love-android-x/app/build/outputs/apk/embedNoRecord/release/.gitkeep", data = "" },
+  }
+  for _, d in ipairs({ "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi" }) do
+    androidFiles[#androidFiles + 1] = { name = "love-android-x/app/src/main/res/drawable-" .. d .. "/love.png", data = "love\n" }
+  end
+  exporthelp.writeTar(test, server .. "love-android.tar.gz", androidFiles)
+  exporthelp.writeTar(test, server .. "love-source.tar.gz", {
+    { name = "love-x/src/love.cpp", data = "int main;\n" },
+  })
   local stopServer = exporthelp.serve(test, server, {
     android = {
       { name = "love-android", url = "love-android.tar.gz", size = 1, inside = "love-android-x/", into = "" },
@@ -29,47 +187,67 @@ local function androidTest(test)
   -- the Android build (DESIGN 14.3): a stand-in JDK 17 and Android SDK with its NDK, which the settings name. The build needs
   -- love-android, which it does not download by itself; its button downloads it, and the build fills it with the game and runs
   -- its Gradle wrapper with the JDK's java, with JAVA_HOME and ANDROID_SDK_ROOT. The package id is filled once from the manifest's id, which Android takes
-  os.execute("cd " .. server .. " && mkdir -p jdk/bin sdk/platform-tools sdk/ndk/25.2.9519653 && echo 'JAVA_VERSION=\"17.0.9\"' > jdk/release"
-    .. " && touch sdk/ndk/25.2.9519653/source.properties")
+  for _, dir in ipairs({
+    "jdk/bin", "sdk/platform-tools", "sdk/ndk/25.2.9519653",
+    "sdk/build-tools/34.0.0/lib", "sdk/build-tools/9.0.0/lib", "keys",
+  }) do
+    help.makeFolder(test, server .. dir)
+  end
+  help.write(server .. "jdk/release", 'JAVA_VERSION="17.0.9"\n')
+  help.write(server .. "sdk/ndk/25.2.9519653/source.properties", "")
+  help.write(server .. "sdk/build-tools/34.0.0/lib/apksigner.jar", "")
+  help.write(server .. "sdk/build-tools/9.0.0/lib/apksigner.jar", "")
   -- the key's tools, stand-ins that write what they were given: keytool makes a key that holds its password and checks it,
   -- jarsigner and apksigner add a line that names the key and the password, and zipalign one of its own. The password comes in
   -- ONLR_KEY_PASSWORD, never on the command line (DESIGN 14.3). The build tools 9.0.0 are older than 34.0.0, whose tools sign
   do
-    local function tool(path, text)
-      local script = assert(io.open(server .. path, "wb"))
-      script:write("#!/bin/sh\n" .. text)
-      script:close()
-      os.execute("chmod +x " .. server .. path)
+    local loveExe = assert(os.getenv("LOVE"), "LOVE names LÖVE")
+    local loveDir = loveExe:gsub("[^/\\]*$", "")
+    local runnerExe, runnerBytes, copiedDirs = loveExe, nil, {}
+    if isWindows then
+      if help.exists(loveDir .. "lovec.exe") then
+        runnerExe = loveDir .. "lovec.exe"
+      end
+      runnerBytes = read(runnerExe)
+      check(runnerBytes ~= "", "readable Windows LÖVE executable for Android stand-in tools: " .. runnerExe)
     end
-    os.execute("mkdir -p " .. server .. "sdk/build-tools/34.0.0/lib " .. server .. "sdk/build-tools/9.0.0/lib " .. server .. "keys"
-      .. " && touch " .. server .. "sdk/build-tools/34.0.0/lib/apksigner.jar " .. server .. "sdk/build-tools/9.0.0/lib/apksigner.jar")
-    -- the JDK's java runs Gradle's wrapper, each of whose tasks writes its own output, as love-android's Gradle does, with what it
-    -- was given; and apksigner's jar, which adds a line that names the key and the password; the build tools 9.0.0's jar fails
-    tool("jdk/bin/java", 'case "$*" in\n'
-      .. '  *GradleWrapperMain*) for a; do task=$a; done\n'
-      .. '    [ -f gradle/wrapper/gradle-wrapper.jar ] || { echo "no wrapper here"; exit 1; }\n'
-      .. '    case $task in\n'
-      .. '      assembleEmbedNoRecordDebug) out=app/build/outputs/apk/embedNoRecord/debug/app-embed-noRecord-debug.apk ;;\n'
-      .. '      bundleEmbedRecordRelease) out=app/build/outputs/bundle/embedRecordRelease/app-embed-record-release.aab ;;\n'
-      .. '      assembleEmbedNoRecordRelease) out=app/build/outputs/apk/embedNoRecord/release/app-embed-noRecord-release-unsigned.apk ;;\n'
-      .. '      *) echo "no task $task"; exit 1 ;;\n    esac\n'
-      .. '    mkdir -p "$(dirname "$out")"\n    echo "> Task :app:$task"\n'
-      .. '    { echo "task $task"; echo "java $JAVA_HOME"; echo "sdk $ANDROID_SDK_ROOT"; cat gradle.properties;'
-      .. ' ls app/src/embed/assets; cksum < app/src/main/res/drawable-xxxhdpi/love.png; } > "$out"\n'
-      .. '    echo "BUILD SUCCESSFUL" ;;\n'
-      .. '  */9.0.0/lib/apksigner.jar*) exit 1 ;;\n'
-      .. '  *"-jar "*/lib/apksigner.jar*) for a; do case $prev in --out) out=$a ;; --ks-key-alias) alias=$a ;; esac; prev=$a; input=$a; done\n'
-      .. '    { cat "$input"; echo "apksigned by $alias with $ONLR_KEY_PASSWORD"; } > "$out" ;;\n'
-      .. '  *) echo "java was given: $*"; exit 1 ;;\nesac\n')
-    tool("jdk/bin/keytool", 'case "$*" in *--*) echo "a password on the command line"; exit 1 ;; esac\n'
-      .. 'for a; do case $prev in -keystore) ks=$a ;; -dname) dn=$a ;; esac; prev=$a; done\n'
-      .. 'case "$*" in *-genkeypair*) echo "key $ONLR_KEY_PASSWORD $dn" > "$ks"; exit 0 ;; esac\n'
-      .. 'grep -q "^key $ONLR_KEY_PASSWORD " "$ks" || { echo "keytool error: password was incorrect"; exit 1; }\n'
-      .. 'printf "Alias name: upload\\nCreation date: today\\nEntry type: PrivateKeyEntry\\n"\n')
-    tool("jdk/bin/jarsigner", 'for a; do case $prev in -signedjar) out=$a ;; esac; prev=$a; input=$alias; alias=$a; done\n'
-      .. '{ cat "$input"; echo "jarsigned by $alias with $ONLR_KEY_PASSWORD"; } > "$out"\n')
-    tool("sdk/build-tools/34.0.0/zipalign", 'for a; do input=$out; out=$a; done\n{ cat "$input"; echo aligned; } > "$out"\n')
-    tool("sdk/build-tools/9.0.0/zipalign", "exit 1\n")
+    local function copyLoveDlls(dir)
+      if not isWindows or copiedDirs[dir] then
+        return
+      end
+      copiedDirs[dir] = true
+      local entries = test.call("fs.list", loveDir, "*.dll") or {}
+      for _, entry in ipairs(entries) do
+        local low = tostring(entry.name):lower()
+        -- skip Mesa software OpenGL DLLs (stand-ins run with t.window = false and never touch OpenGL)
+        if not low:find("opengl", 1, true) and not low:find("gallium", 1, true)
+          and not low:find("dxil", 1, true) and not low:find("swrast", 1, true) and not low:find("zink", 1, true) then
+          test.call("fs.copy", loveDir .. entry.name, dir .. entry.name)
+        end
+      end
+    end
+    local function tool(path, luaBody)
+      local lovePath = server .. path .. ".love"
+      assert(test.call("compress.zip.write", lovePath, {
+        { name = "conf.lua", data = TOOL_CONF },
+        { name = "main.lua", data = TOOL_HEAD .. luaBody },
+      }, 0))
+      if isWindows then
+        local exePath = server .. path .. ".exe"
+        copyLoveDlls(exePath:gsub("[^/\\]*$", ""))
+        help.write(exePath, runnerBytes .. read(lovePath))
+        os.remove(lovePath)
+      else
+        local fullPath = server .. path
+        help.write(fullPath, "#!/bin/sh\nexec " .. shQuote(runnerExe) .. " " .. shQuote(lovePath) .. ' "$@"\n')
+        assert(test.call("fs.setExecutable", fullPath, true))
+      end
+    end
+    tool("jdk/bin/java", JAVA_TOOL)
+    tool("jdk/bin/keytool", KEYTOOL_TOOL)
+    tool("jdk/bin/jarsigner", JARSIGNER_TOOL)
+    tool("sdk/build-tools/34.0.0/zipalign", ZIPALIGN_TOOL)
+    tool("sdk/build-tools/9.0.0/zipalign", FAIL_TOOL)
   end
   test.setSetting("onlr.jdk", server .. "jdk")
   test.setSetting("onlr.androidSdk", server .. "sdk")
@@ -81,7 +259,8 @@ local function androidTest(test)
   check(read("out/Editor-android.apk") == "" and read(server .. "log.txt") == "",
     "an Android build without love-android downloads nothing")
   test.call("onlr.downloadAndroid")
-  local androidSource = os.getenv("XDG_DATA_HOME") .. "/OpenECS/tools/io.github.omerfuyar.ONLR/data/android/11.5a/love-android/"
+  local dataDir = assert(tostring(test.setting("onlr.windowsRuntime")):gsub("\\", "/"):match("^(.*)/runtimes/"), "the tool's data folder")
+  local androidSource = dataDir .. "/android/11.5a/love-android/"
   check(help.waitUntil(test, function()
     return read(androidSource .. "app/build.gradle") ~= "" and read(androidSource .. "love/src/jni/love/src/love.cpp") ~= ""
   end, 60), "love-android downloads, with LÖVE's source as its submodule")
@@ -117,8 +296,8 @@ local function androidTest(test)
     and apk:find("app.orientation=fullUser\n", 1, true) and apk:find("app.version_code=100\n", 1, true)
     and apk:find("app.version_name=0.1.0\n", 1, true) and apk:find("# No need to modify anything past this line!", 1, true)
     and not apk:find("app.name=", 1, true), "gradle.properties holds the game's name, id, side and version:\n" .. apk)
-  -- the stand-in's icon is the text love, whose cksum is 931631873 5: the build writes the window's icon in its place
-  check(apk:find("game.love", 1, true) and not apk:find("931631873 5", 1, true), "the .love file is in the assets, and the icon is the window's")
+  -- the stand-in's icon is the text "love\n": the build writes the window's icon in its place
+  check(apk:find("game.love", 1, true) and apk:find("icon replaced", 1, true), "the .love file is in the assets, and the icon is the window's:\n" .. apk)
   check(read("manifest.lua"):find('packageId = "org.onlr.samples.editor"', 1, true), "the first Android export keeps the package id")
   check(read("out/Editor.love") == "", "a build leaves only its own file, not the .love file that it is made from")
   -- the builds for the stores (DESIGN 14.3): a key that keytool makes, an .aab for Google Play of the variant that records the
