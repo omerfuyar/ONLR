@@ -84,6 +84,15 @@ local function same(a, b)
   return true
 end
 
+---The untranslated ids last given to a component's property, or nil.
+---@param c table
+---@param name string
+---@return any
+function translate.ids(c, name)
+  local entry = given[c] and given[c][name]
+  return entry and entry.ids or nil
+end
+
 ---Sets a component's translated property from the ids that it holds now, and notes them, so a new translator sets it again.
 ---The engine calls it when it gives a component its values.
 ---@param c table the component
