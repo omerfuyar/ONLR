@@ -1,22 +1,495 @@
--- The component type flux.tweens: the tweens of a node. Its tweens are a group of flux's own, which moves on in the
--- component's update. So they stop with their node: they wait while it is turned off or paused, and end when it is
--- destroyed, and none calls a function of a node that is gone.
+-- The component type flux.tweens: the tweens of a node (DESIGN 11.8). Its tweens are a group of flux's own, which moves on in the
+-- component's update, so they wait while the node is turned off or paused and end when it is destroyed. Declarative tweens listed in
+-- tweens are editable in the inspector, previewed live with motion-path marks in the node view while chosen, and started by name with
+-- tweens:play(name) (or automatically when autoplay is on).
+local onlr = require("onlr")
 local flux = require("flux")
+
+local EASES = {
+  "linear",
+  "quadin", "quadout", "quadinout",
+  "cubicin", "cubicout", "cubicinout",
+  "quartin", "quartout", "quartinout",
+  "quintin", "quintout", "quintinout",
+  "expoin", "expoout", "expoinout",
+  "sinein", "sineout", "sineinout",
+  "circin", "circout", "circinout",
+  "backin", "backout", "backinout",
+  "elasticin", "elasticout", "elasticinout",
+  "curve",
+}
+
+local VISUALS = { "sprite", "paint", "text", "grid" }
+local PREVIEW_HOLD = 0.4
+
+---@class flux.TweenDef
+---@field name string
+---@field property "position"|"rotation"|"scale"|"alpha"
+---@field relative boolean
+---@field to { x: number, y: number }
+---@field angle number
+---@field alpha number
+---@field duration number
+---@field delay number
+---@field ease string
+---@field curve onlr.Curve
+---@field loop "none"|"repeat"|"pingpong"
+---@field autoplay boolean
 
 ---Smoothly animates numeric properties over time.
 ---@class flux.tweens : onlr.Component
+---@field tweens flux.TweenDef[]
 ---@field private group flux.Group
+---@field private _named table<string, flux.Tween>
+---@field private _base table?
+---@field private _previewTime number?
+---@field private _previewActive boolean?
 local Tweens = {}
 
 Tweens.description = "Smoothly animates numeric properties over time."
 Tweens.editorIcon = "motion"
 
+Tweens.tweens = onlr.property.list(onlr.property.group({
+  name = onlr.property.string("", { required = true, description = "Tween name passed to tweens:play(name)" }),
+  property = onlr.property.choice("position", {
+    choices = { "position", "rotation", "scale", "alpha" },
+    description = "Node or visual property to animate",
+  }),
+  relative = onlr.property.bool(true, {
+    when = { property = { "position", "rotation", "scale" } },
+    description = "Offset from the starting value instead of moving to an absolute value",
+  }),
+  to = onlr.property.vector(0, 0, {
+    when = { property = { "position", "scale" } },
+    description = "Target position or scale (or offset when relative)",
+  }),
+  angle = onlr.property.number(0, {
+    angle = true,
+    when = { property = "rotation" },
+    description = "Target rotation (or offset when relative)",
+  }),
+  alpha = onlr.property.number(1, {
+    min = 0,
+    max = 1,
+    when = { property = "alpha" },
+    description = "Target opacity (0 to 1) for sprite, paint, text, or grid color",
+  }),
+  duration = onlr.property.number(0.5, { min = 0, description = "Duration in seconds" }),
+  delay = onlr.property.number(0, { min = 0, description = "Delay before starting in seconds" }),
+  ease = onlr.property.choice("quadout", {
+    choices = EASES,
+    description = "Easing function or custom curve",
+  }),
+  curve = onlr.property.curve(nil, {
+    when = { ease = "curve" },
+    description = "Custom easing curve over time",
+  }),
+  loop = onlr.property.choice("none", {
+    choices = { "none", "repeat", "pingpong" },
+    description = "Whether the tween stops, repeats from the start, or reverses back and forth",
+  }),
+  autoplay = onlr.property.bool(false, { description = "Start automatically when the node starts" }),
+}), {
+  description = "Named tweens editable in the inspector, previewed in the node view, and played with tweens:play(name)",
+})
+
+-- Finds visual engine components on a node that carry a color table { r, g, b, a }.
+local function visualComponents(node)
+  local group = node.components and node.components.onlr
+  local out = {}
+  if not group then
+    return out
+  end
+  for _, key in ipairs(VISUALS) do
+    local comp = group[key]
+    if comp and type(comp.color) == "table" then
+      out[#out + 1] = comp
+    end
+  end
+  return out
+end
+
+-- Writes a cloned color table with alpha so shared component type defaults are never mutated.
+local function setVisualAlpha(visuals, a)
+  for _, comp in ipairs(visuals) do
+    local c = comp.color
+    comp.color = { c[1] or 1, c[2] or 1, c[3] or 1, a }
+  end
+end
+
+local function easeOf(entry)
+  if entry.ease == "curve" and type(entry.curve) == "table" and type(entry.curve.at) == "function" then
+    return entry.curve
+  end
+  return entry.ease or "quadout"
+end
+
+local function evalEase(entry, p)
+  if p <= 0 then
+    return 0
+  elseif p >= 1 then
+    return 1
+  end
+  if entry.ease == "curve" and type(entry.curve) == "table" and type(entry.curve.at) == "function" then
+    return entry.curve:at(p)
+  end
+  local fn = flux.easing[entry.ease or "quadout"] or flux.easing.quadout
+  return fn(p)
+end
+
+local function copyVars(vars)
+  local out = {}
+  for k, v in pairs(vars) do
+    out[k] = v
+  end
+  return out
+end
+
+-- Builds the target table, start values, end values, and optional update applicator for one declarative tween entry.
+local function specOf(node, entry)
+  local prop = entry.property or "position"
+  local rel = entry.relative ~= false
+  if prop == "position" then
+    local to = entry.to or { x = 0, y = 0 }
+    local sx, sy = node.posX, node.posY
+    local tx = rel and (sx + (to.x or 0)) or (to.x or 0)
+    local ty = rel and (sy + (to.y or 0)) or (to.y or 0)
+    return node, { posX = sx, posY = sy }, { posX = tx, posY = ty }, nil
+  elseif prop == "rotation" then
+    local angle = entry.angle or 0
+    local sr = node.rot
+    local tr = rel and (sr + angle) or angle
+    return node, { rot = sr }, { rot = tr }, nil
+  elseif prop == "scale" then
+    local to = entry.to or { x = 0, y = 0 }
+    local sx, sy = node.sclX, node.sclY
+    local tx = rel and (sx + (to.x or 0)) or (to.x or 0)
+    local ty = rel and (sy + (to.y or 0)) or (to.y or 0)
+    return node, { sclX = sx, sclY = sy }, { sclX = tx, sclY = ty }, nil
+  elseif prop == "alpha" then
+    local visuals = visualComponents(node)
+    local sa = visuals[1] and visuals[1].color[4] or 1
+    local proxy = { a = sa }
+    local function apply()
+      setVisualAlpha(visuals, proxy.a)
+    end
+    return proxy, { a = sa }, { a = entry.alpha == nil and 1 or entry.alpha }, apply
+  end
+  error(("flux.tweens on %s: unknown tween property %q"):format(node.name, tostring(prop)), 0)
+end
+
+local function findEntry(self, name)
+  for _, entry in ipairs(self.tweens or {}) do
+    if entry.name == name then
+      return entry
+    end
+  end
+  return nil
+end
+
 function Tweens:load()
   self.group = flux.group()
+  self._named = {}
+end
+
+function Tweens:start()
+  for _, entry in ipairs(self.tweens or {}) do
+    if entry.autoplay and entry.name and entry.name ~= "" then
+      self:play(entry.name)
+    end
+  end
 end
 
 function Tweens:update(dt)
   self.group:update(dt)
+end
+
+-- Editor preview helpers (DESIGN 6.5, 11.8).
+
+local function previewPeriod(entry)
+  local dur = math.max(0, entry.duration or 0.5)
+  local del = math.max(0, entry.delay or 0)
+  local loop = entry.loop or "none"
+  if loop == "pingpong" then
+    return math.max(0.05, del + dur * 2)
+  elseif loop == "repeat" then
+    return math.max(0.05, del + dur)
+  end
+  return math.max(0.05, del + dur + PREVIEW_HOLD)
+end
+
+local function previewProgress(entry, u)
+  local dur = math.max(0, entry.duration or 0.5)
+  local del = math.max(0, entry.delay or 0)
+  local loop = entry.loop or "none"
+  if u < del then
+    return 0
+  end
+  if dur <= 0 then
+    return 1
+  end
+  local t = u - del
+  if loop == "pingpong" then
+    if t <= dur then
+      return evalEase(entry, t / dur)
+    end
+    return 1 - evalEase(entry, (t - dur) / dur)
+  end
+  if t >= dur then
+    return 1
+  end
+  return evalEase(entry, t / dur)
+end
+
+function Tweens:_captureBase()
+  local node = self.node
+  local visuals = visualComponents(node)
+  local colors = {}
+  for i, comp in ipairs(visuals) do
+    local c = comp.color
+    colors[i] = { comp = comp, hadOwn = rawget(comp, "color") ~= nil, color = { c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1 } }
+  end
+  self._base = {
+    posX = node.posX,
+    posY = node.posY,
+    rot = node.rot,
+    sclX = node.sclX,
+    sclY = node.sclY,
+    colors = colors,
+  }
+end
+
+function Tweens:_resetEditor()
+  local base = self._base
+  if not base then
+    self._previewTime = 0
+    self._previewActive = false
+    return false
+  end
+  local node = self.node
+  node.posX, node.posY = base.posX, base.posY
+  node.rot = base.rot
+  node.sclX, node.sclY = base.sclX, base.sclY
+  for _, item in ipairs(base.colors) do
+    if item.hadOwn then
+      item.comp.color = item.color
+    else
+      rawset(item.comp, "color", nil)
+    end
+  end
+  self._base = nil
+  self._previewTime = 0
+  self._previewActive = false
+  return true
+end
+
+function Tweens:loadEditor()
+  self:_resetEditor()
+end
+
+function Tweens:updateEditor(dt)
+  local list = self.tweens
+  if not list or #list == 0 then
+    if self._previewActive then
+      self:_resetEditor()
+    end
+    return false
+  end
+  if not self._base then
+    self:_captureBase()
+    self._previewTime = 0
+  else
+    self._previewTime = (self._previewTime or 0) + dt
+  end
+  self._previewActive = true
+  local base = assert(self._base)
+  local node = self.node
+
+  -- Group entries by target property so distinct properties animate simultaneously and same-property entries play in sequence.
+  local groups = {}
+  for _, entry in ipairs(list) do
+    local prop = entry.property or "position"
+    local g = groups[prop]
+    if not g then
+      g = {}
+      groups[prop] = g
+    end
+    g[#g + 1] = entry
+  end
+
+  local function activeIn(entries)
+    local total = 0
+    for _, entry in ipairs(entries) do
+      total = total + previewPeriod(entry)
+    end
+    local u = (self._previewTime or 0) % math.max(0.05, total)
+    for _, entry in ipairs(entries) do
+      local p = previewPeriod(entry)
+      if u < p then
+        return entry, previewProgress(entry, u)
+      end
+      u = u - p
+    end
+    local last = entries[#entries]
+    return last, previewProgress(last, previewPeriod(last))
+  end
+
+  node.posX, node.posY = base.posX, base.posY
+  node.rot = base.rot
+  node.sclX, node.sclY = base.sclX, base.sclY
+  for _, item in ipairs(base.colors) do
+    item.comp.color = { item.color[1], item.color[2], item.color[3], item.color[4] }
+  end
+
+  if groups.position then
+    local entry, k = activeIn(groups.position)
+    local to = entry.to or { x = 0, y = 0 }
+    local rel = entry.relative ~= false
+    local tx = rel and (base.posX + (to.x or 0)) or (to.x or 0)
+    local ty = rel and (base.posY + (to.y or 0)) or (to.y or 0)
+    node.posX = base.posX + (tx - base.posX) * k
+    node.posY = base.posY + (ty - base.posY) * k
+  end
+  if groups.rotation then
+    local entry, k = activeIn(groups.rotation)
+    local angle = entry.angle or 0
+    local rel = entry.relative ~= false
+    local tr = rel and (base.rot + angle) or angle
+    node.rot = base.rot + (tr - base.rot) * k
+  end
+  if groups.scale then
+    local entry, k = activeIn(groups.scale)
+    local to = entry.to or { x = 0, y = 0 }
+    local rel = entry.relative ~= false
+    local tx = rel and (base.sclX + (to.x or 0)) or (to.x or 0)
+    local ty = rel and (base.sclY + (to.y or 0)) or (to.y or 0)
+    node.sclX = base.sclX + (tx - base.sclX) * k
+    node.sclY = base.sclY + (ty - base.sclY) * k
+  end
+  if groups.alpha and #base.colors > 0 then
+    local entry, k = activeIn(groups.alpha)
+    local sa = base.colors[1].color[4]
+    local ta = entry.alpha == nil and 1 or entry.alpha
+    local a = math.max(0, math.min(1, sa + (ta - sa) * k))
+    for _, item in ipairs(base.colors) do
+      item.comp.color = { item.color[1], item.color[2], item.color[3], a }
+    end
+  end
+end
+
+-- Draws a dashed line between (x1, y1) and (x2, y2).
+local function dashedLine(x1, y1, x2, y2, dash, gap)
+  local dx, dy = x2 - x1, y2 - y1
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len < 1e-3 then
+    return
+  end
+  local ux, uy = dx / len, dy / len
+  local step = dash + gap
+  local at = 0
+  while at < len do
+    local stop = math.min(len, at + dash)
+    love.graphics.line(x1 + ux * at, y1 + uy * at, x1 + ux * stop, y1 + uy * stop)
+    at = at + step
+  end
+end
+
+-- Motion path marks drawn in parent space anchored at the node's saved pose while chosen (DESIGN 6.5, 11.8).
+function Tweens:drawMarks(chosen)
+  if not chosen then
+    return
+  end
+  local list = self.tweens
+  if not list or #list == 0 then
+    return
+  end
+  local node = self.node
+  if math.abs(node.sclX) < 1e-6 or math.abs(node.sclY) < 1e-6 then
+    return
+  end
+  local base = self._base or { posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY }
+  -- Undo the node's current local transform so marks draw in parent space at the node's true saved pose.
+  local cur = love.math.newTransform(node.posX, node.posY, node.rot, node.sclX, node.sclY)
+  love.graphics.applyTransform(cur:inverse())
+  local x0, y0 = love.graphics.transformPoint(0, 0)
+  local x1, y1 = love.graphics.transformPoint(1, 0)
+  local scale = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
+  if scale <= 0 then
+    return
+  end
+  local inv = 1 / scale
+  love.graphics.setLineWidth(1.5 * inv)
+
+  for _, entry in ipairs(list) do
+    local prop = entry.property or "position"
+    local rel = entry.relative ~= false
+    if prop == "position" then
+      local to = entry.to or { x = 0, y = 0 }
+      local bx, by = base.posX, base.posY
+      local tx = rel and (bx + (to.x or 0)) or (to.x or 0)
+      local ty = rel and (by + (to.y or 0)) or (to.y or 0)
+      love.graphics.setColor(0.35, 0.85, 1, 0.9)
+      dashedLine(bx, by, tx, ty, 6 * inv, 4 * inv)
+      -- Start anchor ring
+      love.graphics.circle("line", bx, by, 4 * inv)
+      -- Target diamond and arrowhead
+      local dx, dy = tx - bx, ty - by
+      local len = math.sqrt(dx * dx + dy * dy)
+      local arrow = 8 * inv
+      if len > arrow then
+        local ux, uy = dx / len, dy / len
+        local px, py = -uy, ux
+        local ax, ay = tx - ux * arrow, ty - uy * arrow
+        love.graphics.line(tx, ty, ax + px * (4 * inv), ay + py * (4 * inv))
+        love.graphics.line(tx, ty, ax - px * (4 * inv), ay - py * (4 * inv))
+      end
+      local d = 5 * inv
+      love.graphics.polygon("line", tx, ty - d, tx + d, ty, tx, ty + d, tx - d, ty)
+      if entry.name and entry.name ~= "" then
+        love.graphics.print(entry.name, tx + 8 * inv, ty - 7 * inv, 0, inv)
+      end
+    elseif prop == "rotation" then
+      local angle = entry.angle or 0
+      local sr = base.rot
+      local tr = rel and (sr + angle) or angle
+      if math.abs(tr - sr) > 1e-4 then
+        local radius = 26 * inv
+        local steps = math.max(8, math.min(48, math.ceil(math.abs(tr - sr) * 12)))
+        local pts = {}
+        for i = 0, steps do
+          local a = sr + (tr - sr) * (i / steps)
+          pts[#pts + 1] = base.posX + math.cos(a) * radius
+          pts[#pts + 1] = base.posY + math.sin(a) * radius
+        end
+        love.graphics.setColor(1, 0.78, 0.3, 0.9)
+        love.graphics.line(pts)
+        local ex, ey = base.posX + math.cos(tr) * radius, base.posY + math.sin(tr) * radius
+        love.graphics.circle("fill", ex, ey, 3 * inv)
+      end
+    elseif prop == "scale" then
+      local to = entry.to or { x = 0, y = 0 }
+      local tsx = rel and (base.sclX + (to.x or 0)) or (to.x or 0)
+      local tsy = rel and (base.sclY + (to.y or 0)) or (to.y or 0)
+      love.graphics.push()
+      love.graphics.translate(base.posX, base.posY)
+      love.graphics.rotate(base.rot)
+      love.graphics.scale(tsx, tsy)
+      local sx0, sy0 = love.graphics.transformPoint(0, 0)
+      local sx1, sy1 = love.graphics.transformPoint(1, 0)
+      local sscale = math.sqrt((sx1 - sx0) ^ 2 + (sy1 - sy0) ^ 2)
+      if sscale > 0 then
+        local sinv = 1 / sscale
+        love.graphics.setLineWidth(1.5 * sinv)
+        love.graphics.setColor(0.55, 0.95, 0.55, 0.8)
+        local half = 14
+        dashedLine(-half, -half, half, -half, 4 * sinv, 3 * sinv)
+        dashedLine(half, -half, half, half, 4 * sinv, 3 * sinv)
+        dashedLine(half, half, -half, half, 4 * sinv, 3 * sinv)
+        dashedLine(-half, half, -half, -half, 4 * sinv, 3 * sinv)
+      end
+      love.graphics.pop()
+    end
+  end
 end
 
 -- Not called by the engine: scripts call these.
@@ -32,10 +505,81 @@ function Tweens:to(obj, time, vars)
   return self.group:to(obj, time, vars)
 end
 
+---Starts a named declarative tween from this component's tweens list and returns its flux.Tween (DESIGN 11.8).
+---@param name string
+---@return flux.Tween
+function Tweens:play(name)
+  local entry = findEntry(self, name)
+  if not entry then
+    error(("flux.tweens on %s has no tween named %q"):format(self.node.name, tostring(name)), 2)
+  end
+  self:stop(name)
+  local target, startVars, endVars, apply = specOf(self.node, entry)
+  local duration = math.max(0, entry.duration or 0.5)
+  local delay = math.max(0, entry.delay or 0)
+  local ease = easeOf(entry)
+  local loop = entry.loop or "none"
+
+  local function launch(fromVars, toVars, useDelay)
+    local tw = self.group:to(target, duration, copyVars(toVars)):ease(ease)
+    if useDelay and delay > 0 then
+      tw:delay(delay)
+    end
+    if apply then
+      tw:onupdate(apply):oncomplete(apply)
+    end
+    self._named[name] = tw
+    if loop == "repeat" then
+      tw:oncomplete(function()
+        if self._named[name] ~= tw then
+          return
+        end
+        for k, v in pairs(fromVars) do
+          target[k] = v
+        end
+        if apply then
+          apply()
+        end
+        launch(fromVars, toVars, true)
+      end)
+    elseif loop == "pingpong" then
+      tw:oncomplete(function()
+        if self._named[name] ~= tw then
+          return
+        end
+        launch(toVars, fromVars, false)
+      end)
+    else
+      tw:oncomplete(function()
+        if self._named[name] == tw then
+          self._named[name] = nil
+        end
+      end)
+    end
+    return tw
+  end
+
+  return launch(startVars, endVars, true)
+end
+
 -- It is safe in a tween's own function, as ONLR's flux takes out what stops while it updates after its walk.
----Stops the tweens of a table, or every tween of the node without one. They stay where they are, and call no oncomplete.
----@param obj? table
+---Stops a named declarative tween, the tweens of a table, or every tween of the node without one. They stay where they are,
+---and call no oncomplete.
+---@param obj? table|string
 function Tweens:stop(obj)
+  if type(obj) == "string" then
+    local tw = self._named and self._named[obj]
+    if tw then
+      self._named[obj] = nil
+      tw:stop()
+    end
+    return
+  end
+  if obj == nil and self._named then
+    for k in pairs(self._named) do
+      self._named[k] = nil
+    end
+  end
   self.group:stop(obj)
 end
 

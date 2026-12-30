@@ -71,7 +71,6 @@ Pending areas, planned with the owner before building:
   - `astar`: Jump Point Search.
   - `onlr.grid` / Tiles: grid-level properties.
   - `baton`: Inspector listening for a key/button press to bind.
-  - `flux`: previewing tweens in Node view.
   - `shadows`: heights, rooms, stars, height maps.
   - Packages panel: finding dynamic `require` usage; checking user packages for updates.
 
