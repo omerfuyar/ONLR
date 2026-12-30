@@ -680,6 +680,65 @@ end
 -- The picture of the game's screen beside a view whose chosen nodes have a camera (DESIGN 12.3, 13.3): what a game that starts with the
 -- file shows first. The camera is on its follow's target and inside its limits, a parallax shifts its nodes, the score that no camera
 -- holds stands on the screen, and the top node's bar over them all, at the size of its onlr.screen.
+local function tweenPreviewView()
+  -- Declarative flux.tweens preview in the node view (DESIGN 11.8): selecting a node with declarative tweens animates frames
+  -- along its path and draws motion marks; deselecting or turning off Motion resets the node back to its saved pose cleanly.
+  local runner = editor.start("tweens", "preview")
+  runner.expect("hello")
+  runner.send({ type = "view", id = 1, path = "nodes/start.lua", x = 0, y = 20, zoom = 1, width = 120, height = 60, chosen = {} })
+  local _, home = runner.expect("frame")
+  assert(home, "initial unchosen frame")
+  runner.expect("bounds")
+  runner.send({ type = "shown", id = 1 })
+
+  -- Choosing Declared animates across multiple distinct frames and draws motion path marks.
+  runner.send({ type = "view", id = 1, chosen = { "d3cl00" } })
+  local pictures, frames = {}, 0
+  local start = love.timer.getTime()
+  while love.timer.getTime() - start < 0.7 do
+    local msg, block = runner.expect("frame", 0.25)
+    if msg then
+      frames = frames + 1
+      pictures[block] = true
+      runner.send({ type = "shown", id = 1 })
+    end
+  end
+  local different = 0
+  for _ in pairs(pictures) do
+    different = different + 1
+  end
+  check.ok(different >= 3, "a chosen declarative flux.tweens node animates in the preview: " .. different .. " distinct frames")
+
+  -- Deselecting restores the node cleanly back to its exact saved frame.
+  runner.send({ type = "view", id = 1, chosen = {} })
+  local restored
+  for _ = 1, 8 do
+    local msg, block = runner.expect("frame", 0.3)
+    if not msg then
+      break
+    end
+    restored = block
+    runner.send({ type = "shown", id = 1 })
+  end
+  check.equal(restored == home, true, "deselecting a flux.tweens node restores its exact saved pose")
+
+  -- Selecting with Motion overlay off keeps the node at its saved home pose (marks still show, no motion frames).
+  runner.send({ type = "view", id = 1, chosen = { "d3cl00" }, overlays = { motion = false, marks = false } })
+  local still
+  for _ = 1, 5 do
+    local msg, block = runner.expect("frame", 0.25)
+    if not msg then
+      break
+    end
+    still = block
+    runner.send({ type = "shown", id = 1 })
+  end
+  check.equal(still == home, true, "with Motion and Marks off, the chosen tween node stays at its saved pose")
+
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 local function screenPicture()
   local runner = editor.start("coinrun", "preview")
   runner.expect("hello")
@@ -781,6 +840,7 @@ check.run(function()
   keptView()
   slowEditor()
   animationView()
+  tweenPreviewView()
   topNodeEffectsView()
   previewTranslatorView()
   screenPicture()

@@ -101,6 +101,7 @@ check.run(function()
       check.equal(tree.find("Burst"), nil, "which ends itself")
     elseif root.name == "Tweens" then
       check.ok(tree.find("Linear").posX > 80, "a box slides")
+      check.ok(tree.find("Declarative").posX > 240, "a declarative flux.tweens node slides on autoplay")
     elseif root.name == "Sound" then
       check.ok(tree.find("Music").components.audio.source:isPlaying(), "the music plays")
       tree.find("Music on"):send("changed", false)

@@ -116,4 +116,35 @@ check.run(function()
   check.equal({ values[1].v, values[2].v, values[3].v, values[4].v }, { 0, 0, 1, 1 },
     "a tween's own stop of others in its oncomplete: they stay, and the rest ends")
   check.equal(tweens:count(), 0, "and none moves")
+
+  -- Declarative tweens (DESIGN 11.8): autoplay pingpong moves back and forth, play(name) drives rotation/scale/alpha,
+  -- stop(name) stops one named tween, and an unknown name is an error.
+  local declared = assert(onlr.tree.find("Declared"))
+  local dtw = assert(declared.components.flux.tweens)
+  local dpaint = assert(declared.components.onlr.paint)
+  check.ok(declared.posX >= 10 and declared.posX <= 70 and dtw:count() >= 1,
+    "autoplay pingpong tween runs on Declared: x=" .. tostring(declared.posX))
+  dtw:stop("slide")
+  local stoppedX = declared.posX
+  check.frames(15)
+  check.equal(declared.posX, stoppedX, "stop(name) halts a looping named tween cleanly")
+
+  local completed = false
+  dtw:play("spin"):oncomplete(function()
+    completed = true
+  end)
+  dtw:play("grow")
+  dtw:play("fade")
+  check.frames(15)
+  near(declared.rot, 0.75, "play('spin') rotates halfway")
+  near(declared.sclX, 1.5, "play('grow') scales halfway")
+  check.ok(math.abs(dpaint.color[4] - 0.6) < 0.08, "play('fade') fades alpha halfway: " .. tostring(dpaint.color[4]))
+  check.frames(20)
+  check.ok(math.abs(declared.rot - 1.5) < 1e-4, "spin reaches target rotation")
+  check.ok(math.abs(declared.sclX - 2) < 1e-4 and math.abs(declared.sclY - 2) < 1e-4, "grow reaches target scale")
+  check.ok(math.abs(dpaint.color[4] - 0.2) < 1e-4, "fade reaches target alpha")
+  check.equal(completed, true, "play(name) returns the flux.Tween so :oncomplete chains")
+  check.fails(function()
+    dtw:play("missing")
+  end, "no tween named", "unknown declarative tween name fails clearly")
 end)

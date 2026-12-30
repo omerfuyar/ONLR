@@ -30,5 +30,56 @@ return {
         tick = { timers = {} },
       },
     },
+    {
+      id = "d3cl00",
+      name = "Declared",
+      posX = 10,
+      posY = 40,
+      components = {
+        onlr = {
+          shape = { width = 20, height = 20 },
+          paint = { color = { 1, 0, 0, 1 } },
+        },
+        flux = {
+          tweens = {
+            tweens = {
+              {
+                name = "slide",
+                property = "position",
+                relative = true,
+                to = { x = 60, y = 0 },
+                duration = 0.5,
+                ease = "linear",
+                loop = "pingpong",
+                autoplay = true,
+              },
+              {
+                name = "spin",
+                property = "rotation",
+                relative = true,
+                angle = 1.5,
+                duration = 0.5,
+                ease = "linear",
+              },
+              {
+                name = "grow",
+                property = "scale",
+                relative = false,
+                to = { x = 2, y = 2 },
+                duration = 0.5,
+                ease = "linear",
+              },
+              {
+                name = "fade",
+                property = "alpha",
+                alpha = 0.2,
+                duration = 0.5,
+                ease = "linear",
+              },
+            },
+          },
+        },
+      },
+    },
   },
 }
