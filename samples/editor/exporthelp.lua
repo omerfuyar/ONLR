@@ -233,6 +233,9 @@ end
 client:close()
 end
 end
+log:close()
+listener:close()
+os.exit(0)
 ]==]
 
 ---Makes the server's folder, with nothing of an earlier run in it.
@@ -280,9 +283,14 @@ function exporthelp.serve(test, folder, known)
   end
   return function()
     help.write(folder .. "stop", "")
-    help.waitUntil(test, function()
+    if not help.waitUntil(test, function()
       return test.call("process.exited", program)
-    end, 5)
+    end, 5) then
+      test.call("process.kill", program, true)
+      help.waitUntil(test, function()
+        return test.call("process.exited", program)
+      end, 2)
+    end
   end, port
 end
 
