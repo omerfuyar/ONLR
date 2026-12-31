@@ -190,6 +190,16 @@ local function shaderTest(test)
   check(waitUntil(function()
     return test.call("onlr.text", "ira-shaders/glow.lua"):find('description = "Glow strength."', 1, true) ~= nil
   end, 4), "shader property description is stored in options.description")
+  -- the range of a shader's number reaches its extern's note, with one side as with both
+  for _, side in ipairs({ { "min", "0" }, { "max", "2.5" } }) do
+    local field = rects()["property:1:" .. side[1]]
+    test.click(board.x + field.x + field.width / 2, board.y + field.y + field.height / 2)
+    test.text(side[2])
+    test.key("Return")
+    check(waitUntil(function()
+      return test.call("onlr.text", "ira-shaders/glow.lua"):find(side[1] .. " = " .. side[2], 1, true) ~= nil
+    end, 4), "a shader's number has a range")
+  end
   save()
   test.screenshot("shader.png")
   -- Copy as GLSL writes the whole shader where the save dialog says
@@ -206,7 +216,7 @@ local function shaderTest(test)
     return read(target):find("vec4 effect", 1, true) ~= nil
   end, 4), "Copy as GLSL writes the whole shader:\n" .. read(target))
   check(read(target):find("// Adds a soft glow.", 1, true), "Copy as GLSL includes the shader description comment:\n" .. read(target))
-  check(read(target):find(": Glow strength.", 1, true), "Copy as GLSL includes the property description in the extern note:\n" .. read(target))
+  check(read(target):find("// 0 to 2.5, default 0: Glow strength.", 1, true), "Copy as GLSL includes the property description in the extern note:\n" .. read(target))
   os.remove(target)
   -- clearing the panel via file removal and reopening it reuses the panel and resets openDescriptions
   local savedGlow = read("ira-shaders/glow.lua")

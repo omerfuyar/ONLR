@@ -394,6 +394,11 @@ check.run(function()
   source = graph.glsl(named)
   check.ok(source and source:find("extern int steps; // 1 to 8, default 4\n", 1, true), "an integer is an int, with its range")
   compiles(source, "a shader with an int")
+  for note, options in pairs({ ["1 or more"] = { min = 1 }, ["8 or less"] = { max = 8 } }) do
+    named.properties[#named.properties].options = options
+    source = graph.glsl(named)
+    check.ok(source and source:find(("extern int steps; // %s, default 4\n"):format(note), 1, true), "a range with one side: " .. note)
+  end
   named.properties[#named.properties] = { name = "light", kind = "vector3", default = { x = 0, y = 0.5, z = 1 } }
   source = graph.glsl(named)
   check.ok(source and source:find("extern vec3 light; // default 0 0.5 1\n", 1, true), "a vector of three is a vec3")

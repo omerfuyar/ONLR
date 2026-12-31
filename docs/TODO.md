@@ -8,6 +8,11 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
+Chosen by the owner on 2026-12-31, in this order:
+1. **Translation ids** (under [Editor](#editor)), decided.
+2. **Reloading while playing** (under [Runner and link](#runner-and-link)), decided.
+3. **A state diagram**, **the project's own script template**, **the merge of node files** and **more kinds in ira-scripts** (all under [Editor](#editor)), each with a few questions to the owner before it is built.
+
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
 2. **Support for agents and headless services** (under [Tasks](#tasks)).
@@ -28,7 +33,7 @@ Pending areas, planned with the owner before building:
 
 - **The offscreen driver elsewhere:** checked on Linux with NVIDIA (system LÖVE 11.5 and AppImage) and headless Mesa software rendering (needs EGL); not checked on Intel or AMD GPUs.
 - **The game in a panel (for later, DESIGN 12.1):** running Play inside an editor panel via `love.graphics.captureScreenshot`, frame pacing without a window, and forwarding keys, text, pointer modes, gamepads and desktop size.
-- **Reloading while playing (for later):** live-reloading changed scripts or images without restarting (open: preserving component state).
+- **Reloading while playing (decided by the owner on 2026-12-31):** a script saved while the game plays swaps its code: the game goes on where it is and runs the new functions from the next frame, values stay, `load` is not run again, so a change in it shows at the next Play, and the console says which file is in the game now. Images and other files wait for later.
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
 - **macOS shared memory (left, DESIGN 12.4):** `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
@@ -40,6 +45,9 @@ Pending areas, planned with the owner before building:
 - **Look, feel and platform reports (open):**
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland (not seen on sway on 2026-12-30, where a list of 41 opens above when there is more room, and scrolls).
+- **Translation ids (decided by the owner on 2026-12-31, DESIGN 13.4):** a text with `translate = true` opens a list of the ids in the `languages/` files, each with its text, which typing searches in both; the text that the game shows stands under the field, and an id that no file has is marked.
+- **A state diagram (chosen on 2026-12-31, questions first):** a panel for the `statemachine` package that draws a node's states as boxes with arrows and lights the state that the game is in (similar to Unity's Animator).
+- **More kinds in ira-scripts (chosen on 2026-12-31, questions first):** a graph's property of an image, a sound, a node, a node file or a choice, as a Lua script's (DESIGN 6.2, 6.8).
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).
@@ -52,8 +60,8 @@ Pending areas, planned with the owner before building:
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
-- **Project-specific script template (for later, DESIGN 13.4).**
-- **Git merge driver for node files (for later, DESIGN 4.2):** ID/field-aware merge via `.gitattributes`.
+- **The project's own script template (chosen on 2026-12-31, questions first, DESIGN 13.4):** New script starts from a file of the project in place of ONLR's.
+- **Git merge driver for node files (chosen on 2026-12-31, questions first, DESIGN 4.2):** ID/field-aware merge via `.gitattributes`.
 
 ## Export
 
