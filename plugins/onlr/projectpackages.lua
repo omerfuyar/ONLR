@@ -1102,16 +1102,16 @@ end
 local function typesIn(dir, prefix, package, out)
   for _, entry in ipairs(format.list(dir)) do
     if entry.type == "file" and entry.name:match("%.lua$") then
-      out[#out + 1] = { name = prefix .. "." .. entry.name:gsub("%.lua$", ""), package = package }
+      out[#out + 1] = { name = prefix .. "." .. entry.name:gsub("%.lua$", ""), package = package, file = dir .. "/" .. entry.name }
     elseif entry.type == "folder" then
       typesIn(dir .. "/" .. entry.name, prefix .. "." .. entry.name, package, out)
     end
   end
 end
 
--- The types of the packages that ONLR ships, or the user's folder holds, that the project lacks, each with its package: Add component
--- offers them, and adds the package with the first (DESIGN 11.2, 13.4).
----@return { name: string, package: string }[]
+-- The types of the packages that ONLR ships, or the user's folder holds, that the project lacks, each with its package and its file there:
+-- Add component offers them, and adds the package with the first (DESIGN 11.2, 13.4).
+---@return { name: string, package: string, file: string }[]
 local function missingPackageTypes()
   local out = {}
   for _, entry in ipairs(packages()) do

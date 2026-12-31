@@ -20,10 +20,11 @@ local viewinput = require("nodeviewinput")
 local viewicons = require("nodeviewicons")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
--- focused graph panel (DESIGN 13.9). Until then, there is none.
+-- focused graph panel (DESIGN 13.9); and the focused States panel, which states.lua gives (13.13). Until then, there is none.
 local graphs = {
   lastGraph = function(_) return nil end,
   focused = function() return nil end,
+  states = function() return nil end,
 }
 
 local STATE_VERSION = 1
@@ -951,10 +952,10 @@ local function onChosen(fn)
   end
 end
 
--- Delete, Copy, Paste and Duplicate act on the graph whose panel has the focus, on the same keys and menu entries (DESIGN 13.9): gives
--- whether one did.
+-- Delete, Copy, Paste and Duplicate act on the graph or the state machine whose panel has the focus, on the same keys and menu entries
+-- (DESIGN 13.9, 13.13): gives whether one did.
 local function graphFocused(action)
-  local graph = graphs.focused()
+  local graph = graphs.focused() or graphs.states()
   if graph then
     graph[action](graph)
     return true
@@ -1224,6 +1225,18 @@ part.showRunning = showRunning
 ---@param focused fun(): onlr.editor.Graph?
 function part.useGraphs(lastGraph, focused)
   graphs.lastGraph, graphs.focused = lastGraph, focused
+end
+
+---Gives the node view the States panel that has the focus, which states.lua calls as it loads (DESIGN 13.13).
+---@param focused fun(): onlr.editor.States?
+function part.useStates(focused)
+  graphs.states = focused
+end
+
+---The States panel that has the focus.
+---@return onlr.editor.States?
+function part.focusedStates()
+  return graphs.states()
 end
 
 ---The overlays of the node view that had the focus last, which the Overlays bar shows (DESIGN 13.3): each one's id, icon, label and

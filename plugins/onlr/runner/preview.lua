@@ -508,6 +508,7 @@ local function answer(name)
     file = info.file,
     description = info.description,
     icon = info.icon,
+    states = info.states,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,

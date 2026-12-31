@@ -336,6 +336,9 @@ function resolve.beyond(decl, under, value)
     return not resolve.isNone(decl, under) and "" or nil
   elseif format.same(value, under) then
     return nil
+  elseif not decl and under == nil and type(value) == "table" and next(value) == nil then
+    -- an empty table that no property declares says nothing, as the places of states that stand where ONLR puts them (DESIGN 13.13)
+    return nil
   elseif decl and decl.kind == "group" and type(under) == "table" and type(value) == "table" then
     local differing = {}
     for _, field in ipairs(decl.fields or {}) do

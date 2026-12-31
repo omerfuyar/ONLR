@@ -1,6 +1,7 @@
 -- Checks the statemachine package (DESIGN 11.17): a machine of the node file's events starts in its initial state, fires
 -- events from the states that they name, refuses others, tells its node stateChanged, takes a script's change of its events,
--- and hands scripts lua-state-machine's own callbacks; ONLR's copy of the library fixes can of an unknown event and todot.
+-- says what changed it last, and hands scripts lua-state-machine's own callbacks; ONLR's copy of the library fixes can of an unknown
+-- event and todot.
 local check = require("check")
 local onlr = require("onlr")
 local statemachine = require("statemachine")
@@ -15,6 +16,7 @@ check.run(function()
 
   check.equal(machine:getState(), "idle", "the machine starts in its initial state")
   check.equal(heard[1], ":>idle", "its node is told stateChanged(nil, nil, initial) on start")
+  check.equal(machine:getLastChange(), nil, "and no event has changed it")
   check.equal(machine:can("lose"), false, "an event that its state does not name cannot be fired")
   check.equal(machine:fire("lose"), false, "and fire refuses it")
   check.equal(machine:getState(), "idle", "and stays")
@@ -23,6 +25,7 @@ check.run(function()
   check.equal(machine:getState(), "chase", "and goes to its state")
   check.equal(heard[2], "see:idle>chase", "its node is told stateChanged(event, from, to)")
   check.ok(machine:is("chase"), "is says the state")
+  check.equal({ machine:getLastChange() }, { "see", "idle", "chase" }, "getLastChange gives the last event and its states")
 
   check.equal(machine:fire("hit"), true, "an event from * is fired from any state")
   check.equal(machine:getState(), "hurt", "to its state")
@@ -56,6 +59,7 @@ check.run(function()
   events[#events + 1] = { name = "rest", from = "chase", to = "sleep" }
   check.equal(machine:can("rest"), true, "an event that a script adds can be fired")
   check.equal(machine:getState(), "chase", "in the state that the machine was in")
+  check.equal(machine:getLastChange(), "see", "whose last change stays the last")
   check.ok(machine:get().onbeforelose ~= nil, "a script's callback is kept")
   check.equal(machine:fire("rest"), true, "and fires")
   check.equal(machine:getState(), "sleep", "to its state")

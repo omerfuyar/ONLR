@@ -663,7 +663,8 @@ function inspectorfile.build(self, out)
     local extra = {}
     for _, node in ipairs(nodes) do
       for name in pairs(node.components[typeName].values) do
-        if not declared[name] and name ~= "enabled" then
+        -- where the States workspace's boxes stand is the diagram's own (DESIGN 13.13)
+        if not declared[name] and name ~= "enabled" and not (info and info.states and name == "places") then
           extra[name] = true
         end
       end
@@ -698,6 +699,13 @@ function inspectorfile.build(self, out)
     end
     if #needLines > 0 then
       headingControls[#headingControls + 1] = headerIcon(cid .. ":needs", "onlr.needs", needSeverity or "textDim", "Needs: " .. table.concat(needLines, ", "), needTargets)
+    end
+    -- a state machine opens in the States workspace, which draws it (DESIGN 13.13)
+    if info and info.states and #paths == 1 then
+      headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.states") }, { id = cid .. ":states", slot = "heading",
+        tooltip = "Show the states in the States workspace", onClick = function()
+          require("states").open(file, paths[1])
+        end })
     end
     local openBtn = openType(cid, typeName)
     if openBtn then

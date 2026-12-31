@@ -422,6 +422,96 @@ function handlers.set(message)
   end
 end
 
+-- The state machine that the States workspace shows (DESIGN 12.6, 13.13), a component of a type that declares editorStates (6.5): the
+-- message that asked for it, the running node that holds it, and what was sent of it last.
+local askedMachine, machineNode, sentMachine ---@type table?, table?, string?
+local machineTime = 0
+
+function handlers.machine(message)
+  askedMachine = (message.node or message.file) and message or nil
+  machineNode, sentMachine, machineTime = nil, nil, 0
+end
+
+---What a type with editorStates has, as component.lua checked it.
+---@class onlr.runner.Machine : onlr.Component
+---@field getState fun(self: table): string
+---@field getLastChange fun(self: table): string?, string?, string?
+---@field can fun(self: table, event: string): boolean
+---@field fire fun(self: table, event: string): boolean
+
+---@return onlr.runner.Machine?
+---@return string? typeName
+local function machineOf(node)
+  for _, r in ipairs(node._records) do
+    if r.type.states then
+      return r.component --[[@as onlr.runner.Machine]], r.type.name
+    end
+  end
+end
+
+-- Whether a running node is made of the asked node of a node file, also through an instance of the file, by the node's own id there, or by
+-- the end of its path, which starts with the instance's.
+local function madeOf(node, asked)
+  local file, path = asked.file, asked.path
+  if not (file and path and node._path) then
+    return false
+  end
+  return node._from == file and node._path == path or node._file == file and node._id == path or node._path:sub(-#path - 1) == "/" .. path
+end
+
+-- The running node whose machine is shown: the one that the user chose, while it has one, else the first that is made of the file's node.
+-- It stays the same as long as it is there.
+local function findMachine(asked)
+  local function walk(node)
+    if madeOf(node, asked) and machineOf(node) then
+      return node
+    end
+    for _, child in ipairs(node._children) do
+      local found = walk(child)
+      if found then
+        return found
+      end
+    end
+  end
+  local node = asked.node and byNumber[asked.node]
+  if node and not node._gone and machineOf(node) then
+    return node
+  end
+  return onlr.tree.top and walk(onlr.tree.top) or nil
+end
+
+-- Sends the shown machine when it changed: its state, and the event that changed it last with the states that it left and entered.
+local function sendMachine()
+  local node = machineNode
+  if not node or node._gone or not machineOf(node) then
+    node = findMachine(askedMachine)
+    machineNode = node
+  end
+  local out = { type = "machine" }
+  if node then
+    local machine, typeName = machineOf(node)
+    ---@cast machine -nil
+    local event, from, to = machine:getLastChange()
+    out.node, out.name, out.component = numberOf(node), node.name, typeName
+    out.file, out.path, out.same = node._from, node._path, madeOf(node, askedMachine)
+    out.state, out.event, out.from, out.to = machine:getState(), event, from, to
+  end
+  local text = link.write(out)
+  if text ~= sentMachine then
+    sentMachine = text
+    link.send(out)
+  end
+end
+
+-- Fires an event of a running machine, as a script does, between two frames; one that cannot be fired any more does nothing.
+function handlers.fire(message)
+  local node = byNumber[message.node]
+  local machine = node and not node._gone and machineOf(node)
+  if machine and machine:can(message.event) then
+    machine:fire(message.event)
+  end
+end
+
 -- Keeps the times of the frame that ended; a paused one ran nothing, so the graph of them stands still and can be read.
 local function keepTimes()
   if state.ran then
@@ -512,6 +602,10 @@ local function frame()
     if view.inFlight < link.IN_FLIGHT and now - view.drawn >= 1 / VIEW_RATE then
       drawView(view, now)
     end
+  end
+  if askedMachine and now - machineTime >= 0.1 then
+    machineTime = now
+    sendMachine()
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now

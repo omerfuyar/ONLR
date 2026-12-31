@@ -225,5 +225,34 @@ return {
         },
       },
     },
+    -- States, as the owner chose on 2026-12-31: the diagram of the chosen node's state machine, between the node hierarchy, which chooses the
+    -- node, and as in the Script workspace, Action, the inspector and a node view over its Game bar (DESIGN 13.13)
+    {
+      name = "States",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 1400,
+            split = "vertical",
+            {
+              share = 3,
+              split = "horizontal",
+              { share = 290, panels = { { type = "onlr.hierarchy" } } },
+              { share = 1110, panels = { { type = "onlr.states" } } },
+            },
+            { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
+          },
+          {
+            share = 600,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { size = 40, panels = { { type = "onlr.game" } } },
+          },
+        },
+      },
+    },
   },
 }
