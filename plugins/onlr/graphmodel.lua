@@ -56,12 +56,33 @@ model.FLOW = "text"
 
 -- The kinds of a graph's properties that the list offers, by the graph's kind (DESIGN 6.8).
 model.PROPERTY_KINDS = {
-  script = { "bool", "integer", "number", "string", "vector", "color", "curve", "list" },
+  script = { "bool", "integer", "number", "string", "choice", "vector", "color", "curve", "image", "sound", "node", "nodeFile", "list" },
   shader = { "bool", "integer", "number", "vector", "vector3", "color", "image", "gradient", "curve" },
 }
 
 -- The kinds that the rows of an ira-script's list may be of, which the properties' list offers under Of (DESIGN 13.9).
-model.ITEM_KINDS = { "bool", "integer", "number", "string", "vector", "color" }
+model.ITEM_KINDS = { "bool", "integer", "number", "string", "vector", "color", "image", "sound", "node", "nodeFile" }
+
+-- A kind of property as the lists and the menus call it, and a list of them.
+function model.kindLabel(kind)
+  return kind == "nodeFile" and "node file" or kind
+end
+
+function model.kindLabels(kinds)
+  local labels = {}
+  for i, kind in ipairs(kinds) do
+    labels[i] = model.kindLabel(kind)
+  end
+  return labels
+end
+
+-- The kinds that name a file or a node, which in an ira-script have no default, as a script's have none (DESIGN 6.2): the inspector sets
+-- them on each node. An ira-shader's image has one.
+local REFERENCES = { image = true, sound = true, node = true, nodeFile = true }
+
+function model.hasDefault(graphKind, kind)
+  return kind ~= "list" and not (graphKind == "script" and REFERENCES[kind])
+end
 
 -- The width of the properties' list, in layout units, which has room for a range's two numbers beside their label.
 model.LIST_WIDTH = 244
@@ -600,6 +621,40 @@ function model.defaultOf(kind)
   end
 end
 
+-- A property's default as its field shows it: a choice without one starts at its first word (DESIGN 6.2).
+function model.shownDefault(p)
+  local words = wires.choices(p)
+  return p.default == nil and words and words[1] or p.default
+end
+
+-- The words that a new choice starts with, so its graph builds at once.
+function model.newWords()
+  return { "first", "second" }
+end
+
+-- The words that a block's input offers in place of a typed text, those of a choice (DESIGN 13.9): Set Property's value, of the choice that
+-- it sets, and an Equal's other side, of the choice that a Get Property gives it. declOf gives the declaration of the property that a block
+-- names, or nil.
+---@param pin onlr.BlockPin
+---@param declOf fun(block: table): table?
+---@return string[]?
+function model.wordsFor(data, types, block, pin, declOf)
+  if pin.kind == "property" then
+    return wires.choices(declOf(block))
+  elseif pin.kind ~= "any" then
+    return nil
+  end
+  local t = wires.typeOf(types, block)
+  for _, other in ipairs(t and t.inputs or {}) do
+    local id = other.kind == "any" and wires.parse(block.inputs and block.inputs[other.name])
+    local from = id and model.blockOf(data, id)
+    local words = from and from.type == "property.get" and wires.choices(declOf(from))
+    if words then
+      return words
+    end
+  end
+end
+
 -- A new property of a kind, named after its kind and a number that no property of the graph has, as curve1, with the kind's default.
 function model.newProperty(data, kind)
   local taken = {}
@@ -610,7 +665,8 @@ function model.newProperty(data, kind)
   while taken[base .. n] do
     n = n + 1
   end
-  return { name = base .. n, kind = kind, default = model.defaultOf(kind), item = kind == "list" and "number" or nil }
+  return { name = base .. n, kind = kind, default = model.defaultOf(kind), item = kind == "list" and "number" or nil,
+    options = kind == "choice" and { choices = model.newWords() } or nil }
 end
 
 -- The kinds that the engine's wires.lua gives each pin of the graph, or none when it cannot tell.

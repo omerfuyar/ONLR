@@ -391,6 +391,16 @@ check.run(function()
       local places = hopper.components.hopper.places
       local at = places[hopper.components.hopper.at]
       check.ok(#places == 5 and hopper.posX == at.x and hopper.posY == at.y, "Get Item gives the hopper the place of its list where it is")
+      -- a choice says which way it goes, and a sound is a source that the lamp's click plays (DESIGN 6.8)
+      local before = hopper.components.hopper.at
+      for _ = 1, 60 do
+        check.frames(1)
+        if hopper.components.hopper.at ~= before then
+          break
+        end
+      end
+      check.equal(hopper.components.hopper.at, (before - 2) % 5 + 1, "a choice of an ira-script's takes the hopper back")
+      check.ok(lamp.components.lamp.click:typeOf("Source"), "a sound of an ira-script's is a LÖVE source")
       check.ok(spot >= 1 and spot <= 6 and spot == math.floor(spot), "a call of love.math.random(min, max), a form of it, rolled a die: " .. tostring(spot))
     elseif root.name == "Effects" then
       local passes = root.components.onlr.shader.passes

@@ -97,7 +97,8 @@ local wires = {}
 ---@field message string
 
 ---The kinds that the value pins of each kind of graph may have, in the order that the editor offers them (DESIGN 6.8). A
----property of another kind, such as a sound, gives a block's pin its own kind, which joins only a pin of the same.
+---property of another kind gives a block's pin that of what a script gets (wires.propertyKind), as a sound a love.Source, which
+---joins a pin of that class.
 wires.KINDS = {
   script = { "bool", "integer", "number", "string", "vector", "color", "image", "node", "table" },
   shader = { "number", "vector", "vector3", "color" },
@@ -166,10 +167,16 @@ wires.CLASSES = {
 -- The kinds that meet in an ira-shader, by their numbers: a number and the vectors of any size (DESIGN 6.8).
 local SIZES = { number = 1, vector = 2, vector3 = 3, color = 4 }
 
--- The kind of a pin that gets a property's value, by the property's kind (DESIGN 6.2): a choice is its chosen text, and a
--- file and a node file their paths, and a list and a group are tables. In an ira-shader an integer is a float, as GLSL's
--- numbers are.
-local function propertyKind(kind, graphKind)
+-- The classes of what a script gets for a file of these kinds, which LÖVE's functions take (DESIGN 6.2); an image's is the kind image.
+local FILES = { sound = "love.Source", font = "love.Font", shader = "love.Shader" }
+
+---The kind of a pin that gets a property's value, by the property's kind (DESIGN 6.2): a choice is its chosen text, a file and a
+---node file their paths, a sound, a font and a shader LÖVE's own objects, which its functions take, and a list and a group tables.
+---In an ira-shader an integer is a float, as GLSL's numbers are.
+---@param kind string
+---@param graphKind "script"|"shader"
+---@return string
+function wires.propertyKind(kind, graphKind)
   if kind == "choice" or kind == "file" or kind == "nodeFile" then
     return "string"
   elseif kind == "list" or kind == "group" then
@@ -177,7 +184,7 @@ local function propertyKind(kind, graphKind)
   elseif kind == "integer" and graphKind == "shader" then
     return "number"
   end
-  return kind
+  return graphKind == "script" and FILES[kind] or kind
 end
 
 local function contains(list, value)
@@ -275,6 +282,27 @@ local function functionPins(list, defaults)
   return pins
 end
 
+---The words of a property that is a choice, or nil for another (DESIGN 6.2).
+---@param property table? one of a graph's properties, or a declaration
+---@return string[]?
+function wires.choices(property)
+  if type(property) == "table" and property.kind == "choice" and type(property.options) == "table"
+    and type(property.options.choices) == "table" then
+    return property.options.choices
+  end
+end
+
+---Whether a Set Property block of a graph's own choice holds a word, typed or chosen, that the choice does not have.
+---@param property table?
+---@param block table
+---@return boolean
+function wires.strange(property, block)
+  local words = wires.choices(property)
+  local value = block.values and block.values.value
+  local wired = block.inputs and (block.inputs.value ~= nil or block.inputs.component ~= nil)
+  return words ~= nil and value ~= nil and not wired and not contains(words, value)
+end
+
 ---The types of a graph's blocks with those of its functions (DESIGN 6.8): a block that uses a function is of the type
 ---function.<its id>, whose pins are the function's, and in the function that is edited, inside, its Inputs block gives the
 ---function's inputs and its Outputs block takes its outputs. A function with flow runs in a flow, in and out.
@@ -363,10 +391,10 @@ local function propertyKindOf(graph, block, t, graphKind)
     return "none"
   elseif block.inputs and block.inputs.component ~= nil then
     local kind = block.values and block.values.kind
-    return type(kind) == "string" and kind ~= "" and propertyKind(kind, graphKind) or "value"
+    return type(kind) == "string" and kind ~= "" and wires.propertyKind(kind, graphKind) or "value"
   end
   local property = propertyOf(graph, block)
-  return property and propertyKind(property.kind, graphKind) or "none"
+  return property and wires.propertyKind(property.kind, graphKind) or "none"
 end
 
 -- The kinds whose values are no tables in Lua, beside LÖVE's classes: a pin of any other, as a vector, a node or a component,
@@ -1539,6 +1567,8 @@ function wires.check(graph, types, graphKind)
       and wires.isName(block.values and block.values.name)) then
       local name = block.values and block.values.name
       say(block.id, name and ("the graph has no property " .. tostring(name)) or (t.label or block.type) .. " names no property")
+    elseif t.property and wires.strange(propertyOf(graph, block), block) then
+      say(block.id, ("%s: %s has no choice %q"):format(t.label or block.type, block.values.name, block.values.value))
     end
     result = result or (t and t.result and block.id)
     if event and not events[event] then

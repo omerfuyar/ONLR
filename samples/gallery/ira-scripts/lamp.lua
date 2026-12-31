@@ -23,6 +23,13 @@ return {
       kind = "number",
       name = "spot",
     },
+    {
+      kind = "sound",
+      name = "click",
+      options = {
+        description = "What a click plays",
+      },
+    },
   },
   blocks = {
     {
@@ -75,6 +82,15 @@ return {
       },
     },
     {
+      id = "gc0000",
+      type = "property.get",
+      x = -520,
+      y = 820,
+      values = {
+        name = "click",
+      },
+    },
+    {
       id = "ge0000",
       type = "property.get",
       x = 220,
@@ -113,10 +129,10 @@ return {
     {
       id = "mp0000",
       type = "event.mousepressed",
-      x = 0,
+      x = -520,
       y = 520,
       flow = {
-        out = "dl0000",
+        out = "pl0000",
       },
     },
     {
@@ -138,6 +154,35 @@ return {
       y = 160,
       inputs = {
         value = "gl0000.value",
+      },
+    },
+    {
+      id = "pl0000",
+      type = "call.function",
+      x = -140,
+      y = 520,
+      call = {
+        code = "play",
+        inputs = {
+          {
+            kind = "love.Source",
+            name = "source",
+          },
+        },
+        label = "Source:play",
+        method = true,
+        outputs = {
+          {
+            kind = "bool",
+            name = "success",
+          },
+        },
+      },
+      flow = {
+        out = "dl0000",
+      },
+      inputs = {
+        source = "gc0000.value",
       },
     },
     {

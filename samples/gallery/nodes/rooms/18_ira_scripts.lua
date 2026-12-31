@@ -65,7 +65,7 @@ return {
       posX = 540,
       posY = 190,
       components = {
-        lamp = {},
+        lamp = { click = "sounds/blip.wav" },
         onlr = {
           paint = { color = { 1, 0.9, 0.45, 1 } },
           shape = { kind = "circle", radius = 18 },
@@ -104,7 +104,7 @@ return {
       posX = 400,
       posY = 290,
       components = {
-        hopper = { places = { { x = 400, y = 290 }, { x = 450, y = 270 }, { x = 500, y = 290 }, { x = 550, y = 270 }, { x = 600, y = 290 } } },
+        hopper = { places = { { x = 400, y = 290 }, { x = 450, y = 270 }, { x = 500, y = 290 }, { x = 550, y = 270 }, { x = 600, y = 290 } }, way = "back" },
         onlr = {
           paint = { color = { 0.8, 0.6, 0.95, 1 } },
           shape = { kind = "circle", radius = 10 },

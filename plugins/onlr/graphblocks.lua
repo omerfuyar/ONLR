@@ -24,6 +24,19 @@ local function blankPicture()
   return blank
 end
 
+-- The properties that a property's block may name: the graph's own, or, when a wire gives it another component, that component's type's,
+-- as the preview answered them (DESIGN 6.8).
+local function propertiesOf(data, kinds, block)
+  local other = block.inputs and block.inputs.component
+  if not other then
+    return data.properties or {}
+  end
+  local from, output = wires.parse(other)
+  local typeName = from and kinds[from] and kinds[from].outputs[output]
+  local info = typeName and project.typeInfo(typeName)
+  return info and info.properties or {}
+end
+
 ---@param self onlr.editor.Graph
 function gblocks.pinRow(self, data, kind, types, kinds, block, t, side, pin)
   local id = model.pinId(block.id, side, pin and pin.name or nil)
@@ -67,6 +80,14 @@ function gblocks.pinRow(self, data, kind, types, kinds, block, t, side, pin)
   if side == "flowIn" then
     return ui.row({ gap = 6, align = "center" }, { element, ui.space({ grow = 1 }) })
   elseif side == "in" then
+    -- a property's declaration, the graph's own, or that of the component that a wire gives the block
+    local function declOf(one)
+      for _, p in ipairs(propertiesOf(data, kinds, one)) do
+        if one.values and p.name == one.values.name then
+          return p
+        end
+      end
+    end
     -- a curve's range is in the block's values beside it, curveRange (DESIGN 13.9)
     local rangeKey = pin.name .. "Range"
     local rawValue = block.values and block.values[pin.name]
@@ -82,7 +103,7 @@ function gblocks.pinRow(self, data, kind, types, kinds, block, t, side, pin)
             b.values[pin.name] = value
           end
         end, block.id .. "." .. pin.name)
-      end, nil, pin.choices, block.values and block.values[rangeKey], function(min, max, points)
+      end, nil, pin.choices or model.wordsFor(data, types, block, pin, declOf), block.values and block.values[rangeKey], function(min, max, points)
         self:change("Change " .. pin.name .. "'s range", function(d)
           local b = model.blockOf(d, block.id)
           if b then
@@ -260,14 +281,7 @@ function gblocks.blockElement(self, data, kind, types, kinds, block)
   if t.property then
     local names, decls, selected = {}, {}, 0
     local other = block.inputs and block.inputs.component
-    local list = data.properties or {}
-    if other then
-      local from, output = wires.parse(other)
-      local typeName = from and kinds[from] and kinds[from].outputs[output]
-      local info = typeName and project.typeInfo(typeName)
-      list = info and info.properties or {}
-    end
-    for _, p in ipairs(list) do
+    for _, p in ipairs(propertiesOf(data, kinds, block)) do
       names[#names + 1] = p.name
       decls[#names] = p
       if block.values and p.name == block.values.name then
@@ -282,6 +296,11 @@ function gblocks.blockElement(self, data, kind, types, kinds, block)
             b.values = b.values or {}
             b.values.name = names[i]
             b.values.kind = other and decls[i].kind or nil
+            -- a choice is set to one of its words, its default at first
+            local words = block.type == "property.set" and wires.choices(decls[i])
+            if words and (b.values.value == nil or wires.strange(decls[i], { values = b.values })) then
+              b.values.value = model.shownDefault(decls[i])
+            end
           end
         end)
       end })

@@ -1008,6 +1008,45 @@ check.run(function()
   fails("Remove Item got an empty table", lists.remove, {}, 1)
   check.equal({ lists.find({ "a", "b" }, "c"), lists.find({ { 1, 0, 0 } }, { 1, 0, 0, 1 }, "color") }, { 0, 1 },
     "Find Item gives 0 for none, and finds a colour by its numbers")
+  -- a sound, an image, a node, a node file and a choice as a graph's properties (DESIGN 6.2, 6.8): each gives what a script gets of it,
+  -- which the calls that take it join, and only a choice has a default, its first word
+  local kinded = {
+    format = 1,
+    properties = {
+      { name = "jump", kind = "sound" }, { name = "face", kind = "image" }, { name = "goal", kind = "node" },
+      { name = "level", kind = "nodeFile" }, { name = "mode", kind = "choice", options = { choices = { "easy", "hard" } } },
+      { name = "faces", kind = "list", item = "image" },
+    },
+    blocks = {
+      { id = "l0ad00", type = "event.load", x = 0, y = 0, flow = { out = "pl4y00" } },
+      { id = "g3tjmp", type = "property.get", x = 0, y = 0, values = { name = "jump" } },
+      { id = "pl4y00", type = "call.function", x = 0, y = 0, inputs = { Source = "g3tjmp.value" }, flow = { out = "sp4wn0" },
+        call = { code = "play", label = "Source:play", method = true, inputs = { { name = "Source", kind = "love.Source" } }, outputs = {} } },
+      { id = "g3tlvl", type = "property.get", x = 0, y = 0, values = { name = "level" } },
+      { id = "sp4wn0", type = "call.function", x = 0, y = 0, inputs = { path = "g3tlvl.value" }, flow = { out = "s3tmod" },
+        call = { code = "onlr.tree.preload", label = "preload", inputs = { { name = "path", kind = "string" } }, outputs = {} } },
+      { id = "s3tmod", type = "property.set", x = 0, y = 0, values = { name = "mode" } },
+    },
+  }
+  check.equal(wires.check(kinded, types, "script"), {}, "a graph with a sound, an image, a node, a node file and a choice")
+  local kindedKinds = wires.kinds(kinded, types, "script")
+  check.equal({ kindedKinds.g3tjmp.outputs.value, kindedKinds.g3tlvl.outputs.value, kindedKinds.s3tmod.inputs.value },
+    { "love.Source", "string", "string" }, "a sound is LÖVE's source, and a node file and a choice are texts")
+  check.equal({ wires.propertyKind("image", "script"), wires.propertyKind("shader", "script"), wires.propertyKind("image", "shader") },
+    { "image", "love.Shader", "image" }, "an image is a kind of its own, and a shader LÖVE's")
+  local kindedLua = assert(graph.lua(kinded, "kinded"))
+  check.ok(kindedLua:find("Kinded.jump = onlr.property.sound()", 1, true) and kindedLua:find("Kinded.goal = onlr.property.node()", 1, true)
+    and kindedLua:find("Kinded.level = onlr.property.nodeFile()", 1, true)
+    and kindedLua:find('Kinded.mode = onlr.property.choice("easy", { choices = { "easy", "hard" } })', 1, true)
+    and kindedLua:find("Kinded.faces = onlr.property.list(onlr.property.image())", 1, true)
+    and kindedLua:find('self.mode = "easy"', 1, true), "as a script writes them, and a choice is set to a word of its own\n" .. kindedLua)
+  assert(load(kindedLua, "kinded"))()
+  kinded.properties[5].default = "hard"
+  check.ok(assert(graph.lua(kinded, "kinded")):find('self.mode = "hard"', 1, true), "its default when it has one")
+  blockOf(kinded, "s3tmod").values.value = "medium"
+  check.equal(wires.check(kinded, types, "script"), { { block = "s3tmod", message = 'Set Property: mode has no choice "medium"' } },
+    "a word that the choice does not have is a problem of its block")
+
   local Bag = graph.loadScript("ira-scripts/bag.lua", "bag")
   local bagFine, bagWhy = pcall(Bag.load, { numbers = { 1, 2 }, at = 9 })
   check.ok(not bagFine and graph.explain(tostring(bagWhy)) == "ira-scripts/bag.lua: block it3m00: Get Item needs an index from 1 to 2, not 9",
