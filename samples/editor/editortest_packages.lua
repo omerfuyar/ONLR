@@ -126,7 +126,31 @@ return Loader
       return #state().dynamicRequires == 0 and state().rects.showDynamic == nil
     end), "removing dynamic require script clears warning")
 
-    -- 2. Remote user-package update checking & downloading (DESIGN 11.2, 13.11)
+    -- 2. What a package's source offers (DESIGN 11.2): the version of a repository's latest release is its tag, whatever the manifest at the
+    -- branch's head says, whose checksum is that archive's only for the same version.
+    local source = dofile("../../../../plugins/onlr/packagesource.lua")
+    local function offered(version, tag, asset)
+      local manifest = source.ofManifest({ version = version, sha256 = "abc", inside = "lib" }, "https://raw.githubusercontent.com/me/lib/HEAD/manifest.lua")
+      local offer = source.ofRelease({ tag_name = tag, zipball_url = "https://api.github.com/zipball/" .. tag, html_url = "https://github.com/me/lib/releases",
+        assets = { { browser_download_url = "https://github.com/me/notes.txt" }, asset and { browser_download_url = asset } or nil } }, manifest)
+      return ("%s %s %s %s"):format(offer.version, offer.archive, tostring(offer.sha256), tostring(offer.inside))
+    end
+    check(offered("1.0.0", "v1.1.0", "https://github.com/me/lib.zip") == "1.1.0 https://github.com/me/lib.zip nil lib",
+      "a newer release has no checksum of an older manifest's: " .. offered("1.0.0", "v1.1.0", "https://github.com/me/lib.zip"))
+    check(offered("1.2.0", "v1.1.0", "https://github.com/me/lib.zip") == "1.1.0 https://github.com/me/lib.zip nil lib",
+      "a manifest that is ahead of the last release offers the release: " .. offered("1.2.0", "v1.1.0", "https://github.com/me/lib.zip"))
+    check(offered("1.1.0", "v1.1.0", "https://github.com/me/lib.tar.gz") == "1.1.0 https://github.com/me/lib.tar.gz abc lib",
+      "the checksum holds for the version that the manifest names")
+    check(offered("1.1.0", "1.1.0") == "1.1.0 https://api.github.com/zipball/1.1.0 nil nil", "without an archive attached, it is GitHub's own")
+    check(source.ofRelease({ message = "Not Found" }) == nil, "a repository without a release offers none")
+    check(source.refused("http://example.com/a.zip") ~= nil and source.refused("http://127.0.0.1.example.com/a.zip") ~= nil
+      and source.refused("http://localhost@example.com/a.zip") ~= nil, "a package does not come over http")
+    check(source.refused("https://example.com/a.zip") == nil and source.refused("http://127.0.0.1:8080/a.zip") == nil
+      and source.refused("http://localhost/a.zip") == nil, "but over https, or from this computer")
+    check(source.ofManifest({ version = "2", archive = "../a.zip" }, "https://example.com/b/manifest.lua").archive == "https://example.com/b/../a.zip",
+      "an archive is found from where its manifest is")
+
+    -- 3. Remote user-package update checking & downloading (DESIGN 11.2, 13.11)
     local server = exporthelp.serverFolder(test)
     help.makeFolder(test, server .. "coolpkg")
     help.makeFolder(test, server .. "tarpkg")
@@ -140,10 +164,12 @@ return Loader
       --   coolpkg: 0.1.0 -> remote 0.2.0 .zip (first bad sha256, then valid sha256)
       --   tarpkg:  0.1.0 -> remote 0.3.0 .tar.gz
       --   pagepkg: 0.1.0 -> remote 0.4.0 with no archive (shows Open button)
+      -- and httppkg, whose source is not a safe address.
       for _, spec in ipairs({
         { name = "coolpkg", ver = "0.1.0", url = base .. "coolpkg/manifest.lua" },
         { name = "tarpkg", ver = "0.1.0", url = base .. "tarpkg/manifest.lua" },
         { name = "pagepkg", ver = "0.1.0", url = base .. "pagepkg/manifest.lua" },
+        { name = "httppkg", ver = "0.1.0", url = "http://packages.test/httppkg/manifest.lua" },
       }) do
         help.makeFolder(test, "packages/" .. spec.name)
         help.write("packages/" .. spec.name .. "/manifest.lua", ([[
@@ -238,9 +264,12 @@ return {
         local s = state()
         return not s.checkingUpdates and s.remoteUpdates.coolpkg and s.remoteUpdates.tarpkg and s.remoteUpdates.pagepkg
       end, 10), "Check updates fetches remote manifests for all user packages")
-      check(state().status == "Found 3 package updates.", "status reports 3 updates: " .. tostring(state().status))
+      check(state().status == "Found 3 package updates. Could not check 1 package; choose it to see why.",
+        "status reports 3 updates and the package that could not be checked: " .. tostring(state().status))
       check(state().rects.Updatecoolpkg ~= nil and state().rects.Updatetarpkg ~= nil and state().rects.Openpagepkg ~= nil,
         "archive packages show Update and manifest-only package shows Open")
+      check(tostring(state().remoteUpdates.httppkg.error):find("https://", 1, true) ~= nil and state().rects.Updatehttppkg == nil,
+        "a source over http is refused, and says why: " .. tostring(state().remoteUpdates.httppkg.error))
 
       -- Bad SHA-256 refuses the update and keeps 0.1.0 untouched
       click("Updatecoolpkg")
@@ -299,7 +328,7 @@ return {
       -- Re-checking now reports only 1 update left (pagepkg)
       click("checkUpdates")
       check(waitUntil(test, function()
-        return not state().checkingUpdates and state().status == "Found 1 package update."
+        return not state().checkingUpdates and state().status:find("^Found 1 package update%.") ~= nil
       end, 10), "after updating coolpkg and tarpkg, only pagepkg remains older: " .. tostring(state().status))
     end
 
