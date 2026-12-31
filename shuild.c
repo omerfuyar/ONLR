@@ -723,11 +723,6 @@ static void AddEditorTest(const char *path, SHUFileType type, void *data)
     // the part's name, such as git of editortest_git.lua; editortest.lua has none
     char *part = length > 14 ? SHU_UtilFormat("%.*s", (int)(length - 15), file + 11) : "";
 
-    if (SHUM_HOST_WINDOWS && strcmp(part, "android") == 0)
-    {
-        return;
-    }
-
     char *id = part[0] != '\0' ? SHU_UtilFormat("%s-%s", name, part) : SHU_UtilFormat("%s", name);
     char *work = SHU_UtilFormat("build/tests/work/%s/", id);
     CopyFolder(SHU_UtilFormat("samples/%s/", name), work);
