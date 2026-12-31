@@ -937,8 +937,8 @@ local function updateRemotePackage(name, done)
     end
     remoteUpdates[name] = nil
     syncManifestPackages({ name }, {})
-    local ver = type(manifest.version) == "string" and (" " .. manifest.version) or ""
-    cache.say(("Updated %s%s from %s in packages/%s/."):format(name, ver, remote.archive, name))
+    local says, wrong = packagesource.updated(name, manifest.version, remote)
+    cache.say(says, nil, wrong and "warn" or nil)
     remoteUpdating[name] = nil
     packagesChanged()
     if done then
