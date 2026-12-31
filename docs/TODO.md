@@ -101,7 +101,31 @@ Pending areas, planned with the owner before building:
 
 ## Review
 
-Recommendations from reviews of what was merged since 2026-12-23, `853b381` to `f76ac9e`, and of the editor as a user meets it, updated 2026-12-27. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
+Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `0ccf3ff`, updated 2026-12-31. P1 is a bug, or a design flaw that grows with each feature; P2 is worth doing before the first release; P3 when the code is touched. Each was checked at the lines it names. An item marked **Design** is a choice for the owner, who makes it when the item is built: it names the ways.
+
+**Engine and packages**
+
+- **P1 · Each changed tile builds all of its grid's boxes again.** `packages/bump/components/body.lua:189`, `packages/physics/components/collider.lua:289`, both in `tileChanged`, which `Grid:set` and `Grid:update` send once for each cell. Measured offscreen on a checkerboard of 100 × 100 cells: one cell takes physics 47.6 ms and bump 10 ms, and 20 cells in one frame take physics 3.8 s and bump 200 ms; on 40 × 40, 4.1 ms and 170 ms, and 5 ms and 31 ms. So a game that digs or builds stutters, the more so the larger its map. `tileChanged` should only note the cells, and the boxes be made once before they are next used: bump's before a `move` or a question to the world, physics' before the step, so a wall still stops a body in the same frame. Then only the boxes that the cells touch, not the grid's all. The comment at `collider.lua:122` and DESIGN 11.7 say what it does now. Size: M.
+- **P2 · A save keeps a translated text's words, not its id.** `packages/onlr/library/save.lua`, `encodeValue`, `componentsOf` and `stateOf`. Proved: a text whose id is "start" is saved as "Start", and stays so after the player chooses German and loads. Save the id while the words shown are the engine's own, as `onlr.library.translate` knows them, and give it back through it. Size: S.
+- **P3 · A tween's preview waits for its delay at each turn of a pingpong; the game waits only once.** `packages/flux/components/tweens.lua:208` `previewPeriod` and `:534`. Size: S.
+- **P3 · `tweens:stop(node)` does not stop a named tween of the alpha.** `packages/flux/components/tweens.lua:172`: its target is a table of its own, not the node. Size: S.
+- **P3 · A pulley's ratio of 0 is an error when the game runs, where the inspector kept it above 0 before.** `packages/physics/components/joint.lua:83`: `ratio` lost its `min` of 0.01 when gears, which take a negative one, came to share it. Give the gear a property of its own, or say so in the inspector. Size: S.
+
+**Export**
+
+- **P3 · A click on the `.desktop` file of a `.tar.gz` export starts nothing.** `plugins/onlr/export_worker.lua:663` `desktopEntry`: its `Exec` is the program's name alone, which a desktop looks up in `PATH`. In the archive it needs a way to its own folder, or the file only helps those who install it, which a README line should then say. Size: S.
+
+**Packages and tiles in the editor**
+
+- **P1 · A package's update from a GitHub release is refused when its manifest names a checksum.** `plugins/onlr/projectpackages.lua:756`: `useRel and nil or fromManifest.sha256` always gives the manifest's, as `nil or y` is `y`, so the release's archive is checked against another archive's sum; `inside`, one line below, has the same fault. An `if` in place of both. Size: S.
+- **P2 · A GitHub package offers one version and downloads another.** `plugins/onlr/projectpackages.lua:751`: when the manifest at the branch's head is newer than the last release and names no `archive`, its version is offered with the older release's archive, so after the update the same one is offered again. What is offered is the release's, so its tag is the version. Size: S.
+- **P2 · A package's code may come over plain `http://`.** `plugins/onlr/projectpackages.lua:642` `isHttpUrl`: anyone between the user and the server can change the archive, and the `sha256`, which comes the same way. Take `https://` alone, and say why another is refused; the guide and DESIGN 11.2 name both. Size: S.
+- **P3 · The Packages panel keeps room for the details though no package is chosen,** so the list is cut while there is room below it. `plugins/onlr/packagepanel.lua`, `chosenScroll`, 230 high always. Size: S.
+- **P3 · The sample `tilemap` shows ONLR's own warning.** Its node Ground has `bump.body` beside `physics.body` and `physics.collider`, which conflict, so the inspector says so in red of a project that users learn from. Two nodes, one for each package. Size: S.
+- **P3 · A service opens an empty node view for a file that is no node file.** `onlr.openFile` of a tileset shows the view with that name and no word. Open what the file is, as a double click in Files does. Size: S.
+- **P3 · Hovers and tooltips show words that are not for users.** The doc comments at `packages/onlr/components/grid.lua:538`, `:550`, `:567`, `:615`, `:662` and `packages/flux/components/tweens.lua:508` end with "(DESIGN 11.7)" or "(DESIGN 11.8)"; and "declarative", "Monotonic revision counter", "Tangent-space", "Cross-axis", "Type-2" stand in doc comments, tooltips or the guide's package table. Say what each does, as the other texts do. Size: S.
+- **P3 · Design · A tile's box stands twice in the inspector.** Collision's "Full box" and the property `collidable` are one value: a click on one changes the other. Either Collision alone holds it, and `collidable` is no longer offered as a property but read from old files, which is simpler to understand; or both stay, and the property's row says that Collision sets it. Size: S.
+- **P3 · Design · A tile's frames move with ↑ and ↓, and no other list of the inspector can be put in another order.** Either every list gets a way to do it, by a drag of its item's name as a component's heading drags, and the tile's frames the same one; or the frames keep their arrows, as only they need an order. Size: M or none.
 
 **Runner and link**
 
