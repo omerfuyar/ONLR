@@ -652,6 +652,19 @@ return {
   test.call("ecs.layout.close")
   test.call("onlr.openGraph", "ira-scripts/door.lua")
   test.wait(0.3)
+  -- an ira-script that another program changes on disk is a type that changed, as a script is: the preview loads it anew (DESIGN 13.9)
+  local function writePace(property)
+    help.write("ira-scripts/pace.lua", ('---@type onlr.Graph\nreturn {\n  format = 1,\n  properties = { { name = "%s", kind = "number", default = 1 } },\n  blocks = {},\n}\n'):format(property))
+  end
+  local function firstProperty()
+    local info = test.call("onlr.typeInfo", "pace")
+    return info and info.properties and info.properties[1] and info.properties[1].name
+  end
+  writePace("slow")
+  check(waitUntil(function() return firstProperty() == "slow" end, 15), "the preview answers of a new graph's property")
+  writePace("fast")
+  check(waitUntil(function() return firstProperty() == "fast" end, 15), "a property that another program renamed in the graph reaches the preview: " .. tostring(firstProperty()))
+  os.remove("ira-scripts/pace.lua")
   os.remove("ira-scripts/scopes.lua")
   os.remove("shared/calc.lua")
   -- Convert to script asks, then writes components/door.lua and moves the graph to the trash; the panel shows no graph then
