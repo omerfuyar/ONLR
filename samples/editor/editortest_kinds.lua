@@ -115,6 +115,10 @@ return {
   -- the inspector shows both on a node, as a script's
   test.call("ecs.workspace.switch1")
   test.call("onlr.choose", "nodes/start.lua", { "aaaaaa" }, false, false)
+  -- the preview answers what the saved graph declares in its own time
+  test.waitUntil(function()
+    return test.panel(panelOf(test, "onlr.inspector")).test.rects["aaaaaa:chooser:mode"] ~= nil
+  end, 10, "the inspector shows the graph's properties")
   test.click(help.inspected(test, "aaaaaa:chooser:mode"))
   test.wait(0.2)
   test.choose("choice3")
