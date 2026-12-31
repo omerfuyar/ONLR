@@ -23,6 +23,7 @@ local onlr = require("onlr")
 ---@field private _changed integer[]? the cells that update gathers, column and row after each other, kept between frames
 ---@field private _moving {index: integer, column: integer, row: integer, tile: integer, shown: integer}[] the animated cells in the batch
 ---@field private _movingAt table<integer, integer>? index in _moving by cell key (row * 65536 + column)
+---@field private _shapes table? the collision shapes, and what they were read from (_collide)
 ---@field private _buildCount integer? number of full SpriteBatch rebuilds (for tests)
 ---@field private _time number the seconds that its animations have played
 local Grid = {}
@@ -91,8 +92,14 @@ local function readRow(self, text, row, columns)
   return values, flips
 end
 
--- Marks a single cell for partial SpriteBatch update (skipped when a full rebuild is already pending).
+-- Marks a single cell for partial SpriteBatch update (skipped when a full rebuild is already pending), and its row for the collision
+-- shapes, which are read again when they are next asked for.
 function Grid:_markCell(column, row)
+  local shapes = self._shapes
+  if shapes and not shapes.changed[row] then
+    shapes.changed[row] = true
+    shapes.dirty[#shapes.dirty + 1] = row
+  end
   if self._fullDirty or not self._batch then
     return
   end
@@ -118,6 +125,9 @@ function Grid:_fresh(changed)
       self._read[r] = cells[r]
     end
     self._fullDirty = true
+    if self._shapes then
+      self._shapes.all = true
+    end
     self._version = (self._version or 0) + 1
     if changed and old then
       local oldRows = size and size[2] or 0
@@ -448,81 +458,289 @@ local function quant(v)
   return math.floor(v * 1e4 + 0.5)
 end
 
--- Joins neighbouring aligned axis-aligned rectangles first horizontally, then vertically, so sliding bodies do not catch at
--- seams between adjacent tiles (DESIGN 11.7). Each merged entry keeps the list of cells (column, row pairs) that formed it.
-local function mergeRects(rects)
-  if #rects <= 1 then
-    if rects[1] then
-      rects[1].colMax, rects[1].rowMax = nil, nil
-    end
-    return rects
+-- The grid's collision shapes (DESIGN 11.7). Neighbouring aligned rectangles are joined first across, then down, so a sliding body
+-- does not catch at the seams between tiles. They are kept between changes: a run is what a row's rectangles join to, a chain the
+-- runs that join down, and each chain is a shape. A changed cell reads its row's runs again, and only the chains of the runs that
+-- went or came are made anew, so a change costs a row, however large the grid is.
+
+---@class onlr.GridShape: onlr.TileShape
+---@field column integer the first of the columns that it covers
+---@field row integer the first of the rows that it covers
+---@field columns integer
+---@field rows integer
+---@field tile integer? the tile of a shape that is no rectangle
+
+---@class onlr.grid.Run a row's neighbouring rectangles of the same height, joined across
+---@field x number
+---@field y number
+---@field width number
+---@field height number
+---@field row integer
+---@field first integer its first column
+---@field last integer its last column
+---@field below onlr.grid.Run? the next of the row's runs that begins at the same x
+---@field chain onlr.grid.Chain?
+---@field kept boolean?
+
+---@class onlr.grid.Chain
+---@field [integer] onlr.grid.Run from the top
+---@field shape onlr.GridShape?
+---@field gone boolean?
+
+---@class onlr.grid.Row
+---@field runs onlr.grid.Run[]
+---@field lefts table<integer, onlr.grid.Run> its runs by where they begin
+---@field others table<integer, {tile: integer, flips: integer, shapes: onlr.GridShape[]}> its cells with other shapes than rectangles
+
+local function takeShape(state, shape)
+  local at, list = state.at[shape], state.shapes
+  local last = list[#list]
+  list[at], state.at[last] = last, at
+  list[#list], state.at[shape] = nil, nil
+  for follow in pairs(state.followers) do
+    follow:_went(shape)
   end
-  table.sort(rects, function(a, b)
-    local ay, by = quant(a.y), quant(b.y)
-    if ay ~= by then
-      return ay < by
+end
+
+local function giveShape(state, shape)
+  local at = #state.shapes + 1
+  state.shapes[at], state.at[shape] = shape, at
+  for follow in pairs(state.followers) do
+    follow:_came(shape)
+  end
+end
+
+-- Takes the shape of a chain that changes, which gets another when all of the changed rows are read.
+local function loosen(state, chain)
+  if chain.shape then
+    takeShape(state, chain.shape)
+    chain.shape = nil
+    state.loose[#state.loose + 1] = chain
+  end
+end
+
+local function newChain(state)
+  local chain = {}
+  state.loose[#state.loose + 1] = chain
+  return chain
+end
+
+-- A run that went: what was above it and what was below it are chains of their own.
+local function takeRun(state, run)
+  local chain = run.chain
+  loosen(state, chain)
+  local rest ---@type onlr.grid.Chain?
+  local place = 1
+  while chain[place] ~= run do
+    place = place + 1
+  end
+  for i = place, #chain do
+    if i > place then
+      rest = rest or newChain(state)
+      rest[#rest + 1], chain[i].chain = chain[i], rest
     end
-    local ah, bh = quant(a.height), quant(b.height)
-    if ah ~= bh then
-      return ah < bh
-    end
-    return a.x < b.x
-  end)
-  local horiz = { rects[1] }
-  for i = 2, #rects do
-    local cur = rects[i]
-    local prev = horiz[#horiz]
-    if math.abs(prev.y - cur.y) <= EPS and math.abs(prev.height - cur.height) <= EPS
-      and math.abs((prev.x + prev.width) - cur.x) <= EPS then
-      prev.width = (cur.x + cur.width) - prev.x
-      prev.column = math.min(prev.column, cur.column)
-      prev.row = math.min(prev.row, cur.row)
-      prev.colMax = math.max(prev.colMax, cur.colMax)
-      prev.rowMax = math.max(prev.rowMax, cur.rowMax)
-      local pc, cc = prev.cells, cur.cells
-      for k = 1, #cc do
-        pc[#pc + 1] = cc[k]
+    chain[i] = nil
+  end
+  run.chain = nil
+  chain.gone = #chain == 0
+end
+
+-- The run of a chain in this row or the one beside it that touches a run's top or bottom side, as wide as it.
+local function touching(state, run, step)
+  local edge = step < 0 and run.y or run.y + run.height
+  for row = run.row, run.row + step, step do
+    local other = state.rows[row] and state.rows[row].lefts[quant(run.x)]
+    while other do
+      if other ~= run and other.chain and math.abs(other.width - run.width) <= EPS
+        and math.abs((step < 0 and other.y + other.height or other.y) - edge) <= EPS then
+        return other
       end
-    else
-      horiz[#horiz + 1] = cur
+      other = other.below
     end
   end
-  table.sort(horiz, function(a, b)
-    local ax, bx = quant(a.x), quant(b.x)
-    if ax ~= bx then
-      return ax < bx
+end
+
+-- A run that came joins the chain that ends above it and the one that begins below it.
+local function giveRun(state, run)
+  local above, below = touching(state, run, -1), touching(state, run, 1)
+  local chain = above and above.chain[#above.chain] == above and above.chain or nil
+  if chain then
+    loosen(state, chain)
+  else
+    chain = newChain(state)
+  end
+  chain[#chain + 1], run.chain = run, chain
+  local under = below and below.chain[1] == below and below.chain or nil
+  if under then
+    loosen(state, under)
+    for i = 1, #under do
+      chain[#chain + 1], under[i].chain = under[i], chain
+      under[i] = nil
     end
-    local aw, bw = quant(a.width), quant(b.width)
-    if aw ~= bw then
-      return aw < bw
-    end
-    return a.y < b.y
-  end)
-  local out = { horiz[1] }
-  for i = 2, #horiz do
-    local cur = horiz[i]
-    local prev = out[#out]
-    if math.abs(prev.x - cur.x) <= EPS and math.abs(prev.width - cur.width) <= EPS
-      and math.abs((prev.y + prev.height) - cur.y) <= EPS then
-      prev.height = (cur.y + cur.height) - prev.y
-      prev.column = math.min(prev.column, cur.column)
-      prev.row = math.min(prev.row, cur.row)
-      prev.colMax = math.max(prev.colMax, cur.colMax)
-      prev.rowMax = math.max(prev.rowMax, cur.rowMax)
-      local pc, cc = prev.cells, cur.cells
-      for k = 1, #cc do
-        pc[#pc + 1] = cc[k]
+    under.gone = true
+  end
+end
+
+-- Reads a row's runs, and the cells of it that have other shapes. A cell whose tile and flips are as before keeps its shapes.
+local function readShapes(grid, row, before)
+  local tileset = grid.tileset
+  local w, h, count = tileset.tileWidth, tileset.tileHeight, tileset.count
+  local line, flipLine = grid._values[row], grid._flips[row]
+  local top = (row - 1) * h
+  local runs, others, plain, joined = {}, {}, true, nil
+  for column = 1, grid.columns do
+    local tile = line[column]
+    local filled = tile > 0 and tile <= count
+    local custom = filled and tileset:getShapes(tile) or nil
+    if custom then
+      plain, joined = false, nil
+      local flips = flipLine[column]
+      local kept = before and before.others[column]
+      kept = kept and kept.tile == tile and kept.flips == flips and kept or nil
+      local shapes = {}
+      for _, shape in ipairs(custom) do
+        if shape.kind == "rectangle" then
+          local s = transformShape(shape, w, h, flips, (column - 1) * w, top)
+          runs[#runs + 1] = { x = s.x, y = s.y, width = s.width, height = s.height, row = row, first = column, last = column }
+        elseif not kept then
+          local s = transformShape(shape, w, h, flips, (column - 1) * w, top)
+          s.column, s.row, s.columns, s.rows, s.tile = column, row, 1, 1, tile
+          shapes[#shapes + 1] = s
+        end
       end
+      if kept or #shapes > 0 then
+        others[column] = kept or { tile = tile, flips = flips, shapes = shapes }
+      end
+    elseif not filled or tileset:getProperties(tile).collidable ~= true then
+      joined = nil
+    elseif joined then
+      joined.width, joined.last = joined.width + w, column
     else
-      out[#out + 1] = cur
+      joined = { x = (column - 1) * w, y = top, width = w, height = h, row = row, first = column, last = column }
+      runs[#runs + 1] = joined
     end
   end
-  for _, r in ipairs(out) do
-    r.columns = r.colMax - r.column + 1
-    r.rows = r.rowMax - r.row + 1
-    r.colMax, r.rowMax = nil, nil
+  if not plain and #runs > 1 then
+    table.sort(runs, function(a, b)
+      local ay, by = quant(a.y), quant(b.y)
+      if ay ~= by then
+        return ay < by
+      end
+      local ah, bh = quant(a.height), quant(b.height)
+      if ah ~= bh then
+        return ah < bh
+      end
+      return a.x < b.x
+    end)
+    local out = { runs[1] }
+    for i = 2, #runs do
+      local run, prev = runs[i], out[#out]
+      if math.abs(prev.y - run.y) <= EPS and math.abs(prev.height - run.height) <= EPS
+        and math.abs(prev.x + prev.width - run.x) <= EPS then
+        prev.width = run.x + run.width - prev.x
+        prev.first, prev.last = math.min(prev.first, run.first), math.max(prev.last, run.last)
+      else
+        out[#out + 1] = run
+      end
+    end
+    runs = out
   end
-  return out
+  return runs, others
+end
+
+-- Reads a row again, and changes only what differs from what it had.
+local function readRowShapes(grid, state, row)
+  local before = state.rows[row]
+  local runs, others = readShapes(grid, row, before)
+  if before then
+    for i, run in ipairs(runs) do
+      local old = before.lefts[quant(run.x)]
+      while old and (old.kept or math.abs(old.width - run.width) > EPS or math.abs(old.y - run.y) > EPS
+        or math.abs(old.height - run.height) > EPS) do
+        old = old.below
+      end
+      if old then
+        old.kept, old.first, old.last = true, run.first, run.last
+        runs[i] = old
+      end
+    end
+    for _, run in ipairs(before.runs) do
+      if not run.kept then
+        takeRun(state, run)
+      end
+      run.kept, run.below = nil, nil
+    end
+  end
+  local lefts = {}
+  for _, run in ipairs(runs) do
+    local x = quant(run.x)
+    run.below, lefts[x] = lefts[x], run
+  end
+  state.rows[row] = { runs = runs, lefts = lefts, others = others }
+  for _, run in ipairs(runs) do
+    if not run.chain then
+      giveRun(state, run)
+    end
+  end
+  for column = 1, grid.columns do
+    local old, now = before and before.others[column], others[column]
+    if old ~= now then
+      for _, shape in ipairs(old and old.shapes or {}) do
+        takeShape(state, shape)
+      end
+      for _, shape in ipairs(now and now.shapes or {}) do
+        giveShape(state, shape)
+      end
+    end
+  end
+end
+
+-- The shape of a chain: the rectangle around its runs, with the cells that it covers.
+local function shapeOf(chain)
+  local top, bottom = chain[1], chain[#chain]
+  local first, last = top.first, top.last
+  for i = 2, #chain do
+    first, last = math.min(first, chain[i].first), math.max(last, chain[i].last)
+  end
+  return {
+    kind = "rectangle", x = top.x, y = top.y, width = top.width, height = bottom.y + bottom.height - top.y,
+    column = first, row = top.row, columns = last - first + 1, rows = bottom.row - top.row + 1,
+  }
+end
+
+-- Brings the collision shapes up to date with the cells: the rows that changed, or all for another tileset or size.
+function Grid:_collide()
+  local state = self._shapes
+  if not state then
+    state = { followers = setmetatable({}, { __mode = "k" }), shapes = {}, at = {}, rows = {}, dirty = {}, changed = {}, loose = {} }
+    self._shapes = state
+  end
+  self:_fresh()
+  local tileset = self.tileset
+  if state.all or state.tileset ~= tileset then
+    for i = #state.shapes, 1, -1 do
+      takeShape(state, state.shapes[i])
+    end
+    state.rows, state.dirty, state.changed, state.all, state.tileset = {}, {}, {}, nil, tileset
+    for row = 1, tileset and self.rows or 0 do
+      readRowShapes(self, state, row)
+    end
+  elseif #state.dirty > 0 then
+    for i, row in ipairs(state.dirty) do
+      state.dirty[i], state.changed[row] = nil, nil
+      if tileset then
+        readRowShapes(self, state, row)
+      end
+    end
+  end
+  for i, chain in ipairs(state.loose) do
+    if not chain.gone and not chain.shape then
+      chain.shape = shapeOf(chain)
+      giveShape(state, chain.shape)
+    end
+    state.loose[i] = nil
+  end
+  return state
 end
 
 local function entryValue(entry)
@@ -659,53 +877,57 @@ function Grid:getShapes(column, row)
   return {}
 end
 
----Get all collision shapes across the grid in grid-local pixels, with adjacent aligned rectangles merged (DESIGN 11.7).
----Each entry has the fields of onlr.TileShape plus column, row, columns, rows, tile (for non-merged shapes), and cells (flat col, row pairs).
----@return table[]
+---Get all collision shapes across the grid in grid-local pixels, with adjacent aligned rectangles merged. Read-only.
+---@return onlr.GridShape[]
 function Grid:getCollisionShapes()
-  local tileset = self.tileset
-  if not tileset then
-    return {}
+  return self:_collide().shapes
+end
+
+---What changed in a grid's collision shapes since the last time that it was asked.
+---@class onlr.GridFollow
+---@field private grid onlr.grid
+---@field private gone onlr.GridShape[]
+---@field private came onlr.GridShape[]
+---@field private at table<onlr.GridShape, integer> where a shape that came is in came
+local Follow = {}
+Follow.__index = Follow
+
+function Follow:_came(shape)
+  self.came[#self.came + 1] = shape
+  self.at[shape] = #self.came
+end
+
+-- One that came and went between two calls is told in neither list.
+function Follow:_went(shape)
+  local at = self.at[shape]
+  if not at then
+    self.gone[#self.gone + 1] = shape
+    return
   end
-  self:_fresh()
-  local w, h = tileset.tileWidth, tileset.tileHeight
-  local rects, others = {}, {}
-  for row = 1, self.rows do
-    local line, flipLine = self._values[row], self._flips[row]
-    local oy = (row - 1) * h
-    for column = 1, self.columns do
-      local tile = line[column]
-      if tile and tile > 0 and tile <= tileset.count then
-        local ox = (column - 1) * w
-        local custom = tileset:getShapes(tile)
-        if custom then
-          local flips = flipLine[column]
-          for _, shape in ipairs(custom) do
-            local s = transformShape(shape, w, h, flips, ox, oy)
-            s.column, s.row, s.columns, s.rows, s.tile = column, row, 1, 1, tile
-            s.cells = { column, row }
-            if s.kind == "rectangle" then
-              s.colMax, s.rowMax = column, row
-              rects[#rects + 1] = s
-            else
-              others[#others + 1] = s
-            end
-          end
-        elseif tileset:getProperties(tile).collidable == true then
-          rects[#rects + 1] = {
-            kind = "rectangle", x = ox, y = oy, width = w, height = h,
-            column = column, row = row, columns = 1, rows = 1, colMax = column, rowMax = row,
-            cells = { column, row },
-          }
-        end
-      end
-    end
+  local last = self.came[#self.came]
+  self.came[at], self.at[last] = last, at
+  self.came[#self.came], self.at[shape] = nil, nil
+end
+
+---Get the shapes that went and those that came since the last call; the first call gives them all.
+---@return onlr.GridShape[] gone, onlr.GridShape[] came
+function Follow:changes()
+  self.grid:_collide()
+  local gone, came = self.gone, self.came
+  self.gone, self.came, self.at = {}, {}, {}
+  return gone, came
+end
+
+---Follow the grid's collision shapes, to change only what a changed tile changes.
+---@return onlr.GridFollow
+function Grid:followCollision()
+  local state = self:_collide()
+  local follow = setmetatable({ grid = self, gone = {}, came = {}, at = {} }, Follow)
+  for _, shape in ipairs(state.shapes) do
+    follow:_came(shape)
   end
-  local out = mergeRects(rects)
-  for _, s in ipairs(others) do
-    out[#out + 1] = s
-  end
-  return out
+  state.followers[follow] = true
+  return follow
 end
 
 ---Set the tile ID and optional flip flags at a 1-based grid cell.
