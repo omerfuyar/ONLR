@@ -890,6 +890,23 @@ function fromGame.warning(message)
   sayWarning("game", message)
 end
 
+-- The changed files as the console names them: a few, and how many more there are, as after git changed many at once.
+local function filesText(files)
+  local shown = table.concat(files, ", ", 1, math.min(#files, 3))
+  return #files > 3 and ("%s and %d more files"):format(shown, #files - 3) or shown
+end
+
+-- The game runs the new code of files that changed, or says which it takes only when it starts (DESIGN 12.7).
+function fromGame.code(message)
+  local swapped, later = message.swapped, message.later
+  if swapped[1] then
+    console.add(("%s %s in the game now."):format(filesText(swapped), #swapped == 1 and "is" or "are"), "info", nil, "onlr")
+  end
+  if later[1] then
+    console.add(("The game takes %s at the next Play."):format(filesText(later)), "info", nil, "onlr")
+  end
+end
+
 function fromGame.error(message)
   readPrinted(assert(game))
   local where = message.file and (message.file .. (message.line and (":" .. message.line) or "") .. ": ") or ""
@@ -973,6 +990,20 @@ function runners.step()
     runners.running.paused = true
     send(game, { type = "step" })
     ecs.event.emit("onlr.state")
+  end
+end
+
+---Tells the running game which files changed on disk, so it runs the new code of its scripts (DESIGN 12.7).
+---@param paths string[]
+function runners.swapCode(paths)
+  local files = {}
+  for _, path in ipairs(paths) do
+    if path:match("%.lua$") then
+      files[#files + 1] = path
+    end
+  end
+  if game and files[1] and not runners.running.halted then
+    send(game, { type = "code", files = files })
   end
 end
 

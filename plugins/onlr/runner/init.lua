@@ -208,6 +208,10 @@ end
 ---Called from onlr.conf, after the manifest's settings.
 ---@param t table what love.conf gets
 function runner.conf(t)
+  if options.mode == "game" then
+    -- before the game loads a file, so each is noted as it loads (DESIGN 12.7)
+    part("swap").start()
+  end
   if options.mode == "preview" then
     -- The preview draws into canvases and shows nothing, so it waits for no screen.
     t.window.vsync = 0
@@ -242,7 +246,7 @@ function runner.start(onlr)
     if options.touch then
       part("touch")()
     end
-    part("game").start(onlr, options)
+    part("game").start(onlr, options, report)
   end
 end
 

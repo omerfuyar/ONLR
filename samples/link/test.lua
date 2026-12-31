@@ -833,6 +833,7 @@ end
 check.run(function()
   reading()
   touch()
+  require("swapping")()
   preview()
   outOfView()
   particleCullingView()
