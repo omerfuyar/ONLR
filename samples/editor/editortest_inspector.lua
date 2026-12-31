@@ -545,7 +545,7 @@ return {
     end, 4), "a rectangle shows its width only")
 
     -- a multiline text, as onlr.text's, shows all its lines, and Shift+Return starts one (DESIGN 6.2, 13.4)
-    test.call("onlr.addComponent", "nodes/start.lua", "bbbbbb", "onlr.text")
+    help.act(test, "addComponent", "nodes/start.lua", "bbbbbb", "onlr.text")
     test.call("onlr.choose", "nodes/start.lua", { "bbbbbb" })
     waitUntil(test, function()
       return test.panel(panelOf(test, "onlr.inspector")).test.rects["bbbbbb:onlr.text:text"] ~= nil
@@ -571,7 +571,7 @@ return {
       end
       local function give(path, typeName, values)
         for name, value in pairs(values) do
-          local ok = test.call("onlr.setProperty", START, { path }, typeName, name, value)
+          local ok = help.act(test, "setProperty", START, { path }, typeName, name, value)
           check(ok.ok, tostring(ok.error))
         end
       end

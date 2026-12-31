@@ -219,8 +219,8 @@ end
 
 -- What the list of blocks offers (DESIGN 13.9): each type that the graph's kind offers, and in an ira-script each call of the
 -- annotations (calls.lua), as a call's block, with its place in the submenus. Each is { name, t, call, place }.
----@param self onlr.editor.Graph
-function menus.offers(self, kind, types)
+---@param kind string script or shader
+function menus.offersOf(kind, types)
   local list = {}
   for name, t in pairs(types) do
     local fits = false
@@ -235,7 +235,6 @@ function menus.offers(self, kind, types)
   local messageType = types["event.message"]
   if messageType and kind == "script" then
     local ok, messages = pcall(calls.messages)
-    self.messages = nil
     for _, m in ipairs(ok and messages or {}) do
       list[#list + 1] = { name = "event.message", t = messageType, label = m.label, group = m.place, tooltip = m.doc,
         values = { name = m.name, arguments = m.arguments } }
@@ -249,6 +248,13 @@ function menus.offers(self, kind, types)
     end
   end
   return list
+end
+
+-- What the list of blocks offers, with the messages read again, as the packages may have changed.
+---@param self onlr.editor.Graph
+function menus.offers(self, kind, types)
+  self.messages = nil
+  return menus.offersOf(kind, types)
 end
 
 -- Adds a block of an offer at a place of the board, joined to the pin that a dropped wire came from, through the new block's pin

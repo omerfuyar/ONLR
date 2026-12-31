@@ -135,9 +135,10 @@ end
 
 -- The watched nodes' places and their components' values, with the types in the order that they run in, and for a node that a node file
 -- made, that file and the node's path of ids in it, where the inspector's Keep writes a value (DESIGN 12.6).
-local function values()
+---@param asked integer[] the nodes' numbers
+local function values(asked)
   local list = {}
-  for _, n in ipairs(watched) do
+  for _, n in ipairs(asked) do
     local node = byNumber[n]
     if node and not node._gone then
       local components, order = {}, {}
@@ -257,6 +258,9 @@ end
 
 local handlers = {}
 
+-- What holds a game that nobody sees (DESIGN 12.8, runner/held.lua); nil in one that the user plays.
+local held ---@type table?
+
 -- The runner's function that sends an error to the editor (runner/init.lua).
 ---@type fun(message: any, traceback: string?)
 local report
@@ -327,6 +331,9 @@ end
 
 function handlers.stop()
   love.event.quit(0)
+  if held then
+    held.over = true
+  end
 end
 
 function handlers.pause()
@@ -511,10 +518,17 @@ end
 
 -- Fires an event of a running machine, as a script does, between two frames; one that cannot be fired any more does nothing.
 function handlers.fire(message)
+  if held then
+    tree() -- a held game's nodes have their numbers also before the editor asked for the tree
+  end
   local node = byNumber[message.node]
   local machine = node and not node._gone and machineOf(node)
-  if machine and machine:can(message.event) then
+  local can = machine and machine:can(message.event) or false
+  if machine and can then
     machine:fire(message.event)
+  end
+  if held then
+    link.send({ type = "fired", fired = can, state = machine and machine:getState() or nil })
   end
 end
 
@@ -547,8 +561,35 @@ function handlers.frameTimes(message)
   end or nil
 end
 
+-- What the editor asks of a game that it holds (DESIGN 12.8): to go on for some seconds, a picture of its window, and its nodes, or the values of
+-- one of them, which answer at once.
+
+function handlers.run(message)
+  assert(held).run(message)
+end
+
+function handlers.picture()
+  assert(held).picture()
+end
+
+function handlers.nodes(message)
+  local all = tree()
+  if not message.node then
+    return link.send({ type = "nodes", nodes = all })
+  end
+  local list = values({ message.node })
+  local machine = list[1] and machineOf(byNumber[message.node])
+  if machine then
+    list[1].state = machine:getState()
+  end
+  link.send({ type = "nodes", nodes = list })
+end
+
 -- Called once in each turn of the engine's loop: reads the link, and sends what the editor watches.
 local function frame()
+  if held then
+    held.turn()
+  end
   keepTimes()
   for _, item in ipairs(link.poll()) do
     local handler = handlers[item[1].type]
@@ -615,7 +656,7 @@ local function frame()
   end
   if #watched > 0 and now - valuesTime >= 0.1 then
     valuesTime = now
-    link.send({ type = "values", nodes = values(), made = made })
+    link.send({ type = "values", nodes = values(watched), made = made })
   end
 end
 
@@ -631,12 +672,19 @@ function game.start(engine, options, sendError)
   end
   state.frame = frame
   onlr.loop._runner = state
+  if options.held then
+    held = part("held")
+    held.start(state)
+  end
   -- A game with a love.run of its own does not run the engine's loop, so the link is read when its frame ends.
   local endFrame = onlr.loop.endFrame
   onlr.loop.endFrame = function()
     endFrame()
     if not onlr.loop._running then
       frame()
+      while held and held.still() do
+        frame()
+      end
     end
   end
   life.mode = "game"

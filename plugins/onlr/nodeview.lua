@@ -1088,8 +1088,7 @@ functions = {
       return
     end
     onChosen(function(file, paths)
-      local res = services.removeNode(file, paths)
-      say(res.ok, res.error)
+      say(services.removeNode(file, paths))
     end)()
   end },
   duplicateChosen = { sig = "void()", doc = "Duplicate the selected nodes or blocks", fn = onGraph("duplicateChosen", function(file, paths)

@@ -30,6 +30,21 @@ local activeTemps = nil ---@type string[]?
 
 ecs.event.declare("exported", "The export says what it did, which the Export panel shows")
 
+-- The export that a call from outside asked for (DESIGN 13.15), whose folder, Linux format and Android build stand in for those that the
+-- project's settings keep, and which is told once how it ended.
+---@type { folder: string?, format: string?, done: fun(path: string?, message: string?) }?
+local asked = nil
+
+---@param path string? the file that was written
+---@param message string? why there is none
+local function tell(path, message)
+  local done = asked and asked.done
+  asked = nil
+  if done then
+    done(path, message)
+  end
+end
+
 local statusTargets ---@type onlr.editor.Target[]? where status leads to
 local PANEL = { panel = { type = "onlr.export", name = "Export" } }
 
@@ -47,6 +62,9 @@ local function say(text, isError, targets)
   status = text
   links.say(text, isError and "error" or "info", statusTargets, "export")
   ecs.event.emit("onlr.exported", text)
+  if isError then
+    tell(nil, text)
+  end
 end
 
 -- Starts a long export's steps, or goes on to its next one; the panel redraws each second, so its time goes on.
@@ -87,6 +105,7 @@ end
 -- Ends the long export with the file that it wrote, which its line shows where it lies.
 local function endedWith(path)
   ended("Wrote " .. path, false, { { written = path } })
+  tell(path)
 end
 
 -- Stops a running export worker and removes any partial output files.
@@ -101,6 +120,7 @@ local function cancelExport()
   worker:stop()
   removeTemps(temps)
   ended("Export cancelled.")
+  tell(nil, "The export was cancelled.")
 end
 
 -- Starts export_worker.lua on a background thread, forwarding progress to the Export panel.
@@ -219,11 +239,16 @@ local function whole(path)
   return full:sub(-1) == "/" and full or full .. "/"
 end
 
+-- Where an export goes that was asked from outside and names no folder, when the user has chosen none (DESIGN 13.15); a new project's .gitignore
+-- names it.
+local OUT = "out"
+
 ---The export's folder, made whole and ending with a slash: the one that the user chose, which the editor keeps for the project.
 ---A path that does not start at a root is in the project's folder.
+---@param folder string? another folder, to make whole as the export's
 ---@return string? folder nil when none is chosen
-local function exportFolder()
-  local folder = project.setting("exportFolder")
+local function exportFolder(folder)
+  folder = folder or asked and asked.folder or project.setting("exportFolder") or asked and OUT
   if type(folder) ~= "string" or folder == "" then
     return nil
   end
@@ -262,8 +287,9 @@ local function isCompiler(path)
 end
 
 ---The files that an export holds: every file of the project, apart from those whose name starts with a dot, what exclude
----in the manifest names, the script templates, the export's folder when it is inside the project, and the graph compiler when the
----project holds no graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off the editor's thread.
+---in the manifest names, the script templates, AGENTS.md, the folders inside the project where exports go, and the graph
+---compiler when the project holds no graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off
+---the editor's thread.
 ---@return {name: string, path: string}[] files in the order of their names
 local function collectPaths()
   local root = project.folder()
@@ -272,9 +298,14 @@ local function collectPaths()
   for _, pattern in ipairs(type(manifest.exclude) == "table" and manifest.exclude or {}) do
     patterns[#patterns + 1] = compile(tostring(pattern))
   end
-  local out = exportFolder()
   local home = whole(root)
-  local skip = out and out:sub(1, #home) == home and out:sub(#home + 1) or nil
+  -- the folders inside the project where exports go: this one's, the one that the user chose, and the one of those asked from outside
+  local skip = {}
+  for _, out in pairs({ exportFolder() or false, exportFolder(project.setting("exportFolder")) or false, exportFolder(OUT) or false }) do
+    if out and out:sub(1, #home) == home then
+      skip[out:sub(#home + 1)] = true
+    end
+  end
   local files = {}
   local function excluded(path)
     for _, pattern in ipairs(patterns) do
@@ -289,10 +320,10 @@ local function collectPaths()
       local path = dir .. entry.name
       if entry.name:sub(1, 1) ~= "." then
         if entry.type == "folder" then
-          if path .. "/" ~= skip and not excluded(path .. "/") then
+          if not skip[path .. "/"] and not excluded(path .. "/") then
             walk(path .. "/")
           end
-        elseif not excluded(path) and not scripttemplates.isTemplate(path) then
+        elseif not excluded(path) and not scripttemplates.isTemplate(path) and path ~= "AGENTS.md" then
           files[#files + 1] = { name = path, path = root .. path }
         end
       end
@@ -367,11 +398,16 @@ local function exportLove()
     end)
 end
 
+-- Where what ONLR downloads is asked for: in the panel, or from outside, by its name there (DESIGN 13.15).
+local function getIt(what)
+  return asked and ("Download it with onlr.download and %s."):format(what) or "Download it in the Export panel, under Needs."
+end
+
 -- Why a build cannot be made: its runtime is missing, and where to get it (DESIGN 14.4). A runtime that ONLR downloads is
 -- downloaded under Needs; else the message says what to do, and names the setting, which the console links to.
 local function missing(target, message, download)
   return ("The %s build needs LÖVE's runtime for %s. %s"):format(target, target,
-    download and "Download it in the Export panel, under Needs." or message or "")
+    download and getIt(target:lower()) or message or "")
 end
 
 -- The files of a runtime's folder, by their relative and full paths.
@@ -407,7 +443,7 @@ local LINUX_FORMATS = {
 
 -- The Linux format kept for the project in .onlr/editor.lua, AppImage at first.
 local function chosenLinuxFormat()
-  local id = project.setting("linuxFormat")
+  local id = asked and asked.format or project.setting("linuxFormat")
   for i, fmt in ipairs(LINUX_FORMATS) do
     if fmt.id == id then
       return fmt, i
@@ -501,7 +537,7 @@ local function exportLinux()
     local aiMsg, aiDl
     appimage, aiMsg, aiDl = runtimes.findAppImage()
     if not appimage then
-      return say("The Linux AppImage build needs the AppImage runtime. " .. (aiDl and "Download it in the Export panel, under Needs." or aiMsg or ""), true)
+      return say("The Linux AppImage build needs the AppImage runtime. " .. (aiDl and getIt("appimage") or aiMsg or ""), true)
     end
   end
   local icons, iconError = squareIcons({ LINUX_ICON_SIZE })
@@ -704,7 +740,8 @@ end
 
 -- The Android build that the editor keeps for the project, of android.BUILDS: Try at first (DESIGN 14.3).
 local function chosenBuild()
-  return android.buildOf(project.setting("androidBuild"))
+  -- a call from outside gets the build to try, as one for a store takes a password (DESIGN 13.15)
+  return android.buildOf(not asked and project.setting("androidBuild") or nil)
 end
 
 -- The author's key that signs the builds for the stores, which the editor keeps for the project, as a path on this computer (DESIGN
@@ -723,10 +760,11 @@ local function exportAndroid(password)
     return say("An export runs already.", true)
   end
   local found = androidNeeds()
-  local missingNeed = not found.source and "love-android's source, which the Export panel downloads under Needs"
+  local missingNeed = not found.source and "love-android's source" .. (asked and "" or ", which the Export panel downloads under Needs")
     or not found.jdk and "JDK 17" or not found.sdk and "the Android SDK" or not found.ndk and ("the NDK " .. android.NDK)
   if missingNeed then
-    return say("The Android build needs " .. missingNeed .. ". The Export panel says where to get it, under Needs.", true)
+    return say("The Android build needs " .. missingNeed .. ". " .. (asked and not found.source and getIt("android")
+      or "The Export panel says where to get it, under Needs."), true)
   end
   local manifest = project.manifest() or {}
   -- the package id, the manifest's own, else its id when Android takes it, written once and never changed by itself after (DESIGN 14.3)
@@ -1275,4 +1313,23 @@ local part = { functions = functions }
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end
+
+---Exports for a call from outside (DESIGN 13.15).
+---@param target string love, linux, windows or android
+---@param options { folder: string?, format: string? }
+---@param done fun(path: string?, message: string?) told the file that was written, or why there is none
+function part.run(target, options, done)
+  if exportBusy() then
+    return done(nil, "An export runs already.")
+  end
+  for _, each in ipairs(TARGETS) do
+    if each.id == target then
+      asked = { folder = options.folder, format = options.format, done = done }
+      return each.export()
+    end
+  end
+  done(nil, ("There is no export for %s. The targets are love, linux, windows and android."):format(tostring(target)))
+end
+
+part.LINUX_FORMATS = LINUX_FORMATS
 return part

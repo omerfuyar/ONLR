@@ -62,7 +62,7 @@ local function close()
     end
   end
   -- a clean close keeps no copies of changes (DESIGN 13.6)
-  if fs.info(p.folder) then
+  if fs.info(p.folder) and not ecs.app.isHeadless() then
     fs.remove(absolute(RECOVERY))
   end
   forget(p)
@@ -79,11 +79,15 @@ local function addLove(folder)
   end
 end
 
+-- Why the last folder that was to open did not, which a call from outside gives (DESIGN 13.15).
+local refused ---@type string?
+
 ---Says in a message box why a folder does not open, as nothing else would show it to the user who named it in a dialog or on the command
 ---line: the console may be behind another panel (DESIGN 13.2). A headless run has no box, and says it in the log.
 ---@param why string
 ---@return false
 local function refuse(why)
+  refused = why
   if ecs.app.isHeadless() then
     ecs.log.error(why)
   else
@@ -125,7 +129,8 @@ local function open(folder, restoring)
 
   -- The project that is left keeps its layout and what the editor remembers of it, in its own session, written while it is still open, so
   -- the session names it (DESIGN 13.2). A fresh run of OpenECS keeps nothing, so it neither writes a project's session nor opens one.
-  local fresh = ecs.app.isFresh()
+  -- A run without windows has no layout, and leaves the user's alone (DESIGN 13.15).
+  local fresh = ecs.app.isFresh() or ecs.app.isHeadless()
   local leaving = not fresh and cache.P and cache.P.folder
   if leaving then
     local saved, message = ecs.session.save(leaving .. SESSION_FILE)
@@ -151,7 +156,10 @@ local function open(folder, restoring)
   -- The editor works on a project that holds its own copy of the engine (DESIGN 3.3).
   local ours, theirs = engineVersion(home() .. "packages/onlr/"), engineVersion(folder .. "packages/onlr/")
   local engineChanged = ours ~= nil and theirs == ours and not cache.foldersMatch(home() .. "packages/onlr", folder .. "packages/onlr")
-  if ours and (theirs ~= ours or engineChanged) then
+  if ours and theirs and (theirs ~= ours or engineChanged) and ecs.app.isHeadless() then
+    -- which engine a project runs is the user's to say (DESIGN 13.15)
+    return refuse(("%s holds another version of ONLR's engine in packages/onlr/. Open the project in ONLR, which updates it."):format(folder))
+  elseif ours and (theirs ~= ours or engineChanged) then
     -- A project without the engine, such as one that was just cloned, gets it without a question about versions.
     local title = theirs and "Update the engine" or "Add the engine"
     local message
@@ -162,13 +170,18 @@ local function open(folder, restoring)
     else
       message = ("The project holds the engine %s, and this editor works with %s. Updating replaces packages/onlr/."):format(theirs, ours)
     end
-    local answer = ecs.dialog.showMessage(title, message, { theirs and "Update" or "Add", "Cancel" })
+    -- a project without one, such as one that was cloned, cannot do without, so nobody is asked where there is nobody to ask
+    local answer = ecs.app.isHeadless() and 1 or ecs.dialog.showMessage(title, message, { theirs and "Update" or "Add", "Cancel" })
     if answer ~= 1 then
       return false
     end
     local done, why = replaceFolder(home() .. "packages/onlr", folder .. "packages/onlr")
     if not done then
-      ecs.dialog.showMessage(title, ("The engine could not be copied, so the project stays as it was: %s"):format(tostring(why)), { "OK" })
+      local problem = ("The engine could not be copied, so the project stays as it was: %s"):format(tostring(why))
+      if ecs.app.isHeadless() then
+        return refuse(problem)
+      end
+      ecs.dialog.showMessage(title, problem, { "OK" })
       return false
     end
     say(theirs and ("Updated packages/onlr/ to %s."):format(ours) or ("Added ONLR's engine %s to packages/onlr/."):format(ours))
@@ -196,7 +209,7 @@ local function open(folder, restoring)
   end
   table.insert(recent, 1, folder)
   recent[9] = nil
-  if RECENT_FILE then
+  if RECENT_FILE and not ecs.app.isHeadless() then
     format.writeFile(RECENT_FILE, format.write({ format = format.FORMAT, folders = recent }, "data"))
   end
   ecs.event.emit("onlr.opened", { folder = folder, restored = restoring })
@@ -226,6 +239,8 @@ end
 
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
+---@return boolean made
+---@return string? message
 local function new(folder, settings)
   settings = settings or {}
   local packagesList = {}
@@ -241,8 +256,9 @@ local function new(folder, settings)
   end
   fs.makeFolder(folder)
   if #format.list(folder) > 0 then
-    say(folder .. " is not empty, so no project is made in it")
-    return false
+    local message = folder .. " is not empty, so no project is made in it."
+    say(message)
+    return false, message
   end
   local name = settings.name and settings.name ~= "" and settings.name or folder:match("([^/]+)/$") or "game"
   local function write(path, text)
@@ -276,7 +292,8 @@ local function new(folder, settings)
   end
   addLove(folder)
   restoreMissingPackages(folder)
-  return open(folder)
+  local opened = open(folder)
+  return opened, not opened and refused or nil
 end
 
 -- The functions
@@ -820,6 +837,11 @@ ecs.plugin.register({
 local part = { functions = functions }
 -- One change of the history, for a part that edits a file of its own kind, as the graph panel does its graph (DESIGN 13.6, 13.9).
 part.edit = edit
+---Why the last folder that was to open did not.
+---@return string?
+function part.refusal()
+  return refused
+end
 part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal

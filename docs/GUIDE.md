@@ -101,6 +101,7 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 - **Logic:** **Fixed rate** (`fixedUpdate` steps per second, default `50`).
 - **Layers**, **Collisions** and **Shadows:** Which things touch each other, and which cast a shadow in which light. They show once your project has the `physics`, `bump` or `shadows` package (section 7).
 - **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
+- **AI agents:** **Set up for AI agents** makes the project ready for an agent such as Claude Code (section 2.4).
 
 ## 2. The editor
 
@@ -219,6 +220,32 @@ The **Git** tab (requires `git` in PATH) manages commits, branches, remotes, and
 3. **Sync:** Use **Fetch**, **Pull**, and **Push** under **Remote** (uses your system `git` credentials/SSH agent).
 4. **History & Branches:** Browse commits in **History**, create/switch branches under **Branches**.
 5. **Conflicts:** When you and a teammate both changed a node file, a graph, or the project settings, ONLR puts the changes together for you: your moved door and their new coin are both in the level, and you click **Commit**. Only what you both changed in different ways is listed under **Conflicts**, such as `Door › Position X`, with both values: click the one to keep. **Keep mine** and **Take theirs** choose for the whole file at once. For other files, such as scripts, use **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit**. **Abort** goes back to how everything was.
+
+### 2.4 AI agents and scripts
+
+An AI agent, such as Claude Code, can build your game with you. It adds nodes, sets properties, plays the game with keys and the mouse, looks at pictures of it, and exports it.
+
+1. Open **Project settings**, and under **AI agents** click **Set up for AI agents**. This writes two files into your project: `.mcp.json`, from which the agent starts ONLR, and `AGENTS.md`, which tells it what your project's folders hold. What you write in `AGENTS.md` yourself stays, so add what an agent should know about your game.
+2. Commit your project to git (2.3). `Ctrl+Z` does not undo what an agent changed, but git shows it and takes it back.
+3. Start the agent in your project's folder, and allow the server `onlr` when it asks. Then tell it what you want, such as "Add a coin worth 5, play until the player has it, and show me a picture".
+
+- **It works on your files, not in ONLR's window.** Leave the editor open, and you see each change as it comes. Save first: when you and the agent both changed a file, ONLR asks which to keep.
+- **It plays without a window or sound,** faster than you would: a minute of the game is over in a few seconds.
+- **Your comments stay.** ONLR writes a node file's values only, so it lets an agent change no node file that holds comments or code of yours.
+- **On another computer,** such as a teammate's, the button says **Set up again**, as `.mcp.json` names the folder that ONLR is in.
+
+A script of yours calls the same functions from a terminal, in your project's folder. `ONLR` is the program in ONLR's folder, `ONLR.cmd` on Windows:
+
+``` sh
+ONLR --services
+ONLR --call onlr.check
+ONLR --call onlr.listNodes start
+ONLR --call onlr.setProperty start Player player speed 300
+ONLR --call onlr.addNode start "" "{ name = 'Coin', posX = 200, instance = 'coin' }"
+ONLR --call onlr.exportGame linux
+```
+
+`--services` lists every function and what it takes. A call that fails changes nothing, says why, and ends with the status 1. `onlr.check` succeeds also when it finds errors: it lists them, with `ok = false`.
 
 ## 3. A first game
 
@@ -835,7 +862,7 @@ Open **Panel › onlr › Project › Export**, set the output **Folder** (relat
 
   Set **Package id** (reverse domain like `com.yourname.coinrun`), pick **Build** (**Try on a phone (.apk)** debug build, **Google Play (.aab)**, or **Other stores (.apk)**), and create/select a keystore with **Make a key…** (back up your keystore and password outside the project—store updates require the same key).
 
-Dotfiles (`.onlr/`) and your script templates (`templates/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
+Dotfiles (`.onlr/`), your script templates (`templates/`) and `AGENTS.md` are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
 
 When an exported game stops at an error, LÖVE's error screen also names the node, so ask players for a picture of it:
 

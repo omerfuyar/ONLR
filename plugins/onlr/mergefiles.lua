@@ -172,7 +172,7 @@ function mergefiles.merge(path, base, mine, theirs, picks)
   local kind = cache.kindOf(path)
   local function own(text)
     local data = format.read(text, path)
-    return data and not format.handwritten(text, data, kind) and data or nil
+    return data and not format.handwritten(text, format.write(data, kind)) and data or nil
   end
   local mineData, theirsData = own(mine), own(theirs)
   if not mineData or not theirsData then

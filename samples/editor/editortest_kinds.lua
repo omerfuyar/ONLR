@@ -52,14 +52,11 @@ return {
     check(read(FILE):find(text, 1, true), what .. ":\n" .. read(FILE))
   end
 
-  -- the first save of a file that the editor did not write asks, and Save is chosen (DESIGN 4.2)
+  -- a save of a file in another layout than the editor's asks nothing, as no comment or code of a person's is in it (DESIGN 4.2)
   choose("property:1:kind", "choice")
   test.key("Ctrl+S")
-  test.waitUntil(function()
-    return test.dialog() ~= nil
-  end, 5, "the save asks")
-  test.key("Return")
   test.wait(0.2)
+  check(test.dialog() == nil, "the save asks nothing")
 
   -- a string becomes a choice of two words, and Set's typed text, no word of it, is a dropdown of them
   has('kind = "choice"', "the kind is a choice")

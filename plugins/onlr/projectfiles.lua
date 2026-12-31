@@ -338,7 +338,7 @@ local function readFile(path)
   end
   file.data = data
   file.saved = format.write(data, kind)
-  file.handwritten = text:gsub("\r\n", "\n") ~= file.saved
+  file.handwritten = format.handwritten(text, file.saved)
   if kind == "node" then
     fixIds(file)
   end
@@ -845,12 +845,26 @@ local function listed(paths)
   return table.concat(paths, "\n", 1, math.min(#paths, NAMED)) .. (left > 0 and ("\nand %d more"):format(left) or "")
 end
 
+-- Why a run without windows leaves a file as it is that a person wrote in (DESIGN 13.15).
+---@param file onlr.editor.File
+---@return string
+local function keptText(file)
+  return file.path .. " holds comments or code, which ONLR would lose, as it writes values only. Change the text of the file instead, or take them out first."
+end
+cache.keptText = keptText
+
 -- Writes a file with changes, and gives false when it is not written. The save of one that a person wrote asks first (DESIGN 4.2).
 ---@param file onlr.editor.File
 ---@param sure boolean? the user has said already that it may be written over
+---@return boolean saved
+---@return string? message why it is not
 local function saveFile(file, sure)
   if not file.dirty or not file.data then
     return true
+  end
+  -- a run without windows has nobody to ask (DESIGN 13.15)
+  if file.handwritten and not sure and ecs.app.isHeadless() then
+    return false, keptText(file)
   end
   if file.handwritten and not sure then
     local answer = ecs.dialog.showMessage("Save " .. file.path,
@@ -858,8 +872,9 @@ local function saveFile(file, sure)
       { "Replace", "Keep the file" })
     if answer ~= 1 then
       file.kept = true
-      say(("%s is not saved, so its code and comments stay."):format(file.path))
-      return false
+      local message = ("%s is not saved, so its code and comments stay."):format(file.path)
+      say(message)
+      return false, message
     end
   end
   local text = format.write(file.data, file.kind)
@@ -869,8 +884,9 @@ local function saveFile(file, sure)
   end
   local ok, err = writeFile(file.path, text)
   if not ok then
-    say(("%s is not saved: %s"):format(file.path, tostring(err)), { { save = true } }, "warn")
-    return false
+    local message = ("%s is not saved: %s"):format(file.path, tostring(err))
+    say(message, { { save = true } }, "warn")
+    return false, message
   end
   file.disk, file.saved, file.dirty, file.handwritten, file.kept, file.text = text, text, false, false, nil, text
   if file.recovered then
@@ -919,6 +935,10 @@ end
 -- When the project holds copies of changes that an editor did not save before it ended, asks whether to restore them, as changes that
 -- are not saved, for the user to look at and save, or to delete them (DESIGN 13.6).
 local function offerRecovery()
+  -- the copies are of the editor that the user has open, or closed last, which a run without windows leaves alone (DESIGN 13.15)
+  if ecs.app.isHeadless() then
+    return
+  end
   local paths = recoveredPaths()
   if #paths == 0 then
     fs.remove(absolute(RECOVERY))
@@ -963,6 +983,8 @@ end
 -- wrote are one question, as a rename changes every file that names the renamed one (DESIGN 4.2, 13.7).
 ---@param files onlr.editor.File[]?
 ---@param unasked boolean? leaves out the files that a person wrote, whose save asks
+---@return boolean saved
+---@return string? message why the first that is not saved is not
 local function saveAll(files, unasked)
   local p = cache.P
   if not p then
@@ -978,17 +1000,20 @@ local function saveAll(files, unasked)
   for _, file in ipairs(dirty) do
     written[#written + 1] = file.handwritten and file.data and file.path or nil
   end
-  local answer = #written > 1 and ecs.dialog.showMessage(("Save %d files"):format(#written),
+  local answer = #written > 1 and not ecs.app.isHeadless() and ecs.dialog.showMessage(("Save %d files"):format(#written),
     "These files hold code or comments that a person wrote. Saving writes their values only, and the code and comments are lost.\n\n"
       .. listed(written), { "Replace all", "Ask for each", "Keep the files" }) or 2
-  local paths, all = {}, true
+  local paths, all, message = {}, true, nil
   for _, file in ipairs(dirty) do
     if answer == 3 and file.handwritten and file.data then
       file.kept, all = true, false
-    elseif saveFile(file, answer == 1) then
-      paths[#paths + 1] = file.path
     else
-      all = false
+      local saved, why = saveFile(file, answer == 1)
+      if saved then
+        paths[#paths + 1] = file.path
+      else
+        all, message = false, message or why
+      end
     end
   end
   if answer == 3 then
@@ -998,7 +1023,7 @@ local function saveAll(files, unasked)
     table.sort(paths)
     ecs.event.emit("onlr.saved", { files = paths })
   end
-  return all
+  return all, message
 end
 
 -- the paths of the files with changes that are not saved, by name, which the Git panel asks before a commit or a switch (DESIGN 13.12)
@@ -1059,7 +1084,7 @@ local function keepEditors(file, text)
   if text then
     local data = format.read(text, file.path)
     file.saved = data and format.write(data, file.kind)
-    file.handwritten = text:gsub("\r\n", "\n") ~= file.saved
+    file.handwritten = format.handwritten(text, file.saved)
   end
   file.dirty = file.text ~= file.saved
 end
@@ -1236,12 +1261,61 @@ local function changedAll(dir)
   end
 end
 
+-- When each file of the project changed last, and its size, as a run without windows last looked.
+local stamps = {} ---@type table<string, string>
+
+local function stampsNow()
+  local now = {}
+  local function visit(dir)
+    for _, entry in ipairs(format.list(absolute(dir))) do
+      local path = dir == "" and entry.name or (dir .. "/" .. entry.name)
+      if entry.name:sub(1, 1) == "." or entry.name:match("%.new$") then
+        -- the editor's own, or a tool's
+      elseif entry.type == "folder" then
+        visit(path)
+      else
+        local info = fs.info(absolute(path))
+        now[path] = info and ("%d %.17g"):format(info.size, info.modified) or nil
+      end
+    end
+  end
+  visit("")
+  return now
+end
+
+---Reads what changed on disk since the last look, in a run without windows, which looks before each call from outside (DESIGN 13.15): an agent
+---that writes a file and calls at once finds it, where a watch would tell of it a moment later.
+local function catchUp()
+  if not cache.P or not ecs.app.isHeadless() then
+    return
+  end
+  local before = stamps
+  stamps = stampsNow()
+  for path, stamp in pairs(stamps) do
+    if before[path] ~= stamp then
+      pending[path] = before[path] and "changed" or "added"
+    end
+  end
+  for path in pairs(before) do
+    if not stamps[path] then
+      pending[path] = "removed"
+    end
+  end
+  if next(pending) then
+    diskChanged()
+  end
+end
+
 -- Watches the project's folder and the folders in it with fs's recursive watch, which watches a folder that comes, such as one that git
 -- makes again when it changes branches, and tells what it holds already; a watch that lost changes reads its folder again
 -- (OpenECS-std DESIGN 10).
 local function watchProject()
   local p = assert(cache.P)
   pending, came = {}, {}
+  if ecs.app.isHeadless() then
+    stamps = stampsNow()
+    return
+  end
   local folder = absolute("")
   -- the folder that a change comes with is the project's folder and the path in it, ending with a slash
   local root = #folder:match("^(.-)[/\\]*$") + 2
@@ -1388,6 +1462,7 @@ cache.isDirty = isDirty
 cache.readSettings = readSettings
 cache.writeSettings = writeSettings
 cache.watchProject = watchProject
+cache.catchUp = catchUp
 cache.followPanel = followPanel
 -- Whether two directories hold the same non-hidden files with identical bytes (DESIGN 3.3, 11.2, 13.11).
 ---@param dirA string

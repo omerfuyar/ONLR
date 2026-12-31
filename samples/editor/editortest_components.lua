@@ -276,7 +276,7 @@ local function componentsTest(test)
     -- Open opens a file with the program that the user chose for its ending, as its tooltip says, in place of the asset viewer
     -- (DESIGN 13.7)
     test.setSetting("process.programs", { png = "touch {file}.opened" })
-    test.call("onlr.setProperty", "nodes/start.lua", { "aaaaaa" }, "thing", "picture", "images/coin.png")
+    help.act(test, "setProperty", "nodes/start.lua", { "aaaaaa" }, "thing", "picture", "images/coin.png")
     settle()
     test.move(inspected("aaaaaa:thing:picture:open", 0.5))
     check(waitUntil(function()

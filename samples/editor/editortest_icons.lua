@@ -175,7 +175,7 @@ return {
     check(waitUntil(test, function() return names() == "" end, 2), "no name once the pointer left the view: " .. names())
 
     -- a node that gets something to see shows no icon, and the node above it a square; undone, the icons are back
-    test.call("onlr.addComponent", FILE, { "p4irs1" }, "onlr.shape")
+    help.act(test, "addComponent", FILE, { "p4irs1" }, "onlr.shape")
     check(waitUntil(test, function() return not icons().p4irs1 and icons().p4irs0 and not icons().p4irs0.icon end, 5), "a shape takes the icons away")
     test.key("Ctrl+Z")
     check(waitUntil(test, function() return icons().p4irs1 and icons().p4irs0.icon == "onlr.empty" end, 5), "undone, the icons are back")

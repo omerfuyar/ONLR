@@ -66,7 +66,7 @@ return {
     help.ready(test)
     help.waitTypes(test, { "thing", "onlr.shape", "onlr.paint" })
     help.closeViewer(test)
-    check(test.call("onlr.addComponent", FILE, "st4rt0", "maker").ok, "the test's component is on Start")
+    check(help.act(test, "addComponent", FILE, "st4rt0", "maker").ok, "the test's component is on Start")
     -- a value that is locked in the node file stays as it is there (DESIGN 13.4)
     test.call("onlr.choose", FILE, { "aaaaaa" })
     check(waitUntil(test, function() return rects()["aaaaaa:thing:count:lock"] ~= nil end, 4), "the inspector shows A")

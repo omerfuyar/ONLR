@@ -207,6 +207,20 @@ function help.waitUntil(test, condition, seconds)
   return (pcall(test.waitUntil, condition, seconds))
 end
 
+-- Calls one of the functions that are offered outside (DESIGN 13.15) and answer once the component types are known, such as addNode, setProperty
+-- or renameFile. Gives whether it did, what it gave, which for addNode is the new node's id and for addComponent what was added, and why it did not.
+---@return { ok: boolean, result: any, id: any, added: any, error: string? }
+function help.act(test, name, ...)
+  local answer
+  local args, count = { ... }, select("#", ...)
+  args[count + 1] = function(result, why)
+    answer = { ok = result ~= nil, result = result, id = result, added = result, error = why }
+  end
+  test.call("onlr." .. name, unpack(args, 1, count + 1))
+  help.check(answer or help.waitUntil(test, function() return answer ~= nil end, 20), name .. " answers")
+  return answer
+end
+
 -- Saves: every changed file is written before Ctrl+S is handled, so the file is read right after it
 function help.save(test)
   test.key("Ctrl+S")

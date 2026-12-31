@@ -2,7 +2,9 @@
 -- the project (DESIGN 13.2). With no project open, it lists the projects opened last (DESIGN 13.2).
 
 local ecs = require("ecs")
+local console = require("console")
 local ui = require("ui")
+local agents = require("agents")
 local project = require("project")
 local shared = require("shared")
 local fields = require("fields")
@@ -19,6 +21,13 @@ local EDITOR = {
     tooltip = "Vertical grid scale multiplier (such as 0.5 to halve cell height)" },
   { setting = "turnStep", title = "Rotate step", default = 15, min = 1, step = 1, unit = "°", tooltip = "Rotation snap step in degrees" },
   { setting = "scaleStep", title = "Scale step", default = 0.1, min = 0.01, step = 0.01, tooltip = "Scale snap step" },
+}
+
+-- What the section AI agents says, by whether the project is ready for one (DESIGN 13.15).
+local AGENTS = {
+  no = "An AI agent, such as Claude Code, can work on this project with ONLR's tools: change nodes, check, play, take pictures and export.",
+  old = "This project was set up with another ONLR, or ONLR was moved since.",
+  yes = "An AI agent that starts in this project's folder gets ONLR's tools.",
 }
 
 ---A panel of the project settings.
@@ -222,6 +231,22 @@ function Settings:view()
       end)
   end
   out[#out + 1] = ui.section("Editor", { id = "editor" }, editor)
+  -- an agent finds nothing in a project until its button is pressed (DESIGN 13.15)
+  local ready = agents.state()
+  out[#out + 1] = ui.section("AI agents", { id = "agents" }, {
+    ui.text(AGENTS[ready], { style = STYLES.note, wrap = true }),
+    ui.row({ gap = 4 }, {
+      ui.button(ready == "old" and "Set up again" or "Set up for AI agents", {
+        id = "agents.setUp", disabled = ready == "yes", tooltip = "Write .mcp.json and AGENTS.md, and keep what else they hold",
+        onClick = function()
+          local done, why = agents.setUp()
+          console.add(done and "Agents that start in the project's folder now get ONLR's tools. .mcp.json holds the path of ONLR on this computer."
+            or tostring(why), done and "info" or "warn", nil, "onlr")
+          self.panel:redraw()
+        end,
+      }),
+    }),
+  })
   local shown = ui.scroll({ id = "settings", padding = 8, gap = 8 }, out)
   self.ids = fields.ids(shown)
   return shown

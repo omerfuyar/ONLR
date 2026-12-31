@@ -112,7 +112,24 @@ EOF
     chmod +x "$out/ONLR"
     ;;
 windows-x86_64)
-    printf '@rem Starts ONLR'"'"'s editor. A project'"'"'s folder named after it opens the project: ONLR.cmd gallery\r\n@start "" "%%~dp0OpenECS\\OpenECS.exe" --preset "%%~dp0preset.lua" %%*\r\n' > "$out/ONLR.cmd"
+    # a batch file's lines end as Windows's do
+    sed 's/$/\r/' > "$out/ONLR.cmd" << 'EOF'
+@echo off
+rem Starts ONLR's editor. A project's folder named after it opens the project: ONLR.cmd gallery
+rem With an option, such as --call, it runs here, so what it prints is seen and its exit status is this file's.
+setlocal
+:look
+set "argument=%~1"
+if not defined argument goto window
+if "%argument:~0,1%"=="-" goto here
+shift /1
+goto look
+:window
+start "" "%~dp0OpenECS\OpenECS.exe" --preset "%~dp0preset.lua" %*
+exit /b
+:here
+"%~dp0OpenECS\OpenECS.exe" --preset "%~dp0preset.lua" %*
+EOF
     ;;
 esac
 

@@ -121,6 +121,23 @@ return Loader
     click("cancel")
     check(test.call("onlr.removePackage", "binser"), "remove binser cleanly")
 
+    -- A manifest that a person wrote in keeps its text until a save, which asks (DESIGN 4.2, 11.2)
+    local plain = read("manifest.lua")
+    local noted = plain:gsub("return {", "return { -- the team's own", 1)
+    help.write("manifest.lua", noted)
+    help.settle(test)
+    check(test.call("onlr.addPackage", "binser"), "a package is added to a project whose manifest holds a note")
+    check(read("manifest.lua") == noted and test.call("onlr.text", "manifest.lua"):find("binser = {", 1, true) ~= nil,
+      "the file keeps its note, and the editor holds the package's entry as a change")
+    test.key("Ctrl+S")
+    check(waitUntil(test, function() return test.dialog() ~= nil end, 4), "the save asks")
+    test.match(test.dialog(), { title = "Save manifest.lua", buttons = { "Replace", "Keep the file" } }, "the question")
+    test.key("Escape")
+    check(waitUntil(test, function() return test.dialog() == nil end, 4) and read("manifest.lua") == noted, "Keep the file writes nothing")
+    check(test.call("onlr.removePackage", "binser") and #test.call("onlr.unsavedFiles") == 0, "without the package, nothing waits for a save")
+    help.write("manifest.lua", plain)
+    help.settle(test)
+
     os.remove("components/loader.lua")
     check(waitUntil(test, function()
       return #state().dynamicRequires == 0 and state().rects.showDynamic == nil

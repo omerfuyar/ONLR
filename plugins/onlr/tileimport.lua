@@ -1251,8 +1251,5 @@ import.functions.importMap = { sig = "void()", doc = "Bring in a map that Tiled 
     end
   end)
 end }
-import.functions.importMapFile = { sig = "string(string path)", doc = "Bring in a map that Tiled saved, by its path; gives the node file's path in the project, or an empty text", fn = function(path)
-  return import.importMap(path) or ""
-end }
 
 return import

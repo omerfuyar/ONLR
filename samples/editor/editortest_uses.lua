@@ -205,7 +205,7 @@ return {
     -- a component's file, by its type; a folder, by what is in it; and a file that nothing names
     local function usesOf(path)
       local list = {}
-      for i, use in ipairs(test.call("onlr.usesOf", path)) do
+      for i, use in ipairs(help.act(test, "usesOf", path).result) do
         list[i] = use.file .. " " .. (use.name or use.block)
       end
       return table.concat(list, "\n")
@@ -222,7 +222,8 @@ return {
 
     -- a rename changes them all, and says which lines of scripts it leaves (DESIGN 13.7)
     local function rename(from, to)
-      local ok, why = test.call("onlr.renameFile", from, to)
+      local moved = help.act(test, "renameFile", from, to)
+      local ok, why = moved.ok, moved.error
       check(ok, ("%s is renamed to %s: %s"):format(from, to, tostring(why)))
     end
     local function console(text)
@@ -238,7 +239,7 @@ return {
     test.call("onlr.setSetting", "lockedValues", { [LEVEL] = { b4t000 = { ["foes.bat.speed"] = true, ["thing.speed"] = true } } })
     -- changes of a node before, among and after the renames, for the undo below
     local function move(file, x)
-      local moved = test.call("onlr.setField", file, "b4t000", "posX", x)
+      local moved = help.act(test, "setField", file, "b4t000", "posX", x)
       check(moved.ok, tostring(moved.error))
     end
     local start = test.call("onlr.historyState").position
@@ -403,7 +404,8 @@ return {
     test.call("onlr.save")
     local names = test.call("onlr.historyState")
     local function refused(from, to, message)
-      local ok, why = test.call("onlr.renameFile", from, to)
+      local moved = help.act(test, "renameFile", from, to)
+      local ok, why = moved.ok, moved.error
       test.match(why, message, to .. " is refused")
       -- a folder is there when a file in it is, as Windows opens no folder
       local inside = from:find("%.lua$") and "" or "/bat.lua"

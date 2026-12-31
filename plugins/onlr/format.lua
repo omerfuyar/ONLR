@@ -294,14 +294,52 @@ function format.read(text, path, anyFormat)
   return result
 end
 
----Whether a person wrote a file's text: it differs from what the editor writes for the same table.
----The ends of lines are not compared.
+-- The words of a data file; any other name is a field's, before its =, or code.
+local WORDS = { ["return"] = true, ["true"] = true, ["false"] = true, ["nil"] = true }
+
+---Whether a person wrote something into a file's text that the editor would lose, as it writes values alone (DESIGN 4.2): a comment, or code
+---in place of a value. A text that differs only in its layout or its order, as an agent writes one, loses nothing.
 ---@param text string the file's text
----@param t table the table that it returns
----@param kind "node"|"manifest"|"graph"|"data"
+---@param written string? what the editor writes for the same table
 ---@return boolean
-function format.handwritten(text, t, kind)
-  return text:gsub("\r\n", "\n") ~= format.write(t, kind)
+function format.handwritten(text, written)
+  text = text:gsub("\r\n", "\n")
+  if text == written then
+    return false
+  end
+  -- the first line, which gives a code editor the file's type, is the editor's own
+  text = text:gsub("^%-%-%-@type [^\n]*", "")
+  local at, plain = 1, {}
+  while at <= #text do
+    local c = text:sub(at, at)
+    local level = text:match("^%[(=*)%[", at)
+    if text:sub(at, at + 1) == "--" then
+      return true
+    elseif level then
+      local _, last = text:find("]" .. level .. "]", at, true)
+      plain[#plain + 1], at = '""', (last or #text) + 1
+    elseif c == '"' or c == "'" then
+      local last = at + 1
+      while last <= #text and text:sub(last, last) ~= c do
+        last = last + (text:sub(last, last) == "\\" and 2 or 1)
+      end
+      plain[#plain + 1], at = '""', last + 1
+    else
+      plain[#plain + 1], at = c, at + 1
+    end
+  end
+  local rest = table.concat(plain):gsub("%d[eE][-+]%d", "0")
+  -- what only an expression has: an operator, brackets, two texts joined, or a minus after a value
+  if rest:find("[()+*/%%^#<>~:]") or rest:find("..", 1, true) or rest:find("==", 1, true) or rest:find('[%w_"}%]]%s*%-') then
+    return true
+  end
+  -- a name that is no field's is a variable or a call
+  for before, name, after in rest:gmatch("()([%a_][%w_]*)()") do
+    if not WORDS[name] and not rest:match("^%s*=", after) and not rest:sub(before - 1, before - 1):match("%d") then
+      return true
+    end
+  end
+  return false
 end
 
 ---A deep copy of a data file's table.
@@ -341,6 +379,10 @@ function format.same(a, b)
 end
 
 local CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+-- LuaJIT's random numbers start with the same ones in every run, so two editors would give two nodes one id, which git then merges as one node.
+-- Where the system put a table differs for runs of the same second.
+math.randomseed(os.time() + (tonumber(tostring({}):match("0x(%x+)") or "0", 16) % 2 ^ 32) / 2 ^ 32)
 
 ---A new id for a node: six random characters, lowercase letters and digits (DESIGN 4.2).
 ---@param taken table<string, any> the ids that the file has

@@ -411,25 +411,26 @@ local function give(ctx, change)
 end
 
 ---Applies changes of an instance to its base, as one change of the history, after asking when other instances follow the base, and says in
----the console what it did (DESIGN 13.5).
+---the console what it did (DESIGN 13.5). A run without windows has nobody to ask, and was told to (DESIGN 13.15).
 ---@param file string
 ---@param path string the node that the question and the console name
 ---@param list onlr.editor.Change[] an order of components after the components
 ---@param what string what they are together, such as "Position" or "3 changes"
 ---@param note string? a line more, such as what the instance keeps
+---@return boolean applied
 function applybase.apply(file, path, list, what, note)
   local ctx = context(file, path)
   if not ctx then
-    return
+    return false
   end
   local count, files = reached(file, ctx.base)
   local reach = reachText(count, files)
   local whose = ("%s of %s"):format(what, nameOf(ctx.node))
-  if count > 0 then
+  if count > 0 and not ecs.app.isHeadless() then
     local named = table.concat(files, ", ", 1, math.min(#files, 4)) .. (#files > 4 and (" and %d more"):format(#files - 4) or "")
     local lines = { ("Apply %s to %s?"):format(whose, ctx.base), ("This affects %s: %s."):format(reach, named), note }
     if ecs.dialog.showMessage("Apply to base", table.concat(lines, "\n\n"), { "Apply", "Cancel" }) ~= 1 then
-      return
+      return false
     end
   end
   local remap ---@type (fun(path: string): string?)?
@@ -453,6 +454,7 @@ function applybase.apply(file, path, list, what, note)
     edits.keepChosen(remap)
     cache.say(("Applied %s to %s (%s).%s"):format(whose, ctx.base, reach, note and " " .. note or ""))
   end
+  return changed == true
 end
 
 return applybase

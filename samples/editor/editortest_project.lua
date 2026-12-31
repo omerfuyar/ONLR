@@ -583,7 +583,7 @@ local function newProjectTest(test, save, waitUntil)
   local rootId = assert(read(made .. "nodes/start.lua"):match('id = "([^"]+)"'), "root node has an id")
   test.call("onlr.showInspector")
   test.call("onlr.choose", "nodes/start.lua", { rootId })
-  local addRes = test.call("onlr.addComponent", "nodes/start.lua", { rootId }, "physics.body")
+  local addRes = help.act(test, "addComponent", "nodes/start.lua", { rootId }, "physics.body")
   check(addRes and addRes.ok, "addComponent adds physics.body")
   save()
   do

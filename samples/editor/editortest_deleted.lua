@@ -80,9 +80,9 @@ return {
     end
     test.match(dim, { ["Add child"] = true, Rename = true, ["Open base"] = true, Duplicate = false, Delete = false }, "its menu offers what can be done")
     test.key("Escape")
-    test.match(test.call("onlr.setField", START, "p4rt01", "posX", 5),
+    test.match(help.act(test, "setField", START, "p4rt01", "posX", 5),
       { ok = false, error = "Node p4rt01 cannot be changed: nodes/part.lua, its base, does not load." }, "setField refuses it")
-    test.match(test.call("onlr.addNode", START, "p4rt01", { name = "Child" }),
+    test.match(help.act(test, "addNode", START, "p4rt01", { name = "Child" }),
       { ok = false, error = "Nothing goes into this instance while nodes/part.lua does not load." }, "and so does addNode")
 
     -- the instance itself, which start.lua holds, is duplicated, moved in the tree and deleted as any node
@@ -148,7 +148,7 @@ return {
     test.call("onlr.choose", PART, { "t1p000" })
     test.call("onlr.save")
     for _, to in ipairs({ "shared/part.lua", "tilesets/part.lua", "ira-scripts/part.lua" }) do
-      check(test.call("onlr.renameFile", PART, to), PART .. " moves to " .. to)
+      check(help.act(test, "renameFile", PART, to).ok, PART .. " moves to " .. to)
       shownIs({ files = { START, "none" }, tree = "none" }, "a view shows " .. to .. " no more")
       test.call("onlr.undo")
       shownIs({ files = { PART, START }, tree = PART, chosen = { "t1p000" } }, "until it is back from " .. to)
@@ -175,7 +175,7 @@ return {
     undoBrings(GRAPH)
     check(waitUntil(test, function() return graphs() == GRAPH end, 4), "until it is back: " .. graphs())
     for _, to in ipairs({ "tilesets/steps.lua", "nodes/steps.lua", "shared/steps.lua", "ira-shaders/steps.lua" }) do
-      check(test.call("onlr.renameFile", GRAPH, to), GRAPH .. " moves to " .. to)
+      check(help.act(test, "renameFile", GRAPH, to).ok, GRAPH .. " moves to " .. to)
       check(waitUntil(test, function() return graphs() == "" end, 4), "a panel of ira-scripts shows " .. to .. " no more: " .. graphs())
       test.call("onlr.undo")
       check(waitUntil(test, function() return graphs() == GRAPH end, 4), "until it is back from " .. to .. ": " .. graphs())
