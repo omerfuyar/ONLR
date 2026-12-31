@@ -87,6 +87,25 @@ local function textOf(decl, value, tree)
   return "a table"
 end
 
+---A value of a component in few words, as its row in the inspector shows it.
+---@param typeName string the component's type
+---@param property string
+---@param value any
+---@param nodes table<string, { name: string? }> the nodes that a property may name, by their ids
+---@return string
+function changes.valueText(typeName, property, value, nodes)
+  local info = project.typeInfo(typeName)
+  for _, decl in ipairs(info and info.properties or {}) do
+    if decl.name == property then
+      if value == nil then
+        value = decl.default
+      end
+      return (textOf(decl, value, { index = nodes }))
+    end
+  end
+  return (textOf(nil, value, { index = nodes }))
+end
+
 -- A value of the base's and the instance's own: of a group, the fields that differ.
 ---@return string from
 ---@return string to

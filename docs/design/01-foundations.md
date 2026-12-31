@@ -188,7 +188,7 @@ return {
 - A value that equals its default is left out, and so is each field of a group (6.2) that does, so a file holds only what the user set. In an instance, the value in its base is the default (9).
 - A node's `id` is six random characters, lowercase letters and digits, such as `c0in7x`. The editor gives it once. Nodes are named by id wherever one refers to another, never by their place in a list.
 - An id is unique in its file, and no further. When a file holds an id twice, such as after a merge in git, the editor gives one of the two nodes a new id, and warns so in the console, with a link to that node (13.1).
-- Two changes on neighbouring lines, such as a node's `name` and its `posX`, and two nodes added at the end of one list of children conflict in git, as in any text. A node file with git's marks of a conflict does not load: the node view shows the error, and the user resolves it in a text editor.
+- Two changes on neighbouring lines, such as a node's `name` and its `posX`, and two nodes added at the end of one list of children conflict in git, as in any text. The editor puts such files together by itself (4.4). A node file with git's marks of a conflict does not load: the node view says so, and names the Git panel.
 - A field or a component type that the editor does not know is kept as it is, and written back. A node's field that section 5 does not name is written after those it names, in the order of the names.
 - LuaJIT cannot read a node file of much more than 30,000 nodes. The editor warns well before a file gets there. A tile map is one component, not a node for each tile.
 
@@ -209,3 +209,14 @@ return {
 
 - A script names its type with an annotation, under the type's name: `---@class player : onlr.Component`.
 - The editor writes a definition of `node.components` (6.1) into `.onlr/components.lua`, with a field for each component type of the project, and writes it again when a type is added or removed. So a code editor knows what `self.node.components.player` is.
+
+### 4.4 Merging two people's changes
+
+When git stops because both sides changed a file, the Git panel (13.12) asks the editor to put it together, `mergefiles.merge`, over a merge driver of git's, which every clone would have to switch on; the owner's choice of 2026-12-31. `merge.merge` works on the tables of the three sides, the file before both changes, the user's and the others', so where a line stands in the text does not matter:
+
+- A node is known by its id, wherever it hangs, a graph's block by its id, and a graph's property or function, or a component's item that has one, by its name. A value is known by its field. So two changes of different values never conflict, though they are on neighbouring lines, and neither do two added nodes: the user's comes first.
+- A value that one side changed is that side's. A node that one side deleted and the other left as it was goes. A node that one side moved to another parent goes there, with what the other changed in it. A parent that one side deleted stays when the other put a node under it.
+- In the lists of names, `tags`, `componentOrder`, `needs`, `exclude` and `layers`, what each side added is there, and what either took out is not. Any other list whose items have no names, such as a component's list of numbers, is one value, as its items mean something by their places.
+- Where a graph's block stands is nothing to ask about: when both sides moved it, the user's place holds.
+- What both sides changed in different ways is a conflict: a value; a node that one side deleted and the other changed; or a node that each moved to another parent. The Git panel lists each in words, such as `Door › Position X`, with both values as the inspector shows them, and the user clicks one.
+- A file that a person wrote in (4.2) is not merged, as its code and comments would be lost: it stays as git left it, with Keep mine, Take theirs and Mark resolved. Nor is a script, which git merges by its lines.

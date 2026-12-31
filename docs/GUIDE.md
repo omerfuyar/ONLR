@@ -216,7 +216,7 @@ The **Git** tab (requires `git` in PATH) manages commits, branches, remotes, and
 2. **Commit:** Review **M**/**A**/**D**/**?** entries in **Changes**, check files to stage, write a message, and click **Commit** (prompts to save unsaved files first; **Discard** reverts a file).
 3. **Sync:** Use **Fetch**, **Pull**, and **Push** under **Remote** (uses your system `git` credentials/SSH agent).
 4. **History & Branches:** Browse commits in **History**, create/switch branches under **Branches**.
-5. **Conflicts:** Resolve with **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit** (or **Abort**).
+5. **Conflicts:** When you and a teammate both changed a node file, a graph, or the project settings, ONLR puts the changes together for you: your moved door and their new coin are both in the level, and you click **Commit**. Only what you both changed in different ways is listed under **Conflicts**, such as `Door › Position X`, with both values: click the one to keep. **Keep mine** and **Take theirs** choose for the whole file at once. For other files, such as scripts, use **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit**. **Abort** goes back to how everything was.
 
 ## 3. A first game
 
