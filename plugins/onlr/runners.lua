@@ -922,8 +922,8 @@ local function filesText(files)
   return #files > 3 and ("%s and %d more files"):format(shown, #files - 3) or shown
 end
 
--- The game runs the new code of files that changed, or says which it takes only when it starts (DESIGN 12.7).
-function fromGame.code(message)
+-- The game has the files that changed, or says which it takes only when it starts (DESIGN 12.7).
+function fromGame.swap(message)
   local swapped, later = message.swapped, message.later
   if swapped[1] then
     console.add(("%s %s in the game now."):format(filesText(swapped), #swapped == 1 and "is" or "are"), "info", nil, "onlr")
@@ -1019,17 +1019,11 @@ function runners.step()
   end
 end
 
----Tells the running game which files changed on disk, so it runs the new code of its scripts (DESIGN 12.7).
+---Tells the running game which files changed on disk, so it runs the new code of its scripts, and shows its images anew (DESIGN 12.7).
 ---@param paths string[]
-function runners.swapCode(paths)
-  local files = {}
-  for _, path in ipairs(paths) do
-    if path:match("%.lua$") then
-      files[#files + 1] = path
-    end
-  end
-  if game and files[1] and not runners.running.halted then
-    send(game, { type = "code", files = files })
+function runners.swapFiles(paths)
+  if game and paths[1] and not runners.running.halted then
+    send(game, { type = "swap", files = paths })
   end
 end
 

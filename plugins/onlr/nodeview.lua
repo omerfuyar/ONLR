@@ -889,8 +889,8 @@ ecs.event.subscribe("onlr.disk", function(_, value)
   elseif value.kind == "asset" then
     runners.reload(value.path)
   elseif value.kind == "files" then
-    -- the running game goes on, with the new code of its scripts (DESIGN 12.7)
-    runners.swapCode(value.paths)
+    -- the running game goes on, with its files as they are now (DESIGN 12.7)
+    runners.swapFiles(value.paths)
   end
 end)
 
