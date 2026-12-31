@@ -509,6 +509,7 @@ local function answer(name)
     description = info.description,
     icon = info.icon,
     states = info.states,
+    animations = info.animations,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,

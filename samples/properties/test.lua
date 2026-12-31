@@ -27,6 +27,7 @@ check.run(function()
   check.equal(component.type("every").icon, "onlr.place", "the icon that the type names for the node view")
   -- a type whose states the editor's States workspace draws has what the workspace needs (DESIGN 6.5)
   check.fails(function() component.type("badstates") end, "a type with editorStates needs the property events", "a state machine without events is refused")
+  check.fails(function() component.type("badanimations") end, "a type with editorAnimations needs the property grid", "animations without a grid are refused")
   check.fails(function() component.type("badicon") end, 'editorIcon is an icon\'s name, such as "onlr.sound"', "an icon that is no name is refused")
 
   -- A component holds the values that its node file gives, and finds the others in its type.

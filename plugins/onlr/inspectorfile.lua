@@ -707,6 +707,13 @@ function inspectorfile.build(self, out)
           require("states").open(file, paths[1])
         end })
     end
+    -- and a sheet's animations in the Animation workspace (DESIGN 13.14)
+    if info and info.animations and #paths == 1 then
+      headingControls[#headingControls + 1] = ui.button({ ui.icon("onlr.animations") }, { id = cid .. ":openAnimations", slot = "heading",
+        tooltip = "Show the frames in the Animation workspace", onClick = function()
+          require("animationpanels").open(file, paths[1])
+        end })
+    end
     local openBtn = openType(cid, typeName)
     if openBtn then
       headingControls[#headingControls + 1] = openBtn

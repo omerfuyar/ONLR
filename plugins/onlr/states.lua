@@ -5,16 +5,14 @@
 
 local ecs = require("ecs")
 local ui = require("ui")
-local fs = require("fs")
 local project = require("project")
 local format = require("format")
 local runners = require("runners")
 local console = require("console")
 local shared = require("shared")
-local fields = require("fields")
+local drawn = require("drawn")
 local rows = require("inspectorrows")
 local nodeview = require("nodeview")
-local services = require("services")
 local model = require("statesmodel")
 
 local STYLES = ui.styles()
@@ -41,32 +39,6 @@ local panels = {} ---@type table<ecs.Panel, onlr.editor.States>
 local focused ---@type onlr.editor.States?
 local asking ---@type onlr.editor.States? the panel whose machine the running game was asked for last, as it is asked for one
 local made = 0 -- how many states were made here, so a new state and the name typed for it are one change
-
--- The first component of a node that is a state machine: its type's name, and what the preview answered of it.
----@param node onlr.editor.Node?
----@return string? typeName
----@return table? info
-local function machineOf(node)
-  local names = {}
-  for name in pairs(node and node.components or {}) do
-    names[#names + 1] = name
-  end
-  table.sort(names)
-  for _, name in ipairs(names) do
-    local info = project.typeInfo(name)
-    if info and info.states then
-      return name, info
-    end
-  end
-end
-
----@param file string?
----@param path string?
----@return onlr.editor.Node?
-local function nodeAt(file, path)
-  local tree = file and shared.isThere(file, "node") and project.tree(file)
-  return tree and tree.index and tree.index[path] or nil
-end
 
 function States.create(panel, saved)
   local self = setmetatable({ panel = panel, chosen = {}, placed = {}, scale = 1 }, States)
@@ -100,15 +72,10 @@ function States:follow()
     end
     return
   end
-  local chosen = project.chosen()
-  if not chosen.file or #chosen.paths == 0 then
-    return
+  local file, path = drawn.chosen(drawn.STATES)
+  if file then
+    self:show(file, path)
   end
-  local path = chosen.paths[1]
-  for i = #chosen.paths, 1, -1 do
-    path = machineOf(nodeAt(chosen.file, chosen.paths[i])) and chosen.paths[i] or path
-  end
-  self:show(chosen.file, path)
 end
 
 -- The machine that it shows, with its node and its type; nil when the node has none.
@@ -116,8 +83,8 @@ end
 ---@return onlr.editor.Node? node
 ---@return string? typeName
 function States:machine()
-  local node = nodeAt(self.file, self.path)
-  local typeName, info = machineOf(node)
+  local node = drawn.nodeAt(self.file, self.path)
+  local typeName, info = drawn.componentOf(node, drawn.STATES)
   if not (node and typeName) then
     return nil, node
   end
@@ -480,61 +447,6 @@ end
 
 -- What it shows
 
--- The types that give a node a state machine: the project's, and those of the packages that it lacks, each with its package, whose files say it
--- as the engine reads it (DESIGN 6.5, 11.2).
----@return { name: string, package: string? }[]
-local function machineTypes()
-  local list = {}
-  for _, name in ipairs(project.typeNames()) do
-    local info = project.typeInfo(name)
-    if info and info.states then
-      list[#list + 1] = { name = name }
-    end
-  end
-  for _, lacking in ipairs(#list == 0 and project.missingPackageTypes() or {}) do
-    local text = fs.read(lacking.file)
-    if text and text:find("%.editorStates%s*=%s*true") then
-      list[#list + 1] = lacking
-    end
-  end
-  return list
-end
-
--- The panel without a machine: why there is none, and what gives the node one.
----@param node onlr.editor.Node?
----@return ui.Element
-function States:nothing(node)
-  if project.folder() == "" then
-    return fields.noProject()
-  elseif not node then
-    return fields.empty("Choose a node with a state machine in the hierarchy.")
-  end
-  local types = machineTypes()
-  local function add(each)
-    if each.package then
-      project.addPackageComponent(self.file, { self.path }, each.name, each.package)
-    else
-      services.addComponent(self.file, self.path, each.name)
-    end
-  end
-  return fields.empty(("%s has no state machine."):format(node.name ~= "" and node.name or "The node"), types[1] and {
-    label = "Add a state machine", id = "add",
-    tooltip = types[2] and "Choose a component that is a state machine"
-      or types[1].package and ("Add %s, which adds the %s package to the project"):format(types[1].name, types[1].package) or ("Add %s to the node"):format(types[1].name),
-    onClick = function()
-      if not types[2] then
-        add(types[1])
-        return
-      end
-      local entries = {}
-      for i, each in ipairs(types) do
-        entries[i] = { label = each.name, onClick = function() add(each) end }
-      end
-      self.panel:openMenu(entries)
-    end,
-  } or nil)
-end
-
 -- Asks the running game for the machine that is shown, or for the running node's that the user chose, when that changed.
 function States:ask()
   local asked = runners.running.playing and self.shown and self.file
@@ -605,7 +517,10 @@ function States:view(surface)
   self.panel.title = node and machine and ("States: " .. node.name) or "States"
   if not machine or not node then
     self.arrowIds, self.stateIds = {}, {}
-    return ui.column({ id = "root", grow = 1, padding = 8 }, { self:nothing(node) })
+    return ui.column({ id = "root", grow = 1, padding = 8 }, {
+      drawn.nothing(self.panel, drawn.STATES, self.file, self.path, { choose = "Choose a node with a state machine in the hierarchy.",
+        lacks = "has no state machine.", add = "Add a state machine", several = "Choose a component that is a state machine" }),
+    })
   end
   local states, arrows, loose = model.states(machine), model.arrows(machine)
   -- the boxes that ONLR placed stay where they are as long as the panel shows the machine
@@ -818,7 +733,7 @@ ecs.event.subscribe("onlr.closed", function()
   end
 end)
 
-nodeview.useStates(function()
+nodeview.useDiagram(function()
   return focused
 end)
 

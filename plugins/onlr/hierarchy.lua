@@ -781,10 +781,10 @@ ecs.panel.registerType(ui.panelType({
 -- The plugin's functions of the node hierarchy, which init.lua registers as the other parts' (DESIGN 13.1).
 return {
   functions = {
-    renameNode = { sig = "void()", doc = "Rename the selected node or state in its place", fn = function()
-      local states = nodeview.focusedStates()
-      if states then
-        states:renameChosen()
+    renameNode = { sig = "void()", doc = "Rename the selected node, state or animation in its place", fn = function()
+      local diagram = nodeview.focusedDiagram()
+      if diagram then
+        diagram:renameChosen()
         return
       end
       local chosen = project.chosen()

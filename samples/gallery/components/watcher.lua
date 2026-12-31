@@ -1,5 +1,5 @@
 -- The state machine room's guard: it fires see when the player comes near and lose when it goes away, chases while it chases,
--- and shows its state in its colour and its label, from the stateChanged that its machine tells it.
+-- and shows its state in its label, from the stateChanged that its machine tells it.
 local onlr = require("onlr")
 
 ---@class watcher : onlr.Component
@@ -10,8 +10,6 @@ Watcher.target = onlr.property.node({ description = "The node that it watches" }
 Watcher.range = onlr.property.number(140, { min = 0 })
 Watcher.speed = onlr.property.number(60, { min = 0 })
 Watcher.label = onlr.property.component("onlr.text")
-
-local COLORS = { idle = { 0.5, 0.55, 0.65, 1 }, chase = { 0.95, 0.35, 0.3, 1 }, hurt = { 1, 0.85, 0.2, 1 } }
 
 function Watcher:update(dt)
   local machine = self.node.components.statemachine.machine
@@ -40,7 +38,6 @@ function Watcher:keypressed(key)
 end
 
 function Watcher:stateChanged(_, _, to)
-  self.node.components.onlr.paint.color = COLORS[to] or COLORS.idle
   if self.label then
     self.label.text = to
   end

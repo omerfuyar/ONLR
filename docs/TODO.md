@@ -9,9 +9,8 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
 Chosen by the owner on 2026-12-31, to be built in this order, each planned with the owner first:
-1. **Animation workspace** (under [Editor](#editor)).
-2. **Support for agents and headless services** (under [Tasks](#tasks)).
-3. **UI workspace** (under [Editor](#editor)): the node view framed to the screens' sizes, for menus and HUDs.
+1. **Support for agents and headless services** (under [Tasks](#tasks)).
+2. **UI workspace** (under [Editor](#editor)): the node view framed to the screens' sizes, for menus and HUDs.
 
 After them: open package limits, editor polish and later platforms (sections below).
 
@@ -37,11 +36,6 @@ After them: open package limits, editor polish and later platforms (sections bel
 
 ## Editor
 
-- **Animation workspace (planned with the owner on 2026-12-31, DESIGN 11.5):** a sixth workspace, Animation, for the chosen node's `anim8.animation`.
-  - The sprite sheet with the grid's frames over it: a click or a drag over frames adds them to the chosen animation.
-  - Under it, the animation's frames as a strip whose widths are their times: a drag of a frame's right edge makes it longer, and the seconds can be typed.
-  - A frame can have a named mark, such as `hit`, which goes with the frame when it moves: when the game shows the frame, the node is told `animationMark(name, mark)`.
-  - The switch Follow states, off by default: when the node's state machine enters a state that an animation is named as, that animation plays. A state without one changes nothing. The owner chose this over a field for the animation in each state's box.
 - **What a state does (DESIGN 11.17, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. On 2026-12-31 the owner thought of a file type for state machines, with blocks inside each state as the graphs have, and asked which way is better. The recommendation, not yet the owner's choice, is to keep the machine a component's values: node files share it already, and with a file its logic would have two places. Blocks inside a state can still be added to the diagram later, when games show that `stateChanged` is not enough.
 - **The diagram's arrows, for later (DESIGN 13.13):** an arrow that bends around a box in its way; and an arrow that is taken after a time, which a script or `tick.timers` does now.
 - **Inspector curves and gradients (open limits, DESIGN 6.2, 11.6):** broken tangents (two independent handles per curve point); marking the eight LÖVE sample stops on `ui.gradient` (needs grid support in OpenECS-std).
@@ -56,9 +50,9 @@ After them: open package limits, editor polish and later platforms (sections bel
   - Investigate flaky turn-snap check in `samples/editor/editortest_nodeview.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
 - **Candidate editor ideas (from Unity, undecided):**
   - Files: favorite folders.
-  - Dedicated panels: sprite-sheet quad cutter; animation timeline.
+  - A panel that cuts a sprite's quad from its sheet.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
-- **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
+- **Workspaces for later (DESIGN 13.1):** UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 
 ## Export

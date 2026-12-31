@@ -254,5 +254,34 @@ return {
         },
       },
     },
+    -- Animation: the sheet of the chosen node's sprite over its animations' frames, between the node hierarchy, and as in the States workspace,
+    -- Action, the inspector, whose grid cuts the sheet, and a node view over its Game bar (DESIGN 13.14)
+    {
+      name = "Animation",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 1400,
+            split = "vertical",
+            {
+              share = 5,
+              split = "horizontal",
+              { share = 290, panels = { { type = "onlr.hierarchy" } } },
+              { share = 1110, panels = { { type = "onlr.sheet" } } },
+            },
+            { share = 4, panels = { { type = "onlr.frames" }, { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
+          },
+          {
+            share = 600,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" } } },
+            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { size = 40, panels = { { type = "onlr.game" } } },
+          },
+        },
+      },
+    },
   },
 }

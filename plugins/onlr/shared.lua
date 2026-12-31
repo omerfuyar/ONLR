@@ -261,6 +261,8 @@ local PANELS = {
   showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
   showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
   showStates = { "onlr.states", "the States panel, of the chosen node's state machine" },
+  showSheet = { "onlr.sheet", "the Sheet panel, of the image that the chosen node's animations cut into frames" },
+  showFrames = { "onlr.frames", "the Frames panel, of the chosen node's animations in time" },
   showPackages = { "onlr.packages", "the Packages panel, of the project's packages" },
 }
 shared.functions = {

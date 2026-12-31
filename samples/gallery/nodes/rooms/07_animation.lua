@@ -6,7 +6,7 @@ return {
   name = "Animation",
   components = {
     room = {
-      about = "anim8.animation sets its sprite's quad from a sheet's frames. A click plays jump once, then roll again. The slow ball's jump holds its last frame longer: a run of its own.",
+      about = "anim8.animation shows a sheet's frames in turn. A click plays jump once, then roll again. Marks on the jump's frames tell a script when it goes up and lands.",
       title = "Animation of a sprite sheet (anim8)",
     },
   },
@@ -23,16 +23,27 @@ return {
           animation = {
             animations = {
               { name = "roll", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.1 } } },
-              { name = "jump", loop = false, frames = { { columns = "1-3", rows = "2", duration = 0.12 } } },
+              {
+                name = "jump",
+                loop = false,
+                frames = { { columns = "1-2", rows = "2", duration = 0.12, mark = "up" }, { columns = "3", rows = "2", duration = 0.12, mark = "land" } },
+              },
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
         },
-        jumper = {},
+        jumper = { label = "m4rk71" },
         onlr = {
           sprite = { image = "images/sheet.png", origin = { x = 8, y = 8 } },
         },
       },
+    },
+    {
+      id = "m4rk71",
+      name = "Mark",
+      posX = 180,
+      posY = 260,
+      components = { onlr = { text = { font = { size = 16 }, text = "" } } },
     },
     {
       id = "r0ll72",
@@ -49,17 +60,24 @@ return {
               {
                 name = "jump",
                 loop = false,
-                frames = { { columns = "1-2", rows = "2", duration = 0.1 }, { columns = "3", rows = "2", duration = 0.6 } },
+                frames = { { columns = "1-2", rows = "2", duration = 0.1, mark = "up" }, { columns = "3", rows = "2", duration = 0.6, mark = "land" } },
               },
             },
             grid = { frameHeight = 16, frameWidth = 16 },
           },
         },
-        jumper = {},
+        jumper = { label = "m4rk72" },
         onlr = {
           sprite = { color = { 0.6, 0.8, 1, 1 }, image = "images/sheet.png", origin = { x = 8, y = 8 } },
         },
       },
+    },
+    {
+      id = "m4rk72",
+      name = "Slow mark",
+      posX = 380,
+      posY = 260,
+      components = { onlr = { text = { font = { size = 16 }, text = "" } } },
     },
   },
 }

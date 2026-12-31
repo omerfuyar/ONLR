@@ -220,7 +220,7 @@ What every package does beyond the sample:
 - **Pause and turning off.** A node that is turned off stops all that its components do in their library: its bodies leave their world, its sounds pause, its widgets and particles neither draw nor take the pointer, and turning it on goes on from where they were. A node that `setPaused` pauses (6.4) is frozen in time: its sounds pause, its particles, animations, tweens and timers hold, its bodies stop and keep their speed, and its widgets draw but take no pointer; resuming goes on from there. What moves on in `update` holds by itself, as a paused node gets none; `audio.source` pauses its sounds in `nodePaused`, and `physics.body` makes its body inactive, LÖVE's `Body:setActive(false)`, so Box2D leaves it out of its steps and contacts and it keeps its speed, while its world neither moves it nor follows its node.
 - **Groups.** A component that draws its node and all under it, a group (5), changes only those nodes, and never what drew before its node: what a group darkens, blurs or shades is its own nodes, so a group does what its place in the tree says. It draws where the drawing is, so a camera above it moves, turns and zooms it as it does any node (10), measures with the size of what it draws into, the window or an `onlr.screen`'s canvas (11.10), and nests in any other group.
 - **An area.** A component that covers an area of its node takes it from the node's `onlr.shape`, as a body, a caster, an emitter and a widget do, so the user sizes each with the Shape tool (13.3), which knows the engine's own components alone. A package marks nothing for the editor to drag, as the owner decided on 2026-12-28. What is no outline of the node, as a light's radius, a sound's distances and a joint's anchors, is a number of the inspector, and `drawMarks` shows it.
-- **Events** reach scripts with `node:send` (11.3), named for what happened, in the past or as a thing: `contact`, `clicked`, `changed`, `animationEnd`, `soundEnd`, `particlesEnd`, `tileChanged`. The first argument is the other node, when there is one, and each package says what follows.
+- **Events** reach scripts with `node:send` (11.3), named for what happened, in the past or as a thing: `contact`, `clicked`, `changed`, `animationEnd`, `animationMark`, `soundEnd`, `particlesEnd`, `tileChanged`. The first argument is the other node, when there is one, and each package says what follows.
 - **Errors** name the component, its node and what is wrong, and say what to do when it is not plain, as the world that a top node lacks does.
 
 ### 11.4 Packages of LÖVE's systems
@@ -275,8 +275,9 @@ A package of LÖVE's own system follows 11.3 too. The first is `physics`, which 
 | Property                    | Is                                                                                                                                                                                                                    |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `grid`                      | A group: `frameWidth` and `frameHeight`, a frame's size in the image's pixels, and `left`, `top` and `border`, where the first frame starts and the space between frames, as `anim8.newGrid` takes them.              |
-| `animations`                | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds. The name, the columns and the rows are `required` (6.2): a new run starts empty, and one left empty is an error that names its animation and its run. |
+| `animations`                | A list of animations, each a `name`, whether it `loop`s, and its `frames`: a list of runs of the grid, each its `columns` and `rows`, such as `"1-4"` and `"1"`, and the `duration` of each of its frames in seconds, with a `mark` for its first frame when it has one. The name, the columns and the rows are `required` (6.2): a new run starts empty, and one left empty is an error that names its animation and its run. |
 | `first`                     | The animation that plays first. Empty, the first of the list plays.                                                                                                                                                   |
+| `followStates`              | Whether the animation named as each state that the node's state machine enters plays (below). Off by default.                                                                                                          |
 
 ``` lua
 -- components/player.lua: chooses the animation by what the player does
@@ -288,14 +289,23 @@ end
 function Player:animationEnd(name)
   print(name .. " ended")
 end
+
+-- a frame of the punch is marked hit, in the Animation workspace (13.14)
+function Player:animationMark(name, mark)
+  if mark == "hit" then
+    self:hurtWhatIsNear()
+  end
+end
 ```
 
 - `play(name)` plays an animation from its first frame. The one that plays already goes on, so a script may call `play` each frame; `play(name, true)` starts it again. A name that is not in the list is an error.
 - An animation that does not loop stops on its last frame, and its node is told `animationEnd(name)` (11.3). `isPlaying()` says whether one plays; `pause()` and `resume()` hold its frame and go on.
+- A frame may have a mark, a name such as `hit` or `step`: when the animation comes to the frame, its node is told `animationMark(name, mark)`, once each time. A run's `mark` is its first frame's, so a marked frame starts a run, and the mark goes with its frame when the frames are put in another order. The marks are told when the component updates, not inside `play`: the first frame's at the next update, those of the frames that a long update went past each in turn, and the last ones before `animationEnd`. When the answer to a mark plays another animation, the rest of the first one's marks and its end are not told.
+- `followStates`, off by default, plays the animation named as each state that the node's state machine enters, from `stateChanged` (11.17), also the state that the machine starts in; a state without an animation of its name changes nothing. The owner chose the switch on 2026-12-31 over a field for the animation in each state's box: the names are enough, and the two packages need not know each other.
 - An animation plays its runs one after another. So a frame that shows longer, such as a punch's hit, is a run of its own with its own `duration`, and an animation that goes on in the next row of the sheet is two runs: `"7-8"` of row `"1"`, then `"1-4"` of row `"2"`.
 - A range read backwards plays backwards: `"4-1"`. A run's frames are taken row by row, as anim8 takes them.
 - A script that changes the sprite's image or a property, a run's `duration` too, changes what plays: the component compares them with what it made the animations from, each frame and when a script calls it, without making garbage, and makes them again when one differs. The animation that plays goes on at its frame, or, when it is gone, the first plays. A change of `first` alone makes nothing again.
-- Two animations of one name are an error, and so is an animation with no runs.
+- Two animations of one name are an error. One with no runs, as the editor makes a new one, stops no other, and `play` refuses it.
 - `get(name)` gives anim8's animation, the current one without a name, for all of anim8's own functions on it, such as `gotoFrame`.
 - The limits, as they are now:
   - The node view shows the first frame of the animation that plays first, through `loadEditor` (6.5), and plays it while its node is chosen, through `updateEditor`; one that does not loop starts again at its end there, and tells no node. A sprite without an image shows nothing, and a range that the grid lacks marks the node.
@@ -678,7 +688,7 @@ end
 ```
 
 - `fire(event, ...)` fires an event: the machine goes to its state, and its node is told `stateChanged(event, from, to)` (11.3). It returns false, and changes nothing, when the event is not fired from the state that the machine is in, or a callback of the library refused it; an event that the machine lacks is an error that names it. `getState()`, `is(state)` and `can(event)` read it, and `getLastChange()` gives the event that changed the state last, with the states that it left and entered.
-- The type says `editorStates` (6.5), so the States workspace draws the machine as a diagram, in which it is built, and which shows the running one's state (13.13). A state is a name that an event or `initial` holds, and nothing more: the package keeps no list of states, so one that no event names is not there for the game.
+- The type says `editorStates` (6.5), so the States workspace draws the machine as a diagram, in which it is built, and which shows the running one's state (13.13). An `anim8.animation` on the node follows its states by their names, with its `followStates` (11.5). A state is a name that an event or `initial` holds, and nothing more: the package keeps no list of states, so one that no event names is not there for the game.
 - `get()` gives lua-state-machine's machine, for all of its own functions and callbacks: an event's method, `fsm:see()`, `onbefore<event>` that returns false to refuse, `onleave<state>` that returns the library's `ASYNC` and waits for `transition(event)`, as a door that waits for its animation to end.
 - The machine is made when the component loads, so another component's `start` may fire its events. When `initial` is non-empty and no event has fired yet, `start()` tells its node `stateChanged(nil, nil, initial)`, so scripts handle initial state setup in one callback without duplicating it in `start()`. A script that changes `events` makes the machine again, in the state that it is in, with the callbacks that a script gave it, in the next frame or when it next calls the component (11.3).
 - An event cannot be named as a function or a field of the library's machine, such as `is` or `current`, which it would hide: that is an error that names it.

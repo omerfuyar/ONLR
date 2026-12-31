@@ -1,5 +1,6 @@
 -- State machines: a guard whose statemachine.machine goes from idle to chase when the player comes near, back when it goes
--- away, and to hurt from any state on a click; a script fires the events and follows stateChanged.
+-- away, and to hurt from any state on a click; a script fires the events and follows stateChanged, and its
+-- animations follow the states by their names.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +8,7 @@ return {
   name = "States",
   components = {
     room = {
-      about = "statemachine.machine: idle, chase and hurt, by events that a script fires. Arrows move the player near the guard; a click hits it, Space heals it.",
+      about = "statemachine.machine: arrows move the player near the guard, which chases; a click hits it, Space heals it. Its animations follow its states.",
       title = "State machines",
     },
   },
@@ -30,10 +31,23 @@ return {
       name = "Guard",
       posX = 460,
       posY = 220,
+      sclX = 2.5,
+      sclY = 2.5,
       components = {
+        anim8 = {
+          animation = {
+            animations = {
+              { name = "idle", loop = true, frames = { { columns = "1-2", rows = "1", duration = 0.5 } } },
+              { name = "chase", loop = true, frames = { { columns = "1-4", rows = "1", duration = 0.08 } } },
+              { name = "hurt", loop = true, frames = { { columns = "1-4", rows = "2", duration = 0.05 } } },
+            },
+            followStates = true,
+            grid = { frameHeight = 16, frameWidth = 16 },
+          },
+        },
         onlr = {
-          paint = { color = { 0.5, 0.55, 0.65, 1 } },
-          shape = { height = 40, width = 40, origin = { x = 20, y = 20 } },
+          shape = { height = 16, width = 16, origin = { x = 8, y = 8 } },
+          sprite = { image = "images/sheet.png", origin = { x = 8, y = 8 } },
         },
         statemachine = {
           machine = {
@@ -52,8 +66,10 @@ return {
         {
           id = "l4bl23",
           name = "State",
-          posX = -20,
-          posY = -44,
+          posX = -8,
+          posY = -18,
+          sclX = 0.4,
+          sclY = 0.4,
           components = {
             onlr = { text = { font = { size = 16 }, text = "idle" } },
           },
