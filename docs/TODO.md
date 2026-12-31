@@ -104,7 +104,6 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Engine and packages**
 
-- **P2 · A save keeps a translated text's words, not its id.** `packages/onlr/library/save.lua`, `encodeValue`, `componentsOf` and `stateOf`. Proved: a text whose id is "start" is saved as "Start", and stays so after the player chooses German and loads. Save the id while the words shown are the engine's own, as `onlr.library.translate` knows them, and give it back through it. Size: S.
 - **P3 · A tween's preview waits for its delay at each turn of a pingpong; the game waits only once.** `packages/flux/components/tweens.lua:208` `previewPeriod` and `:534`. Size: S.
 - **P3 · `tweens:stop(node)` does not stop a named tween of the alpha.** `packages/flux/components/tweens.lua:172`: its target is a table of its own, not the node. Size: S.
 - **P3 · A pulley's ratio of 0 is an error when the game runs, where the inspector kept it above 0 before.** `packages/physics/components/joint.lua:83`: `ratio` lost its `min` of 0.01 when gears, which take a negative one, came to share it. Give the gear a property of its own, or say so in the inspector. Size: S.
