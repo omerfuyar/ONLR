@@ -507,26 +507,6 @@ List.__index = List
 
 local shown ---@type onlr.editor.ChangeList? the open one: a popup is a menu, of which one is open
 
--- How many letters a text has, of one byte or more each.
-local function letters(text)
-  return select(2, text:gsub("[^\128-\191]", ""))
-end
-
--- A text of at most limit letters, the last an ellipsis when it has more.
-local function cut(text, limit)
-  if letters(text) <= limit then
-    return text
-  end
-  local count = 0
-  for place in text:gmatch("()[^\128-\191]") do
-    count = count + 1
-    if count == limit then
-      return text:sub(1, place - 1) .. "\u{2026}"
-    end
-  end
-  return text
-end
-
 -- The room that the list's rows take, with a heading for each node.
 function List:height()
   local lines, node = 0, nil
@@ -596,13 +576,13 @@ function List:view()
     local from, to, fromColor, toColor = row.texts()
     local label = row.type and row.names and { { text = row.type .. " ", color = "textDim" }, row.label:sub(#row.type + 2) } or row.label
     -- the base's value leaves half of the room to the instance's, which ui cuts to what is left
-    local fromLetters = math.max(VALUE_LETTERS / 2, VALUE_LETTERS - letters(to))
-    local whole = letters(from) + letters(to) > VALUE_LETTERS and cut(from, 200) .. " \u{2192} " .. cut(to, 200) or nil
+    local fromLetters = math.max(VALUE_LETTERS / 2, VALUE_LETTERS - fields.letters(to))
+    local whole = fields.letters(from) + fields.letters(to) > VALUE_LETTERS and fields.cut(from, 200) .. " \u{2192} " .. fields.cut(to, 200) or nil
     local locked = lockedRow(self.file, row)
     items[#items + 1] = ui.row({ height = height, gap = GAP, align = "center", padding = ROW_PADDING }, {
       ui.space({ grow = 0, width = INDENT }),
-      ui.text(label, { width = LABEL_WIDTH, tooltip = letters(row.label) > LABEL_LETTERS and row.label or nil }),
-      from ~= "" and ui.text(withColor(cut(from, fromLetters), fromColor), { color = "textDim", tooltip = whole }) or false,
+      ui.text(label, { width = LABEL_WIDTH, tooltip = fields.letters(row.label) > LABEL_LETTERS and row.label or nil }),
+      from ~= "" and ui.text(withColor(fields.cut(from, fromLetters), fromColor), { color = "textDim", tooltip = whole }) or false,
       from ~= "" and ui.text("\u{2192}", { color = "textDim" }) or false,
       ui.text(withColor(to, toColor), { grow = 1, width = 0, tooltip = whole }),
       changes.applyButton(self.file, row, row.id .. ":apply", reach, { locked = locked }),

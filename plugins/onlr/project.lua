@@ -743,6 +743,15 @@ local functions = {
       ecs.event.emit("onlr.types")
     end
   end },
+  texts = { sig = "value()", doc = "The ids that the game's translator knows, each with its text, or an empty one where the language has none; nil without a translator", fn = function()
+    return cache.P and cache.P.texts
+  end },
+  setTexts = { sig = "void(value texts)", doc = "Keep the ids that the preview's translator knows; nil for none", fn = function(texts)
+    if cache.P and not format.same(cache.P.texts, texts) then
+      cache.P.texts = texts
+      ecs.event.emit("onlr.texts")
+    end
+  end },
   renameFile = { sig = "bool(string from, string to, out string error)", doc = "Rename or move a file, and change what names it", fn = assets.renameAsChange },
   usesOf = { sig = "value(string path)",
     doc = "Every place of the project that names a file, or a file in a folder: its file, how it names it, and the node, the block or the line",

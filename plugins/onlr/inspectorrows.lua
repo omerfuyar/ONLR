@@ -10,6 +10,7 @@ local format = require("format")
 local resolve = require("resolve")
 local runners = require("runners")
 local layerrows = require("layerrows")
+local translations = require("translations")
 local tags = require("tags")
 
 local STYLES = ui.styles()
@@ -611,13 +612,7 @@ function rows.control(self, subject, id, decl, value, set)
     return layerrows.pick(id, not differs(value) and (type(value) == "string" and value or "") or nil, set, decl.default == "")
   elseif kind == "string" and options.translate == true and not subject.running then
     -- a translated text holds an id, such as menu.start, which the game shows in its language (DESIGN 7.4, 13.4)
-    local missing = options.required == true and (value == "" or value == nil)
-    return ui.field(type(value) == "string" and value or "", { id = id, grow = 1,
-      valid = not missing, wrap = options.multiline == true,
-      tooltip = missing and "Required: translation key in languages/ files (such as menu.start)" or "Translation key in languages/ files (such as menu.start)",
-      onSubmit = function(new)
-        set(new)
-      end })
+    return translations.control(self.panel, id, not differs(value) and (type(value) == "string" and value or "") or nil, set, options)
   elseif kind == "string" then
     local missing = options.required == true and (value == "" or value == nil)
     return text(id, value, set, not missing, missing and "Required: enter a value" or nil, options.multiline == true)

@@ -10,6 +10,9 @@ local translate = {}
 -- The function that turns an id into a text, or nil.
 ---@type (fun(id: string, ...): string?)?
 local translator
+-- The function that gives the ids that the translator knows, each with its text, or nil.
+---@type (fun(): table<string, string>)?
+local known
 
 -- Each component with translated properties: by its property's name, the value of ids that it was given, and the value of texts
 -- that the engine set from them, to tell whether a script has set its own since.
@@ -43,6 +46,13 @@ function translate.text(id, ...)
   end
   local text = translator(id, ...)
   return type(text) == "string" and text or id
+end
+
+---The ids that the translator knows, each with its text, an empty one where the game's language has none, for the editor's list; nil
+---when there is no translator, or it does not say (DESIGN 7.4, 13.4).
+---@return table<string, string>?
+function translate.known()
+  return known and known() or nil
 end
 
 -- A value of ids, as the declaration holds them, turned into one of texts.
@@ -124,11 +134,12 @@ end
 ---ids, but those that a script has set since the engine did. A package calls it, as smiti18n.language does when its language
 ---changes (DESIGN 7.4).
 ---@param fn (fun(id: string, ...): string?)?
-function translate.set(fn)
-  if fn ~= nil and type(fn) ~= "function" then
-    error("onlr.setTranslator takes a function, or nil", 2)
+---@param ids (fun(): table<string, string>)? gives the ids that fn knows, each with its text, which the editor offers
+function translate.set(fn, ids)
+  if fn ~= nil and type(fn) ~= "function" or ids ~= nil and type(ids) ~= "function" then
+    error("onlr.setTranslator takes a function, or nil, and a function that gives the ids that it knows, or nil", 2)
   end
-  translator = fn
+  translator, known = fn, fn and ids or nil
   for c, props in pairs(given) do
     for name, g in pairs(props) do
       if same(c[name], g.shown) then

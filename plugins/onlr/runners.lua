@@ -754,6 +754,11 @@ function fromPreview.blocksAnswer(message)
   project.setBlockTypes(types)
 end
 
+-- The ids that the game's translator knows, each with its text (DESIGN 7.4, 12.5).
+function fromPreview.texts(message)
+  project.setTexts(message.texts)
+end
+
 function fromPreview.warning(message)
   sayWarning("preview", message)
 end
