@@ -1197,8 +1197,11 @@ local function noteOf(p)
   if p.kind == "curve" then
     words[#words + 1] = "curve"
   end
-  if (p.kind == "number" or p.kind == "integer" or p.kind == "curve") and tonumber(options.min) and tonumber(options.max) then
-    words[#words + 1] = noteNumber(options.min) .. " to " .. noteNumber(options.max)
+  local min, max = tonumber(options.min), tonumber(options.max)
+  if (p.kind == "number" or p.kind == "integer" or p.kind == "curve") and min and max then
+    words[#words + 1] = noteNumber(min) .. " to " .. noteNumber(max)
+  elseif (p.kind == "number" or p.kind == "integer") and (min or max) then
+    words[#words + 1] = noteNumber(min or max) .. (min and " or more" or " or less")
   end
   if p.kind == "bool" then
     words[#words + 1] = "default " .. tostring(p.default == true)

@@ -317,6 +317,7 @@ Graph.renameProperty = sidebar.renameProperty
 Graph.setDescription = sidebar.setDescription
 Graph.setPropertyDescription = sidebar.setPropertyDescription
 Graph.setProperty = sidebar.setProperty
+Graph.setRange = sidebar.setRange
 Graph.removeProperty = sidebar.removeProperty
 Graph.itemKindRow = sidebar.itemKindRow
 Graph.propertiesList = sidebar.propertiesList

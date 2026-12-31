@@ -65,7 +65,7 @@ local function numbers(text)
   return list
 end
 
----Reads a note, the comment at the end of a value's line, into the value: its words are color, "A to B" and "default V",
+---Reads a note, the comment at the end of a value's line, into the value: its words are color, "A to B", "A or more", "A or less" and "default V",
 ---parted by commas, and the text after a colon is its description. A note without such a word is a description whole.
 ---@param value onlr.ShaderValue
 ---@param note string
@@ -77,6 +77,7 @@ local function readNote(value, note)
   for word in words:gmatch("[^,]+") do
     word = word:match("^%s*(.-)%s*$")
     local low, high = word:match("^(%-?[%d%.]+)%s+to%s+(%-?[%d%.]+)$")
+    local limit, side = word:match("^(%-?[%d%.]+)%s+or%s+(%a+)$")
     local default = word:match("^default%s+(.+)$")
     if word == "color" and (value.type == "vec3" or value.type == "vec4") then
       value.color, known = true, true
@@ -86,6 +87,10 @@ local function readNote(value, note)
       known = true
     elseif low and tonumber(low) and tonumber(high) then
       value.min, value.max, known = tonumber(low), tonumber(high), true
+    elseif tonumber(limit) and side == "more" then
+      value.min, known = tonumber(limit), true
+    elseif tonumber(limit) and side == "less" then
+      value.max, known = tonumber(limit), true
     elseif default then
       known = true
       if value.type == "bool" then

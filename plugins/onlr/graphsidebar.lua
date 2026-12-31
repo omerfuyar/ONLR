@@ -54,8 +54,8 @@ local function curveField(id, value, set, width, range, setRange)
   })
 end
 
--- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour; a curve's from
--- range to range, which setRange sets (curveField).
+-- A field for a value of a kind, which gives a new value to set (DESIGN 13.9): a toggle, numbers, a text or a colour; a number's kept
+-- in range, its min and max, and a curve's from range to range, which setRange sets (curveField).
 function sidebar.valueField(id, kind, value, set, width, choices, range, setRange)
   if type(choices) == "table" then
     -- a call's text of an alias, as love.FilterMode's: a dropdown of its texts, and an empty one for a value that may be left out
@@ -110,7 +110,9 @@ function sidebar.valueField(id, kind, value, set, width, choices, range, setRang
     -- an image, a node, an object of a class or a call's value of no kind: only a wire gives it
     return nil
   end
-  return ui.number(tonumber(value) or 0, { id = id, width = width or 64, step = kind == "integer" and 1 or nil, onSubmit = set })
+  range = type(range) == "table" and range or {}
+  return ui.number(tonumber(value) or 0, { id = id, width = width or 64, step = kind == "integer" and 1 or nil, min = tonumber(range.min),
+    max = tonumber(range.max), onSubmit = set })
 end
 
 -- The field of a property's default, which a component starts with, as the properties' list and a Get Property block show it, the two
@@ -691,24 +693,82 @@ function sidebar.setPropertyDescription(self, index, text)
   end, "property" .. index .. ".description")
 end
 
+-- The kinds whose values a range, the options min and max, keeps between them (DESIGN 6.2); a curve's range is its field's (curveField).
+local RANGED = { number = true, integer = true }
+
+-- A number inside a range, the options min and max, each of which may be missing.
+local function within(n, options)
+  return math.max(tonumber(options.min) or -math.huge, math.min(tonumber(options.max) or math.huge, n))
+end
+
+-- The options that a property keeps when its kind changes, those that the new kind takes too: its description and its condition, and
+-- between a number and an integer its range, whole for an integer; nil for none.
+local function keptOptions(options, from, to)
+  if type(options) ~= "table" then
+    return nil
+  end
+  local kept = { description = options.description, when = options.when }
+  if RANGED[from] and RANGED[to] then
+    local min, max = tonumber(options.min), tonumber(options.max)
+    if to == "integer" then
+      min, max = min and math.ceil(min), max and math.floor(max)
+    end
+    if not (min and max and min >= max) then
+      kept.min, kept.max = min, max
+    end
+  end
+  return next(kept) ~= nil and kept or nil
+end
+
 ---@param self onlr.editor.Graph
 function sidebar.setProperty(self, index, field, value)
   self:change("Change Property", function(d)
     local p = d.properties and d.properties[index]
     if p then
-      p[field] = value
       if field == "kind" then
+        p.options = keptOptions(p.options, p.kind, value)
         p.default = model.defaultOf(value)
-        -- a list's rows start as numbers, and the options of its kind before, as a curve's range, are not a list's
-        p.item = value == "list" and "number" or nil
-        if value == "list" then
-          local opts = type(p.options) == "table" and p.options or nil
-          local desc = opts and type(opts["description"]) == "string" and opts["description"] or nil
-          p.options = desc and { description = desc } or nil
+        if p.options and RANGED[value] then
+          p.default = within(p.default, p.options)
         end
+        -- a list's rows start as numbers
+        p.item = value == "list" and "number" or nil
       end
+      p[field] = value
     end
   end, "property" .. index .. "." .. field)
+end
+
+-- Sets a number's least or most value, its option min or max, nil for no limit; the default stays between the two (DESIGN 13.9).
+---@param self onlr.editor.Graph
+---@param side "min"|"max"
+---@param n number?
+function sidebar.setRange(self, index, side, n)
+  local data = self:graph()
+  local p = data and data.properties and data.properties[index]
+  if not p then
+    return
+  end
+  local options = type(p.options) == "table" and p.options or {}
+  local range = { min = tonumber(options.min), max = tonumber(options.max) }
+  if range[side] == n then
+    return
+  end
+  range[side] = n
+  if range.min and range.max and range.min >= range.max then
+    console.add(("The range of %s is not changed: %s is not below %s"):format(p.name, range.min, range.max), "warn", nil, "onlr")
+    self.panel:redraw()
+    return
+  end
+  self:change("Change Range", function(d)
+    local q = d.properties[index]
+    q.options = type(q.options) == "table" and q.options or {}
+    q.options.min, q.options.max = range.min, range.max
+    q.default = within(tonumber(q.default) or 0, range)
+    if next(q.options) == nil then
+      q.options = nil
+    end
+  end, "property" .. index .. "." .. side)
 end
 
 ---@param self onlr.editor.Graph
@@ -742,6 +802,25 @@ function sidebar.itemKindRow(self, index, p, pid)
   })
 end
 
+-- The row of a number's range, which its info button opens above its description, as the owner chose on 2026-12-31 (DESIGN 13.9): an
+-- empty field is no limit.
+---@param self onlr.editor.Graph
+local function rangeRow(self, index, p, pid)
+  local options = type(p.options) == "table" and p.options or {}
+  local function side(name, tooltip)
+    return ui.number(tonumber(options[name]), { id = pid .. ":" .. name, grow = 1, optional = true, placeholder = "none", tooltip = tooltip,
+      step = p.kind == "integer" and 1 or nil, onSubmit = function(n)
+        self:setRange(index, name, n)
+      end })
+  end
+  return ui.row({ gap = 4, align = "center" }, {
+    ui.text("Range", { style = STYLES.note, width = model.LABEL_WIDTH }),
+    side("min", "The least value; empty for no limit. With both, the Inspector shows a slider"),
+    ui.text("to", { style = STYLES.note }),
+    side("max", "The most value; empty for no limit. With both, the Inspector shows a slider"),
+  })
+end
+
 -- The properties' list at the panel's left (DESIGN 13.9): each one's name, kind and default, and a button that adds one. A property
 -- dragged onto the board makes a block that gets it.
 ---@param self onlr.editor.Graph
@@ -757,7 +836,8 @@ function sidebar.propertiesList(self, data, kind)
       end
     end
     local desc = type(p.options) == "table" and type(p.options.description) == "string" and p.options.description or ""
-    local hasDesc = desc ~= ""
+    local hasDesc, ranged = desc ~= "", RANGED[p.kind] == true
+    local hasRange = ranged and type(p.options) == "table" and (p.options.min or p.options.max) ~= nil
     local descOpen = self.openDescriptions[p.name] == true
     properties[#properties + 1] = ui.column({ id = pid, gap = 4, padding = 4, background = "hover",
       tooltip = kind == "script" and "Drag onto the graph to get (hold Alt to set)"
@@ -770,9 +850,10 @@ function sidebar.propertiesList(self, data, kind)
           onSubmit = function(name)
             self:renameProperty(i, name)
           end }),
-        ui.button({ { icon = "info", color = hasDesc and "accent" or "textDim" } }, {
+        ui.button({ { icon = "info", color = (hasDesc or hasRange) and "accent" or "textDim" } }, {
           id = pid .. ":descToggle",
-          tooltip = hasDesc and (desc .. " (click to edit)") or "Add description shown in Inspector tooltip",
+          tooltip = hasDesc and (desc .. " (click to edit)") or ranged and "Set the range and the description shown in Inspector"
+            or "Add description shown in Inspector tooltip",
           onClick = function()
             self.openDescriptions[p.name] = not self.openDescriptions[p.name] or nil
             self.panel:redraw()
@@ -795,11 +876,12 @@ function sidebar.propertiesList(self, data, kind)
         ui.text("Default", { style = STYLES.note, width = model.LABEL_WIDTH }),
         not model.UNDER[p.kind] and sidebar.valueField(pid .. ":default", p.kind, p.default, function(value)
           self:setProperty(i, "default", value)
-        end, model.LIST_WIDTH - 48 - model.LABEL_WIDTH) or false,
+        end, model.CARD_WIDTH - model.LABEL_WIDTH - 4, nil, p.options) or false,
       }),
       -- a colour's, a gradient's, a curve's and an image's default is under its label, as wide as the list, as it does not fit beside it
-      model.UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", model.LIST_WIDTH - 40) or false,
+      model.UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", model.CARD_WIDTH) or false,
       descOpen and ui.column({ gap = 4 }, {
+        ranged and rangeRow(self, i, p, pid) or false,
         ui.text("Description", { style = STYLES.note }),
         ui.field(desc, { id = pid .. ":desc", stretch = true, wrap = true, placeholder = "Inspector tooltip",
           tooltip = "Shown in the Inspector tooltip for this property",

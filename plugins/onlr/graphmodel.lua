@@ -63,8 +63,10 @@ model.PROPERTY_KINDS = {
 -- The kinds that the rows of an ira-script's list may be of, which the properties' list offers under Of (DESIGN 13.9).
 model.ITEM_KINDS = { "bool", "integer", "number", "string", "vector", "color" }
 
--- The width of the properties' list, in layout units.
-model.LIST_WIDTH = 220
+-- The width of the properties' list, in layout units, which has room for a range's two numbers beside their label.
+model.LIST_WIDTH = 244
+-- The room for a property's rows in it: the list's less the paddings of the list, its section and the property's own box.
+model.CARD_WIDTH = model.LIST_WIDTH - 52
 -- the width of a label in the properties' list, Kind and Default, so their fields start at one place
 model.LABEL_WIDTH = 52
 -- the kinds of property whose default does not fit beside its kind in the list, so it goes under it

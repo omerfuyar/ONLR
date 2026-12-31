@@ -72,7 +72,7 @@ local function scriptTest(test)
     end
     return false
   end
-  local key = addBlock("Key Pressed", 240, 40, "flow:out")
+  local key = addBlock("Key Pressed", 270, 40, "flow:out")
   check(key, "the list adds Key Pressed")
   local printer = addBlock("Print", math.min(560, board.width - 200), 40, "flowIn")
   check(printer, "the list adds Print")
@@ -117,7 +117,7 @@ local function scriptTest(test)
   save()
   check(count('type = "debug.print"') == 1, "Ctrl+Z takes it back")
   -- a second Key Pressed is refused, with why, as a graph holds one block of each event (DESIGN 6.8)
-  check(not addBlock("Key Pressed", 240, board.height - 60, "flow:out"), "a second Key Pressed is refused")
+  check(not addBlock("Key Pressed", 270, board.height - 60, "flow:out"), "a second Key Pressed is refused")
   check(count('type = "event.keypressed"') == 1, "the graph keeps one Key Pressed")
   check(waitUntil(function()
     return consoleSays("Key Pressed cannot be added")
@@ -211,6 +211,50 @@ local function scriptTest(test)
   check(waitUntil(function()
     return test.call("onlr.text", "ira-scripts/door.lua"):find('description = "Door speed."', 1, true) ~= nil
   end, 4), "Ctrl+Shift+Z redoes the property description")
+
+  -- the range of a number, in the same part: an empty side is no limit, the default stays inside, and a range upside down is refused
+  local function door()
+    return test.call("onlr.text", "ira-scripts/door.lua")
+  end
+  local before = door()
+  local function typeIn(id, text)
+    local field = rects()["property:1:" .. id]
+    test.click(board.x + field.x + field.width / 2, board.y + field.y + field.height / 2)
+    test.key("Ctrl+A")
+    if text == "" then
+      test.key("Delete")
+    else
+      test.text(text)
+    end
+    test.key("Return")
+    test.wait(0.1)
+  end
+  local function has(text, what)
+    check(waitUntil(function()
+      return door():gsub("%s+", " "):find(text, 1, true) ~= nil
+    end, 4), what .. ":\n" .. door())
+  end
+  check(rects()["property:1:min"] and rects()["property:1:max"], "a number's info shows its range")
+  typeIn("max", "8")
+  has('{ description = "Door speed.", max = 8, }', "the most value alone")
+  typeIn("min", "5")
+  has('{ description = "Door speed.", max = 8, min = 5, }', "both sides")
+  local ranged = door()
+  typeIn("min", "9")
+  check(door() == ranged and consoleSays("The range of value1 is not changed: 9 is not below 8"), "a range upside down is refused:\n" .. door())
+  typeIn("default", "20")
+  has("default = 8", "a default is kept inside the range")
+  typeIn("max", "7")
+  has("default = 7", "and follows it")
+  typeIn("max", "")
+  has('{ description = "Door speed.", min = 5, }', "an emptied side is no limit")
+  -- the two changes of Max in a row are one record
+  for _ = 1, 4 do
+    test.key("Ctrl+Z")
+  end
+  check(waitUntil(function()
+    return door() == before
+  end, 4), "Ctrl+Z undoes the range:\n" .. door())
 
   -- clearing the panel via file removal and reopening it reuses the panel and resets openDescriptions
   save()
@@ -358,7 +402,7 @@ return Mover
   test.call("ecs.workspace.switch2")
   test.wait(0.2)
   -- the list's Event holds a submenu for each kind of event, as Keyboard (DESIGN 13.9)
-  test.click(board.x + 240, board.y + board.height - 40, 3)
+  test.click(board.x + 270, board.y + board.height - 40, 3)
   test.wait(0.2)
   test.choose("Event")
   test.choose("Keyboard")
@@ -576,7 +620,7 @@ return Mover
     .. "function calc.twice(x)\n  return x * 2\nend\nreturn calc\n")
   calc:close()
   test.wait(1)
-  local twice = addBlock("twice", 240, board.height - 120, "out:value")
+  local twice = addBlock("twice", 270, board.height - 120, "out:value")
   check(twice, "the search adds a call of shared/'s twice")
   save()
   -- a call's pin says what its annotations say of it, which the graph's file does not keep (DESIGN 13.9)
