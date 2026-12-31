@@ -8,8 +8,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
-Chosen by the owner on 2026-12-31, in this order:
-1. **A state diagram**, **the project's own script template**, **the merge of node files** and **more kinds in ira-scripts** (all under [Editor](#editor)), each with a few questions to the owner before it is built.
+Chosen by the owner on 2026-12-31, in this order: **the project's own script templates**, **more kinds in ira-scripts** and **a state diagram**, all under [Editor](#editor).
 
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
@@ -43,8 +42,8 @@ Pending areas, planned with the owner before building:
 - **Look, feel and platform reports (open):**
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland (not seen on sway on 2026-12-30, where a list of 41 opens above when there is more room, and scrolls).
-- **A state diagram (chosen on 2026-12-31, questions first):** a panel for the `statemachine` package that draws a node's states as boxes with arrows and lights the state that the game is in (similar to Unity's Animator), perhaps in a workspace of its own beside the animations.
-- **More kinds in ira-scripts (chosen on 2026-12-31, questions first):** a graph's property of an image, a sound, a node, a node file or a choice, as a Lua script's (DESIGN 6.2, 6.8).
+- **A state diagram (decided by the owner on 2026-12-31, DESIGN 11.17):** a fifth workspace, States, beside Node, Script, Shader and Tile, that draws the chosen node's `statemachine.machine`: each state a box, each event an arrow, `*` a box named any. It is built in there: a right-click adds a state, a drag from a box's edge to another makes an event whose name is typed, a double click renames, Delete removes. The boxes are laid out by ONLR, and one that is dragged keeps its place in the node file, in `places`, which the game does not read. While the game plays, the state and the arrow taken last are lit, a click on an arrow fires its event, and those that cannot be fired now are dimmed. The states stay names, as the package has them, and scripts do what each means by `stateChanged`: the owner asked on that day which way is better, and this was the recommendation, not yet the owner's choice, over a file type of its own with blocks inside each state, as node files share a machine already and logic would have two places, and over states that turn the node's components on and off, as two things would then set a component's `enabled`. Both can be added later.
+- **More kinds in ira-scripts (decided by the owner on 2026-12-31, DESIGN 6.8, 13.9):** a graph's property of an image, a sound, a node, a node file or a choice, as a Lua script's; a choice's words are rows with + and ×, under its kind.
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).
@@ -57,8 +56,7 @@ Pending areas, planned with the owner before building:
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
-- **The project's own script template (chosen on 2026-12-31, questions first, DESIGN 13.4):** New script starts from a file of the project in place of ONLR's.
-- **Git merge driver for node files (chosen on 2026-12-31, questions first, DESIGN 4.2):** ID/field-aware merge via `.gitattributes`.
+- **The project's own script templates (decided by the owner on 2026-12-31, DESIGN 13.7):** each script in `templates/` is one, an ordinary script; New › Script lists them by name, with ONLR's own as Empty, and puts the new script's name in the place of the template's. Exports leave the folder out.
 
 ## Export
 

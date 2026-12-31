@@ -332,7 +332,8 @@ local function readFile(path)
   file.disk = text
   local data, err = format.read(text, path)
   if not data then
-    file.error = err
+    -- git's marks are no mistake in the file, and the Git panel is where they go (DESIGN 4.4)
+    file.error = ("\n" .. text):find("\n<<<<<<< ", 1, true) and path .. " has a conflict from git: resolve it in the Git panel." or err
     return file
   end
   file.data = data

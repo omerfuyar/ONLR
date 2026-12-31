@@ -61,6 +61,8 @@ git.setHandlers(project.unsavedFiles, function()
   local saved = project.saveAll()
   return saved, saved and "" or "A file could not be saved; the console says why."
 end, shared.openFile)
+-- and it merges the node files, the graphs, the tilesets and the manifest that both sides of a pull or a switch changed (DESIGN 4.4)
+git.setMerger(require("mergefiles").merge)
 
 -- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
 -- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,
