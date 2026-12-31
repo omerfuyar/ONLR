@@ -149,6 +149,12 @@ return Loader
       and source.refused("http://localhost/a.zip") == nil, "but over https, or from this computer")
     check(source.ofManifest({ version = "2", archive = "../a.zip" }, "https://example.com/b/manifest.lua").archive == "https://example.com/b/../a.zip",
       "an archive is found from where its manifest is")
+    local zip = "https://example.com/lib.zip"
+    check(source.updated("lib", "1.1.0", { version = "1.1.0", archive = zip }) == "Updated lib 1.1.0 from https://example.com/lib.zip in packages/lib/.",
+      "an update says what it brought")
+    local says, wrong = source.updated("lib", "1.0.0", { version = "1.1.0", archive = zip })
+    check(wrong and says:find("names the version 1.0.0, not the version 1.1.0 that its source offers", 1, true),
+      "an archive that names another version is offered again, and says why: " .. says)
 
     -- 3. Remote user-package update checking & downloading (DESIGN 11.2, 13.11)
     local server = exporthelp.serverFolder(test)

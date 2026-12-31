@@ -1121,14 +1121,18 @@ function graph.loadScript(path, name)
     error(graph.message(path, lines), 0)
   end
   ---@cast lines table<integer, string>
+  local before = scripts[path]
   scripts[path] = lines
+  local ok, t = false, nil
   local chunk, err = loadstring(source, "@" .. path)
-  if not chunk then
-    error(graph.explain(tostring(err)), 0)
+  if chunk then
+    ok, t = pcall(chunk)
   end
-  local ok, t = pcall(chunk)
   if not ok then
-    error(graph.explain(tostring(t)), 0)
+    local text = graph.explain(tostring(chunk and t or err))
+    -- one that ran already runs on as it was, so its lines name its blocks (DESIGN 12.6)
+    scripts[path] = before or lines
+    error(text, 0)
   end
   return t
 end
@@ -1197,8 +1201,11 @@ local function noteOf(p)
   if p.kind == "curve" then
     words[#words + 1] = "curve"
   end
-  if (p.kind == "number" or p.kind == "integer" or p.kind == "curve") and tonumber(options.min) and tonumber(options.max) then
-    words[#words + 1] = noteNumber(options.min) .. " to " .. noteNumber(options.max)
+  local min, max = tonumber(options.min), tonumber(options.max)
+  if (p.kind == "number" or p.kind == "integer" or p.kind == "curve") and min and max then
+    words[#words + 1] = noteNumber(min) .. " to " .. noteNumber(max)
+  elseif (p.kind == "number" or p.kind == "integer") and (min or max) then
+    words[#words + 1] = noteNumber(min or max) .. (min and " or more" or " or less")
   end
   if p.kind == "bool" then
     words[#words + 1] = "default " .. tostring(p.default == true)

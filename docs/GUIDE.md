@@ -216,7 +216,7 @@ The **Git** tab (requires `git` in PATH) manages commits, branches, remotes, and
 2. **Commit:** Review **M**/**A**/**D**/**?** entries in **Changes**, check files to stage, write a message, and click **Commit** (prompts to save unsaved files first; **Discard** reverts a file).
 3. **Sync:** Use **Fetch**, **Pull**, and **Push** under **Remote** (uses your system `git` credentials/SSH agent).
 4. **History & Branches:** Browse commits in **History**, create/switch branches under **Branches**.
-5. **Conflicts:** Resolve with **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit** (or **Abort**).
+5. **Conflicts:** When you and a teammate both changed a node file, a graph, or the project settings, ONLR puts the changes together for you: your moved door and their new coin are both in the level, and you click **Commit**. Only what you both changed in different ways is listed under **Conflicts**, such as `Door › Position X`, with both values: click the one to keep. **Keep mine** and **Take theirs** choose for the whole file at once. For other files, such as scripts, use **Keep mine**, **Take theirs**, or **Open** + **Mark resolved**, then **Commit**. **Abort** goes back to how everything was.
 
 ## 3. A first game
 
@@ -261,7 +261,11 @@ return Player
 
 Inside component methods, `self` is the component instance and `self.node` is its node.
 
-A quicker way to start a script: select the node, click **Add component**, type a name such as `player`, and choose **New Lua script “player”**. It makes `components/player.lua`, adds it to the node and opens it. **New ira-script** does the same for a graph in `ira-scripts/`. You can also drag a script from **Files** onto a node in **Node hierarchy** or **Node view**, or onto the **Inspector**, to add it.
+A quicker way to start a script: select the node, click **Add component**, type a name such as `player`, and choose **New Lua script “player”**. It makes `components/player.lua`, adds it to the node and opens it. **New ira-script** does the same for a graph in `ira-scripts/`.
+
+To start new scripts from one of your own, put it in a `templates/` folder in your project, such as `templates/enemy.lua`. **New › Script** and **New Lua script** then list your templates by name, beside **Empty**. The new script gets its own name where the template had its own: `Enemy` becomes `Bat` in `components/bat.lua`. Text in quotes stays as it is, and exports leave the folder out.
+
+You can also drag a script from **Files** onto a node in **Node hierarchy** or **Node view**, or onto the **Inspector**, to add it.
 
 ### 3.3 Coins and shared state
 
@@ -508,7 +512,7 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - A red block stops the graph from building; hover it to see why. An amber block is probably a mistake, such as an event with nothing after it or a block that no event runs; the game still runs.
 - To group blocks, select them, right-click one and choose **Add Frame**, or right-click empty space for **New frame**. Drag a frame's title to move it with the blocks inside it, and its bottom-right corner to resize it. Right-click its title, type a name and choose **Rename to**; **Color** and **Delete** are there too. Frames don't change what the graph does.
 - To reuse blocks, select them, right-click one, type a name and choose **Make Function**: they become one block, wired as before, which you can use as often as you like from the list's **Function** submenu. Double-click it to edit its blocks; the path above them, or **Escape**, takes you back. Inside, the left list sets the function's name, its inputs and outputs, and whether it runs in a flow. **Add function** in the left list makes an empty one. Each use runs its own copy, so a **Delay** inside counts for each use apart.
-- For both ira-scripts and ira-shaders, the **Description** section above **Properties** sets the tooltip shown on the component's heading in the Inspector (or the top comment in **Copy as GLSL**). On any property card, click the info icon beside `×` to edit a **Description** shown in that property's Inspector tooltip (and emitted in the shader's `extern` comment).
+- For both ira-scripts and ira-shaders, the **Description** section above **Properties** sets the tooltip shown on the component's heading in the Inspector (or the top comment in **Copy as GLSL**). On any property card, click the info icon beside `×` to edit a **Description** shown in that property's Inspector tooltip (and emitted in the shader's `extern` comment). A number's **Range** is there too: with both sides set, the Inspector shows a slider; leave a side empty for no limit.
 - A property's **Default** is what a new component starts with; each node's own value is set in the Inspector. A list has no default. If a property keeps its old name when you rename it, the console says why, such as a name that Lua, GLSL or an event already uses.
 - Hover a block's title to see what it does. Right-click a call for **Go to Function**, or a block that names a component type, such as **Get Component**, for **Go to Type**, which opens that type's file.
 - Under **Event**, each package lists the messages it sends, such as **physics › Contact** with `other`, `nx` and `ny`; the engine's are under **Engine**, such as **Tile Changed**. For any other message, use **Message** and type its name and arguments; an argument may name its kind, such as `other: node`.
@@ -563,6 +567,7 @@ Attach `onlr.shader` to a node to apply one or more GLSL `.glsl` files or `ira-s
   | Comment hint    | Type             | Inspector behavior                            |
   | --------------- | ---------------- | --------------------------------------------- |
   | `0 to 1`        | `number` / `int` | Slider range                                  |
+  | `0 or more`     | `number` / `int` | Least value (`10 or less` for the most)       |
   | `color`         | `vec3` / `vec4`  | Color picker (defaults to white)              |
   | `default 0.5`   | any except image | Default value (`default 1 0 0 1` for vectors) |
   | `: description` | any              | Tooltip text                                  |
@@ -662,6 +667,26 @@ end
 return Talk
 ```
 
+### 6.5 Languages
+
+Keep the texts that players read in `languages/`, one file for each language, and use their ids in the project:
+
+1. Add **smiti18n** in **Packages** (section 7), and write `languages/en.lua`:
+
+   ``` lua
+   return {
+     en = {
+       menu = { start = "Start game", quit = "Quit" },
+       hud = { stars = "%{count} stars" },
+     },
+   }
+   ```
+
+2. Add `smiti18n.language` to the top node (**Project settings › Top node**), and set its **Language** and **Fallback**, the language used where a text is missing.
+3. In the Inspector, click the target beside an `onlr.text`'s **Text**, and pick an id such as `menu.start`. The list shows each id with its text, and typing searches both. The text that the game shows stands under the field, in yellow when no language has the id.
+
+A text that is no id shows as it is, so you can translate a game later. In a script, declare a property with `translate = true`, `onlr.property.string("menu.start", { translate = true })`, or call `onlr.translate("hud.stars", { count = 5 })` for a text with values. Set the component's `language` to change the language while the game runs. See `samples/language`.
+
 ## 7. Packages
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):
@@ -710,6 +735,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 - `F5` (**Play**) saves modified files and runs from **Start node**; `F6` (**Play this node**) runs the currently open node file directly. `F7` pauses/resumes, `F8` advances one frame, and `Shift+F5` stops.
 - While playing, the editor tints brown (`onlr.playTint`) to mark live state. **Node hierarchy**, **Inspector**, and the **Node view** you used last show live objects: a change there is gone at Stop, unless you keep it. Other Node views keep their files, so you can edit one while the game runs: click it, and Hierarchy and Inspector show that file. The Hierarchy toggle (**Node file** / **Running game**) switches them too, and a file that you choose in a Node view's dropdown takes the game's place there.
 - **Keep a value you tuned:** change a value in the Inspector, or drag a node or its **Shape** handles in the running view, until the game plays right. Values inside groups and lists count too, such as an emitter's **Emission** or a polygon's points. The changed row gets a **Keep** button, which writes the value into the node file as one undo step; save it with `Ctrl+S`, or let the next Play do it. What you do not keep is gone at Stop. A node of an instance keeps its value as a change of that instance, and a node that a script spawned in its own node file. A dimmed Keep says in its tooltip why it cannot, such as a node that a script made with `newNode`, which no file has. In a running list, `+` and `×` add and remove items, as in a node file, and **Keep** in the list's heading writes the whole list. A script that counts its list once, in `load`, does not notice a new item. To choose another file or node, change the node file.
+- **Change a script while you play:** save it, and the running game goes on where it is with the new code. The Console says "components/player.lua is in the game now". The player keeps its place, and counters and lists keep what they hold; a number that you changed in the file, such as `local SPEED = 200` or a property's default, is the new one. `load` and `start` do not run again, so a change there shows at the next Play, as does one in `main.lua` or a package. A mistake in the file shows as an error, and the game goes on with the code it had.
 - The Node view's window frame has your game's background: black, or the color that `main.lua` sets with `love.graphics.setBackgroundColor`. A color that a component sets shows while the game plays, and so does the size of the game's window, such as a phone's that you chose in the **Game** toolbar.
 - **Find what makes your game slow:** the **Game** toolbar shows the frames per second, such as "60 fps". Click it to open **Frame times**: a bar for each of the last frames, blue for `update` and pink for `draw`. A frame has 16.7 ms at 60 fps, which the line marks; a bar above it makes the game stutter. Point at a bar to read that frame, also after you paused or stopped the game. **Show in the game** puts the same graph over your game's own window (`onlr.frameTimesInGame`); an exported game never shows it.
 - **Console** shows `print` output, errors (with hints and clickable file/line links), and editor warnings. For something wrong that shouldn't stop the game, call `onlr.warn("...")`: it shows as a warning with a link to the node, once per component and text. An exported game prints it. A line links to what it names: the node with the error, the graph's block, the file that an export wrote, the Export panel for an export's problem, or **Save** for a file that is not saved; a double click follows the first link. Errors freeze the running game so you can inspect its state before stopping. Use **Show**, **Sort**, and source toggles to filter logs (`onlr.clearOnPlay` controls clearing on Play; `console.editor` configures your external editor command).
@@ -732,7 +758,7 @@ Open **Panel › onlr › Project › Export**, set the output **Folder** (relat
 
   Set **Package id** (reverse domain like `com.yourname.coinrun`), pick **Build** (**Try on a phone (.apk)** debug build, **Google Play (.aab)**, or **Other stores (.apk)**), and create/select a keystore with **Make a key…** (back up your keystore and password outside the project—store updates require the same key).
 
-Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
+Dotfiles (`.onlr/`) and your script templates (`templates/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
 
 When an exported game stops at an error, LÖVE's error screen also names the node, so ask players for a picture of it:
 

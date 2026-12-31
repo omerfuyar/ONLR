@@ -887,6 +887,9 @@ ecs.event.subscribe("onlr.disk", function(_, value)
     runners.restartPreview()
   elseif value.kind == "asset" then
     runners.reload(value.path)
+  elseif value.kind == "files" then
+    -- the running game goes on, with the new code of its scripts (DESIGN 12.7)
+    runners.swapCode(value.paths)
   end
 end)
 

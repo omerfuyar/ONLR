@@ -58,6 +58,7 @@ local order = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/
 ---@field types table<string, table> what the preview answered of each type
 ---@field answered table<string, boolean> the types that the preview answered since they last changed; the others are asked again
 ---@field shaders table<string, table> what the preview answered of each shader, by its path (DESIGN 12.5)
+---@field texts table<string, string>? the ids that the game's translator knows, each with its text (DESIGN 7.4)
 ---@field blockTypes table<string, table>? what the preview answered of the types of blocks, by their names, such as math.add (DESIGN 12.5)
 ---@field trees table<string, onlr.editor.Tree> the trees made since their files last changed
 ---@field nodeFiles string[]? the paths of the node files, in order, until a file under nodes/ comes or goes
@@ -79,6 +80,7 @@ ecs.event.declare("changed", "Node files or graphs changed, by an edit, an undo 
 ecs.event.declare("chosen", "The chosen nodes changed")
 ecs.event.declare("tool", "The node view's tool changed")
 ecs.event.declare("types", "The project's component types changed")
+ecs.event.declare("texts", "The texts that the game's translator knows changed")
 ecs.event.declare("packages", "A package came into the project, went or was updated (DESIGN 11.2)")
 ecs.event.declare("restartPreview", "The preview must start again, as it loads the packages' types when it starts (DESIGN 12.5)")
 ecs.event.declare("saved", "Node files were saved")
@@ -330,7 +332,8 @@ local function readFile(path)
   file.disk = text
   local data, err = format.read(text, path)
   if not data then
-    file.error = err
+    -- git's marks are no mistake in the file, and the Git panel is where they go (DESIGN 4.4)
+    file.error = ("\n" .. text):find("\n<<<<<<< ", 1, true) and path .. " has a conflict from git: resolve it in the Git panel." or err
     return file
   end
   file.data = data

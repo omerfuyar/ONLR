@@ -103,4 +103,21 @@ function source.ofRelease(release, manifest)
   }
 end
 
+---What the editor says once a package is replaced by what its source offered. An archive whose manifest.lua names another version than the
+---offer is its author's mistake, and Check for updates goes on offering it, so the user is told why.
+---@param name string
+---@param version any the version that the archive's manifest.lua names
+---@param offer { version: string?, archive: string }
+---@return string text
+---@return boolean? wrong whether the versions differ
+function source.updated(name, version, offer)
+  version = textOf(version)
+  local text = ("Updated %s%s from %s in packages/%s/."):format(name, version and " " .. version or "", offer.archive, name)
+  if version == offer.version then
+    return text
+  end
+  return ("%s Its manifest.lua names %s, not the version %s that its source offers, so the update is offered again until its author corrects that."):format(
+    text, version and "the version " .. version or "no version", tostring(offer.version)), true
+end
+
 return source

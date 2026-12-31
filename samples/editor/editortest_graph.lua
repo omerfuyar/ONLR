@@ -82,7 +82,7 @@ local function graphTest(test)
     return made
   end
   -- the graph shares its row with the node view (DESIGN 13.9), so the blocks go where the board shows them whole
-  local first = addBlock("Add", 260, 80)
+  local first = addBlock("Add", 270, 80)
   local second = addBlock("Add", math.min(600, board.width - 240), 160)
   -- the second Add, unsaved, went to the preview, which draws no node view again for an ira-script, so no view owes it a frame,
   -- and the preview is not ended after two seconds (DESIGN 12.1). Each answer is timed on its own, so the view of a moving shader,
@@ -131,7 +131,7 @@ local function graphTest(test)
 
   -- a list (DESIGN 6.8, 13.9): New property's list adds one with a Get, whose rows are numbers until Of says another; a wire from it
   -- goes into Get Item's table, whose item then takes the kind of what it feeds
-  local get = addBlock("Create list property", 260, 240, "value")
+  local get = addBlock("Create list property", 270, 240, "value")
   local item = addBlock("Gives an item of a list", 480, 240, "item")
   fromX, fromY = centre(get .. ":out:value")
   toX, toY = centre(item .. ":in:table")

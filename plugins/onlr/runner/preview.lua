@@ -234,7 +234,7 @@ local function topOf(view)
   return topTree or nil
 end
 
-local function loadTop()
+local function readTop()
   dropTop()
   topLoaded, topPath = true, nil
   topFiles = { ["manifest.lua"] = true }
@@ -264,6 +264,13 @@ local function loadTop()
     end
     life.finish(root, data)
   end
+end
+
+-- Reads the top node, and tells the editor the ids that its translator knows, which it offers for a translated property (DESIGN 7.4, 13.4).
+local function loadTop()
+  readTop()
+  local ok, texts = pcall(translate.known)
+  send({ type = "texts", texts = ok and type(texts) == "table" and texts or nil })
 end
 
 local function ensureTop()

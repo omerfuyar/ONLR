@@ -232,8 +232,10 @@ check.run(function()
     "extern bool on;       // default true",
     "extern number speed;  // how fast it moves",
     "extern vec2 wind;     // default 1 2 3",
+    "extern number width;  // 0 or more, default 2: in pixels",
+    "extern int rows;      // 8 or less",
   }, "\n"))
-  local a, t, g, st, on, sp, w = unpack(notes)
+  local a, t, g, st, on, sp, w, wide, rows = unpack(notes)
   check.ok(a.min == 0 and a.max == 1 and a.default == 0.5 and a.description == "how much of the colour", "a range, a default and a description")
   check.ok(t.color and t.default[3] == 1 and t.description == nil, "a colour and its default")
   check.equal(table.concat(shaders.start(g), " "), "1 1 1", "a colour without a default starts white")
@@ -241,6 +243,8 @@ check.run(function()
   check.equal(on.default, true, "a bool's default")
   check.ok(sp.description == "how fast it moves" and sp.min == nil, "a note of no word of its own is a description")
   check.ok(w.default == nil and table.concat(shaders.start(w), " ") == "0 0", "a default of the wrong size is passed over")
+  check.ok(wide.min == 0 and wide.max == nil and wide.default == 2 and wide.description == "in pixels", "a range with a least value only")
+  check.ok(rows.min == nil and rows.max == 8, "and one with a most value only")
   check.equal(#shaders.values(assert(love.filesystem.read("effects/clock.glsl"))), 0, "time is not a value of the user's")
 
   -- an ira-shader (DESIGN 6.8): the graph of tint.glsl, drawn on the same square with the same values, gives its pixels, to a

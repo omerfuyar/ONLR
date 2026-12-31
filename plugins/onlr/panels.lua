@@ -4,6 +4,7 @@
 local ecs = require("ecs")
 local project = require("project")
 local assets = require("projectassets")
+local scripttemplates = require("scripttemplates")
 local nodeview = require("nodeview")
 local fs = require("fs")
 local files = require("files")
@@ -61,20 +62,22 @@ git.setHandlers(project.unsavedFiles, function()
   local saved = project.saveAll()
   return saved, saved and "" or "A file could not be saved; the console says why."
 end, shared.openFile)
+-- and it merges the node files, the graphs, the tilesets and the manifest that both sides of a pull or a switch changed (DESIGN 4.4)
+git.setMerger(require("mergefiles").merge)
 
 -- ONLR's kinds of file, which fs keeps, so the files panel shows their icons, opens them at a double click and makes them in its New
 -- menu, and the viewer knows them (DESIGN 13.7, OpenECS-std DESIGN 10). A kind with a folder holds the files under such a folder alone,
 -- wherever it is, so a .lua in nodes/ is a node file, one in a package's components/ a script, and one elsewhere is syntax's Lua source;
 -- a kind with names holds the files of those names before any other, so manifest.lua is the manifest in every folder. The files panel asks
 -- for a new file's name in the kind's folder, wherever New was chosen (OpenECS-std DESIGN 29), so a maker adds the ending only.
----@param maker fun(make: onlr.editor.Make, path: string): boolean, string?
+---@param maker fun(make: onlr.editor.Make, path: string, settings: any): boolean, string?
 ---@param open? fun(path: string) opens the new file where it is edited; a script has none, as its author opens it in a code editor
----@return fun(path: string): boolean, string make makes a file at the path that the user named
+---@return fun(path: string, settings: any): boolean, string make makes a file at the path that the user named
 local function newLua(maker, open)
-  return function(path)
+  return function(path, settings)
     path = path:gsub("%.lua$", "") .. ".lua"
     -- what New makes is the files panel's to record, so it is written with makeFile (DESIGN 13.7)
-    local ok, message = maker(assets.makeFile, path)
+    local ok, message = maker(assets.makeFile, path, settings)
     if ok then
       if open then
         open(path)
@@ -108,6 +111,16 @@ fs.registerKind({ name = "onlr.node", label = "Node", extensions = { "lua" }, fo
 -- no opener: a script opens as every Lua file does, with shared.openFile
 fs.registerKind({ name = "onlr.script", label = "Script", extensions = { "lua" }, folder = "components/", icon = "fileCode", color = "#98c379", view = "text" },
   nil, newLua(assets.newScript))
+-- New › Script lists the project's own templates, when it has any (DESIGN 13.7)
+local function showTemplates()
+  local labels, paths = {}, {}
+  for i, template in ipairs(scripttemplates.list()) do
+    labels[i], paths[template.label] = template.label, template.path
+  end
+  files.setTemplates("onlr.script", labels, labels[1] and function(path, label)
+    return newLua(assets.newScript)(path, paths[label])
+  end or nil)
+end
 -- graphs, each in its kind's folder, the project's or a package's, which open in a graph panel (DESIGN 13.9)
 fs.registerKind({ name = "onlr.irascript", label = "Ira-Script", extensions = { "lua" }, folder = "ira-scripts/", icon = "fileCode", color = "#56b6c2" },
   graph.openFile, newLua(assets.newGraph, graph.openFile))
@@ -212,10 +225,18 @@ end)
 
 ecs.event.subscribe("onlr.opened", showFolder)
 ecs.event.subscribe("onlr.closed", showFolder)
+ecs.event.subscribe("onlr.opened", showTemplates)
+ecs.event.subscribe("onlr.closed", showTemplates)
 -- The viewer shows a file as it is on disk, so it reads each one that changed there again, as a script that a code editor saved.
 ecs.event.subscribe("onlr.disk", function(_, value)
+  local templates = false
   for _, path in ipairs(value.paths or {}) do
     viewer.reload(project.folder() .. path)
+    templates = templates or path:match("^templates") ~= nil
+  end
+  if templates then
+    showTemplates()
   end
 end)
 showFolder()
+showTemplates()

@@ -70,6 +70,8 @@ mygame/
     coin.lua
   tilesets/                 the tilesets, data files, whose tiles onlr.grid's cells name (11.7)
     forest.lua
+  templates/                the script templates that a new script can start from (13.7)
+    enemy.lua
   images/                   assets, in any folders of any name
     player.png
   .onlr/                    the editor's own files for this project
@@ -104,10 +106,11 @@ mygame/
 - `nodes/` holds the node files (5). Every Lua file in it, in any folder of it, is one: `nodes/level.lua`.
 - `ira-scripts/` holds the ira-scripts, each a component type named by its path, as a script is in `components/`: `ira-scripts/door.lua` is `door` (6.8). `ira-shaders/` holds the ira-shaders, each a Lua file. A GLSL file is in any folder, as an image is (6.7).
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its `.glsl` files hold GLSL functions, which an ira-shader calls (6.8). Its name is not taken; a new project has it.
+- `templates/` holds the project's script templates: ordinary scripts, which the editor offers for a new one (13.7). No game loads them, so an export leaves them out (14.1). A project starts without the folder.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
 - `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes a project, it writes a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/` (while non-engine packages remain declared in `manifest.packages` so opening a fresh clone offers to restore them, 13.2).
-- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
+- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/`, `templates/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
 
@@ -188,7 +191,7 @@ return {
 - A value that equals its default is left out, and so is each field of a group (6.2) that does, so a file holds only what the user set. In an instance, the value in its base is the default (9).
 - A node's `id` is six random characters, lowercase letters and digits, such as `c0in7x`. The editor gives it once. Nodes are named by id wherever one refers to another, never by their place in a list.
 - An id is unique in its file, and no further. When a file holds an id twice, such as after a merge in git, the editor gives one of the two nodes a new id, and warns so in the console, with a link to that node (13.1).
-- Two changes on neighbouring lines, such as a node's `name` and its `posX`, and two nodes added at the end of one list of children conflict in git, as in any text. A node file with git's marks of a conflict does not load: the node view shows the error, and the user resolves it in a text editor.
+- Two changes on neighbouring lines, such as a node's `name` and its `posX`, and two nodes added at the end of one list of children conflict in git, as in any text. The editor puts such files together by itself (4.4). A node file with git's marks of a conflict does not load: the node view says so, and names the Git panel.
 - A field or a component type that the editor does not know is kept as it is, and written back. A node's field that section 5 does not name is written after those it names, in the order of the names.
 - LuaJIT cannot read a node file of much more than 30,000 nodes. The editor warns well before a file gets there. A tile map is one component, not a node for each tile.
 
@@ -196,16 +199,28 @@ return {
 
 - The first line of each file names its type, such as `---@type onlr.NodeFile`, so a code editor with the Lua language server completes and checks its fields.
 - The types are in the engine's source, in the project's `packages/onlr/` (1). LÖVE's own definitions, from [LuaCATS/love2d](https://github.com/LuaCATS/love2d), are a submodule of ONLR's repository, in `dependencies/love2d/`. The editor copies them into `.onlr/love2d/` when it makes a project, and when it opens one whose `.onlr/` lacks them, as a cloned project's does, since git ignores `.onlr/`. So a code editor completes and checks LÖVE's functions in a project's scripts.
-- The editor writes `.luarc.json` once, when it makes the project. It names LuaJIT as the Lua version, `.onlr/` as a library, and `packages/` as a place where `require` looks (11.1). It turns off the warning of a file that is loaded by two names, since `conf.lua` and `main.lua` load the engine as `packages.onlr` and scripts as `onlr` (3.1):
+- The editor writes `.luarc.json` once, when it makes the project. It names LuaJIT as the Lua version, `.onlr/` as a library, and `packages/` as a place where `require` looks (11.1). It leaves out `templates/` (13.7), so the class of a script template does not join that of a component of the same name, beside `.vscode`, the server's own default. It turns off the warning of a file that is loaded by two names, since `conf.lua` and `main.lua` load the engine as `packages.onlr` and scripts as `onlr` (3.1):
 
   ``` json
   {
     "runtime.version": "LuaJIT",
     "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],
     "workspace.library": [".onlr"],
+    "workspace.ignoreDir": [".vscode", "templates"],
     "diagnostics.disable": ["different-requires"]
   }
   ```
 
 - A script names its type with an annotation, under the type's name: `---@class player : onlr.Component`.
 - The editor writes a definition of `node.components` (6.1) into `.onlr/components.lua`, with a field for each component type of the project, and writes it again when a type is added or removed. So a code editor knows what `self.node.components.player` is.
+
+### 4.4 Merging two people's changes
+
+When git stops because both sides changed a file, the Git panel (13.12) asks the editor to put it together, `mergefiles.merge`, over a merge driver of git's, which every clone would have to switch on; the owner's choice of 2026-12-31. `merge.merge` works on the tables of the three sides, the file before both changes, the user's and the others', so where a line stands in the text does not matter:
+
+- A node is known by its id, wherever it hangs, a graph's block by its id, and a graph's property or function, or a component's item that has one, by its name. A value is known by its field. So two changes of different values never conflict, though they are on neighbouring lines, and neither do two added nodes: the user's comes first.
+- A value that one side changed is that side's. A node that one side deleted and the other left as it was goes. A node that one side moved to another parent goes there, with what the other changed in it. A parent that one side deleted stays when the other put a node under it.
+- In the lists of names, `tags`, `componentOrder`, `needs`, `exclude` and `layers`, what each side added is there, and what either took out is not. Any other list whose items have no names, such as a component's list of numbers, is one value, as its items mean something by their places.
+- Where a graph's block stands is nothing to ask about: when both sides moved it, the user's place holds.
+- What both sides changed in different ways is a conflict: a value; a node that one side deleted and the other changed; or a node that each moved to another parent. The Git panel lists each in words, such as `Door › Position X`, with both values as the inspector shows them, and the user clicks one.
+- A file that a person wrote in (4.2) is not merged, as its code and comments would be lost: it stays as git left it, with Keep mine, Take theirs and Mark resolved. Nor is a script, which git merges by its lines.

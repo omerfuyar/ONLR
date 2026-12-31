@@ -134,8 +134,10 @@ return {
     check(panel().count == 240 and frameAt(200) ~= nil, "its frames can still be read")
     -- with the pointer still over one of them, which holds the graph
     test.key("F5")
-    test.match({ panel().count, panel().held }, { 0, false }, "a new game has none yet")
-    check(panel().note:find("in a moment"), "and the panel says so: " .. tostring(panel().note))
+    -- a quick start may have sent its first frames already
+    local count, note = panel().count, panel().note
+    check(count < 60 and not panel().held, "a new game does not keep the last one's frames: " .. count)
+    check(count > 0 or note:find("in a moment"), "and the panel says when it has none yet: " .. tostring(note))
     check(waitUntil(test, function() return panel().count > 20 end, 20), "then its own")
     window(true, "the next game shows the graph too")
 

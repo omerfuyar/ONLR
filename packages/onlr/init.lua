@@ -154,8 +154,10 @@ local translate = require("onlr.library.translate")
 ---translated property of the game again, but those that a script has set since. A package of translation calls it, as
 ---smiti18n.language does when it starts and when its language changes (DESIGN 7.4).
 ---@param fn (fun(id: string, ...): string?)?
-function onlr.setTranslator(fn)
-  translate.set(fn)
+---@param ids (fun(): table<string, string>)? gives the ids that fn knows, each with its text, or an empty one where the language has
+---none: the editor offers them for a translated property
+function onlr.setTranslator(fn, ids)
+  translate.set(fn, ids)
 end
 
 ---The text of an id in the game's language, from the translator that a package gave, or the id when there is none or it knows no

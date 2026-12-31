@@ -6,6 +6,7 @@ local link = part("link")
 local treeview = part("treeview")
 local records = part("records")
 local overlay = part("overlay")
+local swap = part("swap")
 local ffi = require("ffi")
 
 local data = require("onlr.library.data")
@@ -255,6 +256,26 @@ end
 
 local handlers = {}
 
+-- The runner's function that sends an error to the editor (runner/init.lua).
+---@type fun(message: any, traceback: string?)
+local report
+
+-- Lua files that changed on disk: the game runs their new code from this frame on (DESIGN 12.7).
+function handlers.code(message)
+  local swapped, later = {}, {}
+  for _, file in ipairs(message.files) do
+    local what, err = swap.file(file)
+    if what then
+      table.insert(what == "swapped" and swapped or later, file)
+    elseif err then
+      report(err .. "\nThe game goes on with the code that it had.")
+    end
+  end
+  if swapped[1] or later[1] then
+    link.send({ type = "code", swapped = swapped, later = later })
+  end
+end
+
 -- A node view that shows the running game: its place, zoom, size and chosen nodes, or closed.
 function handlers.view(message)
   if message.closed then
@@ -501,8 +522,9 @@ end
 ---Starts the game with the link beside it: called from onlr.start, in main.lua.
 ---@param engine onlr
 ---@param options table<string, string> the editor's arguments
-function game.start(engine, options)
-  onlr = engine
+---@param sendError fun(message: any, traceback: string?)
+function game.start(engine, options, sendError)
+  onlr, report = engine, sendError
   game.linked = not link.closed
   if options.start then
     onlr.tree._startNode = options.start
