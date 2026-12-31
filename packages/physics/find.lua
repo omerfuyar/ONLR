@@ -14,6 +14,15 @@ function find.bodyOf(node)
   end
 end
 
+---A node's place and angle in the world, as Box2D takes them: the angle of its x axis, clockwise, in radians.
+---@param node onlr.Node
+---@return number x, number y, number angle
+function find.placeOf(node)
+  local x, y = node:toWorld(0, 0)
+  local ax, ay = node:toWorld(1, 0)
+  return x, y, math.atan2(ay - y, ax - x)
+end
+
 ---How large one unit of a node's space is in the world, for a circle's radius.
 ---@param node onlr.Node
 ---@return number

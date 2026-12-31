@@ -10,7 +10,8 @@ local onlr = require("onlr")
 
 ---Axis-aligned collision box using the node's onlr.shape rectangle or onlr.grid.
 ---@class bump.body : onlr.Component
----@field private boxes table<integer, table>? a grid's boxes in bump's world, by row * 65536 + column
+---@field private boxes table<onlr.GridShape, table>? a grid's boxes in bump's world, by the grid's collision shape
+---@field private follow onlr.GridFollow? tells which of the grid's collision shapes went and came
 ---@field private cells number[]? where the grid's cells were when the boxes were put: a corner and the two sides of a cell
 ---@field private reads table? the boxes' metatable, which gives them the body's sensor and layer
 local Body = {}
@@ -97,9 +98,9 @@ local function shapeBounds(s)
   return x1, y1, x2 - x1, y2 - y1
 end
 
--- Puts a box for each merged collision rectangle and custom tile shape of the grid, where the grid is now (DESIGN 11.7).
+-- Puts a grid's boxes: one for each of its collision shapes, where the grid is now (DESIGN 11.7).
 function Body:_putGrid(grid)
-  self.boxes = self.boxes or {}
+  self.boxes = {}
   self.reads = self.reads or { __index = function(_, key)
     if key == "sensor" then
       return self.sensor
@@ -107,14 +108,22 @@ function Body:_putGrid(grid)
       return self.layer
     end
   end }
-  local w = grid:getCellSize()
-  if not w then
-    return
+  self.cells = pixelFrame(self.node, self.cells or {})
+  self.follow = grid:followCollision()
+  self:_followGrid()
+end
+
+-- Takes the boxes of the grid's collision shapes that went, and puts those of the ones that came.
+function Body:_followGrid()
+  local gone, came = assert(self.follow):changes()
+  local f, boxes, world = assert(self.cells), assert(self.boxes), self.world
+  for _, s in ipairs(gone) do
+    if boxes[s] then
+      world:remove(boxes[s])
+      boxes[s] = nil
+    end
   end
-  local f = pixelFrame(self.node, self.cells or {})
-  self.cells = f
-  local extra = 0
-  for _, s in ipairs(grid:getCollisionShapes()) do
+  for _, s in ipairs(came) do
     if s.kind ~= "rectangle" then
       onlr.warn(("tile %d has a %s shape, and bump collides with boxes only, so it uses its bounding box (use physics.collider for slopes and other shapes)"):format(
         s.tile or 0, s.kind))
@@ -128,28 +137,21 @@ function Body:_putGrid(grid)
     local x2, y2 = math.max(ax, bx, cx, dx), math.max(ay, by, cy, dy)
     local bw, bh = x2 - x1, y2 - y1
     if bw > 0 and bh > 0 then
-      local box = setmetatable({
-        node = self.node, column = s.column, row = s.row, columns = s.columns or 1, rows = s.rows or 1,
-      }, self.reads)
-      self.world:add(box, x1, y1, bw, bh)
-      local key = s.row * 65536 + s.column
-      if self.boxes[key] then
-        extra = extra + 1
-        key = -extra
-      end
-      self.boxes[key] = box
+      local box = setmetatable({ node = self.node, column = s.column, row = s.row, columns = s.columns, rows = s.rows }, self.reads)
+      world:add(box, x1, y1, bw, bh)
+      boxes[s] = box
     end
   end
 end
 
 -- Takes a grid's boxes out of the world.
 function Body:_takeGrid()
-  for key, box in pairs(self.boxes or {}) do
+  for _, box in pairs(self.boxes or {}) do
     if self.world and self.world:hasItem(box) then
       self.world:remove(box)
     end
-    self.boxes[key] = nil
   end
+  self.boxes, self.follow = nil, nil
 end
 
 local function checkLayer(body)
@@ -167,7 +169,7 @@ function Body:enable()
   local grid = self:_grid()
   if grid then
     self:_putGrid(grid)
-    self.columns, self.rows, self.tileset = grid.columns, grid.rows, grid.tileset
+    self.tileset = grid.tileset
     return
   end
   local x, y, w, h = self:_box()
@@ -184,20 +186,26 @@ function Body:disable()
   end
 end
 
--- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: the grid's merged boxes are
--- built again, so a wall that a script puts stops a body in the same frame (DESIGN 11.7).
+-- Its grid's node was told that a cell changed, by the grid's set or a script's change of its cells: the boxes that the cell touches
+-- are made again, so a wall that a script puts stops a body in the same frame (DESIGN 11.7).
 function Body:tileChanged()
-  local grid = self:_grid()
-  if grid and self.boxes and self.cells and self:isEnabled() and self.node:isActive() then
-    self:_takeGrid()
-    self:_putGrid(grid)
+  if self.follow then
+    self:_followGrid()
   end
 end
 
----Collision box items registered for an onlr.grid body.
----@return table<integer, table>?
+---Collision boxes of an onlr.grid body, each with its node, column, row, columns and rows.
+---@return table[]?
 function Body:getBoxes()
-  return self:_grid() and self.boxes or nil
+  local grid = self:_grid()
+  if not grid or not self.boxes then
+    return nil
+  end
+  local out = {}
+  for _, s in ipairs(grid:getCollisionShapes()) do
+    out[#out + 1] = self.boxes[s]
+  end
+  return out
 end
 
 -- Not called by the engine: scripts call it. The box goes as far as bump lets it,
@@ -246,21 +254,22 @@ end
 -- The node's place and its shape are the truth, and bump's box is a copy.
 -- When a script sets the node's place or the shape's size itself, tell bump.
 function Body:update()
+  local grid = self:_grid()
+  if grid and self.follow and grid.tileset ~= self.tileset then
+    self.tileset = grid.tileset
+    self:_followGrid()
+  end
   if self.static then
     return
   end
-  local grid = self:_grid()
   if grid then
-    -- a grid's boxes are put again when its node moved, turned or scaled, or its size or tileset changed
-    local w = grid:getCellSize()
+    -- a grid's boxes are put again when its node moved, turned or scaled
     local f = self.cells or {}
     local a, b, c, d, e, g = f[1], f[2], f[3], f[4], f[5], f[6]
-    local now = w and pixelFrame(self.node, f)
-    if grid.columns ~= self.columns or grid.rows ~= self.rows or grid.tileset ~= self.tileset
-      or (now and (now[1] ~= a or now[2] ~= b or now[3] ~= c or now[4] ~= d or now[5] ~= e or now[6] ~= g)) then
+    local now = pixelFrame(self.node, f)
+    if now[1] ~= a or now[2] ~= b or now[3] ~= c or now[4] ~= d or now[5] ~= e or now[6] ~= g then
       self:_takeGrid()
       self:_putGrid(grid)
-      self.columns, self.rows, self.tileset = grid.columns, grid.rows, grid.tileset
     end
     return
   end

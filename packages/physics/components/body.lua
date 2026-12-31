@@ -33,12 +33,7 @@ Body.gravityScale = onlr.property.number(1, { when = { type = "dynamic" }, descr
 Body.linearDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Linear velocity damping" })
 Body.angularDamping = onlr.property.number(0, { min = 0, when = { type = "dynamic" }, description = "Angular velocity damping" })
 
--- A node's place and angle in the world, as Box2D takes them: the angle of its x axis, clockwise, in radians.
-local function place(node)
-  local x, y = node:toWorld(0, 0)
-  local ax, ay = node:toWorld(1, 0)
-  return x, y, math.atan2(ay - y, ax - x)
-end
+local place = find.placeOf
 
 -- Once: finds the tree's one world. A tree without one is an error, as a missing need is (DESIGN 6.6, 11.3).
 function Body:load()

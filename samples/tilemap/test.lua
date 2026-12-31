@@ -32,6 +32,30 @@ local function count(t)
   return n
 end
 
+-- The box of a grid's bump.body whose top left cell is there.
+local function boxAt(body, column, row)
+  for _, box in ipairs(body:getBoxes()) do
+    if box.column == column and box.row == row then
+      return box
+    end
+  end
+end
+
+-- A grid's collision shapes as texts, in order, to compare two grids'.
+local function shapeTexts(grid)
+  local out = {}
+  for i, s in ipairs(grid:getCollisionShapes()) do
+    local points = {}
+    for k, p in ipairs(s.points or {}) do
+      points[k] = p.x .. "," .. p.y
+    end
+    out[i] = ("%s at %g, %g of %g, %g, %g over %d, %d by %d, %d %s"):format(s.kind, s.x or 0, s.y or 0, s.width or 0, s.height or 0,
+      s.radius or 0, s.column, s.row, s.columns, s.rows, table.concat(points, " "))
+  end
+  table.sort(out)
+  return out
+end
+
 check.run(function()
   local node = assert(onlr.tree.find("Ground"))
   local grid = node.components.onlr.grid --[[@as onlr.grid]]
@@ -122,7 +146,7 @@ check.run(function()
   local body = node.components.bump.body --[[@as bump.body]]
   check.equal(count(body:getBoxes()), 2, "neighbouring collidable cells merge into one box per run")
   local world = onlr.tree.findComponent("bump.world"):get() --[[@as bump.World]]
-  check.equal({ world:getRect(body:getBoxes()[1 * 65536 + 1]) }, { 16, 8, 64, 16 }, "at the grid's node's place, merged across the row")
+  check.equal({ world:getRect(boxAt(body, 1, 1)) }, { 16, 8, 64, 16 }, "at the grid's node's place, merged across the row")
   local box = assert(onlr.tree.find("Box"))
   box.components.bump.body:move(66, 20)
   check.equal(box.posY, 0, "a bump.body stops on the tiles")
@@ -255,7 +279,7 @@ check.run(function()
   -- Two adjacent top-half tiles merge into one 32x8 rectangle + 2 individual slope polygons = 3 fixtures & 3 bump boxes
   check.equal(#shapedNode.components.physics.body:get():getFixtures(), 3, "half-tiles merge and slopes stay polygons in Box2D")
   check.equal(count(sb:getBoxes()), 3, "half-tiles merge and non-box shapes get bounding boxes in bump")
-  check.equal({ world:getRect(sb:getBoxes()[1 * 65536 + 1]) }, { 200, 100, 32, 8 }, "merged half-tile box has exact 32x8 size in bump")
+  check.equal({ world:getRect(boxAt(sb, 1, 1)) }, { 200, 100, 32, 8 }, "merged half-tile box has exact 32x8 size in bump")
   check.ok(sc:get(1, 1) == sc:get(2, 1), "both half-tile cells share the merged Box2D fixture")
 
   -- A ball dropped on slope tile 2 (col 4: x=248..264, ascending right) rolls left into empty col 3, and on 2h (col 5: x=264..280) rolls right.
@@ -294,6 +318,88 @@ check.run(function()
   check.equal(mc:get(1, 1):getShape():getType(), "circle", "circle tile shape makes a Box2D circle fixture")
   check.equal(mc:get(2, 1):getShape():getType(), "chain", "multi-point line tile shape makes a Box2D chain fixture")
   miscNode:destroy()
+  check.frames(1)
+
+  -- The collision shapes are kept between changes: after any changes, by set, by a row's text and by a size, they are those of a grid
+  -- that is made anew, and so are bump's boxes and Box2D's fixtures. What no change touches stays the same fixture.
+  local mixedTs = tilesetMod.new({
+    format = 1, image = grid.tileset.path, tileWidth = 8, tileHeight = 8,
+    tiles = {
+      { tile = 1, properties = { collidable = true } },
+      { tile = 2, shapes = { { kind = "rectangle", x = 0, y = 0, width = 8, height = 4 } } },
+      { tile = 3, shapes = { { kind = "polygon", points = { { x = 0, y = 8 }, { x = 8, y = 8 }, { x = 8, y = 0 } } } } },
+      { tile = 4, shapes = { { kind = "rectangle", x = 0, y = 4, width = 8, height = 4 }, { kind = "circle", x = 4, y = 2, radius = 2 } } },
+    },
+  }, "tilesets/mixed.lua", grid.tileset.image)
+  local rows = {}
+  for r = 1, 10 do
+    rows[r] = "1 1 1 1 1 1 1 1 1 1 1 1"
+  end
+  local bumpNode, solidNode = onlr.tree.newNode("Mixed", onlr.tree.root), onlr.tree.newNode("MixedSolid", onlr.tree.root)
+  local random = love.math.newRandomGenerator(7)
+  local grids = {}
+  for i, holder in ipairs({ bumpNode, solidNode }) do
+    holder.posY = 400
+    grids[i] = holder:addComponent("onlr.grid", { columns = 12, rows = 10, cells = { unpack(rows) } })
+    grids[i].tileset = mixedTs
+  end
+  local mixedBody = bumpNode:addComponent("bump.body", { static = true })
+  solidNode:addComponent("physics.body", { type = "static" })
+  local mixedCollider = solidNode:addComponent("physics.collider", {})
+  check.frames(1)
+  local solid = assert(solidNode.components.physics.body:get())
+  check.equal(#mixedBody:getBoxes(), 1, "a full grid is one box")
+  local wrong
+  for step = 1, 60 do
+    if step == 40 then
+      grids[1].rows, grids[2].rows = 9, 9
+    end
+    for _ = 1, 4 do
+      local c, r = random:random(12), random:random(9)
+      local tile = random:random() < 0.5 and 1 or random:random(0, 4)
+      local flips = ({ "", "h", "v", "hv", "d" })[random:random(5)]
+      grids[1]:set(c, r, tile, flips)
+      grids[2]:set(c, r, tile, flips)
+    end
+    local r = random:random(9)
+    grids[1].cells[r] = "1 0 1 1 3 1 2 2 0 4 4 1"
+    grids[2].cells[r] = grids[1].cells[r]
+    check.frames(1)
+    local anew = onlr.tree.newNode("Anew", onlr.tree.root)
+    local other = anew:addComponent("onlr.grid", { columns = 12, rows = grids[1].rows, cells = { unpack(grids[1].cells) } })
+    other.tileset = mixedTs
+    local want = table.concat(shapeTexts(other), "\n")
+    if table.concat(shapeTexts(grids[1]), "\n") ~= want or table.concat(shapeTexts(grids[2]), "\n") ~= want
+      or #mixedBody:getBoxes() ~= #other:getCollisionShapes() or #solid:getFixtures() ~= #other:getCollisionShapes() then
+      wrong = wrong or step
+    end
+    anew:destroy()
+  end
+  check.equal(wrong, nil, "the shapes kept between changes are those of a grid made anew")
+  for r = 1, 9 do
+    grids[2].cells[r] = r % 2 == 1 and rows[r] or ""
+  end
+  check.frames(1)
+  local far, near = assert(mixedCollider:get(5, 9)), assert(mixedCollider:get(5, 1))
+  grids[2]:set(5, 1, 0)
+  check.ok(mixedCollider:get(5, 9) == far and not far:isDestroyed(), "a changed tile leaves the fixtures that it does not touch")
+  check.ok(near:isDestroyed() and mixedCollider:get(5, 1) == nil and mixedCollider:get(4, 1) ~= mixedCollider:get(6, 1),
+    "and parts the one that it was in")
+  bumpNode:destroy()
+  solidNode:destroy()
+
+  -- A tile that changes while a kinematic body moves its grid is where the grid is.
+  local liftGrid = assert(lift.components.onlr.grid)
+  lift.posX = lift.posX + 6
+  liftGrid:set(1, 1, 0)
+  local left = math.huge
+  for _, fixture in ipairs(liftBody:getFixtures()) do
+    local points = { (fixture:getShape() --[[@as love.PolygonShape]]):getPoints() }
+    for i = 1, #points, 2 do
+      left = math.min(left, points[i])
+    end
+  end
+  check.ok(math.abs(left - 16) < 0.1, "the tile left on a moving lift stays at its place on it: " .. left)
   check.frames(1)
 
   -- onlr.parallax: shifts its subtree by a fraction of camera movement relative to origin, and stacks multiplicatively.
