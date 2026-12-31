@@ -9,6 +9,7 @@ local gradient = require("onlr.library.gradient")
 local life = require("onlr.library.life")
 local nodes = require("onlr.library.node")
 local property = require("onlr.library.property")
+local translate = require("onlr.library.translate")
 
 local save = {}
 
@@ -202,6 +203,17 @@ local function encodeValue(decl, value, nodeToRef, where, allowAssets)
   return property.copy(value)
 end
 
+-- The value of a component's property that a save keeps: its own, or the ids of a translated one, so it shows in the language of the game that
+-- loads it. own gets the names of the translated properties whose texts a script has set, which are kept as they are (DESIGN 7.3, 7.4).
+local function valueOf(c, prop, decl, name, own)
+  if not translate.has(decl) then
+    return c[prop]
+  end
+  local value, scripts = translate.source(c, prop)
+  own[name] = scripts or nil
+  return value
+end
+
 -- Decodes one saved value containing node/component references (top-level or nested in group/list) after all nodes exist.
 local function decodeRefValue(decl, raw, refToNode, ctx, prop, where)
   local kind = decl.kind
@@ -345,17 +357,20 @@ local function stateOf(node, saved, nodeToRef)
   if saved.tags then
     state.tags = node:getTags()
   end
-  local values = {}
+  local values, own = {}, {}
   for _, name in ipairs(saved.properties) do
     local c, prop, decl = named(node, name, "onlr.save.snapshot")
     if not kept(decl) then
       error(("onlr.save.snapshot: the property %s of the node %s is of the kind %s, which a save does not keep: only values, paths, curves, gradients and references"):format(name, node.name, decl.kind), 0)
     end
     local where = ("property %s of node %s"):format(name, node.name)
-    values[name] = encodeValue(decl, c[prop], nodeToRef, where, false)
+    values[name] = encodeValue(decl, valueOf(c, prop, decl, name, own), nodeToRef, where, false)
   end
   if next(values) then
     state.values = values
+  end
+  if next(own) then
+    state.own = own
   end
   return state
 end
@@ -367,10 +382,10 @@ local function componentsOf(node, nodeToRef)
     if not r.removing then
       local info = r.type
       local c = r.component
-      local values, refs = {}, {}
+      local values, refs, own = {}, {}, {}
       for _, p in ipairs(info.properties) do
         local where = ("property %s.%s of node %s"):format(info.name, p.name, node.name)
-        local encoded = encodeValue(p.decl, c[p.name], nodeToRef, where, true)
+        local encoded = encodeValue(p.decl, valueOf(c, p.name, p.decl, p.name, own), nodeToRef, where, true)
         if encoded ~= nil then
           if hasRef(p.decl) then
             refs[p.name] = encoded
@@ -388,6 +403,9 @@ local function componentsOf(node, nodeToRef)
       end
       if next(refs) then
         entry.refs = refs
+      end
+      if next(own) then
+        entry.own = own
       end
       list[#list + 1] = entry
     end
@@ -489,15 +507,19 @@ local function apply(node, state, file, pendingRefs)
     local value = state.values[name]
     local c, prop, decl = named(node, name, "onlr.save.restore")
     local ctx = { file = file, node = node.name, component = name:match("^(.+)%.[^.]+$"), holds = {} }
+    local ids = translate.has(decl) and not (state.own and state.own[name])
     if hasRef(decl) then
       pendingRefs[#pendingRefs + 1] = {
-        node = node, component = c, prop = prop, decl = decl, raw = value, ctx = ctx,
+        node = node, component = c, prop = prop, decl = decl, raw = value, ctx = ctx, ids = ids,
         where = ("property %s of node %s"):format(name, node.name),
       }
     else
       c[prop] = property.convert(decl, value, ctx, prop, function()
         return nil
       end)
+      if ids then
+        translate.give(c, prop, decl)
+      end
     end
   end
   if state.active ~= nil and saved then
@@ -529,18 +551,32 @@ local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pen
   for i, compEntry in ipairs(entry.components or {}) do
     local info, r = types[i], made[i]
     local vals = compEntry.values and property.copy(compEntry.values) or {}
+    local own = compEntry.own or {}
+    local texts = {} -- a script's own, which are set after the ids of the others became texts
+    for name in pairs(own) do
+      texts[name], vals[name] = vals[name], nil
+    end
     if compEntry.enabled == false then
       vals.enabled = false
     end
     nodes.assign(r, vals)
+    local c = r.component
+    for _, p in ipairs(next(texts) and info.properties or {}) do
+      if texts[p.name] ~= nil then
+        local ctx = { file = "a save", node = node.name, component = info.name, holds = r.holds }
+        c[p.name] = property.convert(p.decl, texts[p.name], ctx, p.name, function()
+          return nil
+        end)
+      end
+    end
     if compEntry.refs then
-      local c = r.component
       for _, p in ipairs(info.properties) do
         local rawRef = compEntry.refs[p.name]
         if rawRef ~= nil then
           local ctx = { file = "a save", node = node.name, component = info.name, holds = r.holds }
           pendingRefs[#pendingRefs + 1] = {
             node = node, component = c, prop = p.name, decl = p.decl, raw = rawRef, ctx = ctx,
+            ids = translate.has(p.decl) and not own[p.name],
             where = ("property %s.%s of node %s"):format(info.name, p.name, node.name),
           }
         end
@@ -642,6 +678,9 @@ function save._rootLoaded()
   -- Pass 2: resolve every node/component reference now that all file, spawned, and newNode nodes exist
   for _, item in ipairs(pendingRefs) do
     item.component[item.prop] = decodeRefValue(item.decl, item.raw, refToNode, item.ctx, item.prop, item.where)
+    if item.ids then
+      translate.give(item.component, item.prop, item.decl)
+    end
   end
   -- Pass 3: load and enable recreated newNode components now that all their values and references are in place
   for _, item in ipairs(pendingEnter) do

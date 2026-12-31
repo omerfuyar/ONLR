@@ -93,6 +93,20 @@ function translate.ids(c, name)
   return entry and entry.ids or nil
 end
 
+---What a save keeps of a component's translated property (DESIGN 7.3): the ids while it shows the engine's own texts, or its texts when a
+---script has set them.
+---@param c table
+---@param name string
+---@return any value
+---@return boolean own whether they are a script's texts
+function translate.source(c, name)
+  local entry = given[c] and given[c][name]
+  if entry and same(c[name], entry.shown) then
+    return entry.ids, false
+  end
+  return c[name], true
+end
+
 ---Sets a component's translated property from the ids that it holds now, and notes them, so a new translator sets it again.
 ---The engine calls it when it gives a component its values.
 ---@param c table the component

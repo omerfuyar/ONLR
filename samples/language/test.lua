@@ -50,6 +50,32 @@ check.run(function()
   check.frames(1)
   check.equal(text("Start"), "Başla", "a new root's texts are in the language")
 
+  -- A save keeps the ids, so a loaded game shows its texts in the language that it has then; a text that a script set stays (DESIGN 7.3).
+  hud.greeting = "Hello, Ada"
+  title:addComponent("onlr.saved", { properties = { "onlr.text.text", "hud.greeting", "hud.tips" } })
+  local signs = {}
+  for i, word in ipairs({ "menu.start", "menu.start" }) do
+    signs[i] = onlr.tree.newNode("Sign" .. i, onlr.tree.root)
+    signs[i]:addComponent("onlr.saved", { exists = true })
+    signs[i]:addComponent("onlr.text", { text = word })
+  end
+  signs[2].components.onlr.text.text = "This way"
+  assert(onlr.tree.find("Start")):addComponent("onlr.saved", { properties = { "onlr.text.text" } })
+  local snapshot = onlr.save.snapshot()
+  language.language = "de"
+  check.frames(2)
+  onlr.save.restore(snapshot)
+  check.frames(2)
+  check.equal({ text("Title"), text("Start"), text("Sign1"), text("Sign2") }, { "Willkommen", "Starten", "Starten", "This way" },
+    "a save that was made in another language shows in this one")
+  check.equal(hud.greeting, "Hello, Ada", "but for what a script had set")
+  language.language = "tr"
+  check.frames(2)
+  check.equal({ text("Title"), text("Start"), text("Sign1"), text("Sign2") }, { "Hoş geldin", "Başla", "Başla", "This way" },
+    "and follows the language from then on")
+  hud.greeting = onlr.translate("hud.hello")
+  title:removeComponent("onlr.saved")
+
   -- A language that the folder lacks is an error that names it.
   language.language = "xx"
   check.fails(function()
