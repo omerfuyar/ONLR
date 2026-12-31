@@ -416,34 +416,14 @@ local function setEnabled(self, enabled)
   end
 end
 
----The type of that name, loaded the first time it is asked for.
----A type is refused when its file does not return a table, when a property has a reserved name,
+---What a type's file returned, read as a type: its properties, needs and conflicts. It changes nothing, so a type that is refused keeps
+---its declarations, and loads again as it was. A type is refused when its file does not return a table, when a property has a reserved name,
 ---or when types need each other in a circle (DESIGN 6.6).
----@param name string such as "bump.body"
+---@param name string
+---@param file string
+---@param t any
 ---@return onlr.Type
-function component.type(name)
-  local info = types[name]
-  if info then
-    return info
-  end
-  if type(name) ~= "string" then
-    error("a type's name is a text", 0)
-  end
-  if loading[name] then
-    error(("the types %s need each other in a circle"):format(name), 0)
-  end
-  local file = find(name)
-  local ok, t
-  if isScript(file) then
-    -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
-    ok, t = pcall(require("onlr.library.graph").loadScript, file, name)
-  else
-    local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
-    ok, t = pcall(require, module)
-  end
-  if not ok then
-    error(t, 0)
-  end
+function component.read(name, file, t)
   if type(t) ~= "table" then
     -- most often the line was forgotten, and require then gives true: the error names the file's end, where the line goes
     local own, lines = name:match("[^.]*$"):gsub("^%l", string.upper), 0
@@ -464,7 +444,7 @@ function component.type(name)
   if icon ~= nil and type(icon) ~= "string" then
     error(('%s: editorIcon is an icon\'s name, such as "onlr.sound"'):format(file), 0)
   end
-  info = {
+  local info = {
     name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil),
     properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
@@ -565,15 +545,49 @@ function component.type(name)
   if not ok2 then
     error(err, 0)
   end
+  return info
+end
 
-  -- the table is changed only once the type loaded whole, so a type that failed keeps its declarations, and loads again as it was
+---Puts the defaults of a type's properties into its table, in the place of their declarations, with what every component has.
+---@param info onlr.Type
+function component.fill(info)
+  local t = info.table
   for _, p in ipairs(info.properties) do
     local default = p.decl.default
     t[p.name] = type(default) == "table" and property.copy(default) or default
   end
   t.isEnabled = isEnabled
   t.setEnabled = setEnabled
+end
 
+---The type of that name, loaded the first time it is asked for.
+---@param name string such as "bump.body"
+---@return onlr.Type
+function component.type(name)
+  local info = types[name]
+  if info then
+    return info
+  end
+  if type(name) ~= "string" then
+    error("a type's name is a text", 0)
+  end
+  if loading[name] then
+    error(("the types %s need each other in a circle"):format(name), 0)
+  end
+  local file = find(name)
+  local ok, t
+  if isScript(file) then
+    -- an ira-script's Lua is built from its graph, not required (DESIGN 6.8)
+    ok, t = pcall(require("onlr.library.graph").loadScript, file, name)
+  else
+    local module = file:gsub("%.lua$", ""):gsub("/init$", ""):gsub("/", ".")
+    ok, t = pcall(require, module)
+  end
+  if not ok then
+    error(t, 0)
+  end
+  info = component.read(name, file, t)
+  component.fill(info)
   know(name)
   types[name] = info
   return info

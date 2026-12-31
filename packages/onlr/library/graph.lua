@@ -1121,14 +1121,18 @@ function graph.loadScript(path, name)
     error(graph.message(path, lines), 0)
   end
   ---@cast lines table<integer, string>
+  local before = scripts[path]
   scripts[path] = lines
+  local ok, t = false, nil
   local chunk, err = loadstring(source, "@" .. path)
-  if not chunk then
-    error(graph.explain(tostring(err)), 0)
+  if chunk then
+    ok, t = pcall(chunk)
   end
-  local ok, t = pcall(chunk)
   if not ok then
-    error(graph.explain(tostring(t)), 0)
+    local text = graph.explain(tostring(chunk and t or err))
+    -- one that ran already runs on as it was, so its lines name its blocks (DESIGN 12.6)
+    scripts[path] = before or lines
+    error(text, 0)
   end
   return t
 end

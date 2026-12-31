@@ -9,8 +9,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
 Chosen by the owner on 2026-12-31, in this order:
-1. **Reloading while playing** (under [Runner and link](#runner-and-link)), decided.
-2. **A state diagram**, **the project's own script template**, **the merge of node files** and **more kinds in ira-scripts** (all under [Editor](#editor)), each with a few questions to the owner before it is built.
+1. **A state diagram**, **the project's own script template**, **the merge of node files** and **more kinds in ira-scripts** (all under [Editor](#editor)), each with a few questions to the owner before it is built.
 
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
@@ -32,7 +31,7 @@ Pending areas, planned with the owner before building:
 
 - **The offscreen driver elsewhere:** checked on Linux with NVIDIA (system LÖVE 11.5 and AppImage) and headless Mesa software rendering (needs EGL); not checked on Intel or AMD GPUs.
 - **The game in a panel (for later, DESIGN 12.1):** running Play inside an editor panel via `love.graphics.captureScreenshot`, frame pacing without a window, and forwarding keys, text, pointer modes, gamepads and desktop size.
-- **Reloading while playing (decided by the owner on 2026-12-31):** a script saved while the game plays swaps its code: the game goes on where it is and runs the new functions from the next frame, values stay, `load` is not run again, so a change in it shows at the next Play, and the console says which file is in the game now. Images and other files wait for later.
+- **More that a running game takes (for later, DESIGN 12.7):** images, sounds, shaders and node files that are saved while it plays; scripts go in already.
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
 - **macOS shared memory (left, DESIGN 12.4):** `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
