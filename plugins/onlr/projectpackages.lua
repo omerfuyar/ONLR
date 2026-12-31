@@ -14,6 +14,7 @@ local cache = require("projectfiles")
 local edits = require("projectedits")
 local assets = require("projectassets")
 local projectuses = require("projectuses")
+local packagesource = require("packagesource")
 local absolute, writeFile, getFile, tree = cache.absolute, cache.writeFile, cache.getFile, cache.tree
 local forgetTypes, scanTypes, edit, copyFolder = cache.forgetTypes, cache.scanTypes, cache.edit, cache.copyFolder
 local replaceFolder, home = cache.replaceFolder, cache.home
@@ -638,166 +639,95 @@ end
 
 -- Remote user-package update checking & downloading (DESIGN 11.2, 13.11).
 
-local function isHttpUrl(url)
-  return type(url) == "string" and (url:match("^https?://") ~= nil)
-end
-
--- Resolves an absolute or relative URL against a base HTTP(S) URL.
-local function resolveUrl(baseUrl, ref)
-  if type(ref) ~= "string" or ref == "" then
-    return nil
-  end
-  if isHttpUrl(ref) then
-    return ref
-  end
-  local origin = baseUrl:match("^(https?://[^/]+)")
-  if not origin then
-    return nil
-  end
-  if ref:sub(1, 1) == "/" then
-    return origin .. ref
-  end
-  local dir = baseUrl:match("^(https?://.*/)") or (origin .. "/")
-  return dir .. ref
-end
-
-local function githubRepo(url)
-  if type(url) ~= "string" then
-    return nil
-  end
-  local owner, repo = url:match("^https?://github%.com/([%w%-%._]+)/([%w%-%._]+)/?$")
-  if owner and repo then
-    repo = repo:gsub("%.git$", "")
-    return owner, repo
-  end
-end
-
--- Returns the HTTP(S) source URL declared in an installed user package's manifest, or nil.
+-- The address of the web that an installed user package's manifest names as its source, or nil.
 local function remoteSourceOf(entry)
   local m = entry and entry.group == "user" and entry.theirs
-  if m and isHttpUrl(m.source) then
-    return m.source
-  end
+  return m and packagesource.isAddress(m.source) and m.source or nil
 end
 
--- Parses a remote manifest.lua body safely via format.read (sandboxed empty env).
-local function parseRemoteManifest(body, url)
-  local ok, data = pcall(format.read, body or "", url)
-  if not ok or type(data) ~= "table" then
-    return nil, "remote manifest is not a valid package manifest"
-  end
-  if type(data.version) ~= "string" or data.version == "" then
-    return nil, "remote manifest names no version"
-  end
-  return {
-    version = data.version,
-    archive = resolveUrl(url, data.archive),
-    sha256 = type(data.sha256) == "string" and data.sha256 ~= "" and data.sha256 or nil,
-    inside = type(data.inside) == "string" and data.inside ~= "" and data.inside or nil,
-  }
-end
-
--- Checks one user package's remote source URL and calls cb(result).
-local function checkOneRemote(entry, cb)
-  local source = remoteSourceOf(entry)
+-- Checks the source on the web of one user package that names one, and calls cb(result).
+---@param entry table
+---@param source string
+---@param cb fun(result: onlr.editor.RemoteUpdate)
+local function checkOneRemote(entry, source, cb)
   local installedVer = entry.theirs and entry.theirs.version or ""
-  local owner, repo = githubRepo(source)
 
-  local function finish(info, err)
-    if err and not info then
-      cb({ older = false, page = source, error = err })
-      return
+  local function fail(err)
+    cb({ older = false, page = source, error = err })
+  end
+
+  ---@param offer onlr.editor.Offer?
+  ---@param err string? why there is none
+  local function finish(offer, err)
+    if not offer then
+      return fail(err)
     end
-    local ver = info.version
+    local refused = offer.archive and packagesource.refused(offer.archive)
+    if refused then
+      return fail(refused)
+    end
     cb({
-      version = ver,
-      older = ver ~= nil and older(installedVer, ver),
-      archive = info.archive,
-      sha256 = info.sha256,
-      inside = info.inside,
-      page = info.page or source,
+      version = offer.version,
+      older = older(installedVer, offer.version),
+      archive = offer.archive,
+      sha256 = offer.sha256,
+      inside = offer.inside,
+      page = offer.page or source,
     })
   end
 
-  if owner and repo then
-    local rawUrl = ("https://raw.githubusercontent.com/%s/%s/HEAD/manifest.lua"):format(owner, repo)
-    local req, reqErr = web.get(rawUrl, function(r)
-      local fromManifest
-      if r:status() == 200 then
-        fromManifest = parseRemoteManifest(r:body(), rawUrl)
-      end
-      if fromManifest and fromManifest.archive then
-        fromManifest.page = source
-        return finish(fromManifest)
-      end
-      -- Query latest GitHub release for tag version and archive URL.
-      local apiUrl = ("https://api.github.com/repos/%s/%s/releases/latest"):format(owner, repo)
-      local headers = { "Accept: application/vnd.github+json", "User-Agent: ONLR" }
-      local r2, err2 = web.request("GET", apiUrl, headers, "", function(rel)
-        if rel:status() == 200 then
-          local obj = parse.json.read(rel:body())
-          if type(obj) == "table" then
-            local tag = type(obj.tag_name) == "string" and obj.tag_name:gsub("^[vV]", "") or nil
-            local archiveUrl
-            for _, asset in ipairs(type(obj.assets) == "table" and obj.assets or {}) do
-              local u = type(asset) == "table" and asset.browser_download_url
-              if type(u) == "string" and (u:match("%.zip$") or u:match("%.tar%.gz$") or u:match("%.tgz$")) then
-                archiveUrl = u
-                break
-              end
-            end
-            archiveUrl = archiveUrl or (type(obj.zipball_url) == "string" and obj.zipball_url or nil)
-            local pageUrl = type(obj.html_url) == "string" and obj.html_url or source
-            if fromManifest then
-              local useRel = tag and older(fromManifest.version, tag)
-              return finish({
-                version = useRel and tag or fromManifest.version,
-                archive = archiveUrl,
-                sha256 = useRel and nil or fromManifest.sha256,
-                inside = useRel and nil or fromManifest.inside,
-                page = pageUrl,
-              })
-            elseif tag then
-              return finish({ version = tag, archive = archiveUrl, page = pageUrl })
-            end
-          end
-        end
-        if fromManifest then
-          fromManifest.page = source
-          return finish(fromManifest)
-        end
-        local status = rel:status()
-        finish(nil, status == -1 and rel:error() or ("could not reach " .. source .. " (status " .. status .. ")"))
-      end)
-      if not r2 then
-        if fromManifest then
-          fromManifest.page = source
-          return finish(fromManifest)
-        end
-        finish(nil, tostring(err2))
-      end
-    end)
-    if not req then
-      finish(nil, tostring(reqErr))
-    end
-    return
+  local refused = packagesource.refused(source)
+  if refused then
+    return fail(refused)
   end
 
-  local req, reqErr = web.get(source, function(r)
-    if r:status() ~= 200 then
+  -- Asks for an address and gives its answer, or why there is none.
+  ---@param url string
+  ---@param headers string[]
+  ---@param answered fun(body: string?, err: string?)
+  local function get(url, headers, answered)
+    local request, err = web.request("GET", url, headers, "", function(r)
       local status = r:status()
-      return finish(nil, status == -1 and r:error() or ("HTTP status " .. status))
+      if status == 200 then
+        answered(r:body())
+      else
+        answered(nil, status == -1 and r:error() or ("%s answered with the status %d"):format(url, status))
+      end
+    end)
+    if not request then
+      answered(nil, tostring(err))
     end
-    local info, perr = parseRemoteManifest(r:body(), source)
-    if not info then
-      return finish(nil, perr)
-    end
-    info.page = source
-    finish(info)
-  end)
-  if not req then
-    finish(nil, tostring(reqErr))
   end
+
+  -- What the manifest at an address offers.
+  ---@param url string
+  ---@param answered fun(offer: onlr.editor.Offer?, err: string?)
+  local function getManifest(url, answered)
+    get(url, {}, function(body, err)
+      if not body then
+        return answered(nil, err)
+      end
+      local ok, data = pcall(format.read, body, url)
+      answered(packagesource.ofManifest(ok and data, url))
+    end)
+  end
+
+  local owner, repo = packagesource.github(source)
+  if not owner then
+    getManifest(source, finish)
+    return
+  end
+  getManifest(("https://raw.githubusercontent.com/%s/%s/HEAD/manifest.lua"):format(owner, repo), function(manifest)
+    if manifest and manifest.archive then
+      return finish(manifest)
+    end
+    -- no archive of its own: the latest release's
+    get(("https://api.github.com/repos/%s/%s/releases/latest"):format(owner, repo),
+      { "Accept: application/vnd.github+json", "User-Agent: ONLR" }, function(body, err)
+        local offer = packagesource.ofRelease(body and parse.json.read(body), manifest) or manifest
+        finish(offer, err or ("%s has no release."):format(source))
+      end)
+  end)
 end
 
 ---Whether any installed user package declares an http(s) source URL for remote update checks (DESIGN 13.11).
@@ -822,8 +752,9 @@ local function checkRemoteUpdates(done)
   end
   local targets = {}
   for _, entry in ipairs(packages()) do
-    if remoteSourceOf(entry) then
-      targets[#targets + 1] = entry
+    local source = remoteSourceOf(entry)
+    if source then
+      targets[#targets + 1] = { entry = entry, source = source }
     end
   end
   if #targets == 0 then
@@ -841,8 +772,9 @@ local function checkRemoteUpdates(done)
   ecs.event.emit("onlr.packages")
   local remaining = #targets
   local foundNew, failed = 0, 0
-  for _, entry in ipairs(targets) do
-    checkOneRemote(entry, function(res)
+  for _, target in ipairs(targets) do
+    local entry = target.entry
+    checkOneRemote(entry, target.source, function(res)
       if id ~= remoteCheckId then
         return
       end
@@ -855,13 +787,15 @@ local function checkRemoteUpdates(done)
       remaining = remaining - 1
       if remaining == 0 then
         remoteChecking = false
+        local says = {}
         if foundNew > 0 then
-          remoteStatus = ("Found %d package update%s."):format(foundNew, foundNew == 1 and "" or "s")
-        elseif failed > 0 then
-          remoteStatus = ("Could not check %d package%s."):format(failed, failed == 1 and "" or "s")
-        else
-          remoteStatus = "All user packages are up to date."
+          says[#says + 1] = ("Found %d package update%s."):format(foundNew, foundNew == 1 and "" or "s")
         end
+        if failed > 0 then
+          says[#says + 1] = ("Could not check %d package%s; choose %s to see why."):format(failed, failed == 1 and "" or "s",
+            failed == 1 and "it" or "one")
+        end
+        remoteStatus = says[1] and table.concat(says, " ") or "All user packages are up to date."
         ecs.event.emit("onlr.packages")
         if done then
           done(remoteUpdates, remoteStatus)
@@ -946,7 +880,7 @@ local function updateRemotePackage(name, done)
     return reply(false, "No such package.")
   end
   local remote = remoteUpdates[name]
-  if not (remote and isHttpUrl(remote.archive)) then
+  if not (remote and remote.archive) then
     return reply(false, ("No downloadable archive is known for %s."):format(name))
   end
   if remoteUpdating[name] then
