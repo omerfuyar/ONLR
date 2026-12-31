@@ -1187,6 +1187,8 @@ local function diskChanged()
           p.files[path] = nil
           getFile(path)
           reread[#reread + 1] = path
+          -- an ira-script is a component type, as a script is, and the preview keeps the types that it loaded (DESIGN 13.9)
+          code = code or graphKind(path) == "script"
         end
       end
       if path == "manifest.lua" then
