@@ -15,6 +15,7 @@ local android = require("android")
 local runners = require("runners")
 local fields = require("fields")
 local links = require("links")
+local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
 
@@ -261,8 +262,8 @@ local function isCompiler(path)
 end
 
 ---The files that an export holds: every file of the project, apart from those whose name starts with a dot, what exclude
----in the manifest names, the export's folder when it is inside the project, and the graph compiler when the project holds no
----graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off the editor's thread.
+---in the manifest names, the script templates, the export's folder when it is inside the project, and the graph compiler when the
+---project holds no graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off the editor's thread.
 ---@return {name: string, path: string}[] files in the order of their names
 local function collectPaths()
   local root = project.folder()
@@ -291,7 +292,7 @@ local function collectPaths()
           if path .. "/" ~= skip and not excluded(path .. "/") then
             walk(path .. "/")
           end
-        elseif not excluded(path) then
+        elseif not excluded(path) and not scripttemplates.isTemplate(path) then
           files[#files + 1] = { name = path, path = root .. path }
         end
       end

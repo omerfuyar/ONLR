@@ -8,7 +8,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
-Chosen by the owner on 2026-12-31, in this order: **the project's own script templates**, **more kinds in ira-scripts** and **a state diagram**, all under [Editor](#editor).
+Chosen by the owner on 2026-12-31, in this order: **more kinds in ira-scripts** and **a state diagram**, all under [Editor](#editor).
 
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
@@ -56,7 +56,6 @@ Pending areas, planned with the owner before building:
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Animation, UI (framed to screen sizes), Sound, and an optional Running game workspace.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
-- **The project's own script templates (decided by the owner on 2026-12-31, DESIGN 13.7):** each script in `templates/` is one, an ordinary script; New › Script lists them by name, with ONLR's own as Empty, and puts the new script's name in the place of the template's. Exports leave the folder out.
 
 ## Export
 

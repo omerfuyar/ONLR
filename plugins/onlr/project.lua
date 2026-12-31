@@ -260,6 +260,7 @@ local function new(folder, settings)
   write(".luarc.json", '{\n  "runtime.version": "LuaJIT",\n'
     .. '  "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],\n'
     .. '  "workspace.library": [".onlr"],\n'
+    .. '  "workspace.ignoreDir": [".vscode", "templates"],\n'
     .. '  "diagnostics.disable": ["different-requires"]\n}\n')
   -- ira-scripts/ and ira-shaders/ are there for the Script and Shader workspaces' files panels, which start in them (DESIGN 13.1)
   for _, dir in ipairs({ "components", "shared", "nodes", "ira-scripts", "ira-shaders", "packages", ".onlr" }) do
@@ -699,11 +700,13 @@ local functions = {
   newTileset = { sig = "bool(string path, value settings, out string error)", doc = "Make a tileset in tilesets/: with settings, of their image, tileWidth, tileHeight, margin and spacing; else one whose image a code editor names", fn = function(path, settings)
     return newFile("New tileset", assets.newTileset, path, settings)
   end },
-  newScript = { sig = "bool(string path, out string error)", doc = "Make a script from the template", fn = function(path)
-    return newFile("New script", assets.newScript, path)
-  end },
-  newComponent = { sig = "value(string kind, string name, string file, value paths)",
-    doc = "Make a script, kind \"script\", or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
+  newScript = { sig = "bool(string path, string template, out string error)",
+    doc = "Make a script from a template of the project's, such as templates/enemy.lua, or from ONLR's own, \"\"",
+    fn = function(path, template)
+      return newFile("New script", assets.newScript, path, template)
+    end },
+  newComponent = { sig = "value(string kind, string name, string file, value paths, string template)",
+    doc = "Make a script, kind \"script\", from a template of the project's or ONLR's own, or an ira-script, \"graph\", named from a name, and add it to nodes; gives its path, or nil and why",
     fn = assets.newComponent },
   addPackage = { sig = "bool(string name, out string error)", doc = "Copy a package of ONLR's, such as bump, into the project when it lacks it", fn = function(name)
     local ok, why = addPackage(name)

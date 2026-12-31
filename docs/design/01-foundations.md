@@ -70,6 +70,8 @@ mygame/
     coin.lua
   tilesets/                 the tilesets, data files, whose tiles onlr.grid's cells name (11.7)
     forest.lua
+  templates/                the script templates that a new script can start from (13.7)
+    enemy.lua
   images/                   assets, in any folders of any name
     player.png
   .onlr/                    the editor's own files for this project
@@ -104,10 +106,11 @@ mygame/
 - `nodes/` holds the node files (5). Every Lua file in it, in any folder of it, is one: `nodes/level.lua`.
 - `ira-scripts/` holds the ira-scripts, each a component type named by its path, as a script is in `components/`: `ira-scripts/door.lua` is `door` (6.8). `ira-shaders/` holds the ira-shaders, each a Lua file. A GLSL file is in any folder, as an image is (6.7).
 - `shared/` holds the user's Lua code that is not a component and that components share: what keeps a value when the root changes, such as a score, and functions that many scripts use. The engine does not read it: scripts load it with `require`, as in any LÖVE game. Its `.glsl` files hold GLSL functions, which an ira-shader calls (6.8). Its name is not taken; a new project has it.
+- `templates/` holds the project's script templates: ordinary scripts, which the editor offers for a new one (13.7). No game loads them, so an export leaves them out (14.1). A project starts without the folder.
 - `packages/` holds what the game uses and was not made for this game alone, each in a folder of its own: the engine in `packages/onlr/`, packages, and libraries. The user adds to it, by hand or in the editor.
 - `packages/onlr/` is the engine's. The editor replaces it when it updates the engine (3.3), so the user does not edit it. Each project holds its own copy, so `love mygame` runs it and an export holds it.
 - `.onlr/` holds what the editor keeps for this project on this computer, such as LÖVE's definitions (4.3) and the copies of changes that are not saved (13.6). It is not exported, and not in git: when the editor makes a project, it writes a `.gitignore` ignoring `.onlr/`, `out/`, and `packages/` (while non-engine packages remain declared in `manifest.packages` so opening a fresh clone offers to restore them, 13.2).
-- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/` and `.onlr/` are taken. Every other name is the user's.
+- The names `main.lua`, `conf.lua`, `manifest.lua`, `components/`, `ira-scripts/`, `nodes/`, `packages/`, `ira-shaders/`, `templates/` and `.onlr/` are taken. Every other name is the user's.
 
 ### 3.2 The project's manifest
 
@@ -196,13 +199,14 @@ return {
 
 - The first line of each file names its type, such as `---@type onlr.NodeFile`, so a code editor with the Lua language server completes and checks its fields.
 - The types are in the engine's source, in the project's `packages/onlr/` (1). LÖVE's own definitions, from [LuaCATS/love2d](https://github.com/LuaCATS/love2d), are a submodule of ONLR's repository, in `dependencies/love2d/`. The editor copies them into `.onlr/love2d/` when it makes a project, and when it opens one whose `.onlr/` lacks them, as a cloned project's does, since git ignores `.onlr/`. So a code editor completes and checks LÖVE's functions in a project's scripts.
-- The editor writes `.luarc.json` once, when it makes the project. It names LuaJIT as the Lua version, `.onlr/` as a library, and `packages/` as a place where `require` looks (11.1). It turns off the warning of a file that is loaded by two names, since `conf.lua` and `main.lua` load the engine as `packages.onlr` and scripts as `onlr` (3.1):
+- The editor writes `.luarc.json` once, when it makes the project. It names LuaJIT as the Lua version, `.onlr/` as a library, and `packages/` as a place where `require` looks (11.1). It leaves out `templates/` (13.7), so the class of a script template does not join that of a component of the same name, beside `.vscode`, the server's own default. It turns off the warning of a file that is loaded by two names, since `conf.lua` and `main.lua` load the engine as `packages.onlr` and scripts as `onlr` (3.1):
 
   ``` json
   {
     "runtime.version": "LuaJIT",
     "runtime.path": ["?.lua", "?/init.lua", "packages/?.lua", "packages/?/init.lua"],
     "workspace.library": [".onlr"],
+    "workspace.ignoreDir": [".vscode", "templates"],
     "diagnostics.disable": ["different-requires"]
   }
   ```
