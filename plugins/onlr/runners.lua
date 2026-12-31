@@ -710,7 +710,7 @@ function fromPreview.answer(message)
   assert(preview).owed[message.name] = nil
   project.setTypeInfo(message.name, message)
   if message.error then
-    sayError("preview", tostring(message.error), {})
+    sayError("preview", tostring(message.error), { graph = message.graph, block = message.block })
   end
 end
 

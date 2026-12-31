@@ -384,10 +384,11 @@ function menus.openList(self, _, _, bx, by, fromPin)
     local pinKind = kinds[id] and kinds[id].inputs[name]
     if not properties[1] and pinKind then
       for _, propertyKind in ipairs(model.PROPERTY_KINDS[kind] or {}) do
-        -- a list is what a graph's property gives a table's pin
-        if propertyKind == (pinKind == "table" and "list" or pinKind) then
+        -- the first kind that gives such a pin, as a sound a love.Source's; a text's is a string, before a choice and a node file
+        if not properties[1] and wires.propertyKind(propertyKind, kind) == pinKind then
           local new = model.newProperty(data, propertyKind)
-          local offer = { name = "property.get", t = getType, label = ("New %s property"):format(propertyKind), property = new.name, newProperty = new }
+          local offer = { name = "property.get", t = getType, label = ("New %s property"):format(model.kindLabel(propertyKind)),
+            property = new.name, newProperty = new }
           offer.pin = pinFor(data, kind, types, kinds, offer, fromPin, bx, by)
           if offer.pin then
             properties[1] = offer
@@ -435,8 +436,9 @@ function menus.openList(self, _, _, bx, by, fromPin)
     local newEntries = {}
     for _, propertyKind in ipairs(model.PROPERTY_KINDS[kind] or {}) do
       local new = model.newProperty(data, propertyKind)
-      newEntries[#newEntries + 1] = entryOf({ name = "property.get", t = types["property.get"], label = propertyKind, property = new.name,
-        newProperty = new, pin = "", tooltip = ("Create %s property %s and add a Get block"):format(propertyKind, new.name) })
+      newEntries[#newEntries + 1] = entryOf({ name = "property.get", t = types["property.get"], label = model.kindLabel(propertyKind),
+        property = new.name, newProperty = new, pin = "",
+        tooltip = ("Create %s property %s and add a Get block"):format(model.kindLabel(propertyKind), new.name) })
     end
     entries[#entries + 1] = { label = "New property", entries = newEntries }
     entries[#entries + 1] = { label = "New frame", tooltip = "Add a frame here, a titled box that groups blocks", onClick = function()

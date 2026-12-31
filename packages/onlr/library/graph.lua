@@ -406,6 +406,14 @@ function context(g, byId, types, kinds, graphKind, block, names)
   local k = kinds[block.id]
   local values = block.values or {}
   local inputs, fed, fedKinds = {}, {}, {}
+  local property
+  if t.property then
+    for _, p in ipairs(g.properties or {}) do
+      if p.name == values.name then
+        property = p
+      end
+    end
+  end
   for _, pin in ipairs(t.inputs or {}) do
     local want = pinKind(kinds, block.id, k.inputs[pin.name])
     local id, output = wires.parse(block.inputs and block.inputs[pin.name])
@@ -431,15 +439,12 @@ function context(g, byId, types, kinds, graphKind, block, names)
       if value == nil then
         value = pin.default
       end
-      inputs[pin.name] = literal(value, want, graphKind)
-    end
-  end
-  local property
-  if t.property then
-    for _, p in ipairs(g.properties or {}) do
-      if p.name == values.name then
-        property = p
+      -- a choice is one of its words, its default or its first, never an empty text
+      local words = value == nil and pin.kind == "property" and wires.choices(property)
+      if property and words then
+        value = property.default == nil and words[1] or property.default
       end
+      inputs[pin.name] = literal(value, want, graphKind)
     end
   end
   local any = pinKind(kinds, block.id, "any")

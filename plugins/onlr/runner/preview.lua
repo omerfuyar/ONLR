@@ -492,7 +492,9 @@ end
 local function answer(name)
   local ok, info = pcall(component.type, name)
   if not ok then
-    send({ type = "answer", name = name, error = tostring(info) })
+    -- the graph and the block of an ira-script that cannot be built, which its panel marks (DESIGN 13.9)
+    local path, block = graph.errorBlock(tostring(info))
+    send({ type = "answer", name = name, error = tostring(info), graph = path, block = block })
     return
   end
   local properties = {}

@@ -120,7 +120,9 @@ end
 -- image's file of the project, as the inspector picks one, and else the field of its kind.
 ---@param self onlr.editor.Graph
 function sidebar.defaultField(self, index, p, id, width)
-  if p.kind == "gradient" then
+  if not model.hasDefault(self.kind, p.kind) then
+    return nil
+  elseif p.kind == "gradient" then
     return fields.gradient(id, p.default, function(value, live)
       if not live then
         self:setProperty(index, "default", value)
@@ -132,9 +134,9 @@ function sidebar.defaultField(self, index, p, id, width)
         self:setProperty(index, "default", path ~= "" and path or nil)
       end })
   end
-  return sidebar.valueField(id, p.kind, p.default, function(value)
+  return sidebar.valueField(id, p.kind, model.shownDefault(p), function(value)
     self:setProperty(index, "default", value)
-  end, width, nil, p.options, function(min, max, points)
+  end, width, wires.choices(p), p.options, function(min, max, points)
     self:change("Change Property", function(d)
       local q = d.properties and d.properties[index]
       if q then
@@ -704,10 +706,8 @@ end
 -- The options that a property keeps when its kind changes, those that the new kind takes too: its description and its condition, and
 -- between a number and an integer its range, whole for an integer; nil for none.
 local function keptOptions(options, from, to)
-  if type(options) ~= "table" then
-    return nil
-  end
-  local kept = { description = options.description, when = options.when }
+  options = type(options) == "table" and options or {}
+  local kept = { description = options.description, when = options.when, choices = to == "choice" and model.newWords() or nil }
   if RANGED[from] and RANGED[to] then
     local min, max = tonumber(options.min), tonumber(options.max)
     if to == "integer" then
@@ -726,7 +726,7 @@ function sidebar.setProperty(self, index, field, value)
     local p = d.properties and d.properties[index]
     if p then
       if field == "kind" then
-        p.options = keptOptions(p.options, p.kind, value)
+        p.options = value ~= p.kind and keptOptions(p.options, p.kind, value) or p.options
         p.default = model.defaultOf(value)
         if p.options and RANGED[value] then
           p.default = within(p.default, p.options)
@@ -737,6 +737,51 @@ function sidebar.setProperty(self, index, field, value)
       p[field] = value
     end
   end, "property" .. index .. "." .. field)
+end
+
+-- Changes a choice's words (DESIGN 13.9): the one at a place, a new one after the last, or none, which takes it out. The default follows,
+-- and so does each block of the graph that sets the property to the word.
+---@param self onlr.editor.Graph
+---@param at integer
+---@param word string? nil to take it out
+function sidebar.setWord(self, index, at, word)
+  local data = self:graph()
+  local p = data and data.properties and data.properties[index]
+  local words = p and wires.choices(p)
+  if not p or not words then
+    return
+  end
+  local old = words[at]
+  if word == old then
+    return
+  end
+  for i, other in ipairs(words) do
+    if word == "" or i ~= at and other == word then
+      console.add(("The choice %s is not changed: %s"):format(p.name, word == "" and "a word has at least one letter"
+        or word .. " is there already"), "warn", nil, "onlr")
+      self.panel:redraw()
+      return
+    end
+  end
+  self:change(not old and "Add Choice" or word and "Rename Choice" or "Remove Choice", function(d)
+    local q = d.properties[index]
+    if word then
+      q.options.choices[at] = word
+    else
+      table.remove(q.options.choices, at)
+    end
+    if old and q.default == old then
+      q.default = word
+    end
+    for _, holder in ipairs(word and old and model.holders(d) or {}) do
+      for _, block in ipairs(holder.blocks or {}) do
+        local own = block.type == "property.set" and not (block.inputs and block.inputs.component) and block.values
+        if own and own.name == q.name and own.value == old then
+          own.value = word
+        end
+      end
+    end
+  end)
 end
 
 -- Sets a number's least or most value, its option min or max, nil for no limit; the default stays between the two (DESIGN 13.9).
@@ -796,10 +841,42 @@ function sidebar.itemKindRow(self, index, p, pid)
   end
   return ui.row({ gap = 4, align = "center", tooltip = "What each row of the list holds; add the rows in the Inspector" }, {
     ui.text("Of", { style = STYLES.note, width = model.LABEL_WIDTH }),
-    ui.dropdown(selected, model.ITEM_KINDS, { id = pid .. ":item", grow = 1, onChange = function(k)
+    ui.dropdown(selected, model.kindLabels(model.ITEM_KINDS), { id = pid .. ":item", grow = 1, onChange = function(k)
       self:setProperty(index, "item", model.ITEM_KINDS[k])
     end }),
   })
+end
+
+-- The rows of a choice's words, under its kind, as the owner chose on 2026-12-31 (DESIGN 13.9): each a field with a × beside it, and a +,
+-- as the inspector's lists have them.
+---@param self onlr.editor.Graph
+local function wordRows(self, index, p, pid)
+  local words = wires.choices(p) or {}
+  local rows = {}
+  for i, word in ipairs(words) do
+    local id = pid .. ":word" .. i
+    rows[i] = ui.row({ gap = 4, align = "center" }, {
+      ui.text(i == 1 and "Choices" or "", { style = STYLES.note, width = model.LABEL_WIDTH }),
+      ui.field(word, { id = id, grow = 1, tooltip = "One of the words that the Inspector offers", onSubmit = function(new)
+        self:setWord(index, i, new:match("^%s*(.-)%s*$"))
+      end }),
+      fields.listButton(id .. ":remove", "\u{00D7}", #words == 1 and "A choice has at least one word" or "Remove", function()
+        self:setWord(index, i, nil)
+      end, #words == 1),
+    })
+  end
+  rows[#rows + 1] = ui.row({ gap = 4 }, { ui.space({ grow = 1 }), fields.listButton(pid .. ":word:add", "+", "Add a word", function()
+    -- a word that the choice does not have yet, which the author then names
+    local taken, n = {}, #words + 1
+    for _, word in ipairs(words) do
+      taken[word] = true
+    end
+    while taken["choice" .. n] do
+      n = n + 1
+    end
+    self:setWord(index, #words + 1, "choice" .. n)
+  end) })
+  return ui.column({ gap = 4 }, rows)
 end
 
 -- The row of a number's range, which its info button opens above its description, as the owner chose on 2026-12-31 (DESIGN 13.9): an
@@ -865,21 +942,22 @@ function sidebar.propertiesList(self, data, kind)
       }),
       ui.row({ gap = 4, align = "center" }, {
         ui.text("Kind", { style = STYLES.note, width = model.LABEL_WIDTH }),
-        ui.dropdown(selected, kinds, { id = pid .. ":kind", grow = 1, onChange = function(k)
+        ui.dropdown(selected, model.kindLabels(kinds), { id = pid .. ":kind", grow = 1, onChange = function(k)
           self:setProperty(i, "kind", kinds[k])
         end }),
       }),
+      p.kind == "choice" and wordRows(self, i, p, pid) or false,
       -- its default, what a new component of the type starts with, which the inspector changes for each node, as a Lua script's
       -- type gives its defaults, as the owner chose on 2026-12-22 (DESIGN 13.9)
-      -- a list has no default: the kind of its rows, which the inspector fills for each node (DESIGN 6.2)
-      p.kind == "list" and self:itemKindRow(i, p, pid) or ui.row({ gap = 4, align = "center", tooltip = "What a new component starts with; the Inspector sets each node's own" }, {
+      -- a list has no default: the kind of its rows, which the inspector fills for each node (DESIGN 6.2), nor has an ira-script's file or node
+      p.kind == "list" and self:itemKindRow(i, p, pid) or model.hasDefault(kind, p.kind) and ui.row({ gap = 4, align = "center", tooltip = "What a new component starts with; the Inspector sets each node's own" }, {
         ui.text("Default", { style = STYLES.note, width = model.LABEL_WIDTH }),
-        not model.UNDER[p.kind] and sidebar.valueField(pid .. ":default", p.kind, p.default, function(value)
+        not model.UNDER[p.kind] and sidebar.valueField(pid .. ":default", p.kind, model.shownDefault(p), function(value)
           self:setProperty(i, "default", value)
-        end, model.CARD_WIDTH - model.LABEL_WIDTH - 4, nil, p.options) or false,
-      }),
+        end, model.CARD_WIDTH - model.LABEL_WIDTH - 4, wires.choices(p), p.options) or false,
+      }) or ui.text("Set it on each node, in the Inspector", { style = STYLES.note, wrap = true }),
       -- a colour's, a gradient's, a curve's and an image's default is under its label, as wide as the list, as it does not fit beside it
-      model.UNDER[p.kind] and self:defaultField(i, p, pid .. ":default", model.CARD_WIDTH) or false,
+      model.UNDER[p.kind] and model.hasDefault(kind, p.kind) and self:defaultField(i, p, pid .. ":default", model.CARD_WIDTH) or false,
       descOpen and ui.column({ gap = 4 }, {
         ranged and rangeRow(self, i, p, pid) or false,
         ui.text("Description", { style = STYLES.note }),
