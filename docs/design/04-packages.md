@@ -677,14 +677,14 @@ function Guard:stateChanged(event, from, to)
 end
 ```
 
-- `fire(event, ...)` fires an event: the machine goes to its state, and its node is told `stateChanged(event, from, to)` (11.3). It returns false, and changes nothing, when the event is not fired from the state that the machine is in, or a callback of the library refused it; an event that the machine lacks is an error that names it. `getState()`, `is(state)` and `can(event)` read it.
+- `fire(event, ...)` fires an event: the machine goes to its state, and its node is told `stateChanged(event, from, to)` (11.3). It returns false, and changes nothing, when the event is not fired from the state that the machine is in, or a callback of the library refused it; an event that the machine lacks is an error that names it. `getState()`, `is(state)` and `can(event)` read it, and `getLastChange()` gives the event that changed the state last, with the states that it left and entered.
+- The type says `editorStates` (6.5), so the States workspace draws the machine as a diagram, in which it is built, and which shows the running one's state (13.13). A state is a name that an event or `initial` holds, and nothing more: the package keeps no list of states, so one that no event names is not there for the game.
 - `get()` gives lua-state-machine's machine, for all of its own functions and callbacks: an event's method, `fsm:see()`, `onbefore<event>` that returns false to refuse, `onleave<state>` that returns the library's `ASYNC` and waits for `transition(event)`, as a door that waits for its animation to end.
 - The machine is made when the component loads, so another component's `start` may fire its events. When `initial` is non-empty and no event has fired yet, `start()` tells its node `stateChanged(nil, nil, initial)`, so scripts handle initial state setup in one callback without duplicating it in `start()`. A script that changes `events` makes the machine again, in the state that it is in, with the callbacks that a script gave it, in the next frame or when it next calls the component (11.3).
 - An event cannot be named as a function or a field of the library's machine, such as `is` or `current`, which it would hide: that is an error that names it.
 - `library/` is ONLR's own copy of lua-state-machine (11.2): its `can` failed for an event that the machine lacks, and its `todot`, which writes the machine as a Graphviz graph, wrote with `io.open`; in LÖVE it writes into the save folder. `packages/statemachine/library/ONLR.md` lists the changes, and the `statemachine` sample's test checks them (16).
 - The limits, as they are now:
   - A machine has no time of its own: a state that ends after a while is a timer's, such as `tick.timers` (11.8), that fires an event.
-  - The node view shows nothing of the machine: no picture of its states and events.
 
 ### 11.18 Pathfinding
 

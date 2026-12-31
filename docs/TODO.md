@@ -8,8 +8,6 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
-Chosen by the owner on 2026-12-31: **a state diagram**, under [Editor](#editor).
-
 Pending areas, planned with the owner before building:
 1. **Animation workspace** (under [Editor](#editor)).
 2. **Support for agents and headless services** (under [Tasks](#tasks)).
@@ -37,12 +35,13 @@ Pending areas, planned with the owner before building:
 
 ## Editor
 
-- **Animation workspace:** dedicated workspace for inspecting sprite sheets and building animation state/transition graphs (plan interactively with the owner before designing).
+- **Animation workspace:** dedicated workspace for inspecting sprite sheets and choosing which animation each state plays, as state machines have their diagram already (DESIGN 13.13) (plan interactively with the owner before designing).
+- **What a state does (DESIGN 11.17, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. On 2026-12-31 the owner thought of a file type for state machines, with blocks inside each state as the graphs have, and asked which way is better. The recommendation, not yet the owner's choice, is to keep the machine a component's values: node files share it already, and with a file its logic would have two places. Blocks inside a state can still be added to the diagram later, when games show that `stateChanged` is not enough.
+- **The diagram's arrows, for later (DESIGN 13.13):** an arrow that bends around a box in its way; and an arrow that is taken after a time, which a script or `tick.timers` does now.
 - **Inspector curves and gradients (open limits, DESIGN 6.2, 11.6):** broken tangents (two independent handles per curve point); marking the eight LÖVE sample stops on `ui.gradient` (needs grid support in OpenECS-std).
 - **Look, feel and platform reports (open):**
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
   - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland (not seen on sway on 2026-12-30, where a list of 41 opens above when there is more room, and scrolls).
-- **A state diagram (decided by the owner on 2026-12-31, DESIGN 11.17):** a fifth workspace, States, beside Node, Script, Shader and Tile, that draws the chosen node's `statemachine.machine`: each state a box, each event an arrow, `*` a box named any. It is built in there: a right-click adds a state, a drag from a box's edge to another makes an event whose name is typed, a double click renames, Delete removes. The boxes are laid out by ONLR, and one that is dragged keeps its place in the node file, in `places`, which the game does not read. While the game plays, the state and the arrow taken last are lit, a click on an arrow fires its event, and those that cannot be fired now are dimmed. The states stay names, as the package has them, and scripts do what each means by `stateChanged`: the owner asked on that day which way is better, and this was the recommendation, not yet the owner's choice, over a file type of its own with blocks inside each state, as node files share a machine already and logic would have two places, and over states that turn the node's components on and off, as two things would then set a component's `enabled`. Both can be added later.
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).

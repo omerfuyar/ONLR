@@ -9,9 +9,14 @@ local machine = require("statemachine")
 ---@field private fsm table lua-state-machine's machine
 ---@field private built table[] the events that the machine was made of, to tell when a script changed them
 ---@field private _notified boolean? whether stateChanged has been sent at least once
+---@field private _event string? the event that changed the state last, and the states that it left and entered
+---@field private _from string?
+---@field private _to string?
 local Machine = {}
 
 Machine.description = "Finite state machine for the node."
+-- the editor's States workspace draws its states and events, and lights the running one's (DESIGN 6.5, 13.13)
+Machine.editorStates = true
 
 ---Starting state name; leave empty for none.
 Machine.initial = onlr.property.string("idle", { description = "Starting state name; leave empty for none." })
@@ -57,6 +62,7 @@ function Machine:build(state)
     callbacks = {
       onstatechange = function(_, event, from, to)
         self._notified = true
+        self._event, self._from, self._to = event, from, to
         self.node:send("stateChanged", event, from, to)
       end,
     },
@@ -125,6 +131,15 @@ end
 ---@pure
 function Machine:getState()
   return self.fsm.current
+end
+
+---The last event that changed the state, and the states that it left and entered; nil before the first.
+---@return string? event
+---@return string? from
+---@return string? to
+---@pure
+function Machine:getLastChange()
+  return self._event, self._from, self._to
 end
 
 ---Whether the machine is currently in state.

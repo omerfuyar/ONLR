@@ -260,6 +260,7 @@ local PANELS = {
   showPalette = { "onlr.palette", "the palette of tiles" },
   showTileTools = { "onlr.tiletools", "the Tiles bar, of the tile tools" },
   showTilesets = { "onlr.tilesets", "the Tileset bar of the palette" },
+  showStates = { "onlr.states", "the States panel, of the chosen node's state machine" },
   showPackages = { "onlr.packages", "the Packages panel, of the project's packages" },
 }
 shared.functions = {

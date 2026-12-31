@@ -781,7 +781,12 @@ ecs.panel.registerType(ui.panelType({
 -- The plugin's functions of the node hierarchy, which init.lua registers as the other parts' (DESIGN 13.1).
 return {
   functions = {
-    renameNode = { sig = "void()", doc = "Rename the selected node in its row", fn = function()
+    renameNode = { sig = "void()", doc = "Rename the selected node or state in its place", fn = function()
+      local states = nodeview.focusedStates()
+      if states then
+        states:renameChosen()
+        return
+      end
       local chosen = project.chosen()
       -- the row of a node that the panel's own file holds, and not one of the running game's tree
       if focused and not shared.running and #chosen.paths == 1 and chosen.file == focused.file then

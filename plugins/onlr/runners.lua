@@ -48,6 +48,7 @@ end)
 ---@field tree table?
 ---@field values table? of the nodes that the editor watches
 ---@field stats table?
+---@field machine onlr.editor.RunningMachine? the state machine that the States workspace shows
 ---@field changed table<string, onlr.editor.RunningChange>?
 ---@field drag onlr.editor.RunningDrag?
 runners.running = { playing = false, paused = false }
@@ -110,6 +111,7 @@ ecs.event.declare("runningTree", "The game sent the running tree")
 ecs.event.declare("runningStats", "The game sent its frames a second")
 ecs.event.declare("runningFrames", "The game sent the times of its last frames, or a new game has none yet")
 ecs.event.declare("runningValues", "The game sent the watched nodes' values")
+ecs.event.declare("runningMachine", "The game sent the state of the machine that the States workspace shows")
 ecs.event.declare("graphError", "An error named a graph and maybe its block: the graph panel marks it, and with open, shows the graph at it (DESIGN 13.9)")
 
 ecs.setting.declare({
@@ -785,12 +787,18 @@ end
 
 local fromGame = {}
 
+-- What the States workspace asked of the game, which each game gets as it starts (DESIGN 13.13).
+local askedMachine ---@type table?
+
 function fromGame.hello()
   local runner = assert(game)
   runner.ready = true
   sendFrameTimes()
   if runners.watching then
     send(runner, runners.watching)
+  end
+  if askedMachine then
+    send(runner, askedMachine)
   end
   for id, view in pairs(runners.gameViews) do
     runners.setGameView(id, view)
@@ -821,6 +829,24 @@ end
 function fromGame.tree(message)
   runners.running.tree = message.nodes
   ecs.event.emit("onlr.runningTree")
+end
+
+---A running state machine, as the game sent it (DESIGN 13.13); without a node, the game has none that was asked for.
+---@class onlr.editor.RunningMachine
+---@field node integer? its node's number
+---@field name string? its node's name
+---@field component string? its component's type
+---@field file string? the node file that its node is made of, and the node's path in it; none for one that a script made
+---@field path string?
+---@field same boolean? whether it is made of the node that was asked for
+---@field state string? the state that it is in
+---@field event string? the event that changed it last, and the states that it left and entered
+---@field from string?
+---@field to string?
+
+function fromGame.machine(message)
+  runners.running.machine = message
+  ecs.event.emit("onlr.runningMachine")
 end
 
 -- The frames a second and the time of update and draw, and what the game's memory holds, twice a second.
@@ -1016,6 +1042,28 @@ function runners.watch(tree, nodes)
     runners.watching = asked
     send(game, asked)
   end
+end
+
+---Asks the game for the state of a machine as it changes: of a running node by its number, or else of the first that is made of a node
+---of a node file (DESIGN 13.13); nil asks for none.
+---@param asked { node: integer?, file: string?, path: string? }?
+function runners.askMachine(asked)
+  local message = { type = "machine" }
+  for name, value in pairs(asked or {}) do
+    message[name] = value
+  end
+  if not format.same(message, askedMachine or { type = "machine" }) then
+    askedMachine = asked and message or nil
+    runners.running.machine = nil
+    send(game, message)
+  end
+end
+
+---Fires an event of a running node's state machine (DESIGN 13.13).
+---@param node integer
+---@param event string
+function runners.fire(node, event)
+  send(game, { type = "fire", node = node, event = event })
 end
 
 ---A value of a running node: a field, or one of a component's by the path of names and items' numbers to it.

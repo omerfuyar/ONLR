@@ -36,6 +36,7 @@ end
 ---@field node onlr.Node
 ---@field description? string short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound" (DESIGN 6.5)
+---@field editorStates? boolean true for a state machine, whose states and events the editor's States workspace draws and edits (DESIGN 6.5)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
@@ -62,6 +63,7 @@ end
 ---@field file string the type's file
 ---@field description string? short summary shown in the inspector heading tooltip (DESIGN 6.2)
 ---@field icon string? the icon that its editorIcon names for the node view (DESIGN 6.5)
+---@field states true? whether its editorStates says that it is a state machine (DESIGN 6.5)
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
@@ -70,7 +72,7 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
@@ -96,6 +98,27 @@ end
 local KEYWORDS = {}
 for word in ([[and break do else elseif end false for function goto if in local nil not or repeat return then true until while]]):gmatch("%a+") do
   KEYWORDS[word] = true
+end
+
+-- Why a type cannot be a state machine that the States workspace draws, or nil when it can: what the workspace edits and what it asks of
+-- the running game (DESIGN 6.5, 13.13).
+local function refusesStates(t, properties)
+  local kinds = {}
+  for _, p in ipairs(properties) do
+    kinds[p.name] = p.decl
+  end
+  local item = kinds.events and kinds.events.item
+  local fields = item and item.fields or {}
+  if not (kinds.initial and kinds.initial.kind == "string") then
+    return "the property initial, a string"
+  elseif not (fields.name and fields.name.kind == "string" and fields.from and fields.from.kind == "string" and fields.to and fields.to.kind == "string") then
+    return "the property events, a list of groups with the strings name, from and to"
+  end
+  for _, name in ipairs({ "getState", "getLastChange", "can", "fire" }) do
+    if type(t[name]) ~= "function" then
+      return "the function " .. name
+    end
+  end
 end
 
 ---Whether a text is a name in Lua, as each part of a type's name must be (DESIGN 6.1).
@@ -444,8 +467,12 @@ function component.read(name, file, t)
   if icon ~= nil and type(icon) ~= "string" then
     error(('%s: editorIcon is an icon\'s name, such as "onlr.sound"'):format(file), 0)
   end
+  local states = rawget(t, "editorStates")
+  if states ~= nil and type(states) ~= "boolean" then
+    error(("%s: editorStates is true for a state machine, or left out"):format(file), 0)
+  end
   local info = {
-    name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil),
+    name = name, table = t, file = file, states = states or nil, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil),
     properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
   for key, value in pairs(t) do
@@ -465,6 +492,10 @@ function component.read(name, file, t)
     if why then
       error(("%s: the property %s %s"):format(file, p.name, why), 0)
     end
+  end
+  local lacks = states and refusesStates(t, info.properties)
+  if lacks then
+    error(("%s: a type with editorStates needs %s"):format(file, lacks), 0)
   end
   loading[name] = true
   local ok2, err = pcall(function()

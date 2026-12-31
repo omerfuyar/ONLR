@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`4`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), and **Tile** (tile painting and palette). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`5`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), and **States** (state machines, 4.6). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -106,22 +106,23 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 
 Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, **Edit**, **Game**, **Panel**, **Window**) cover global actions. Reopen closed panels from **Panel** (grouped under **onlr** and **std** categories; `•` marks panels open in the current workspace). Typing inside any menu filters all submenus. Toolbars wrap when narrow or docked vertically and scroll if overflowed.
 
-| Panel                            | Default area               | Purpose                                                                                                                                                                                                        |
-| -------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Node hierarchy**               | Left                       | Tree of nodes in the open node file; select, rename, reorder, and reparent nodes.                                                                                                                              |
-| **Transform**                    | Top toolbar (left)         | Active transform tool, pivot mode, and snap toggle/step (2.1).                                                                                                                                                 |
-| **Game**                         | Top toolbar (right)        | Play, Play this node, Pause, Step, Stop, preview window size, Turn/Touch toggles, and live FPS/frame times.                                                                                                    |
-| **Node view**                    | Center                     | Visual canvas showing the active node file; select, move, rotate, scale, and paint tiles.                                                                                                                      |
-| **Inspector**                    | Right                      | Node properties (`Active`, `Name`, `Tags`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`).                     |
-| **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9).                                                                                                                                                          |
-| **Viewer**                       | Bottom right               | Previews the image, audio, or text selected in **Files**.                                                                                                                                                      |
-| **Action**                       | Top right                  | Undo, Redo, Save, and unsaved change count.                                                                                                                                                                    |
+| Panel                            | Default area               | Purpose                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Node hierarchy**               | Left                       | Tree of nodes in the open node file; select, rename, reorder, and reparent nodes.                                                                                                                                                                                                                                                            |
+| **Transform**                    | Top toolbar (left)         | Active transform tool, pivot mode, and snap toggle/step (2.1).                                                                                                                                                                                                                                                                               |
+| **Game**                         | Top toolbar (right)        | Play, Play this node, Pause, Step, Stop, preview window size, Turn/Touch toggles, and live FPS/frame times.                                                                                                                                                                                                                                  |
+| **Node view**                    | Center                     | Visual canvas showing the active node file; select, move, rotate, scale, and paint tiles.                                                                                                                                                                                                                                                    |
+| **Inspector**                    | Right                      | Node properties (`Active`, `Name`, `Tags`, `Position`, `Rotation`, `Scale` with link toggle) and components (`Size` rows on components/tilesets, foldable sections/groups/lists with `×` and `+`).                                                                                                                                           |
+| **Project settings**, **Export** | **Panel › onlr › Project** | Project configuration (1.4) and platform exports (9).                                                                                                                                                                                                                                                                                        |
+| **Viewer**                       | Bottom right               | Previews the image, audio, or text selected in **Files**.                                                                                                                                                                                                                                                                                    |
+| **Action**                       | Top right                  | Undo, Redo, Save, and unsaved change count.                                                                                                                                                                                                                                                                                                  |
 | **Files**                        | Bottom                     | Folder tree and file grid. **New** makes a file in the folder of its kind, wherever you right-click: a script in `components/`, a node file in `nodes/`. Supports multi-select (marquee, `Ctrl+Click`, `Shift+Click`, `Ctrl+A`), drag/move, delete, Back/Forward history (`Alt+Left`/`Alt+Right` or mouse buttons), and external file drops. |
-| **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                             |
-| **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                               |
-| **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                  |
-| **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                    |
-| **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                               |
+| **Console**                      | Tab beside Files           | Print output, runtime errors, and editor warnings. Clickable file links open in your code editor; setting links open **Settings**.                                                                                                                                                                                                           |
+| **Git**                          | Tab beside Files/Console   | Git status, staging, commits, pull/push, history, branches, and conflicts (2.3).                                                                                                                                                                                                                                                             |
+| **History**                      | Tab beside Inspector       | Full undo/redo history; click an entry to jump to that state.                                                                                                                                                                                                                                                                                |
+| **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                                                      |
+| **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                                                                                                                                                 |
+| **States**                       | **States** workspace       | The chosen node's state machine as a diagram, which you build there (4.6).                                                                                                                                                                                                                                                                   |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -529,6 +530,37 @@ Navigation matches **Node view**: click/box-select, middle-drag pan, wheel zoom,
 - **Calls** includes GLSL functions from `shared/*.glsl` preceded by `//` comments.
 - **Copy as GLSL** exports standalone GLSL code.
 
+### 4.6 State machines
+
+A state machine keeps what a thing is doing now, such as a guard that is `idle`, then `chase`, then `hurt`. Each **state** is a name, and an **event**, such as `see`, takes the machine from one state to another. You draw it, and your scripts fire the events and do what each state means.
+
+1. Choose the guard's node, open the **States** workspace (`Alt+W`, `5`) and click **Add a state machine**. This adds the `statemachine` package if your project does not have it. The box with the triangle is the state that the machine starts in, `idle`.
+2. **Make an event and its state:** drag from the edge of `idle` to an empty place, type `see` and press Enter, then type the new state's name, `chase`.
+3. **Make an event back:** drag from the edge of `chase` to `idle`, and type `lose`.
+4. **An event of any state:** right-click an empty place, choose **Any state**, and drag from its edge to make `hit`, with the state `hurt`. `hit` then works whatever the guard is doing.
+5. Fire the events in a script, or with **Calls** blocks in an ira-script, and do what the states mean in `stateChanged`:
+
+   ```lua
+   function Guard:update()
+     local machine = self.node.components.statemachine.machine
+     if self:seesPlayer() then
+       machine:fire("see") -- does nothing in a state that no "see" arrow leaves
+     end
+   end
+
+   function Guard:stateChanged(event, from, to)
+     self.node.components.anim8.animation:play(to)
+   end
+   ```
+
+6. Press `F5`. The diagram lights the state that the guard is in, and the arrow that it took last. Click a bright arrow to fire its event, and see at once what the guard does when it is hurt.
+
+- Double-click a state to rename it. Double-click an arrow, or right-click it, to rename its event, give the arrow another event, or delete it. **Start here**, in a state's menu, changes where the machine starts.
+- Drag the boxes where you like them; ONLR remembers the ones that you moved. **Arrange**, in the menu of an empty place, places them all again.
+- The **Inspector** shows the same machine as a list of events, and you can change it in either place. The button in the component's heading opens the diagram.
+- For a state that ends by itself, such as `hurt` after half a second, start a `tick.timers` timer in `stateChanged` that fires the event.
+- To see one working, open the **State machines** room of `samples/gallery`.
+
 ## 5. Node files and instances
 
 - **Save as node file** (right-click a node or drag it from **Node hierarchy** into a folder in **Files**) extracts a node subtree to its own file and leaves an instance in its place (`Ctrl+Z` undoes both).
@@ -707,7 +739,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
 | `shadows`      | 2D dynamic lighting, shadows & normal maps | `shadows.caster`, `shadows.light`, `shadows.normal`, `shadows.particles`, `shadows.world`                                               |
 | `smiti18n`     | Localization from `languages/*.lua` (live-reloads on edit) | `smiti18n.language`                                                                                                                      |
-| `statemachine` | Finite state machines                     | `statemachine.machine`                                                                                                                   |
+| `statemachine` | State machines, drawn as a diagram (4.6)  | `statemachine.machine`                                                                                                                   |
 | `suit`         | In-game UI widgets and layouts            | `suit.button`, `suit.checkbox`, `suit.imagebutton`, `suit.input`, `suit.label`, `suit.layout`, `suit.slider`, `suit.theme`              |
 | `tick`         | Node-scoped timers                        | `tick.timers`                                                                                                                            |
 
@@ -773,36 +805,37 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 
 **Panel › std › Tool › Keys** shows every key, and changes them: click a key, then press the new one.
 
-| Key                                       | Where                       | Action                                             |
-| ----------------------------------------- | --------------------------- | -------------------------------------------------- |
-| `Ctrl+Z`                                  | Everywhere                  | Undo                                               |
-| `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                  | Redo                                               |
-| `Ctrl+S`                                  | Everywhere                  | Save all modified files                            |
-| `Ctrl+K`                                  | Everywhere                  | Open global search                                 |
-| `Alt+W`, `1`–`4`                          | Everywhere                  | Switch to Node, Script, Shader, or Tile workspace  |
-| `F5`, `F6`                                | Everywhere                  | Play / Play this node                              |
-| `F7`, `F8`, `Shift+F5`                    | Everywhere                  | Pause / Step / Stop                                |
-| `W`, `E`, `R`, `T`                        | Node view, Transform        | Move, Rotate, Scale, Shape tools                   |
-| `F`                                       | Node view, Hierarchy        | Frame selected nodes                               |
-| `F`                                       | Graph                       | Frame selected blocks                              |
-| `Ctrl+F`                                  | Graph                       | Find a block of the graph                          |
-| `Escape`                                  | Graph                       | Leave the function shown                           |
-| `Escape` (while dragging)                 | Node view, Inspector        | Put back what the drag changed                     |
-| `H`, `L`                                  | Node view, Hierarchy        | Hide / Lock selected nodes in Node view            |
-| `Ctrl+D`                                  | Node view, Hierarchy, Graph | Duplicate                                          |
-| `Delete`, `Backspace`                     | Node view, Hierarchy, Graph | Delete                                             |
-| `Delete`                                  | Files                       | Delete selected files/folder                       |
-| `F2`                                      | Files, Hierarchy            | Rename                                             |
-| `Ctrl+A`                                  | Files                       | Select all items in current folder                 |
-| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                       | Folder history back/forward                        |
-| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph            | Copy / Paste                                       |
-| `Ctrl+A`                                  | Node view, Hierarchy, Graph | Select all nodes or blocks                         |
-| `Shift+A`                                 | Node view, Hierarchy        | Select with children                               |
-| `Ctrl+F`                                  | Hierarchy, Console          | Filter/search                                      |
-| `Ctrl` (while dragging)                   | Node view                   | Invert snap setting for this drag                  |
-| `B`, `I`                                  | Tile's Node view            | Brush / Pick tile tools                            |
-| `E`, `F`, `R`                             | Tile's Node view            | Erase / Fill / Rectangle while painting            |
-| `X`, `Y`, `Z`                             | Node view, Tiles, Palette   | Flip X / Flip Y / Rotate stamp 90°                 |
+| Key                                       | Where                               | Action                                          |
+| ----------------------------------------- | ----------------------------------- | ----------------------------------------------- |
+| `Ctrl+Z`                                  | Everywhere                          | Undo                                            |
+| `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                          | Redo                                            |
+| `Ctrl+S`                                  | Everywhere                          | Save all modified files                         |
+| `Ctrl+K`                                  | Everywhere                          | Open global search                              |
+| `Alt+W`, `1`–`5`                          | Everywhere                          | Switch to Node, Script, Shader, Tile, or States |
+| `F5`, `F6`                                | Everywhere                          | Play / Play this node                           |
+| `F7`, `F8`, `Shift+F5`                    | Everywhere                          | Pause / Step / Stop                             |
+| `W`, `E`, `R`, `T`                        | Node view, Transform                | Move, Rotate, Scale, Shape tools                |
+| `F`                                       | Node view, Hierarchy                | Frame selected nodes                            |
+| `F`                                       | Graph, States                       | Frame selected blocks or states                 |
+| `Ctrl+F`                                  | Graph                               | Find a block of the graph                       |
+| `Escape`                                  | Graph                               | Leave the function shown                        |
+| `Escape` (while dragging)                 | Node view, Inspector                | Put back what the drag changed                  |
+| `H`, `L`                                  | Node view, Hierarchy                | Hide / Lock selected nodes in Node view         |
+| `Ctrl+D`                                  | Node view, Hierarchy, Graph         | Duplicate                                       |
+| `Delete`, `Backspace`                     | Node view, Hierarchy, Graph, States | Delete                                          |
+| `Delete`                                  | Files                               | Delete selected files/folder                    |
+| `F2`                                      | Files, Hierarchy, States            | Rename                                          |
+| `Ctrl+A`                                  | Files                               | Select all items in current folder              |
+| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                               | Folder history back/forward                     |
+| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph                    | Copy / Paste                                    |
+| `Ctrl+A`                                  | Node view, Hierarchy, Graph, States | Select all                                      |
+| `Shift+A`                                 | Node view, Hierarchy                | Select with children                            |
+| `Shift+A`                                 | Graph, States                       | Add a block / a state                           |
+| `Ctrl+F`                                  | Hierarchy, Console                  | Filter/search                                   |
+| `Ctrl` (while dragging)                   | Node view                           | Invert snap setting for this drag               |
+| `B`, `I`                                  | Tile's Node view                    | Brush / Pick tile tools                         |
+| `E`, `F`, `R`                             | Tile's Node view                    | Erase / Fill / Rectangle while painting         |
+| `X`, `Y`, `Z`                             | Node view, Tiles, Palette           | Flip X / Flip Y / Rotate stamp 90°              |
 
 ## Glossary
 
@@ -832,6 +865,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 - **Root:** Active level node file loaded below Top node.
 - **Script:** Lua component file under `components/`.
 - **Shader:** GLSL fragment shader applied to draws or subtrees.
+- **State machine:** A component that keeps a node's state, such as `idle` or `chase`, and the events that change it.
 - **Target:** Export output format (`.love`, Linux, Windows, Android).
 - **Top node:** Persistent node file loaded above every root level.
 - **Variant:** Node file whose root is an instance of another node file.
