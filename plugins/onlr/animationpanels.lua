@@ -515,11 +515,15 @@ function Frames:place(r)
   self.scroll = math.max(0, math.min(self.scroll, total * self.zoom + 2 * SIDE - r.width))
   local x = r.x + SIDE - self.scroll
   self.places = {}
+  local widths = {}
   for i in ipairs(frames) do
     local width = self:timeOf(i) * self.zoom
-    self.places[i] = { x = x, width = width }
+    self.places[i], widths[i] = { x = x, width = width }, width
     x = x + width
   end
+  -- the pictures are of one size, the middle frame's, so one that shows longer is no larger; only a frame too narrow for it shrinks its own
+  table.sort(widths)
+  self.usual = widths[math.ceil(#widths / 2)]
 end
 
 function Frames:drawRuler(surface, r, font, note)
@@ -553,7 +557,8 @@ function Frames:drawStrip(surface, r)
       gpu.fill(surface, x, top, math.max(1, width - 1), height, state.chosen[i] and "selected" or "field")
       if self.image and width >= 6 then
         gpu.clip(surface, x, top, width - 1, height, function()
-          drawFrame(surface, self.image, self.grid, frame, x + 2, top + 2, width - 5, height - note - 10)
+          local room = math.min(width, self.usual)
+          drawFrame(surface, self.image, self.grid, frame, x + 2 + (width - room) / 2, top + 2, room - 5, height - note - 10)
         end)
       end
       local text = seconds(self:timeOf(i))
