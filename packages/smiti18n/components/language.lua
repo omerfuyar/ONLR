@@ -44,6 +44,44 @@ local function copyTable(t)
   return out
 end
 
+-- Every id of the files, each with its text in the last of the languages that has it, before any value is filled in, or an empty one
+-- when none of them has: what the editor offers for a translated property (DESIGN 7.4). A plural's text is its other form.
+---@param languages string[] the fallback, then the language
+---@return table<string, string>
+local function textsOf(languages)
+  local out = {}
+  local function add(tree, at, shown)
+    for key, value in pairs(tree) do
+      if type(key) == "string" then
+        local id = at and (at .. "." .. key) or key
+        local text = type(value) == "table" and type(value.other) == "string" and value.other or value
+        if type(text) == "string" then
+          out[id] = shown and text or out[id] or ""
+        elseif type(text) == "table" then
+          add(text, id, shown)
+        end
+      end
+    end
+  end
+  local function each(name, shown)
+    for _, file in pairs(lastLoaded or {}) do
+      for language, tree in pairs(file) do
+        if (name == nil or language == name) and type(tree) == "table" then
+          add(tree, nil, shown)
+        end
+      end
+    end
+  end
+  each(nil, false)
+  for _, name in ipairs(languages) do
+    -- a language of a region, such as pt-BR, has pt's texts below its own, as smiti18n looks them up
+    for at in (name .. "-"):gmatch("()%-") do
+      each(name:sub(1, at - 1), true)
+    end
+  end
+  return out
+end
+
 -- Lists every .lua file in languages/, sorted alphabetically.
 local function listFiles()
   local files = {}
@@ -162,7 +200,10 @@ function Language:apply()
   i18n.setLocale(self.language)
   i18n.setFallbackLocale(self.fallback)
   self.applied, self.appliedFallback = self.language, self.fallback
-  onlr.setTranslator(translator)
+  local languages = { self.fallback, self.language }
+  onlr.setTranslator(translator, function()
+    return textsOf(languages)
+  end)
 end
 
 ---Reloads every Lua file in languages/, refreshes translated properties, and notifies the node with languageChanged.

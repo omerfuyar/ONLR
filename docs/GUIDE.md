@@ -663,6 +663,26 @@ end
 return Talk
 ```
 
+### 6.5 Languages
+
+Keep the texts that players read in `languages/`, one file for each language, and use their ids in the project:
+
+1. Add **smiti18n** in **Packages** (section 7), and write `languages/en.lua`:
+
+   ``` lua
+   return {
+     en = {
+       menu = { start = "Start game", quit = "Quit" },
+       hud = { stars = "%{count} stars" },
+     },
+   }
+   ```
+
+2. Add `smiti18n.language` to the top node (**Project settings › Top node**), and set its **Language** and **Fallback**, the language used where a text is missing.
+3. In the Inspector, click the target beside an `onlr.text`'s **Text**, and pick an id such as `menu.start`. The list shows each id with its text, and typing searches both. The text that the game shows stands under the field, in yellow when no language has the id.
+
+A text that is no id shows as it is, so you can translate a game later. In a script, declare a property with `translate = true`, `onlr.property.string("menu.start", { translate = true })`, or call `onlr.translate("hud.stars", { count = 5 })` for a text with values. Set the component's `language` to change the language while the game runs. See `samples/language`.
+
 ## 7. Packages
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):

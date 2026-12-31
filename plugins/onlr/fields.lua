@@ -42,6 +42,31 @@ local function dialogStart(value, kind)
   return folder
 end
 
+---How many letters a text has, of one byte or more each.
+---@param text string
+---@return integer
+function fields.letters(text)
+  return select(2, text:gsub("[^\128-\191]", ""))
+end
+
+---A text of at most limit letters, the last an ellipsis when it has more.
+---@param text string
+---@param limit integer
+---@return string
+function fields.cut(text, limit)
+  if fields.letters(text) <= limit then
+    return text
+  end
+  local count = 0
+  for place in text:gmatch("()[^\128-\191]") do
+    count = count + 1
+    if count == limit then
+      return text:sub(1, place - 1) .. "\u{2026}"
+    end
+  end
+  return text
+end
+
 ---The list of what a reference takes (similar to Unity's object picker) (DESIGN 13.4): None, then the nodes of a node file, by their places in the
 ---tree, or the project's files that it takes, in submenus by folder. It is a core menu, so typing searches it.
 ---@param current string? what the reference holds

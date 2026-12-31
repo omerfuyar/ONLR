@@ -21,6 +21,10 @@ check.run(function()
   check.equal(hud.code, "hud.hello", "a string without translate keeps its text")
   check.equal(text("Missing"), "menu.nowhere", "an id that no language has shows as it is")
   check.equal(language:getLanguages()[2], "en", "getLanguages names the folder's files")
+  -- the ids that the editor offers, each with the text that the game shows before its values are filled in (DESIGN 7.4)
+  local ids = assert(require("onlr.library.translate").known())
+  check.equal({ ids["menu.title"], ids["hud.score"], ids["hud.tips.jump"] }, { "Welcome", "Score: %{score}", "Jump with Space" }, "the ids and their texts")
+  check.ok(ids["menu.nowhere"] == nil and ids.menu == nil, "and no other")
 
   -- A script changes the language: every translated text follows in the next frame, and the node is told.
   language.language = "de"
@@ -30,6 +34,8 @@ check.run(function()
   check.equal(hud.greeting, "Hallo", "and a script's")
   check.equal(onlr.tree.top.components.hud.told, "de", "and the language's node is told languageChanged")
   check.equal(text("Only"), "Only in English", "where the language has no text, the fallback's shows")
+  ids = assert(require("onlr.library.translate").known())
+  check.equal({ ids["menu.title"], ids["menu.onlyEnglish"] }, { "Willkommen", "Only in English" }, "and so do the ids' texts")
   check.equal(text("Story"), "Das Meer ist [wave]ruhig[/wave].", "a translation moves its marks with its words")
   check.equal(hud.tips[1], "Jump with Space", "a list falls back too")
 
