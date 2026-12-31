@@ -116,9 +116,6 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Packages and tiles in the editor**
 
-- **P1 · A package's update from a GitHub release is refused when its manifest names a checksum.** `plugins/onlr/projectpackages.lua:756`: `useRel and nil or fromManifest.sha256` always gives the manifest's, as `nil or y` is `y`, so the release's archive is checked against another archive's sum; `inside`, one line below, has the same fault. An `if` in place of both. Size: S.
-- **P2 · A GitHub package offers one version and downloads another.** `plugins/onlr/projectpackages.lua:751`: when the manifest at the branch's head is newer than the last release and names no `archive`, its version is offered with the older release's archive, so after the update the same one is offered again. What is offered is the release's, so its tag is the version. Size: S.
-- **P2 · A package's code may come over plain `http://`.** `plugins/onlr/projectpackages.lua:642` `isHttpUrl`: anyone between the user and the server can change the archive, and the `sha256`, which comes the same way. Take `https://` alone, and say why another is refused; the guide and DESIGN 11.2 name both. Size: S.
 - **P3 · The Packages panel keeps room for the details though no package is chosen,** so the list is cut while there is room below it. `plugins/onlr/packagepanel.lua`, `chosenScroll`, 230 high always. Size: S.
 - **P3 · The sample `tilemap` shows ONLR's own warning.** Its node Ground has `bump.body` beside `physics.body` and `physics.collider`, which conflict, so the inspector says so in red of a project that users learn from. Two nodes, one for each package. Size: S.
 - **P3 · A service opens an empty node view for a file that is no node file.** `onlr.openFile` of a tileset shows the view with that name and no word. Open what the file is, as a double click in Files does. Size: S.
