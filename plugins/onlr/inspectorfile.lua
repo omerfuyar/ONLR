@@ -16,6 +16,7 @@ local tags = require("tags")
 local applybase = require("applybase")
 local instanceChanges = require("changes")
 local rows = require("inspectorrows")
+local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
 local FIELDS, differs = rows.FIELDS, rows.differs
@@ -40,9 +41,9 @@ local inspectorfile = {}
 local function addComponent(self, out, key, file, paths, offered, conflictsMap)
   local id = key .. ":addComponent"
   -- a script or an ira-script of its own, named by what is typed into the menu's search, made and added, then opened where it is edited
-  local function make(kind)
+  local function make(kind, template)
     return function()
-      local path, why = project.newComponent(kind, ecs.menu.search(), file, paths)
+      local path, why = project.newComponent(kind, ecs.menu.search(), file, paths, template)
       if path then
         shared.openFile(path)
       else
@@ -62,8 +63,14 @@ local function addComponent(self, out, key, file, paths, offered, conflictsMap)
         end
         self.panel:redraw()
       end, conflictsMap, project.missingPackageTypes())
-      table.insert(entries, 1, { label = "New Lua script", named = true, onClick = make("script"),
-        tooltip = "Make a script in components/, named as you type, and add it" })
+      -- from the project's own templates when it has some (DESIGN 13.7)
+      local templates = scripttemplates.list()
+      for i, template in ipairs(templates) do
+        templates[i] = { label = ("New Lua script: %s"):format(template.label), named = true, onClick = make("script", template.path),
+          tooltip = ("Make a script in components/ from %s, named as you type, and add it"):format(template.path or "an empty one") }
+      end
+      table.insert(entries, 1, templates[1] and { label = "New Lua script", entries = templates } or { label = "New Lua script", named = true,
+        onClick = make("script"), tooltip = "Make a script in components/, named as you type, and add it" })
       table.insert(entries, 2, { label = "New ira-script", named = true, onClick = make("graph"),
         tooltip = "Make an ira-script in ira-scripts/, named as you type, and add it" })
       table.insert(entries, 3, { line = true })

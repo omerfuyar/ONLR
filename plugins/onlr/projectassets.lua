@@ -8,6 +8,7 @@ local history = require("history")
 local cache = require("projectfiles")
 local edits = require("projectedits")
 local uses = require("projectuses")
+local scripttemplates = require("scripttemplates")
 local absolute, isNodeFile = cache.absolute, cache.isNodeFile
 local graphKind, graphType, walk, eachNodeFile = cache.graphKind, cache.graphType, cache.walk, cache.eachNodeFile
 local refresh, getFile, tree = cache.refresh, cache.getFile, cache.tree
@@ -15,33 +16,6 @@ local forgetTypes, scanTypes, emitChanged, dropHistory = cache.forgetTypes, cach
 local saveAll = cache.saveAll
 
 local LINES = 10 -- the most lines of scripts that a rename names, one by one, as still naming the file by its old name
-
-local SCRIPT = [[
--- %s
-local onlr = require("onlr")
-
----@class %s : onlr.Component
-local %s = {}
-
-function %s:load()
-end
-
-function %s:update(dt)
-end
-
-function %s:draw()
-end
-
-return %s
-]]
-
-local function scriptText(path)
-  local name = path:match("^components/(.*)%.lua$") or path:match("([^/]*)%.lua$") or "script"
-  name = name:gsub("/init$", ""):gsub("/", ".")
-  local short = name:match("[^.]*$")
-  local class = short:sub(1, 1):upper() .. short:sub(2)
-  return SCRIPT:format(path, name, class, class, class, class, class)
-end
 
 -- Each of the four makers below makes a file with make, which writes it: a change's own (cache.edit), so an undo of the change takes the file
 -- away, or makeFile for the files panel, which records what its New makes itself (DESIGN 13.6, 13.7).
@@ -115,7 +89,8 @@ end
 
 ---@param make onlr.editor.Make
 ---@param path string
-local function newScript(make, path)
+---@param template string? the path of the project's template that it starts from; ONLR's own when left out
+local function newScript(make, path, template)
   local inner = path:match("^packages/[%w_]+/(.*)$") or path
   if not inner:match("^components/.+%.lua$") then
     return false, "A script is a Lua file in components/, the project's or a package's."
@@ -126,7 +101,11 @@ local function newScript(make, path)
   if why then
     return false, why
   end
-  return make(path, scriptText(path))
+  local text, missing = scripttemplates.text(path, template)
+  if not text then
+    return false, missing
+  end
+  return make(path, text)
 end
 
 -- Makes a file with one of the makers above as a change of its own (DESIGN 13.6).
@@ -149,9 +128,10 @@ end
 -- name is taken, or is a word of Lua (6.1).
 ---@param kind "script"|"graph"
 ---@param name string? what was typed
+---@param template string? the path of the project's template that a script starts from
 ---@return string? path the file made, or nil
 ---@return string? why it was not
-local function newComponent(kind, name, file, paths)
+local function newComponent(kind, name, file, paths, template)
   local base = (name or ""):lower():gsub("[^%w_]+", "_"):gsub("^_+", ""):gsub("_+$", "")
   base = base == "" and "script" or base:match("^%d") and ("script_" .. base) or base
   local folder = kind == "graph" and "ira-scripts/" or "components/"
@@ -167,7 +147,7 @@ local function newComponent(kind, name, file, paths)
   local path = folder .. free .. ".lua"
   local ok, why
   edits.addComponent(file, paths, free, function(make)
-    ok, why = (kind == "graph" and newGraph or newScript)(make, path)
+    ok, why = (kind == "graph" and newGraph or newScript)(make, path, template)
     -- the type is known before the nodes get it
     scanTypes()
     return ok

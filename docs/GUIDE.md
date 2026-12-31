@@ -261,7 +261,11 @@ return Player
 
 Inside component methods, `self` is the component instance and `self.node` is its node.
 
-A quicker way to start a script: select the node, click **Add component**, type a name such as `player`, and choose **New Lua script “player”**. It makes `components/player.lua`, adds it to the node and opens it. **New ira-script** does the same for a graph in `ira-scripts/`. You can also drag a script from **Files** onto a node in **Node hierarchy** or **Node view**, or onto the **Inspector**, to add it.
+A quicker way to start a script: select the node, click **Add component**, type a name such as `player`, and choose **New Lua script “player”**. It makes `components/player.lua`, adds it to the node and opens it. **New ira-script** does the same for a graph in `ira-scripts/`.
+
+To start new scripts from one of your own, put it in a `templates/` folder in your project, such as `templates/enemy.lua`. **New › Script** and **New Lua script** then list your templates by name, beside **Empty**. The new script gets its own name where the template had its own: `Enemy` becomes `Bat` in `components/bat.lua`. Text in quotes stays as it is, and exports leave the folder out.
+
+You can also drag a script from **Files** onto a node in **Node hierarchy** or **Node view**, or onto the **Inspector**, to add it.
 
 ### 3.3 Coins and shared state
 
@@ -754,7 +758,7 @@ Open **Panel › onlr › Project › Export**, set the output **Folder** (relat
 
   Set **Package id** (reverse domain like `com.yourname.coinrun`), pick **Build** (**Try on a phone (.apk)** debug build, **Google Play (.aab)**, or **Other stores (.apk)**), and create/select a keystore with **Make a key…** (back up your keystore and password outside the project—store updates require the same key).
 
-Dotfiles (`.onlr/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
+Dotfiles (`.onlr/`) and your script templates (`templates/`) are always excluded from exports; configure additional exclusions in `manifest.lua`'s `exclude` list (new projects pre-exclude `ONLR.md` notes and editor-only library stubs).
 
 When an exported game stops at an error, LÖVE's error screen also names the node, so ask players for a picture of it:
 

@@ -399,7 +399,7 @@ return {
 
     -- a name that is taken for a component, or is none in Lua, is refused, and nothing changes; an ira-script has the name lamp (DESIGN 6.1)
     test.call("onlr.newGraph", "ira-scripts/lamp.lua")
-    test.call("onlr.newScript", "components/bump/speed.lua")
+    test.call("onlr.newScript", "components/bump/speed.lua", "")
     test.call("onlr.save")
     local names = test.call("onlr.historyState")
     local function refused(from, to, message)
@@ -418,7 +418,7 @@ return {
     refused("components/shop.lua", "components/my-shop.lua", "my-shop cannot be a component's name: it takes letters, digits and _, and no digit first.")
     refused("components/foes", "components/2 foes", "2 foes cannot be a component's name: it takes letters, digits and _, and no digit first.")
     refused("components/shop.lua", "components/end.lua", "end is a word of Lua, so it cannot be a component's name.")
-    test.match(select(2, test.call("onlr.newScript", "components/foes/bat/wing.lua")), "components/foes/bat.lua has the name foes.bat already.",
+    test.match(select(2, test.call("onlr.newScript", "components/foes/bat/wing.lua", "")), "components/foes/bat.lua has the name foes.bat already.",
       "so is a new script")
     test.match(select(2, test.call("onlr.newGraph", "ira-scripts/foes/bat.lua")), "components/foes/bat.lua has the name foes.bat already.", "a new ira-script")
     test.match(select(2, test.call("onlr.addPackage", "bump")), "The folder components/bump/ has the name bump already, so the package is not added.", "and a package")
