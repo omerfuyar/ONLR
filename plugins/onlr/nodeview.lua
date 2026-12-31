@@ -20,12 +20,24 @@ local viewinput = require("nodeviewinput")
 local viewicons = require("nodeviewicons")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
--- focused graph panel (DESIGN 13.9); and the focused States panel, which states.lua gives (13.13). Until then, there is none.
+-- focused graph panel (DESIGN 13.9). Until then, there is none. diagrams are queries of the focused panel that draws a component's values:
+-- states.lua gives the States panel's (13.13), and animationpanels.lua the Animation workspace's (13.14).
 local graphs = {
   lastGraph = function(_) return nil end,
   focused = function() return nil end,
-  states = function() return nil end,
+  diagrams = {}, ---@type (fun(): onlr.editor.Diagram?)[]
 }
+
+---What the keys and the menu Edit do in a panel that draws a component's values.
+---@class onlr.editor.Diagram
+---@field deleteChosen fun(self)
+---@field copyChosen fun(self)
+---@field paste fun(self)
+---@field duplicateChosen fun(self)
+---@field selectAll fun(self)
+---@field selectWithChildren fun(self)
+---@field renameChosen fun(self)
+---@field cancelDrag (fun(): boolean)? ends the drag that Escape ends, and gives whether there was one
 
 local STATE_VERSION = 1
 
@@ -952,10 +964,21 @@ local function onChosen(fn)
   end
 end
 
--- Delete, Copy, Paste and Duplicate act on the graph or the state machine whose panel has the focus, on the same keys and menu entries
--- (DESIGN 13.9, 13.13): gives whether one did.
+---The focused panel that draws a component's values.
+---@return onlr.editor.Diagram?
+local function focusedDiagram()
+  for _, query in ipairs(graphs.diagrams) do
+    local diagram = query()
+    if diagram then
+      return diagram
+    end
+  end
+end
+
+-- Delete, Copy, Paste and Duplicate act on the graph, the state machine or the frames whose panel has the focus, on the same keys and menu
+-- entries (DESIGN 13.9, 13.13, 13.14): gives whether one did.
 local function graphFocused(action)
-  local graph = graphs.focused() or graphs.states()
+  local graph = graphs.focused() or focusedDiagram()
   if graph then
     graph[action](graph)
     return true
@@ -1096,7 +1119,8 @@ functions = {
     end
   end },
   cancelPick = { sig = "void()", doc = "End a drag in the node view and put its nodes back, or stop picking a node or painting tiles", fn = function()
-    if focused and views[focused.panel] and focused:cancelDrag() then
+    local diagram = focusedDiagram()
+    if focused and views[focused.panel] and focused:cancelDrag() or diagram and diagram.cancelDrag and diagram.cancelDrag() then
       return
     end
     if tile.tool() then
@@ -1227,17 +1251,14 @@ function part.useGraphs(lastGraph, focused)
   graphs.lastGraph, graphs.focused = lastGraph, focused
 end
 
----Gives the node view the States panel that has the focus, which states.lua calls as it loads (DESIGN 13.13).
----@param focused fun(): onlr.editor.States?
-function part.useStates(focused)
-  graphs.states = focused
+---Gives the node view a query of the panel that has the focus among those that draw a component's values, the States panel's (DESIGN 13.13) and
+---the Animation workspace's (13.14), which each file calls as it loads.
+---@param focused fun(): onlr.editor.Diagram?
+function part.useDiagram(focused)
+  graphs.diagrams[#graphs.diagrams + 1] = focused
 end
 
----The States panel that has the focus.
----@return onlr.editor.States?
-function part.focusedStates()
-  return graphs.states()
-end
+part.focusedDiagram = focusedDiagram
 
 ---The overlays of the node view that had the focus last, which the Overlays bar shows (DESIGN 13.3): each one's id, icon, label and
 ---whether it shows; nil when no node view is open.

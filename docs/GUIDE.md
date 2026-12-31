@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`5`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), and **States** (state machines, 4.6). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`6`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), and **Animation** (sprite sheets, 4.7). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -123,6 +123,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                                                      |
 | **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                                                                                                                                                 |
 | **States**                       | **States** workspace       | The chosen node's state machine as a diagram, which you build there (4.6).                                                                                                                                                                                                                                                                   |
+| **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, and the frames and times of its animations (4.7).                                                                                                                                                                                                                                                            |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -559,7 +560,48 @@ A state machine keeps what a thing is doing now, such as a guard that is `idle`,
 - Drag the boxes where you like them; ONLR remembers the ones that you moved. **Arrange**, in the menu of an empty place, places them all again.
 - The **Inspector** shows the same machine as a list of events, and you can change it in either place. The button in the component's heading opens the diagram.
 - For a state that ends by itself, such as `hurt` after half a second, start a `tick.timers` timer in `stateChanged` that fires the event.
+- To show an animation for each state, name the animations as the states and turn on **Follow states** (4.7).
 - To see one working, open the **State machines** room of `samples/gallery`.
+
+### 4.7 Animations
+
+A sprite sheet is one image with the frames of a character's movements in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
+
+1. Choose the character's node, open the **Animation** workspace (`Alt+W`, `6`) and click **Add animations**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
+2. In the **Inspector**, open **Grid** and set **Frame width** and **Frame height**, such as 16 and 16. **Sheet** shows the frames that the grid cuts.
+3. **Add frames:** click the frames on **Sheet** in the order that they show, or drag over several in a row. They go into the animation chosen at the left of **Frames**, after the frame chosen there.
+4. **Set the times:** in **Frames**, a frame is as wide as the time it shows. Drag its right edge, or choose it and type the seconds in **Time**. Choose several with `Shift` or `Ctrl` to change them together, and drag them to put them elsewhere.
+5. **Loop** says whether the animation starts again at its end. The picture at the right plays it.
+6. Click **New animation** for the next one, and type its name, such as `punch`. The triangle marks the one that the game plays first; **Play first**, in the right-click menu, changes it.
+
+A script plays an animation by its name. Calling `play` again with the same name lets it go on:
+
+```lua
+function Player:update()
+  local animation = self.node.components.anim8.animation
+  animation:play(love.keyboard.isDown("right") and "walk" or "idle")
+end
+```
+
+**Do something at a frame:** choose the frame, such as the one where the fist is out, and type a name in **Mark**, such as `hit`. When the game shows that frame, the node's scripts are told, and `animationEnd` tells them when an animation that does not loop is over:
+
+```lua
+function Player:animationMark(name, mark)
+  if mark == "hit" then
+    self:hurtWhatIsNear()
+  end
+end
+
+function Player:animationEnd(name)
+  self.node.components.anim8.animation:play("idle")
+end
+```
+
+**Follow a state machine:** turn on **Follow states** in the **Inspector**, on a node that has a state machine too (4.6). When the machine enters `chase`, the animation named `chase` plays. A state without an animation of its name changes nothing.
+
+- Right-click frames to mark, copy, reverse or delete them. In an ira-script, **Animation Mark** and **Animation End** are under **Event**, in **anim8**.
+- To turn a character round, set its node's **Scale** X to -1.
+- To see it working, open the **Animation** room of `samples/gallery`.
 
 ## 5. Node files and instances
 
@@ -727,7 +769,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 
 | Package        | Purpose                                   | Components                                                                                                                               |
 | -------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `anim8`        | Sprite-sheet animations                   | `anim8.animation`                                                                                                                        |
+| `anim8`        | Sprite-sheet animations, on their sheet (4.7) | `anim8.animation`                                                                                                                        |
 | `astar`        | Grid pathfinding (weighted A* and automatic Jump Point Search on uniform diagonal grids, with unit clearance and live repathing) | `astar.finder`, `astar.mover`                                                                                                            |
 | `audio`        | Positional audio sources, listener, mixer | `audio.listener`, `audio.mixer`, `audio.source`                                                                                          |
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
@@ -806,37 +848,39 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 
 **Panel › std › Tool › Keys** shows every key, and changes them: click a key, then press the new one.
 
-| Key                                       | Where                               | Action                                          |
-| ----------------------------------------- | ----------------------------------- | ----------------------------------------------- |
-| `Ctrl+Z`                                  | Everywhere                          | Undo                                            |
-| `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                          | Redo                                            |
-| `Ctrl+S`                                  | Everywhere                          | Save all modified files                         |
-| `Ctrl+K`                                  | Everywhere                          | Open global search                              |
-| `Alt+W`, `1`–`5`                          | Everywhere                          | Switch to Node, Script, Shader, Tile, or States |
-| `F5`, `F6`                                | Everywhere                          | Play / Play this node                           |
-| `F7`, `F8`, `Shift+F5`                    | Everywhere                          | Pause / Step / Stop                             |
-| `W`, `E`, `R`, `T`                        | Node view, Transform                | Move, Rotate, Scale, Shape tools                |
-| `F`                                       | Node view, Hierarchy                | Frame selected nodes                            |
-| `F`                                       | Graph, States                       | Frame selected blocks or states                 |
-| `Ctrl+F`                                  | Graph                               | Find a block of the graph                       |
-| `Escape`                                  | Graph                               | Leave the function shown                        |
-| `Escape` (while dragging)                 | Node view, Inspector                | Put back what the drag changed                  |
-| `H`, `L`                                  | Node view, Hierarchy                | Hide / Lock selected nodes in Node view         |
-| `Ctrl+D`                                  | Node view, Hierarchy, Graph         | Duplicate                                       |
-| `Delete`, `Backspace`                     | Node view, Hierarchy, Graph, States | Delete                                          |
-| `Delete`                                  | Files                               | Delete selected files/folder                    |
-| `F2`                                      | Files, Hierarchy, States            | Rename                                          |
-| `Ctrl+A`                                  | Files                               | Select all items in current folder              |
-| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                               | Folder history back/forward                     |
-| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph                    | Copy / Paste                                    |
-| `Ctrl+A`                                  | Node view, Hierarchy, Graph, States | Select all                                      |
-| `Shift+A`                                 | Node view, Hierarchy                | Select with children                            |
-| `Shift+A`                                 | Graph, States                       | Add a block / a state                           |
-| `Ctrl+F`                                  | Hierarchy, Console                  | Filter/search                                   |
-| `Ctrl` (while dragging)                   | Node view                           | Invert snap setting for this drag               |
-| `B`, `I`                                  | Tile's Node view                    | Brush / Pick tile tools                         |
-| `E`, `F`, `R`                             | Tile's Node view                    | Erase / Fill / Rectangle while painting         |
-| `X`, `Y`, `Z`                             | Node view, Tiles, Palette           | Flip X / Flip Y / Rotate stamp 90°              |
+| Key                                       | Where                                          | Action                                                          |
+| ----------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| `Ctrl+Z`                                  | Everywhere                                     | Undo                                                            |
+| `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                                     | Redo                                                            |
+| `Ctrl+S`                                  | Everywhere                                     | Save all modified files                                         |
+| `Ctrl+K`                                  | Everywhere                                     | Open global search                                              |
+| `Alt+W`, `1`–`6`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, or Animation      |
+| `F5`, `F6`                                | Everywhere                                     | Play / Play this node                                           |
+| `F7`, `F8`, `Shift+F5`                    | Everywhere                                     | Pause / Step / Stop                                             |
+| `W`, `E`, `R`, `T`                        | Node view, Transform                           | Move, Rotate, Scale, Shape tools                                |
+| `F`                                       | Node view, Hierarchy                           | Frame selected nodes                                            |
+| `F`                                       | Graph, States, Animation                       | Frame selected blocks or states / show the whole sheet or strip |
+| `Ctrl+F`                                  | Graph                                          | Find a block of the graph                                       |
+| `Escape`                                  | Graph                                          | Leave the function shown                                        |
+| `Escape` (while dragging)                 | Node view, Inspector, Animation                | Put back what the drag changed                                  |
+| `H`, `L`                                  | Node view, Hierarchy                           | Hide / Lock selected nodes in Node view                         |
+| `Ctrl+D`                                  | Node view, Hierarchy, Graph, Animation         | Duplicate                                                       |
+| `Delete`, `Backspace`                     | Node view, Hierarchy, Graph, States, Animation | Delete                                                          |
+| `Delete`                                  | Files                                          | Delete selected files/folder                                    |
+| `F2`                                      | Files, Hierarchy, States, Animation            | Rename                                                          |
+| `Ctrl+A`                                  | Files                                          | Select all items in current folder                              |
+| `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                                          | Folder history back/forward                                     |
+| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph, Animation                    | Copy / Paste                                                    |
+| `Ctrl+A`                                  | Node view, Hierarchy, Graph, States, Animation | Select all                                                      |
+| `Shift+A`                                 | Node view, Hierarchy                           | Select with children                                            |
+| `Shift+A`                                 | Graph, States                                  | Add a block / a state                                           |
+| `Ctrl+F`                                  | Hierarchy, Console                             | Filter/search                                                   |
+| `Ctrl` (while dragging)                   | Node view                                      | Invert snap setting for this drag                               |
+| `B`, `I`                                  | Tile's Node view                               | Brush / Pick tile tools                                         |
+| `E`, `F`, `R`                             | Tile's Node view                               | Erase / Fill / Rectangle while painting                         |
+| `X`, `Y`, `Z`                             | Node view, Tiles, Palette                      | Flip X / Flip Y / Rotate stamp 90°                              |
+| `Space`                                   | Animation                                      | Play / Pause the picture                                        |
+| `Left`, `Right`                           | Animation                                      | Choose the frame before / after                                 |
 
 ## Glossary
 

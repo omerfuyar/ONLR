@@ -10,12 +10,18 @@ local anim8 = require("anim8")
 ---@field private built table<string, anim8.Animation> anim8's animations, by their names
 ---@field private made table? a record of the properties of animations in this component
 ---@field private madeImage love.Image? a record of the onlr.sprite's image when the animations were made
+---@field private empty table<string, true> the animations without frames, by their names
+---@field private marks table<string, table<integer, string>> the marks of each animation's frames, by the animation's name
+---@field private _told integer? the frame whose mark was told last, nil when the animation starts
+---@field private _loops integer how many times the last update came to the animation's end
 ---@field private _editor boolean? is in the node view or not
 local Animation = {}
 
 Animation.description = "Plays the frames of a sprite sheet on the node's onlr.sprite."
 
 Animation.needs = { "onlr.sprite" }
+-- the editor's Animation workspace draws its frames on the sheet and in time (DESIGN 6.5, 13.14)
+Animation.editorAnimations = true
 
 ---Grid used to cut the sprite's image into frames.
 Animation.grid = onlr.property.group({
@@ -38,6 +44,7 @@ Animation.animations = onlr.property.list(onlr.property.group({
       columns = onlr.property.string("", { required = true, description = "Single column or range (such as 3, 1-4, or 4-1)" }),
       rows = onlr.property.string("", { required = true, description = "Single row or range (such as 1, 1-3, or 3-1)" }),
       duration = onlr.property.number(0.1, { min = 0.001, description = "Seconds each frame is shown" }),
+      mark = onlr.property.string("", { description = "Name sent to the node when the first of these frames shows, such as hit" }),
     }),
     {
       description = "Sequence of the grid's frames"
@@ -45,6 +52,9 @@ Animation.animations = onlr.property.list(onlr.property.group({
 }), { description = "Animations playing through the grid's frames one after another." })
 Animation.first = onlr.property.string("",
   { description = "Animation to play first; leave empty to play the first one in the list" })
+---Plays the animation named as each state that the node's state machine enters.
+Animation.followStates = onlr.property.bool(false,
+  { description = "Play the animation named as each state that the node's state machine enters" })
 
 -- A column or a row as anim8 takes it: a number, or a range such as "1-4".
 local function interval(text)
@@ -95,16 +105,13 @@ function Animation:_make()
   local w, h = image:getDimensions()
   local g = self.grid
   local grid = anim8.newGrid(g.frameWidth, g.frameHeight, w, h, g.left, g.top, g.border)
-  local built = {}
+  local built, empty, marks = {}, {}, {}
   for _, a in ipairs(self.animations) do
-    local name = a.name
-    if built[name] then
+    local name, loop = a.name, a.loop
+    if built[name] or empty[name] then
       error(("anim8.animation: two animations are named %s"):format(name), 0)
     end
-    if #a.frames == 0 then
-      error(("anim8.animation %s: it has no frames"):format(name), 0)
-    end
-    local frames, durations = {}, {}
+    local frames, durations, marked = {}, {}, {}
     for j, run in ipairs(a.frames) do
       if run.columns:gsub("%s", "") == "" or run.rows:gsub("%s", "") == "" then
         error(("anim8.animation %s: set columns and rows for frame %d"):format(name, j), 0)
@@ -113,25 +120,26 @@ function Animation:_make()
       if not ok then
         error(("anim8.animation %s: %s"):format(name, tostring(got)), 0)
       end
+      if run.mark ~= "" then
+        marked[#frames + 1] = run.mark
+      end
       for _, frame in ipairs(got) do
         frames[#frames + 1] = frame
         durations[#frames] = run.duration
       end
     end
-    local onLoop
-    if not a.loop then
-      onLoop = function(animation)
+    marks[name] = next(marked) and marked or nil
+    -- one without frames yet, as the editor makes a new one, stops no other; play refuses it
+    empty[name] = #frames == 0 or nil
+    built[name] = frames[1] and anim8.newAnimation(frames, durations, function(animation, loops)
+      self._loops = loops
+      if not loop then
         animation:pauseAtEnd()
-        -- the node view tells no node: it runs no script (DESIGN 6.5)
-        if not self._editor then
-          self.node:send("animationEnd", name)
-        end
       end
-    end
-    built[name] = anim8.newAnimation(frames, durations, onLoop)
+    end) or nil
   end
   local old = self.built
-  self.built = built
+  self.built, self.empty, self.marks = built, empty, marks
   -- kept once made, so a script's change that fails is tried again
   self.madeImage = image
   self.made = self.made or {}
@@ -149,7 +157,7 @@ function Animation:_make()
   end
   local first = self.first ~= "" and self.first or (self.animations[1] and self.animations[1].name)
   self.current = nil
-  if first then
+  if first and not (self._editor and empty[first]) then
     self:play(first)
   end
 end
@@ -182,7 +190,7 @@ function Animation:loadEditor()
   if (self.node.components.onlr.sprite --[[@as onlr.sprite]]).image then
     self:load()
   else
-    self.built, self.made, self.current = {}, nil, nil
+    self.built, self.empty, self.made, self.current = {}, {}, nil, nil
   end
 end
 
@@ -213,12 +221,12 @@ function Animation:play(name, restart)
   self:_fresh()
   local animation = self.built[name]
   if not animation then
-    error(("anim8.animation: there is no animation %s"):format(tostring(name)), 2)
+    error((self.empty[name] and "anim8.animation: the animation %s has no frames" or "anim8.animation: there is no animation %s"):format(tostring(name)), 2)
   end
   if name == self.current and not restart and animation.status == "playing" then
     return
   end
-  self.current = name
+  self.current, self._told = name, nil
   animation:gotoFrame(1)
   animation:resume()
   self:_show()
@@ -258,12 +266,52 @@ function Animation:get(name)
   return self.built[name or self.current]
 end
 
+-- Tells the node the marks of the frames that an update came to, also of those that a long one went past, each once, and then the end of an
+-- animation that does not loop. An animation that the node plays in answer has marks of its own, so the rest of this one's are not told.
+function Animation:_tell(name, animation, from)
+  local marks, count = self.marks[name], #animation.frames
+  local ended = self._loops > 0 and animation.status ~= "playing"
+  local last = ended and count or self._loops * count + animation.position
+  -- from's own mark is told when the animation starts there, or a script went to it
+  for i = self._told == from and from + 1 or from, math.min(last, from + count) do
+    local at = (i - 1) % count + 1
+    self._told = at
+    if marks and marks[at] then
+      self.node:send("animationMark", name, marks[at])
+      if self.current ~= name or self._told ~= at then
+        return
+      end
+    end
+  end
+  self._told = animation.position
+  if ended then
+    self.node:send("animationEnd", name)
+  end
+end
+
 function Animation:update(dt)
   self:_fresh()
-  local animation = self.built[self.current]
+  local name = self.current
+  local animation = self.built[name]
   if animation then
+    local from = animation.position
+    self._loops = 0
     animation:update(dt)
     self:_show()
+    -- the node view tells no node: it runs no script (DESIGN 6.5)
+    if not self._editor then
+      self:_tell(name, animation, from)
+    end
+  end
+end
+
+-- The node's state machine entered a state (DESIGN 11.17): the animation of its name plays, and a state without one changes nothing.
+function Animation:stateChanged(_, _, to)
+  if self.followStates then
+    self:_fresh()
+    if self.built[to] then
+      self:play(to)
+    end
   end
 end
 

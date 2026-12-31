@@ -1,7 +1,8 @@
 -- Checks the anim8 package (DESIGN 11.5): an animation sets its sprite's quad to each frame in turn, loops, plays
 -- another on play, stops at the end of one that does not loop and tells its node, and plays a range backwards. Its runs
 -- of frames go on in another row, each for its own duration, and a script that changes the sprite's image or a property
--- makes the animations again.
+-- makes the animations again. Marks tell the node which frame came, also when a long frame of the game goes past several, and with Follow
+-- states the animation of a state's name plays.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -103,18 +104,65 @@ check.run(function()
   check.equal(walk.current, "small", "an animation that is gone gives way to the first")
   check.equal({ frame(walker) }, { 2, 1 }, "which plays the frames of the new image")
 
-  -- Two animations of one name are an error, and so is one with no frames.
+  -- Two animations of one name are an error, and so is playing one with no frames.
   walk.animations[2] = { name = "small", loop = false, frames = { { columns = "1", rows = "1", duration = 0.1 } } }
   check.fails(function()
     walk:play("small")
   end, "two animations are named small", "a name that two animations have fails")
   walk.animations[2] = { name = "still", loop = true, frames = {} }
+  walk:play("small")
   check.fails(function()
-    walk:play("small")
-  end, "still: it has no frames", "an animation with no frames fails")
+    walk:play("still")
+  end, "the animation still has no frames", "an animation with no frames stops no other, and cannot play")
   walk.animations[2] = { name = "empty", loop = true, frames = { { columns = "", rows = "", duration = 0.1 } } }
   check.fails(function()
     walk:play("small")
   end, "set columns and rows for frame 1", "empty columns/rows fails clearly instead of guessing 1-4")
-  walk.animations[2] = nil
+  walk.animations = {
+    { name = "walk", loop = true, frames = { { columns = "1", rows = "1", duration = 0.1, mark = "left" }, { columns = "2", rows = "1", duration = 0.1, mark = "right" } } },
+    { name = "swing", loop = false, frames = { { columns = "1", rows = "1", duration = 0.1 }, { columns = "2-1", rows = "1", duration = 0.1, mark = "hit" } } },
+  }
+
+  -- Marks: the node is told each as its frame comes, the first frame's too.
+  local probe = walker.components.probe
+  probe.marks, probe.ended = {}, {}
+  walk:play("walk", true)
+  check.frames(1)
+  check.equal(probe.marks, { "walk left" }, "the first frame's mark is told as the animation starts")
+  check.frames(5)
+  check.equal(probe.marks, { "walk left" }, "once, however long the frame shows")
+  check.frames(8)
+  check.equal(probe.marks, { "walk left", "walk right", "walk left" }, "each mark as its frame comes, and again after the loop")
+  probe.marks = {}
+  walk:update(5)
+  check.equal(#probe.marks, 2, "a long update tells the marks that it went past, each once")
+
+  -- An animation that does not loop tells its last marks, and then its end; one that a mark's answer plays has marks of its own.
+  probe.marks = {}
+  walk:play("swing")
+  walk:update(1)
+  check.equal(probe.marks, { "swing hit" }, "a long update misses no mark")
+  check.equal(probe.ended, { "swing" }, "and tells the end")
+  check.frames(10)
+  check.equal(probe.marks, { "swing hit" }, "a frame that stays is told no more")
+  probe.marks, probe.ended = {}, {}
+  probe.answer = function(name)
+    if name == "swing" then
+      walk:play("walk")
+    end
+  end
+  walk:play("swing")
+  walk:update(1)
+  check.equal(walk.current, "walk", "a mark's answer plays another animation")
+  check.equal(probe.ended, {}, "so the first one never ends")
+  probe.answer = nil
+
+  -- Follow states: the animation named as the state plays; without the switch, or without an animation of the name, nothing changes.
+  walker:send("stateChanged", "attack", "walk", "swing")
+  check.equal(walk.current, "walk", "Follow states is off by default")
+  walk.followStates = true
+  walker:send("stateChanged", "attack", "walk", "swing")
+  check.equal(walk.current, "swing", "the animation of the state's name plays")
+  walker:send("stateChanged", "rest", "swing", "asleep")
+  check.equal(walk.current, "swing", "a state without an animation changes nothing")
 end)

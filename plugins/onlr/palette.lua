@@ -9,6 +9,7 @@ local tile = require("tile")
 local shared = require("shared")
 local project = require("project")
 local fields = require("fields")
+local picture = require("picture")
 
 local Palette = {}
 Palette.__index = Palette
@@ -143,8 +144,8 @@ function Palette:event(event)
   if not ts then
     return
   end
-  if kind == "pointerDown" and (event.button == 2 or event.button == 1 and event.alt) then
-    self.drag = { kind = "pan", startX = x, startY = y, scrollX = self.scrollX, scrollY = self.scrollY }
+  if kind == "pointerDown" and picture.isPan(event) then
+    self.drag = picture.pan(self, x, y)
   elseif kind == "pointerDown" and event.button == 1 then
     local n, c, r = self:tileAt(ts, x, y)
     if n then
@@ -162,7 +163,7 @@ function Palette:event(event)
   elseif kind == "pointerMove" and self.drag then
     local d = assert(self.drag)
     if d.kind == "pan" then
-      self.scrollX, self.scrollY = d.scrollX - (x - d.startX), d.scrollY - (y - d.startY)
+      picture.moved(self, d, x, y)
     else
       local n, c, r = self:tileAt(ts, x, y)
       if n then
@@ -176,19 +177,7 @@ function Palette:event(event)
       self:choose(ts, d.from, d.to, d.ctrl)
     end
   elseif kind == "wheel" then
-    local across, down = event.scrollX or 0, event.scrollY or 0
-    if event.ctrl and down ~= 0 then
-      -- Ctrl and the wheel zoom around the pointer, by whole steps, so the pixels stay sharp
-      local px, py = (x + self.scrollX) / self.zoom, (y + self.scrollY) / self.zoom
-      self.zoom = math.max(1, math.min(8, self.zoom + (down > 0 and 1 or -1)))
-      self.zoomed = true
-      self.scrollX, self.scrollY = px * self.zoom - x, py * self.zoom - y
-    elseif not event.ctrl then
-      -- the wheel scrolls up and down, and across with Shift, as every panel's does
-      local step = fields.wheelStep()
-      self.scrollY = math.max(0, self.scrollY - down * step)
-      self.scrollX = math.max(0, self.scrollX + across * step)
-    end
+    picture.wheel(self, event, x, y, 1)
   else
     return
   end
