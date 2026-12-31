@@ -7,6 +7,7 @@ local treeview = part("treeview")
 local records = part("records")
 local overlay = part("overlay")
 local swap = part("swap")
+local assets = part("assets")
 local ffi = require("ffi")
 
 local data = require("onlr.library.data")
@@ -260,19 +261,24 @@ local handlers = {}
 ---@type fun(message: any, traceback: string?)
 local report
 
--- Lua files that changed on disk: the game runs their new code from this frame on (DESIGN 12.7).
-function handlers.code(message)
+-- Files that changed on disk: from this frame on, the game shows and plays them, and runs their new code (DESIGN 12.7).
+function handlers.swap(message)
   local swapped, later = {}, {}
   for _, file in ipairs(message.files) do
-    local what, err = swap.file(file)
-    if what then
+    local what, err = assets.file(file)
+    local had = "file"
+    if not what and not err and file:match("%.lua$") then
+      what, err = swap.file(file)
+      had = "code"
+    end
+    if what and what ~= "made" then
       table.insert(what == "swapped" and swapped or later, file)
     elseif err then
-      report(err .. "\nThe game goes on with the code that it had.")
+      report(("%s\nThe game goes on with the %s that it had."):format(err, had))
     end
   end
   if swapped[1] or later[1] then
-    link.send({ type = "code", swapped = swapped, later = later })
+    link.send({ type = "swap", swapped = swapped, later = later })
   end
 end
 

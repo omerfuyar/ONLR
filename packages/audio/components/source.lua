@@ -14,7 +14,8 @@ local mix = require("audio.mix")
 ---@field pitch number
 ---@field place {positional: boolean, attenuation: {reference: number, max: number}, falloff: "model"|"curve", rolloff: number, fade: onlr.Curve}
 ---@field private copies love.Source[]? what playNew plays, until each ends
----@field private held love.Source[]? what disable or nodePaused paused, which enable or nodeResumed plays on
+---@field private held love.Source[]? the copies that disable or nodePaused paused, which enable or nodeResumed plays on
+---@field private heldSound boolean? the same of its sound, which a script may give another meanwhile
 ---@field private playing boolean? play was called and the sound has not ended or stopped since
 ---@field private started boolean? it has been enabled once, so autoPlay is done
 ---@field private applied table? the values last given to LÖVE
@@ -141,7 +142,11 @@ end
 -- Pauses what plays and keeps it, to play on later: when its node is turned off or paused. What was kept already stays kept.
 local function hold(self)
   local held = self.held or {}
-  for _, source in ipairs({ self.sound, unpack(self.copies) }) do
+  if self.sound:isPlaying() then
+    self.sound:pause()
+    self.heldSound = true
+  end
+  for _, source in ipairs(self.copies) do
     if source:isPlaying() then
       source:pause()
       held[#held + 1] = source
@@ -152,10 +157,13 @@ end
 
 -- Plays on what hold kept.
 local function playOn(self)
+  if self.heldSound and self.sound then
+    self.sound:play()
+  end
   for _, source in ipairs(self.held or {}) do
     source:play()
   end
-  self.held = nil
+  self.held, self.heldSound = nil, nil
 end
 
 function Source:enable()
@@ -278,7 +286,7 @@ end
 --- Stop the sound and reset to the start.
 function Source:stop()
   self.playing = false
-  self.held = nil
+  self.held, self.heldSound = nil, nil
   if self.sound then
     self.sound:stop()
   end

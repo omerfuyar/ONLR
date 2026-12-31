@@ -286,6 +286,12 @@ function data.forget(path)
   end
 end
 
+---The loaded files by their keys, for the runner, which loads a changed one again while the game plays (DESIGN 12.7).
+---@return table<string, {value: any, holds: integer}>
+function data.entries()
+  return loaded
+end
+
 ---Whether a file is loaded, for the tests.
 ---@param key string such as "image:images/coin.png"
 ---@return boolean
