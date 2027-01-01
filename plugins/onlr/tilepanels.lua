@@ -356,7 +356,7 @@ local function propertyRows(out, id, propsList, set)
     choices[#choices + 1], adds[#choices + 1] = k.label, { name = nil, value = k.value }
   end
   rows[#rows + 1] = ui.dropdown(0, choices, { id = id .. ":add", placeholder = "Add property", width = 200,
-    tooltip = "Built-in packages read collidable and cost; scripts read any property with grid:getTileProperties",
+    tooltip = "Collision and pathfinding read collidable and cost; scripts can read any tile property",
     onChange = function(choice)
       local add = adds[choice]
       local newName = add.name or freeName(all, "property")

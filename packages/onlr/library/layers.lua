@@ -274,7 +274,7 @@ function layers.set(matrix, row, col, enabled, symmetric)
   end
 end
 
----Monotonic version number for change detection; pass a matrix name to track runtime matrix edits too.
+---Version number that increases when layers change; pass a matrix name to track matrix edits too.
 ---@param matrix string?
 ---@param symmetric boolean?
 ---@return integer

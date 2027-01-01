@@ -335,6 +335,10 @@ local function exportTest(test)
     check(not linux["Editor/love.svg"], "custom icon replaces LÖVE's stock love.svg in .tar.gz")
     check(linux["Editor/Editor.desktop"] and linux["Editor/Editor.desktop"].data:find("Icon=Editor\n", 1, true) ~= nil,
       "the Linux .tar.gz .desktop points at Icon=Editor")
+    check(linux["Editor/README.txt"]
+      and linux["Editor/README.txt"].data:find("./Editor", 1, true) ~= nil
+      and linux["Editor/README.txt"].data:find("Editor.desktop", 1, true) ~= nil,
+      "the Linux .tar.gz holds README.txt explaining how to run the game and install Editor.desktop")
   end
 
   -- Linux .AppImage (default format): refuses without AppImage runtime, downloads once, then writes ELF stub + SquashFS 4.0.
@@ -372,6 +376,7 @@ local function exportTest(test)
       "the .AppImage holds Editor.desktop with game name and icon")
     check(not sqfs["love.desktop"] and not sqfs["love.svg"] and not sqfs["share/applications/love.desktop"]
       and not sqfs["share/pixmaps/love.svg"], "the .AppImage strips LÖVE's stock desktop and icon files")
+    check(not sqfs["README.txt"], "the .AppImage does not include the .tar.gz README.txt")
   end
   -- Clearing onlr.appimageRuntime disables fallback, and a quoted path works as with other runtime settings.
   os.remove("out/Editor-linux-x86_64.AppImage")

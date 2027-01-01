@@ -199,6 +199,7 @@ Tilemaps are regular nodes with an `onlr.grid` component, sorted by **Z** alongs
      tiles = {
        { tile = 2, properties = { collidable = true } },
        { tile = 5, properties = { cost = 4 } },
+       { tile = 8, animation = { { tile = 8, duration = 0.25 }, { tile = 9, duration = 0.25 } } },
      },
    }
    ```
@@ -836,7 +837,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
 | `binser`       | Save/load `onlr.saved` state (`write`, `read`, `list`, `info`, `exists`, `remove`) | module: `require("binser.save")` |
 | `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
-| `flux`         | Property tweening (scripted & declarative with Node view preview) | `flux.tweens`                                                                                                                            |
+| `flux`         | Property tweening (scripted & Inspector-edited with Node view preview) | `flux.tweens`                                                                                                                            |
 | `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |

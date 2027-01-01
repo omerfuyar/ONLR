@@ -198,7 +198,8 @@ function Palette:testState()
     local x, y, w, h = tile.tileRect(ts, n)
     tiles[n] = { x = (x + w / 2) * self.zoom - self.scrollX, y = (y + h / 2) * self.zoom - self.scrollY }
   end
-  return { zoom = self.zoomed and self.zoom or nil, tiles = tiles, chosen = tile.chosenTiles(), pickingAnimation = tile.pickingAnimation() }
+  return { zoom = self.zoomed and self.zoom or nil, tileset = tile.paletteTileset(), tiles = tiles, chosen = tile.chosenTiles(),
+    pickingAnimation = tile.pickingAnimation() }
 end
 
 ecs.panel.registerType({

@@ -986,7 +986,7 @@ function Grid:set(column, row, tile, flips)
   self.node:send("tileChanged", column, row)
 end
 
----Monotonic revision counter incremented whenever cells or grid dimensions change.
+---Revision number that increases whenever cells or grid dimensions change.
 ---@return integer
 ---@pure
 function Grid:getVersion()
