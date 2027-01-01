@@ -11,6 +11,7 @@ local applybase = require("applybase")
 local changes = require("changes")
 local export = require("export")
 local outside = require("outside")
+local parts = require("parts")
 local resolve = require("resolve")
 local runners = require("runners")
 local runtimes = require("runtimes")
@@ -354,6 +355,37 @@ local function addNode(file, parent, node)
   return id, problem
 end
 
+-- The parts that packages give (DESIGN 13.16): a click in the Parts panel for an agent, which names the node that the part goes under.
+
+local function listParts()
+  local list = {}
+  for _, group in ipairs(parts.groups()) do
+    for _, part in ipairs(group.parts) do
+      list[#list + 1] = { part = part.owner .. "." .. part.name, description = part.doc, addsPackage = part.lacking and part.owner or nil }
+    end
+  end
+  return list
+end
+
+local function addPart(file, parent, name)
+  local tree, where = outside.tree(file)
+  if not tree then
+    return nil, where
+  end
+  local part, names = parts.find(tostring(name))
+  if not part then
+    return nil, ("There is no part %s"):format(tostring(name)) .. services.ending(name, names, "The parts are")
+  end
+  local under, why = tree.first.path, nil
+  if parent ~= "" then
+    under, why = outside.node(tree, parent)
+    if not under then
+      return nil, why
+    end
+  end
+  return parts.add(where, part, tree.index[under])
+end
+
 local function addComponent(file, nodes, typeName)
   if not isType(typeName) then
     return nil, noType(typeName)
@@ -601,6 +633,19 @@ local functions = {
       .. "@param node Its fields, such as { name = \"Coin\", posX = 40, components = { [\"onlr.sprite\"] = { image = \"images/coin.png\" } }, children = { ... } }: "
       .. "name, posX, posY, rot in radians, sclX, sclY, z, active, tags, components, children, and instance, a node file such as nodes/coin.lua that it is made of, "
       .. "whose first node the other fields then change\n@param done Gets the new node's path" },
+  listParts = { sig = "value(out string error)", outside = true,
+    doc = "The parts that packages give, such as a button, a row and a panel for a menu, each with what it is; one with addsPackage brings a package that the project lacks\n@param error Why there are none",
+    fn = function()
+      local open, closed = outside.look()
+      if not open then
+        return nil, ecs.fail(closed)
+      end
+      return listParts()
+    end },
+  addPart = { sig = "void(string file, string parent, string part, keep fn<void(string path, string error)> done)", outside = true, fn = outside.withTypes(addPart),
+    doc = "Add a part, such as a button, as nodes of the node file, ready to change\n" .. FILE
+      .. "@param parent The node that it goes under, by its name or path, such as a row, which lines it up; an empty text for the first node, where it stands in the middle of the screen until its onlr.anchor and its position say another place\n"
+      .. "@param part Such as suit.Button; onlr.listParts gives them\n@param done Gets the new node's path" },
   removeNode = { sig = "void(string file, value node, keep fn<void(bool result, string error)> done)", outside = true, fn = outside.withTypes(onNodes(services.removeNode)),
     doc = "Remove a node, with those under it, or a list of nodes\n" .. FILE .. NODE },
   moveNode = { sig = "void(string file, value node, string parent, value<integer?> index, keep fn<void(bool result, string error)> done)", outside = true, fn = outside.withTypes(moveNodes),

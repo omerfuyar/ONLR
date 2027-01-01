@@ -348,6 +348,42 @@ local function animationView()
   runner.stopped()
 end
 
+-- resetEditor: what updateEditor moved is back at its place once its node is not chosen (DESIGN 6.5), as the next bounds say. The preview calls
+-- it only after an updateEditor, so samples/life's sway, which would fail without one, leaves a node that was never chosen alone.
+local function swayView()
+  local runner = editor.start("life", "preview")
+  runner.send({ type = "file", path = "nodes/sway.lua" }, [[return { format = 1, id = "sway00", name = "Sway", children = {
+    { id = "moves0", name = "Moves", posX = 10, components = { sway = {} } },
+    { id = "fails0", name = "Fails", posX = 20, components = { sway = { fails = true } } },
+  } }]])
+  runner.send({ type = "view", id = 1, path = "nodes/sway.lua", x = 0, y = 0, zoom = 1, width = 16, height = 16 })
+  runner.expect("frame")
+  local bounds = assert(runner.expect("bounds"), "no bounds")
+  check.equal(assert(nodeOf(bounds, "moves0")).place[5], 10, "the node is at its place")
+  runner.send({ type = "shown", id = 1 })
+  runner.send({ type = "view", id = 1, chosen = { "moves0", "fails0" } })
+  local frames = 0
+  while frames < 5 and runner.expect("frame", 1) do
+    frames = frames + 1
+    runner.send({ type = "shown", id = 1 })
+  end
+  check.equal(frames, 5, "a chosen node moves")
+  runner.send({ type = "view", id = 1, chosen = {} })
+  while runner.expect("frame", 0.3) do
+    runner.send({ type = "shown", id = 1 })
+  end
+  runner.send({ type = "view", id = 1, fresh = true })
+  bounds = assert(runner.expect("bounds"), "no bounds after the choice went")
+  while bounds.changed do
+    bounds = assert(runner.expect("bounds"), "no bounds of every node")
+  end
+  check.equal(assert(nodeOf(bounds, "moves0")).place[5], 10, "resetEditor puts it back")
+  check.equal(assert(nodeOf(bounds, "moves0")).errors, nil, "and says nothing")
+  check.equal(assert(nodeOf(bounds, "fails0")).errors, { "sway cannot put it back" }, "one that fails marks its node")
+  runner.send({ type = "stop" })
+  runner.stopped()
+end
+
 local function game()
   -- Play this node: the node file runs as the root, under the top node.
   local runner = editor.start("coinrun", "game", "--onlr-start=nodes/win.lua")
@@ -841,6 +877,7 @@ check.run(function()
   keptView()
   slowEditor()
   animationView()
+  swayView()
   tweenPreviewView()
   topNodeEffectsView()
   previewTranslatorView()

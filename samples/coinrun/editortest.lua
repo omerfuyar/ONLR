@@ -31,6 +31,8 @@ return {
       end
     end
 
+    -- a drag goes where the pointer does, and not onto a line with what is near (DESIGN 13.3)
+    test.call("onlr.setSetting", "lines", false)
     -- the score's text is at the window's top left: a drag moves it, once the preview has sent where the nodes are,
     -- which takes longer on a slow computer; until then a drag only chooses
     local x, y = view.x + 40 + 30, view.y + 40 + 24

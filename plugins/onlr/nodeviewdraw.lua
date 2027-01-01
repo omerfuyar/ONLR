@@ -204,6 +204,40 @@ local function outline(surface, view, node, color, thickness)
   gpu.line(surface, dx, dy, ax, ay, thickness, color)
 end
 
+-- Where what is dragged over the view goes when it drops (DESIGN 13.3): the outline of a node that arranges what goes into it, with a line at the
+-- place among its nodes, or the rectangle of a part whose package the project lacks, so that the preview cannot draw it.
+---@param self onlr.editor.View
+local function drawLanding(self, surface)
+  local landing = self.landing
+  if not landing then
+    return
+  end
+  local holder, line, box = landing.holder, landing.line, landing.box
+  if holder and holder.rect then
+    outline(surface, self, holder, "accent", 2)
+  end
+  if holder and line then
+    local ax, ay = self:toScreen(tools.nodeToWorld(holder, line[1], line[2]))
+    local bx, by = self:toScreen(tools.nodeToWorld(holder, line[3], line[4]))
+    gpu.line(surface, ax, ay, bx, by, 4, "accent")
+  end
+  local parent = self.byPath[landing.parent.path]
+  if box then
+    outline(surface, self, { place = parent and parent.place or tools.IDENTITY, rect = box }, "accent", 1)
+  end
+end
+
+-- The thin lines of what a drag is in line with (DESIGN 13.3), which keep one pixel at any zoom.
+---@param self onlr.editor.View
+---@param lines number[][]? in the world: x1, y1, x2, y2
+local function drawLines(self, surface, lines)
+  for _, line in ipairs(lines or {}) do
+    local ax, ay = self:toScreen(line[1], line[2])
+    local bx, by = self:toScreen(line[3], line[4])
+    gpu.fill(surface, ax, ay, math.max(1, bx - ax), math.max(1, by - ay), "info")
+  end
+end
+
 -- A sentence about what the view does now, at its bottom left: the lines that do not fit go up.
 local function drawNote(surface, sentence, w, h)
   local size = fields.textSizes()
@@ -590,6 +624,8 @@ function viewdraw.draw(self, surface, picking)
     gpu.outline(surface, x, y, math.abs(d.x - d.startX), math.abs(d.y - d.startY), 1, "accent")
   end
   drawTiles(self, surface)
+  drawLanding(self, surface)
+  drawLines(self, surface, d and d.lines or self.landing and self.landing.lines)
   viewicons.drawNames(self, surface, w, h)
   drawPicture(self, surface)
 
@@ -702,7 +738,7 @@ function viewdraw.applyMessage(view, kind, message, block, size)
     view.error = nil
     view.panel:redraw()
     -- the screen that the user chose in the Screens panel is here, so the view shows the whole of it (DESIGN 13.16)
-    local wanted, window = view.screenNext, view.screen and view.screen.window
+    local wanted, window = view.screenNext and screens.chosen(), view.screen and view.screen.window
     if wanted and window and wanted.width == window.width and wanted.height == window.height then
       view.screenNext = nil
       view:fitScreen()

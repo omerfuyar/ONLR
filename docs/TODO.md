@@ -8,10 +8,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Platforms:** Linux, Windows and Android stay active; macOS and iOS wait until a Mac is at hand; Web waits for the future.
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
-Chosen by the owner on 2026-12-31, to be built in this order, each planned with the owner first:
-1. **UI workspace** (under [Editor](#editor)): the node view framed to the screens' sizes, for menus and HUDs.
-
-After them: open package limits, editor polish and later platforms (sections below).
+What the owner chose on 2026-12-31 is built. What comes next is the owner's choice: open package limits, editor polish and later platforms (sections below).
 
 ## Engine
 
@@ -52,7 +49,8 @@ After them: open package limits, editor polish and later platforms (sections bel
   - Files: favorite folders.
   - A panel that cuts a sprite's quad from its sheet.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
-- **Workspaces for later (DESIGN 13.1):** UI (framed to screen sizes), Sound, and an optional Running game workspace.
+- **Workspaces for later (DESIGN 13.1):** Sound, and an optional Running game workspace.
+- **Parts, for later (DESIGN 13.16):** a panel or a column that grows with what is put into it.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 
 ## Export
@@ -97,26 +95,15 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 **Engine and packages**
 
 - **P2 · `packages/onlr/init.lua:38-42` leaks custom manifest matrix keys into `love.conf(t)` (held by UI workspace).** Only copy keys that exist on `t` when copying `manifest.lua` settings into `love.conf(t)` (the `onlr.layers.register` symmetry and error-level fixes are already in `layers.lua`). Size: S.
-- **P2 · Design · `onlr.camera.view` reaches into `onlr.library.life` (`life.mode`) and mutates `posX`/`posY` in `_point()`, and `camera/limits.lua:30` divides by unclamped `camera.zoom`.** `packages/onlr/components/camera/view.lua:5-6, 45-60`, `packages/onlr/components/camera/limits.lua:30` Ways: (A, recommended) expose a small public preview check and non-mutating `camera:getPoint()`, and clamp `math.max(camera.zoom, 0.01)` in `limits.lua:30`; or (B) document `camera/view` as an internal exception in DESIGN 10 while still fixing `limits.lua:30`. Size: S.
-- **P3 · `plugins/onlr/runner/preview.lua:279` still calls `_resetEditor` instead of reserved `resetEditor`.** `resetEditor` is reserved in `component.lua` and DESIGN 6.5, and `flux.tweens` provides `resetEditor` (with temporary `_resetEditor` alias); switch `preview.lua:279` to `resetEditor` and remove the alias once `runner/preview.lua` is free. Size: S.
-
-**Export**
-
-- **P3 · A click on the `.desktop` file of a `.tar.gz` export starts nothing.** `plugins/onlr/export_worker.lua:663` `desktopEntry`: its `Exec` is the program's name alone, which a desktop looks up in `PATH`. In the archive it needs a way to its own folder, or the file only helps those who install it, which a README line should then say. Size: S.
+- **P2 · Design · A component cannot ask whether it runs in the node view.** The engine's own `onlr.camera.view` and `onlr.anchor` read `life.mode` of its library for it (`packages/onlr/components/camera/view.lua`, `anchor.lua`), which a package or a game may not, while `bounds` and a component's other functions run in both places. Ways: (A, recommended) leave it, as `loadEditor`, `updateEditor` and `drawEditor` say what is done there alone, and no package needed it yet; or (B) a public function, such as `onlr.isEditor()`. Size: S.
 
 **Packages and tiles in the editor**
 
 - **P2 · Design · Resizing a tileset's `tileWidth`/`tileHeight` leaves per-tile collision `shapes` unscaled, breaking presets and collision geometry.** `plugins/onlr/tile.lua:356-383, 485-558` Ways: (A, recommended) scale shape coordinates proportionally by `(newW / oldW, newH / oldH)`; (B) keep raw pixel coordinates and warn in Console; or (C) clear shapes and warn. Size: S.
-- **P3 · The Packages panel keeps room for the details though no package is chosen,** so the list is cut while there is room below it. `plugins/onlr/packagepanel.lua`, `chosenScroll`, 230 high always. Size: S.
-- **P3 · A service opens an empty node view for a file that is no node file.** `onlr.openFile` of a tileset shows the view with that name and no word. Open what the file is, as a double click in Files does. Size: S.
-- **P3 · Hovers, tooltips, and messages show words that are not for users.** Doc comments at `packages/onlr/components/grid.lua:538`, `:550`, `:567`, `:615`, `:662` and `packages/flux/components/tweens.lua:508`, plus eight Console messages in `plugins/onlr/tileimport.lua:757, 824, 835, 902, 985, 1080, 1119, 1133`, end with "(DESIGN ...)"; `plugins/onlr/tools.lua:68` says "Edit shape, bounds, or curve points" (Shape tool doesn't edit curve points); `plugins/onlr/tilepanels.lua:359` names "Built-in packages" and `grid:getTileProperties`; and "declarative", "Monotonic revision counter", "Tangent-space", "Cross-axis", "Type-2" stand in doc comments, tooltips or the guide's package table. Say what each does in plain English. Size: S.
+- **P3 · Hovers, tooltips, and messages show words that are not for users (remaining files held by UI workspace).** `plugins/onlr/tools.lua:68` says "Edit shape, bounds, or curve points" (Shape tool doesn't edit curve points), and `packages/suit/components/layout.lua:33` says "Cross-axis alignment of child nodes". Say what each does in plain English. Size: S.
 - **P3 · Design · A tile's box stands twice in the inspector.** Collision's "Full box" and the property `collidable` are one value: a click on one changes the other. Either Collision alone holds it, and `collidable` is no longer offered as a property but read from old files, which is simpler to understand; or both stay, and the property's row says that Collision sets it. Size: S.
 - **P3 · Design · A tile's frames move with ↑ and ↓, and no other list of the inspector can be put in another order.** Either every list gets a way to do it, by a drag of its item's name as a component's heading drags, and the tile's frames the same one; or the frames keep their arrows, as only they need an order. Size: M or none.
 
-**Runner and link**
-
-- **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
-
 **Documents**
 
-- **P3 · Doc/code drift in `docs/DESIGN.md`, `docs/design/`, and `docs/GUIDE.md`.** `docs/design/06-editor.md:36, 40` omits `squashfs.lua`, `shapetool.lua`, and `nodeviewicons.lua` (`docs/DESIGN.md:34` omits `export_worker.lua` and `squashfs.lua`); `docs/design/05-runner.md:47-82` omits `shaderClock` and `check`/`checkAnswer`; `docs/design/05-runner.md:20` has an untracked Windows taskbar `(TODO)`; `docs/design/06-editor.md:363` claims every tile change redraws every view (only matching views reload); and `docs/GUIDE.md:188-201` introduces a tileset snippet as showing animations though it has no `animation` field. Size: S.
+- **P3 · Doc/code drift in sections held by UI workspace.** `docs/design/06-editor.md:36, 40` omits `squashfs.lua`, `shapetool.lua`, and `nodeviewicons.lua`; `docs/design/05-runner.md:20` has an untracked Windows taskbar `(TODO)`. Size: S.

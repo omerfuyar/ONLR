@@ -724,6 +724,33 @@ local function packageNodeTest(test)
       end
     end
   end, 10, "a package's node file opens in a node view")
+
+  -- onlr.openFile on a non-node file opens it where it is edited (never in an empty node view), and ignores missing files (DESIGN 13.7).
+  test.call("onlr.openFile", "tilesets/tiles.lua")
+  test.waitUntil(function()
+    local pal = panelOf(test, "onlr.palette", 4)
+    return pal and test.panel(pal).test.tileset == "tilesets/tiles.lua"
+  end, 10, "onlr.openFile of a tileset opens it in the palette")
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.view" then
+      check(test.panel(panel.id).test.file ~= "tilesets/tiles.lua", "onlr.openFile of a tileset opens no node view for it")
+    end
+  end
+  local viewsBefore = 0
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.view" then
+      viewsBefore = viewsBefore + 1
+    end
+  end
+  test.call("onlr.openFile", "tilesets/gone.lua")
+  test.wait(0.2)
+  local viewsAfter = 0
+  for _, panel in ipairs(test.panels()) do
+    if panel.type == "onlr.view" then
+      viewsAfter = viewsAfter + 1
+    end
+  end
+  check(viewsAfter == viewsBefore, "onlr.openFile of a missing non-node file opens no node view")
 end
 
 -- New tileset's form (DESIGN 13.1, 13.10): the Tileset bar's button opens it below the bar, with the project's first image chosen and the

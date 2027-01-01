@@ -57,6 +57,22 @@ return {
     check(#state().dynamicRequires == 0 and state().rects.showDynamic == nil,
       "no dynamic require warning before dynamic scripts exist")
 
+    -- Without a chosen package, the details prompt stays compact instead of reserving 230 px (DESIGN 13.11).
+    local emptyScroll = assert(state().rects.chosenScroll, "Packages panel shows details prompt")
+    local emptyList = assert(state().rects.packages, "Packages panel shows list")
+    check(emptyScroll.height < 60, "unselected Packages details prompt is compact, not " .. tostring(emptyScroll.height))
+    test.screenshot("packages-unselected.png")
+    do
+      local tick = assert(state().rects["tick:audio"], "Packages panel lists audio")
+      local p = test.rect(packagesId)
+      test.click(p.x + tick.x + tick.width + 40, p.y + tick.y + tick.height / 2)
+      check(waitUntil(test, function()
+        return state().chosen == "audio" and state().rects.chosenScroll and state().rects.chosenScroll.height >= 200
+      end), "choosing a package expands details scroll area")
+      check(state().rects.packages.height < emptyList.height - 100, "list gives room to details only while a package is chosen")
+      test.screenshot("packages-selected.png")
+    end
+
     help.write("components/loader.lua", [[
 -- require(commented_out)
 local note = "require(in_a_string)"
@@ -277,8 +293,13 @@ return {
 
       -- Wait for the disk watch to see the user packages, and verify NO network request happened automatically
       check(waitUntil(test, function()
-        return state().rects["tick:coolpkg"] ~= nil and state().rects["tick:tarpkg"] ~= nil and state().rects["tick:pagepkg"] ~= nil
-      end), "Packages panel lists all three installed user packages")
+        for _, name in ipairs({ "coolpkg", "tarpkg", "pagepkg", "httppkg" }) do
+          if state().rects["tick:" .. name] == nil then
+            return false
+          end
+        end
+        return true
+      end), "Packages panel lists all four installed user packages")
       check(read(server .. "log.txt") == "", "no network check runs before Check updates is clicked")
 
       -- Click Check updates

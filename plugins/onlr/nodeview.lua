@@ -5,6 +5,7 @@
 -- shapetool.lua, pointer input and drops in nodeviewinput.lua.
 
 local ecs = require("ecs")
+local fs = require("fs")
 local project = require("project")
 local services = require("services")
 local format = require("format")
@@ -17,8 +18,10 @@ local tools = require("nodeviewtools")
 local shapetool = require("shapetool")
 local viewdraw = require("nodeviewdraw")
 local viewinput = require("nodeviewinput")
+local viewdrop = require("nodeviewdrop")
 local viewicons = require("nodeviewicons")
 local screens = require("screens")
+local parts = require("parts")
 
 -- The graph panel's queries, which graph.lua gives as it loads, as it requires this file: the graph of a kind shown last, and the
 -- focused graph panel (DESIGN 13.9). Until then, there is none. diagrams are queries of the focused panel that draws a component's values:
@@ -71,13 +74,14 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field lastDown table? where the Shape tool's last press was, so a second one there, which the system counts as a double click, adds a point
 ---@field point { type: string, name: string?, index: integer? }? the point that the Shape tool clicked last, which Delete removes
 ---@field picker boolean? whether its title's dropdown chooses what it shows, as the Script workspace's does (DESIGN 13.9)
----@field pickerKind "script"|"tile"? what its dropdown lists: the node files that use the ira-script, or those that hold a grid (DESIGN 13.10)
+---@field pickerKind "script"|"tile"|"ui"? what its dropdown lists: the node files that use the ira-script, those that hold a grid (DESIGN 13.10), or those that hold an interface (13.16)
 ---@field follow boolean? while it has the dropdown: whether it follows the Node workspace, the node file of the node view without one that had the focus last
 ---@field pickerHover true? whether the pointer is over the dropdown
 ---@field pickerPress true? whether the first button was pressed on the dropdown
 ---@field lost string? the node file that it showed until the file went, which it shows again once it comes back (DESIGN 13.6)
 ---@field overlays table<string, false> what the view leaves out, of OVERLAYS by id; what it does not name shows (DESIGN 13.3)
 ---@field externalDrop true? whether files from outside the project are hovering over the view
+---@field landing onlr.editor.Landing? where what is dragged over the view goes when it drops (DESIGN 13.3)
 ---@field glide ecs.Timer? active framing glide timer
 ---@field tileDrag table? active tile tool stroke or drag
 ---@field hoverPos number[]? hovered pointer position for tile preview, in layout units
@@ -87,8 +91,7 @@ ecs.event.declare("overlays", "The node view that had the focus last, or what it
 ---@field live boolean? whether the view shows the running game
 ---@field background string? the project's background, as "#rrggbb", from the last frame; black until one came
 ---@field screen onlr.GameScreen? the game's screen, from the last frame: the running game's, or the one that the chosen window gives it
----@field screenNext onlr.editor.Screen? the screen that the view shows the whole of once a frame has it, as one that was just chosen in the
----Screens panel
+---@field screenNext boolean? show the whole of the chosen screen once a frame has it, as when one was just chosen in the Screens panel
 ---@field markers table? the nodes without bounds, by their icons, which nodeviewicons.lua keeps
 ---@field pointerX number? where the pointer is over the view, in layout units; nil while it is not
 ---@field pointerY number?
@@ -278,6 +281,10 @@ local refollow
 ---has the file after (DESIGN 12.6).
 ---@param file string?
 function View:show(file)
+  -- an interface is laid out on the whole screen, so the UI workspace's view shows all of it at first (DESIGN 13.16)
+  if self.pickerKind == "ui" and file and file ~= self.file then
+    self.screenNext = true
+  end
   self.file, self.lost = file, nil
   local chosen = project.chosen()
   local paths = file and chosen.file == file and chosen.paths or {}
@@ -393,8 +400,8 @@ function View:choosePicked(follow, file)
   if file ~= self.file then
     self:show(file)
     -- the new file's nodes come from the preview a moment later, and the view frames them all then, as F does (13.3), so a file
-    -- that is not where the view looked shows at once
-    self.frameNext = true
+    -- that is not where the view looked shows at once; the UI workspace's shows the whole screen in place of them (13.16)
+    self.frameNext = self.pickerKind ~= "ui" or nil
   else
     self:title()
   end
@@ -404,8 +411,18 @@ function View:choosePicked(follow, file)
   self.panel:redraw()
 end
 
+-- What the dropdown of the Tile and the UI workspace's view lists, each by its view's kind (DESIGN 13.10, 13.16).
+local HOLDERS = {
+  tile = { heading = "Node files with a grid", none = "No node file has a grid", tip = "Add an onlr.grid component to a node to paint tiles",
+    files = function()
+      return project.nodeFilesWith("onlr.grid")
+    end },
+  ui = { heading = "Node files with an interface", none = "No node file has an interface", tip = "Add a part, such as a button, from Parts",
+    files = parts.nodeFiles },
+}
+
 -- The dropdown of a view's title: Follow Node workspace, then the node files that use the ira-script of the graph panel that had the focus
--- last, or, in the Tile workspace, those that hold a grid, the shown one checked (DESIGN 13.9, 13.10).
+-- last, or, in the Tile and the UI workspace, those that hold a grid or an interface, the shown one checked (DESIGN 13.9, 13.10, 13.16).
 function View:openPicker()
   local entries = {
     { label = "Follow Node workspace", checked = self.follow == true, tooltip = "Show the node file that the Node workspace shows",
@@ -414,17 +431,17 @@ function View:openPicker()
       end },
     { line = true },
   }
-  if self.pickerKind == "tile" then
-    entries[#entries + 1] = { label = "Node files with a grid", heading = true }
-    local holders = project.nodeFilesWith("onlr.grid")
-    for _, path in ipairs(holders) do
+  local holders = HOLDERS[self.pickerKind]
+  if holders then
+    entries[#entries + 1] = { label = holders.heading, heading = true }
+    local files = holders.files()
+    for _, path in ipairs(files) do
       entries[#entries + 1] = { label = path, checked = not self.follow and self.file == path, onClick = function()
         self:choosePicked(false, path)
       end }
     end
-    if not holders[1] then
-      entries[#entries + 1] = { label = "No node file has a grid", enabled = false,
-        tooltip = "Add an onlr.grid component to a node to paint tiles" }
+    if not files[1] then
+      entries[#entries + 1] = { label = holders.none, enabled = false, tooltip = holders.tip }
     end
     return self.panel:openMenu(entries)
   end
@@ -458,6 +475,18 @@ local function openFile(file, paths)
   local view = viewOf(file, true)
   if not view and shared.isGone(file) then
     return
+  end
+  -- the UI workspace's view is the large one there, so it takes a node file that is opened in that workspace (DESIGN 13.16)
+  local here = ecs.workspace.getCurrent()
+  for _, own in pairs(views) do
+    if own.pickerKind == "ui" and own.visible and own.panel.workspace == here then
+      if paths then
+        project.choose(file, paths)
+      end
+      own:choosePicked(own.follow == true and mainFile() == file, file)
+      ecs.layout.focus(own.panel)
+      return
+    end
   end
   -- A node view that shows no file takes it; a view with a dropdown shows what it chooses (DESIGN 13.9).
   local empty = not view and firstView(function(other) return not other.file end) or nil
@@ -552,9 +581,8 @@ View.tileAct = tools.tileAct
 View.tilePointer = tools.tilePointer
 View.dropImages = viewdraw.dropImages
 View.empty = viewdraw.empty
-View.dropPlace = viewinput.dropPlace
-View.ghostAt = viewinput.ghostAt
-View.drop = viewinput.drop
+View.dragOver = viewdrop.over
+View.drop = viewdrop.drop
 View.fit = viewinput.fit
 View.fitScreen = viewinput.fitScreen
 View.glideTo = viewinput.glideTo
@@ -605,8 +633,10 @@ function View.create(panel, saved, version)
   -- a view whose state names follow has the dropdown, as the preset gives the Script workspace's (DESIGN 13.9)
   if type(saved) == "table" and type(saved.follow) == "boolean" then
     self.picker, self.follow = true, saved.follow
-    -- the Tile workspace's lists the node files that hold a grid, the Script workspace's those that use its ira-script (DESIGN 13.10)
-    self.pickerKind = saved.kind == "tile" and "tile" or "script"
+    -- the Tile workspace's lists the node files that hold a grid, the UI workspace's those that hold an interface, and the others' those that
+    -- use the Script workspace's ira-script (DESIGN 13.10, 13.16)
+    self.pickerKind = HOLDERS[saved.kind] and saved.kind or "script"
+    self.screenNext = self.pickerKind == "ui" and not saved.zoom or nil
     -- its world starts below the bar, so the window's frame and its name show whole
     if saved.y == nil then
       self.y = self.y - HEADER
@@ -623,7 +653,7 @@ function View.create(panel, saved, version)
     self.file = project.manifest() and project.manifest().startNode
   end
   views[panel] = self
-  panel:acceptDrops({ "file-list" })
+  panel:acceptDrops({ "file-list", "onlr.part" })
   self:title()
   return self
 end
@@ -670,9 +700,9 @@ function View:event(event)
       self.panel:redraw()
     end
   elseif kind == "dragOver" then
-    self:ghostAt(event)
+    self:dragOver(event)
   elseif kind == "dragLeave" then
-    self:ghostAt(nil)
+    self:dragOver(nil)
   elseif kind == "drop" then
     self:drop(event)
   elseif self.picker and not self.drag and not self.tileDrag and not self.press
@@ -712,7 +742,11 @@ end
 
 -- what the view reads back when it opens again: its file, place, zoom, overlays and, in a picker, what it follows (DESIGN 13.3)
 function View:saveState()
-  local state = { file = not self.follow and self.file or nil, x = self.x, y = self.y, zoom = self.zoom }
+  local state = { file = not self.follow and self.file or nil }
+  -- one that waits for the screen that it shows, as one that was not seen yet, has no place of its own to keep
+  if not self.screenNext then
+    state.x, state.y, state.zoom = self.x, self.y, self.zoom
+  end
   if next(self.overlays) then
     state.overlays = format.copy(self.overlays)
   end
@@ -724,13 +758,17 @@ function View:saveState()
 end
 
 -- what a test reads of the view, which no session keeps: why it cannot show its file, whether the preview drew it, a drop from another
--- application that hovers, the Shape tool's handles, the icons with the names under the pointer, and where the picture of the game's
--- screen is (OpenECS DESIGN 4.1)
+-- application that hovers, where what is dragged over it goes, what a drag is in line with, the Shape tool's handles, the icons with the names under the pointer, and where
+-- the picture of the game's screen is (OpenECS DESIGN 4.1)
 function View:testState()
   local state = self:saveState()
   state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
+  state.gliding = self.glide ~= nil or nil
+  local landing = self.landing
+  state.landing = landing and { parent = landing.parent.path, index = landing.index, holds = landing.holder ~= nil, line = landing.line, box = landing.box } or nil
+  state.lines = self.drag and self.drag.lines or landing and landing.lines or nil
   local x, y, width, height = viewdraw.pictureRect(self)
   state.camera = x and { x = x, y = y, width = width, height = height } or nil
   return state
@@ -1062,7 +1100,7 @@ local function showScreen(workspace)
   if screen and screen.window.width == wanted.width and screen.window.height == wanted.height then
     view:fitScreen()
   else
-    view.screenNext = wanted
+    view.screenNext = true
   end
 end
 
@@ -1085,7 +1123,26 @@ local function setOverlay(id, on)
 end
 
 functions = {
-  openFile = { sig = "void(string file)", doc = "Open a node file in a node view", fn = function(file)
+  openFile = { sig = "void(string file)", doc = "Open a project file where it is edited (node files in a node view, other files in their editor)", fn = function(file)
+    if type(file) ~= "string" or file == "" then
+      return
+    end
+    if not project.isNodeFile(file) then
+      if shared.isGone(file) then
+        return
+      end
+      if not project.file(file) and not fs.info(project.folder() .. file) then
+        console.add(file .. ": no such file", "warn", nil, "onlr")
+        return
+      end
+      local kind = fs.kindOf(file)
+      if kind and kind.name == "onlr.node" then
+        shared.openOther(file)
+      else
+        shared.openFile(file)
+      end
+      return
+    end
     openFile(file)
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
@@ -1240,6 +1297,9 @@ functions = {
   end },
   toolShape = { sig = "void()", doc = "Shape tool, which drags a shape's corners and edges, and a property's points", fn = function()
     project.setTool("shape")
+  end },
+  toggleLines = { sig = "void()", doc = "Turn lining nodes up with others while you drag them on or off", fn = function()
+    project.setSetting("lines", project.setting("lines") ~= true)
   end },
   pivotOwn = { sig = "void()", doc = "Rotate and scale each node around its own origin", fn = function()
     project.setSetting("pivot", "own")

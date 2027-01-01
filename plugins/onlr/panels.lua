@@ -37,6 +37,8 @@ end
 ecs.key.bind("onlr.hierarchy", "Delete", "onlr.deleteChosen")
 ecs.key.bind("onlr.hierarchy", "Backspace", "onlr.deleteChosen")
 ecs.key.bind("onlr.hierarchy", "Ctrl+D", "onlr.duplicateChosen")
+ecs.key.bind("onlr.hierarchy", "Ctrl+C", "onlr.copyChosen")
+ecs.key.bind("onlr.hierarchy", "Ctrl+V", "onlr.pasteChosen")
 ecs.key.bind("onlr.hierarchy", "H", "onlr.hideChosen")
 ecs.key.bind("onlr.hierarchy", "F2", "onlr.renameNode")
 -- Escape ends a pick of a node in every panel of ONLR's, wherever the focus went while it waits (DESIGN 13.4)

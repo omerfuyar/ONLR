@@ -86,10 +86,13 @@ local function exportTest(test)
   check(not love:find("packages/onlr/library/graph.lua", 1, true) and not love:find("packages/onlr/library/wires.lua", 1, true)
     and not love:find("packages/onlr/library/blocks/", 1, true) and love:find(" packages/onlr/library/component.lua\n")
     and not love:find("annotations.lua", 1, true), "without the graph compiler:\n" .. love)
-  -- with a graph, the export holds the compiler, and none holds the script templates (DESIGN 13.7), or what an AI agent reads (DESIGN 13.15)
+  -- with a graph, the export holds the compiler, and none holds the script templates (DESIGN 13.7), a package's parts (DESIGN 13.16), or what an AI
+  -- agent reads (DESIGN 13.15)
   test.call("onlr.newGraph", "ira-scripts/kept.lua")
   help.makeFolder(test, "templates")
   help.write("templates/enemy.lua", "return {}\n")
+  help.makeFolder(test, "packages/demo/parts")
+  help.write("packages/demo/parts/door.lua", 'return { format = 1, id = "d00r00", name = "Door" }\n')
   help.write("AGENTS.md", "# Our game\n")
   test.wait(0.3)
   test.call("onlr.exportLove")
@@ -99,7 +102,9 @@ local function exportTest(test)
     and love:find(" packages/onlr/library/wires.lua\n", 1, true) and love:find(" packages/onlr/library/blocks/math.lua\n", 1, true),
     "a project of a graph holds the compiler:\n" .. love)
   check(not love:find(" templates/", 1, true) and not love:find("AGENTS.md", 1, true), "without the script templates and AGENTS.md:\n" .. love)
+  check(not love:find("packages/demo/parts/", 1, true), "without the parts of a package:\n" .. love)
   help.remove(test, "templates")
+  help.remove(test, "packages/demo")
   os.remove("AGENTS.md")
   -- an export asked from outside goes where the call says, holds neither that folder nor the one of the panel, and leaves the panel's as it is
   local other = help.act(test, "exportGame", "love", { folder = "builds" })
@@ -335,6 +340,10 @@ local function exportTest(test)
     check(not linux["Editor/love.svg"], "custom icon replaces LÖVE's stock love.svg in .tar.gz")
     check(linux["Editor/Editor.desktop"] and linux["Editor/Editor.desktop"].data:find("Icon=Editor\n", 1, true) ~= nil,
       "the Linux .tar.gz .desktop points at Icon=Editor")
+    check(linux["Editor/README.txt"]
+      and linux["Editor/README.txt"].data:find("./Editor", 1, true) ~= nil
+      and linux["Editor/README.txt"].data:find("Editor.desktop", 1, true) ~= nil,
+      "the Linux .tar.gz holds README.txt explaining how to run the game and install Editor.desktop")
   end
 
   -- Linux .AppImage (default format): refuses without AppImage runtime, downloads once, then writes ELF stub + SquashFS 4.0.
@@ -372,6 +381,7 @@ local function exportTest(test)
       "the .AppImage holds Editor.desktop with game name and icon")
     check(not sqfs["love.desktop"] and not sqfs["love.svg"] and not sqfs["share/applications/love.desktop"]
       and not sqfs["share/pixmaps/love.svg"], "the .AppImage strips LÖVE's stock desktop and icon files")
+    check(not sqfs["README.txt"], "the .AppImage does not include the .tar.gz README.txt")
   end
   -- Clearing onlr.appimageRuntime disables fallback, and a quoted path works as with other runtime settings.
   os.remove("out/Editor-linux-x86_64.AppImage")

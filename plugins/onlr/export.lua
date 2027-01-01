@@ -15,6 +15,7 @@ local android = require("android")
 local runners = require("runners")
 local fields = require("fields")
 local links = require("links")
+local parts = require("parts")
 local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
@@ -310,9 +311,9 @@ local function isCompiler(path)
 end
 
 ---The files that an export holds: every file of the project, apart from those whose name starts with a dot, what exclude
----in the manifest names, the script templates, AGENTS.md, the folders inside the project where exports go, and the graph
----compiler when the project holds no graph (DESIGN 14.1). Only paths are collected so the export worker streams the bytes off
----the editor's thread.
+---in the manifest names, what is for the editor alone, which is the script templates, the packages' parts and AGENTS.md, the folders
+---inside the project where exports go, and the graph compiler when the project holds no graph (DESIGN 14.1). Only paths are collected so
+---the export worker streams the bytes off the editor's thread.
 ---@return {name: string, path: string}[] files in the order of their names
 local function collectPaths()
   local root = project.folder()
@@ -346,7 +347,7 @@ local function collectPaths()
           if not skip[path .. "/"] and not excluded(path .. "/") then
             walk(path .. "/")
           end
-        elseif not excluded(path) and not scripttemplates.isTemplate(path) and path ~= "AGENTS.md" then
+        elseif not excluded(path) and not scripttemplates.isTemplate(path) and not parts.isPart(path) and path ~= "AGENTS.md" then
           files[#files + 1] = { name = path, path = root .. path }
         end
       end
@@ -1173,7 +1174,7 @@ local function needs(target)
     local appPath, aiMessage, aiDownload = runtimes.findAppImage()
     need(rows, appPath ~= nil, "AppImage runtime", appPath, aiDownload and ui.button(runtimes.downloading("appimage-x86_64") and "Downloading…" or
       ("Download" .. (aiDownload.size and " " .. megabytes(aiDownload.size) or "")),
-      { id = "download:appimage", tooltip = "Download the AppImage Type-2 runtime from " .. aiDownload.url,
+      { id = "download:appimage", tooltip = "Download the AppImage runtime from " .. aiDownload.url,
         onClick = downloadAppImage }) or nil)
     if not appPath then
       if not missingText then
@@ -1363,7 +1364,7 @@ local functions = {
   downloadLinuxRuntime = { sig = "void()", doc = "Download the Linux LÖVE runtime", fn = function()
     downloadRuntime("linux-x86_64")
   end },
-  downloadAppImageRuntime = { sig = "void()", doc = "Download the AppImage Type-2 runtime for Linux AppImage exports", fn = downloadAppImage },
+  downloadAppImageRuntime = { sig = "void()", doc = "Download the AppImage runtime for Linux AppImage exports", fn = downloadAppImage },
   downloadWindowsRuntime = { sig = "void()", doc = "Download the Windows LÖVE runtime", fn = function()
     downloadRuntime("windows-x86_64")
   end },

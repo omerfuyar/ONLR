@@ -26,6 +26,8 @@ return {
     end
 
     help.ready(test)
+    -- a drag goes where the pointer does, and not onto a line with another node, which editortest_lines.lua tests
+    test.call("onlr.setSetting", "lines", false)
     help.waitTypes(test, { "thing", "onlr.shape" })
     test.call("onlr.pivotOwn")
 
@@ -336,10 +338,9 @@ return {
       check(keysOf[label] == keys, ("%s shows its key, and not %s"):format(label, tostring(keysOf[label])))
     end
     test.key("Escape")
-    -- so does Rename, the second entry of the node's menu, after Add child
+    -- so does Rename in the node's menu
     test.click(rx, ry, 3)
-    test.key("Down")
-    test.key("Return")
+    test.choose("Rename")
     test.wait()
     test.text("Head")
     test.key("Return")

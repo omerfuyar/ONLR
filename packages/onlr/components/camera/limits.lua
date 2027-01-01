@@ -23,15 +23,22 @@ local function keep(v, lo, size, half)
   return math.max(lo + half, math.min(lo + size - half, v))
 end
 
+-- The nearest point to one where the camera shows nothing past the rectangle.
+---@param x number
+---@param y number
+---@return number x, number y
+function Limits:_keep(x, y)
+  local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
+  local w, h = camera:_shown()
+  local cos, sin = math.abs(math.cos(camera.rot)), math.abs(math.sin(camera.rot))
+  local hw, hh = (w * cos + h * sin) / 2, (w * sin + h * cos) / 2
+  return keep(x, self.x, self.width, hw), keep(y, self.y, self.height, hh)
+end
+
 --- Clamp the camera position inside the configured bounds.
 function Limits:clamp()
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
-  local w, h = camera:getSize()
-  w, h = w / camera.zoom, h / camera.zoom
-  local cos, sin = math.abs(math.cos(camera.rot)), math.abs(math.sin(camera.rot))
-  local hw, hh = (w * cos + h * sin) / 2, (w * sin + h * cos) / 2
-  camera.posX = keep(camera.posX, self.x, self.width, hw)
-  camera.posY = keep(camera.posY, self.y, self.height, hh)
+  camera.posX, camera.posY = self:_keep(camera.posX, camera.posY)
 end
 
 function Limits:enable()

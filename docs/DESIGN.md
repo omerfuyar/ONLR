@@ -31,7 +31,7 @@ This document explains how ONLR is built: its parts, the project's files, the en
 | 11. Libraries               | [design/04-packages.md](design/04-packages.md#11-libraries)                             | `packages/`                                                                   |
 | 12. The runner and the link | [design/05-runner.md](design/05-runner.md#12-the-runner-and-the-link)                   | `plugins/onlr/runner/`, `plugins/onlr/link.lua`, `runnerlink.lua`, `runners.lua` |
 | 13. The editor              | [design/06-editor.md](design/06-editor.md#13-the-editor)                                | `plugins/onlr/`, `preset.lua`                                                 |
-| 14. Export                  | [design/07-export-and-tests.md](design/07-export-and-tests.md#14-export)                | `plugins/onlr/export.lua`, `android.lua`, `exe.lua`                           |
+| 14. Export                  | [design/07-export-and-tests.md](design/07-export-and-tests.md#14-export)                | `plugins/onlr/export.lua`, `export_worker.lua`, `squashfs.lua`, `android.lua`, `exe.lua` |
 | 15. LÖVE                    | [design/07-export-and-tests.md](design/07-export-and-tests.md#15-löve)                  | `plugins/onlr/runtimes.lua`, `.github/scripts/package.sh`                     |
 | 16. Tests                   | [design/07-export-and-tests.md](design/07-export-and-tests.md#16-tests)                 | `samples/`, `shuild.c`                                                        |
 | 17. Versions and releases   | [design/07-export-and-tests.md](design/07-export-and-tests.md#17-versions-and-releases) | `.github/release-notes/`, `.github/workflows/release.yml`                     |

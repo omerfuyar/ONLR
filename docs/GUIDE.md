@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`6`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), and **Animation** (sprite sheets, 4.7). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`7`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), **Animation** (sprite sheets, 4.7), and **UI** (menus, 6.6). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -100,7 +100,7 @@ Open **Panel › onlr › Project › Project settings** to edit `manifest.lua` 
 - **Graphics:** **Default filter** (`nearest` or `linear`).
 - **Logic:** **Fixed rate** (`fixedUpdate` steps per second, default `50`).
 - **Layers**, **Collisions** and **Shadows:** Which things touch each other, and which cast a shadow in which light. They show once your project has the `physics`, `bump` or `shadows` package (section 7).
-- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
+- **Editor:** Per-project editor settings stored in `.onlr/editor.lua` (not exported): **Snap**, **Line up**, **Grid**, **X multiplier**, **Y multiplier**, **Rotate step**, and **Scale step** (section 2.1).
 - **AI agents:** **Set up for AI agents** makes the project ready for an agent such as Claude Code (section 2.4).
 
 ## 2. The editor
@@ -125,7 +125,8 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                                                                                                                                                 |
 | **States**                       | **States** workspace       | The chosen node's state machine as a diagram, which you build there (4.6).                                                                                                                                                                                                                                                                   |
 | **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, and the frames and times of its animations (4.7).                                                                                                                                                                                                                                                            |
-| **Screens**                      | **Panel › onlr › Node**    | The node file on phones, a tablet and larger windows, in small live pictures (6.2).                                                                                                                                                                                                                                                          |
+| **Screens**                      | **UI** workspace           | The node file on phones, a tablet and larger windows, in small live pictures (6.2).                                                                                                                                                                                                                                                          |
+| **Parts**                        | **UI** workspace           | Ready buttons, labels, sliders, rows and panels for a menu: click one to add it, or drag it to a place (6.6).                                                                                                                                                                                                                                |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -151,7 +152,7 @@ Common workflows:
 - **Opening a component's script:** Click the file icon at the right of a component's header to open its script in your code editor, or its ira-script in **Script**.
 - **What the editor adds for you:** When ONLR adds something you did not pick yourself, such as a component that another needs or a package, **Console** says what it added.
 - **Scrolling sideways:** Hold `Shift` while you turn the mouse wheel to scroll sideways, in Node view, a graph and **Palette**.
-- **If the node view stops:** The console says why, and it starts again at the next change; after two stops in a row, when you save a script or choose **Game › Restart LÖVE link**. A script that never finishes needs fixing; on a slow computer, raise the setting `onlr.previewTimeout`.
+- **If the node view stops:** The console says why, and it starts again at the next change; after two stops in a row, when you save a script or choose **Game › Restart LÖVE link**. A script that never finishes needs fixing; on a slow computer, raise the setting `onlr.previewTimeout`. If `main.lua` or `conf.lua` is missing, click **Make it** under the message in **Console**.
 - **Themes:** Change `ecs.theme` under **Panel › std › Tool › Settings** (`love` dark default, `loveLight`, `dark`, `light`, high-contrast themes, and more).
 
 ### 2.1 Node view tools
@@ -169,6 +170,7 @@ The **Transform** toolbar controls mouse actions in **Node view**:
 - **Changed your mind?** Press `Escape` while you still drag, and the nodes go back to where they were.
 - **Pivot:** Choose **Own place** (node origin), **Own middle** (image/bounds center, default), or **Selection** (center of all selected nodes).
 - **Snap:** Click the magnet icon (or hold `Ctrl` while dragging) to toggle snapping using the adjacent step field (`px` for Move/Shape, degrees for Rotate, multiplier for Scale). Non-square grids can set **Y multiplier** (e.g. `0.5`) under **Project settings › Editor**.
+- **Lines:** While you move a node or drag its edge, it goes onto a line with the edges and the middle of the nodes near it and of the screen, and a thin blue line shows with what. Zoom in to place it more finely, or turn **Line up** off under **Project settings › Editor**.
 - **Navigation:** Mouse wheel zooms, and `Shift` + wheel moves sideways; middle-drag (or `Alt`-drag) pans; `F` frames selected nodes (or double-click/`Enter` in **Node hierarchy**).
 - **Selection, hide & lock:** Click to select, click again at the same place to select the node under it, `Shift+Click` to add, drag empty space for marquee box. `H` hides and `L` locks nodes in Node view (or toggle the eye/lock icons in **Node hierarchy**). Hidden/locked nodes still render in the running game.
 - **Nodes with nothing to see:** A sound, a timer or an empty node, such as the place where enemies start, shows a small icon of what it is. Click it to select the node, and drag it to move the node; its name shows under the pointer. Where several lie at one place, click again to select the next.
@@ -200,6 +202,7 @@ Tilemaps are regular nodes with an `onlr.grid` component, sorted by **Z** alongs
      tiles = {
        { tile = 2, properties = { collidable = true } },
        { tile = 5, properties = { cost = 4 } },
+       { tile = 8, animation = { { tile = 8, duration = 0.25 }, { tile = 9, duration = 0.25 } } },
      },
    }
    ```
@@ -665,7 +668,7 @@ Enable **Resizable** or **Fullscreen** in **Project settings**, and configure `o
 **Other screens.** Choose the screen that you try the game on in the **Game** toolbar: your window's own size, such as `1280×720 game`, a larger one, a phone or a tablet. The frame in the **Node view** and **Play** both follow it. **Turn** puts the screen on its side, and **Touch** makes your mouse a finger.
 
 - On a phone, the game and the **Node view** show what the phone hides: its notch, its round corners and the bar at the bottom. A thin line in the **Node view** shows the part that stays free. Use `onlr.anchor` to keep a score or a button in it (6.6).
-- **Panel › onlr › Node › Screens** shows the open node file on all these screens at once, and the pictures follow every change. Click one to work on it in the **Node view**.
+- The **Screens** panel of the **UI** workspace shows the open node file on all these screens at once, and the pictures follow every change. Click one to work on it in the **Node view**.
 
 ### 6.3 Shaders
 
@@ -799,16 +802,25 @@ A text that is no id shows as it is, so you can translate a game later. In a scr
 
 ### 6.6 Menus and the interface
 
-**A side of the screen.** Put the node of a score, a button or a picture where you want it, and add `onlr.anchor`. Then choose the side that it keeps to in **Align** and **Valign**: the node stays where it is, and its **Position** counts from that side. A score 10 pixels from the right is 10 pixels from the right on every screen. Under a node with a size, such as a dialog's box, it counts from that box.
+Menus, and what shows over your game such as a score, are nodes like all others. The **UI** workspace (`Alt+W`, `7`) is made for them: ready parts at the left, your screen in the middle, and how it looks on phones and larger windows below. Open your menu's node file there, or choose one in the list above the view.
+
+**Parts.** Click a part in **Parts**, such as **Button**, to add it under the chosen node, or drag it to its place on the screen. Each part is a node of your own, which you change as you like: an update of a package does not touch it. The first part adds the `suit` package to your project.
+
+- Where you drop a part says the side that it keeps to: a button that you drop near the top right corner stays there on every screen.
+- A thin blue line shows when the part is in line with another or with the middle of the screen (section 2.1).
+- **Row**, **Column** and **Panel** line up what is in them. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
+- **Add part** is also in the menu of a right click in **Node hierarchy** and **Node view**, in every workspace.
+
+**A side of the screen.** A part keeps to a side by its `onlr.anchor`. Any node can have one: put the node of a score or a picture where you want it, and add `onlr.anchor`. Then choose the side that it keeps to in **Align** and **Valign**: the node stays where it is, and its **Position** counts from that side. A score 10 pixels from the right is 10 pixels from the right on every screen. Under a node with a size, such as a dialog's box, it counts from that box.
 
 - **stretch** makes the node's `onlr.shape` as wide or as high as the screen, with **Position** as the margin, such as for a bar across the top or a dark background behind a menu.
 - **Safe area** keeps the node clear of a phone's notch and rounded corners. Turn it off for a background.
-- The **Screens** panel shows at once how this looks on phones and larger windows (6.2).
+- A node that you put into a row, a column or a panel loses its anchor, so that it lines up with the others. To keep a button out of the line, such as a × in the corner of a dialog, add `onlr.anchor` to it there.
 
 **A menu:**
 
-1. Make a node with an `onlr.shape`, as large as the menu, and add `suit.layout`. It puts the nodes under it in a column or a row.
-2. Add a node under it for each button, with `suit.button`, `suit.checkbox`, `suit.slider` or `suit.input`. A button in the menu's corner, out of the column, gets an `onlr.anchor`.
+1. Make a node file, such as `nodes/menu.lua`, open it in the **UI** workspace, and click **Panel** in **Parts**.
+2. Click **Button** for each button that your menu needs, and **Checkbox**, **Slider** or **Text field** for its settings. Each goes into the panel, below the last. Set their texts in **Inspector**. To make the panel larger, choose it and drag its edge with the **Shape** tool (`T`).
 3. Give a button's node a script with `clicked`:
 
    ``` lua
@@ -841,7 +853,7 @@ Packages wrap LÖVE libraries as components (DESIGN 11.2):
 | `baton`        | Keyboard/mouse/gamepad action mapping     | `baton.input`                                                                                                                            |
 | `binser`       | Save/load `onlr.saved` state (`write`, `read`, `list`, `info`, `exists`, `remove`) | module: `require("binser.save")` |
 | `bump`         | AABB collision & sliding                  | `bump.body`, `bump.world`                                                                                                                |
-| `flux`         | Property tweening (scripted & declarative with Node view preview) | `flux.tweens`                                                                                                                            |
+| `flux`         | Property tweening (scripted & Inspector-edited with Node view preview) | `flux.tweens`                                                                                                                            |
 | `moonshine`    | Screen effects as shader files            | none: shaders in `effects/` and multi-pass node files in `nodes/`                                                                        |
 | `particles`    | LÖVE particle systems                     | `particles.emitter`                                                                                                                      |
 | `physics`      | Box2D rigid-body physics                  | `physics.body`, `physics.collider`, `physics.joint`, `physics.world`                                                                     |
@@ -920,7 +932,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 | `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                                     | Redo                                                            |
 | `Ctrl+S`                                  | Everywhere                                     | Save all modified files                                         |
 | `Ctrl+K`                                  | Everywhere                                     | Open global search                                              |
-| `Alt+W`, `1`–`6`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, or Animation      |
+| `Alt+W`, `1`–`7`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, Animation, or UI  |
 | `F5`, `F6`                                | Everywhere                                     | Play / Play this node                                           |
 | `F7`, `F8`, `Shift+F5`                    | Everywhere                                     | Pause / Step / Stop                                             |
 | `W`, `E`, `R`, `T`                        | Node view, Transform                           | Move, Rotate, Scale, Shape tools                                |
@@ -936,7 +948,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 | `F2`                                      | Files, Hierarchy, States, Animation            | Rename                                                          |
 | `Ctrl+A`                                  | Files                                          | Select all items in current folder                              |
 | `Alt+Left`/`Right`, `MouseBack`/`Forward` | Files                                          | Folder history back/forward                                     |
-| `Ctrl+C`, `Ctrl+V`                        | Node view, Graph, Animation                    | Copy / Paste                                                    |
+| `Ctrl+C`, `Ctrl+V`                        | Node view, Hierarchy, Graph, Animation         | Copy / Paste                                                    |
 | `Ctrl+A`                                  | Node view, Hierarchy, Graph, States, Animation | Select all                                                      |
 | `Shift+A`                                 | Node view, Hierarchy                           | Select with children                                            |
 | `Shift+A`                                 | Graph, States                                  | Add a block / a state                                           |
@@ -971,6 +983,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 - **Node file:** `.lua` file storing a node subtree under `nodes/`.
 - **OpenECS:** Modular C/Lua application shell powering ONLR's editor.
 - **Package:** Bundled or user library under `packages/` with optional components and node files.
+- **Part:** A ready node that a package gives, such as a button. The editor copies it into your node file, where it is yours to change.
 - **Panel:** Dockable editor view or toolbar.
 - **Project:** Game folder runnable by both LÖVE and ONLR.
 - **Property:** Named value declared by a component with `onlr.property`.

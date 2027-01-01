@@ -237,6 +237,34 @@ local function defaultExclude()
   return found
 end
 
+-- What starts the game in every project (DESIGN 3.1), and LÖVE runs: without them it shows nothing of the project.
+local STARTS = {
+  ["main.lua"] = '-- Code outside functions runs in the editor too, when it draws the node view.\n'
+    .. '-- The game\'s own start goes in love.load.\nrequire("packages.onlr").start()\n',
+  ["conf.lua"] = 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n',
+}
+
+local starts = {}
+
+---The files that start the game and that the project lacks, such as after someone deleted main.lua (DESIGN 12.1).
+---@return string[]
+function starts.missing()
+  local folder, missing = cache.P and cache.P.folder, {}
+  for _, name in ipairs({ "main.lua", "conf.lua" }) do
+    if folder and not fs.info(folder .. name) then
+      missing[#missing + 1] = name
+    end
+  end
+  return missing
+end
+
+---Writes the files that start the game and that the project lacks, as a new project has them.
+function starts.make()
+  for _, name in ipairs(starts.missing()) do
+    format.writeFile(cache.P.folder .. name, STARTS[name])
+  end
+end
+
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 ---@return boolean made
@@ -264,9 +292,9 @@ local function new(folder, settings)
   local function write(path, text)
     format.writeFile(folder .. path, text)
   end
-  write("main.lua", '-- Code outside functions runs in the editor too, when it draws the node view.\n'
-    .. '-- The game\'s own start goes in love.load.\nrequire("packages.onlr").start()\n')
-  write("conf.lua", 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n')
+  for path, text in pairs(STARTS) do
+    write(path, text)
+  end
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
@@ -380,6 +408,54 @@ local function typeOfFile(path)
       return name
     end
   end
+end
+
+-- The endings of the images that a sprite shows.
+local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
+
+---Whether a file is an image, which makes a sprite when it is dropped on a node (DESIGN 13.3, 13.4).
+---@param path string
+---@return boolean
+local function isImage(path)
+  return IMAGES[(path:match("%.(%w+)$") or ""):lower()] == true
+end
+
+---Puts dropped files into a node file as one change (DESIGN 13.3, 13.4): a script or an ira-script becomes a component of a node, as Add component
+---makes it, a node file an instance, and an image a node with a sprite of it. A file from outside the project is copied in first, after asking.
+---What is not added, the console says.
+---@param file string
+---@param paths string[] the files'
+---@param to onlr.editor.FilesTo
+---@return string[] ids the new nodes'
+local function dropFiles(file, paths, to)
+  local typeNames, entries, listed = {}, {}, {}
+  for _, path in ipairs(paths) do
+    local typeName = typeOfFile(path)
+    local inside = not typeName and bringIn(path)
+    if typeName and not listed[typeName] then
+      listed[typeName] = true
+      typeNames[#typeNames + 1] = typeName
+    elseif inside and isNodeFile(inside) then
+      local entry, problem, name = edits.instanceEntry(file, inside, to.x or 0, to.y or 0)
+      entries[#entries + 1] = entry and { entry = entry, name = name }
+      if problem then
+        say(problem, nil, "warn")
+      end
+    elseif inside and isImage(inside) then
+      local name = inside:match("([^/]*)%.%w+$")
+      name = name:sub(1, 1):upper() .. name:sub(2)
+      entries[#entries + 1] = { name = name, entry = { name = name, posX = to.x ~= 0 and to.x or nil, posY = to.y ~= 0 and to.y or nil,
+        components = { onlr = { sprite = { image = inside } } } } }
+    end
+  end
+  if #typeNames > 0 and not to.node then
+    say(#typeNames == 1 and ("Drop %s on a node to add it."):format(typeNames[1]) or "Drop scripts on a node to add them.", nil, "warn")
+  end
+  local made, message = edits.addDropped(file, to, typeNames, entries)
+  if message then
+    say(message, nil, "warn")
+  end
+  return made
 end
 
 local function inTree(file, types)
@@ -562,7 +638,7 @@ local functions = {
       end
     end)
   end },
-  layerNames = { sig = "value<string[]>()", doc = "The names of the project's layers, in the order that the manifest declares them (DESIGN 7.2)", fn = layers.list },
+  layerNames = { sig = "value<string[]>()", doc = "The names of the project's layers, in the order that the manifest declares them", fn = layers.list },
   layerUses = { sig = "value(string name)", doc = "Which nodes use a layer: count, and files, the node files that say so", fn = layers.uses },
   whyLayerStays = { sig = "value(string name)", doc = "Why a layer cannot be removed, such as the nodes that use it, or nil when it can be", fn = layers.whyStays },
   addLayer = { sig = "bool(string name, out string error)", doc = "Add a layer after the others", fn = layers.add },
@@ -606,7 +682,7 @@ local functions = {
   typeOfFile = { sig = "value(string path)", doc = "The component type of a script or an ira-script, by its path in the project or anywhere; nil for another file",
     fn = typeOfFile },
   addScripts = { sig = "value(string file, value paths, value dropped)",
-    doc = "Add the component types of dropped scripts and ira-scripts to nodes as one atomic change; gives how many types (DESIGN 13.4)",
+    doc = "Add the component types of dropped scripts and ira-scripts to nodes as one atomic change; returns how many types were added",
     fn = function(file, paths, dropped)
       local names, seen = {}, {}
       for _, path in ipairs(dropped) do
@@ -692,15 +768,15 @@ local functions = {
     fn = revert },
   moveComponent = { sig = "bool(string file, value paths, string type, string where, string other)",
     doc = "Move the nodes' component of a type to \"before\" or \"after\" another in their order", fn = moveComponent },
-  neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it (DESIGN 6.6)", fn = neededBy },
-  conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
-  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node (DESIGN 6.6)", fn = inTree },
+  neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it", fn = neededBy },
+  conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type", fn = conflictsOf },
+  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node", fn = inTree },
   above = { sig = "bool(string file, string path, value types)",
-    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list) (DESIGN 6.6)", fn = above },
+    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list)", fn = above },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
-  addInstance = { sig = "value<string>(string file, string parent, string base, double x, double y)",
+  addInstance = { sig = "value<string>(string file, string parent, string base, double x, double y, value<integer?> index)",
     doc = "Add an instance of a node file under a node; gives its id, or nil when the base does not load or holds the file itself", fn = addInstance },
   duplicate = { sig = "value(string file, value paths)", doc = "Duplicate nodes; gives the copies' ids", fn = duplicate },
   copyNodes = { sig = "int(string file, value paths)", doc = "Copy nodes", fn = copyNodes },
@@ -845,11 +921,13 @@ part.edit = edit
 function part.refusal()
   return refused
 end
+part.starts = starts
 part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal
 part.topmost = edits.topmost
-part.dropFiles = edits.dropFiles
+part.isImage = isImage
+part.dropFiles = dropFiles
 for name, entry in pairs(functions) do
   part[name] = entry.fn
 end

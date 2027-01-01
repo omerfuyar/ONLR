@@ -398,15 +398,23 @@ local function nodeFilesUsing(path)
   return list
 end
 
--- The node files whose nodes, their instances' among them, have a component of a type, such as the grids that the Tile workspace's
+-- The node files whose nodes, their instances' among them, have a component of one of some types, such as the grids that the Tile workspace's
 -- node view lists (DESIGN 13.10).
----@param typeName string
+---@param ... string the types
 ---@return string[]
-local function nodeFilesWith(typeName)
-  local list = {}
+local function nodeFilesWith(...)
+  local list, types = {}, { ... }
+  local function has(node)
+    for _, name in ipairs(types) do
+      if node.components[name] then
+        return true
+      end
+    end
+    return false
+  end
   for _, file in ipairs(nodeFiles()) do
     for _, node in ipairs(tree(file).order or {}) do
-      if node.components[typeName] then
+      if has(node) then
         list[#list + 1] = file
         break
       end

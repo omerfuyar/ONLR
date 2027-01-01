@@ -21,9 +21,9 @@ Follow.deadzone = onlr.property.vector(0, 0, {
 })
 
 -- The point that the camera goes to: the target's place, kept inside the deadzone. Nil without a target.
----@param self onlr.camera.follow
----@param camera onlr.camera.view
-local function aim(self, camera)
+---@return number? x, number? y
+function Follow:_aim()
+  local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
   local target = self.target
   if not target or target:isDestroyed() then
     return nil
@@ -56,7 +56,7 @@ end
 --- Snap the camera immediately to its target.
 function Follow:snap()
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
-  local x, y = aim(self, camera)
+  local x, y = self:_aim()
   if x and y then
     camera.posX, camera.posY = x, y
     limit(self)
@@ -69,7 +69,7 @@ end
 
 function Follow:lateUpdate(dt)
   local camera = self.node.components.onlr.camera.view --[[@as onlr.camera.view]]
-  local x, y = aim(self, camera)
+  local x, y = self:_aim()
   if not x or not y then
     return
   end

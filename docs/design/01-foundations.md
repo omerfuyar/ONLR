@@ -80,7 +80,7 @@ mygame/
 ```
 
 - LÖVE's file functions and its `require` read a game's files only from the game's own folder. So the engine and the files that start it are in the project, and `love mygame` runs it.
-- The editor writes `main.lua` and `conf.lua` once, when it makes the project. They are the user's afterwards:
+- The editor writes `main.lua` and `conf.lua` once, when it makes the project, and again when the user asks for one that is missing (12.1). They are the user's afterwards:
 
   ``` lua
   -- main.lua

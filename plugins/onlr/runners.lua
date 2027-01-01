@@ -228,6 +228,9 @@ ecs.setting.declare({
 
 -- The preview
 
+-- The seconds that LÖVE has to start and to run main.lua, which a slow computer needs more of than any answer.
+local START_TIME = 30
+
 -- An answer that the runner owes from now, unless it owed it already: the time is the first ask's, so asking again, such as at
 -- each step of a pan, does not put it off.
 local function owe(runner, key)
@@ -412,7 +415,7 @@ end
 function runners.askCheck(files, done)
   runners.wantPreview()
   if not preview then
-    done({ ok = false, checked = files, errors = { { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } } })
+    done({ ok = false, checked = files, errors = { { message = runners.down or "The node preview is not running: Restart LÖVE link, in the Game menu." } } })
     return
   end
   nextCheckId = nextCheckId + 1
@@ -433,7 +436,7 @@ end
 function runners.askBuild(path, done)
   runners.wantPreview()
   if not preview then
-    done({ error = { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } })
+    done({ error = { message = runners.down or "The node preview is not running: Restart LÖVE link, in the Game menu." } })
     return
   end
   builds[path] = done
@@ -470,6 +473,19 @@ function runners.loveMissing()
   return runtimes.love() == nil, downloading
 end
 
+local MAKE_IT = " Click Make it in the Console."
+
+-- The console says what the project lacks to start, with a link that makes it, as a new project has it.
+---@param why string
+---@param mode "preview"|"game"
+local function sayUnstarted(why, mode)
+  console.add(why, "error", { { text = "Make it", tooltip = "Write " .. table.concat(project.starts.missing(), " and ") .. ", as a new project has it" } }, mode,
+    function()
+      project.starts.make()
+      runners.restartPreview()
+    end)
+end
+
 -- A run without windows shows no node view, so it starts the preview only for a call that asks it something (DESIGN 13.15).
 local wanted = not ecs.app.isHeadless()
 
@@ -479,9 +495,18 @@ function runners.ensurePreview()
   if preview or blocked or not wanted or project.folder() == "" then
     return preview ~= nil
   end
-  preview = start("preview")
+  local why
+  preview, why = start("preview")
   if preview then
     runners.down = nil
+    preview.since = clock
+    ecs.event.emit("onlr.state")
+  elseif why and why .. MAKE_IT ~= runners.down then
+    -- once, not at each view's ask
+    sayUnstarted(why, "preview")
+    runners.down = why .. MAKE_IT
+    failChecks(why)
+    runners.onView("down", { message = runners.down })
     ecs.event.emit("onlr.state")
   end
   return preview ~= nil
@@ -1037,7 +1062,11 @@ function runners.play(startPath, held)
     -- The top node's own file plays as Play does (DESIGN 12.1).
     startPath = nil
   end
-  game = start("game", startPath, held)
+  local why
+  game, why = start("game", startPath, held)
+  if why then
+    sayUnstarted(why, "game")
+  end
   runners.running = { playing = game ~= nil, paused = false }
   runners.frameTimes = { list = {} }
   unmade, lastChange = {}, 0
@@ -1193,6 +1222,13 @@ local function poll()
           console.add(line, runner.told and "info" or "error", nil, "preview")
         end
         previewEnded("The preview ended.")
+      elseif not runner.ready and clock - runner.since > START_TIME then
+        runner.process:kill(true)
+        printedLast(runner)
+        for _, line in ipairs(runner.output) do
+          console.add(line, "error", nil, "preview")
+        end
+        previewEnded(("The preview did not start in %d seconds. main.lua starts the game with require(\"packages.onlr\").start(), and conf.lua calls its conf."):format(START_TIME))
       elseif overdue(runner) then
         -- a component that never returns, or a computer that draws too slowly: only the user can tell, so the message names the setting
         -- that gives it longer (DESIGN 12.1)

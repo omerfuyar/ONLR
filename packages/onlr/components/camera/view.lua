@@ -49,14 +49,21 @@ function Camera:_point()
   end
   local own = self.node.components.onlr.camera
   if own.follow and own.follow:isEnabled() then
-    own.follow:snap()
+    local toX, toY = own.follow:_aim()
+    x, y = toX or x, toY or y
   end
   if own.limits and own.limits:isEnabled() then
-    own.limits:clamp()
+    x, y = own.limits:_keep(x, y)
   end
-  local startX, startY = self.posX, self.posY
-  self.posX, self.posY = x, y
-  return startX, startY
+  return x, y
+end
+
+-- The size of what the camera shows, in its node's space: its screen's, by its zoom.
+---@return number width, number height
+function Camera:_shown()
+  local w, h = screen(self)
+  local zoom = zoomOf(self)
+  return w / zoom, h / zoom
 end
 
 ---The size of the camera's screen in pixels. Divided by zoom, it is the size of what it shows.
@@ -121,8 +128,7 @@ end
 
 -- The rectangle around what the camera shows, in its node's space.
 function Camera:bounds()
-  local w, h = screen(self)
-  w, h = w / zoomOf(self), h / zoomOf(self)
+  local w, h = self:_shown()
   local cos, sin = math.abs(math.cos(self.rot)), math.abs(math.sin(self.rot))
   local bw, bh = w * cos + h * sin, w * sin + h * cos
   local x, y = self:_point()
@@ -133,8 +139,7 @@ end
 -- It is blue and 3 pixels wide, so it is told from the window's frame, which the node view draws grey and thin; the two are often the
 -- same rectangle.
 function Camera:drawMarks(chosen)
-  local w, h = screen(self)
-  w, h = w / zoomOf(self), h / zoomOf(self)
+  local w, h = self:_shown()
   local cos, sin = math.cos(self.rot), math.sin(self.rot)
   local x, y = self:_point()
   local worldX, worldY = self.node:toWorld(x - cos * w / 2 + sin * h / 2, y - sin * w / 2 - cos * h / 2)

@@ -754,7 +754,7 @@ function import.bringIn(path)
     return nil, tostring(map)
   end
   if map.orientation and map.orientation ~= "orthogonal" then
-    return nil, ("%s is a map of the orientation %s; a grid is orthogonal, so it does not come in (DESIGN 11.7)"):format(path,
+    return nil, ("%s uses %s orientation; grids are orthogonal only, so it cannot be imported"):format(path,
       tostring(map.orientation))
   end
   local folder = normal(project.folder())
@@ -821,7 +821,7 @@ function import.bringIn(path)
       return made[ts]
     end
     if not ts.image then
-      error(("%s: the tileset %s is a collection of images, which a grid does not paint: Tiled's tileset of one image does (DESIGN 11.7)")
+      error(("%s: tileset %s is a collection of images, which grids do not paint; use a single-image tileset in Tiled")
         :format(path, tostring(ts.name)), 0)
     end
     local out = { format = 1, image = bring(ts.image, "images/"), tileWidth = ts.tilewidth, tileHeight = ts.tileheight }
@@ -832,7 +832,7 @@ function import.bringIn(path)
       out.spacing = ts.spacing
     end
     if next(ts.properties or {}) then
-      leave("the tileset %s's own properties, %s, are left: a tileset's tiles have properties, the tileset none (DESIGN 11.7)",
+      leave("tileset %s's own properties (%s) were skipped; only individual tiles have properties",
         tostring(ts.name), names(ts.properties))
     end
     local tiles = {}
@@ -899,7 +899,7 @@ function import.bringIn(path)
       node.components = { onlr = { parallax = parallax } }
     end
     if l.type ~= "tilelayer" and next(l.properties or {}) then
-      leave("the properties of the layer %s, %s, are left: only tile layers hold grid properties (DESIGN 11.7)", node.name,
+      leave("properties of layer %s (%s) were skipped; only tile layers hold grid properties", node.name,
         names(l.properties))
     end
     return node
@@ -982,7 +982,7 @@ function import.bringIn(path)
       leave("%s names %s, which is not a node file of the project, so it is an empty node", where, tostring(file))
     end
     if next(properties) then
-      leave("the properties of %s, %s, are left: an instance's are its node's (DESIGN 13.10)", where, names(properties))
+      leave("properties of %s (%s) were skipped; only object instances carry custom properties", where, names(properties))
     end
     if o.gid then
       local gid, flips = decode(o.gid)
@@ -1077,7 +1077,7 @@ function import.bringIn(path)
       end
     end
     if next(skipped) then
-      leave("some properties of the layer %s, %s, are left: grid properties hold strings, numbers, or booleans (DESIGN 11.7)",
+      leave("some properties of layer %s (%s) were skipped; grid properties hold strings, numbers, or booleans",
         layerName, names(skipped))
     end
     return #out > 0 and out or nil
@@ -1116,7 +1116,7 @@ function import.bringIn(path)
         local first = (map.tilesets or {})[1]
         if not (first and first.image) then
           if next(l.properties or {}) then
-            leave("the properties of the empty layer %s, %s, are left: the map has no tileset for a grid (DESIGN 11.7)",
+            leave("properties of empty layer %s (%s) were skipped; the map has no tileset for a grid",
               node.name, names(l.properties))
           end
           return node
@@ -1130,7 +1130,7 @@ function import.bringIn(path)
       local grids = {}
       for _, ts in ipairs(order) do
         if ts.tilewidth ~= map.tilewidth or ts.tileheight ~= map.tileheight then
-          error(("%s: the tileset %s has tiles of %d by %d, in a map of cells of %d by %d; a grid's cells are its tiles' size, so Tiled's Tileset Properties make them one (DESIGN 11.7)")
+          error(("%s: tileset %s has %dx%d tiles in a map with %dx%d cells; match the tile size in Tiled's Tileset Properties")
             :format(path, tostring(ts.name), ts.tilewidth, ts.tileheight, map.tilewidth, map.tileheight), 0)
         end
         local cells = {}

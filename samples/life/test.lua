@@ -147,6 +147,8 @@ check.run(function()
   check.equal(a.components.onlr.sprite, nil, "the engine's types")
   check.fails(function() return a.components.lgo end, "no component type lgo: did you mean log?", "a misspelt type")
   check.fails(function() return a.components.group.membre end, "no component type group.membre: did you mean group.member?", "a misspelt type in a folder")
+  check.fails(function() return a.components["group.member"] end,
+    "the component group.member is written by the parts of its name: components.group.member, or in a node file group = { member = { } }", "a type as one key")
   check.fails(function() return a.components.member end, "no component type member: did you mean group.member?", "a type without its folder")
   check.fails(function() a:addComponent("Log") end, "did you mean log?", "a type with a capital")
   check.fails(function() a:addComponent("gruop.member") end, "did you mean group.member?", "a misspelt folder")

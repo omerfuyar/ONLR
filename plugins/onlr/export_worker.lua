@@ -679,6 +679,26 @@ local function desktopEntry(displayName, execName, iconName)
   return table.concat(lines, "\n") .. "\n"
 end
 
+-- Explains how to run a Linux .tar.gz export directly or install its .desktop launcher (DESIGN 14.2).
+local function linuxTarReadme(displayName, execName, iconFile)
+  local title = tostring(displayName or execName):gsub("%c", "")
+  if title == "" then
+    title = execName
+  end
+  local runCmd = execName:find('[ \t"\'\\]') and ('"./' .. execName:gsub('["\\]', "\\%0") .. '"') or ("./" .. execName)
+  local lines = {
+    title,
+    "",
+    "Run the game from this folder:",
+    "  " .. runCmd,
+    "",
+    "To add it to your application menu, copy " .. execName .. ".desktop to",
+    "~/.local/share/applications/ and set Exec= (and Icon=) to the full paths",
+    "of ./" .. execName .. (iconFile and (" and ./" .. iconFile) or "") .. " where you unpacked this folder.",
+  }
+  return table.concat(lines, "\n") .. "\n"
+end
+
 -- Stock LÖVE desktop/icon files replaced by the game's own desktop entry and icon.
 local function isLoveBranding(path, hasCustomIcon)
   if path == "love.desktop" or path == "share/applications/love.desktop"
@@ -751,6 +771,11 @@ local function buildLinuxEntries(isAppImage)
   }
   if isAppImage and iconFile then
     entries[#entries + 1] = { name = ".DirIcon", symlink = iconFile }
+  elseif not isAppImage then
+    entries[#entries + 1] = {
+      name = prefix .. "README.txt",
+      sources = { { data = linuxTarReadme(job.displayName, name, iconFile) } },
+    }
   end
   return entries
 end

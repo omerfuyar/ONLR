@@ -43,7 +43,7 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Packages:testState()
-  local ids = { "all", "none", "apply", "cancel", "showUses", "checkUpdates", "showDynamic", "packages",
+  local ids = { "all", "none", "apply", "cancel", "showUses", "checkUpdates", "showDynamic", "packages", "chosenScroll",
     "section:builtin", "section:firstParty", "section:user",
     "packages:builtin", "packages:firstParty", "packages:user" }
   for _, entry in ipairs(project.folder() ~= "" and project.packages() or {}) do
@@ -405,10 +405,9 @@ function Packages:view()
         self.message = nil
       end }),
     }),
-    ui.scroll({ id = "chosenScroll", height = 230, grow = 0 }, {
-      chosenEntry and self:details(chosenEntry)
-        or ui.text("Select a package to see its details.", { style = STYLES.note }),
-    }),
+    chosenEntry and ui.scroll({ id = "chosenScroll", height = 230, grow = 0 }, {
+      self:details(chosenEntry),
+    }) or ui.text("Select a package to see its details.", { id = "chosenScroll", style = STYLES.note }),
   }
   return ui.column({ padding = 8, gap = 8 }, out)
 end
