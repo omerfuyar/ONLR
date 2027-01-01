@@ -91,6 +91,7 @@
 ---@field library onlr.PackageLibrary? the library that the package wraps; a package of a system of LÖVE's own has none
 ---@field messages onlr.PackageMessage[]? the messages that its components send with node:send, which a graph's Event list offers
 ---@field matrices onlr.PackageMatrix[]? the project's tables of which layers meet that its components read, which Project settings shows as grids
+---@field parts onlr.PackagePart[]? the ready nodes that the editor's Parts panel offers, such as a button (DESIGN 11.2, 13.16)
 
 ---A message that a package's components send to their node (DESIGN 6.8, 11.3).
 ---@class (exact) onlr.PackageMessage
@@ -106,6 +107,12 @@
 ---@field columns string? whose layer a column's is, such as "shape"
 ---@field on string? what a pair that meets does, with %s for the row's layer and then for the column's: "%s and %s collide"
 ---@field off string? what a pair that does not meet does
+
+---A ready node that the editor adds to a node file, as its own, such as a button: the Parts panel and Add part offer it (DESIGN 13.16).
+---@class (exact) onlr.PackagePart
+---@field name string such as "Button"
+---@field file string its node file in the package's parts/, such as "button.lua"; its picture is the SVG file beside it, button.svg
+---@field doc string? what it is, which its tooltip shows
 
 ---The library of a package, as its author ships it in the package's library/.
 ---@class (exact) onlr.PackageLibrary

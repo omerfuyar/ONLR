@@ -1,4 +1,4 @@
--- The node view's pointer interaction, drops, framing glides and context menu (DESIGN 13.3, 13.4).
+-- The node view's pointer interaction, framing glides and context menu (DESIGN 13.3, 13.4).
 
 local ecs = require("ecs")
 local project = require("project")
@@ -12,110 +12,13 @@ local changes = require("runningchanges")
 local shapetool = require("shapetool")
 local viewdraw = require("nodeviewdraw")
 local viewicons = require("nodeviewicons")
+local viewdrop = require("nodeviewdrop")
+local parts = require("parts")
 
 local viewinput = {}
 
-local IMAGES = { png = true, jpg = true, jpeg = true, bmp = true, tga = true }
 -- The glide of a frame (DESIGN 13.3): GLIDE_STEPS steps of GLIDE_STEP seconds, a quarter of a second, easing out.
 local GLIDE_STEP, GLIDE_STEPS = 1 / 60, 15
-
--- Drops: an image makes a node with a sprite of it, and a node file an instance (DESIGN 13.3).
--- The place where dropped files land, in the first node's space, snapped as a moved node is (DESIGN 13.3).
----@param self onlr.editor.View
-function viewinput.dropPlace(self, event, tree)
-  local first = self.byPath[tree.first.path]
-  local wx, wy = self:toWorld(event.x / self.scale, event.y / self.scale)
-  local x, y = tools.worldToNode(first and first.place or tools.IDENTITY, wx, wy)
-  return tools.snap(math.floor(x + 0.5), false, "x"), tools.snap(math.floor(y + 0.5), false, "y")
-end
-
--- Shows, while files are dragged over the view, what their drop makes: each image a sprite and each node file an instance, at the place
--- where they land, half seen, which the preview draws as a node file of their nodes (DESIGN 13.3). A file from outside the project, which a
--- drop asks to copy in first, shows nothing; nil, at the drag's leave, takes the ghost away.
----@param self onlr.editor.View
-function viewinput.ghostAt(self, event)
-  local external = event ~= nil and not self.live and self.file ~= nil and event.dataType == "file-list"
-    and type(event.value) == "table" and #event.value == 0
-  if (external or nil) ~= self.externalDrop then
-    self.externalDrop = external or nil
-    self.panel:redraw()
-  end
-  local tree = event and not self.live and self.file and type(event.value) == "table" and project.tree(self.file)
-  local children = {}
-  if tree and tree.first then
-    local x, y = self:dropPlace(event, tree)
-    local folder = project.folder()
-    for i, path in ipairs(event.value) do
-      local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or (not path:match("^/") and not path:match("^%a:[/\\]") and path)
-      local ending = inside and (inside:match("%.(%w+)$") or ""):lower()
-      if inside and project.isNodeFile(inside) and inside ~= self.file then
-        -- the instance's first node lands at the place, keeping its own turn and scale, as addInstance sets its place
-        local base = project.file(inside)
-        local data = base and base.data or {}
-        children[#children + 1] = { id = "g" .. i, name = "Ghost", posX = x - (data.posX or 0), posY = y - (data.posY or 0),
-          children = { { id = "i" .. i, instance = { base = inside } } } }
-      elseif inside and IMAGES[ending] then
-        children[#children + 1] = { id = "g" .. i, name = "Ghost", posX = x, posY = y, components = { onlr = { sprite = { image = inside } } } }
-      end
-    end
-  end
-  runners.setGhost(self.id, #children > 0 and format.write({ format = 1, id = "ghost", name = "Ghost", children = children }, "node") or false)
-end
-
----@param self onlr.editor.View
-function viewinput.drop(self, event)
-  if self.externalDrop then
-    self.externalDrop = nil
-    self.panel:redraw()
-  end
-  if self.live then
-    console.add("The node view shows the running game; drop files on it after Stop.", "warn", nil, "onlr")
-    return
-  end
-  if not self.file or type(event.value) ~= "table" then
-    return
-  end
-  local tree = project.tree(self.file)
-  if not tree.first then
-    return
-  end
-  local x, y = self:dropPlace(event, tree)
-  -- a script or an ira-script becomes a component of the node under the pointer, as Add component makes it (DESIGN 13.4)
-  local under = self:hits(event.x / self.scale, event.y / self.scale)[1]
-  local made = {}
-  for _, path in ipairs(event.value) do
-    -- a file from outside the project is copied in first, after asking (DESIGN 13.4)
-    local scripted = project.typeOfFile(path)
-    local inside = not scripted and project.bringIn(path)
-    if scripted then
-      if under then
-        project.addScripts(self.file, { under }, { path })
-      else
-        console.add(("Drop %s on a node to add it."):format(scripted), "warn", nil, "onlr")
-      end
-    elseif inside then
-      local ending = (inside:match("%.(%w+)$") or ""):lower()
-      local id, message
-      if project.isNodeFile(inside) then
-        id, message = project.addInstance(self.file, tree.first.path, inside, x, y)
-      elseif IMAGES[ending] then
-        local name = inside:match("([^/]*)%.%w+$")
-        id, message = services.addNode(self.file, tree.first.path, {
-          name = name:sub(1, 1):upper() .. name:sub(2),
-          posX = x ~= 0 and x or nil, posY = y ~= 0 and y or nil,
-          components = { onlr = { sprite = { image = inside } } },
-        })
-      end
-      if message then
-        console.add(message, "error", nil, "onlr")
-      end
-      made[#made + 1] = id
-    end
-  end
-  if #made > 0 then
-    self:choose(made)
-  end
-end
 
 -- Moves and zooms the view so that the chosen nodes fill it, or every node when none is chosen (similar to Unity's F).
 -- A lone node without bounds is centred at the zoom the view has.
@@ -210,6 +113,9 @@ function viewinput.menu(self, _, x, y, functions)
     local first = top and self.byPath[top.path]
     local nx, ny = tools.worldToNode(first and first.place or tools.IDENTITY, wx, wy)
     nx, ny = tools.snap(math.floor(nx + 0.5), false, "x"), tools.snap(math.floor(ny + 0.5), false, "y")
+    local offered = parts.menu(function(part)
+      viewdrop.addPart(self, part, x, y)
+    end)
     self.panel:openMenu({
       { label = "Add node here", enabled = top ~= nil, onClick = function()
         ---@cast top -?
@@ -220,6 +126,8 @@ function viewinput.menu(self, _, x, y, functions)
           console.add(message, "warn", nil, "onlr")
         end
       end },
+      { label = "Add part here", enabled = top ~= nil and #offered > 0, entries = top and #offered > 0 and offered or nil,
+        tooltip = #offered == 0 and "No package here has parts" or nil },
       { label = "Paste", keys = "{onlr.pasteChosen}", onClick = functions.pasteChosen.fn },
       { line = true },
       { label = "Frame all", keys = "{onlr.keyF}", onClick = function()

@@ -663,6 +663,17 @@ check.run(function()
   previewMenu:destroy()
   check.frames(1)
 
+  -- each part that the package gives (DESIGN 13.16) is a node file, which the game takes, with a name, a size and an anchor
+  for _, part in ipairs(onlr.readData("packages/suit/manifest.lua").parts) do
+    local node = tree.spawn("packages/suit/parts/" .. part.file)
+    check.frames(2)
+    local shape = assert(node.components.onlr.shape)
+    check.equal({ node.name, shape.width > 0 and shape.height > 0, node.components.onlr.anchor.align }, { part.name, true, "center" }, "the part " .. part.name)
+    check.ok(rawget(node.components, "suit"), part.name .. " is of suit's components")
+    node:destroy()
+  end
+  check.frames(1)
+
   -- a theme's own function, as SUIT's users write one, draws every widget, those with marks in their texts too
   local theme, drew = require("suit").theme, nil
   local plain = theme.Button

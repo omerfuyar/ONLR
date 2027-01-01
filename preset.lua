@@ -283,5 +283,41 @@ return {
         },
       },
     },
+    -- UI, as the owner chose on 2027-01-01: the node hierarchy over the parts at the left; one large view of the interface, under the bars of the
+    -- Node workspace, over live pictures of it on other screens; at the right, Action and the inspector (DESIGN 13.16)
+    {
+      name = "UI",
+      windows = {
+        {
+          split = "horizontal",
+          {
+            share = 290,
+            split = "vertical",
+            { share = 1, panels = { { type = "onlr.hierarchy" } } },
+            { share = 1, panels = { { type = "onlr.parts" } } },
+          },
+          {
+            share = 1270,
+            split = "vertical",
+            {
+              size = 40,
+              split = "horizontal",
+              { share = 10, panels = { { type = "onlr.transform" } } },
+              { share = 13, panels = { { type = "onlr.game" } } },
+              { size = 274, panels = { { type = "onlr.overlays" } } },
+            },
+            -- its title's dropdown chooses the node file that it shows, of those that hold an interface
+            { share = 2, panels = { { type = "onlr.view", state = { follow = true, kind = "ui" } } } },
+            { share = 1, panels = { { type = "onlr.screens" }, { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
+          },
+          {
+            share = 440,
+            split = "vertical",
+            { size = 40, panels = { { type = "onlr.action" } } },
+            { share = 1, panels = { { type = "onlr.inspector" }, { type = "history.list" } } },
+          },
+        },
+      },
+    },
   },
 }

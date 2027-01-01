@@ -320,9 +320,10 @@ function help.typeInto(test, id, typed)
 end
 
 -- The place of an element of a panel that saves its elements' rectangles by their ids (DESIGN 16), across and down it, its middle when left
--- out. One outside the panel's view is brought into it with the wheel, as a user scrolls.
-function help.placeIn(test, type, id, across, down)
-  local panel = help.panelOf(test, type)
+-- out. One outside the panel's view is brought into it with the wheel, as a user scrolls. The panel is the Node workspace's when no workspace is
+-- named.
+function help.placeIn(test, type, id, across, down, workspace)
+  local panel = help.panelOf(test, type, workspace)
   local box = test.rect(panel)
   for _ = 1, 40 do
     local r = test.panel(panel).test.rects[id]

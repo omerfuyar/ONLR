@@ -117,12 +117,23 @@ return {
     local components = call("onlr.addComponent", "start", "Below", "onlr.sprite")
     check(components:find("onlr.sprite", 1, true), "a component is added by the names of its node and type: " .. components)
 
+    -- a part brings its package, and one in a row is lined up by it
+    local offered = call("onlr.listParts")
+    check(offered:find('part = "suit.Button"', 1, true) and offered:find('addsPackage = "suit"', 1, true), "the parts that suit gives: " .. offered)
+    local row = call("onlr.addPart", "start", "", "suit.Row")
+    check(#row == 6 and help.exists("packages/suit/manifest.lua") and read("manifest.lua"):find("suit = {", 1, true), "a part comes with its package: " .. row)
+    local button = call("onlr.addPart", "start", "Row", "button")
+    local written = read("nodes/start.lua"):match('id = "' .. button .. '".-\n        }')
+    check(written and written:find("button = {}", 1, true) and not written:find("anchor", 1, true), "a button in a row has no anchor: " .. tostring(written))
+
     -- a call that cannot be done changes nothing and says why
     local before = read("nodes/start.lua")
     local nothing, why, failed = call("onlr.setField", "start", "Outsid", "posX", "5")
     check(nothing == "" and failed == 1 and why:find("did you mean Outside?", 1, true), "a wrong name is told with a like one: " .. why)
     _, why, failed = call("onlr.setProperty", "start", "Below", "onlr.sprite", "image", "nothere.png")
     check(failed == 1 and why:find("there is no file nothere.png", 1, true), "an image that is not there is told: " .. why)
+    _, why, failed = call("onlr.addPart", "start", "", "Buton")
+    check(failed == 1 and why:find("There is no part Buton", 1, true) and why:find("suit.Button", 1, true), "a part that is none is told: " .. why)
     check(read("nodes/start.lua") == before, "a call that fails writes nothing")
     -- nor does it lose what a person wrote into a node file, as it cannot ask
     local noted = '-- mind the gap\nreturn { format = 1, id = "n0t3d0", name = "Noted" }\n'

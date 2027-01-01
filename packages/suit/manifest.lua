@@ -5,7 +5,7 @@ return {
   name = "suit",
   description = "In-game UI widgets (buttons, labels, checkboxes, sliders, inputs)",
   -- The package's own version, which grows when ONLR changes the package, and the licence of ONLR's files in it.
-  version = "0.4.0",
+  version = "0.5.0",
   license = "0BSD",
   -- The library that it wraps, as its author ships it in library/: its version, where it comes from, and its licence.
   -- SUIT names no version: this is its last commit.
@@ -22,5 +22,17 @@ return {
     { name = "changed", arguments = "value", doc = "A widget's value changed: a checkbox's toggle, a slider's number or a field's text" },
     { name = "submitted", arguments = "text: string", doc = "Enter was pressed in a field" },
     { name = "focused", arguments = "node: onlr.Node", doc = "The keys or a gamepad went to another button of the menu, on this node" },
+  },
+  -- the ready nodes that the editor's Parts panel offers, each a node file of parts/ with its picture beside it (DESIGN 13.16)
+  parts = {
+    { name = "Button", file = "button.lua", doc = "A button with a text" },
+    { name = "Label", file = "label.lua", doc = "A text" },
+    { name = "Checkbox", file = "checkbox.lua", doc = "A box to tick, with a text beside it" },
+    { name = "Slider", file = "slider.lua", doc = "A number that the player drags, such as the volume" },
+    { name = "Text field", file = "input.lua", doc = "A line that the player types in, such as a name" },
+    { name = "Picture button", file = "imagebutton.lua", doc = "A button that is a picture" },
+    { name = "Row", file = "row.lua", doc = "Arranges what is put into it side by side" },
+    { name = "Column", file = "column.lua", doc = "Arranges what is put into it below each other" },
+    { name = "Panel", file = "panel.lua", doc = "A filled box that arranges what is put into it, such as a menu" },
   },
 }

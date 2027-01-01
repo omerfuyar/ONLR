@@ -29,6 +29,7 @@ check.run(function()
   check.fails(function() component.type("badstates") end, "a type with editorStates needs the property events", "a state machine without events is refused")
   check.fails(function() component.type("badanimations") end, "a type with editorAnimations needs the property grid", "animations without a grid are refused")
   check.fails(function() component.type("badicon") end, 'editorIcon is an icon\'s name, such as "onlr.sound"', "an icon that is no name is refused")
+  check.fails(function() component.type("badholds") end, "editorHolds is true for a type that arranges the nodes under its own", "one that holds nothing true or false")
 
   -- A component holds the values that its node file gives, and finds the others in its type.
   check.equal({ first.flag, first.count, first.speed, first.title, first.side }, { false, 7, 1.5, "hello", "right" }, "values")

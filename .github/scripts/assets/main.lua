@@ -57,7 +57,7 @@ local function tone(frequency, seconds)
 end
 
 function love.load()
-  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/images samples/audio/sounds samples/text/sounds samples/gallery/sounds samples/paths/images samples/gallery/images")
+  os.execute("mkdir -p samples/properties/images samples/properties/sounds samples/coinrun/images samples/coinrun/sounds samples/speed/images samples/loading/images samples/drawing/images samples/animation/images samples/tilemap/images samples/audio/sounds samples/text/sounds samples/gallery/sounds samples/paths/images samples/gallery/images packages/suit/images")
 
   image("samples/properties/images/dot.png", 4, 4, { 1, 0, 0 })
   wav("samples/properties/sounds/beep.wav", 0.05, tone(880, 0.05))
@@ -168,6 +168,37 @@ function love.load()
   box("samples/gallery/images/panel.png", 24, 8, { 0.45, 0.4, 0.6 }, { 0.17, 0.16, 0.24 }, { 0.17, 0.16, 0.24 })
   box("samples/gallery/images/button.png", 16, 5, { 0.55, 0.4, 0.2 }, { 0.5, 0.33, 0.16 }, { 0.42, 0.27, 0.13 })
   box("samples/gallery/images/button_over.png", 16, 5, { 1, 0.85, 0.4 }, { 0.68, 0.46, 0.2 }, { 0.6, 0.39, 0.17 })
+
+  -- The picture that stands for the author's own on suit's part Picture button (DESIGN 11.13): a sun over two hills, each pixel the middle of
+  -- 16 looks, so the edges are soft.
+  local SKY, SUN, FAR, NEAR = { 0.3, 0.33, 0.4 }, { 0.95, 0.85, 0.55 }, { 0.42, 0.47, 0.56 }, { 0.58, 0.64, 0.74 }
+  local SIZE, ROUND = 64, 8
+  local function look(x, y)
+    local cx, cy = math.max(ROUND, math.min(SIZE - ROUND, x)), math.max(ROUND, math.min(SIZE - ROUND, y))
+    if (x - cx) ^ 2 + (y - cy) ^ 2 > ROUND ^ 2 then
+      return nil
+    elseif y > 30 + math.abs(x - 24) * 0.9 then
+      return NEAR
+    elseif y > 24 + math.abs(x - 46) * 0.9 then
+      return FAR
+    end
+    return (x - 18) ^ 2 + (y - 17) ^ 2 <= 36 and SUN or SKY
+  end
+  local picture = love.image.newImageData(SIZE, SIZE)
+  picture:mapPixel(function(px, py)
+    local r, g, b, a = 0, 0, 0, 0
+    for i = 0, 15 do
+      local color = look(px + (i % 4 + 0.5) / 4, py + (math.floor(i / 4) + 0.5) / 4)
+      if color then
+        r, g, b, a = r + color[1], g + color[2], b + color[3], a + 1
+      end
+    end
+    if a == 0 then
+      return 0, 0, 0, 0
+    end
+    return r / a, g / a, b / a, a / 16
+  end)
+  write("packages/suit/images/picture.png", picture:encode("png"):getString())
 
   love.event.quit(0)
 end
