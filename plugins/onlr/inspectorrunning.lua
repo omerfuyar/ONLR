@@ -54,6 +54,7 @@ end
 ---@param out ui.Element[]
 function inspectorrunning.build(self, out)
   local running = nodeview.running()
+  local runningTree = running.tree
   local node
   for _, n in ipairs(running.values or {}) do
     if n.n == shared.runningNode then
@@ -191,7 +192,7 @@ function inspectorrunning.build(self, out)
     }
     local subject = { file = node.file, paths = {}, nodes = { node }, tree = { index = {} }, running = running, cancel = changes.cancel }
     -- the component's on and off is in its heading, at the right, with its Keep
-    local neededBy = values.enabled == true and project.neededBy(node, typeName) or {}
+    local neededBy = values.enabled == true and project.neededBy(node, typeName, nil, runningTree) or {}
     local _, keepEnabled = keepValues(typeName, cid .. ":enabled", "Enabled", { "enabled" }, "heading")
     local body = {
       rows.openType(cid, typeName),

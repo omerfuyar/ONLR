@@ -116,14 +116,9 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Editor**
 
-- **P2 · Running-game Inspector `neededBy` reads the wrong table shape (`comp.values == nil`) and drops ancestors, mis-gating component `Enabled` switches.** `plugins/onlr/inspectorrunning.lua:191`, `plugins/onlr/projectedits.lua:547-612` Fall back to `comp` when `comp.values == nil` in `needApplies`, and support running-tree ancestor lookup for `where = "above"`. Size: S.
 - **P2 · `Convert to script` and `Copy as Lua script` strip subfolders from nested ira-scripts (`ira-scripts/enemies/bat.lua` → `components/bat.lua`).** `plugins/onlr/graphsidebar.lua:999-1037` Derive the relative path from `^ira%-scripts/(.+)%.lua$`, create parent folders, and validate conflicts against the full type path. Size: S.
-- **P2 · `projectlayers.ofFile` counts phantom layer uses on partial instance group overrides, blocking valid layer deletion.** `plugins/onlr/projectlayers.lua:171-185, 234-241` Pass `useDefaults = own` to `eachLayer` so omitted (`nil`) fields inside partial instance group overrides are skipped. Size: S.
 - **P2 · `followPanel` skips `scanTypes()` across synchronous multi-step History jumps, and `diskChanged`/`stepMade` leave orphaned `.onlr/recovery/` files.** `plugins/onlr/projectfiles.lua:763-770, 1071-1112, 1170-1190` Call `scanTypes()` in `followPanel` when script/package paths change, and remove `.onlr/recovery/<path>` when dropping `p.files[path]` in `diskChanged` and `stepMade`. Size: S.
 - **P2 · Multi-file drops in Hierarchy/Inspector (`addScripts`, images, node files) and multi-grid Brush/Erase strokes emit N separate undo/file edits instead of one atomic record.** `plugins/onlr/hierarchy.lua:338-363`, `project.lua:592-608`, `tile.lua:872-896` Batch multi-file drops in one `cache.edit`, and add an optional `merge` parameter to `projectedits.setNodes` for `tile.paintMany`. Size: M.
-- **P2 · Multi-select Inspector checks `neededBy` and `Add component` exclusions only on `nodes[1]`.** `plugins/onlr/inspectorfile.lua:412, 702-703, 774-789` Union `neededBy` across all selected nodes and offer a component if any selected node lacks it. Size: S.
-- **P2 · `inDegrees` outward rounding makes bounded angle min/max edits fail `services.setProperty`, and `inspectorfile.lua` silently drops errors.** `plugins/onlr/inspectorrows.lua:240-258`, `inspectorfile.lua:213, 380` Clamp `math.rad(degrees)` to the original radian `[min, max]` in `inDegrees`, and log `res.error` when `setField`/`setProperty` returns `ok = false`. Size: S.
-- **P2 · `viewicons.markers` never invalidates or redraws views on `onlr.types`, leaving stale `editorIcon` markers.** `plugins/onlr/nodeviewicons.lua:63-72`, `plugins/onlr/nodeview.lua:780-891` Subscribe to `onlr.types` in `nodeview.lua` to clear `view.markers` and redraw open views. Size: S.
 
 **Export**
 

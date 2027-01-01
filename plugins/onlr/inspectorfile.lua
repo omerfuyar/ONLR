@@ -218,7 +218,10 @@ function inspectorfile.build(self, out)
           runners.change(file, path, { [field] = value })
         end
       else
-        services.setField(file, paths, field, value)
+        local _, why = services.setField(file, paths, field, value)
+        if why then
+          console.add(why, "warn", nil, "onlr")
+        end
       end
     end
   end
@@ -397,7 +400,10 @@ function inspectorfile.build(self, out)
           elseif type(value) == "function" then
             edits.setProperty(file, paths, typeName, name, value)
           else
-            services.setProperty(file, paths, typeName, name, value)
+            local _, why = services.setProperty(file, paths, typeName, name, value)
+            if why then
+              console.add(why, "warn", nil, "onlr")
+            end
           end
         end
       end
@@ -429,7 +435,16 @@ function inspectorfile.build(self, out)
 
     -- A component is a section on a card, which the user folds, and whose menu removes it; Enabled, Needs, Needed by, and Open sit in
     -- the heading row at its right, matching running-game mode (DESIGN 6.6, 13.4).
-    local neededBy = project.neededBy(first, typeName, file)
+    local neededBy, seenNeeded = {}, {}
+    for _, node in ipairs(nodes) do
+      for _, other in ipairs(project.neededBy(node, typeName, file)) do
+        if not seenNeeded[other] then
+          seenNeeded[other] = true
+          neededBy[#neededBy + 1] = other
+        end
+      end
+    end
+    table.sort(neededBy)
     local enabled = valueOf("enabled", true)
     local body = {}
     local needLines, needTargets, needSeverity = {}, {}, nil
@@ -824,10 +839,17 @@ function inspectorfile.build(self, out)
       end }, body)
   end
 
-  -- Adding a component offers the project's types that the nodes lack (DESIGN 13.4).
+  -- Adding a component offers the project's types that at least one selected node lacks (DESIGN 13.4).
   local offered, conflictsMap = {}, {}
   for _, name in ipairs(project.typeNames()) do
-    if not first.components[name] then
+    local anyLacks = false
+    for _, node in ipairs(nodes) do
+      if not node.components[name] then
+        anyLacks = true
+        break
+      end
+    end
+    if anyLacks then
       offered[#offered + 1] = name
       local clashes, seen = {}, {}
       for _, node in ipairs(nodes) do

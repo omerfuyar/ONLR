@@ -546,14 +546,34 @@ end
 -- Whether a need holds for a node's component, by its option when (DESIGN 6.6).
 local function needApplies(node, typeName, info, need)
   local comp = node and node.components and node.components[typeName]
-  local values = need.when and resolve.withDefaults(comp and comp.values, info)
+  local raw = type(comp) == "table" and (type(comp.values) == "table" and type(comp.changed) == "table" and comp.values or comp) or nil
+  local values = need.when and resolve.withDefaults(raw, info)
   return resolve.matchesWhen(need.when, function(name)
     return values[name]
   end)
 end
 
--- Whether any ancestor strictly above node (in the file or top node) holds any of types.
-local function hasStrictAncestor(node, types, file)
+-- Whether any ancestor strictly above node (in the file, top node, or running tree) holds any of types.
+local function hasStrictAncestor(node, types, file, runningTree)
+  if runningTree and node and node.n then
+    local byN = {}
+    for _, item in ipairs(runningTree) do
+      byN[item.n] = item
+    end
+    local cur = byN[node.n]
+    local parent = cur and byN[cur.parent]
+    while parent do
+      for _, compName in ipairs(parent.components or {}) do
+        for _, one in ipairs(types) do
+          if compName == one then
+            return true
+          end
+        end
+      end
+      parent = byN[parent.parent]
+    end
+    return false
+  end
   local parent = node and node.parent
   while parent do
     for _, one in ipairs(types) do
@@ -581,7 +601,7 @@ local function hasStrictAncestor(node, types, file)
 end
 
 -- The node's components whose types need a type on this node (or above it when no ancestor provides it), in the order of their names (DESIGN 6.6).
-local function neededBy(node, typeName, file)
+local function neededBy(node, typeName, file, runningTree)
   local list, seen = {}, {}
   for name in pairs(node and node.components or {}) do
     local info = cache.P and cache.P.types[name]
@@ -599,7 +619,7 @@ local function neededBy(node, typeName, file)
           end
         end
         if named and not others then
-          if where == "node" or not hasStrictAncestor(node, types, file) then
+          if where == "node" or not hasStrictAncestor(node, types, file, runningTree) then
             seen[name] = true
             list[#list + 1] = name
           end
