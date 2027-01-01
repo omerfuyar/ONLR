@@ -198,6 +198,42 @@ local function specOf(self, entry)
   error(("flux.tweens on %s: unknown tween property %q"):format(node.name, tostring(prop)), 0)
 end
 
+local function validateTweens(self)
+  local seen = {}
+  for i, entry in ipairs(self.tweens or {}) do
+    local name = entry.name
+    if type(name) ~= "string" or name == "" then
+      error(("flux.tweens on %s: tween %d must have a name"):format(self.node.name, i), 0)
+    end
+    if seen[name] then
+      error(("flux.tweens on %s: two tweens are named %q"):format(self.node.name, name), 0)
+    end
+    seen[name] = true
+  end
+end
+
+-- Keeps only entries with a non-empty, unique name so Node view never previews entries that runtime rejects (DESIGN 11.8).
+local function validEditorTweens(list)
+  if not list or #list == 0 then
+    return nil
+  end
+  local counts = {}
+  for _, entry in ipairs(list) do
+    local name = entry.name
+    if type(name) == "string" and name ~= "" then
+      counts[name] = (counts[name] or 0) + 1
+    end
+  end
+  local out = {}
+  for _, entry in ipairs(list) do
+    local name = entry.name
+    if type(name) == "string" and name ~= "" and counts[name] == 1 then
+      out[#out + 1] = entry
+    end
+  end
+  return #out > 0 and out or nil
+end
+
 local function findEntry(self, name)
   for _, entry in ipairs(self.tweens or {}) do
     if entry.name == name then
@@ -212,11 +248,13 @@ function Tweens:load()
   self._named = {}
   self._namedTarget = {}
   self._alphaDelayed = {}
+  validateTweens(self)
 end
 
 function Tweens:start()
+  validateTweens(self)
   for _, entry in ipairs(self.tweens or {}) do
-    if entry.autoplay and entry.name and entry.name ~= "" then
+    if entry.autoplay then
       self:play(entry.name)
     end
   end
@@ -317,8 +355,8 @@ function Tweens:movesNode()
 end
 
 function Tweens:updateEditor(dt)
-  local list = self.tweens
-  if not list or #list == 0 then
+  local list = validEditorTweens(self.tweens)
+  if not list then
     if self._previewActive then
       self:resetEditor()
     end
@@ -446,8 +484,8 @@ function Tweens:drawMarks(chosen)
   if not chosen then
     return
   end
-  local list = self.tweens
-  if not list or #list == 0 then
+  local list = validEditorTweens(self.tweens)
+  if not list then
     return
   end
   local node = self.node
@@ -633,6 +671,7 @@ end
 ---@param name string
 ---@return flux.Tween
 function Tweens:play(name)
+  validateTweens(self)
   local entry = findEntry(self, name)
   if not entry then
     error(("flux.tweens on %s has no tween named %q"):format(self.node.name, tostring(name)), 2)

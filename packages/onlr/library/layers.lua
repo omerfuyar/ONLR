@@ -10,7 +10,9 @@ local layers = {}
 
 local MAX = checks.LAYERS
 local DEFAULT = { "default" }
-local SYMMETRIC = { collisions = true }
+-- Registered matrix symmetry rules; preserved across manifest reloads (layers.reset).
+---@type table<string, boolean>
+local registered = { collisions = true, shadows = false }
 
 ---@type string[]?
 local names
@@ -158,28 +160,61 @@ local function requireIndex(name)
   local _, indices = ensure()
   local i = type(name) == "string" and indices[name] or nil
   if not i then
-    error(("unknown layer %q (declared layers: %s)"):format(tostring(name), declaredList()), 0)
+    error(("unknown layer %q (declared layers: %s)"):format(tostring(name), declaredList()), 3)
   end
   return i
 end
 
 ---@param matrix string
----@param symmetric boolean?
 ---@return { masks: integer[], symmetric: boolean, version: integer }
-local function ensureMatrix(matrix, symmetric)
+local function ensureMatrix(matrix)
   if type(matrix) ~= "string" or matrix == "" then
-    error("layer matrix name must be a non-empty string", 0)
+    error("layer matrix name must be a non-empty string", 3)
   end
   ensure()
   local entry = matrices[matrix]
   if entry then
     return entry
   end
-  local isSymmetric = symmetric
-  if isSymmetric == nil then
-    isSymmetric = SYMMETRIC[matrix] == true
+  return loadMatrix(matrix, registered[matrix] == true)
+end
+
+---Register a custom layer interaction matrix declared in manifest.lua.
+---Call before reading or changing the matrix; conflicting definitions raise an error.
+---@param matrix string manifest matrix name (such as "aiSight")
+---@param options { symmetric?: boolean }? defaults to { symmetric = false } (directed)
+function layers.register(matrix, options)
+  if type(matrix) ~= "string" or matrix == "" then
+    error("onlr.layers.register: matrix name must be a non-empty string", 2)
   end
-  return loadMatrix(matrix, isSymmetric)
+  if options ~= nil and type(options) ~= "table" then
+    error(("onlr.layers.register: options must be a table, not %s"):format(type(options)), 2)
+  end
+  local symmetric = false
+  if options then
+    for k in pairs(options) do
+      if k ~= "symmetric" then
+        error(("onlr.layers.register: unknown option %q"):format(tostring(k)), 2)
+      end
+    end
+    if options.symmetric ~= nil then
+      if type(options.symmetric) ~= "boolean" then
+        error(("onlr.layers.register: symmetric must be true or false, not %s"):format(type(options.symmetric)), 2)
+      end
+      symmetric = options.symmetric
+    end
+  end
+  local prev = registered[matrix]
+  if prev ~= nil and prev ~= symmetric then
+    error(("onlr.layers.register: matrix %q is already registered as %s"):format(
+      matrix, prev and "symmetric" or "directed"), 2)
+  end
+  local cached = matrices[matrix]
+  if cached and cached.symmetric ~= symmetric then
+    error(("onlr.layers.register: matrix %q was already loaded as %s"):format(
+      matrix, cached.symmetric and "symmetric" or "directed"), 2)
+  end
+  registered[matrix] = symmetric
 end
 
 ---Declared layer names from manifest.lua (defaults to { "default" }).
@@ -219,24 +254,22 @@ end
 ---16-bit mask of all layers enabled for `layer` in `matrix` (such as "collisions" or "shadows").
 ---@param matrix string manifest matrix name ("collisions", "shadows", ...)
 ---@param layer string declared layer name
----@param symmetric boolean? defaults to true for "collisions" and false otherwise
 ---@return integer
-function layers.mask(matrix, layer, symmetric)
+function layers.mask(matrix, layer)
   local i = requireIndex(layer)
-  return ensureMatrix(matrix, symmetric).masks[i]
+  return ensureMatrix(matrix).masks[i]
 end
 
 ---Whether `row` interacts with `col` in `matrix` (such as "collisions" or "shadows").
 ---@param matrix string manifest matrix name ("collisions", "shadows", ...)
 ---@param row string declared layer name
 ---@param col string declared layer name
----@param symmetric boolean? defaults to true for "collisions" and false otherwise
 ---@return boolean
-function layers.get(matrix, row, col, symmetric)
+function layers.get(matrix, row, col)
   local _, _, bits = ensure()
   local i = requireIndex(row)
   local j = requireIndex(col)
-  local entry = ensureMatrix(matrix, symmetric)
+  local entry = ensureMatrix(matrix)
   return bit.band(entry.masks[i], bits[j]) ~= 0
 end
 
@@ -246,15 +279,14 @@ end
 ---@param row string declared layer name
 ---@param col string declared layer name
 ---@param enabled boolean
----@param symmetric boolean? defaults to true for "collisions" and false otherwise
-function layers.set(matrix, row, col, enabled, symmetric)
+function layers.set(matrix, row, col, enabled)
   if type(enabled) ~= "boolean" then
-    error(("onlr.layers.set: enabled must be true or false, not %s"):format(type(enabled)), 0)
+    error(("onlr.layers.set: enabled must be true or false, not %s"):format(type(enabled)), 2)
   end
   local _, _, bits = ensure()
   local i = requireIndex(row)
   local j = requireIndex(col)
-  local entry = ensureMatrix(matrix, symmetric)
+  local entry = ensureMatrix(matrix)
   local masks = entry.masks
   local oldI = masks[i]
   local newI = enabled and bit.bor(oldI, bits[j]) or bit.band(oldI, bit.bnot(bits[j]))
@@ -274,13 +306,12 @@ function layers.set(matrix, row, col, enabled, symmetric)
   end
 end
 
----Monotonic version number for change detection; pass a matrix name to track runtime matrix edits too.
+---Version number that increases when layers change; pass a matrix name to track matrix edits too.
 ---@param matrix string?
----@param symmetric boolean?
 ---@return integer
-function layers.version(matrix, symmetric)
+function layers.version(matrix)
   if matrix then
-    return ensureMatrix(matrix, symmetric).version
+    return ensureMatrix(matrix).version
   end
   ensure()
   return layersVersion
