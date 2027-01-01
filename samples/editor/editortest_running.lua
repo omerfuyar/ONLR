@@ -217,7 +217,7 @@ return {
     test.key("Ctrl+Z")
     check(waitUntil(test, function() return text() == before end, 4) and hasKeep(a .. ":tuned:waves", true), "one undo takes the list back:" .. text())
     -- which Keep still takes the place of, but not of one that changed in the node file since
-    test.call("onlr.setProperty", FILE, { "aaaaaa" }, "tuned", "waves", { { count = 4, from = "bbbbbb", name = "first" } })
+    help.act(test, "setProperty", FILE, { "aaaaaa" }, "tuned", "waves", { { count = 4, from = "bbbbbb", name = "first" } })
     local changed = text()
     test.wait(0.2)
     keep(a .. ":tuned:waves")

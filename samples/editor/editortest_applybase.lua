@@ -29,10 +29,10 @@ local function changesTest(test)
     waitRow(path .. ":name")
   end
   local function setField(path, name, value)
-    test.call("onlr.setField", START, { path }, name, value)
+    help.act(test, "setField", START, { path }, name, value)
   end
   local function setProperty(path, type, name, value)
-    test.call("onlr.setProperty", START, { path }, type, name, value)
+    help.act(test, "setProperty", START, { path }, type, name, value)
   end
   -- a node file's table, as the editor holds it
   local function parse(path)
@@ -114,14 +114,6 @@ local function changesTest(test)
     test.wait(0.2)
     check(test.dialog() == nil, what .. " asks nothing")
   end
-  local function consoleHas(needle)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      if type(line) == "string" and line:find(needle, 1, true) then
-        return true
-      end
-    end
-    return false
-  end
   -- the files as they were, for the next part
   local function putBack()
     if list() then
@@ -143,8 +135,8 @@ local function changesTest(test)
   setField("p4rt01", "name", "BigPart")
   setField("p4rt01", "tags", { "hero" })
   setProperty("p4rt01/t1p000", "thing", "speed", 20)
-  test.call("onlr.addComponent", START, { "p4rt01" }, "marker")
-  local flag = test.call("onlr.addNode", START, "p4rt01", { name = "Flag" }).id
+  help.act(test, "addComponent", START, { "p4rt01" }, "marker")
+  local flag = help.act(test, "addNode", START, "p4rt01", { name = "Flag" }).id
   openList()
   local all = { "Name: Part -> BigPart", "Tags: none -> hero", "Position: 0, 0 -> 200, 40", "Scale: 1, 1 -> 2, 1", "marker: added", "Flag: added node",
     "thing Speed: 5 -> 20" }
@@ -238,7 +230,7 @@ local function changesTest(test)
   check(part.active == nil and part.name == "BigPart" and part.posX == nil and part.z == nil and part.rot == nil, "and nothing of the instance's own")
   check(mine.active == false and mine.name == "LocalPart" and mine.posX == 200 and mine.posY == 40 and mine.z == 5 and mine.rot ~= nil, "which it keeps")
   waitRows("what stays", { "Active: on -> off", "Name: BigPart -> LocalPart", "Position: 0, 0, 0 -> 200, 40, 5", "Rotation: 0\u{00B0} -> 90\u{00B0}" })
-  check(consoleHas("Applied 2 changes of LocalPart to nodes/part.lua (1 other instance in 1 file). This instance keeps Active, Name, Position and Rotation."),
+  check(help.said(test, "Applied 2 changes of LocalPart to nodes/part.lua (1 other instance in 1 file). This instance keeps Active, Name, Position and Rotation.")[1],
     "the console says what was applied and what stays")
   pressInList("applyAll")
   asksNothing("Apply all with nothing to apply")
@@ -263,7 +255,7 @@ local function changesTest(test)
   -- 5. An added component goes by its heading's button, and a pair of numbers by its row's
   putBack()
   choose("p4rt01")
-  test.call("onlr.addComponent", START, { "p4rt01" }, "thing")
+  help.act(test, "addComponent", START, { "p4rt01" }, "thing")
   press("p4rt01:thing:applyComp")
   answer("Apply", "Apply thing of Part to nodes/part.lua?")
   waitFor("the component goes to the base", function()
@@ -337,7 +329,7 @@ local function changesTest(test)
   -- 7. A node that the instance adds goes to the base with all under it. What names it, in each file that holds the instance, names it through the
   -- instance; its own values name the base's nodes by the base's ids, a node whose id the base has gets another, and what names a node outside stays
   putBack()
-  local flag = test.call("onlr.addNode", START, "p4rt01", { name = "Flag", components = { thing = {} }, children = { { name = "Pole", components = { thing = {} } } } }).id
+  local flag = help.act(test, "addNode", START, "p4rt01", { name = "Flag", components = { thing = {} }, children = { { name = "Pole", components = { thing = {} } } } }).id
   local pole = change("p4rt00").children[1].children[1].id
   -- the base's Tip gets Pole's id
   for _, path in ipairs({ PART, OUTER }) do
@@ -352,8 +344,8 @@ local function changesTest(test)
   setProperty(pole, "thing", "target", flag)
   setProperty("aaaaaa", "thing", "target", flag)
   setProperty(tip, "thing", "target", flag)
-  test.call("onlr.setProperty", OUTER, { "0uter0" }, "thing", "target", "h0ld01/" .. flag)
-  test.call("onlr.setField", OUTER, { "h0ld01/" .. pole }, "posX", 5)
+  help.act(test, "setProperty", OUTER, { "0uter0" }, "thing", "target", "h0ld01/" .. flag)
+  help.act(test, "setField", OUTER, { "h0ld01/" .. pole }, "posX", 5)
   local function texts()
     return { test.call("onlr.text", START), test.call("onlr.text", PART), test.call("onlr.text", OUTER) }
   end
@@ -417,8 +409,8 @@ local function changesTest(test)
   setProperty(TIP, "thing", "count", 3)
   press(TIP .. ":thing:speed:lock")
   setField("p4rt01", "sclX", 2)
-  test.call("onlr.addComponent", START, { "p4rt01" }, "marker")
-  flag = test.call("onlr.addNode", START, "p4rt01", { name = "Flag" }).id
+  help.act(test, "addComponent", START, { "p4rt01" }, "marker")
+  flag = help.act(test, "addNode", START, "p4rt01", { name = "Flag" }).id
   setProperty("aaaaaa", "thing", "target", flag)
   before = texts()
   choose("p4rt01")
@@ -499,7 +491,7 @@ local function changesTest(test)
   test.call("onlr.openFile", OUTER)
   -- a base's reference names the node that it is in this file
   choose("h0ld01/aaaaaa", OUTER)
-  test.call("onlr.setProperty", OUTER, { "h0ld01/aaaaaa" }, "thing", "target", "h0ld01/p4rt01/t1p000")
+  help.act(test, "setProperty", OUTER, { "h0ld01/aaaaaa" }, "thing", "target", "h0ld01/p4rt01/t1p000")
   openList()
   waitRows("a reference of the base", { "thing Target: B -> Tip" })
   pressInList("h0ld01/aaaaaa:thing:target:reset")
@@ -507,7 +499,7 @@ local function changesTest(test)
     return list() == nil
   end)
   choose("h0ld01/p4rt01/t1p000", OUTER)
-  test.call("onlr.setField", OUTER, { "h0ld01/p4rt01/t1p000" }, "name", "NestedTip")
+  help.act(test, "setField", OUTER, { "h0ld01/p4rt01/t1p000" }, "name", "NestedTip")
   openList()
   waitRows("a node of an instance in the base", { "Active: on -> off", "Name: Tip -> NestedTip" })
   pressInList("applyAll")
@@ -524,7 +516,7 @@ local function changesTest(test)
   -- 10. A component takes along those that it needs, in one step
   putBack()
   choose("p4rt01")
-  test.call("onlr.addComponent", START, { "p4rt01" }, "onlr.typing")
+  help.act(test, "addComponent", START, { "p4rt01" }, "onlr.typing")
   setProperty("p4rt01", "onlr.text", "text", "Hi")
   press("p4rt01:onlr.typing:applyComp")
   answer("Apply", "Apply onlr.typing of Part", "This also adds onlr.text, which onlr.typing needs.")
@@ -575,7 +567,7 @@ return {
   -- and applies as any change
   putBack()
   local function setBase(name, value)
-    test.call("onlr.setProperty", PART, { "t1p000" }, "thing", name, value)
+    help.act(test, "setProperty", PART, { "t1p000" }, "thing", name, value)
   end
   local function thingOf()
     return (change("t1p000").components or {}).thing or {}

@@ -160,7 +160,7 @@ local function restoreMissingPackages(folder)
   end
 
   if #restorable == 0 then
-    if #unavailable > 0 then
+    if #unavailable > 0 and not ecs.app.isHeadless() then
       local list = {}
       for _, item in ipairs(unavailable) do
         list[#list + 1] = formatUnavailable(item)
@@ -185,7 +185,8 @@ local function restoreMissingPackages(folder)
     end
     message = message .. ("\n\nNot found locally (install manually): %s."):format(table.concat(unavailLabels, ", "))
   end
-  local answer = ecs.dialog.showMessage("Restore packages", message, { "Restore", "Skip" })
+  -- the project's manifest names them, so a run without windows, which has nobody to ask, restores them (DESIGN 13.15)
+  local answer = ecs.app.isHeadless() and 1 or ecs.dialog.showMessage("Restore packages", message, { "Restore", "Skip" })
   if answer ~= 1 then
     return
   end
@@ -193,8 +194,12 @@ local function restoreMissingPackages(folder)
   for _, item in ipairs(restorable) do
     local ok, why = copyFolder(item.dir, folder .. "packages/" .. item.name)
     if not ok then
-      ecs.dialog.showMessage("Restore packages",
-        ("The package %s could not be copied: %s"):format(item.name, tostring(why)), { "OK" })
+      local problem = ("The package %s could not be copied: %s"):format(item.name, tostring(why))
+      if ecs.app.isHeadless() then
+        ecs.log.warn(problem)
+      else
+        ecs.dialog.showMessage("Restore packages", problem, { "OK" })
+      end
     else
       restored[#restored + 1] = item.name
       local prev = declared[item.name]
@@ -204,7 +209,8 @@ local function restoreMissingPackages(folder)
       end
     end
   end
-  if manifestChanged then
+  -- a manifest that a person wrote in keeps its text (DESIGN 4.2)
+  if manifestChanged and not format.handwritten(manifestText or "", format.write(manifest, "manifest")) then
     manifest.packages = next(declared) ~= nil and declared or nil
     format.writeFile(folder .. "manifest.lua", format.write(manifest, "manifest"))
   end
@@ -213,7 +219,15 @@ local function restoreMissingPackages(folder)
   end
 end
 
--- Syncs manifest.packages map entries for added/updated and removed packages (DESIGN 3.2).
+-- Why the manifest cannot list what a run without windows does to a package: a person wrote in it, and nobody is there to ask (DESIGN 13.15).
+---@return string?
+local function manifestRefusal()
+  local file = ecs.app.isHeadless() and getFile("manifest.lua")
+  return file and file.handwritten and cache.keptText(file) or nil
+end
+
+-- Syncs manifest.packages map entries for added/updated and removed packages (DESIGN 3.2). In a manifest that a person wrote in, they stay unsaved,
+-- as its save asks first (DESIGN 4.2).
 ---@param adds string[]
 ---@param removes string[]
 ---@return boolean changed
@@ -236,11 +250,11 @@ local function syncManifestPackages(adds, removes)
     return false
   end
   file.data.packages = nextMap
-  local text = format.write(file.data, "manifest")
-  file.text = text
-  if not file.dirty then
-    writeFile("manifest.lua", text)
-    file.saved, file.disk = text, text
+  local unsaved = file.handwritten or file.dirty
+  cache.refresh(file)
+  if not unsaved then
+    writeFile("manifest.lua", file.text)
+    file.saved, file.disk, file.dirty = file.text, file.text, false
   end
   return true
 end
@@ -282,6 +296,10 @@ local function addPackage(name, forType)
       cache.say(("manifest.lua now lists the %s package."):format(name))
     end
     return true
+  end
+  local refusal = manifestRefusal()
+  if refusal then
+    return false, refusal
   end
   local done, why = copyIn(name)
   if not done then
@@ -993,6 +1011,10 @@ local function updatePackage(name)
   if not src then
     return false, ("ONLR has no package %s; it is the project's own."):format(name)
   end
+  local refusal = manifestRefusal()
+  if refusal then
+    return false, refusal
+  end
   local done, why = replaceFolder(src, absolute("packages/" .. name))
   if not done then
     return false, ("%s could not be copied, so the project keeps its own: %s"):format(name, tostring(why))
@@ -1014,6 +1036,10 @@ end
 local function changePackages(adds, removes)
   if not cache.P then
     return false, "No project is open."
+  end
+  local refusal = manifestRefusal()
+  if refusal then
+    return false, refusal
   end
   local added, removed, failed = {}, {}, {}
   for _, name in ipairs(adds) do

@@ -473,7 +473,7 @@ function changes.all(file, path, list, what)
     note = note,
     why = reasons[1] and table.concat(reasons, "\n") or nil,
     run = function()
-      applybase.apply(file, path, go, what or countText(go), said[1] and table.concat(said, " ") or nil)
+      return applybase.apply(file, path, go, what or countText(go), said[1] and table.concat(said, " ") or nil)
     end,
   }
 end
@@ -484,7 +484,7 @@ end
 ---@param path string
 ---@param list onlr.editor.ChangeRow[]? all that changes.of gives when it is left out
 ---@param what string? what the history calls them, such as a type; their number when it is left out
----@return { enabled: boolean, tooltip: string?, run: fun() }
+---@return { enabled: boolean, tooltip: string?, note: string?, run: fun(): boolean? }
 function changes.revertAll(file, path, list, what)
   list = list or changes.of(file, path)
   local info = applybase.info(file, path)
@@ -505,7 +505,7 @@ function changes.revertAll(file, path, list, what)
     enabled = go[1] ~= nil,
     tooltip = reverts and reverts .. (note and ". " .. note or "") or note,
     run = function()
-      project.revert(file, go, what or countText(go))
+      return project.revert(file, go, what or countText(go))
     end,
   }
 end

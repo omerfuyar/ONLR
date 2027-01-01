@@ -98,9 +98,9 @@ return {
 
     -- an edit shows in it at once, and so does its undo
     check(waitUntil(test, function() return screen(40, 80) == WHITE end, 5), "the picture again")
-    test.call("onlr.setField", FILE, { "sc0r30" }, "posX", 220)
+    help.act(test, "setField", FILE, { "sc0r30" }, "posX", 220)
     check(waitUntil(test, function() return screen(40, 80) == GREEN and screen(240, 80) == WHITE end, 5), "the score moved")
-    test.call("onlr.setField", "nodes/top.lua", { "b4r000" }, "posY", 200)
+    help.act(test, "setField", "nodes/top.lua", { "b4r000" }, "posY", 200)
     check(waitUntil(test, function() return screen(160, 10) == GREEN and screen(160, 210) == BLUE end, 5), "the top node's bar moved")
     test.key("Ctrl+Z")
     test.key("Ctrl+Z")

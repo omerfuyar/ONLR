@@ -9,8 +9,7 @@ What is not decided yet, and work that is waiting. When an item is settled, writ
 - **Versions:** do not plan around backward compatibility or a 1.0 milestone — replace a weaker design whenever a better one is found.
 
 Chosen by the owner on 2026-12-31, to be built in this order, each planned with the owner first:
-1. **Support for agents and headless services** (under [Tasks](#tasks)).
-2. **UI workspace** (under [Editor](#editor)): the node view framed to the screens' sizes, for menus and HUDs.
+1. **UI workspace** (under [Editor](#editor)): the node view framed to the screens' sizes, for menus and HUDs.
 
 After them: open package limits, editor polish and later platforms (sections below).
 
@@ -30,6 +29,7 @@ After them: open package limits, editor polish and later platforms (sections bel
 - **The offscreen driver elsewhere:** checked on Linux with NVIDIA (system LÖVE 11.5 and AppImage) and headless Mesa software rendering (needs EGL); not checked on Intel or AMD GPUs.
 - **The game in a panel (for later, DESIGN 12.1):** running Play inside an editor panel via `love.graphics.captureScreenshot`, frame pacing without a window, and forwarding keys, text, pointer modes, gamepads and desktop size.
 - **More that a running game takes (for later, DESIGN 12.7):** the languages, and the files that a script reads with `onlr.readData`; code, images, sounds, fonts, shaders, tilesets and node files go in already.
+- **The game that an agent plays (for later, DESIGN 12.8):** gamepads; and an Android build for a store, whose key needs the user's password (DESIGN 13.15).
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
 - **A debugger:** not planned; errors report file, line and stack (DESIGN 12.2).
 - **macOS shared memory (left, DESIGN 12.4):** `runner/memory.lua` shared memory is checked on Linux and Windows only; macOS needs verification (falls back to the link otherwise).
@@ -83,12 +83,6 @@ After them: open package limits, editor polish and later platforms (sections bel
 
 ## Tasks
 
-- **Support for agents (planned with the owner on 2026-12-19):**
-  - **Remaining editor services (`plugins/onlr/services.lua`):** play/stop and reading errors/console; screenshots of a node file or running game; running tree, reading/setting runtime values (12.6); adding packages (13.2); export (14).
-  - **Decisions before setting `outside = true` for OpenECS `--call` (tried 2026-12-26):**
-    - **Saving:** save automatically after each edit call, take a `save` argument, or rely on `onlr.save` (which only helps long-lived `mcp` sessions, not single `--call` runs).
-    - **Failures:** return `{ ok = false, error }` (exit 0) or return `nil, err` (OpenECS DESIGN 1.4, exit 1), and whether `onlr.check` exits 1 when it finds errors.
-  - **Agent instructions:** ship `agents/ONLR.md` and skills in ONLR's install folder for OpenECS-std's `mcp` plugin, plus a `GUIDE.md` section on CLI/agent usage.
 - **Package managers (after 1.0.0 of ONLR and OpenECS):**
   - Secondary channels (owner-maintained): AUR `onlr-bin`, winget portable manifest, Scoop bucket, Flathub (AppStream `metainfo.xml` + sandbox permissions), Snap, Chocolatey.
   - Primary distro repositories (Arch, Debian/Ubuntu, Fedora): system LÖVE default via `onlr.love`, standalone OpenECS package, static `.desktop`/icon/`metainfo.xml`, source tarball with submodules, non-prerelease version.

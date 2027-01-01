@@ -91,17 +91,9 @@ local function playTest(test)
   end
   check(printed, "the game's print is in the console, from the source game")
   -- onlr.warn's text is a warning of the game's, not one of its lines, with a link to the node whose component said it (DESIGN 12.2)
-  local warned = false
-  for _ = 1, 30 do
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      warned = warned or line == "The marker warns."
-    end
-    if warned then
-      break
-    end
-    test.wait(0.1)
-  end
-  check(warned, "the game's warning is in the console")
+  check(help.waitUntil(test, function()
+    return help.said(test, "The marker warns.")[1] == "The marker warns."
+  end, 4), "the game's warning is in the console")
   -- the Game bar says the frames a second on its first line, in place of a second line that nobody sees, and what cannot run is dimmed
   check(help.waitUntil(test, function()
     return test.panel(panelOf(test, "onlr.game")).test.note:find("^%d+ fps$") ~= nil

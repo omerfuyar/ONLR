@@ -55,9 +55,9 @@ local function importTest(test)
     and shapedTs:find('kind = "polygon"', 1, true) and shapedTs:find('kind = "line"', 1, true),
     "tile collision shapes import into tilesets/shaped.lua:\n" .. shapedTs)
   -- Import refuses a Lua file that is not a Tiled map (such as a node file or a tileset) and makes nothing (DESIGN 13.10)
-  check(test.call("onlr.importMapFile", here .. "nodes/part.lua") == "", "a node file is refused by Import map")
+  check(test.call("onlr.importMapFile", here .. "nodes/part.lua") == nil, "a node file is refused by Import map")
   check(read("nodes/part 2.lua") == "", "a refused Lua file writes no node file")
-  check(test.call("onlr.importMapFile", here .. "tilesets/tiles.lua") == "", "a tileset file is refused by Import map")
+  check(test.call("onlr.importMapFile", here .. "tilesets/tiles.lua") == nil, "a tileset file is refused by Import map")
   check(read("nodes/tiles.lua") == "", "a refused tileset writes no node file")
   -- Undo takes back the node file and new tileset that Import map made, and Redo restores both (DESIGN 13.6, 13.10)
   local external = "../" .. here:match("([^/]+)/$") .. "-ext-import/"
@@ -351,7 +351,7 @@ local function paintTest(test)
 
     -- Multi-grid painting: add a second grid at the same origin, select both, paint with Brush, Rectangle, Fill and Erase (one Undo each)
     local topId = level:match('id = "(%w+)",%s*name = "Level"')
-    local added = test.call("onlr.addNode", "nodes/level.lua", topId, {
+    local added = help.act(test, "addNode", "nodes/level.lua", topId, {
       name = "overlay",
       z = 2,
       components = { onlr = { grid = { tileset = "tilesets/tiles.lua", columns = 3, rows = 2, cells = { "0 0 0", "0 0 0" } } } },
@@ -418,7 +418,7 @@ local function paintTest(test)
       return read("nodes/level.lua") == withOverlay
     end, 10, "one Undo reverts multi-grid Fill")
     -- Remove temporary overlay grid so level.lua returns to its original state
-    check(test.call("onlr.removeNode", "nodes/level.lua", overlay).ok, "remove temporary overlay grid")
+    check(help.act(test, "removeNode", "nodes/level.lua", overlay).ok, "remove temporary overlay grid")
     test.waitUntil(function()
       save()
       return read("nodes/level.lua") == level

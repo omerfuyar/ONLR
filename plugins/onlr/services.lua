@@ -1,5 +1,5 @@
--- The editor's project services (DESIGN 13.1): plain-value actions that panels and outside callers share, so a click and a call run
--- one code path and each edit is one change that Ctrl+Z undoes.
+-- The editor's actions on the project (DESIGN 13.1), which the panels and what is outside the editor share (outside.lua), so a click and a
+-- call run one code path, and each edit is one change that Ctrl+Z undoes. Each gives its result, or nil and why it did nothing.
 
 local ecs = require("ecs")
 local project = require("project")
@@ -9,17 +9,14 @@ local resolve = require("resolve")
 local runners = require("runners")
 local layers = require("projectlayers")
 
-local FIELDS = {}
-for _, field in ipairs(resolve.FIELDS) do
+local FIELDS, NEW_FIELDS = {}, { "components", "children", "instance" } -- a node's fields by their names, and those of a new one in their order
+for i, field in ipairs(resolve.FIELDS) do
   FIELDS[field] = true
+  table.insert(NEW_FIELDS, i, field)
 end
 
 -- What a node file may hold, by the engine's own rules (DESIGN 6.2).
 local checks = assert(loadfile(ecs.plugin.folder .. "../../packages/onlr/library/checks.lua"))()
-
-local function fail(message)
-  return { ok = false, error = message }
-end
 
 local function normalizePaths(node)
   if type(node) == "string" then
@@ -90,10 +87,17 @@ local function knownType(typeName)
   return false
 end
 
--- The end of an error about a name that is none of the names: the names that it may mean, or a full stop.
-local function ending(name, names)
-  local hint = checks.hint(name, names)
-  return hint ~= "" and hint or "."
+---How a sentence ends that says a name is none of these: with the one that it may mean, or else with all of them.
+---@param name any
+---@param names string[]
+---@param what string what they are, such as "The options are"
+---@return string
+local function ending(name, names, what)
+  local meant = checks.hint(name, names)
+  if meant ~= "" or #names == 0 then
+    return meant ~= "" and meant or "."
+  end
+  return (". %s %s%s."):format(what, #names > 1 and table.concat(names, ", ", 1, #names - 1) .. " and " or "", names[#names])
 end
 
 -- A declaration of a list by its name, or nil and what an error says of the name, with the names that it may mean.
@@ -105,13 +109,13 @@ local function findDecl(list, name, owner)
     end
     names[i] = decl.name
   end
-  return nil, ("%s has no property %s"):format(owner, tostring(name)) .. ending(name, names)
+  return nil, ("%s has no property %s"):format(owner, tostring(name)) .. ending(name, names, "It has")
 end
 
 -- What is wrong with a layer that a property's value names, at any depth of it; nil when the manifest declares each (DESIGN 3.2).
 local function layerProblem(decl, value, path)
   local name = layers.unknown(decl, value)
-  return name and ("Property %s: manifest.lua declares no layer named %s"):format(path, name) .. ending(name, layers.list()) or nil
+  return name and ("Property %s: manifest.lua declares no layer named %s"):format(path, name) .. ending(name, layers.list(), "It declares") or nil
 end
 
 -- What is wrong with a value of a property, at every depth of it; nil when nothing is. A number stays between its least and most value,
@@ -153,6 +157,18 @@ local function valueProblem(decl, value, path)
   end
 end
 
+---What is wrong with a node's field, or nil when nothing is.
+---@param name any
+---@param value any nil for its default
+---@return string? problem
+local function fieldProblem(name, value)
+  if type(name) ~= "string" or not FIELDS[name] then
+    return "Unknown node field: " .. tostring(name) .. ending(name, resolve.FIELDS, "The fields are")
+  end
+  local wrong = value ~= nil and checks.field(name, value)
+  return wrong and ("The %s."):format(wrong) or nil
+end
+
 -- What is wrong with a value for a property of a component type; nil when nothing is, or with nil, which takes the property's value away.
 local function propertyProblem(typeName, name, value)
   if name == "enabled" then
@@ -176,7 +192,7 @@ local function componentsProblem(components, space, prefix)
   for key, values in pairs(components) do
     local typeName, entry = prefix .. tostring(key), space[key]
     if entry == nil then
-      return "Unknown component type: " .. typeName
+      return "Unknown component type: " .. typeName .. checks.hint(typeName, project.typeNames())
     elseif type(values) ~= "table" then
       return ("%s: it takes a table, not %s."):format(typeName, checks.told(values))
     elseif type(entry) == "table" then
@@ -195,13 +211,28 @@ local function componentsProblem(components, space, prefix)
   end
 end
 
--- What is wrong with the fields of a new node, its components and its children; nil when nothing is.
-local function nodeProblem(entry)
+-- What is wrong with the fields of a new node, its components and its children; nil when nothing is. As instance it may name a node file, of
+-- which it is made; its other fields are then what differs there.
+---@param entry table
+---@param file string the node file that it goes into
+local function nodeProblem(entry, file)
+  local base = entry.instance
+  if base ~= nil then
+    if type(base) ~= "string" or not project.isNodeFile(base) or not project.file(base) then
+      return ("Node file not found: %s"):format(tostring(base))
+    end
+    local made = project.tree(base)
+    if made.error then
+      return tostring(made.error)
+    elseif base == file or made.files[file] then
+      return "A node file cannot hold itself."
+    end
+  end
   for name, value in pairs(entry) do
     if name == "id" then
       return "A new node gets its id from the editor."
-    elseif not FIELDS[name] and name ~= "components" and name ~= "children" then
-      return "Unknown node field: " .. tostring(name)
+    elseif not FIELDS[name] and name ~= "components" and name ~= "children" and name ~= "instance" then
+      return "Unknown node field: " .. tostring(name) .. ending(name, NEW_FIELDS, "The fields are")
     end
     local wrong = checks.field(name, value)
     if wrong then
@@ -213,11 +244,66 @@ local function nodeProblem(entry)
     return problem
   end
   for i, child in ipairs(entry.children or {}) do
-    problem = nodeProblem(child)
+    problem = type(child) == "table" and nodeProblem(child, file) or type(child) ~= "table" and "it takes a table of a node's fields"
     if problem then
       return ("children[%d]: %s"):format(i, problem)
     end
   end
+end
+
+-- A new node's own copy, with each component as a node file nests it: "onlr.sprite" is sprite in onlr. What is wrong stays, for nodeProblem.
+local function nested(node)
+  local out = {}
+  for name, value in pairs(node) do
+    out[name] = value
+  end
+  if type(node.components) == "table" then
+    out.components = {}
+    for typeName, values in pairs(node.components) do
+      local at, last = out.components, nil
+      for part in tostring(typeName):gmatch("[^.]+") do
+        if last then
+          at[last] = type(at[last]) == "table" and at[last] or {}
+          at = at[last]
+        end
+        last = part
+      end
+      if type(at[last]) == "table" and type(values) == "table" then
+        for name, value in pairs(values) do
+          at[last][name] = value
+        end
+      else
+        at[last or typeName] = values
+      end
+    end
+  end
+  if type(node.children) == "table" then
+    out.children = {}
+    for i, child in ipairs(node.children) do
+      out.children[i] = type(child) == "table" and nested(child) or child
+    end
+  end
+  return out
+end
+
+-- A new node as a node file writes it: an instance holds what differs as a change of its base's first node (DESIGN 9).
+local function entryOf(node)
+  local entry = {}
+  for name, value in pairs(node) do
+    entry[name] = value
+  end
+  if node.children then
+    entry.children = {}
+    for i, child in ipairs(node.children) do
+      entry.children[i] = entryOf(child)
+    end
+  end
+  if node.instance then
+    entry.instance = nil
+    local first = project.file(node.instance).data.id
+    return { instance = { base = node.instance, changes = next(entry) and { [first] = entry } or nil } }
+  end
+  return entry
 end
 
 -- Adds to the preview's errors what the editor alone knows of node files, and gives the warnings (DESIGN 6.6): needs that nothing above a
@@ -285,17 +371,15 @@ end
 
 ---Checks every node file of the project, or one node file, in the preview and collects Inspector warnings.
 ---@param file string? node file path, or empty/nil to check every node file
----@param onDone fun(result: table)
+---@param onDone fun(result: table?, why: string?) gets { ok, checked, errors, warnings }, or nil and why nothing was checked
 local function check(file, onDone)
   if project.folder() == "" then
-    onDone({ ok = false, checked = {}, errors = { { message = "No project is open." } }, warnings = {} })
-    return
+    return onDone(nil, "No project is open.")
   end
   local files
   if file and file ~= "" then
     if not project.isNodeFile(file) or not project.file(file) then
-      onDone({ ok = false, checked = {}, errors = { { file = file, message = "Node file not found: " .. file } }, warnings = {} })
-      return
+      return onDone(nil, "Node file not found: " .. file)
     end
     files = { file }
   else
@@ -316,95 +400,101 @@ end
 ---@param file string
 ---@param parent string?
 ---@param props table?
----@return table
+---@return string? id
+---@return string? message
 local function addNode(file, parent, props)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local parentPath = nil
   if parent and parent ~= "" then
     if not t.index[parent] then
-      return fail("Node not found: " .. parent)
+      return nil, "Node not found: " .. parent
     end
     parentPath = parent
   end
   if props ~= nil then
     if type(props) ~= "table" then
-      return fail("Node properties must be a table.")
+      return nil, "Node properties must be a table."
     end
-    local problem = nodeProblem(props)
+    props = nested(props)
+    local problem = nodeProblem(props, file)
     if problem then
-      return fail(problem)
+      return nil, problem
     end
+    props = entryOf(props)
   end
   local id, message = edits.addNode(file, parentPath, props)
   if not id then
-    return fail(message or "Could not add node.")
+    return nil, message or "Could not add node."
   end
-  return { ok = true, id = id }
+  return id
 end
 
 ---Removes one node or a list of nodes from a node file.
 ---@param file string
 ---@param node string|string[]
----@return table
+---@return true? done
+---@return string? message
 local function removeNode(file, node)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local paths, pathErr = checkNodes(t, node)
   if not paths then
-    return fail(pathErr)
+    return nil, pathErr
   end
   local changed, message = edits.deleteNodes(file, paths)
   if message or not changed then
-    return fail(message or "Nothing was removed.")
+    return nil, message or "Nothing was removed."
   end
-  return { ok = true }
+  return true
 end
 
 ---Adds a component (and its node-level needs) to one node or a list of nodes.
 ---@param file string
 ---@param node string|string[]
 ---@param typeName string
----@return table
+---@return string[]? added the types that came with it, as it needs them
+---@return string? message
 local function addComponent(file, node, typeName)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local paths, pathErr = checkNodes(t, node, true)
   if not paths then
-    return fail(pathErr)
+    return nil, pathErr
   end
   if type(typeName) ~= "string" or typeName == "" then
-    return fail("No component type was given.")
+    return nil, "No component type was given."
   end
   if not knownType(typeName) then
-    return fail("Unknown component type: " .. typeName)
+    return nil, "Unknown component type: " .. typeName .. checks.hint(typeName, project.typeNames())
   end
   local _, added = edits.addComponent(file, paths, typeName)
-  return { ok = true, added = added or {} }
+  return added or {}
 end
 
 ---Removes a component from one node or a list of nodes.
 ---@param file string
 ---@param node string|string[]
 ---@param typeName string
----@return table
+---@return true? done
+---@return string? message
 local function removeComponent(file, node, typeName)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local paths, pathErr = checkNodes(t, node, true)
   if not paths then
-    return fail(pathErr)
+    return nil, pathErr
   end
   if type(typeName) ~= "string" or typeName == "" then
-    return fail("No component type was given.")
+    return nil, "No component type was given."
   end
   local hasAny = false
   for _, path in ipairs(paths) do
@@ -414,13 +504,13 @@ local function removeComponent(file, node, typeName)
     end
   end
   if not hasAny then
-    return fail("Component not found: " .. typeName)
+    return nil, "Component not found: " .. typeName
   end
   local changed, message = edits.removeComponent(file, paths, typeName)
   if message or not changed then
-    return fail(message or "Nothing was removed.")
+    return nil, message or "Nothing was removed."
   end
-  return { ok = true }
+  return true
 end
 
 ---Sets a node field on one node or a list of nodes.
@@ -428,25 +518,23 @@ end
 ---@param node string|string[]
 ---@param field string
 ---@param value any
----@return table
+---@return true? done
+---@return string? message
 local function setField(file, node, field, value)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local paths, pathErr = checkNodes(t, node, true)
   if not paths then
-    return fail(pathErr)
+    return nil, pathErr
   end
-  if type(field) ~= "string" or not FIELDS[field] then
-    return fail("Unknown node field: " .. tostring(field))
-  end
-  local wrong = value ~= nil and checks.field(field, value)
+  local wrong = fieldProblem(field, value)
   if wrong then
-    return fail(("The %s."):format(wrong))
+    return nil, wrong
   end
   edits.setField(file, paths, field, value)
-  return { ok = true }
+  return true
 end
 
 ---Sets a component property on one node or a list of nodes (nil resets to default or base).
@@ -455,18 +543,19 @@ end
 ---@param typeName string
 ---@param property string
 ---@param value any
----@return table
+---@return true? done
+---@return string? message
 local function setProperty(file, node, typeName, property, value)
   local t, err = openTree(file)
   if not t then
-    return fail(err)
+    return nil, err
   end
   local paths, pathErr = checkNodes(t, node, true)
   if not paths then
-    return fail(pathErr)
+    return nil, pathErr
   end
   if type(typeName) ~= "string" or typeName == "" then
-    return fail("No component type was given.")
+    return nil, "No component type was given."
   end
   local hasAny = false
   for _, path in ipairs(paths) do
@@ -476,59 +565,26 @@ local function setProperty(file, node, typeName, property, value)
     end
   end
   if not hasAny then
-    return fail("Component not found: " .. typeName)
+    return nil, "Component not found: " .. typeName
   end
   if type(property) ~= "string" or property == "" then
-    return fail("No property name was given.")
+    return nil, "No property name was given."
   end
   local problem = propertyProblem(typeName, property, value)
   if problem then
-    return fail(problem)
+    return nil, problem
   end
   edits.setProperty(file, paths, typeName, property, value)
-  return { ok = true }
+  return true
 end
 
-local functions = {
-  check = {
-    sig = "void(string file, keep fn<void(value result)> done)",
-    doc = "Load node files in the preview and return errors and Inspector warnings\n@param file A node file path, or empty for every node file\n@param done Gets { ok, checked, errors, warnings }",
-    fn = check,
-  },
-  addNode = {
-    sig = "value(string file, string parent, value props)",
-    doc = "Add a node under a parent node\n@param file Node file path\n@param parent Parent node id or path, or empty for the root\n@param props Optional fields of the node, as a node file holds them, without ids: its components and its children too\n@return { ok, id } or { ok = false, error }",
-    fn = addNode,
-  },
-  removeNode = {
-    sig = "value(string file, value node)",
-    doc = "Remove one node or a list of nodes\n@param file Node file path\n@param node Node id/path or list of them\n@return { ok } or { ok = false, error }",
-    fn = removeNode,
-  },
-  addComponent = {
-    sig = "value(string file, value node, string type)",
-    doc = "Add a component and its node-level needs to nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param type Component type name\n@return { ok, added } or { ok = false, error }",
-    fn = addComponent,
-  },
-  removeComponent = {
-    sig = "value(string file, value node, string type)",
-    doc = "Remove a component from nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param type Component type name\n@return { ok } or { ok = false, error }",
-    fn = removeComponent,
-  },
-  setField = {
-    sig = "value(string file, value node, string field, value value)",
-    doc = "Set a node field on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param field Field name (name, posX, posY, rot, sclX, sclY, z, active, tags, componentOrder)\n@param value New field value, or nil for default\n@return { ok } or { ok = false, error }",
-    fn = setField,
-  },
-  setProperty = {
-    sig = "value(string file, value node, string type, string property, value value)",
-    doc = "Set a component property on nodes\n@param file Node file path\n@param node Node id/path or list of them\n@param type Component type name\n@param property Property name\n@param value New value, whole. nil gives the default, or the base's value in an instance; an empty text is no file or no node\n@return { ok } or { ok = false, error }",
-    fn = setProperty,
-  },
-}
-
+---@class onlr.editor.Services
 return {
-  functions = functions,
+  openTree = openTree,
+  checks = checks,
+  ending = ending,
+  fieldProblem = fieldProblem,
+  propertyProblem = propertyProblem,
   check = check,
   addNode = addNode,
   removeNode = removeNode,

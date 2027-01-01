@@ -352,8 +352,7 @@ local function dropped(file, id, where, dataType, value)
         madeId, message = project.addInstance(file, target.path, inside, 0, 0)
       elseif inside and IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
-        local res = services.addNode(file, target.path, { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } })
-        madeId, message = res.id, res.error
+        madeId, message = services.addNode(file, target.path, { name = name:sub(1, 1):upper() .. name:sub(2), components = { onlr = { sprite = { image = inside } } } })
       end
       say(nil, message)
       made[#made + 1] = madeId
@@ -425,12 +424,12 @@ function Hierarchy:menu(file, id, x, y)
   local node = id and tree.index[id]
   local one = #paths == 1
   local function add(parent)
-    local res = services.addNode(file, parent, {})
-    if res.ok and res.id then
+    local id, why = services.addNode(file, parent, {})
+    if id then
       self:openIn(file):set(parent, true)
-      project.choose(file, { res.id })
+      project.choose(file, { id })
     else
-      say(false, res.error)
+      say(false, why)
     end
   end
   if not node then
@@ -473,8 +472,7 @@ function Hierarchy:menu(file, id, x, y)
       end
     end },
     { label = "Delete", keys = "{onlr.deleteChosen}", enabled = not isFirst, onClick = function()
-      local res = services.removeNode(file, paths)
-      say(res.ok, res.error)
+      say(services.removeNode(file, paths))
     end },
     { line = true },
     { label = "Select with children", keys = "{onlr.selectWithChildren}", onClick = nodeview.selectWithChildren },
@@ -606,8 +604,7 @@ function Hierarchy:fileTree(file, children)
     onRename = function(id, name)
       self.renaming = nil
       if name then
-        local res = services.setField(file, { id }, "name", name)
-        say(res.ok, res.error)
+        say(services.setField(file, { id }, "name", name))
       end
     end,
     onToggle = function(id, on)

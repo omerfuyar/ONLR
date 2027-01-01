@@ -98,8 +98,10 @@ end
 ---Starts a runner: the preview, or the game.
 ---@param mode "preview"|"game"
 ---@param startPath string?
+---@param held { size: string?, turned: boolean?, touch: boolean? }? for a game that nobody sees and that runs only when it is told to (DESIGN
+---12.8): the size of its window, "360x800", and the Game bar's Turn and Touch, in place of those that the user chose there
 ---@return onlr.editor.Runner?
-function runnerlink.start(mode, startPath)
+function runnerlink.start(mode, startPath, held)
   local folder = project.folder()
   if folder == "" then
     return nil
@@ -124,8 +126,12 @@ function runnerlink.start(mode, startPath)
   local command, environment = {}, { "ONLR_LINK_TOKEN=" .. token }
   local love = runtimes.love()
   -- The preview opens no window: on Linux, SDL's offscreen driver draws with the graphics card all the same.
-  if mode == "preview" and not isWindows then
+  if (mode == "preview" or held) and not isWindows then
     environment[#environment + 1] = "SDL_VIDEODRIVER=offscreen"
+  end
+  if held then
+    -- nobody plays it, so nobody hears it
+    environment[#environment + 1] = "ALSOFT_DRIVERS=null"
   end
   command[#command + 1] = love
   command[#command + 1] = folder:gsub("/$", "")
@@ -136,16 +142,19 @@ function runnerlink.start(mode, startPath)
     command[#command + 1] = "--onlr-start=" .. startPath
   end
   -- the size of the window that Play chose, for this run only: the manifest keeps its own; the preview's is the manifest's
-  local size = mode == "game" and project.setting("playSize") or mode == "preview" and runnerlink.previewSize() or nil
+  local size = held and held.size or not held and mode == "game" and project.setting("playSize") or mode == "preview" and runnerlink.previewSize() or nil
   if type(size) == "string" then
     command[#command + 1] = "--onlr-size=" .. size
   end
   -- the Game bar's Turn and Touch, for this run only (DESIGN 14.3)
-  if mode == "game" and project.setting("playTurned") == true then
+  if held and held.turned or not held and mode == "game" and project.setting("playTurned") == true then
     command[#command + 1] = "--onlr-turn=1"
   end
-  if mode == "game" and project.setting("playTouch") == true then
+  if held and held.touch or not held and mode == "game" and project.setting("playTouch") == true then
     command[#command + 1] = "--onlr-touch=1"
+  end
+  if held then
+    command[#command + 1] = "--onlr-held=1"
   end
   local started
   started, err = process.start(command, folder, environment)

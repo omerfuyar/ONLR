@@ -795,9 +795,9 @@ function inspectorfile.build(self, out)
         entries[#entries + 1] = { line = true }
         entries[#entries + 1] = { label = "Remove component", enabled = #neededBy == 0,
           tooltip = #neededBy > 0 and needsIt(neededBy) or nil, onClick = function()
-          local res = services.removeComponent(file, paths, typeName)
-          if res.error then
-            console.add(res.error, "warn", nil, "onlr")
+          local _, why = services.removeComponent(file, paths, typeName)
+          if why then
+            console.add(why, "warn", nil, "onlr")
           end
         end }
         self.panel:openMenu(entries)

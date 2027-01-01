@@ -203,7 +203,7 @@ return {
     end
     test.match(test.panel(panelOf(test, "files.tree")).test, { dir = "nodes/" }, "the files panel's grid shows nodes/")
     -- a change of start.lua, which names part.lua, before the rename
-    check(test.call("onlr.setField", "nodes/start.lua", "aaaaaa", "posX", 7).ok, "a node moves")
+    check(help.act(test, "setField", "nodes/start.lua", "aaaaaa", "posX", 7).ok, "a node moves")
     local moved = test.call("onlr.text", "nodes/start.lua")
     -- part.lua is the second tile of the grid, which starts beside the tree, 160 wide, and its divider
     local partX, partY = files.x + 216 + 88, files.y + 96
@@ -234,9 +234,7 @@ return {
     test.click(at(300, 300))
     test.call("ecs.layout.close")
     test.wait(2.5)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      check(not line:find("did not answer", 1, true), "a view closed while it waits for a frame does not end the preview: " .. line)
-    end
+    check(not help.said(test, "did not answer")[1], "a view closed while it waits for a frame does not end the preview")
     -- Ctrl+Z gives the file its name back, and the change before the rename is undone after it (DESIGN 13.6)
     local function undoUntil(what, done)
       for _ = 1, 10 do
@@ -344,10 +342,10 @@ return {
     end
     settle(test)
     for i, path in ipairs(NOTED) do
-      test.match(test.call("onlr.setField", path, "n0ted" .. i, "posX", 10), { ok = true }, "a change of " .. path)
+      test.match(help.act(test, "setField", path, "n0ted" .. i, "posX", 10), { ok = true }, "a change of " .. path)
     end
     local function said(text)
-      return table.concat(test.panel(help.panelOf(test, "console.log")).test.order or {}, "\n"):find(text, 1, true) ~= nil
+      return help.said(test, text)[1] ~= nil
     end
     local function asks(key, title, keys)
       test.key(key)
@@ -453,7 +451,7 @@ return {
       check(waitUntil(test, function() return help.exists(FRESH) end, 4), "New makes " .. FRESH)
       settle(test)
       local function add(name)
-        check(test.call("onlr.addNode", FRESH, "", { name = name }).ok, "a node is added: " .. name)
+        check(help.act(test, "addNode", FRESH, "", { name = name }).ok, "a node is added: " .. name)
         return test.call("onlr.text", FRESH)
       end
       local one = add("One")

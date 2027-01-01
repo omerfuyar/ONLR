@@ -107,11 +107,7 @@ local function componentsTest(test)
   check(added:find("camera = {%s*follow = {},%s*view = {}") ~= nil,
     "Add component adds follow and the view that it needs:\n" .. added)
   -- and says so in the console, as the editor says everything it adds on its own (DESIGN 13.6)
-  local said = false
-  for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-    said = said or line:find("Added onlr.camera.view with onlr.camera.follow, which needs it.", 1, true) ~= nil
-  end
-  check(said, "the console says that view came with follow")
+  check(help.said(test, "Added onlr.camera.view with onlr.camera.follow, which needs it.")[1], "the console says that view came with follow")
   local rects = test.panel(panelOf(test, "onlr.inspector")).test.rects
   check(rects["aaaaaa:onlr.camera.follow:needs"] and rects["aaaaaa:onlr.camera.view:neededBy"],
     "follow's card says what it needs, and view's what needs it")
@@ -254,12 +250,7 @@ local function componentsTest(test)
     check(not read("nodes/start.lua"):find("enemy_ai_2", 1, true), "an undo takes the second off the node:\n" .. read("nodes/start.lua"))
     check(read("components/enemy_ai_2.lua") == written, "and leaves its script, which has a new line")
     check(waitUntil(function()
-      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-        if line:find("components/enemy_ai_2.lua stays", 1, true) then
-          return true
-        end
-      end
-      return false
+      return help.said(test, "components/enemy_ai_2.lua stays")[1]
     end, 2), "which the console says")
     test.key("Ctrl+Y")
     check(read("components/enemy_ai_2.lua") == written, "a redo keeps the new line")
@@ -276,7 +267,7 @@ local function componentsTest(test)
     -- Open opens a file with the program that the user chose for its ending, as its tooltip says, in place of the asset viewer
     -- (DESIGN 13.7)
     test.setSetting("process.programs", { png = "touch {file}.opened" })
-    test.call("onlr.setProperty", "nodes/start.lua", { "aaaaaa" }, "thing", "picture", "images/coin.png")
+    help.act(test, "setProperty", "nodes/start.lua", { "aaaaaa" }, "thing", "picture", "images/coin.png")
     settle()
     test.move(inspected("aaaaaa:thing:picture:open", 0.5))
     check(waitUntil(function()
@@ -327,11 +318,7 @@ local function componentsTest(test)
       save()
       return read("nodes/start.lua"):find("bump = {%s*body = {}") ~= nil and help.exists("packages/bump/components/body.lua")
     end, 10), "bump.body copies bump in and is added:\n" .. read("nodes/start.lua"))
-    local said = false
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      said = said or line:find("Added ONLR's bump package to the project, in packages/bump, for bump.body.", 1, true) ~= nil
-    end
-    check(said, "the console says that bump came with bump.body")
+    check(help.said(test, "Added ONLR's bump package to the project, in packages/bump, for bump.body.")[1], "the console says that bump came with bump.body")
 
     -- bump.body needs a bump.world on some node, which the game does not add: its card says so, and Add puts one on the file's
     -- first node (DESIGN 6.6, 13.4)

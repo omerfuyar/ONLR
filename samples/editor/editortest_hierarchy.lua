@@ -211,7 +211,7 @@ return {
     for i = 1, 60 do
       many[i] = { name = "N" .. i }
     end
-    local made = test.call("onlr.addNode", "nodes/start.lua", "bbbbbb", { name = "Many", children = many })
+    local made = help.act(test, "addNode", "nodes/start.lua", "bbbbbb", { name = "Many", children = many })
     check(made.ok, "60 nodes are added")
     test.wait()
     local ids = {}
@@ -506,7 +506,7 @@ return {
         and chosen()[1] == chosen()[2] .. "/p4rt01", "Part goes with A, and both stay chosen: " .. table.concat(chosen(), " "))
       test.key("Ctrl+Z")
       waitUntil(test, function() return read("nodes/a.lua") == "" end, 2)
-      test.call("onlr.setProperty", "nodes/start.lua", { TIP }, "thing", "friend", "bbbbbb")
+      help.act(test, "setProperty", "nodes/start.lua", { TIP }, "thing", "friend", "bbbbbb")
       test.call("onlr.saveAsNodeFile", "nodes/start.lua", { "aaaaaa" }, { "nodes/held.lua" })
       local after, new = test.call("onlr.text", "nodes/start.lua"), read("nodes/held.lua")
       check(after:find('["p4rt01/t1p000"] = {\n            components = {\n              thing = {\n                friend = "bbbbbb",', 1, true),
@@ -552,7 +552,7 @@ return {
 
     -- New variant, in the menu of the empty space, makes a file, which is a change as any other: an undo takes the file back, and not the
     -- change before it, and a redo makes it again and shows it (DESIGN 13.6)
-    test.call("onlr.setField", "nodes/start.lua", { "bbbbbb" }, "posX", 77)
+    help.act(test, "setField", "nodes/start.lua", { "bbbbbb" }, "posX", 77)
     local before = test.call("onlr.text", "nodes/start.lua")
     test.click(tree.x + 60, tree.y + tree.height - 20, 3)
     test.choose("New variant")

@@ -53,7 +53,10 @@ end
 -- The files panel and the Git panel show the project's folder, and the editor says what its files are (DESIGN 13.7, 13.12).
 local function showFolder()
   files.setFolder(project.folder())
-  git.setFolder(project.folder())
+  -- a call from outside shows no Git panel, so git need not read the repository for it, nor merge what waits (DESIGN 13.15)
+  if not ecs.app.isHeadless() then
+    git.setFolder(project.folder())
+  end
 end
 
 -- The Git panel asks the project which files are not saved before a commit or a switch, saves them all on Save and commit, and opens a

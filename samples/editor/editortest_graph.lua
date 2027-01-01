@@ -92,9 +92,7 @@ local function graphTest(test)
     return test.call("onlr.previewReady")
   end, 20), "the preview runs")
   test.wait(2.5)
-  for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
-    check(not line:find("did not answer", 1, true), "an ira-script's change does not end the preview: " .. line)
-  end
+  check(not help.said(test, "did not answer")[1], "an ira-script's change does not end the preview")
   local function centre(id)
     local r = rects()[id]
     check(r, "the board shows " .. id)
@@ -159,11 +157,7 @@ local function graphTest(test)
     test.wait(0.2)
     save()
     check(read("ira-scripts/sum.lua"):find('name = "list1"', 1, true), "the property keeps its name:\n" .. read("ira-scripts/sum.lua"))
-    local said = false
-    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
-      said = said or line:find("The property list1 is not renamed: " .. why, 1, true) ~= nil
-    end
-    check(said, "the console says why " .. name .. " is refused")
+    check(help.said(test, "The property list1 is not renamed: " .. why)[1], "the console says why " .. name .. " is refused")
   end
   test.screenshot("graph-name.png")
   os.remove("ira-scripts/sum.lua")

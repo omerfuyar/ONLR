@@ -113,14 +113,9 @@ return {
     local function lacks(path, text, message)
       check(held(path):find(text, 1, true) == nil, message .. ": " .. held(path))
     end
-    -- the console's lines that hold a text
+    -- the console's lines that hold a text, in the order of the letters
     local function said(text)
-      local found = {}
-      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-        if type(line) == "string" and line:find(text, 1, true) then
-          found[#found + 1] = line
-        end
-      end
+      local found = help.said(test, text)
       table.sort(found)
       return table.concat(found, "\n")
     end
@@ -214,10 +209,10 @@ return {
     press("layer:2:remove")
     holds(MANIFEST, 'layers = { "default", "ghost", }, shadows = { ghost = { default = false, }, }', "× removes the layer from the list and the grids")
     lacks(MANIFEST, "collisions", "and a grid that says nothing more")
-    test.call("onlr.setProperty", YARD, { "gu4rd1" }, "guard", "fears", {})
-    test.call("onlr.setProperty", YARD, { "gu4rd1" }, "guard", "sight", nil)
+    help.act(test, "setProperty", YARD, { "gu4rd1" }, "guard", "fears", {})
+    help.act(test, "setProperty", YARD, { "gu4rd1" }, "guard", "sight", nil)
     test.match(test.call("onlr.whyLayerStays", "ghost"), "1 node uses it, in nodes/yard.lua", "one node less uses it")
-    test.call("onlr.setProperty", YARD, { "gu4rd2" }, "guard", "home", nil)
+    help.act(test, "setProperty", YARD, { "gu4rd2" }, "guard", "home", nil)
     test.wait()
     press("layer:2:remove")
     lacks(MANIFEST, "layers", "a project whose only layer is default declares none")

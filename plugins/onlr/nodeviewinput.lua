@@ -100,12 +100,11 @@ function viewinput.drop(self, event)
         id, message = project.addInstance(self.file, tree.first.path, inside, x, y)
       elseif IMAGES[ending] then
         local name = inside:match("([^/]*)%.%w+$")
-        local res = services.addNode(self.file, tree.first.path, {
+        id, message = services.addNode(self.file, tree.first.path, {
           name = name:sub(1, 1):upper() .. name:sub(2),
           posX = x ~= 0 and x or nil, posY = y ~= 0 and y or nil,
           components = { onlr = { sprite = { image = inside } } },
         })
-        id, message = res.id, res.error
       end
       if message then
         console.add(message, "error", nil, "onlr")
@@ -200,11 +199,11 @@ function viewinput.menu(self, _, x, y, functions)
     self.panel:openMenu({
       { label = "Add node here", enabled = top ~= nil, onClick = function()
         ---@cast top -?
-        local res = services.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
-        if res.ok and res.id then
-          self:choose({ res.id })
-        elseif res.error then
-          console.add(res.error, "warn", nil, "onlr")
+        local id, message = services.addNode(self.file, top.path, { posX = nx ~= 0 and nx or nil, posY = ny ~= 0 and ny or nil })
+        if id then
+          self:choose({ id })
+        elseif message then
+          console.add(message, "warn", nil, "onlr")
         end
       end },
       { label = "Paste", keys = "{onlr.pasteChosen}", onClick = functions.pasteChosen.fn },

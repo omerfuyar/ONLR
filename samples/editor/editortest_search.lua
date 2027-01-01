@@ -176,7 +176,7 @@ return {
     test.key("Escape")
     waitUntil(test, function() return test.call("onlr.paletteShown") == nil end, 2)
     -- a change of the editor's is found at once, also before it is saved, and a line that changed on disk is another one
-    check(test.call("onlr.setProperty", "nodes/hud.lua", "t1tl30", "sign", "text", "Take each coin"), "the text changes")
+    check(help.act(test, "setProperty", "nodes/hud.lua", "t1tl30", "sign", "text", "Take each coin"), "the text changes")
     help.write("components/purse.lua", "local Purse = {}\n\nfunction Purse:load()\n  self.coins = 0\nend\n\nreturn Purse\n")
     test.wait(1)
     open()

@@ -2,6 +2,7 @@
 -- The preview runs while a project is open, and the game while the user plays it.
 
 local ecs = require("ecs")
+local ffi = require("ffi")
 local project = require("project")
 local console = require("console")
 local link = require("link")
@@ -379,7 +380,7 @@ end
 ---@param files string[]
 ---@param done fun(answer: table)
 function runners.askCheck(files, done)
-  runners.ensurePreview()
+  runners.wantPreview()
   if not preview then
     done({ ok = false, checked = files, errors = { { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } } })
     return
@@ -400,7 +401,7 @@ end
 ---@param path string
 ---@param done fun(answer: table)
 function runners.askBuild(path, done)
-  runners.ensurePreview()
+  runners.wantPreview()
   if not preview then
     done({ error = { message = "The node preview is not running: Restart LÖVE link, in the Game menu." } })
     return
@@ -439,10 +440,13 @@ function runners.loveMissing()
   return runtimes.love() == nil, downloading
 end
 
+-- A run without windows shows no node view, so it starts the preview only for a call that asks it something (DESIGN 13.15).
+local wanted = not ecs.app.isHeadless()
+
 ---Starts the preview, when a project is open and none runs, and gives whether one runs then, or starts.
 ---@return boolean
 function runners.ensurePreview()
-  if preview or blocked or project.folder() == "" then
+  if preview or blocked or not wanted or project.folder() == "" then
     return preview ~= nil
   end
   preview = start("preview")
@@ -451,6 +455,16 @@ function runners.ensurePreview()
     ecs.event.emit("onlr.state")
   end
   return preview ~= nil
+end
+
+---Starts the preview for a call from outside that asks it something, also when it stopped before.
+function runners.wantPreview()
+  wanted = true
+  if runners.down then
+    runners.restartPreview()
+  else
+    runners.ensurePreview()
+  end
 end
 
 ---Starts the preview again, also after a view stopped it twice (DESIGN 12.1).
@@ -939,10 +953,26 @@ function fromGame.error(message)
   sayError("game", where .. tostring(message.message), message)
 end
 
+-- What a game that the editor holds answers (DESIGN 12.8): the end of a run, a picture, its nodes.
+function fromGame.ran(message)
+  readPrinted(assert(game))
+  runners.answered(message)
+end
+
+function fromGame.picture(_, block, size)
+  runners.answered({ type = "picture", png = block and ffi.string(block, size) or "" })
+end
+
+fromGame.nodes = function(message)
+  runners.answered(message)
+end
+fromGame.fired = fromGame.nodes
+
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).
 ---@param startPath string? for Play this node, the node file to run as the first root
+---@param held { size: string?, turned: boolean?, touch: boolean? }? for a game that nobody sees and that runs only when it is told to (DESIGN 12.8)
 ---@return boolean started
-function runners.play(startPath)
+function runners.play(startPath, held)
   if project.folder() == "" then
     return false
   elseif not project.saveAll() then
@@ -963,7 +993,7 @@ function runners.play(startPath)
     -- The top node's own file plays as Play does (DESIGN 12.1).
     startPath = nil
   end
-  game = start("game", startPath)
+  game = start("game", startPath, held)
   runners.running = { playing = game ~= nil, paused = false }
   runners.frameTimes = { list = {} }
   unmade, lastChange = {}, 0
@@ -974,6 +1004,29 @@ end
 
 function runners.stop()
   stop(game)
+end
+
+---Called with each answer of a game that the editor holds; who holds it sets this (offeredgame.lua).
+---@param message table
+function runners.answered(message) end
+
+---Asks a game that the editor holds for something (DESIGN 12.8): run, picture or nodes, which it answers in that order.
+---@param message table
+function runners.askHeld(message)
+  send(game, message)
+end
+
+---Whether the game runs and has connected.
+---@return boolean
+function runners.gameReady()
+  return game ~= nil and game.ready
+end
+
+---Ends a game that does not answer.
+function runners.endGame()
+  if game then
+    game.process:kill(true)
+  end
 end
 
 ---Lets the game and the preview go with their project: the panels stop showing the game at once, not when its process has ended, as the

@@ -52,11 +52,7 @@ local function tagsTest(test)
   add("aaaaaa")
   test.choose("New tag")
   check(help.waitUntil(test, function()
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      if type(line) == "string" and line:find("Type the new tag's name", 1, true) then
-        return true
-      end
-    end
+    return help.said(test, "Type the new tag's name")[1]
   end, 4), "clicking New tag without typing warns in the console")
 
   -- New tag, named by the menu's search, on a node without tags
@@ -114,7 +110,7 @@ local function tagsTest(test)
 
   -- a property whose pick is "tag" (DESIGN 6.2) is a dropdown with the same menu, with None, and its default is one of the tags
   choose(2, "aaaaaa")
-  test.call("onlr.addComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
+  help.act(test, "addComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
   test.click(help.inspected(test, "aaaaaa:chaser:prey"))
   test.match(labels(), "New tag, None, coin, enemy, flying", "the dropdown's menu")
   test.choose("enemy")
@@ -164,7 +160,7 @@ local function tagsTest(test)
   test.key("Escape")
   test.call("onlr.setManifest", "layers", nil)
 
-  test.call("onlr.removeComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
+  help.act(test, "removeComponent", "nodes/start.lua", { "aaaaaa" }, "chaser")
 
   -- Node hierarchy filters by #tag, and Search (Ctrl+K) finds nodes by tag with #tag in their detail.
   test.click(tree.x + 60, tree.y + 10)
