@@ -517,6 +517,36 @@ return {
       end
       check(test.call("onlr.text", "nodes/start.lua") == start, "three changes and a choice take that back:\n" .. test.call("onlr.text", "nodes/start.lua"))
       test.wait(0.1)
+      -- Dropping multiple scripts or multiple assets onto Hierarchy is one atomic undoable record (DESIGN 13.6)
+      help.write("components/drop_a.lua", "return {}\n")
+      help.write("components/drop_b.lua", "return {}\n")
+      help.settle(test)
+      help.waitTypes(test, { "drop_a", "drop_b" })
+      local here = help.here(test)
+      local ax, ay = row(2)
+      test.dropFiles(ax, ay, { here .. "components/drop_a.lua", here .. "components/drop_b.lua" })
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", "nodes/start.lua")
+        return txt:find("drop_a = {", 1, true) ~= nil and txt:find("drop_b = {", 1, true) ~= nil
+      end, 4), "dropping two scripts onto A adds both components:\n" .. test.call("onlr.text", "nodes/start.lua"))
+      test.key("Ctrl+Z")
+      check(waitUntil(test, function()
+        return test.call("onlr.text", "nodes/start.lua") == start
+      end, 4), "one Undo removes both dropped scripts:\n" .. test.call("onlr.text", "nodes/start.lua"))
+      local rootX, rootY = row(1)
+      test.dropFiles(rootX, rootY, { here .. "images/coin.png", here .. "nodes/part.lua" })
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", "nodes/start.lua")
+        local _, parts = txt:gsub('base = "nodes/part.lua"', "")
+        return txt:find('image = "images/coin.png"', 1, true) ~= nil and parts >= 2
+      end, 4), "dropping an image and a node file onto Start adds both children:\n" .. test.call("onlr.text", "nodes/start.lua"))
+      test.key("Ctrl+Z")
+      check(waitUntil(test, function()
+        return test.call("onlr.text", "nodes/start.lua") == start
+      end, 4), "one Undo removes both dropped children:\n" .. test.call("onlr.text", "nodes/start.lua"))
+      os.remove("components/drop_a.lua")
+      os.remove("components/drop_b.lua")
+      help.settle(test)
       test.call("onlr.choose", choiceBefore.file, choiceBefore.paths)
     end
 

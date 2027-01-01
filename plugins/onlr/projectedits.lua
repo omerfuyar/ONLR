@@ -443,7 +443,7 @@ end
 
 -- Sets fields and components' values of many nodes as one change, such as the places and sizes of the nodes that the Shape tool sizes as
 -- one (DESIGN 13.3): changes holds for each node's path its fields, and its values by their components' types.
-local function setNodes(file, changes, label)
+local function setNodes(file, changes, label, merge)
   local paths = {}
   for path in pairs(changes) do
     paths[#paths + 1] = path
@@ -467,7 +467,7 @@ local function setNodes(file, changes, label)
     if inPlace then
       keep(file)
     end
-  end)
+  end, merge)
 end
 
 -- Sets fields of many nodes as one change, such as the places of the nodes that a drag moved.
@@ -663,59 +663,90 @@ local function conflictsOf(node, typeName)
   return out
 end
 
+-- Adds typeName (and its node-level needs) to one node inside an active edit, recording added and extra types.
+local function addComponentToNode(node, typeName, added, seenAdded, extra, listed)
+  local function add(name, seen)
+    if seen[name] then
+      return
+    end
+    seen[name] = true
+    local info = cache.P and cache.P.types[name]
+    for _, need in ipairs(info and info.needs or {}) do
+      -- only node-level needs are added automatically; above and tree needs show an Inspector notice (DESIGN 6.6)
+      if (need.where or "node") == "node" and needApplies(node, name, info, need) then
+        local names, has = need.types or (type(need) == "table" and need or { need }), false
+        for _, one in ipairs(names) do
+          has = has or node.components[one] ~= nil
+        end
+        if not has or #names == 1 then
+          add(names[1], seen)
+        end
+      end
+    end
+    if not node.components[name] then
+      resolve.component(target(node, true), name, true)
+      if not seenAdded[name] then
+        seenAdded[name] = true
+        added[#added + 1] = name
+      end
+      if name ~= typeName and not listed[name] then
+        listed[name] = true
+        extra[#extra + 1] = name
+      end
+    end
+  end
+  add(typeName, {})
+end
+
+-- Adds one or more components (and their node-level needs) to nodes as one atomic history record (DESIGN 6.6, 13.4).
+---@param typeNames string[]
+---@param before (fun(make: onlr.editor.Make): boolean)?
+---@return boolean changed
+---@return string[] added
+local function addComponents(file, paths, typeNames, before)
+  if #typeNames == 0 then
+    return false, {}
+  end
+  local label = #typeNames == 1 and ("Add " .. typeNames[1]) or ("Add %d components"):format(#typeNames)
+  local extra, listed = {}, {}
+  local added, seenAdded = {}, {}
+  local requested = {}
+  for _, name in ipairs(typeNames) do
+    requested[name] = true
+  end
+  local changed = edit(label, function(touch, _, make)
+    touch(file)
+    if before and not before(make) then
+      return
+    end
+    for _, node in ipairs(changeable(file, paths)) do
+      for _, typeName in ipairs(typeNames) do
+        addComponentToNode(node, typeName, added, seenAdded, extra, listed)
+      end
+    end
+  end)
+  -- filter out any type that was itself requested from the auto-added extras notice
+  local auto = {}
+  for _, name in ipairs(extra) do
+    if not requested[name] then
+      auto[#auto + 1] = name
+    end
+  end
+  -- what the editor adds on its own, it says in the console (DESIGN 6.6, 13.6)
+  if changed and #auto > 0 then
+    local who = #typeNames == 1 and typeNames[1] or "them"
+    cache.say(("Added %s with %s, which needs %s."):format(table.concat(auto, ", "), who, #auto > 1 and "them" or "it"))
+  end
+  return changed, added
+end
+
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
 -- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
 ---@param before (fun(make: onlr.editor.Make): boolean)? makes the type's own file first, in the same change, and tells whether it did
 ---@return boolean changed
 ---@return string[] added
 local function addComponent(file, paths, typeName, before)
-  local extra, listed = {}, {}
-  local added, seenAdded = {}, {}
-  local changed = edit("Add " .. typeName, function(touch, _, make)
-    touch(file)
-    if before and not before(make) then
-      return
-    end
-    for _, node in ipairs(changeable(file, paths)) do
-      local function add(name, seen)
-        if seen[name] then
-          return
-        end
-        seen[name] = true
-        local info = cache.P and cache.P.types[name]
-        for _, need in ipairs(info and info.needs or {}) do
-          -- only node-level needs are added automatically; above and tree needs show an Inspector notice (DESIGN 6.6)
-          if (need.where or "node") == "node" and needApplies(node, name, info, need) then
-            local names, has = need.types or (type(need) == "table" and need or { need }), false
-            for _, one in ipairs(names) do
-              has = has or node.components[one] ~= nil
-            end
-            if not has or #names == 1 then
-              add(names[1], seen)
-            end
-          end
-        end
-        if not node.components[name] then
-          resolve.component(target(node, true), name, true)
-          if not seenAdded[name] then
-            seenAdded[name] = true
-            added[#added + 1] = name
-          end
-          if name ~= typeName and not listed[name] then
-            listed[name] = true
-            extra[#extra + 1] = name
-          end
-        end
-      end
-      local seen = {}
-      add(typeName, seen)
-    end
-  end)
-  -- what the editor adds on its own, it says in the console (DESIGN 6.6, 13.6)
-  if changed and #extra > 0 then
-    cache.say(("Added %s with %s, which needs %s."):format(table.concat(extra, ", "), typeName, #extra > 1 and "them" or "it"))
-  end
-  return changed, added
+  return addComponents(file, paths, { typeName }, before)
 end
 
 -- Takes a component out of a node, inside an edit, and clears the properties of the file that name it (DESIGN 13.6).
@@ -920,6 +951,99 @@ local function addInstance(file, parentPath, base, x, y)
     change.posY = y
   end
   return addNode(file, parentPath, { instance = { base = base, changes = next(change) and { [first] = change } or nil } })
+end
+
+-- Adds dropped script components and/or child node entries (instances and sprites) to targetPath in one atomic undo step (DESIGN 13.4).
+---@param file string
+---@param targetPath string
+---@param scriptTypes string[]
+---@param childItems { instance: string?, entry: table? }[]
+---@return string[] madeIds
+---@return string[] warnings
+local function dropFiles(file, targetPath, scriptTypes, childItems)
+  local warnings = {}
+  local prepared = {}
+  for _, item in ipairs(childItems) do
+    if item.instance then
+      local made = resolve.tree(item.instance, source)
+      if made.error then
+        warnings[#warnings + 1] = made.error
+      elseif made.files[file] then
+        warnings[#warnings + 1] = "A node file cannot hold itself."
+      else
+        local first = getFile(item.instance).data.id
+        local change = {}
+        if made.first.posX ~= 0 then
+          change.posX = 0
+        end
+        if made.first.posY ~= 0 then
+          change.posY = 0
+        end
+        prepared[#prepared + 1] = { instance = { base = item.instance, changes = next(change) and { [first] = change } or nil } }
+      end
+    elseif item.entry then
+      prepared[#prepared + 1] = format.copy(item.entry)
+    end
+  end
+  local parent = parentAt(file, targetPath)
+  local parentClosed = closed(parent)
+  if #prepared > 0 and parentClosed then
+    warnings[#warnings + 1] = parentClosed
+    prepared = {}
+  end
+  if #scriptTypes == 0 and #prepared == 0 then
+    return {}, warnings
+  end
+  local label = (#scriptTypes > 0 and #prepared == 0)
+    and (#scriptTypes == 1 and ("Add " .. scriptTypes[1]) or ("Add %d components"):format(#scriptTypes))
+    or (#prepared == 1 and #scriptTypes == 0 and "Add a node" or "Drop files")
+  local madeIds, extra, listed, added, seenAdded, requested = {}, {}, {}, {}, {}, {}
+  for _, name in ipairs(scriptTypes) do
+    requested[name] = true
+  end
+  local changed = edit(label, function(touch)
+    local data = touch(file)
+    if #scriptTypes > 0 then
+      for _, node in ipairs(changeable(file, { targetPath })) do
+        for _, typeName in ipairs(scriptTypes) do
+          addComponentToNode(node, typeName, added, seenAdded, extra, listed)
+        end
+      end
+    end
+    if #prepared > 0 then
+      local taken = ids(data)
+      local children = childrenOf(parent)
+      local function complete(e)
+        e.id = format.newId(taken)
+        taken[e.id] = true
+        e.name = e.name or (not e.instance and "Node" or nil)
+        for _, child in ipairs(e.children or {}) do
+          complete(child)
+        end
+      end
+      for _, entry in ipairs(prepared) do
+        complete(entry)
+        madeIds[#madeIds + 1] = entry.id
+        table.insert(children, entry)
+      end
+    end
+  end)
+  if changed then
+    local auto = {}
+    for _, name in ipairs(extra) do
+      if not requested[name] then
+        auto[#auto + 1] = name
+      end
+    end
+    if #auto > 0 then
+      local who = #scriptTypes == 1 and scriptTypes[1] or "them"
+      cache.say(("Added %s with %s, which needs %s."):format(table.concat(auto, ", "), who, #auto > 1 and "them" or "it"))
+    end
+    if #scriptTypes > 0 and parentClosed then
+      warnings[#warnings + 1] = parentClosed
+    end
+  end
+  return madeIds, warnings
 end
 
 ---@return boolean changed
@@ -1252,6 +1376,8 @@ local edits = {
   needApplies = needApplies,
   conflictsOf = conflictsOf,
   addComponent = addComponent,
+  addComponents = addComponents,
+  dropFiles = dropFiles,
   removeComponent = removeComponent,
   moveComponent = moveComponent,
   moveRefusal = moveRefusal,

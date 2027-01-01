@@ -1089,8 +1089,17 @@ local function chosenFile(files, ending)
   return target and (target:sub(-#ending) == ending and target or target .. ending) or nil
 end
 
+-- Creates parent folders above a file path before writing a generated script.
+local function ensureParent(target)
+  local dir = target:match("^(.*)/[^/]*$")
+  if dir and dir ~= "" then
+    fs.makeFolder(dir)
+  end
+end
+
 -- Writes a copy of a graph's code, and says in the console where it went, or why not.
 local function writeCopy(what, target, text)
+  ensureParent(target)
   local wrote, problem = fs.write(target, text)
   if wrote then
     links.say("Wrote " .. target, "info", { { written = target } }, "onlr")
@@ -1156,29 +1165,31 @@ function sidebar.copyAsLua(self)
     return
   end
   self:builtLua(function(code)
-    local name = path:match("([^/]*)%.lua$")
+    local rel = path:match("^ira%-scripts/(.+)%.lua$") or path:match("([^/]*)%.lua$")
+    local typeName = rel:gsub("/", ".")
     local folder = project.folder()
     ecs.dialog.show({ type = "saveFile", filters = { { name = "Lua", pattern = "lua" } },
-      location = folder .. "components/" .. name .. "_generated.lua" }, function(files)
+      location = folder .. "components/" .. rel .. "_generated.lua" }, function(files)
       local target = chosenFile(files, ".lua")
       if not target then
         return
       end
       local relative = fs.isInside(target, folder) and target:sub(#folder + 1) or nil
-      if relative and relative:match("^components/") and relative:match("([^/]*)%.lua$") == name then
-        console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, name), "warn", nil, "onlr")
+      local targetRel = relative and (relative:match("^components/(.+)/init%.lua$") or relative:match("^components/(.+)%.lua$"))
+      if targetRel == rel then
+        console.add(("Copy as Lua script does not write %s: a script and the ira-script %s would both be the type %s, and the project would not load. Choose another name, or use Convert to script, which replaces the graph"):format(relative, path, typeName), "warn", nil, "onlr")
         return
       end
       writeCopy("Copy as Lua script", target, table.concat({
         "-- Copied from ", path, " by Copy as Lua script: this file is yours now, and the graph does not change it.\n",
-        "-- Do not rename it to ", name, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
+        "-- Do not rename it to ", rel, ".lua while the graph is there: a script and an ira-script of one name stop the project loading.\n",
         code, "\n",
       }))
     end)
   end)
 end
 
----Convert to script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<name>.lua, a script of the graph's
+---Convert to script (DESIGN 13.9): after asking, writes the ira-script's built Lua into components/<path>.lua, a script of the graph's
 ---type's name, so the nodes that use the graph use the script, and moves the graph to the system's trash, so a mistake can be undone
 ---there. It refuses when that script is there already.
 ---@param self onlr.editor.Graph
@@ -1188,10 +1199,10 @@ function sidebar.convertToScript(self, closePath)
   if not path or self.kind ~= "script" then
     return
   end
-  local name = path:match("([^/]*)%.lua$")
-  local relative = "components/" .. name .. ".lua"
+  local rel = path:match("^ira%-scripts/(.+)%.lua$") or path:match("([^/]*)%.lua$")
+  local relative = "components/" .. rel .. ".lua"
   local folder = project.folder()
-  if fs.info(folder .. relative) then
+  if fs.info(folder .. relative) or fs.info(folder .. "components/" .. rel .. "/init.lua") then
     console.add(("Convert to script does not replace %s: %s is there already"):format(path, relative), "warn", nil, "onlr")
     return
   end
@@ -1202,6 +1213,7 @@ function sidebar.convertToScript(self, closePath)
     return
   end
   self:builtLua(function(code)
+    ensureParent(folder .. relative)
     local wrote, problem = fs.write(folder .. relative, "-- Converted from the ira-script " .. path .. " by Convert to script.\n" .. code .. "\n")
     if not wrote then
       console.add(("Convert to script cannot write %s: %s"):format(relative, tostring(problem)), "error", nil, "onlr")

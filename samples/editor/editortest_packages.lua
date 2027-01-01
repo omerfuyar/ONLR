@@ -353,6 +353,39 @@ return {
       check(waitUntil(test, function()
         return not state().checkingUpdates and state().status:find("^Found 1 package update%.") ~= nil
       end, 10), "after updating coolpkg and tarpkg, only pagepkg remains older: " .. tostring(state().status))
+
+      -- A project package whose version is newer than its local upstream copy (e.g. after a remote update) must NOT be
+      -- marked changed or offer a local downgrade, while still offering Update at the same version when files differ.
+      check(test.call("onlr.addPackage", "tick"), "add tick to test newer-than-local version handling")
+      local origTickInit = read("packages/tick/init.lua")
+      local origTickManifest = read("packages/tick/manifest.lua")
+      help.write("packages/tick/init.lua", origTickInit .. "\n-- local edit\n")
+      check(waitUntil(test, function()
+        return state().rects.Updatetick ~= nil
+      end, 6), "modified package at matching version offers local Update (changed)")
+      help.write("packages/tick/manifest.lua", (origTickManifest:gsub('version = "[^"]+"', 'version = "9.0.0"', 1)))
+      check(waitUntil(test, function()
+        return state().rects.Updatetick == nil
+      end, 6), "project package newer than upstream copy does not offer a local downgrade")
+      test.screenshot("packages-newer.png")
+      check(test.call("onlr.removePackage", "tick"), "remove temporary tick package")
+      -- Advance remote coolpkg to 0.3.0 and verify Check updates surfaces Updatecoolpkg
+      help.write(server .. "coolpkg/manifest.lua", ([[
+return {
+  format = 1,
+  name = "coolpkg",
+  description = "User test package",
+  version = "0.3.0",
+  license = "0BSD",
+  archive = "coolpkg-0.2.0.zip",
+  sha256 = %q,
+}
+]]):format(zipSha))
+      click("checkUpdates")
+      check(waitUntil(test, function()
+        local r = state().remoteUpdates.coolpkg
+        return not state().checkingUpdates and r and r.version == "0.3.0" and state().rects.Updatecoolpkg ~= nil
+      end, 10), "remote update check surfaces newer version 0.3.0")
     end
 
     local ok, err = pcall(runRemoteTests)

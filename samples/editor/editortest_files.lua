@@ -642,6 +642,25 @@ return {
       return test.pixel(at(56, 56)) == "#FF0000"
     end, 10), "node A shows again after restoring start.lua")
 
+    -- followPanel refreshes onlr.typeNames synchronously across multi-step History jumps that add/remove scripts (DESIGN 13.6)
+    do
+      local project = test.call("history.open", "onlr")
+      local first = test.call("onlr.historyState").position
+      new("images/coin.png", "Script", "jumptest")
+      check(waitUntil(test, function()
+        return help.exists("components/jumptest.lua") and has(test.call("onlr.typeNames"), "jumptest")
+      end, 4), "New Script adds jumptest to onlr.typeNames")
+      local afterNew = test.call("onlr.historyState").position
+      test.call("history.goTo", project, first)
+      check(not help.exists("components/jumptest.lua") and not has(test.call("onlr.typeNames"), "jumptest"),
+        "history.goTo back before New Script drops jumptest from onlr.typeNames synchronously")
+      test.call("history.goTo", project, afterNew)
+      check(help.exists("components/jumptest.lua") and has(test.call("onlr.typeNames"), "jumptest"),
+        "history.goTo forward restores jumptest in onlr.typeNames synchronously")
+      test.call("history.goTo", project, first)
+      settle(test)
+    end
+
     help.noFault(test)
   end,
 }
