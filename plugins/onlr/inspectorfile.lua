@@ -23,7 +23,7 @@ local STYLES = ui.styles()
 local FIELDS, differs = rows.FIELDS, rows.differs
 local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
 local common, property, disable, inSlot = rows.common, rows.property, rows.disable, rows.inSlot
-local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
+local number, pairNumber, labelled, inDegrees, matchesWhen = rows.number, rows.pairNumber, rows.labelled, rows.inDegrees, rows.matchesWhen
 local settleAngles, text, lockOf = rows.settleAngles, rows.text, rows.lockOf
 local shortLabel, matchPair = rows.shortLabel, rows.matchPair
 
@@ -625,7 +625,8 @@ function inspectorfile.build(self, out)
             local placed = #paths == 1 and nodeview.placed(file, paths[1])
             value = placed and anchors.boxOf(placed)[name == "width" and 3 or 4] or value
           end
-          local control = number(subject, cid .. ":" .. name, value, setPair(name), of)
+          local settled = settleAngles(of, holds)
+          local control = pairNumber(subject, cid .. ":" .. name, value, setPair(name), settled)
           return labelled(shortLabel(name), why or (of.options or {}).description or format.words(name), why and rows.setElsewhere(control, why) or control)
         end
         local parts = { sized(aName, aVal, decl), sized(bName, bVal, nextDecl) }
@@ -709,8 +710,9 @@ function inspectorfile.build(self, out)
     local headingControls = {}
     local added = instance ~= nil and first.components[typeName].base == nil
     if added then
+      local compLocked = rows.hasLockedAtOrInside(file, { first.path }, typeName) and "Locked in Inspector" or nil
       headingControls[1] = instanceChanges.applyButton(file, { path = first.path, label = typeName, type = typeName }, cid .. ":applyComp", reach(),
-        { slot = "heading", color = "accent" })
+        { slot = "heading", color = "accent", locked = compLocked })
     end
     if #neededBy > 0 then
       headingControls[#headingControls + 1] = headerIcon(cid .. ":neededBy", "onlr.neededBy", "textDim", "Needed by: " .. table.concat(neededBy, ", "), neededBy)

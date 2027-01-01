@@ -204,11 +204,18 @@ local function renameFile(from, to, change)
   if not saveAll(nil, true) then
     return false, "The project is not saved."
   end
+  local leaving = {}
   for path, file in pairs(p.files) do
     local now = after(path)
     if moves(path) and file.dirty and not (cache.isEditorsFile(now) and cache.kindOf(now) == file.kind) then
       -- the editor holds it no more, as a node file that leaves nodes/
-      saveAll({ file })
+      leaving[#leaving + 1] = file
+    end
+  end
+  if #leaving > 0 then
+    local saved, why = saveAll(leaving)
+    if not saved then
+      return false, why or "The project is not saved."
     end
   end
   -- the types are those on disk now, as an undo before this one may have brought a script back

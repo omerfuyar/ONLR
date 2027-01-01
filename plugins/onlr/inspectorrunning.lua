@@ -15,7 +15,7 @@ local anchors = require("anchors")
 
 local STYLES = ui.styles()
 local FIELDS = rows.FIELDS
-local property, number, labelled, inDegrees, text = rows.property, rows.number, rows.labelled, rows.inDegrees, rows.text
+local property, number, pairNumber, labelled, inDegrees, text = rows.property, rows.number, rows.pairNumber, rows.labelled, rows.inDegrees, rows.text
 local shortLabel, matchPair, needsIt = rows.shortLabel, rows.matchPair, rows.needsIt
 
 ---What the rows of a running component have in place of a node file's locks, marks, resets and lists (inspectorrows.lua).
@@ -214,7 +214,8 @@ function inspectorrunning.build(self, out)
         local parts = {}
         for _, one in ipairs({ decl, other }) do
           local why = anchors.setsIt({ node }, typeName, one.name, true)
-          local control = number(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), one)
+          local settled = rows.settleAngles(one, holds)
+          local control = pairNumber(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), settled)
           parts[#parts + 1] = labelled(shortLabel(one.name), why or (one.options or {}).description or format.words(one.name),
             why and rows.setElsewhere(control, why) or control)
         end
