@@ -9,6 +9,8 @@ local onlr = require("onlr")
 ---@field private gx number the gravity that the world has
 ---@field private gy number
 ---@field private bodies physics.body[] the running bodies, in the order they started
+---@field private gears physics.joint[]? active gear joints synced each step independently of target body pauses
+---@field private _gearStep physics.joint[]? reusable snapshot list for syncing gear joints
 ---@field private contacts table[] what Box2D told during the last step, which the nodes are told after it
 local World = {}
 
@@ -27,7 +29,7 @@ function World:get()
     love.physics.setMeter(self.meter)
     self.world = love.physics.newWorld(self.gravity.x, self.gravity.y, true)
     self.gx, self.gy = self.gravity.x, self.gravity.y
-    self.bodies, self.contacts = {}, {}
+    self.bodies, self.gears, self.contacts = {}, {}, {}
     -- Box2D tells of contacts during its step, when nothing may change the world: they wait until it ends.
     local contacts = self.contacts
     local function nodes(a, b)
@@ -57,6 +59,22 @@ function World:_remove(body)
   for i, other in ipairs(self.bodies or {}) do
     if other == body then
       table.remove(self.bodies, i)
+      return
+    end
+  end
+end
+
+---@param joint physics.joint
+function World:_addGear(joint)
+  self:get()
+  self.gears[#self.gears + 1] = joint
+end
+
+---@param joint physics.joint
+function World:_removeGear(joint)
+  for i, other in ipairs(self.gears or {}) do
+    if other == joint then
+      table.remove(self.gears, i)
       return
     end
   end
@@ -107,6 +125,20 @@ function World:fixedUpdate(dt)
   for _, body in ipairs(self.bodies) do
     if not body.paused then
       body:_push(dt)
+    end
+  end
+  if self.gears and #self.gears > 0 then
+    local step = self._gearStep or {}
+    self._gearStep = step
+    local n = #self.gears
+    for i = 1, n do
+      step[i] = self.gears[i]
+    end
+    for i = #step, n + 1, -1 do
+      step[i] = nil
+    end
+    for i = 1, n do
+      step[i]:_sync()
     end
   end
   self.world:update(dt)

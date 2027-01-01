@@ -488,4 +488,20 @@ check.run(function()
   end
   local weightedCells = assert(finder:findCells(5, 3, 8, 3))
   check.ok(not stepsInto(ground, walls, weightedCells, 3), "restoring a custom tile cost falls back to weighted A* and avoids swamp")
+
+  -- astar.mover reuses its live activeFinder without walking the tree every frame when mover.finder is unset.
+  mover.width, mover.height = 1, 1
+  walker:setWorldPosition(finder:toWorld(1, 1))
+  mover.finder = nil
+  check.equal(mover:moveTo(finder:toWorld(5, 1)), true, "mover starts path with unset finder")
+  local origFindComp = onlr.tree.findComponent
+  local findCalls = 0
+  onlr.tree.findComponent = function(name)
+    findCalls = findCalls + 1
+    return origFindComp(name)
+  end
+  check.frames(10)
+  onlr.tree.findComponent = origFindComp
+  check.equal(findCalls, 0, "astar.mover reuses activeFinder while moving without calling findComponent every frame")
+  mover:stop()
 end)

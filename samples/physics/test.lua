@@ -420,6 +420,49 @@ check.run(function()
   checkBadManifest('return { format = 1, layers = { "a" }, collisions = { a = { a = 1 } } }',
     "must be true or false", "non-boolean matrix entry fails")
 
+  -- Gear joint syncs via physics.world even when held1's body is paused, and drawMarks handles joint1 == nil cleanly.
+  local gAnc = tree.newNode("GearAnchorP2")
+  gAnc:addComponent("physics.body", { type = "static" })
+  local gA = tree.newNode("GearAP2")
+  gA:addComponent("onlr.shape", { kind = "circle", radius = 8 })
+  local gBodyA = gA:addComponent("physics.body", { type = "dynamic" })
+  gA:addComponent("physics.collider")
+  local pinA = tree.newNode("PinAP2", gAnc)
+  local jA = pinA:addComponent("physics.joint", { kind = "hinge", other = gBodyA })
+  local gB = tree.newNode("GearBP2")
+  gB:addComponent("onlr.shape", { kind = "circle", radius = 8 })
+  local gBodyB = gB:addComponent("physics.body", { type = "dynamic" })
+  gB:addComponent("physics.collider")
+  local pinB = tree.newNode("PinBP2", gAnc)
+  local jB = pinB:addComponent("physics.joint", { kind = "hinge", other = gBodyB })
+  local gNode = tree.newNode("GearP2")
+  local gear = gNode:addComponent("physics.joint", { kind = "gear", joint1 = jA, joint2 = jB, ratio = 1 })
+  check.frames(2)
+  check.ok(gear:get() ~= nil, "gear joint created")
+  gAnc:setPaused(true)
+  gear.ratio = -2
+  check.frames(2)
+  check.equal((gear:get() --[[@as love.GearJoint]]):getRatio(), -2,
+    "gear joint syncs ratio via physics.world even while target joint's body is paused")
+  gAnc:setPaused(false)
+  -- drawMarks with joint1 == nil and joint2 ~= nil must not skip joint2 or error.
+  local savedJ1 = gear.joint1
+  gear.joint1 = nil
+  local drawnLines = 0
+  local origLine = love.graphics.line
+  love.graphics.line = function(...)
+    drawnLines = drawnLines + 1
+  end
+  gear:drawMarks(true)
+  love.graphics.line = origLine
+  gear.joint1 = savedJ1
+  check.equal(drawnLines, 1, "gear drawMarks draws joint2 even when joint1 is nil")
+  gNode:destroy()
+  gB:destroy()
+  gA:destroy()
+  gAnc:destroy()
+  check.frames(1)
+
   -- A body in a tree without a physics.world is an error that names it, as a missing need is: the game adds none (DESIGN 6.6,
   -- 11.4). The tree here finds none for a moment, as a tree without one would.
   local findComponent = tree.findComponent

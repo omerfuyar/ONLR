@@ -195,6 +195,21 @@ return {
     language:setEnabled(true)
     language:loadEditor()
     check.equal(text("Title"), "Welcome FIXED!", "loadEditor() restores translator when enabled")
+
+    -- 8. Empty or non-string language/fallback fails validation instead of skipping checks.
+    local savedLang, savedFallback = language.language, language.fallback
+    language.language = ""
+    check.fails(function()
+      language:apply()
+    end, "there is no language ", "empty language fails validation cleanly")
+    language.language = savedLang
+    local langAny = language --[[@as any]]
+    langAny.fallback = false
+    check.fails(function()
+      language:apply()
+    end, "there is no language false", "invalid fallback fails validation cleanly")
+    language.fallback = savedFallback
+    language:apply()
   end)
   cleanup()
   if not okLive then

@@ -30,6 +30,7 @@ local find = require("physics.find")
 ---@field private gear boolean? it was a gear joint when it started
 ---@field private held1 physics.joint? the first geared joint, while it runs
 ---@field private held2 physics.joint? the second geared joint, while it runs
+---@field private world physics.world? the world stepping this gear joint
 ---@field private gears physics.joint[]? gear joints coupled to this joint
 ---@field joint love.Joint?
 ---@field private seen any[]? what it was made from, at the last check
@@ -117,6 +118,10 @@ function Joint:enable()
     self.held1, self.held2 = self.joint1, self.joint2
     self.held1:_holdGear(self)
     self.held2:_holdGear(self)
+    self.world = onlr.tree.findComponent("physics.world")
+    if self.world then
+      self.world:_addGear(self)
+    end
     self:_join()
     return
   end
@@ -139,6 +144,10 @@ end
 function Joint:disable()
   self:_unjoin()
   if self.gear then
+    if self.world then
+      self.world:_removeGear(self)
+      self.world = nil
+    end
     if self.held1 then
       self.held1:_releaseGear(self)
     end
@@ -337,14 +346,6 @@ function Joint:_sync()
   elseif self.joint then
     self:_apply()
   end
-  if self.gears then
-    for i = #self.gears, 1, -1 do
-      local g = self.gears[i]
-      if g and (g.held1 == self or not (g.held1 and g.held1.joint)) then
-        g:_sync()
-      end
-    end
-  end
 end
 
 -- Not called by scripts: the bodies (or target joints, for a gear) call them when they start and stop.
@@ -396,12 +397,15 @@ function Joint:drawMarks(chosen)
   love.graphics.setColor(0.6, 0.8, 1, chosen and 1 or 0.5)
   love.graphics.circle("line", 0, 0, 4)
   if self.kind == "gear" then
-    for _, target in ipairs({ self.joint1, self.joint2 }) do
-      local targetNode = target and target.node
-      if targetNode then
-        local x, y = self.node:toLocal(targetNode:toWorld(0, 0))
-        love.graphics.line(0, 0, x, y)
-      end
+    local n1 = self.joint1 and self.joint1.node
+    if n1 then
+      local x, y = self.node:toLocal(n1:toWorld(0, 0))
+      love.graphics.line(0, 0, x, y)
+    end
+    local n2 = self.joint2 and self.joint2.node
+    if n2 then
+      local x, y = self.node:toLocal(n2:toWorld(0, 0))
+      love.graphics.line(0, 0, x, y)
     end
     return
   end

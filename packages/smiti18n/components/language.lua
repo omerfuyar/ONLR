@@ -82,6 +82,15 @@ local function textsOf(languages)
   return out
 end
 
+-- Only unpacked project folders poll languages/ on disk; fused binaries and packed .love archives stay static.
+local function canWatch()
+  if love.filesystem.isFused() then
+    return false
+  end
+  local source = love.filesystem.getSource()
+  return type(source) ~= "string" or not source:lower():match("%.love$")
+end
+
 -- Lists every .lua file in languages/, sorted alphabetically.
 local function listFiles()
   local files = {}
@@ -171,10 +180,10 @@ function Language:load()
   local snap = snapshot()
   if not loaded or snap ~= lastSnapshot then
     local ok, err = loadFiles()
-    lastSnapshot = snap
     if not ok then
       error(err, 0)
     end
+    lastSnapshot = snap
   end
   self._watch = 0
 end
@@ -192,11 +201,13 @@ end
 
 -- Gives smiti18n the language and the fallback, and the engine the translator, which sets every translated text again.
 function Language:apply()
-  for _, name in ipairs({ self.language, self.fallback }) do
-    if not love.filesystem.getInfo(FOLDER .. "/" .. name .. ".lua", "file") then
+  local function checkLanguage(name)
+    if type(name) ~= "string" or name == "" or not love.filesystem.getInfo(FOLDER .. "/" .. name .. ".lua", "file") then
       error(("smiti18n.language of the node %s: there is no language %s, as %s/%s.lua is not there"):format(self.node.name, tostring(name), FOLDER, tostring(name)), 0)
     end
   end
+  checkLanguage(self.language)
+  checkLanguage(self.fallback)
   i18n.setLocale(self.language)
   i18n.setFallbackLocale(self.fallback)
   self.applied, self.appliedFallback = self.language, self.fallback
@@ -211,13 +222,14 @@ end
 ---@return boolean ok
 ---@return string? err
 function Language:reload()
-  lastSnapshot = snapshot()
+  local snap = snapshot()
   local required = self.applied and { self.language, self.fallback } or nil
   local ok, err = loadFiles(required)
   if not ok then
     onlr.warn(("could not reload %s/: %s"):format(FOLDER, tostring(err)))
     return false, err
   end
+  lastSnapshot = snap
   if self:isEnabled() and self.applied then
     self:apply()
     self.node:send("languageChanged", self.language)
@@ -241,12 +253,13 @@ function Language:loadEditor()
     onlr.setTranslator(nil)
     return
   end
-  lastSnapshot = snapshot()
+  local snap = snapshot()
   local ok, err = loadFiles()
   if not ok then
     onlr.warn(("could not reload %s/: %s"):format(FOLDER, tostring(err)))
     return
   end
+  lastSnapshot = snap
   local okApply, applyErr = pcall(self.apply, self)
   if not okApply then
     onlr.warn(tostring(applyErr))
@@ -256,7 +269,7 @@ end
 -- A script that sets language or fallback changes the texts in the next frame (DESIGN 11.3).
 -- Unpacked runs also check languages/ periodically so edited or added language files show live without restarting (DESIGN 11.16).
 function Language:update(dt)
-  if not love.filesystem.isFused() then
+  if canWatch() then
     self._watch = (self._watch or 0) + (dt or 0)
     if self._watch >= WATCH_INTERVAL then
       self._watch = 0
@@ -267,13 +280,14 @@ function Language:update(dt)
     end
   end
   if self.language ~= self.applied or self.fallback ~= self.appliedFallback then
-    if not love.filesystem.isFused() then
+    if canWatch() then
       local snap = snapshot()
       if snap ~= lastSnapshot then
-        lastSnapshot = snap
         local ok, err = loadFiles()
         if not ok then
           onlr.warn(("could not reload %s/: %s"):format(FOLDER, tostring(err)))
+        else
+          lastSnapshot = snap
         end
       end
     end

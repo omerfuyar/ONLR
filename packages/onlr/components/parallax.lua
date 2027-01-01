@@ -24,21 +24,27 @@ Parallax.origin = onlr.property.vector(0, 0, {
 function Parallax:drawTree(draw)
   local cam ---@type onlr.camera.view?
   local pfx, pfy = 1, 1
-  local n = self.node:getParent()
-  while n do
-    local onlrComps = n.components.onlr
-    if onlrComps then
-      local view = onlrComps.camera and onlrComps.camera.view --[[@as onlr.camera.view?]]
-      if view and view:isEnabled() then
-        cam = view
-        break
+  local ownOnlr = self.node.components.onlr
+  local ownView = ownOnlr and ownOnlr.camera and ownOnlr.camera.view --[[@as onlr.camera.view?]]
+  if ownView and ownView:isEnabled() then
+    cam = ownView
+  else
+    local n = self.node:getParent()
+    while n do
+      local onlrComps = n.components.onlr
+      if onlrComps then
+        local par = onlrComps.parallax --[[@as onlr.parallax?]]
+        if par and par:isEnabled() then
+          pfx, pfy = pfx * par.factor.x, pfy * par.factor.y
+        end
+        local view = onlrComps.camera and onlrComps.camera.view --[[@as onlr.camera.view?]]
+        if view and view:isEnabled() then
+          cam = view
+          break
+        end
       end
-      local par = onlrComps.parallax --[[@as onlr.parallax?]]
-      if par and par:isEnabled() then
-        pfx, pfy = pfx * par.factor.x, pfy * par.factor.y
-      end
+      n = n:getParent()
     end
-    n = n:getParent()
   end
   if not cam then
     draw()
