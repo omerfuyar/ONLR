@@ -39,6 +39,7 @@ local preview = {}
 ---@field scope onlr.Scope? its nodes by their ids
 ---@field loaded string? the node file that it was last made from, whether it loaded or not
 ---@field files table<string, boolean>? the node files that its nodes come from: its own and its instances' bases
+---@field due boolean? its nodes are made again, once every change that came with this one is taken
 ---@field dirty boolean it must be drawn again
 ---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
 ---@field boundsDue boolean? its nodes changed, so all their bounds are sent again
@@ -138,7 +139,7 @@ end
 -- Makes a view's nodes from its node file, as the editor holds it. A file that does not load leaves the view empty.
 -- The old nodes are forgotten after the new ones are made, so the files that both hold are not read again.
 local function load(view)
-  view.loaded = view.path
+  view.loaded, view.due = view.path, nil
   local ok, root, scope = pcall(build.file, view.path, true)
   forget(view)
   if ok then
@@ -165,7 +166,7 @@ end
 
 local function loadAll()
   for _, view in pairs(views) do
-    load(view)
+    view.due = true
   end
 end
 
@@ -210,6 +211,21 @@ local function loadTop()
   readTop()
   local ok, texts = pcall(translate.known)
   send({ type = "texts", texts = ok and type(texts) == "table" and texts or nil })
+end
+
+-- Makes what the changes of files before it made due: many files change at once, as after git's pull, and each view is made again once for all of
+-- them (DESIGN 12.3).
+local topDue = false
+local function makeDue()
+  if topDue then
+    topDue = false
+    loadTop()
+  end
+  for _, view in pairs(views) do
+    if view.due then
+      load(view)
+    end
+  end
 end
 
 local function ensureTop()
@@ -488,7 +504,7 @@ function handlers.file(message, block)
   if message.path == "manifest.lua" or (topFiles and topFiles[message.path]) then
     setFilter()
     richtext.clear()
-    loadTop()
+    topDue = true
     loadAll()
     return
   end
@@ -500,7 +516,7 @@ function handlers.file(message, block)
   end
   for _, view in pairs(views) do
     if not view.root or view.files[message.path] then
-      load(view)
+      view.due = true
     end
   end
 end
@@ -715,7 +731,7 @@ function handlers.reload(message)
   data.forget(message.path)
   shaderview.changed(message.path)
   richtext.clear()
-  loadTop()
+  topDue = true
   loadAll()
 end
 
@@ -784,10 +800,16 @@ local function run()
     local busy = false
     for _, item in ipairs(link.poll()) do
       local handler = handlers[item[1].type]
+      if handler ~= handlers.file and handler ~= handlers.reload then
+        makeDue()
+      end
       if handler then
         handler(item[1], item[2])
       end
       busy = true
+    end
+    if busy then
+      makeDue()
     end
     if link.closed then
       return 0

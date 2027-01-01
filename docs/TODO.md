@@ -113,10 +113,6 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 - **P3 · Design · A tile's box stands twice in the inspector.** Collision's "Full box" and the property `collidable` are one value: a click on one changes the other. Either Collision alone holds it, and `collidable` is no longer offered as a property but read from old files, which is simpler to understand; or both stay, and the property's row says that Collision sets it. Size: S.
 - **P3 · Design · A tile's frames move with ↑ and ↓, and no other list of the inspector can be put in another order.** Either every list gets a way to do it, by a drag of its item's name as a component's heading drags, and the tile's frames the same one; or the frames keep their arrows, as only they need an order. Size: M or none.
 
-**Runner and link**
-
-- **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
-
 **Documents**
 
 - **P3 · Doc/code drift in `docs/DESIGN.md`, `docs/design/`, and `docs/GUIDE.md`.** `docs/design/06-editor.md:36, 40` omits `squashfs.lua`, `shapetool.lua`, and `nodeviewicons.lua` (`docs/DESIGN.md:34` omits `export_worker.lua` and `squashfs.lua`); `docs/design/05-runner.md:47-82` omits `shaderClock` and `check`/`checkAnswer`; `docs/design/05-runner.md:20` has an untracked Windows taskbar `(TODO)`; `docs/design/06-editor.md:363` claims every tile change redraws every view (only matching views reload); and `docs/GUIDE.md:188-201` introduces a tileset snippet as showing animations though it has no `animation` field. Size: S.
