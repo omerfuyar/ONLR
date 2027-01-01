@@ -49,7 +49,6 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
   - Files: favorite folders.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Sound, and an optional Running game workspace.
-- **Parts, for later (DESIGN 13.16):** a panel or a column that grows with what is put into it.
 - **Video in the asset viewer:** Ogg Theora decoding in OpenECS-std `video` (LÖVE plays Ogg Theora; `video` currently reads MPEG-1 only).
 
 ## Export
@@ -93,4 +92,3 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Engine and packages**
 
-- **P2 · `packages/onlr/init.lua:38-42` leaks custom manifest matrix keys into `love.conf(t)` (held by UI workspace).** Only copy keys that exist on `t` when copying `manifest.lua` settings into `love.conf(t)` (the `onlr.layers.register` symmetry and error-level fixes are already in `layers.lua`). Size: S.

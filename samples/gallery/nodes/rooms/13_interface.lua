@@ -1,6 +1,7 @@
 -- SUIT: a suit.layout column with a nested row places widgets without hand-typed coordinates, rich-text marks style labels,
 -- checkboxes and buttons, and a suit.theme gives the buttons pictures. suit.focus lets the keys and a gamepad use the menu, and
--- an onlr.anchor keeps the score and the hint at their sides of the screen. The menu's picture stretches, its corners do not.
+-- an onlr.anchor keeps the score and the hint at their sides of the screen. The menu's picture stretches, its corners do not. With Fit, the
+-- menu is as large as what it holds, and its row of colors scrolls.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -8,7 +9,7 @@ return {
   name = "Interface",
   components = {
     room = {
-      about = "suit.layout arranges the widgets, suit.theme gives the buttons pictures, and suit.focus lets keys or a gamepad use them. onlr.anchor keeps the score and the hint at their sides.",
+      about = "suit.layout arranges the widgets and scrolls the colors, suit.theme gives the buttons pictures, suit.focus lets keys use them, and onlr.anchor keeps the score and the hint at their sides.",
       title = "An interface inside the game (SUIT)",
     },
   },
@@ -54,6 +55,7 @@ return {
           layout = {
             align = "stretch",
             direction = "column",
+            fit = true,
             gap = 12,
             padding = { x = 16, y = 14 },
           },
@@ -96,6 +98,118 @@ return {
             relay = { call = "say", to = "sh0wn3" },
             suit = {
               input = { text = "Hello" },
+            },
+          },
+        },
+        {
+          id = "c0l013",
+          name = "Colors",
+          components = {
+            onlr = {
+              shape = { height = 32, width = 200 },
+            },
+            suit = {
+              layout = { align = "start", direction = "row", gap = 6, scroll = true },
+            },
+          },
+          children = {
+            {
+              id = "r3dd13",
+              name = "Red",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Red" },
+                  theme = { normal = { bg = { 0.85, 0.3, 0.3, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "0rng13",
+              name = "Orange",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Orange" },
+                  theme = { normal = { bg = { 0.9, 0.55, 0.2, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "y3ll13",
+              name = "Yellow",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Yellow" },
+                  theme = { normal = { bg = { 0.9, 0.8, 0.3, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "gr3n13",
+              name = "Green",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Green" },
+                  theme = { normal = { bg = { 0.35, 0.7, 0.4, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "b1ue13",
+              name = "Blue",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Blue" },
+                  theme = { normal = { bg = { 0.3, 0.6, 0.95, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "v10l13",
+              name = "Violet",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Violet" },
+                  theme = { normal = { bg = { 0.6, 0.4, 0.9, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
+            },
+            {
+              id = "p1nk13",
+              name = "Pink",
+              components = {
+                onlr = {
+                  shape = { height = 24, width = 56 },
+                },
+                suit = {
+                  button = { text = "Pink" },
+                  theme = { normal = { bg = { 0.9, 0.45, 0.7, 1 }, fg = { 0.1, 0.1, 0.12, 1 } } },
+                },
+                swatch = { to = "sh0wn3" },
+              },
             },
           },
         },

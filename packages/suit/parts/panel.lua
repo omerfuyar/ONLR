@@ -1,4 +1,5 @@
--- The part Panel: a filled box that arranges what is put into it below each other (DESIGN 11.13). Four buttons fit.
+-- The part Panel: a filled box that arranges what is put into it below each other, and is as large as that
+-- (DESIGN 11.13).
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -11,7 +12,7 @@ return {
       shape = { height = 216, width = 192 },
     },
     suit = {
-      layout = { padding = { x = 16, y = 16 } },
+      layout = { fit = true, padding = { x = 16, y = 16 } },
     },
   },
 }

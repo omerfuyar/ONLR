@@ -58,6 +58,11 @@ function Slider:_move(direction)
   return true
 end
 
+-- A drag along it is its own, in a suit.layout that scrolls too.
+function Slider:_drags(axis)
+  return (self.direction == "vertical") == (axis == "y")
+end
+
 function Slider:_draw(...)
   widget.core.theme.Slider(...)
 end

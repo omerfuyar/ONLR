@@ -104,7 +104,7 @@ local function aroundOf(self, of)
     if node.rect then
       local x1, y1, x2, y2 = lineup.around(node)
       if x2 >= left and x1 <= right and y2 >= top and y1 <= bottom and not isUnder(self, of.moving, node.path)
-        and not self:isMarked("hidden", node.path) then
+        and self:isSeen(node) then
         add(x1, y1, x2, y2)
       end
     end

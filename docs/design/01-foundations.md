@@ -96,7 +96,7 @@ mygame/
   end
   ```
 
-- `onlr.conf` gives LÖVE the settings that the project's manifest holds (3.2). So LÖVE's settings are changed in the manifest, by the project settings panel or by hand, and neither the user nor the editor changes `conf.lua`.
+- `onlr.conf` gives LÖVE the settings that the project's manifest holds (3.2), those that LÖVE has: a matrix of layers stays the game's. So LÖVE's settings are changed in the manifest, by the project settings panel or by hand, and neither the user nor the editor changes `conf.lua`.
 - Both files load the engine as `packages.onlr`, which LÖVE finds in the project's folder as it is. When the engine loads, it adds `packages/` to the places where `require` looks, and answers to the name `onlr` too. LÖVE reads `conf.lua` before any other file of the game, so from then on a script writes `require("onlr")`, and a library is loaded by the name its author gives (11.1).
 - `components/` holds the scripts. The editor offers them when the user adds a component, and makes new scripts there. Inside it:
   - A Lua file is a component type: `components/coin.lua` is `coin`.

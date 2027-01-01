@@ -346,6 +346,13 @@ check.run(function()
     onlr.layers.get("collisions", "bullet", "player"),
     onlr.layers.get("collisions", "enemy", "bullet"),
   }, { false, false, true }, "collisions matrix is symmetric and defaults omitted pairs to true")
+  -- a matrix of the game's own stays out of LÖVE's settings (DESIGN 3.1)
+  local manifest = require("onlr.library.data").manifest() ---@type table
+  manifest.sight = { player = { enemy = false } }
+  local settings = { window = {}, console = false }
+  onlr.conf(settings)
+  manifest.sight = nil
+  check.equal({ settings.sight == nil, settings.version }, { true, manifest.loveVersion }, "love.conf gets LÖVE's settings alone")
 
   local function makeLayerBox(name, x, y, layer, bodyType, sensor)
     local n = tree.newNode(name)

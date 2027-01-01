@@ -9,6 +9,7 @@ local runners = require("runners")
 local changes = require("runningchanges")
 local tools = require("nodeviewtools")
 local anchors = require("anchors")
+local setby = require("setby")
 local lineup = require("lineup")
 
 -- the engine's types that have a size, with the properties that the tool drags, which the preview reads too
@@ -134,6 +135,19 @@ local function hold(n, change, values)
   anchors.hold(n, change.fields, box)
 end
 
+-- Which sides of a node a drag sizes, of its component of a type: none that its onlr.anchor stretches along, and none that another component sets, as
+-- a suit.layout with Fit does (DESIGN 13.3).
+---@param self onlr.editor.View
+---@param typeName string? nil for a node that is scaled
+---@return boolean across, boolean down
+local function freeSides(self, node, typeName)
+  local sides = anchors.sidesOf(node, self.live) or {}
+  local function isFree(i, name)
+    return sides[i] ~= "stretch" and not (typeName and setby.why({ node }, typeName, name, self.live))
+  end
+  return isFree(1, "width"), isFree(2, "height")
+end
+
 -- What a node is as a drag begins, or before a change of its points.
 ---@param self onlr.editor.View
 ---@param node table
@@ -143,8 +157,10 @@ local function held(self, node, placed)
   for _, sized in ipairs(list) do
     bounds[sized.type] = boundsOf(placed, sized)
   end
+  local across, down = freeSides(self, node, list[1] and list[1].type)
   return {
     path = placed.path, node = node, list = list, bounds = bounds, sides = anchors.sidesOf(node, self.live), box = anchors.boxOf(placed),
+    across = across, down = down,
     posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
   }
 end
@@ -174,13 +190,11 @@ local function nodeHandles(self, path)
     return {}
   end
   local handles, pointed = {}, nil
-  -- a side that the node's anchor stretches has no handles, as the anchor sets its size
-  local sides = anchors.sidesOf(node, self.live) or {}
-  local across, down = sides[1] ~= "stretch", sides[2] ~= "stretch"
   local list = sizedOf(self, node, path)
   for _, sized in ipairs(list) do
     local decls, values = sized.decls, sized.values
     local rect = boundsOf(placed, sized)
+    local across, down = freeSides(self, node, sized.type)
     if decls.width and rect then
       onRect(handles, placed, rect, across, down and decls.height ~= nil, sized)
     elseif decls.radius then
@@ -194,9 +208,21 @@ local function nodeHandles(self, path)
     end
   end
   if not list[1] and placed.rect then
+    local across, down = freeSides(self, node)
     onRect(handles, placed, placed.rect, across, down)
   end
   return handles, pointed
+end
+
+---Why the one chosen node has no handles for its size, which another component sets whole, as a suit.layout with Fit does; nil when it has some.
+---@param self onlr.editor.View
+---@return string?
+function shapetool.whyNone(self)
+  local node = #self.chosen == 1 and project.tool() == "shape" and tools.nodeOf(self, self.chosen[1])
+  if not node or not node.components["onlr.shape"] or (shapetool.handles(self))[1] then
+    return nil
+  end
+  return setby.why({ node }, "onlr.shape", "width", self.live, "its size") or setby.why({ node }, "onlr.shape", "height", self.live, "its size")
 end
 
 ---The box around the chosen nodes in the world, while they are more than one: its left, top, width and height, which a drag of its
@@ -485,8 +511,8 @@ local function sizeBox(d, x, y, ctrl, shift)
     moveX, moveY = tools.worldToNode({ p[1], p[2], p[3], p[4], 0, 0 }, moveX, moveY)
     local ux, uy, vx, vy = tools.ownAxes(n)
     local fx, fy = longer(kx, ky, ux, uy), longer(kx, ky, vx, vy)
-    -- a side that its anchor stretches grows with what the node is in
-    fx, fy = n.sides and n.sides[1] == "stretch" and 1 or fx, n.sides and n.sides[2] == "stretch" and 1 or fy
+    -- a side that another component sets, such as an anchor that stretches it, grows with what that goes by
+    fx, fy = n.across and fx or 1, n.down and fy or 1
     local change = { fields = { posX = n.posX + moveX, posY = n.posY + moveY } }
     if n.sized then
       change.values = grown(n.list, fx, fy)

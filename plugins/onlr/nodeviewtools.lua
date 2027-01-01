@@ -236,7 +236,7 @@ function tools.hits(self, sx, sy)
       local marker = markers.of[node.path]
       hit = marker ~= nil and not marker.icon and viewicons.isAt(self, marker, sx, sy)
     end
-    if hit then
+    if hit and not self:isCut(node, wx, wy) then
       found[#found + 1] = node.path
     end
   end

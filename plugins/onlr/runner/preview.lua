@@ -41,6 +41,7 @@ local preview = {}
 ---@field files table<string, boolean>? the node files that its nodes come from: its own and its instances' bases
 ---@field due boolean? its nodes are made again, once every change that came with this one is taken
 ---@field dirty boolean it must be drawn again
+---@field reveals boolean? other nodes were chosen, which a list around them scrolls to as the view draws next (DESIGN 6.5)
 ---@field moved number? when its chosen nodes moved last, or nil when none moves (DESIGN 6.5)
 ---@field boundsDue boolean? its nodes changed, so all their bounds are sent again
 ---@field boundsChanged table<onlr.Node, boolean>? the nodes that an edit changed, whose bounds and those under them are sent again
@@ -292,6 +293,16 @@ end
 local function draw(view)
   view.dirty = false
   view.keepOrder = true
+  -- what scrolls shows the chosen nodes, also after an edit made it anew (DESIGN 6.5)
+  if view.scope and (view.reveals or view.boundsDue or view.boundsChanged) then
+    view.reveals = nil
+    for path in pairs(view.chosen) do
+      local node = view.scope.nodes[path]
+      if node then
+        treeview.reveal(node)
+      end
+    end
+  end
   local ok, pixels, failed = treeview.guarded(treeview.draw, view, view.root, next(view.hidden) and function(node)
     return view.hidden[node._path] == true
   end or nil, function(node)
@@ -369,6 +380,7 @@ local function answer(name)
     states = info.states,
     animations = info.animations,
     holds = info.holds,
+    sets = info.sets,
     properties = properties,
     needs = info.needs,
     conflicts = info.conflicts,
@@ -663,6 +675,7 @@ function handlers.view(message)
         end
       end
     end
+    view.reveals = view.reveals or changed
     -- a pan sends the same choice again, which leaves the picture of the game's screen as it is; another may have no camera, or one
     if changed and view.camera then
       view.camera.dirty = true

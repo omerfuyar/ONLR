@@ -43,7 +43,7 @@ local WINDOW = { w = "integer", h = "integer", focus = "bool", visible = "bool",
 
 -- Every function that the engine calls in a component (DESIGN 6.3, 7.1), and every callback of LÖVE's, which the engine's
 -- loop passes to each component that has it (8.1), under LÖVE's names and with LÖVE's arguments, in the submenus of the list.
--- drawTree, drawTreeEditor and bounds, which take a function or give values, are a script's.
+-- drawTree, drawTreeEditor, cutsTree and bounds, which take a function or give values, are a script's.
 ---@type onlr.BlockType[]
 local types = {
   event("load", "Load", "Frame", {}, NONE, "Runs once, when the component is made, before its node is in the tree"),

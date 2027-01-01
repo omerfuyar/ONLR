@@ -534,7 +534,7 @@ function viewdraw.draw(self, surface, picking)
     local chosen = chosenSet[node.path] == true
     -- a node with bounds that is neither chosen nor failed has no outline, so a view of thousands of nodes asks little of each; a hidden
     -- one draws nothing, not even its outline
-    if node.rect and (node.errors or chosen and gizmos) and not self:isMarked("hidden", node.path) then
+    if node.rect and (node.errors or chosen and gizmos) and self:isSeen(node) then
       outline(surface, self, node, node.errors and "error" or "accent", chosen and 2 or 1)
     end
   end
@@ -637,8 +637,11 @@ function viewdraw.draw(self, surface, picking)
       viewdraw.pictureRect(self) or w, h)
   end
 
+  local sizeless = not self.live and not picking and shapetool.whyNone(self)
   if self.live then
     drawNote(surface, fields.RUNNING, w, h)
+  elseif sizeless then
+    drawNote(surface, sizeless .. ".", w, h)
   end
 
   local message = self.error or (not self.live and runners.down) or nil
