@@ -68,6 +68,15 @@ function love.load()
   -- a blip for each letter that onlr.typing types
   wav("samples/text/sounds/blip.wav", 0.04, tone(990, 0.04))
   wav("samples/gallery/sounds/blip.wav", 0.04, tone(990, 0.04))
+  wav("samples/gallery/sounds/boss.wav", 1.5, function(t)
+    -- a rising beep for 0.5 s, its intro, then four low notes that loop
+    if t < 0.5 then
+      return math.sin(2 * math.pi * (200 + 300 * t) * t) * 0.3 * math.min(1, t * 10, (0.5 - t) * 10)
+    end
+    local note = math.floor((t - 0.5) * 4)
+    local at = (t - 0.5) * 4 - note
+    return math.sin(2 * math.pi * ({ 110, 110, 147, 131 })[note + 1] * t) * 0.5 * (1 - at) * math.min(1, at * 20)
+  end)
 
   image("samples/loading/images/one.png", 2, 2, { 1, 0, 0 })
   image("samples/loading/images/two.png", 2, 2, { 0, 1, 0 })

@@ -863,6 +863,31 @@ The player scrolls with the wheel, by dragging the list or its bar, or with a fi
 
 See the **Interface** room in `samples/gallery`.
 
+### 6.7 Sound
+
+`audio.source` plays a sound at its node. Turn on **Stream** beside the file for long ones, such as songs. Turn on **Auto Play** for music, or play the sound from a script:
+
+``` lua
+self.node.components.audio.source:play()
+```
+
+`play` starts it, `stop` ends it, and `playNew` plays one more over those that still play, for shots and coins that overlap.
+
+**Volumes.** Put an `audio.mixer` on the top node, and name your kinds of sound in its **Kinds**, such as `music` and `effects`. Write one of them in the **Kind** of each `audio.source`. An options menu sets a whole kind at once: `onlr.tree.findComponent("audio.mixer"):setVolume("music", 0.5)`.
+
+**Songs that change.** Give each song its own node with an `audio.source`, put them on the top node so they play on from level to level, and give both the kind `music`. In the mixer, turn on **Single** for that kind: it then plays one sound at a time. With a **Fade** of 1.5 seconds on both songs, `boss:play()` fades the calm song out and the boss song in.
+
+**An intro that plays once.** In **Part**, **From** and **To** say which seconds of the file play, and **Loop From** where the loop goes back to. With an intro of 8 seconds, set **Loop From** to 8 and turn on **Looping**.
+
+**Sounds that do not repeat.** Footsteps that sound all the same tire the ear. In **Variation**:
+
+- **More** holds other files that may play instead, each with its **Chance**. Two more with 0.45 and 0.1 leave 0.45 for the first one. To hear them one after another, set **Order** to **in turn**.
+- **Pitch** of 0.05 plays each up to 5% higher or lower, and **Volume** of 0.1 up to 10% quieter.
+
+**Sounds with a place.** Turn on **Positional** in **Place**, and add `audio.listener` to the player or the camera: the sound gets louder as they come near, and comes from its side. The file must be mono.
+
+See the **Sound** room in `samples/gallery`.
+
 ## 7. Packages
 
 Packages wrap LÖVE libraries as components (DESIGN 11.2):
