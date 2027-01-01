@@ -880,18 +880,12 @@ function tile.paintMany(edits, label, merge)
   if #updated == 0 then
     return false
   end
-  if merge == false then
-    local changes = {}
-    for _, u in ipairs(updated) do
-      changes[u.grid.path] = { values = { ["onlr.grid"] = { cells = u.cells } } }
-    end
-    project.setNodes(updated[1].grid.file, changes, label or "Paint tiles")
-    return true
-  end
-  local key = "tile:" .. state.stroke
+  local changes = {}
   for _, u in ipairs(updated) do
-    project.setValues(u.grid.file, { u.grid.path }, "onlr.grid", { cells = u.cells }, label or "Paint tiles", key)
+    changes[u.grid.path] = { values = { ["onlr.grid"] = { cells = u.cells } } }
   end
+  local key = merge ~= false and ("tile:" .. state.stroke) or nil
+  project.setNodes(updated[1].grid.file, changes, label or "Paint tiles", key)
   return true
 end
 

@@ -81,6 +81,8 @@ local function version(entry, remote)
     return ("%s · changed"):format(entry.theirs.version or "?"), "local"
   elseif remote and remote.older then
     return ("%s \u{2192} %s"):format(entry.theirs.version or "?", remote.version or "?"), remote.archive and "remote" or "open"
+  elseif entry.newer then
+    return ("%s · newer than local"):format(entry.theirs.version or "?"), nil
   elseif not upstream then
     return (entry.theirs.version or "") .. "  the project's own", nil
   end

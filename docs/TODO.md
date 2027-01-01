@@ -107,20 +107,12 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 - **P3 · A pulley's ratio of 0 is an error when the game runs, where the inspector kept it above 0 before.** `packages/physics/components/joint.lua:83`: `ratio` lost its `min` of 0.01 when gears, which take a negative one, came to share it. Give the gear a property of its own, or say so in the inspector. Size: S.
 - **P3 · A joint made while a kinematic body moves is held beside its anchor.** `packages/physics/components/joint.lua:196` `_make` gives Box2D the nodes' places in the world, while the body is still a step behind its node, so the anchor is off by one step's way for good. `collider.lua`'s `inBody` had the same fault: take the anchor in the body's node, as it does now, and give it to Box2D where the body is. Size: S.
 
-**Editor**
-
-- **P2 · `Convert to script` and `Copy as Lua script` strip subfolders from nested ira-scripts (`ira-scripts/enemies/bat.lua` → `components/bat.lua`).** `plugins/onlr/graphsidebar.lua:999-1037` Derive the relative path from `^ira%-scripts/(.+)%.lua$`, create parent folders, and validate conflicts against the full type path. Size: S.
-- **P2 · `followPanel` skips `scanTypes()` across synchronous multi-step History jumps, and `diskChanged`/`stepMade` leave orphaned `.onlr/recovery/` files.** `plugins/onlr/projectfiles.lua:763-770, 1071-1112, 1170-1190` Call `scanTypes()` in `followPanel` when script/package paths change, and remove `.onlr/recovery/<path>` when dropping `p.files[path]` in `diskChanged` and `stepMade`. Size: S.
-- **P2 · Multi-file drops in Hierarchy/Inspector (`addScripts`, images, node files) and multi-grid Brush/Erase strokes emit N separate undo/file edits instead of one atomic record.** `plugins/onlr/hierarchy.lua:338-363`, `project.lua:592-608`, `tile.lua:872-896` Batch multi-file drops in one `cache.edit`, and add an optional `merge` parameter to `projectedits.setNodes` for `tile.paintMany`. Size: M.
-
 **Export**
 
-- **P2 · Export cancellation / project close leaks `<name>.love.tmp.part` and leaves Android Gradle builds and `checkShaders` 10 s timers running.** `plugins/onlr/export.lua:92-103, 156, 539, 587, 620-640`, `export_worker.lua:338` Add `tempLove .. ".part"` to `temps` in `exportLinux`/`exportWindows`, stop active `checkShaders` timers and call `android.cancel()` in `cancelExport`/`onlr.closed`, and guard async export callbacks against project close. Size: S.
 - **P3 · A click on the `.desktop` file of a `.tar.gz` export starts nothing.** `plugins/onlr/export_worker.lua:663` `desktopEntry`: its `Exec` is the program's name alone, which a desktop looks up in `PATH`. In the archive it needs a way to its own folder, or the file only helps those who install it, which a README line should then say. Size: S.
 
 **Packages and tiles in the editor**
 
-- **P2 · Remotely updating a user package that also exists in the user packages folder marks it `changed` and offers **Update** to downgrade it.** `plugins/onlr/projectpackages.lua:450-452`, `plugins/onlr/packagepanel.lua:74-88` Require matching versions for `entry.changed` (`not entry.older and not older(upstream.version, entry.theirs.version)`), or surface a `"newer than local"` state that neither triggers a local overwrite nor shadows newer remote updates. Size: S.
 - **P2 · Design · Resizing a tileset's `tileWidth`/`tileHeight` leaves per-tile collision `shapes` unscaled, breaking presets and collision geometry.** `plugins/onlr/tile.lua:356-383, 485-558` Ways: (A, recommended) scale shape coordinates proportionally by `(newW / oldW, newH / oldH)`; (B) keep raw pixel coordinates and warn in Console; or (C) clear shapes and warn. Size: S.
 - **P3 · The Packages panel keeps room for the details though no package is chosen,** so the list is cut while there is room below it. `plugins/onlr/packagepanel.lua`, `chosenScroll`, 230 high always. Size: S.
 - **P3 · The sample `tilemap` shows ONLR's own warning.** Its node Ground has `bump.body` beside `physics.body` and `physics.collider`, which conflict, so the inspector says so in red of a project that users learn from. Two nodes, one for each package. Size: S.
