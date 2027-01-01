@@ -10,6 +10,7 @@ local image = require("image")
 local project = require("project")
 local outside = require("outside")
 local runners = require("runners")
+local screens = require("screens")
 local services = require("services")
 local tools = require("nodeviewtools")
 
@@ -423,12 +424,12 @@ local function fit(nodes, chosen, width, height)
   return (minX + maxX) / 2, (minY + maxY) / 2, zoom
 end
 
--- A frame as a PNG file, over the game's background colour, as the frame holds the nodes alone.
-local function encode(message, pixels)
+-- A frame as a PNG file, over a colour, "#rrggbb": the game's background, as a node file's frame holds the nodes alone.
+local function encode(message, pixels, background)
   local count = message.width * message.height
   local data = ffi.new("uint8_t[?]", count * 4)
   ffi.copy(data, pixels, count * 4)
-  local red, green, blue = tostring(message.background):match("^#(%x%x)(%x%x)(%x%x)$")
+  local red, green, blue = tostring(background):match("^#(%x%x)(%x%x)(%x%x)$")
   local back = { [0] = tonumber(blue or "0", 16), tonumber(green or "0", 16), tonumber(red or "0", 16) }
   for i = 0, count * 4 - 4, 4 do
     local rest = 255 - data[i + 3]
@@ -445,6 +446,48 @@ local function encode(message, pixels)
   return png, why
 end
 
+-- Takes the picture of a node file as the game shows it on a screen, as the Screens panel's are (DESIGN 13.16).
+---@param where string the node file
+---@param options table with screen, such as "390x844"
+---@param done fun(png: string?, error: string?)
+local function takeScreen(where, options, done)
+  local wide, high = options.screen:match("^(%d+)x(%d+)$")
+  local across, down = tonumber(wide), tonumber(high)
+  if not across or not down or across < 1 or down < 1 then
+    return done(nil, ecs.fail("The option screen is a size such as 390x844."))
+  elseif options.nodes or options.x or options.y or options.zoom or options.marks then
+    return done(nil, ecs.fail("The option screen shows the whole screen, so only width and height go with it."))
+  end
+  local width = options.width or options.height and options.height * across / down or across
+  local height = options.height or width * down / across
+  width, height = math.floor(width + 0.5), math.floor(height + 0.5)
+  if width < 1 or height < 1 or width > 4096 or height > 4096 then
+    return done(nil, ecs.fail("A picture is from 1 to 4096 pixels wide and high."))
+  end
+  viewId = viewId or runners.newViewId()
+  local result, problem
+  local window = { width = across, height = down, phone = screens.phones.of(across, down) ~= nil }
+  runners.setPictures(viewId, { path = where, width = width, height = height,
+    screens = { { key = "screen", x = 0, y = 0, width = width, height = height, window = window } },
+    listen = function(message, pixels)
+      if message.width then
+        result, problem = encode(message, pixels, "#000000") -- which a phone's round corners leave free
+      else
+        problem = where .. " does not load. onlr.check says why."
+      end
+    end })
+  outside.await(PATIENCE, function()
+    if result then
+      return result
+    elseif problem then
+      return false, tostring(problem)
+    end
+  end, function(png, message)
+    runners.setPictures(viewId, nil)
+    done(png or nil, not png and ecs.fail(message) or nil)
+  end, ("LÖVE did not draw the node file in %d seconds."):format(PATIENCE))
+end
+
 local function takePicture(file, options, done)
   outside.whenKnown(function(known, closed)
     if not known then
@@ -452,8 +495,12 @@ local function takePicture(file, options, done)
     end
     local tree, where = outside.tree(file)
     local why = not tree and where or onFrame and "Another picture is being taken. Wait for that call to end." or nil ---@type string?
-    why = why or outside.optionProblem(options, { width = "integer", height = "integer", nodes = "any", x = "number", y = "number", zoom = "number", marks = "bool" })
+    why = why or outside.optionProblem(options, { width = "integer", height = "integer", nodes = "any", x = "number", y = "number", zoom = "number", marks = "bool",
+      screen = "string" })
     options = options or {}
+    if not why and options.screen then
+      return takeScreen(where, options, done)
+    end
     local chosen
     if tree and options.nodes and not why then
       local paths
@@ -483,7 +530,7 @@ local function takePicture(file, options, done)
     end
     onFrame = function(message, pixels)
       if placed and math.abs(message.x - placed.x) < 1e-6 and math.abs(message.y - placed.y) < 1e-6 and math.abs(message.zoom - placed.zoom) < 1e-9 then
-        result, problem = encode(message, pixels)
+        result, problem = encode(message, pixels, message.background)
         problem = not result and tostring(problem) or nil
       end
     end
@@ -524,7 +571,8 @@ local functions = {
   playGame = { sig = "void(value<string?> file, value steps, value<table?> options, keep fn<void(value result, string error)> done)", outside = true, fn = playGame,
     doc = "Start the game, without a window or sound, and play it for some seconds; then it stands still until onlr.runGame. Its time does not go by a clock, so a "
       .. "long play is over soon\n@param file The node file to start with; the game's own start when it is left out\n@param steps What to play: " .. STEPS
-      .. "; one second without a key when it is left out\n@param options width and height of the window, and turned and touch, as on a phone, where the mouse is a finger\n" .. RESULT },
+      .. "; one second without a key when it is left out\n@param options width and height of the window, such as a phone's 390 and 844, whose notch and round corners show then, "
+      .. "and turned and touch, as on a phone, where the mouse is a finger\n" .. RESULT },
   runGame = { sig = "void(value steps, keep fn<void(value result, string error)> done)", outside = true, fn = runGame,
     doc = "Go on with the game that onlr.playGame started, for some seconds; files that changed meanwhile are in it\n@param steps As onlr.playGame takes them: " .. STEPS .. "\n" .. RESULT },
   stopGame = { sig = "void(keep fn<void(bool ended, string error)> done)", outside = true, fn = stopGame, doc = "End the game that onlr.playGame started" },
@@ -544,7 +592,8 @@ local functions = {
   takePicture = { sig = "void(string file, value<table?> options, keep fn<void(buffer png, string error)> done)", outside = true, fn = takePicture,
     doc = "Take a picture of a node file as the node view draws it, with all of its nodes in it\n@param file Such as nodes/player.lua\n"
       .. "@param options width and height, 800 by 600 when left out; nodes, a list of the nodes to show large; or x, y and zoom, the place in its middle and its scale; "
-      .. "and marks = true for what only the editor shows, such as the outlines of areas\n@param done Gets a PNG file" },
+      .. "and marks = true for what only the editor shows, such as the outlines of areas. Or screen, such as 390x844, for the whole of the game's screen in a window of that "
+      .. "size, as a menu looks there, with what a phone's notch hides\n@param done Gets a PNG file" },
   readConsole = { sig = "value(value<integer?> count)", outside = true, doc = "What ONLR, the preview and the game said last\n@param count How many lines at most; all when it is left out",
     fn = function(count)
       return outside.lines(0, tonumber(count))

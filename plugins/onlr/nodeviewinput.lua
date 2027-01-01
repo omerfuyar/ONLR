@@ -152,6 +152,20 @@ function viewinput.fit(self)
   self:glideTo((minX + maxX) / 2, (minY + maxY) / 2, zoom)
 end
 
+-- Moves and zooms the view so that the whole of the game's screen shows, with room around it for its name and its handles (DESIGN 13.16).
+---@param self onlr.editor.View
+function viewinput.fitScreen(self)
+  local screen = self.screen
+  if not screen or self.width < 1 then
+    return
+  end
+  -- the bar at the top, which holds the dropdown, covers a part of the view
+  local bar = self.picker and viewdraw.HEADER or 0
+  local room = math.max(1, self.height - bar)
+  local zoom = math.max(0.05, math.min(32, math.min(self.width / screen.width, room / screen.height) * 0.86))
+  self:glideTo(screen.width / 2, screen.height / 2 - bar / 2 / zoom, zoom)
+end
+
 -- Moves the view's middle to a point of the world at a zoom over a quarter of a second, so the user sees where it went from; the zoom
 -- changes by the same factor at each step, and the middle in a straight line. A press, a drag or the wheel stops it where it is.
 ---@param self onlr.editor.View

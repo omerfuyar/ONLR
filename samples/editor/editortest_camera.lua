@@ -102,7 +102,8 @@ return {
     test.wait(0.5)
     check(shows(grey, 10, -20, 100, 14) and not shows(green, 10, -38, 100, 34), "the view names the game's screen, and nothing else does")
 
-    -- the running game's frame is of the game's screen as it is there: in a phone's window of 360 by 800 the same screen is 160 by 356
+    -- the frame is of the game's screen on the chosen one, before the game plays, while it does, and after: on a phone of 360 by 800 the
+    -- same screen is 160 by 356
     local function black(x, y)
       local r, g, b = colorAt(x, y)
       return r + g + b == 0
@@ -117,12 +118,15 @@ return {
     test.click(game.x + size.x + size.width / 2, game.y + size.y + size.height / 2)
     test.wait(0.3)
     test.choose("360×800 phone")
-    test.wait(0.3)
+    local function onPhone()
+      return black(10, 300) and black(10, 350) and not black(10, 370) and not black(170, 300)
+    end
+    check(waitUntil(test, onPhone, 10), "the frame of the phone that is chosen")
     test.call("onlr.playFile")
-    check(waitUntil(test, function() return test.call("onlr.running").playing and black(10, 300) end, 40), "the frame of the running game's window")
-    check(black(10, 350) and not black(10, 370) and not black(170, 300), "at the size of its screen")
+    check(waitUntil(test, function() return test.call("onlr.running").playing and onPhone() end, 40), "the frame of the running game's window")
     test.call("onlr.stop")
-    check(waitUntil(test, function() return black(10, 100) and not black(10, 300) end, 10), "the node file's frame again")
+    test.wait(1)
+    check(waitUntil(test, onPhone, 10), "and of the node file's again")
     help.noFault(test)
   end,
 }

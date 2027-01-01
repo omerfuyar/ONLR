@@ -9,6 +9,7 @@ local fields = require("fields")
 local nodeview = require("nodeview")
 local runners = require("runners")
 local runtimes = require("runtimes")
+local screens = require("screens")
 local shared = require("shared")
 
 local STYLES = ui.styles()
@@ -122,18 +123,7 @@ local function dimmed(tooltip, can)
   return can ~= true, can == true and tooltip or ("%s: %s"):format(tooltip, can)
 end
 
--- the place of the project's Play size in runners.SIZES; a size that the list lacks shows as the manifest's
-local function sizeIndex()
-  local chosen = project.setting("playSize")
-  for i, size in ipairs(runners.SIZES) do
-    if size.size == chosen then
-      return i
-    end
-  end
-  return 1
-end
-
----Game: Play, Play this node, Pause, Step and Stop, the window to play in, and while a game plays its state and its frames a second.
+---Game: Play, Play this node, Pause, Step and Stop, the game's screen, and while a game plays its state and its frames a second.
 ---@class onlr.editor.Game
 ---@field panel ecs.Panel
 local Game = {}
@@ -158,8 +148,8 @@ function Game:view()
       ui.text("to play and see the nodes", { style = STYLES.note }),
     })
   end
-  local labels = {}
-  for i, each in ipairs(runners.SIZES) do
+  local list, labels = screens.list(), {}
+  for i, each in ipairs(list) do
     labels[i] = each.label
   end
   local function action(id, tooltip, keys, icon, run, needs)
@@ -172,16 +162,14 @@ function Game:view()
     action("pause", running.paused and "Resume" or "Pause", "{onlr.pause}", running.paused and "play" or "pause", nodeview.pause),
     action("step", "Step one frame", "{onlr.step}", "step", nodeview.step),
     action("stop", "Stop", "{onlr.stop}", "stop", nodeview.stop),
-    -- the window to play in: a dropdown of its sizes, then a phone's two ways of trying a game, Turn and Touch, as icons lit while on, on
-    -- the same row, which act at the next Play, as the owner chose on 2026-12-04 and 2026-12-05 (DESIGN 14.3)
-    ui.dropdown(sizeIndex(), labels, { id = "playSize", width = 150, tooltip = "Window for Play",
+    -- the game's screen, which the node views and Play share, as the owner chose on 2027-01-01: a dropdown of the sizes, then a phone's two
+    -- ways of trying a game, Turn and Touch, as icons lit while on, on the same row, as the owner chose on 2026-12-04 and 2026-12-05. A game
+    -- that plays keeps the screen that it started with (DESIGN 12.1, 14.3)
+    ui.dropdown(screens.index(list), labels, { id = "playSize", width = 150, tooltip = "Screen for Play and the node views",
       onChange = function(choice)
-        project.setSetting("playSize", runners.SIZES[choice].size)
+        screens.choose(list[choice].key)
       end }),
-    onOff("playTurned", "onlr.turnPhone", "Turn", project.setting("playTurned") == true,
-      "Swap window width and height when playing (simulates rotated phone)", function(on)
-        project.setSetting("playTurned", on or nil)
-      end),
+    onOff("playTurned", "onlr.turnPhone", "Turn", screens.turned(), "Turn the screen on its side, as a phone", screens.setTurned),
     onOff("playTouch", "onlr.touch", "Touch", project.setting("playTouch") == true,
       "Simulate touch input with the mouse when playing", function(on)
         project.setSetting("playTouch", on or nil)
@@ -197,7 +185,7 @@ end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Game:testState()
-  -- not read back; a test finds the window dropdown, Turn and Touch here
+  -- not read back; a test finds the dropdown of screens, Turn and Touch here
   return { note = gameNote(nodeview.running()), stats = ui.rect(self.panel, "stats"), playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
     playTouch = ui.rect(self.panel, "playTouch") }
 end
@@ -297,7 +285,7 @@ ecs.panel.registerType(ui.panelType({
   title = "Game",
   category = "Toolbars",
   open = "onlr.showGame",
-  redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings" },
+  redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings", "onlr.changed" },
   create = Game.create, view = Game.view, testState = Game.testState,
 }))
 ecs.panel.registerType(ui.panelType({
