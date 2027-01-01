@@ -259,17 +259,17 @@ check.run(function()
   axleB.posX = 80
   local jointB = axleB:addComponent("physics.joint", { kind = "hinge", other = bodyB })
   local gearNode = tree.newNode("GearLink")
-  local gear = gearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, ratio = 2 })
+  local gear = gearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, gearRatio = 2 })
   check.frames(1)
   check.equal(gear:get() and gear:get():getType(), "gear", "a gear joint runs on a node with no body")
   check.frames(30)
-  -- Box2D gear constraint: angle1 + ratio * angle2 = const, so positive ratio turns B opposite to A at half speed.
+  -- Box2D gear constraint: angle1 + gearRatio * angle2 = const, so positive ratio turns B opposite to A at half speed.
   check.ok(gearA.rot > 0.5, "driven gear A turns clockwise: " .. gearA.rot)
   check.ok(gearB.rot < -0.2, "positive ratio turns coupled gear B counter-clockwise: " .. gearB.rot)
   near(gearA.rot + 2 * gearB.rot, 0, "ratio 2 keeps angleA + 2 * angleB near 0")
-  -- Live ratio update via setRatio without recreating the joint, flipping direction with negative ratio.
+  -- Live gearRatio update via setRatio without recreating the joint, flipping direction with negative ratio.
   local beforeGearObj = gear:get()
-  gear.ratio = -1
+  gear.gearRatio = -1
   check.frames(1)
   check.equal(gear:get(), beforeGearObj, "changing gear ratio tunes live without recreating the joint")
   check.equal((gear:get() --[[@as love.GearJoint]]):getRatio(), -1, "setRatio updates the gear ratio")
@@ -293,10 +293,10 @@ check.run(function()
   rail.posX = 160
   local slideJoint = rail:addComponent("physics.joint", { kind = "prismatic", other = rackBody, axis = { x = 0, y = 1 } })
   local rackGearNode = tree.newNode("RackGear")
-  local rackGear = rackGearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = slideJoint, ratio = 1 })
+  local rackGear = rackGearNode:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = slideJoint, gearRatio = 1 })
   check.frames(20)
   check.ok(rackGear:get() ~= nil and math.abs(rack.posY) > 10, "gear joint drives a prismatic slider from a hinge: " .. rack.posY)
-  -- Invalid gear joint errors: missing target, non-hinge/prismatic target, and ratio 0.
+  -- Invalid gear joint errors: missing target, non-hinge/prismatic target, and gearRatio 0.
   local badGear = tree.newNode("BadGear")
   check.fails(function()
     badGear:addComponent("physics.joint", { kind = "gear", joint1 = jointA })
@@ -309,8 +309,21 @@ check.run(function()
   end, "connects only hinge or prismatic joints", "gear joint on a weld joint fails clearly")
   local badGear3 = tree.newNode("BadGear3")
   check.fails(function()
-    badGear3:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, ratio = 0 })
-  end, "ratio cannot be 0", "gear joint with ratio 0 fails clearly")
+    badGear3:addComponent("physics.joint", { kind = "gear", joint1 = jointA, joint2 = jointB, gearRatio = 0 })
+  end, "gearRatio cannot be 0", "gear joint with gearRatio 0 fails clearly")
+  -- Pulley ratio declares min = 0.01 (so Inspector and services keep it above 0) and fails clearly at runtime if set to 0.
+  local ratioDecl
+  for _, prop in ipairs(require("onlr.library.component").type("physics.joint").properties) do
+    if prop.name == "ratio" then
+      ratioDecl = prop.decl
+    end
+  end
+  check.equal(ratioDecl and ratioDecl.options.min, 0.01, "pulley ratio declares min = 0.01")
+  local badPulley = tree.newNode("BadPulley", gearBase)
+  check.fails(function()
+    badPulley:addComponent("physics.joint", { kind = "pulley", other = bodyA, ratio = 0 })
+  end, "ratio must be above 0", "pulley joint rejects ratio 0 at runtime")
+  badPulley:destroy()
   gearNode:destroy()
   rackGearNode:destroy()
   badGear:destroy()
@@ -436,11 +449,11 @@ check.run(function()
   local pinB = tree.newNode("PinBP2", gAnc)
   local jB = pinB:addComponent("physics.joint", { kind = "hinge", other = gBodyB })
   local gNode = tree.newNode("GearP2")
-  local gear = gNode:addComponent("physics.joint", { kind = "gear", joint1 = jA, joint2 = jB, ratio = 1 })
+  local gear = gNode:addComponent("physics.joint", { kind = "gear", joint1 = jA, joint2 = jB, gearRatio = 1 })
   check.frames(2)
   check.ok(gear:get() ~= nil, "gear joint created")
   gAnc:setPaused(true)
-  gear.ratio = -2
+  gear.gearRatio = -2
   check.frames(2)
   check.equal((gear:get() --[[@as love.GearJoint]]):getRatio(), -2,
     "gear joint syncs ratio via physics.world even while target joint's body is paused")
@@ -461,6 +474,27 @@ check.run(function()
   gB:destroy()
   gA:destroy()
   gAnc:destroy()
+  check.frames(1)
+
+  -- A joint created while a kinematic body is moving anchors at the body's local node position, not one step behind.
+  local kin = tree.newNode("MovingKin")
+  kin.posX, kin.posY = 12000, 100
+  local kinBody = kin:addComponent("physics.body", { type = "kinematic" })
+  local hang = tree.newNode("MovingHang")
+  hang.posX, hang.posY = 12050, 100
+  hang:addComponent("onlr.shape", { kind = "circle", radius = 6 })
+  local hangBody = hang:addComponent("physics.body", { type = "dynamic", gravityScale = 0 })
+  hang:addComponent("physics.collider")
+  check.frames(1)
+  -- Move the kinematic node before Box2D steps, then attach a hinge joint at the kinematic node's origin.
+  kin.posX = 12050
+  local kinJoint = kin:addComponent("physics.joint", { kind = "hinge", other = hangBody })
+  check.frames(2)
+  local ax1, ay1 = assert(kinJoint:get()):getAnchors()
+  check.ok(math.abs(ax1 - 12050) < 0.5 and math.abs(ay1 - 100) < 0.5,
+    ("joint on moving kinematic body keeps exact anchor (got %.2f, %.2f)"):format(ax1, ay1))
+  kin:destroy()
+  hang:destroy()
   check.frames(1)
 
   -- A body in a tree without a physics.world is an error that names it, as a missing need is: the game adds none (DESIGN 6.6,

@@ -7,6 +7,7 @@ local draw = require("draw")
 local gpu = require("gpu")
 local project = require("project")
 local runners = require("runners")
+local screens = require("screens")
 local fields = require("fields")
 local tile = require("tile")
 local tools = require("nodeviewtools")
@@ -24,6 +25,9 @@ viewdraw.HEADER = 32
 local PICTURE_WIDTH, PICTURE_HEIGHT, PICTURE_LEAST = 0.3, 0.4, 80
 local PICTURE_EDGE, PICTURE_FRAME, PICTURE_TITLE = 12, 4, 20
 
+-- The colours of what a phone hides of the game's screen, of the bar at its bottom, and of the line around what it leaves free.
+local PHONE, PHONE_BAR, PHONE_FREE = "#000000a0", "#8c8c8cd9", "#8c8c8cb0"
+
 -- Frees the view's last frame, its picture of the game's screen, and its tile stamp vertex buffer on the graphics card.
 ---@param self onlr.editor.View
 function viewdraw.dropImages(self)
@@ -40,7 +44,7 @@ end
 ---@param self onlr.editor.View
 function viewdraw.empty(self)
   self:dropImages()
-  self.frame, self.nodes, self.byPath, self.indexOf, self.error, self.screen = nil, {}, {}, {}, nil, nil
+  self.frame, self.nodes, self.byPath, self.indexOf, self.error = nil, {}, {}, {}, nil
 end
 
 ---The most pixels of the panel that the picture of the game's screen may take of a view, which the preview fits the screen into; nil with
@@ -102,45 +106,48 @@ local function drawPicture(self, surface)
   gpu.image(surface, self.cameraImage, x, y, width, height)
 end
 
--- The game's frame in the node view (DESIGN 13.3): the manifest's window, or, with an onlr.screen on the top node, the game's screen at the
--- size that it gives the game for that window. The size is onlr.screen's Screen.sizeFor, which runs in the game, found again here from
--- the top node's values and the type's defaults, as the editor runs no game code (DESIGN 11.10).
-local function screenSize(mode, width, height, divide, windowWidth, windowHeight)
-  local w, h = width, height
-  if mode == "window" then
-    w, h = windowWidth / math.max(1, divide), windowHeight / math.max(1, divide)
-  elseif mode == "keepWidth" or (mode == "expand" and windowWidth * height < windowHeight * width) then
-    h = width * windowHeight / windowWidth
-  elseif mode == "keepHeight" or mode == "expand" then
-    w = height * windowWidth / windowHeight
+-- The rectangle of the game's screen in a view, in layout units, as the last frame says it (DESIGN 12.3); nil before one came, and where the
+-- view does not show it.
+---@param self onlr.editor.View
+---@return number? x, number y, number width, number height
+local function gameFrame(self)
+  local screen = self.screen
+  if not screen or not self:shows("frame") or not (self.file or self.live) then
+    return nil, 0, 0, 0
   end
-  return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
+  local x, y = self:toScreen(0, 0)
+  return x, y, screen.width * self.zoom, screen.height * self.zoom
 end
 
----@return string name, number width, number height
-local function gameFrame()
-  local manifest, window = project.manifest(), project.windowSize()
-  local ww, wh = window.width, window.height
-  local top = manifest and type(manifest.topNode) == "string" and project.file(manifest.topNode) and project.tree(manifest.topNode).first
-  local screen = top and top.components["onlr.screen"]
-  if not screen then
-    return "Window", ww, wh
+-- What the phone hides of the game's screen, seen through, so a node under the notch can still be worked on, and a line around the part that
+-- the phone leaves free, which an onlr.anchor keeps to (DESIGN 13.3, 14.3).
+---@param self onlr.editor.View
+local function drawPhone(surface, self)
+  local x, y, width, height = gameFrame(self)
+  local on = self.screen and self.screen.phone
+  if not x or not on then
+    return
   end
-  local defaults = {}
-  local info = project.typeInfo("onlr.screen")
-  for _, decl in ipairs(info and info.properties or {}) do
-    defaults[decl.name] = decl.default
+  local phoneWidth, phoneHeight = self.screen.window.width, self.screen.window.height
+  local of = screens.phones.of(phoneWidth, phoneHeight)
+  if not of then
+    return
   end
-  local function value(name, fallback)
-    local v = screen.values[name]
-    if v == nil then
-      v = defaults[name]
+  -- the top left of the phone's screen in the view, and the layout units for each of its units
+  local left, top = self:toScreen(on.x, on.y)
+  local kx, ky = on.scaleX * self.zoom, on.scaleY * self.zoom
+  local k = math.min(kx, ky)
+  gpu.clip(surface, x, y, width, height, function()
+    -- a frame around the phone's screen, whose inner edge has its round corners; so wide that it covers the corners' tips
+    local wide = of.radius / 2 * k
+    gpu.roundedOutline(surface, left - wide, top - wide, phoneWidth * kx + 2 * wide, phoneHeight * ky + 2 * wide, of.radius * k + wide, wide, PHONE)
+    for _, p in ipairs(screens.phones.parts(of, phoneWidth, phoneHeight)) do
+      gpu.rounded(surface, left + p.x * kx, top + p.y * ky, p.width * kx, p.height * ky, p.radius * k, p.bar and PHONE_BAR or PHONE)
     end
-    return v == nil and fallback or v
-  end
-  local w, h = screenSize(value("mode", "fixed"), tonumber(value("width", 320)) or 320, tonumber(value("height", 180)) or 180,
-    tonumber(value("divide", 1)) or 1, ww, wh)
-  return "Screen", w, h
+    local hidden = { screens.phones.insets(of, phoneWidth, phoneHeight) }
+    gpu.outline(surface, left + hidden[1] * kx, top + hidden[2] * ky, (phoneWidth - hidden[1] - hidden[3]) * kx,
+      (phoneHeight - hidden[2] - hidden[4]) * ky, 1, PHONE_FREE)
+  end)
 end
 
 -- The lines of the grid that cross a rectangle of the view, stepX and stepY apart; an axis of no step has none.
@@ -453,19 +460,14 @@ function viewdraw.draw(self, surface, picking)
   gridLines(surface, self, stepX, stepY, 0, 0, w, h, "tab")
 
   -- The window's frame: where the nodes that no camera holds show, such as a score, named above its top left; with an onlr.screen on the
-  -- top node, the game's screen in its place, at the size that it gives the game for the manifest's window (DESIGN 13.3, 11.10). The
-  -- running game says its own, as Play may have given it a window of another size. It is filled with the project's background, LÖVE's
-  -- black at first, so the nodes stand on what the player sees in every theme.
-  local x0, y0 = self:toScreen(0, 0)
-  local framed = self:shows("frame") and (self.file ~= nil or self.live)
-  local name, fw, fh = gameFrame()
-  if self.live and self.screen then
-    name, fw, fh = self.screen.name, self.screen.width, self.screen.height
-  end
-  if framed then
+  -- top node, the game's screen in its place, at the size that it gives the game for the chosen window (DESIGN 13.3, 11.10). The runner says
+  -- it, the running game its own, as the window that Play gave it may have another size by now. It is filled with the project's background,
+  -- LÖVE's black at first, so the nodes stand on what the player sees in every theme.
+  local x0, y0, fw, fh = gameFrame(self)
+  if x0 then
     local background = self.background or "#000000"
     local left, top = math.max(x0, 0), math.max(y0, 0)
-    local right, bottom = math.min(x0 + fw * self.zoom, w), math.min(y0 + fh * self.zoom, h)
+    local right, bottom = math.min(x0 + fw, w), math.min(y0 + fh, h)
     if right > left and bottom > top then
       gpu.fill(surface, left, top, right - left, bottom - top, background)
       gridLines(surface, self, stepX, stepY, left, top, right, bottom, gridOn(background))
@@ -480,10 +482,14 @@ function viewdraw.draw(self, surface, picking)
     gpu.image(surface, self.image, x, y, f.width * ratio, f.height * ratio)
   end
 
-  if framed then
-    gpu.outline(surface, x0, y0, fw * self.zoom, fh * self.zoom, 1, "textDim")
+  if x0 then
+    drawPhone(surface, self)
+    gpu.outline(surface, x0, y0, fw, fh, 1, "textDim")
+    local screen = assert(self.screen)
+    local scaled = screen.width ~= screen.window.width or screen.height ~= screen.window.height
     -- clear of the mark of a root node, whose middle is most often the frame's corner
-    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(name, fw, fh), x0, y0 - 20, select(2, fields.textSizes()), "textDim")
+    gpu.text(surface, draw.font("ui"), ("%s %d × %d"):format(scaled and "Screen" or "Window", screen.width, screen.height), x0, y0 - 20,
+      select(2, fields.textSizes()), "textDim")
   end
 
   -- the handles and the outlines go with the gizmos, though a drag on them still works; a node that failed keeps its red outline
@@ -692,11 +698,15 @@ function viewdraw.applyMessage(view, kind, message, block, size)
     if type(message.background) == "string" and message.background:find("^#%x%x%x%x%x%x$") then
       view.background = message.background
     end
-    if type(message.screenWidth) == "number" and type(message.screenHeight) == "number" then
-      view.screen = { name = message.scaled and "Screen" or "Window", width = message.screenWidth, height = message.screenHeight }
-    end
+    view.screen = type(message.screen) == "table" and message.screen or nil
     view.error = nil
     view.panel:redraw()
+    -- the screen that the user chose in the Screens panel is here, so the view shows the whole of it (DESIGN 13.16)
+    local wanted, window = view.screenNext, view.screen and view.screen.window
+    if wanted and window and wanted.width == window.width and wanted.height == window.height then
+      view.screenNext = nil
+      view:fitScreen()
+    end
   elseif kind == "bounds" and message.order then
     -- a view of the running game: the nodes whose bounds changed, and the order of all of them, as it changed (DESIGN 12.6)
     for _, node in ipairs(message.changed or {}) do

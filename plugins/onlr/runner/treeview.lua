@@ -5,6 +5,9 @@
 
 local part = ...
 
+local onlr = require("onlr")
+local window = require("onlr.library.window")
+
 local treeview = {}
 
 -- the engine's types that have a size of their own, by their names
@@ -116,6 +119,21 @@ function treeview.mark(node, message)
   end
   node._errors[#node._errors + 1] = message
   return true
+end
+
+---Calls loadEditor on a node's components, in the order that they load, so one finds those that it needs ready (DESIGN 6.5).
+---A loadEditor that fails marks its node, as a drawEditor does, and the others go on.
+---@param node onlr.Node
+function treeview.loadEditor(node)
+  for _, r in ipairs(node._records) do
+    local c = r.component --[[@as table]]
+    if c.loadEditor then
+      local ok, err = pcall(c.loadEditor, c)
+      if not ok then
+        treeview.mark(node, tostring(err))
+      end
+    end
+  end
 end
 
 -- What draws a component in a view: its drawEditor, or in a view of the running game, where its load has run, its draw, when it has no
@@ -389,8 +407,72 @@ local function fresh()
   love.graphics.setDefaultFilter(min, mag, anisotropy)
 end
 
+---The game's screen, as a frame tells it to the node view, which draws its frame (DESIGN 12.3, 13.3).
+---@class onlr.GameScreen
+---@field width number in the game's own pixels
+---@field height number
+---@field window { width: number, height: number } the window's size, which is another where a component scales the game into the window
+---@field phone { x: number, y: number, scaleX: number, scaleY: number }? for a window that is a phone's screen: where its top left is among the
+---game's pixels, and how many of those each of the phone's takes
+
+---The game's screen, as it is now.
+---@param on onlr.Phone? the phone that the game is on
+---@return onlr.GameScreen
+function treeview.screenOf(on)
+  local width, height = onlr.getScreenSize()
+  local windowWidth, windowHeight = window.size()
+  local out = { width = width, height = height, window = { width = windowWidth, height = windowHeight } }
+  local x, y, sx, sy = 0, 0, 1, 1
+  local screen = onlr._getScreen()
+  if screen and screen._place then
+    x, y, sx, sy = screen:_place()
+  elseif width ~= windowWidth or height ~= windowHeight then
+    -- a component that does not say where the window shows the game, so nor is it known where the phone's edges are
+    on = nil
+  end
+  if on and sx > 0 and sy > 0 then
+    out.phone = { x = -x / sx, y = -y / sy, scaleX = 1 / sx, scaleY = 1 / sy }
+  end
+  return out
+end
+
+---Calls a function that draws, and gives whether it did, and what it gives: one that failed leaves LÖVE as it was before, and its error in
+---place of that.
+---@param draw function
+---@return boolean ok, any result, any second
+function treeview.guarded(draw, ...)
+  local depth = love.graphics.getStackDepth()
+  local ok, result, second = pcall(draw, ...)
+  if not ok then
+    while love.graphics.getStackDepth() > depth do
+      love.graphics.pop()
+    end
+    love.graphics.setCanvas()
+  end
+  return ok, result, second
+end
+
+---The pixels of a canvas as a frame holds them, blue, green, red and alpha (DESIGN 12.4): into is a canvas that takes them, of the size that
+---it is drawn at.
+---@param canvas love.Canvas
+---@param into love.Canvas
+---@param scale number? 1 when it is left out
+---@return love.ImageData pixels the caller releases them
+function treeview.swapped(canvas, into, scale)
+  swap = swap or swapShader()
+  love.graphics.push("all")
+  love.graphics.reset()
+  love.graphics.setCanvas(into)
+  love.graphics.clear(0, 0, 0, 0)
+  love.graphics.setBlendMode("replace", "premultiplied")
+  love.graphics.setShader(swap)
+  love.graphics.draw(canvas, 0, 0, 0, scale or 1)
+  love.graphics.pop()
+  return into:newImageData()
+end
+
 ---Draws a tree into a view's canvas, from the view's place and zoom, each node by its drawEditor, or its group by drawTreeEditor
----(DESIGN 6.5), then every node's drawMarks above them all, and gives the canvas's pixels for a frame. The view's overlays, which the
+---(DESIGN 6.5), then every node's drawMarks above them all. The view's overlays, which the
 ---node view's Overlays bar turns (DESIGN 13.3), leave out the marks when marks is false, and the groups when shaders is false, whose
 ---nodes then draw as if there were no group. All of LÖVE's drawing state is saved before and restored after, so a
 ---running game's own state stays as it set it.
@@ -403,26 +485,21 @@ end
 ---A view that sets extents, a table with weak keys, draws only the nodes whose bounds are in the view, and keeps each node's rectangle
 ---in the world in it, which the view drops when the node's place or bounds may change, and those of the nodes under it (DESIGN 12.4).
 ---Chosen nodes, nodes with no bounds, the nodes that a group's drawTreeEditor draws and every node's marks always draw.
----A view that sets game is the picture of the game's screen: over the game's background, through the engine's cameras (DESIGN 12.3).
+---A view that sets game is a picture of the game's screen: over the game's background, through the engine's cameras, and into a canvas
+---FINER times as large on each side (DESIGN 12.3).
 ---@param hidden (fun(node: onlr.Node): boolean)? a node that the user hid, which draws nothing, nor the nodes under it; nil for none
 ---@param chosen fun(node: onlr.Node): boolean
----@return love.ImageData? pixels nil for a view of no size; the caller releases them
 ---@return boolean failed a component failed, for the first time
-function treeview.draw(view, root, hidden, chosen)
+function treeview.render(view, root, hidden, chosen)
   local w, h = view.width, view.height
-  if w < 1 or h < 1 then
-    return nil, false
-  end
   local finer = view.game and FINER or 1
   if not view.canvas or view.canvas:getWidth() ~= w * finer or view.canvas:getHeight() ~= h * finer then
     view.canvas = treeview.canvas(w * finer, h * finer)
-    view.swapped = treeview.canvas(w, h)
     if view.game then
       -- whatever the game's default filter is, each pixel sent is the middle of those drawn
       view.canvas:setFilter("linear", "linear")
     end
   end
-  swap = swap or swapShader()
   -- the colour behind the project's nodes, which the editor fills the screen's frame with (DESIGN 13.3)
   local red, green, blue = love.graphics.getBackgroundColor()
   view.background = ("#%02x%02x%02x"):format(byte(red), byte(green), byte(blue))
@@ -618,39 +695,29 @@ function treeview.draw(view, root, hidden, chosen)
   end
 
   view.arranged = arranged
-  love.graphics.reset()
-  love.graphics.setCanvas(view.swapped)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.setBlendMode("replace", "premultiplied")
-  love.graphics.setShader(swap)
-  love.graphics.draw(view.canvas, 0, 0, 0, 1 / finer)
   while love.graphics.getStackDepth() > outer do
     love.graphics.pop()
   end
-
-  -- the caller sends them, through memory or the link, and releases them (DESIGN 12.4)
-  return view.swapped:newImageData(), failed
+  return failed
 end
 
----The pixels of a canvas as a frame holds them, blue, green, red and alpha, for a picture that is not a view of nodes, such as an
----ira-shader's (DESIGN 12.4, 13.9). into is a canvas of the same size that it keeps.
----@param canvas love.Canvas
----@param into love.Canvas
----@return string pixels
-function treeview.pixels(canvas, into)
-  swap = swap or swapShader()
-  love.graphics.push("all")
-  love.graphics.reset()
-  love.graphics.setCanvas(into)
-  love.graphics.clear(0, 0, 0, 0)
-  love.graphics.setBlendMode("replace", "premultiplied")
-  love.graphics.setShader(swap)
-  love.graphics.draw(canvas)
-  love.graphics.pop()
-  local data = into:newImageData()
-  local pixels = data:getString()
-  data:release()
-  return pixels
+---Draws a tree as treeview.render does, and gives its pixels for a frame.
+---@param view table
+---@param root onlr.Node?
+---@param hidden (fun(node: onlr.Node): boolean)?
+---@param chosen fun(node: onlr.Node): boolean
+---@return love.ImageData? pixels nil for a view of no size; the caller sends them, through memory or the link, and releases them (DESIGN 12.4)
+---@return boolean failed
+function treeview.draw(view, root, hidden, chosen)
+  local w, h = view.width, view.height
+  if w < 1 or h < 1 then
+    return nil, false
+  end
+  local failed = treeview.render(view, root, hidden, chosen)
+  if not view.swapped or view.swapped:getWidth() ~= w or view.swapped:getHeight() ~= h then
+    view.swapped = treeview.canvas(w, h)
+  end
+  return treeview.swapped(view.canvas, view.swapped, view.game and 1 / FINER or 1), failed
 end
 
 return treeview

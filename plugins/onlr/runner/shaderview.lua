@@ -228,8 +228,10 @@ local function draw(view)
   love.graphics.pop()
   view.drawn = love.timer.getTime()
   view.waiting = true
+  local data = treeview.swapped(view.canvas, view.swapped)
   send({ type = "shaderFrame", id = view.id, width = w, height = h, time = clockOf(view.path).time, blocks = view.kind == "blocks" and view.blocks or nil },
-    treeview.pixels(view.canvas, view.swapped))
+    data:getString())
+  data:release()
 end
 
 ---What the editor asks: a picture of an ira-shader, its size, its picture, whether time stands still, and for a graph panel the

@@ -108,6 +108,13 @@ function onlr.setScreenSize(width, height, component)
   screenWidth, screenHeight, screenOf = width, height, component
 end
 
+-- Not called by scripts: the component that set the size of the game's screen, which the editor's runner asks where the window shows the
+-- game (DESIGN 12.3).
+---@return table?
+function onlr._getScreen()
+  return screenOf
+end
+
 -- Whether a node draws at the size that a component set: that component's node, or one under it, and every node when it named none.
 local function scaled(node)
   if not (screenWidth and screenHeight) then

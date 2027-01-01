@@ -5,6 +5,8 @@ local part = ...
 local link = part("link")
 local treeview = part("treeview")
 local records = part("records")
+local phones = part("phones")
+local phone = part("phone")
 local overlay = part("overlay")
 local swap = part("swap")
 local assets = part("assets")
@@ -158,6 +160,15 @@ local function values(asked)
   return list
 end
 
+-- Whether the editor gave the game's window a size of its list, as a phone's, in place of the manifest's.
+local sized = false
+
+-- The phone that the game plays on, as long as its window has the size that the editor gave it for one (DESIGN 14.3).
+---@return onlr.Phone?
+local function playedOn()
+  return sized and phones.of(love.graphics.getDimensions()) or nil
+end
+
 -- The node views that show the running game (DESIGN 12.6), by the editor's number for each: their place, zoom, size and chosen
 -- nodes, as the preview's views have them.
 ---@type table<integer, table>
@@ -246,12 +257,9 @@ local function drawView(view, now)
     return
   end
   view.inFlight = view.inFlight + 1
-  -- the game's screen as it is now, which the window's size changes, and whether a component scales the game into the window
-  local screenWidth, screenHeight = onlr.getScreenSize()
-  local windowWidth, windowHeight = love.graphics.getDimensions()
+  -- with the game's screen as it is now, as the window's size may have changed
   link.sendFrame(view, { type = "frame", view = view.id, width = view.width, height = view.height, x = view.x, y = view.y, zoom = view.zoom,
-    background = view.background, screenWidth = screenWidth, screenHeight = screenHeight,
-    scaled = screenWidth ~= windowWidth or screenHeight ~= windowHeight }, data)
+    background = view.background, screen = treeview.screenOf(playedOn()) }, data)
   -- after the frame, so the editor shows it before it reads them (DESIGN 12.4)
   link.send(boundsMessage(view, nodes, extents or {}))
 end
@@ -554,11 +562,17 @@ local function mean(list, count)
   return sum / count
 end
 
+-- Sets what the editor draws over the game's window at the end of each frame: the phone that it plays on, and the times of its frames.
+---@param times boolean?
+local function setOver(times)
+  state.over = (sized or times) and function()
+    overlay.draw(playedOn(), times and updates or nil, draws)
+  end or nil
+end
+
 -- Whether the game's window shows the times of its frames, as the editor's setting onlr.frameTimesInGame says (DESIGN 12.6).
 function handlers.frameTimes(message)
-  state.over = message.shown and function()
-    overlay.draw(updates, draws)
-  end or nil
+  setOver(message.shown)
 end
 
 -- What the editor asks of a game that it holds (DESIGN 12.8): to go on for some seconds, a picture of its window, and its nodes, or the values of
@@ -671,6 +685,12 @@ function game.start(engine, options, sendError)
     onlr.tree._startNode = options.start
   end
   state.frame = frame
+  local width, height = (options.size or ""):match("^(%d+)x(%d+)$")
+  sized = width ~= nil and phones.of(tonumber(width), tonumber(height)) ~= nil
+  if sized then
+    phone.stand()
+    setOver(false)
+  end
   onlr.loop._runner = state
   if options.held then
     held = part("held")

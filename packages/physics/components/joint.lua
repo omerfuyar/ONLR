@@ -81,7 +81,8 @@ Joint.maxTorque = onlr.property.number(100, { min = 0, when = { kind = { "fricti
 Joint.correction = onlr.property.number(0.3, { min = 0, max = 1, when = { kind = "motor" }, description = "Error correction factor (0..1)" })
 Joint.groundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on this body" })
 Joint.otherGroundAnchor = onlr.property.vector(0, -100, { when = { kind = "pulley" }, description = "Local pulley anchor point on the other body" })
-Joint.ratio = onlr.property.number(1, { when = { kind = { "pulley", "gear" } }, description = "Ratio between pulley sides or geared joints (negative reverses a gear)" })
+Joint.ratio = onlr.property.number(1, { min = 0.01, when = { kind = "pulley" }, description = "Pulley ratio between sides" })
+Joint.gearRatio = onlr.property.number(1, { when = { kind = "gear" }, description = "Speed ratio between joint1 and joint2 (negative reverses direction; cannot be 0)" })
 
 -- the body that it holds, on its node or above it, except for a mouse or gear joint (DESIGN 6.6)
 Joint.needs = { { "physics.body", where = "above", when = { kind = { ["not"] = { "mouse", "gear" } } } } }
@@ -112,8 +113,8 @@ function Joint:enable()
       error(("physics.joint on %s: a gear joint connects only hinge or prismatic joints, not %s and %s"):format(
         self.node.name, tostring(k1), tostring(k2)), 0)
     end
-    if self.ratio == 0 then
-      error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(self.node.name), 0)
+    if self.gearRatio == 0 then
+      error(("physics.joint on %s: a gear joint's gearRatio cannot be 0"):format(self.node.name), 0)
     end
     self.held1, self.held2 = self.joint1, self.joint2
     self.held1:_holdGear(self)
@@ -179,46 +180,73 @@ function Joint:get()
   return self.joint
 end
 
--- A direction of its node's space, in the world.
-local function direction(node, v)
-  local x0, y0 = node:toWorld(0, 0)
-  local x1, y1 = node:toWorld(v.x, v.y)
-  return x1 - x0, y1 - y0
+-- Maps a point (lx, ly) of `node` into Box2D's current world space on `bodyComp`'s body,
+-- so a moving kinematic body (whose Box2D body lags one step behind its node) gets the exact local anchor.
+local function anchorOn(node, bodyComp, lx, ly)
+  local wx, wy = node:toWorld(lx, ly)
+  local bx, by, angle = find.placeOf(bodyComp.node)
+  local dx, dy = wx - bx, wy - by
+  local cos, sin = math.cos(-angle), math.sin(-angle)
+  return bodyComp.b:getWorldPoint(dx * cos - dy * sin, dx * sin + dy * cos)
 end
 
--- Box2D's joint of the kind, between the two bodies, held at x, y in the world.
-function Joint:_make(a, b, x, y)
-  local kind, other = self.kind, self.other.node
-  if kind == "weld" then
-    return love.physics.newWeldJoint(a, b, x, y, self.collide)
-  elseif kind == "hinge" then
-    return love.physics.newRevoluteJoint(a, b, x, y, self.collide)
-  elseif kind == "prismatic" then
-    local ax, ay = direction(self.node, self.axis)
-    return love.physics.newPrismaticJoint(a, b, x, y, ax, ay, self.collide)
-  elseif kind == "wheel" then
-    local ax, ay = direction(self.node, self.axis)
-    return love.physics.newWheelJoint(a, b, x, y, ax, ay, self.collide)
-  elseif kind == "friction" then
-    return love.physics.newFrictionJoint(a, b, x, y, self.collide)
-  elseif kind == "motor" then
-    return love.physics.newMotorJoint(a, b, self.correction, self.collide)
-  elseif kind == "mouse" then
+-- Maps a local axis vector `v` of `node` into Box2D's current world space on `bodyComp`'s body.
+local function axisOn(node, bodyComp, v)
+  local x0, y0 = node:toWorld(0, 0)
+  local x1, y1 = node:toWorld(v.x, v.y)
+  local _, _, angle = find.placeOf(bodyComp.node)
+  local dx, dy = x1 - x0, y1 - y0
+  local cos, sin = math.cos(-angle), math.sin(-angle)
+  return bodyComp.b:getWorldVector(dx * cos - dy * sin, dx * sin + dy * cos)
+end
+
+-- Box2D's joint of the kind, between the two bodies, anchoring each body in its own node's space.
+function Joint:_make(a, b)
+  local kind, other = self.kind, self.held.node
+  if kind == "mouse" then
+    local x, y = self.node:toWorld(0, 0)
     return love.physics.newMouseJoint(b, x, y)
   end
-  local bx, by = other:toWorld(self.otherAnchor.x, self.otherAnchor.y)
+  local x1, y1 = anchorOn(self.node, self.owner, 0, 0)
+  if kind == "motor" then
+    return love.physics.newMotorJoint(a, b, self.correction, self.collide)
+  end
+  local _, _, angleA = find.placeOf(self.owner.node)
+  local _, _, angleB = find.placeOf(other)
+  local refAngle = angleB - angleA
+  if kind == "weld" then
+    local x2, y2 = anchorOn(self.node, self.held, 0, 0)
+    return love.physics.newWeldJoint(a, b, x1, y1, x2, y2, self.collide, refAngle)
+  elseif kind == "hinge" then
+    local x2, y2 = anchorOn(self.node, self.held, 0, 0)
+    return love.physics.newRevoluteJoint(a, b, x1, y1, x2, y2, self.collide, refAngle)
+  elseif kind == "prismatic" then
+    local x2, y2 = anchorOn(self.node, self.held, 0, 0)
+    local ax, ay = axisOn(self.node, self.owner, self.axis)
+    return love.physics.newPrismaticJoint(a, b, x1, y1, x2, y2, ax, ay, self.collide, refAngle)
+  elseif kind == "wheel" then
+    local x2, y2 = anchorOn(self.node, self.held, 0, 0)
+    local ax, ay = axisOn(self.node, self.owner, self.axis)
+    return love.physics.newWheelJoint(a, b, x1, y1, x2, y2, ax, ay, self.collide)
+  elseif kind == "friction" then
+    local x2, y2 = anchorOn(self.node, self.held, 0, 0)
+    return love.physics.newFrictionJoint(a, b, x1, y1, x2, y2, self.collide)
+  end
+  local x2, y2 = anchorOn(other, self.held, self.otherAnchor.x, self.otherAnchor.y)
   if kind == "distance" then
-    return love.physics.newDistanceJoint(a, b, x, y, bx, by, self.collide)
+    return love.physics.newDistanceJoint(a, b, x1, y1, x2, y2, self.collide)
   elseif kind == "pulley" then
     if self.ratio <= 0 then
       error(("physics.joint on %s: a pulley joint's ratio must be above 0"):format(self.node.name), 0)
     end
     local gx, gy = self.node:toWorld(self.groundAnchor.x, self.groundAnchor.y)
     local hx, hy = other:toWorld(self.otherGroundAnchor.x, self.otherGroundAnchor.y)
-    return love.physics.newPulleyJoint(a, b, gx, gy, hx, hy, x, y, bx, by, self.ratio, self.collide)
+    return love.physics.newPulleyJoint(a, b, gx, gy, hx, hy, x1, y1, x2, y2, self.ratio, self.collide)
   end
-  local length = self.length > 0 and self.length or math.sqrt((bx - x) ^ 2 + (by - y) ^ 2)
-  return love.physics.newRopeJoint(a, b, x, y, bx, by, length, self.collide)
+  local wx1, wy1 = self.node:toWorld(0, 0)
+  local wx2, wy2 = other:toWorld(self.otherAnchor.x, self.otherAnchor.y)
+  local length = self.length > 0 and self.length or math.sqrt((wx2 - wx1) ^ 2 + (wy2 - wy1) ^ 2)
+  return love.physics.newRopeJoint(a, b, x1, y1, x2, y2, length, self.collide)
 end
 
 -- The values that tune a joint of each kind, each with its setter: a script changes them as fields, and they are set before the
@@ -275,9 +303,9 @@ local TUNING = {
   weld = {},
   pulley = {},
   gear = {
-    ratio = function(j, v, c)
+    gearRatio = function(j, v, c)
       if v == 0 then
-        error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(c.node.name), 0)
+        error(("physics.joint on %s: a gear joint's gearRatio cannot be 0"):format(c.node.name), 0)
       end
       j:setRatio(v)
     end,
@@ -359,11 +387,11 @@ function Joint:_join()
       error(("physics.joint on %s: a gear joint connects only hinge or prismatic joints, not %s and %s"):format(
         self.node.name, tostring(k1), tostring(k2)), 0)
     end
-    if self.ratio == 0 then
-      error(("physics.joint on %s: a gear joint's ratio cannot be 0"):format(self.node.name), 0)
+    if self.gearRatio == 0 then
+      error(("physics.joint on %s: a gear joint's gearRatio cannot be 0"):format(self.node.name), 0)
     end
     self:_changed()
-    self.joint = love.physics.newGearJoint(self.held1.joint, self.held2.joint, self.ratio, self.collide)
+    self.joint = love.physics.newGearJoint(self.held1.joint, self.held2.joint, self.gearRatio, self.collide)
     self.applied = {}
     self:_apply()
     return
@@ -371,9 +399,8 @@ function Joint:_join()
   if self.joint or not ((self.owner and self.owner.b or self.mouse) and self.held and self.held.b) then
     return
   end
-  local ax, ay = self.node:toWorld(0, 0)
   self:_changed()
-  self.joint = self:_make(self.owner and self.owner.b, self.held.b, ax, ay)
+  self.joint = self:_make(self.owner and self.owner.b, self.held.b)
   self.applied = {}
   self:_apply()
   for _, g in ipairs(self.gears or {}) do

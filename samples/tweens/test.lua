@@ -167,4 +167,66 @@ check.run(function()
   check.equal(dtw:count(), 0, "stop(node) stops a running declarative alpha tween")
   check.frames(15)
   check.equal(dpaint.color[4], frozenAlpha, "stopped alpha tween stays frozen")
+
+  -- Editor preview pingpong waits delay once (matching runtime), resetEditor restores pose, and drawMarks handles scale 0.
+  local previewNode = onlr.tree.newNode("PreviewPingpong", onlr.tree.root)
+  previewNode.posX, previewNode.posY = 10, 20
+  local ptw = previewNode:addComponent("flux.tweens", {
+    tweens = {
+      {
+        name = "pp",
+        property = "position",
+        relative = true,
+        to = { x = 100, y = 0 },
+        duration = 1,
+        delay = 0.5,
+        ease = "linear",
+        loop = "pingpong",
+      },
+    },
+  })
+  ptw:updateEditor(0)
+  check.equal(previewNode.posX, 10, "pingpong preview starts at base before delay")
+  ptw:updateEditor(0.25)
+  check.equal(previewNode.posX, 10, "pingpong preview holds at base during initial delay")
+  ptw:updateEditor(0.75) -- t = 1.0 (0.5 into first forward leg)
+  near(previewNode.posX, 60, "pingpong preview reaches midpoint at delay + 0.5*dur")
+  ptw:updateEditor(1.5) -- t = 2.5 (end of first full forward+back cycle, back at base)
+  near(previewNode.posX, 10, "pingpong preview returns to base at delay + 2*dur")
+  ptw:updateEditor(0.5) -- t = 3.0 (0.5 into second forward leg, NO repeated delay!)
+  near(previewNode.posX, 60, "pingpong preview does not repeat delay on subsequent cycles")
+  ptw:resetEditor()
+  check.equal({ previewNode.posX, previewNode.posY }, { 10, 20 }, "resetEditor restores saved pose")
+  -- drawMarks works at normal scale, single-axis zero scale, and both-axes zero scale without errors
+  local drawnLines = 0
+  local origLine = love.graphics.line
+  love.graphics.line = function(...)
+    drawnLines = drawnLines + 1
+  end
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.translate(previewNode.posX, previewNode.posY)
+  ptw:drawMarks(true)
+  love.graphics.pop()
+  check.ok(drawnLines > 0, "drawMarks draws path at normal scale")
+  drawnLines = 0
+  previewNode.sclX = 0
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.translate(previewNode.posX, previewNode.posY)
+  love.graphics.scale(0, 1)
+  ptw:drawMarks(true)
+  love.graphics.pop()
+  check.ok(drawnLines > 0, "drawMarks still draws path when sclX is 0")
+  drawnLines = 0
+  previewNode.sclY = 0
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.translate(previewNode.posX, previewNode.posY)
+  love.graphics.scale(0, 0)
+  ptw:drawMarks(true)
+  love.graphics.pop()
+  check.ok(drawnLines > 0, "drawMarks still draws path when sclX and sclY are both 0 using cached zoom")
+  love.graphics.line = origLine
+  previewNode:destroy()
 end)
