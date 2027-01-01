@@ -10,6 +10,7 @@
 --                         preview the manifest's as the editor holds it, saved or not
 --   --onlr-turn=1         in the game, the window turned on its side: its width and height swapped (DESIGN 14.3)
 --   --onlr-touch=1        in the game, the mouse as one finger (DESIGN 14.3, runner/touch.lua)
+--   --onlr-panel=WxH      in the game, the size of the Game panel that shows it, in place of a window of its own (DESIGN 12.10, runner/panel.lua)
 --   --onlr-held=1         in the game, a window that nobody sees, and a game that runs only when the editor says (DESIGN 12.8, runner/held.lua)
 
 local folder = ...
@@ -213,8 +214,12 @@ function runner.conf(t)
     -- before the game loads a file, so each is noted as it loads (DESIGN 12.7)
     part("swap").start()
   end
-  if options.mode == "preview" or options.held then
-    -- The preview draws into canvases and shows nothing, so it waits for no screen; nor does a game that nobody sees.
+  if options.panel then
+    -- before what follows changes the manifest's settings, which the game finds as they are
+    part("panel").conf(t, options.panel, options.size ~= nil or options.turn ~= nil)
+  end
+  if options.mode == "preview" or options.held or options.panel then
+    -- The preview draws into canvases and shows nothing, so it waits for no screen; nor does a game whose window nobody sees.
     t.window.vsync = 0
     t.window.fullscreen = false
     t.console = false

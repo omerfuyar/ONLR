@@ -49,7 +49,8 @@ end
 ---@param on onlr.Phone? the phone at whose size the game plays
 ---@param updates number[]? the time of update in each of the last frames, in milliseconds, the oldest first; nil for no graph
 ---@param draws number[]? the time of draw in each
-function overlay.draw(on, updates, draws)
+---@param pointer fun()? draws the game's own pointer, where no screen shows it
+function overlay.draw(on, updates, draws, pointer)
   local g = love.graphics
   -- the game may have left anything set, so each state that touches this drawing is set by hand: reset would also change LÖVE's default filter
   g.push("all")
@@ -63,6 +64,9 @@ function overlay.draw(on, updates, draws)
   g.setColorMask()
   g.setWireframe(false)
   g.setBlendMode("alpha")
+  if pointer then
+    pointer()
+  end
   if on then
     phone.draw(on, g.getDimensions())
   end

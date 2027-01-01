@@ -45,6 +45,7 @@ end)
 ---their numbers as text, and the drag that goes on in one, which are runningchanges.lua's.
 ---@class onlr.editor.Running
 ---@field playing boolean
+---@field panel boolean? whether it plays in the Game panel, and not in a window of its own (DESIGN 12.10)
 ---@field paused boolean
 ---@field halted boolean?
 ---@field tree table?
@@ -959,6 +960,9 @@ local watchedSounds = false
 function fromGame.hello()
   local runner = assert(game)
   runner.ready = true
+  if runners.running.panel then
+    runners.onGameReady()
+  end
   sendFrameTimes()
   if runners.watching then
     send(runner, runners.watching)
@@ -979,6 +983,30 @@ function fromGame.frame(message, block, size)
   message.live = true
   runners.onView("frame", message, pixelsOf(assert(game), message, block, size))
   send(game, { type = "shown", id = message.view })
+end
+
+-- A frame of the game that plays in the Game panel, and the pointer that it wants there (DESIGN 12.10); gamepanel.lua sets what takes them.
+runners.onGameReady = function() end
+---@type fun(message: table, block: ffi.cdata*?, size: integer?)
+runners.onWindow = function() end
+---@type fun(message: table)
+runners.onPointer = function() end
+
+function fromGame.window(message, block, size)
+  runners.onWindow(message, pixelsOf(assert(game), message, block, size))
+  send(game, { type = "panel", what = "shown" })
+end
+
+function fromGame.pointer(message)
+  runners.onPointer(message)
+end
+
+---Tells the game what its panel has for it: its size, its keys and its pointer.
+---@param message table
+function runners.tellGame(message)
+  if game and game.ready and runners.running.panel then
+    send(game, message)
+  end
 end
 
 function fromGame.memoryGone(message)
@@ -1142,8 +1170,9 @@ fromGame.fired = fromGame.nodes
 ---Plays the game: saves the project, then starts the game (DESIGN 13.6).
 ---@param startPath string? for Play this node, the node file to run as the first root
 ---@param held { size: string?, turned: boolean?, touch: boolean? }? for a game that nobody sees and that runs only when it is told to (DESIGN 12.8)
+---@param panel string? the size of the Game panel that shows it, "1043x612"; nil for a window of its own (DESIGN 12.10)
 ---@return boolean started
-function runners.play(startPath, held)
+function runners.play(startPath, held, panel)
   if project.folder() == "" then
     return false
   elseif not project.saveAll() then
@@ -1165,11 +1194,11 @@ function runners.play(startPath, held)
     startPath = nil
   end
   local why
-  game, why = start("game", startPath, held)
+  game, why = start("game", startPath, held, panel)
   if why then
     sayUnstarted(why, "game")
   end
-  runners.running = { playing = game ~= nil, paused = false }
+  runners.running = { playing = game ~= nil, paused = false, panel = game ~= nil and panel ~= nil or nil }
   runners.frameTimes = { list = {} }
   unmade, lastChange = {}, 0
   ecs.event.emit("onlr.state")

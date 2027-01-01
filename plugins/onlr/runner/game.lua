@@ -269,6 +269,8 @@ local handlers = {}
 
 -- What holds a game that nobody sees (DESIGN 12.8, runner/held.lua); nil in one that the user plays.
 local held ---@type table?
+-- What gives a game to the editor's Game panel (DESIGN 12.10, runner/panel.lua); nil in one with a window of its own.
+local panel ---@type table?
 
 -- The runner's function that sends an error to the editor (runner/init.lua).
 ---@type fun(message: any, traceback: string?)
@@ -335,6 +337,13 @@ end
 function handlers.memory(message)
   if message.ok == false then
     link.memory = false
+  end
+end
+
+-- What the Game panel says: its size, its keys and its pointer (DESIGN 12.10).
+function handlers.panel(message)
+  if panel then
+    panel.take(message)
   end
 end
 
@@ -576,11 +585,13 @@ local function mean(list, count)
   return sum / count
 end
 
--- Sets what the editor draws over the game's window at the end of each frame: the phone that it plays on, and the times of its frames.
+-- Sets what the editor draws over the game's window at the end of each frame: an image that the game gave the pointer, where no screen shows it,
+-- the phone that it plays on, and the times of its frames.
 ---@param times boolean?
 local function setOver(times)
-  state.over = (sized or times) and function()
-    overlay.draw(playedOn(), times and updates or nil, draws)
+  local hidden = held or panel
+  state.over = (sized or times or hidden) and function()
+    overlay.draw(playedOn(), times and updates or nil, draws, hidden and part("input").drawPointer or nil)
   end or nil
 end
 
@@ -617,6 +628,8 @@ end
 local function frame()
   if held then
     held.turn()
+  elseif panel then
+    panel.turn()
   end
   keepTimes()
   for _, item in ipairs(link.poll()) do
@@ -707,13 +720,16 @@ function game.start(engine, options, sendError)
   sized = width ~= nil and phones.of(tonumber(width), tonumber(height)) ~= nil
   if sized then
     phone.stand()
-    setOver(false)
   end
   onlr.loop._runner = state
   if options.held then
     held = part("held")
     held.start(state)
+  elseif options.panel then
+    panel = part("panel")
+    panel.start()
   end
+  setOver(false)
   -- A game with a love.run of its own does not run the engine's loop, so the link is read when its frame ends.
   local endFrame = onlr.loop.endFrame
   onlr.loop.endFrame = function()

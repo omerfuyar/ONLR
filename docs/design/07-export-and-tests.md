@@ -171,7 +171,7 @@ Planned with the owner on 2026-12-04, and built that day: the `.apk` to try, the
 
 **Frame.** One picture that LÖVE draws: of the game, or of a view.
 
-**Game.** The runner that runs the game when the user plays it: LÖVE's own window, as an exported game.
+**Game.** The runner that runs the game when the user plays it, in the Game panel or in a window of its own.
 
 **GLSL.** The language of shaders that LÖVE compiles on a computer.
 

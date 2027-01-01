@@ -11,6 +11,7 @@ local services = require("services")
 local format = require("format")
 local console = require("console")
 local runners = require("runners")
+local gamepanel = require("gamepanel")
 local ui = require("ui")
 local tile = require("tile")
 local shared = require("shared")
@@ -1012,6 +1013,24 @@ local function showPlaying()
   shared.setRunning(true)
 end
 
+-- Plays the game, or a node file alone, in the Game panel, or in a window of its own (DESIGN 12.10, 13.18).
+---@param file string?
+local function play(file)
+  local size, seen
+  if not gamepanel.inWindow() then
+    local view = viewForGame()
+    seen = view and view.visible and view.panel.workspace == ecs.workspace.getCurrent() and view or nil
+    local width, height = gamepanel.size(seen and seen.width * seen.scale or nil, seen and seen.height * seen.scale or nil)
+    size = ("%dx%d"):format(width, height)
+  end
+  if runners.play(file, nil, size) then
+    showPlaying()
+    if size then
+      gamepanel.bringUp(seen and seen.panel)
+    end
+  end
+end
+
 -- What Play plays (DESIGN 13.9): the node file of the shown workspace's view with a dropdown while it shows one of its own, as the
 -- game's only root; else the game from its start.
 local function playedFile()
@@ -1177,15 +1196,11 @@ functions = {
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },
   play = { sig = "void()", doc = "Play", fn = function()
-    if runners.play(playedFile()) then
-      showPlaying()
-    end
+    play(playedFile())
   end },
   playFile = { sig = "void()", doc = "Play this node", fn = function()
     local view = current()
-    if runners.play(view and view.file) then
-      showPlaying()
-    end
+    play(view and view.file)
   end },
   pause = { sig = "void()", doc = "Pause or resume", fn = function()
     runners.pause(not runners.running.paused)

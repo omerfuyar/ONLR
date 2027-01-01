@@ -30,6 +30,13 @@ function help.write(path, text)
   file:close()
 end
 
+-- Before the editor starts: Play gives the game a window of its own, as Window on the Game bar does (DESIGN 13.18), so the node view stays in front
+-- for a test of the running game in it.
+function help.playInWindow()
+  os.execute("mkdir .onlr")
+  help.write(".onlr/editor.lua", "return { format = 1, playWindow = true }\n")
+end
+
 -- The folder that the test runs in, the copy of the sample, with / between its folders and at its end.
 function help.here(test)
   return (assert(test.call("fs.currentFolder"), "the test runs in a folder"))

@@ -105,7 +105,7 @@ return {
                   { share = 13, panels = { { type = "onlr.game" } } },
                   { size = 274, panels = { { type = "onlr.overlays" } } },
                 },
-                { share = 1, panels = { { type = "onlr.view" } } },
+                { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.view" } }, shown = 2 },
               },
             },
             { share = 1, panels = { { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
@@ -149,7 +149,7 @@ return {
             { share = 1, panels = { { type = "onlr.inspector" } } },
             -- its title's dropdown chooses the node file that it shows, of those that use the graph (DESIGN 13.9), and the Game bar
             -- under it plays that one alone
-            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.view", state = { follow = true } } }, shown = 2 },
             { size = 40, panels = { { type = "onlr.game" } } },
           },
         },
@@ -176,7 +176,7 @@ return {
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
             { share = 1, panels = { { type = "onlr.inspector" } } },
-            { share = 1, panels = { { type = "onlr.preview" } } },
+            { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.preview" } }, shown = 2 },
           },
         },
       },
@@ -206,7 +206,7 @@ return {
                   { share = 1, panels = { { type = "onlr.game" } } },
                 },
                 -- its title's dropdown chooses the node file that it shows, of those that hold a grid (DESIGN 13.10)
-                { share = 1, panels = { { type = "onlr.view", state = { follow = true, kind = "tile" } } } },
+                { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.view", state = { follow = true, kind = "tile" } } }, shown = 2 },
               },
             },
             {
@@ -248,7 +248,7 @@ return {
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
             { share = 1, panels = { { type = "onlr.inspector" } } },
-            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.view", state = { follow = true } } }, shown = 2 },
             { size = 40, panels = { { type = "onlr.game" } } },
           },
         },
@@ -277,7 +277,7 @@ return {
             split = "vertical",
             { size = 40, panels = { { type = "onlr.action" } } },
             { share = 1, panels = { { type = "onlr.inspector" } } },
-            { share = 1, panels = { { type = "onlr.view", state = { follow = true } } } },
+            { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.view", state = { follow = true } } }, shown = 2 },
             { size = 40, panels = { { type = "onlr.game" } } },
           },
         },
@@ -307,7 +307,7 @@ return {
               { size = 274, panels = { { type = "onlr.overlays" } } },
             },
             -- its title's dropdown chooses the node file that it shows, of those that hold an interface
-            { share = 2, panels = { { type = "onlr.view", state = { follow = true, kind = "ui" } } } },
+            { share = 2, panels = { { type = "onlr.gameview" }, { type = "onlr.view", state = { follow = true, kind = "ui" } } }, shown = 2 },
             { share = 1, panels = { { type = "onlr.screens" }, { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
           },
           {
@@ -331,7 +331,7 @@ return {
             share = 1180,
             split = "vertical",
             { size = 40, panels = { { type = "onlr.game" } } },
-            { share = 1, panels = { { type = "onlr.wave" } } },
+            { share = 1, panels = { { type = "onlr.gameview" }, { type = "onlr.wave" } }, shown = 2 },
             { share = 1, panels = { { type = "onlr.mixer" }, { type = "files.tree" }, { type = "console.log" }, { type = "git.view" } } },
           },
           {

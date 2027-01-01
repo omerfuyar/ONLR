@@ -162,6 +162,7 @@ function Game:view()
     action("pause", running.paused and "Resume" or "Pause", "{onlr.pause}", running.paused and "play" or "pause", nodeview.pause),
     action("step", "Step one frame", "{onlr.step}", "step", nodeview.step),
     action("stop", "Stop", "{onlr.stop}", "stop", nodeview.stop),
+    -- with the Overlays bar's small gaps, so the frames a second fit at the end.
     -- the game's screen, which the node views and Play share, as the owner chose on 2027-01-01: a dropdown of the sizes, then a phone's two
     -- ways of trying a game, Turn and Touch, as icons lit while on, on the same row, as the owner chose on 2026-12-04 and 2026-12-05. A game
     -- that plays keeps the screen that it started with (DESIGN 12.1, 14.3)
@@ -174,20 +175,25 @@ function Game:view()
       "Simulate touch input with the mouse when playing", function(on)
         project.setSetting("playTouch", on or nil)
       end),
+    -- where Play shows the game: in the Game panel, or in a window of its own, as the owner chose on 2027-01-01 (DESIGN 12.10)
+    onOff("playWindow", "onlr.window", "Window", project.setting("playWindow") == true,
+      "Play in a window of its own, in place of the Game panel", function(on)
+        project.setSetting("playWindow", on or nil)
+      end),
     -- on the room left of the bar's first line, as the Action bar's count is; a click shows the Frame times panel, as the owner chose on
     -- 2026-12-29 (DESIGN 12.6)
     ui.row({ width = 0, grow = 1 }, { note ~= "" and ui.button(note, { id = "stats", color = running.halted and "error" or nil, tooltip = noteTooltip,
       onClick = function()
         shared.show("onlr.frameTimes")
       end }) }),
-  })
+  }, 4)
 end
 
 -- what a test reads of the panel, which no session keeps (OpenECS DESIGN 4.1)
 function Game:testState()
   -- not read back; a test finds the dropdown of screens, Turn and Touch here
   return { note = gameNote(nodeview.running()), stats = ui.rect(self.panel, "stats"), playSize = ui.rect(self.panel, "playSize"), playTurned = ui.rect(self.panel, "playTurned"),
-    playTouch = ui.rect(self.panel, "playTouch") }
+    playTouch = ui.rect(self.panel, "playTouch"), playWindow = ui.rect(self.panel, "playWindow") }
 end
 
 ---Overlays: an icon for each of what the node view that had the focus last shows (similar to Blender's overlays), lit while it shows; a click
@@ -282,7 +288,7 @@ ecs.panel.registerType(ui.panelType({
 }))
 ecs.panel.registerType(ui.panelType({
   name = "game",
-  title = "Game",
+  title = "Game bar",
   category = "Toolbars",
   open = "onlr.showGame",
   redrawOn = { "onlr.opened", "onlr.closed", "onlr.state", "onlr.runningStats", "onlr.settings", "onlr.changed" },

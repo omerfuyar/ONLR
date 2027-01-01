@@ -886,7 +886,7 @@ end
 function preview.start(keep)
   life.mode = "preview"
   filter = data.manifest().defaultFilter
-  part("window")()
+  part("window").hide()
   if love.audio then
     love.audio.setVolume(0)
   end

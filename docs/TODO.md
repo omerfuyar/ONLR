@@ -24,7 +24,7 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 ## Runner and link
 
 - **The offscreen driver elsewhere:** checked on Linux with NVIDIA (system LÖVE 11.5 and AppImage) and headless Mesa software rendering (needs EGL); not checked on Intel or AMD GPUs.
-- **The game in a panel (for later, DESIGN 12.1):** running Play inside an editor panel via `love.graphics.captureScreenshot`, frame pacing without a window, and forwarding keys, text, pointer modes, gamepads and desktop size.
+- **The game in a panel, where it was not tried (DESIGN 12.10):** on Windows, with a real gamepad, and with a keyboard of another layout.
 - **More that a running game takes (for later, DESIGN 12.7):** the languages, and the files that a script reads with `onlr.readData`; code, images, sounds, fonts, shaders, tilesets and node files go in already.
 - **The game that an agent plays (for later, DESIGN 12.8):** gamepads; and an Android build for a store, whose key needs the user's password (DESIGN 13.15).
 - **Previews of node files (for later, DESIGN 12.3):** rendering small thumbnails of node files for Files and Viewer.
