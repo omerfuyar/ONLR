@@ -91,6 +91,11 @@ local function canWatch()
   return type(source) ~= "string" or not source:lower():match("%.love$")
 end
 
+-- Whether a project path is a Lua file directly inside languages/.
+local function isLanguageFile(path)
+  return type(path) == "string" and path:match("^" .. FOLDER .. "/[^/]+%.lua$") ~= nil
+end
+
 -- Lists every .lua file in languages/, sorted alphabetically.
 local function listFiles()
   local files = {}
@@ -214,19 +219,28 @@ function Language:apply()
   local languages = { self.fallback, self.language }
   onlr.setTranslator(translator, function()
     return textsOf(languages)
+  end, function(path)
+    if not isLanguageFile(path) then
+      return nil
+    end
+    return self:reload(true)
   end)
 end
 
 ---Reloads every Lua file in languages/, refreshes translated properties, and notifies the node with languageChanged.
----Keeps the previous working translations and logs a warning if any file fails to load.
+---Keeps the previous working translations and logs a warning if any file fails to load (unless quiet is true).
+---@param quiet? boolean
 ---@return boolean ok
 ---@return string? err
-function Language:reload()
+function Language:reload(quiet)
   local snap = snapshot()
   local required = self.applied and { self.language, self.fallback } or nil
   local ok, err = loadFiles(required)
   if not ok then
-    onlr.warn(("could not reload %s/: %s"):format(FOLDER, tostring(err)))
+    lastSnapshot = snap
+    if not quiet then
+      onlr.warn(("could not reload %s/: %s"):format(FOLDER, tostring(err)))
+    end
     return false, err
   end
   lastSnapshot = snap

@@ -1,11 +1,120 @@
 -- Swaps a file that the engine loaded, such as an image, while the game plays (DESIGN 12.7): it is loaded again, and the components'
 -- properties that hold what was loaded of it hold the new one. An image of the same size takes the new pixels itself, so whatever else holds
 -- it shows them too. A node file changes no node that is there: the nodes made after it are as the file is now.
+-- Languages (through the registered translator) and tables read with onlr.readData are swapped here too: a readData table is updated in
+-- place with the same "what stays" rule as a script's module table.
 
 local data = require("onlr.library.data")
 local life = require("onlr.library.life")
 
 local assets = {}
+
+-- What the picture of one onlr.readData table copies at most, as runner/swap.lua caps its module notes (DESIGN 12.7).
+local MOST = 20000
+-- Pictures made by pictureOf, to tell a picture from a value in layData.
+local isPicture = setmetatable({}, { __mode = "k" })
+-- Live tables returned by onlr.readData, weakly keyed so tables the game drops are collected.
+---@type table<table, { path: string, text: string, note: table }>
+local readData = setmetatable({}, { __mode = "k" })
+local pauseRead = false
+
+local function pictureOf(value)
+  local pictures, count = {}, 0
+  local function take(v)
+    if type(v) ~= "table" then
+      return v
+    elseif pictures[v] then
+      return pictures[v]
+    end
+    local made = { of = {} }
+    pictures[v], isPicture[made] = made, true
+    for k, item in next, v do
+      count = count + 1
+      if count <= MOST then
+        made.of[k] = take(item)
+      else
+        made.cut = true
+      end
+    end
+    local meta = debug.getmetatable(v)
+    made.meta = type(meta) == "table" and take(meta) or nil
+    return made
+  end
+  return take(value)
+end
+
+-- Lays a freshly read data table into a live table that a script holds, keeping what the game changed unless the file itself changed it.
+local function layData(rootNow, rootFresh, rootBefore)
+  local moved = {}
+  local layTable
+
+  local function chosen(now, value, before)
+    if rawequal(now, value) then
+      return now
+    elseif type(value) == "table" then
+      if moved[value] then
+        return moved[value]
+      elseif not isPicture[before] then
+        return value
+      elseif type(now) == "table" then
+        layTable(now, value, before)
+        return now
+      end
+      -- the game put something else in the place of the file's table, or took it out
+      return now
+    end
+    if value == before then
+      return now
+    end
+    return value
+  end
+
+  function layTable(now, value, before)
+    moved[value] = now
+    local was = before and before.of or {}
+    for k, v in next, value do
+      local held = rawget(now, k)
+      if not (before and before.cut and was[k] == nil and held ~= nil) then
+        rawset(now, k, chosen(held, v, was[k]))
+      end
+    end
+    for k in next, was do
+      if rawget(value, k) == nil then
+        rawset(now, k, nil)
+      end
+    end
+    local meta, metaNow = debug.getmetatable(value), debug.getmetatable(now)
+    if type(meta) == "table" and meta ~= metaNow then
+      debug.setmetatable(now, chosen(metaNow, meta, before and before.meta or nil))
+    elseif meta == nil and before and before.meta ~= nil and type(metaNow) == "table" then
+      debug.setmetatable(now, nil)
+    end
+  end
+
+  layTable(rootNow, rootFresh, rootBefore)
+end
+
+local function onRead(path, value, text)
+  if pauseRead or type(value) ~= "table" then
+    return
+  end
+  readData[value] = { path = path, text = text, note = pictureOf(value) }
+end
+
+---Notes the tables that scripts read with onlr.readData, so their files can be swapped while the game plays (DESIGN 12.7).
+function assets.start()
+  data.onRead = onRead
+end
+
+---Stops noting onlr.readData tables and clears the noted ones, for tests.
+function assets.stop()
+  if data.onRead == onRead then
+    data.onRead = nil
+  end
+  for k in pairs(readData) do
+    readData[k] = nil
+  end
+end
 
 -- Gives an image the pixels of its file as it is now; false when it needs another image, as of another size or format.
 local function repaint(image, path)
@@ -111,10 +220,26 @@ end
 ---@return "swapped"|"made"|nil what made for a node file, of which only the nodes made from now on are; nil when the game has not loaded it
 ---@return string? error why the file cannot be loaded
 function assets.file(path)
-  if not data.exists(path) then
-    return nil
+  local what = nil
+  -- a translation package's language files, such as smiti18n's languages/ (DESIGN 7.4, 11.16, 12.7)
+  local translate = require("onlr.library.translate")
+  pauseRead = true
+  local okReload, handled, reloadErr = pcall(translate.reload, path)
+  pauseRead = false
+  if not okReload then
+    return nil, tostring(handled)
+  elseif handled == false then
+    return nil, tostring(reloadErr)
+  elseif handled == true then
+    what = "swapped"
   end
-  local entries, what = data.entries(), nil
+  if not data.exists(path) then
+    if what then
+      life.dirty()
+    end
+    return what
+  end
+  local entries = data.entries()
   local swapped, sounds = {}, {}
   -- loads an entry again; its key stays, and what holds it goes on holding it
   local function again(key, kind, file, option)
@@ -183,7 +308,42 @@ function assets.file(path)
       end
     end
   end
-  life.dirty()
+  -- tables that scripts read with onlr.readData: updated in place with the same "what stays" rule as swap.lua (DESIGN 12.7)
+  local targets = {}
+  for tbl, entry in pairs(readData) do
+    if entry.path == path then
+      targets[#targets + 1] = tbl
+    end
+  end
+  if targets[1] then
+    local text, readErr = love.filesystem.read(path)
+    if not text then
+      return nil, tostring(readErr)
+    end
+    local changed = {}
+    for _, tbl in ipairs(targets) do
+      if readData[tbl].text ~= text then
+        changed[#changed + 1] = tbl
+      end
+    end
+    if changed[1] then
+      local okFresh, fresh = pcall(data.run, text, path, true)
+      if not okFresh then
+        return nil, tostring(fresh)
+      end
+      local note = pictureOf(fresh)
+      for i, tbl in ipairs(changed) do
+        local entry = readData[tbl]
+        local value = i == 1 and fresh or data.run(text, path, true)
+        layData(tbl, value, entry.note)
+        entry.text, entry.note = text, note
+      end
+      what = "swapped"
+    end
+  end
+  if what then
+    life.dirty()
+  end
   return what
 end
 

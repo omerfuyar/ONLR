@@ -212,6 +212,7 @@ function runner.conf(t)
   if options.mode == "game" then
     -- before the game loads a file, so each is noted as it loads (DESIGN 12.7)
     part("swap").start()
+    part("assets").start()
   end
   if options.mode == "preview" or options.held then
     -- The preview draws into canvases and shows nothing, so it waits for no screen; nor does a game that nobody sees.

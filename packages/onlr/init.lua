@@ -206,8 +206,10 @@ local translate = require("onlr.library.translate")
 ---@param fn (fun(id: string, ...): string?)?
 ---@param ids (fun(): table<string, string>)? gives the ids that fn knows, each with its text, or an empty one where the language has
 ---none: the editor offers them for a translated property
-function onlr.setTranslator(fn, ids)
-  translate.set(fn, ids)
+---@param reload (fun(path: string): boolean?, string?)? called by the runner when a project file changes on disk (DESIGN 12.7);
+---returns true if reloaded, false and an error if reloading failed, or nil if the file is not a translation file
+function onlr.setTranslator(fn, ids, reload)
+  return translate.set(fn, ids, reload)
 end
 
 ---The text of an id in the game's language, from the translator that a package gave, or the id when there is none or it knows no
