@@ -8,6 +8,7 @@ local resolve = require("resolve")
 local runners = require("runners")
 local changes = require("runningchanges")
 local tools = require("nodeviewtools")
+local anchors = require("anchors")
 
 -- the engine's types that have a size, with the properties that the tool drags, which the preview reads too
 local SIZES = assert(loadfile(require("ecs").plugin.folder .. "runner/sizes.lua"))()
@@ -50,23 +51,6 @@ function shapetool.setInspected(file, typeName, name, value)
   inspected = file and { file = file, type = typeName, name = name, value = value } or nil
 end
 
--- A node of the view: its file's, or what the running game sent of it, which comes for the chosen one alone; nil for none, and for an
--- instance whose base does not load, which the tools leave as it is (DESIGN 13.6).
----@param self onlr.editor.View
----@param path string
----@return table?
-local function nodeOf(self, path)
-  if not self.live then
-    local node = project.tree(self.file).index[path]
-    return node and not node.broken and node or nil
-  end
-  for _, node in ipairs(runners.running.values or {}) do
-    if tostring(node.n) == path then
-      return node
-    end
-  end
-end
-
 -- The components of a node that the tool sizes, in the order of SIZES; the one that a drag changes, here or in the inspector, with its
 -- values of now, which the history gets at the release. The running game has them already.
 ---@param self onlr.editor.View
@@ -96,6 +80,74 @@ local function sizedOf(self, node, path)
   return list
 end
 
+-- The bounds of a component of a node, in the node's space.
+---@param placed table what the view has of the node
+---@param sized onlr.editor.Sized
+---@return number[]?
+local function boundsOf(placed, sized)
+  return placed.parts and placed.parts[sized.type] or placed.rect
+end
+
+-- The bounds of a component with other values, in place of those that it has.
+---@param sized onlr.editor.Sized
+---@param bounds number[] its bounds now
+---@param values table<string, any> the other values alone
+---@return number[]
+local function boundsWith(sized, bounds, values)
+  local decls, all = sized.decls, setmetatable({}, { __index = sized.values })
+  for name, value in pairs(values) do
+    all[name] = value
+  end
+  if decls.points then
+    local x1, y1, x2, y2
+    for _, point in ipairs(all.points) do
+      local x, y = point.x or 0, point.y or 0
+      x1, y1, x2, y2 = math.min(x1 or x, x), math.min(y1 or y, y), math.max(x2 or x, x), math.max(y2 or y, y)
+    end
+    return x1 and { x1, y1, x2 - x1, y2 - y1 } or bounds
+  elseif decls.radius then
+    return { -all.origin.x - all.radius, -all.origin.y - all.radius, all.radius * 2, all.radius * 2 }
+  elseif decls.origin then
+    return { -all.origin.x, -all.origin.y, all.width, all.height }
+  end
+  return { decls.x and all.x or bounds[1], decls.y and all.y or bounds[2], all.width > 0 and all.width or bounds[3], decls.height and all.height or bounds[4] }
+end
+
+-- Keeps an anchored node where a change of its components' values leaves it, as the side of its box that its position counts from moves with
+-- them (DESIGN 10): adds its position to the change.
+---@param n table the node as it was: its sides, its box, its components, its bounds, its place and its scale
+---@param change { fields: table<string, number>?, values: table<string, table>? }
+---@param values table<string, table>? the new values by type, each whole, when the change has a part of one
+local function hold(n, change, values)
+  if not n.sides then
+    return
+  end
+  local box = n.box
+  for _, sized in ipairs(n.list) do
+    local new, bounds = (values or change.values or {})[sized.type], n.bounds[sized.type]
+    if new and bounds then
+      box = anchors.boxWith(box, bounds, boundsWith(sized, bounds, new))
+    end
+  end
+  change.fields = change.fields or {}
+  anchors.hold(n, change.fields, box)
+end
+
+-- What a node is as a drag begins, or before a change of its points.
+---@param self onlr.editor.View
+---@param node table
+---@param placed table what the view has of it
+local function held(self, node, placed)
+  local list, bounds = sizedOf(self, node, placed.path), {}
+  for _, sized in ipairs(list) do
+    bounds[sized.type] = boundsOf(placed, sized)
+  end
+  return {
+    path = placed.path, node = node, list = list, bounds = bounds, sides = anchors.sidesOf(node, self.live), box = anchors.boxOf(placed),
+    posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
+  }
+end
+
 -- Adds the handles on a rectangle: on the edges that a drag may move, and at the corners between two of them. sized is the component whose
 -- size they set, none where they scale.
 local function onRect(handles, placed, rect, across, down, sized)
@@ -116,17 +168,20 @@ end
 ---@return onlr.editor.Handle[] handles, onlr.editor.Sized? pointed
 local function nodeHandles(self, path)
   local placed = self.byPath[path]
-  local node = placed and nodeOf(self, path)
+  local node = placed and tools.nodeOf(self, path)
   if not node then
     return {}
   end
   local handles, pointed = {}, nil
+  -- a side that the node's anchor stretches has no handles, as the anchor sets its size
+  local sides = anchors.sidesOf(node, self.live) or {}
+  local across, down = sides[1] ~= "stretch", sides[2] ~= "stretch"
   local list = sizedOf(self, node, path)
   for _, sized in ipairs(list) do
     local decls, values = sized.decls, sized.values
-    local rect = placed.parts and placed.parts[sized.type] or placed.rect
+    local rect = boundsOf(placed, sized)
     if decls.width and rect then
-      onRect(handles, placed, rect, true, decls.height ~= nil, sized)
+      onRect(handles, placed, rect, across, down and decls.height ~= nil, sized)
     elseif decls.radius then
       local x, y = -values.origin.x, -values.origin.y
       handles[#handles + 1] = { sized = sized, name = "radius", placed = placed, middle = { x, y }, x = x + values.radius, y = y }
@@ -138,7 +193,7 @@ local function nodeHandles(self, path)
     end
   end
   if not list[1] and placed.rect then
-    onRect(handles, placed, placed.rect, true, true)
+    onRect(handles, placed, placed.rect, across, down)
   end
   return handles, pointed
 end
@@ -254,7 +309,9 @@ local function grown(list, fx, fy)
       new.x, new.y = had.x * fx, had.y * fy
     end
     if decls.origin then
-      new.origin = { x = had.origin.x * fx, y = had.origin.y * fy }
+      -- a circle stays round, so its middle goes as far as its edge does
+      local across, down = decls.radius and math.min(fx, fy) or fx, decls.radius and math.min(fx, fy) or fy
+      new.origin = { x = had.origin.x * across, y = had.origin.y * down }
     end
     if decls.points then
       new.points = {}
@@ -295,7 +352,7 @@ function shapetool.start(self, handle)
   local d = { kind = "shape", handle = handle, nodes = {}, changes = {} }
   local movedBy = {} -- the node, for each path that the drag moves, of the nodes of the box
   for _, path in ipairs(inOrder(self)) do
-    local node, placed = nodeOf(self, path), self.byPath[path]
+    local node, placed = tools.nodeOf(self, path), self.byPath[path]
     if node and placed then
       -- the nearest node above it that is chosen too: one that is scaled carries this node with it, and one whose own sizes grow only
       -- moves it
@@ -305,16 +362,13 @@ function shapetool.start(self, handle)
         holder = movedBy[above.path]
         above = tools.above(self, above)
       end
-      local n = {
-        path = path, node = node, list = sizedOf(self, node, path),
-        -- a node that shows more than its components with a size, such as a sprite beside its shape, is scaled, so they stay together
-        sized = placed.sized == true,
-        -- a node that shows nothing and holds nothing, such as a place where enemies start, only moves
-        scaled = placed.rect ~= nil or node.children ~= nil and #node.children > 0,
-        holder = holder, carried = holder ~= nil and (holder.carried or not holder.sized),
-        place = { table.unpack(placed.place) }, posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
-        parentPlace = parent and parent.place or tools.IDENTITY,
-      }
+      local n = held(self, node, placed)
+      -- a node that shows more than its components with a size, such as a sprite beside its shape, is scaled, so they stay together
+      n.sized = placed.sized == true
+      -- a node that shows nothing and holds nothing, such as a place where enemies start, only moves
+      n.scaled = placed.rect ~= nil or node.children ~= nil and #node.children > 0
+      n.holder, n.carried = holder, holder ~= nil and (holder.carried or not holder.sized)
+      n.place, n.parentPlace = { table.unpack(placed.place) }, parent and parent.place or tools.IDENTITY
       movedBy[path] = n
       if not n.carried then
         d.nodes[#d.nodes + 1] = n
@@ -388,6 +442,7 @@ local function sizeNode(d, x, y, ctrl, shift)
     fields.posX, fields.posY = n.posX + dx * cos - dy * sin, n.posY + dx * sin + dy * cos
   end
   d.changes[n.path] = { fields = fields, values = h.sized and { [h.sized.type] = values } or nil }
+  hold(n, d.changes[n.path])
 end
 
 -- The drag of the box around several nodes: each keeps its place in it, and grows as it does. A node that is turned grows along its own
@@ -406,6 +461,8 @@ local function sizeBox(d, x, y, ctrl, shift)
     moveX, moveY = tools.worldToNode({ p[1], p[2], p[3], p[4], 0, 0 }, moveX, moveY)
     local ux, uy, vx, vy = tools.ownAxes(n)
     local fx, fy = longer(kx, ky, ux, uy), longer(kx, ky, vx, vy)
+    -- a side that its anchor stretches grows with what the node is in
+    fx, fy = n.sides and n.sides[1] == "stretch" and 1 or fx, n.sides and n.sides[2] == "stretch" and 1 or fy
     local change = { fields = { posX = n.posX + moveX, posY = n.posY + moveY } }
     if n.sized then
       change.values = grown(n.list, fx, fy)
@@ -413,20 +470,24 @@ local function sizeBox(d, x, y, ctrl, shift)
       change.fields.sclX, change.fields.sclY = n.sclX * fx, n.sclY * fy
     end
     d.changes[n.path] = change
+    hold(n, change)
   end
 end
 
 -- The drag of a point, to the grid's nearest while it snaps, or of a circle's edge, in steps of the grid's width.
 local function movePoint(d, x, y, ctrl, live)
-  local h, value = d.handle, nil
+  local h, n = d.handle, d.nodes[1]
+  local value, whole
   if h.middle then
     value = fitted(h.sized.decls.radius, tools.snap(math.sqrt((x - h.middle[1]) ^ 2 + (y - h.middle[2]) ^ 2), ctrl, "x"))
   else
+    whole = format.copy(h.sized.values.points)
+    whole[h.index] = { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") }
     -- the running game gets this point alone, as its scripts may move the others meanwhile
-    value = live and {} or format.copy(h.sized.values.points)
-    value[h.index] = { x = tools.snap(x, ctrl, "x"), y = tools.snap(y, ctrl, "y") }
+    value = live and { [h.index] = whole[h.index] } or whole
   end
-  d.changes[d.nodes[1].path] = { values = { [h.sized.type] = { [h.name] = value } } }
+  d.changes[n.path] = { values = { [h.sized.type] = { [h.name] = value } } }
+  hold(n, d.changes[n.path], { [h.sized.type] = { [h.name] = whole or value } })
 end
 
 ---The drag's step to a point of the panel, which the preview or the running game draws; the history gets a node file's at the release.
@@ -475,7 +536,7 @@ end
 local function changePoints(self, sized, index, point)
   local path = self.chosen[1]
   if self.live then
-    local node = nodeOf(self, path) --[[@as table]]
+    local node = tools.nodeOf(self, path) --[[@as table]]
     if point then
       changes.addItem(node, sized.type, { "points", index }, point)
     else
@@ -489,7 +550,9 @@ local function changePoints(self, sized, index, point)
   else
     table.remove(points, index)
   end
-  project.setValues(self.file, { path }, sized.type, { points = points }, point and "Add a point" or "Remove a point")
+  local change = { values = { [sized.type] = { points = points } } }
+  hold(held(self, tools.nodeOf(self, path) --[[@as table]], self.byPath[path]), change)
+  project.setNodes(self.file, { [path] = change }, point and "Add a point" or "Remove a point")
 end
 
 -- A double click adds a point to the chosen node's shape: between the two neighbouring points whose line is under the pointer, or after

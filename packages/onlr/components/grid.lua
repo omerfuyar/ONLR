@@ -111,10 +111,21 @@ function Grid:_markCell(column, row)
   dirty[#dirty + 1], dirty[#dirty + 2] = column, row
 end
 
+-- Records a cell whose tile or flips changed since the last _fresh() so Grid:update() always sends tileChanged,
+-- even when draw(), get(), set(), or getVersion() called _fresh() earlier in the frame.
+local function queueChanged(self, column, row)
+  local pending = self._pendingChanged
+  if not pending then
+    pending = {}
+    self._pendingChanged = pending
+  end
+  pending[#pending + 1], pending[#pending + 2] = column, row
+end
+
 -- Reads the cells again where a script changed them: a row whose text is another, or all of them for another size or list. A row's
--- text is compared as Lua compares texts, at once, so it costs one comparison a row. changed, when given, gets each cell whose tile
--- or flips differ, column, row, column, row.
-function Grid:_fresh(changed)
+-- text is compared as Lua compares texts, at once, so it costs one comparison a row. Every diff after the initial parse is queued
+-- in self._pendingChanged so Grid:update() delivers tileChanged even if draw/get/getVersion refreshed first.
+function Grid:_fresh()
   local cells, columns, rows = self.cells, self.columns, self.rows
   local size, read = self._size, self._read
   if not size or not read or self._readOf ~= cells or size[1] ~= columns or size[2] ~= rows then
@@ -129,7 +140,7 @@ function Grid:_fresh(changed)
       self._shapes.all = true
     end
     self._version = (self._version or 0) + 1
-    if changed and old then
+    if old then
       local oldRows = size and size[2] or 0
       local oldColumns = size and size[1] or 0
       for r = 1, math.max(rows, oldRows) do
@@ -139,7 +150,7 @@ function Grid:_fresh(changed)
           local now = self._values[r] and self._values[r][c] or 0
           local nowFlips = self._flips[r] and self._flips[r][c] or 0
           if before ~= now or beforeFlips ~= nowFlips then
-            changed[#changed + 1], changed[#changed + 2] = c, r
+            queueChanged(self, c, r)
           end
         end
       end
@@ -152,9 +163,7 @@ function Grid:_fresh(changed)
       local before, beforeFlips = self._values[r], self._flips[r]
       for c = 1, columns do
         if before[c] ~= values[c] or beforeFlips[c] ~= flips[c] then
-          if changed then
-            changed[#changed + 1], changed[#changed + 2] = c, r
-          end
+          queueChanged(self, c, r)
           self:_markCell(c, r)
         end
       end
@@ -307,12 +316,15 @@ end
 -- Moves the animated cells on to the frames of the time.
 function Grid:_animate(dt)
   self._time = (self._time or 0) + dt
-  local tileset = self._batchOf
-  if not tileset or self._fullDirty then
+  if self._fullDirty or self._batchOf ~= self.tileset then
     return
   end
   if self._dirtyCells and #self._dirtyCells > 0 then
     self:_flush()
+  end
+  local tileset = self._batchOf
+  if not tileset or not self._batch then
+    return
   end
   local moving = self._moving
   for i = 1, moving and #moving or 0 do
@@ -329,16 +341,21 @@ end
 -- since the last frame, as set tells it at once, so bump.body and physics.collider make that cell's collision again (DESIGN 11.7).
 -- The cells are gathered in a list that the grid keeps and empties, so a frame makes no garbage.
 function Grid:update(dt)
-  local changed = self._changed or {}
-  self._changed = nil -- a script that tileChanged runs may update the grid again: that one takes a list of its own
-  self:_fresh(changed)
-  for i = 1, #changed, 2 do
-    self.node:send("tileChanged", changed[i], changed[i + 1])
+  self:_fresh()
+  local changed = self._pendingChanged
+  if changed and #changed > 0 then
+    -- A script that tileChanged runs may update the grid again; detach the list so nested edits queue cleanly.
+    self._pendingChanged = nil
+    for i = 1, #changed, 2 do
+      self.node:send("tileChanged", changed[i], changed[i + 1])
+    end
+    for i = #changed, 1, -1 do
+      changed[i] = nil
+    end
+    if not self._pendingChanged then
+      self._pendingChanged = changed
+    end
   end
-  for i = #changed, 1, -1 do
-    changed[i] = nil
-  end
-  self._changed = changed
   self:_animate(dt)
 end
 
@@ -973,6 +990,7 @@ end
 ---@return integer
 ---@pure
 function Grid:getVersion()
+  self:_fresh()
   return self._version or 0
 end
 

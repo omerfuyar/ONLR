@@ -42,6 +42,7 @@ local translate = require("onlr.library.translate")
 ---@field package _componentOrder string[]? the types that its components run in the order of, from its node file (DESIGN 5)
 ---@field package _layers table? its components' values, while its node file is made
 ---@field package _errors string[]? what was wrong with it, in the node view
+---@field package _anchor onlr.anchor|false its onlr.anchor, from whose side its position counts (DESIGN 10), or false for none
 ---@field package _a number the place in the world, as a matrix
 ---@field package _b number
 ---@field package _c number
@@ -92,6 +93,7 @@ function nodes.new(name)
     _activeIn = true,
     _pausedIn = false,
     _destroyed = false,
+    _anchor = false,
     _wv = 0,
   }, meta)
 end
@@ -537,8 +539,21 @@ function Node:isDestroyed()
   return self._destroyed
 end
 
+-- The fields of a node's place, each a number that a script may set to anything.
+local PLACE = { "posX", "posY", "rot", "sclX", "sclY" }
+
+-- Raises an error that names the node and the field of its place that is no number.
+local function checkPlace(n)
+  for _, field in ipairs(PLACE) do
+    if _G.type(n[field]) ~= "number" then
+      error(("node %s: %s must be a number, not %s"):format(tostring(n.name), field, tostring(n[field])), 0)
+    end
+  end
+end
+
 -- The place in the world: a matrix of six numbers, from the node's place and its parent's (DESIGN 8.2).
--- It is worked out again only when the node's place, or its parent's matrix, differs from the one used last.
+-- It is worked out again only when the node's place, or its parent's matrix, differs from the one used last. A node with an onlr.anchor is
+-- asked each time where its position counts from, which changes with the screen, the box that it is in and its own size (DESIGN 10).
 local version = 0
 
 local function world(n, stamp)
@@ -552,19 +567,15 @@ local function world(n, stamp)
     pv = p._wv
   end
   local x, y, r, sx, sy = n.posX, n.posY, n.rot, n.sclX, n.sclY
+  local anchor = n._anchor
+  if anchor then
+    checkPlace(n)
+    local dx, dy = anchor:_offset()
+    x, y = x + dx, y + dy
+  end
   if x ~= n._px or y ~= n._py or r ~= n._pr or sx ~= n._psx or sy ~= n._psy or pv ~= n._ppv or n._wv == 0 then
     if _G.type(x) ~= "number" or _G.type(y) ~= "number" or _G.type(r) ~= "number" or _G.type(sx) ~= "number" or _G.type(sy) ~= "number" then
-      local badField, badValue = "posX", x
-      if _G.type(y) ~= "number" then
-        badField, badValue = "posY", y
-      elseif _G.type(r) ~= "number" then
-        badField, badValue = "rot", r
-      elseif _G.type(sx) ~= "number" then
-        badField, badValue = "sclX", sx
-      elseif _G.type(sy) ~= "number" then
-        badField, badValue = "sclY", sy
-      end
-      error(("node %s: %s must be a number, not %s"):format(tostring(n.name), badField, tostring(badValue)), 0)
+      checkPlace(n)
     end
     n._px, n._py, n._pr, n._psx, n._psy, n._ppv = x, y, r, sx, sy, pv
     local cos, sin = math.cos(r), math.sin(r)
@@ -656,6 +667,12 @@ function Node:setWorldPosition(x, y)
   local parent = self._parent
   if parent then
     x, y = parent:toLocal(x, y)
+  end
+  local anchor = self._anchor
+  if anchor then
+    checkPlace(self)
+    local dx, dy = anchor:_offset()
+    x, y = x - dx, y - dy
   end
   self.posX, self.posY = x, y
 end

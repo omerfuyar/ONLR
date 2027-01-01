@@ -400,9 +400,12 @@ check.run(function()
     data.texts["manifest.lua"] = lua
     data.forget("manifest.lua")
     local ok, err = pcall(onlr.layers.list)
+    -- A second call before fixing the manifest must also fail (no partial state committed).
+    local ok2, err2 = pcall(onlr.layers.list)
     data.texts["manifest.lua"] = nil
     data.forget("manifest.lua")
     check.ok(not ok and tostring(err):find(expected, 1, true) ~= nil, label .. ": " .. tostring(err))
+    check.ok(not ok2 and tostring(err2):find(expected, 1, true) ~= nil, label .. " (second call): " .. tostring(err2))
   end
   checkBadManifest('return { format = 1, layers = {} }', "at least 1 layer", "empty layers fails")
   checkBadManifest(

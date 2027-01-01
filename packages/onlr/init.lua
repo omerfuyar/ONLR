@@ -15,6 +15,7 @@ local onlr = {}
 package.loaded["onlr"] = onlr
 
 local data = require("onlr.library.data")
+local window = require("onlr.library.window")
 
 onlr.loop = require("onlr.library.loop")
 onlr.tree = require("onlr.library.tree")
@@ -29,6 +30,8 @@ onlr.richtext = require("onlr.library.richtext")
 onlr.curve = require("onlr.library.curve")
 -- gradient.new(value) makes a gradient, as a gradient property gives one, whose at(t) a script reads (DESIGN 6.2)
 onlr.gradient = require("onlr.library.gradient")
+-- slice.draw(image, x, y, width, height, edge) draws a picture whose corners keep their size, as onlr.paint and suit.theme do (DESIGN 10)
+onlr.slice = require("onlr.library.slice")
 -- save.snapshot() gives what the onlr.saved components keep, as a plain table, and save.restore(snapshot) puts it back (DESIGN 7.3)
 onlr.save = require("onlr.library.save")
 -- layers reads manifest.lua's named layers and interaction matrices, such as collisions and shadows (DESIGN 3.2, 7.2)
@@ -89,25 +92,65 @@ function onlr.conf(t)
   end
 end
 
--- The size of the game's screen, which a component that scales the game sets, such as onlr.screen, or nil for the window's (DESIGN 10).
+-- The size of the game's screen, which a component that scales the game sets, such as onlr.screen, or nil for the window's (DESIGN 10),
+-- and that component.
 local screenWidth, screenHeight
+---@type { node: onlr.Node?, getSafeArea: (fun(self: table): number, number, number, number)? }?
+local screenOf
 
 ---Sets the size of the game's screen, in the game's own pixels: a component that draws the game at its own size and scales it to the
 ---window calls it, as onlr.screen does, and nil, nil when it stops, so the window's size holds again (DESIGN 10).
 ---@param width number?
 ---@param height number?
-function onlr.setScreenSize(width, height)
-  screenWidth, screenHeight = width, height
+---@param component? table the component itself: its node and those under it draw at that size, and the others at the window's; its
+---getSafeArea(), when it has one, gives the part of the game's screen that a phone leaves free
+function onlr.setScreenSize(width, height, component)
+  screenWidth, screenHeight, screenOf = width, height, component
+end
+
+-- Whether a node draws at the size that a component set: that component's node, or one under it, and every node when it named none.
+local function scaled(node)
+  if not (screenWidth and screenHeight) then
+    return false
+  end
+  local on = screenOf and screenOf.node
+  if not on or not node then
+    return true
+  end
+  local up = node ---@type onlr.Node?
+  while up do
+    if up == on then
+      return true
+    end
+    up = up:getParent()
+  end
+  return false
 end
 
 ---The size of the game's screen: the one that a component that scales the game set, else the window's. A camera without a width and
 ---a height of its own takes it (DESIGN 10).
+---@param node? onlr.Node for the screen that this node draws on: the window's for one that is not under the component that scales the game
 ---@return number width, number height
-function onlr.getScreenSize()
-  if screenWidth and screenHeight then
-    return screenWidth, screenHeight
+function onlr.getScreenSize(node)
+  if scaled(node) then
+    return screenWidth --[[@as number]], screenHeight --[[@as number]]
   end
-  return love.graphics.getDimensions()
+  return window.size()
+end
+
+---The part of the game's screen that no notch, no rounded corner and no bar of a phone hides, in the game's own pixels: the whole
+---screen on a computer. A game draws under what a phone hides, and keeps there nothing that the player must see or touch; onlr.anchor
+---keeps its node inside (DESIGN 10).
+---@param node? onlr.Node as onlr.getScreenSize takes it
+---@return number x, number y, number width, number height
+function onlr.getSafeArea(node)
+  if scaled(node) then
+    if screenOf and screenOf.getSafeArea then
+      return screenOf:getSafeArea()
+    end
+    return 0, 0, screenWidth --[[@as number]], screenHeight --[[@as number]]
+  end
+  return window.safe()
 end
 
 ---Reads a file of the project that holds a Lua table and runs no code, such as a game's own table of levels, in the sandbox of a node

@@ -145,5 +145,29 @@ function love.load()
   terrain("samples/paths/images/terrain.png", 10, 5)
   terrain("samples/gallery/images/terrain.png", 24, 4)
 
+  -- The pictures of the gallery's menu, which stretch while their corners keep their size (DESIGN 10.1): a box with round corners and a border,
+  -- lighter at its top.
+  local function box(path, size, radius, border, top, bottom)
+    local function inside(x, y, by)
+      local cx, cy = math.max(radius, math.min(size - radius, x)), math.max(radius, math.min(size - radius, y))
+      return (x - cx) ^ 2 + (y - cy) ^ 2 <= (radius - by) ^ 2
+    end
+    local data = love.image.newImageData(size, size)
+    data:mapPixel(function(px, py)
+      local x, y = px + 0.5, py + 0.5
+      if not inside(x, y, 0) then
+        return 0, 0, 0, 0
+      elseif not inside(x, y, 2) then
+        return border[1], border[2], border[3], 1
+      end
+      local color = y < size / 2 and top or bottom
+      return color[1], color[2], color[3], 1
+    end)
+    write(path, data:encode("png"):getString())
+  end
+  box("samples/gallery/images/panel.png", 24, 8, { 0.45, 0.4, 0.6 }, { 0.17, 0.16, 0.24 }, { 0.17, 0.16, 0.24 })
+  box("samples/gallery/images/button.png", 16, 5, { 0.55, 0.4, 0.2 }, { 0.5, 0.33, 0.16 }, { 0.42, 0.27, 0.13 })
+  box("samples/gallery/images/button_over.png", 16, 5, { 1, 0.85, 0.4 }, { 0.68, 0.46, 0.2 }, { 0.6, 0.39, 0.17 })
+
   love.event.quit(0)
 end

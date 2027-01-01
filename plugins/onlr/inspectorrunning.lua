@@ -11,6 +11,7 @@ local resolve = require("resolve")
 local tags = require("tags")
 local changes = require("runningchanges")
 local rows = require("inspectorrows")
+local anchors = require("anchors")
 
 local STYLES = ui.styles()
 local FIELDS = rows.FIELDS
@@ -152,7 +153,7 @@ function inspectorrunning.build(self, out)
       end
       local control = number({ cancel = changes.cancel }, key .. ":" .. name, value, set, decl)
       names[#names + 1] = name
-      parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
+      parts[#parts + 1] = row[i][3] and labelled(row[i][3], anchors.describe({ node }, name, true) or row[i][4], control) or control
     end
     ownRow(row[1], names, #parts > 1 and ui.row({ gap = 4, grow = 1, align = "center" }, parts) or parts[1])
   end
@@ -164,7 +165,9 @@ function inspectorrunning.build(self, out)
     local cid = key .. ":" .. typeName
     local function setProperty(name)
       return function(value, live)
-        changes.set(cid .. ":" .. name, node, { values = { [typeName] = { [name] = value } } }, live)
+        -- another side of its anchor leaves the node where it is, as in a node file
+        local field, position = anchors.kept(typeName == "onlr.anchor" and node.anchor or nil, name, value)
+        changes.set(cid .. ":" .. name, node, { fields = field and { [field] = position }, values = { [typeName] = { [name] = value } } }, live)
       end
     end
     -- the path to an item of the list of that key
@@ -210,9 +213,11 @@ function inspectorrunning.build(self, out)
       if spec then
         local parts = {}
         for _, one in ipairs({ decl, other }) do
+          local why = anchors.setsIt({ node }, typeName, one.name, true)
           local settled = rows.settleAngles(one, holds)
-          parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or format.words(one.name),
-            pairNumber(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), settled))
+          local control = pairNumber(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), settled)
+          parts[#parts + 1] = labelled(shortLabel(one.name), why or (one.options or {}).description or format.words(one.name),
+            why and rows.setElsewhere(control, why) or control)
         end
         local title, kept = keepValues(typeName, id, spec.label, { decl.name, other.name })
         body[#body + 1] = property(title, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts), kept })

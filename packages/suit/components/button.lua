@@ -14,8 +14,13 @@ Button.align = onlr.property.choice("center", { choices = { "left", "center", "r
 Button.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Button)
 
-Button.rich = widget.rich
 Button.updateEditor = widget.step
+
+---The text with its marks read, whose field plain is the text without them.
+---@return onlr.RichText
+function Button:rich()
+  return widget.rich(self)
+end
 
 function Button:_size(w, h)
   local font = self.font or love.graphics.getFont()
@@ -35,12 +40,16 @@ function Button:_answer(result)
   end
 end
 
-function Button:_draw(_, opt, x, y, w, h)
+widget.look("Button", function(self, _, opt, x, y, w, h)
   local theme = widget.core.theme
   local c = theme.getColorForState(opt)
   theme.drawBox(x, y, w, h, c, opt.cornerRadius)
   love.graphics.setColor(c.fg)
   widget.drawText(self, opt, x + 2, y, w - 4, h, "center")
+end)
+
+function Button:_draw(...)
+  widget.core.theme.Button(...)
 end
 
 return Button

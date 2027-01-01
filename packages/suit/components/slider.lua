@@ -1,5 +1,5 @@
 -- The component type suit.slider: a bar that the pointer drags, from min to max, as a volume's. A change tells its
--- node changed(value). While the pointer holds it, the arrow keys move it by step.
+-- node changed(value). The arrow keys move it by step while the pointer holds it, or while a suit.focus has it chosen.
 local onlr = require("onlr")
 local widget = require("suit.widget")
 
@@ -41,6 +41,21 @@ function Slider:_answer(result)
     self.value = self.info.value
     self.node:send("changed", self.value)
   end
+end
+
+-- An arrow key along it moves it by a step, for suit.focus. While the pointer holds it, SUIT takes the keys.
+function Slider:_move(direction)
+  local vertical = self.direction == "vertical"
+  local more, less = vertical and "up" or "right", vertical and "down" or "left"
+  if direction ~= more and direction ~= less then
+    return false
+  end
+  local value = math.max(self.min, math.min(self.max, self.value + (direction == more and self.step or -self.step)))
+  if value ~= self.value then
+    self.value = value
+    self.node:send("changed", value)
+  end
+  return true
 end
 
 function Slider:_draw(...)

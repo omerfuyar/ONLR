@@ -1,8 +1,8 @@
 -- Checks the suit package (DESIGN 11.13): a button tells its node when it is clicked; a checkbox, a slider and a text
 -- field change their properties and tell their nodes; a widget draws at its node; a script's change of a property shows; a widget under a camera
 -- takes the pointer in its own space, as one under an onlr.screen does; a suit.theme colours the widgets under it; of two
--- widgets under the pointer, the one drawn on top takes it; a widget is as large as its node's onlr.shape, or fits what it holds; and the
--- node view draws a widget still.
+-- widgets under the pointer, the one drawn on top takes it; a widget is as large as its node's onlr.shape, or fits what it holds; the
+-- node view draws a widget still; and the keys and a gamepad move between the widgets under a suit.focus.
 local check = require("check")
 local onlr = require("onlr")
 
@@ -42,6 +42,214 @@ local function click(x, y)
   check.frames(2)
   mouse.down = false
   check.frames(2)
+end
+
+-- A key as the player presses it, held until another: LÖVE tells its event, and says that it is down.
+local down
+love.keyboard.isDown = function(key)
+  return key == down
+end
+local function press(key, hold)
+  down = key
+  love.event.push("keypressed", key, key, false)
+  check.frames(2)
+  down = hold and key or nil
+end
+
+-- A gamepad, as LÖVE gives one to its events.
+local pad = { button = nil, leftx = 0, lefty = 0 }
+function pad:isConnected()
+  return true
+end
+function pad:isGamepadDown(button)
+  return button == self.button
+end
+function pad:getGamepadAxis(axis)
+  return self[axis]
+end
+
+-- A menu of each widget, one under the other, that the keys go through (suit.focus).
+local function keys()
+  local tree = onlr.tree
+  mouse.x, mouse.y = -100, -100
+  local menu = tree.newNode("Pause")
+  menu:setZ(20)
+  menu.posX, menu.posY = 20, 5
+  menu:addComponent("probe")
+  local function add(name, type, values, y, x)
+    local node = tree.newNode(name, menu)
+    node.posX, node.posY = x or 0, y
+    node:addComponent("probe")
+    node:addComponent("onlr.shape", { width = 60, height = 16 })
+    return node, node:addComponent(type, values)
+  end
+  add("Title", "suit.label", { text = "Paused" }, 0)
+  local resume, resumeButton = add("Resume", "suit.button", { text = "Resume" }, 20)
+  local volume, slider = add("Loud", "suit.slider", { value = 0.5, step = 0.25 }, 40)
+  local sound, box = add("Noise", "suit.checkbox", { text = "Noise" }, 60)
+  local name, field = add("Who", "suit.input", { text = "ab" }, 80)
+  local quit, quitButton = add("Leave", "suit.button", { text = "Leave" }, 100)
+  local close = add("Close", "suit.button", { text = "x" }, 20, 80)
+  local focus = menu:addComponent("suit.focus")
+  local told = menu.components.probe.told
+  check.frames(2)
+
+  -- What is chosen shows as under the pointer: the first that can be clicked, past the label.
+  check.equal({ focus:getFocused().name, resumeButton:getState(), quitButton:getState() }, { "Resume", "hovered", "normal" }, "the first button is chosen")
+  check.equal({ rgb(24, 38) }, { 48, 153, 186 }, "and looks so")
+
+  -- The arrows go to the nearest in their direction, and along a slider, which they move.
+  press("down")
+  check.equal({ told, slider:getState(), resumeButton:getState() }, { { "Loud" }, "hovered", "normal" }, "down goes to the slider")
+  press("right")
+  press("right")
+  press("right")
+  check.equal({ slider.value, volume.components.probe.told }, { 1, { 0.75, 1 } }, "right moves it by its step, to its end")
+  press("return")
+  check.equal(slider.value, 1, "Enter does nothing to it")
+  press("up")
+  press("right")
+  press("left")
+  press("down")
+  check.equal(told, { "Loud", "Resume", "Close", "Resume", "Loud" }, "sideways to the button beside, and back")
+
+  -- Enter and Space click: they check a box, and let the keyboard type into a field, whose keys they are from then on.
+  press("down")
+  press("space")
+  check.equal({ box.checked, sound.components.probe.told }, { true, { true } }, "Space checks the box")
+  press("down")
+  check.equal({ focus:getFocused().name, field:hasFocus() }, { "Who", false }, "a field that is chosen has no keyboard yet")
+  press("return")
+  check.equal({ field:hasFocus(), name.components.probe.told }, { true, {} }, "Enter gives it the keyboard, and submits nothing")
+  press("left")
+  love.event.push("textinput", "x")
+  check.frames(2)
+  press("space")
+  check.equal({ field.text, focus:getFocused().name, box.checked }, { "axb", "Who", true }, "the arrows go along its text")
+  press("return")
+  check.equal(name.components.probe.told, { "axb", "submitted axb" }, "and Enter submits it")
+  press("down")
+  check.equal({ focus:getFocused().name, field:hasFocus() }, { "Leave", false }, "down leaves it, without the keyboard")
+  press("return")
+  check.equal(quit.components.probe.told, { "clicked" }, "Enter clicks a button once")
+
+  -- From the last to the first, and back, but not by a key that is held, which goes on by itself.
+  press("down")
+  check.equal(focus:getFocused().name, "Resume", "round from the last to the first")
+  press("up", true)
+  check.equal(focus:getFocused().name, "Leave", "and back")
+  check.frames(40)
+  check.ok(focus:getFocused().name ~= "Leave", "a held key goes on")
+  check.frames(60)
+  check.equal(focus:getFocused().name, "Resume", "and stops at the end")
+  down = nil
+  focus.wrap = false
+  press("up")
+  check.equal(focus:getFocused().name, "Resume", "without Wrap, the first is the end")
+
+  -- The pointer takes over when it moves, and the keys when one comes, which at first only shows what is chosen.
+  love.event.push("mousemoved", 1, 1, 1, 1, false)
+  check.frames(2)
+  check.equal(resumeButton:getState(), "hovered", "a mouse that trembles does not take over")
+  love.event.push("mousemoved", 9, 9, 8, 8, false)
+  check.frames(2)
+  check.equal(resumeButton:getState(), "normal", "one that moves does")
+  press("down")
+  check.equal({ focus:getFocused().name, resumeButton:getState() }, { "Resume", "hovered" }, "a first key shows what is chosen")
+  mouse.x, mouse.y = 30, 72
+  love.event.push("mousemoved", 30, 72, 20, 60, false)
+  check.frames(3)
+  check.equal({ box:getState(), resumeButton:getState() }, { "hovered", "normal" }, "the pointer over the box")
+  press("down")
+  check.equal({ focus:getFocused().name, box:getState() }, { "Who", "normal" }, "from which a key goes on, and the pointer rests")
+  click(30, 72)
+  check.equal(box.checked, true, "a click without the mouse's event waits")
+  love.event.push("mousepressed", 30, 72, 1, false, 1)
+  check.frames(1)
+  click(30, 72)
+  check.equal(box.checked, false, "a press takes over too")
+  mouse.x, mouse.y = -100, -100
+  check.frames(2)
+
+  -- A gamepad: its D-pad and its stick move, and A clicks.
+  focus:setFocused(resume)
+  local function padEvent(event, what)
+    onlr.loop.event(event, pad, what)
+    check.frames(2)
+  end
+  padEvent("gamepadpressed", "a")
+  check.equal(resume.components.probe.told, {}, "a first button shows what is chosen")
+  padEvent("gamepadpressed", "a")
+  check.equal(resume.components.probe.told, { "clicked" }, "A clicks")
+  padEvent("gamepadpressed", "dpright")
+  check.equal(focus:getFocused(), close, "the D-pad")
+  pad.leftx, pad.lefty = -0.9, 0.2
+  padEvent("gamepadaxis", "leftx")
+  check.equal(focus:getFocused(), resume, "the stick")
+  pad.leftx = -0.5
+  padEvent("gamepadaxis", "leftx")
+  pad.leftx, pad.lefty = 0.1, 1
+  padEvent("gamepadaxis", "lefty")
+  check.equal(focus:getFocused(), volume, "another way")
+  check.frames(40)
+  check.ok(focus:getFocused() ~= volume, "held, it goes on")
+  pad.leftx, pad.lefty = 0, 0
+  padEvent("gamepadaxis", "lefty")
+
+  -- A dialog with a suit.focus of its own, under the menu, has the keys while it is there, and its buttons are its own.
+  focus.wrap = true
+  focus:setFocused(quit)
+  local dialog = tree.newNode("Sure", menu)
+  dialog.posX, dialog.posY = 0, 120
+  local yes = tree.newNode("Yes", dialog)
+  yes:addComponent("onlr.shape", { width = 30, height = 10 })
+  yes:addComponent("suit.button", { text = "Yes" })
+  local no = tree.newNode("No", dialog)
+  no.posX = 40
+  no:addComponent("probe")
+  no:addComponent("onlr.shape", { width = 30, height = 10 })
+  no:addComponent("suit.button", { text = "No" })
+  local ask = dialog:addComponent("suit.focus", { first = no })
+  check.frames(2)
+  check.equal({ ask:getFocused(), quitButton:getState() }, { no, "normal" }, "a dialog takes the keys, and starts where First says")
+  press("return")
+  check.equal(no.components.probe.told, { "clicked" }, "Enter clicks there")
+  press("left")
+  check.equal({ ask:getFocused(), focus:getFocused() }, { yes, quit }, "and the arrows move there")
+  press("up")
+  check.equal(ask:getFocused(), yes, "not out of it")
+  dialog:setActive(false)
+  check.frames(2)
+  check.equal(quitButton:getState(), "hovered", "closed, it gives them back")
+  press("down")
+  check.equal(focus:getFocused(), resume, "and its buttons are no part of the menu")
+
+  -- What a script does, and what it cannot.
+  focus:move("down")
+  check.frames(1)
+  check.equal(focus:getFocused(), volume, "move goes as an arrow does")
+  focus:setFocused(quit)
+  focus:press()
+  check.frames(2)
+  check.equal(#quit.components.probe.told, 2, "press clicks as Enter does")
+  local wrong = "Down" ---@type any
+  check.fails(function() focus:move(wrong) end, 'suit.focus:move takes "left", "right", "up" or "down", not Down', "a direction that is none")
+  check.fails(function() focus:setFocused(menu) end, "suit.focus on Pause: Pause has no widget under it that can be chosen", "a node without a button")
+  quit:destroy()
+  check.frames(2)
+  check.equal(focus:getFocused(), resume, "a button that goes leaves the first one")
+
+  -- A paused menu takes no keys, and one that is turned off none.
+  menu:setPaused(true)
+  check.frames(2)
+  press("down")
+  check.equal({ focus:getFocused(), resumeButton:isHovered() }, { resume, true }, "a paused menu stays as it was")
+  menu:setPaused(false)
+  focus:setEnabled(false)
+  check.frames(2)
+  check.equal(resumeButton:getState(), "normal", "nothing is chosen without it")
+  menu:destroy()
+  check.frames(1)
 end
 
 check.run(function()
@@ -112,6 +320,10 @@ check.run(function()
   check.equal(input.text, "zed", "a script sets its text")
   click(5, 140)
   check.equal(input:hasFocus(), false, "a click elsewhere takes the keyboard away")
+  local after = name:toWorld(0, 0) + 3 + (input.font or love.graphics.getFont()):getWidth("zed")
+  for _, x in ipairs({ after - 1, after, after + 1 }) do
+    check.equal({ rgb(x, 105) }, { 63, 63, 63 }, "no line stands after its text, as a cursor would")
+  end
 
   -- Under a camera that shows it twice as large, from the screen's middle: the coin at 30, 10 is at 160, 95.
   local coin = assert(tree.find("Coin"))
@@ -147,6 +359,40 @@ check.run(function()
   local quit = assert(tree.find("Quit"))
   quit:addComponent("suit.theme", { normal = { bg = { 0, 0.4, 0, 1 }, fg = { 1, 1, 1, 1 } } })
   check.equal({ rgb(125, 28) }, { 0, 102, 0 }, "the nearest theme, its own node's, wins")
+
+  -- A theme's picture stands in place of the box, its corners as large as they are: red ones, and a blue middle. A state without one has
+  -- the picture of the state before it.
+  local function picture(r, g, b)
+    local data = love.image.newImageData(6, 6)
+    data:mapPixel(function(x, y)
+      if (x < 2 or x > 3) and (y < 2 or y > 3) then
+        return 1, 0, 0, 1
+      end
+      return r, g, b, 1
+    end)
+    local image = love.graphics.newImage(data)
+    image:setFilter("nearest", "nearest")
+    return image
+  end
+  local framed = tree.newNode("Framed")
+  framed.posX, framed.posY = 120, 40
+  framed:addComponent("onlr.shape", { width = 30, height = 16 })
+  framed:addComponent("suit.button", { text = "" })
+  local look = framed:addComponent("suit.theme", { edge = 2, normal = { image = picture(0, 0, 1) }, hovered = { bg = { 1, 1, 1, 1 } } })
+  check.frames(2)
+  check.equal({ { rgb(121, 41) }, { rgb(148, 55) }, { rgb(135, 48) } }, { { 255, 0, 0 }, { 255, 0, 0 }, { 0, 0, 255 } }, "a theme's picture behind a button")
+  check.equal({ { rgb(122, 42) }, { rgb(147, 53) } }, { { 0, 0, 255 }, { 0, 0, 255 } }, "whose corners keep their size")
+  framed.sclX, framed.sclY = 2, 2
+  check.equal({ { rgb(123, 43) }, { rgb(124, 44) } }, { { 255, 0, 0 }, { 0, 0, 255 } }, "and grow with a scaled node")
+  framed.sclX, framed.sclY = 1, 1
+  mouse.x, mouse.y = 130, 50
+  check.frames(2)
+  check.equal({ rgb(135, 48) }, { 0, 0, 255 }, "a state without a picture keeps the normal one")
+  look.hovered.image = picture(0, 1, 0)
+  check.equal({ rgb(135, 48) }, { 0, 255, 0 }, "and one with a picture of its own shows it")
+  mouse.x, mouse.y = -100, -100
+  framed:destroy()
+  check.frames(1)
 
   -- Of two widgets under the pointer, the one drawn on top takes it, and the one under it sees none.
   local under = tree.newNode("Under")
@@ -384,7 +630,50 @@ check.run(function()
   pLayout:loadEditor()
   check.equal({ p1.posX, p2.posX }, { 0, 40 }, "loadEditor arranges children for the node view")
   check.equal({ pLayout:bounds() }, { 0, 0, 80, 20 }, "layout bounds cover arranged children")
+  -- drawEditor says when it moved one, so the node view shows its outline where it is (DESIGN 6.5)
+  check.equal(pLayout:drawEditor(), false, "nothing moved")
+  p1.components.onlr.shape.width = 50
+  check.equal({ pLayout:drawEditor(), p2.posX }, { true, 60 }, "a wider child moves the next")
+  check.equal(pLayout:drawEditor(), false, "once")
+  -- a child that a component moves for the node view now, as a chosen flux.tweens does, is left where it is
+  local mover = p2:addComponent("probe") ---@type table
+  mover.movesNode = function()
+    return true
+  end
+  p2.posX = 70
+  check.equal({ pLayout:drawEditor(), p2.posX }, { false, 70 }, "a movement that the node view shows")
+  mover.movesNode = nil
+  check.equal({ pLayout:drawEditor(), p2.posX }, { true, 60 }, "and back in its place")
+  -- a child that is no widget, such as a picture or a text, takes what it shows
+  local plainNode = tree.newNode("Plain", previewMenu)
+  plainNode:addComponent("onlr.shape", { width = 16, height = 8, origin = { x = 8, y = 4 } })
+  check.equal({ pLayout:drawEditor(), plainNode.posX, plainNode.posY }, { true, 118, 4 }, "a node with no widget")
+  plainNode:destroy()
+  -- a layout in another is arranged by the one above it, in the same frame, and says what it moved
+  local inner = tree.newNode("Inner", previewMenu)
+  local iLayout = inner:addComponent("suit.layout", { direction = "column", gap = 2 })
+  local i1, i2 = tree.newNode("I1", inner), tree.newNode("I2", inner)
+  i1:addComponent("onlr.shape", { width = 20, height = 8 })
+  i2:addComponent("onlr.shape", { width = 10, height = 8 })
+  check.equal({ pLayout:drawEditor(), inner.posX, i2.posY }, { true, 110, 10 }, "both in one pass")
+  i1.components.onlr.shape.height = 9
+  check.equal({ iLayout:drawEditor(), i2.posY }, { false, 10 }, "the inner one waits for the one above it")
+  check.equal({ pLayout:drawEditor(), i2.posY }, { true, 11 }, "which says that the inner one moved a node")
   menu:destroy()
   previewMenu:destroy()
   check.frames(1)
+
+  -- a theme's own function, as SUIT's users write one, draws every widget, those with marks in their texts too
+  local theme, drew = require("suit").theme, nil
+  local plain = theme.Button
+  ---@diagnostic disable-next-line: duplicate-set-field
+  theme.Button = function(text, opt, _, _, w, h)
+    drew = { text, opt.state, w > 0, h > 0 }
+  end
+  check.frames(2)
+  check.equal(drew ~= nil and { drew[2], drew[3], drew[4] }, { "normal", true, true }, "a script's own look of a button")
+  theme.Button = plain
+  plain("Own", { id = "Own", font = love.graphics.getFont(), state = "normal" }, 0, 0, 20, 20)
+
+  keys()
 end)

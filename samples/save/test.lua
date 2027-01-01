@@ -230,17 +230,77 @@ check.run(function()
   check.equal(pcomp.allies[3], restoredSub, "list ref 3 points to nested newNode")
 
   -- Reference pointing to an unsaved node warns and restores cleanly as nil without crashing.
+  -- Clearing a file/nodeFile property to nil stays nil, missing list refs compact cleanly without holes,
+  -- and runtime assets in a newNode list(image) do not crash restore.
   local ephemeral = onlr.tree.spawn("nodes/spark.lua", 3, 4, onlr.tree.root)
   pcomp.target = ephemeral
   pcomp.targetSwitch = nil
+  pcomp.nextNode = nil
+  pcomp.allies = { ephemeral, coinB }
+  player.components.onlr.saved.properties = {
+    "player.coins", "player.ease", "player.ramp", "player.target", "player.targetSwitch", "player.allies", "player.nextNode",
+  }
+  local runtimeImg = love.graphics.newImage(love.image.newImageData(2, 2))
+  restoredBeacon.components.player.pictures = { runtimeImg }
   local snapWarn = onlr.save.snapshot()
   onlr.save.restore(snapWarn)
   check.frames(1)
   player = assert(onlr.tree.find("Player"))
+  coinB = assert(onlr.tree.find("Coin B"))
   check.equal(player.components.player.target, nil, "unsaved node reference restores as nil")
   check.equal(player.components.player.targetSwitch, nil, "nil component reference stays nil")
+  check.equal(player.components.player.nextNode, nil, "clearing a file/nodeFile property to nil stays nil on restore")
+  check.equal(#player.components.player.allies, 1, "list of refs compacts missing/unsaved entries with no nil hole")
+  check.equal(player.components.player.allies[1], coinB, "remaining ref after compacted hole is preserved")
+  check.equal(#assert(onlr.tree.find("Beacon")).components.player.pictures, 0,
+    "runtime image inside a newNode list(image) skips cleanly without crashing restore")
   -- Clean up top-node test node.
   assert(onlr.tree.find("TopNote")):destroy()
+  check.frames(1)
+
+  -- Lifecycle callback order on restore (DESIGN 6.3, 7.3):
+  -- 1. Old tree.top dynamic nodes run disable/destroy BEFORE their replacements run load/enable.
+  -- 2. Recreated newNode trees (nested newNode + nested spawned child) run ALL load() before ANY enable(),
+  --    and load() sees Pass-2 resolved references.
+  local Trace = require("components.trace")
+  onlr.tree.loadRoot("nodes/start.lua")
+  check.frames(1)
+  local topDyn = onlr.tree.newNode("TopDyn", onlr.tree.top)
+  topDyn:addComponent("trace", { tag = "top" })
+  topDyn:addComponent("onlr.saved", { exists = true })
+  local parentNew = onlr.tree.newNode("ParentNew", onlr.tree.root)
+  local childNew = onlr.tree.newNode("ChildNew", parentNew)
+  parentNew:addComponent("trace", { tag = "parent", ref = childNew })
+  parentNew:addComponent("onlr.saved", { exists = true })
+  childNew:addComponent("trace", { tag = "child", ref = parentNew })
+  childNew:addComponent("onlr.saved", { exists = true })
+  onlr.tree.spawn("nodes/bullet.lua", 1, 2, parentNew)
+  check.frames(1)
+
+  local orderSnap = onlr.save.snapshot()
+  Trace.log = {}
+  Trace.recording = true
+  onlr.save.restore(orderSnap)
+  check.frames(1)
+  Trace.recording = false
+
+  local idx = {}
+  for i, entry in ipairs(Trace.log) do
+    idx[entry] = idx[entry] or i
+  end
+  check.ok(idx["disable:top"] and idx["destroy:top"] and idx["load:top"] and idx["enable:top"],
+    "top dynamic replacement records disable, destroy, load, enable: " .. table.concat(Trace.log, ", "))
+  check.ok(idx["destroy:top"] < idx["load:top"],
+    "old tree.top dynamic node destroys before replacement loads: " .. table.concat(Trace.log, ", "))
+  check.ok(idx["load:parent:ref=ChildNew"] and idx["load:child:ref=ParentNew"] and idx["load:bullet"],
+    "recreated newNode subtree loads parent, child, and nested spawn with resolved refs: " .. table.concat(Trace.log, ", "))
+  check.ok(idx["enable:parent"] and idx["enable:child"] and idx["enable:bullet"],
+    "recreated newNode subtree enables all nodes: " .. table.concat(Trace.log, ", "))
+  local lastLoad = math.max(idx["load:parent:ref=ChildNew"], idx["load:child:ref=ParentNew"], idx["load:bullet"])
+  local firstEnable = math.min(idx["enable:parent"], idx["enable:child"], idx["enable:bullet"])
+  check.ok(lastLoad < firstEnable,
+    "all load() in recreated newNode subtree run before any enable(): " .. table.concat(Trace.log, ", "))
+  assert(onlr.tree.find("TopDyn")):destroy()
   check.frames(1)
 
   -- binser.save.list() and binser.save.info(slot) (DESIGN 11.15).

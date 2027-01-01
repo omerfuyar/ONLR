@@ -462,4 +462,47 @@ check.run(function()
   local flag = assert(onlr.tree.find("Goal"), "the flag is a node")
   check.equal(flag:getParent():getParent(), node, "under the ground's Objects")
   check.equal({ flag.posX, flag.posY }, { 40, 24 }, "at its place")
+
+  -- Regression checks (grid._fresh pending tileChanged, getVersion freshness, and _animate tileset swap):
+  -- 1. Mutating grid.cells and calling get()/getVersion() before Grid:update() must increment getVersion immediately
+  --    AND still deliver tileChanged to bump.body and physics.collider on the next frame (tile 1 is collidable).
+  local vBefore = grid:getVersion()
+  local curBody = node.components.physics.body:get()
+  local boxesBefore = count(body:getBoxes())
+  local fixBefore = #curBody:getFixtures()
+  grid.cells[2] = "0 2 0 1"
+  check.ok(grid:getVersion() > vBefore, "getVersion refreshes and increments immediately after a grid.cells edit")
+  check.equal(grid:get(4, 2), 1, "get reads the edited cell before Grid:update()")
+  check.frames(1)
+  check.ok(count(body:getBoxes()) ~= boxesBefore and boxAt(body, 4, 2) ~= nil,
+    "bump.body receives tileChanged even when get()/getVersion() ran before Grid:update()")
+  check.ok(#curBody:getFixtures() ~= fixBefore and node.components.physics.collider:get(4, 2) ~= nil,
+    "physics.collider receives tileChanged even when get()/getVersion() ran before Grid:update()")
+  grid.cells[2] = "0 2 0 0"
+  check.frames(1)
+
+  -- 2. Swapping grid.tileset (with or without dirtying a cell) must not animate against the stale SpriteBatch/tileset.
+  local swapNode = onlr.tree.newNode("SwapTileset", onlr.tree.root)
+  local smallImg = love.graphics.newImage(love.image.newImageData(16, 16))
+  local animTsA = tilesetMod.new({
+    format = 1, image = grid.tileset.path, tileWidth = 16, tileHeight = 16,
+    tiles = { { tile = 1, animation = { { tile = 1, duration = 0.01 }, { tile = 2, duration = 0.01 } } } },
+  }, "tilesets/swap_a.lua", grid.tileset.image)
+  local animTsB = tilesetMod.new({
+    format = 1, image = "images/swap_b.png", tileWidth = 16, tileHeight = 16,
+    tiles = { { tile = 1, animation = { { tile = 1, duration = 0.01 } } } },
+  }, "tilesets/swap_b.lua", smallImg)
+  local swapGrid = swapNode:addComponent("onlr.grid", { columns = 2, rows = 1, cells = { "1 0" } })
+  swapGrid.tileset = animTsA
+  check.frames(2)
+  -- Swap with no dirty cell first (exercises _animate's tileset mismatch guard), then swap back with a dirty cell.
+  swapGrid.tileset = animTsB
+  check.frames(2)
+  check.equal(rawget(swapGrid, "_batchOf"), animTsB, "grid swaps tileset without dirty cells and animates cleanly")
+  swapGrid.tileset = animTsA
+  swapGrid:set(2, 1, 1)
+  check.frames(2)
+  check.equal(rawget(swapGrid, "_batchOf"), animTsA, "grid swaps tileset with dirty cell in the same frame and animates cleanly")
+  swapNode:destroy()
+  check.frames(1)
 end)

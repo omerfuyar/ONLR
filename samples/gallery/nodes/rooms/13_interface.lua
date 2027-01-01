@@ -1,5 +1,6 @@
 -- SUIT: a suit.layout column with a nested row places widgets without hand-typed coordinates, rich-text marks style labels,
--- checkboxes and buttons, and a suit.theme gives a button its own colours.
+-- checkboxes and buttons, and a suit.theme gives the buttons pictures. suit.focus lets the keys and a gamepad use the menu, and
+-- an onlr.anchor keeps the score and the hint at their sides of the screen. The menu's picture stretches, its corners do not.
 ---@type onlr.NodeFile
 return {
   format = 1,
@@ -7,7 +8,7 @@ return {
   name = "Interface",
   components = {
     room = {
-      about = "suit.layout arranges widgets in columns and rows, with rich-text marks on labels, checkboxes and buttons. A suit.theme gives a button colours of its own.",
+      about = "suit.layout arranges the widgets, suit.theme gives the buttons pictures, and suit.focus lets keys or a gamepad use them. onlr.anchor keeps the score and the hint at their sides.",
       title = "An interface inside the game (SUIT)",
     },
   },
@@ -21,22 +22,41 @@ return {
         onlr = {
           paint = { color = { 0.3, 0.6, 0.95, 1 } },
           shape = { kind = "circle", radius = 30 },
-          text = { align = "center", text = "Type below", width = 200 },
         },
-        widgets = { paint = "sh0wn3", shape = "sh0wn3", text = "sh0wn3" },
+        widgets = { paint = "sh0wn3", shape = "sh0wn3", text = "sa1d13" },
+      },
+      children = {
+        {
+          id = "sa1d13",
+          name = "Said",
+          posX = -100,
+          posY = 86,
+          components = {
+            onlr = {
+              text = { align = "center", text = "Type in the menu", width = 200 },
+            },
+          },
+        },
       },
     },
     {
       id = "m3nu13",
       name = "Menu",
-      posX = 60,
+      posX = 48,
       posY = 76,
       components = {
         onlr = {
-          shape = { height = 150, width = 200 },
+          paint = { edge = 8, image = "images/panel.png" },
+          shape = { height = 176, width = 232 },
         },
         suit = {
-          layout = { align = "stretch", direction = "column", gap = 12 },
+          focus = {},
+          layout = {
+            align = "stretch",
+            direction = "column",
+            gap = 12,
+            padding = { x = 16, y = 14 },
+          },
         },
       },
       children = {
@@ -85,6 +105,11 @@ return {
           components = {
             suit = {
               layout = { align = "stretch", direction = "row", gap = 8 },
+              theme = {
+                edge = 5,
+                hovered = { image = "images/button_over.png" },
+                normal = { fg = { 1, 1, 1, 1 }, image = "images/button.png" },
+              },
             },
           },
           children = {
@@ -98,11 +123,6 @@ return {
                 relay = { call = "say", to = "sh0wn3" },
                 suit = {
                   button = { text = "[color=#ffe680]Say[/color] nothing" },
-                  theme = {
-                    active = { bg = { 0.9, 0.9, 0.3, 1 }, fg = { 0.1, 0.1, 0.1, 1 } },
-                    hovered = { bg = { 0.75, 0.45, 0.9, 1 }, fg = { 1, 1, 1, 1 } },
-                    normal = { bg = { 0.5, 0.25, 0.65, 1 }, fg = { 1, 1, 1, 1 } },
-                  },
                 },
               },
             },
@@ -120,6 +140,29 @@ return {
               },
             },
           },
+        },
+      },
+    },
+    {
+      id = "sc0r13",
+      name = "Score",
+      posX = -12,
+      posY = 64,
+      components = {
+        onlr = {
+          anchor = { align = "right" },
+          text = { text = "Score 120" },
+        },
+      },
+    },
+    {
+      id = "h1nt13",
+      name = "Hint",
+      posY = -12,
+      components = {
+        onlr = {
+          anchor = { align = "center", valign = "bottom" },
+          text = { align = "center", text = "Arrows and Enter, or a gamepad, use the menu", width = 400 },
         },
       },
     },

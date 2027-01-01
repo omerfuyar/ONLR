@@ -16,6 +16,7 @@ local tags = require("tags")
 local applybase = require("applybase")
 local instanceChanges = require("changes")
 local rows = require("inspectorrows")
+local anchors = require("anchors")
 local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
@@ -326,7 +327,7 @@ function inspectorfile.build(self, out)
         decl, value, set = inDegrees({ kind = "number" }, value, set)
       end
       local control = number(subject, key .. ":" .. name, value, set, decl)
-      parts[#parts + 1] = row[i][3] and labelled(row[i][3], row[i][4], control) or control
+      parts[#parts + 1] = row[i][3] and labelled(row[i][3], anchors.describe(nodes, name) or row[i][4], control) or control
     end
     if isScale then
       parts[#parts + 1] = fields.linkButton(key .. ":scaleLink", scaleLinked, function()
@@ -368,6 +369,16 @@ function inspectorfile.build(self, out)
       end
       return value
     end
+    -- another side of the nodes' anchors leaves each node where it is: its position changes in the same step
+    local function setSide(name, side)
+      local changes = {}
+      for _, node in ipairs(nodes) do
+        local placed = nodeview.placed(file, node.path)
+        local field, position = anchors.kept(placed and placed.anchor, name, side)
+        changes[node.path] = { fields = field and { [field] = position }, values = { [typeName] = { [name] = side } } }
+      end
+      project.setNodes(file, changes, "Change " .. name)
+    end
     -- a setter gets a value for every node, or a function that gives each node's from its own, as a part of values that differ needs
     local function setProperty(name, default)
       return function(value, live)
@@ -381,7 +392,9 @@ function inspectorfile.build(self, out)
           end
         else
           nodeview.showValues(nil)
-          if type(value) == "function" then
+          if typeName == "onlr.anchor" and (name == "align" or name == "valign") then
+            setSide(name, value)
+          elseif type(value) == "function" then
             edits.setProperty(file, paths, typeName, name, value)
           else
             services.setProperty(file, paths, typeName, name, value)
@@ -605,13 +618,18 @@ function inspectorfile.build(self, out)
             end
           end
         end
-        local aDecl, bDecl = settleAngles(decl, holds), settleAngles(nextDecl, holds)
-        local parts = {
-          labelled(shortLabel(aName), opts.description or format.words(aName),
-            pairNumber(subject, cid .. ":" .. aName, aVal, setPair(aName), aDecl)),
-          labelled(shortLabel(bName), nextOpts.description or format.words(bName),
-            pairNumber(subject, cid .. ":" .. bName, bVal, setPair(bName), bDecl)),
-        }
+        local function sized(name, value, of)
+          local why = anchors.setsIt(nodes, typeName, name)
+          if why then
+            -- as large as the anchor makes it, where the node view shows it
+            local placed = #paths == 1 and nodeview.placed(file, paths[1])
+            value = placed and anchors.boxOf(placed)[name == "width" and 3 or 4] or value
+          end
+          local settled = settleAngles(of, holds)
+          local control = pairNumber(subject, cid .. ":" .. name, value, setPair(name), settled)
+          return labelled(shortLabel(name), why or (of.options or {}).description or format.words(name), why and rows.setElsewhere(control, why) or control)
+        end
+        local parts = { sized(aName, aVal, decl), sized(bName, bVal, nextDecl) }
         if spec.link then
           parts[#parts + 1] = fields.linkButton(cid .. ":" .. spec.label:lower() .. "Link", linked, function()
             self.links[linkKey] = not linked

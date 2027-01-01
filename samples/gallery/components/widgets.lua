@@ -35,7 +35,7 @@ function Widgets:reset()
     self.paint:setEnabled(true)
   end
   if self.text then
-    self.text.text = "Type below"
+    self.text.text = "Type in the menu"
   end
 end
 

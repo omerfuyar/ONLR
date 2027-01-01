@@ -169,10 +169,21 @@ local function rectOf(node, parts)
   return x1, y1, x2, y2, count, sized
 end
 
+---What a node's position counts from, and the node's own box where it is, both in its parent's space, while it has an onlr.anchor that is on
+---(DESIGN 10): so the inspector leaves the node there as it gets another side (13.4). Asked after the node's place, which works them out.
+---@param node onlr.Node
+---@return { area: number[], box: number[] }?
+function treeview.anchored(node)
+  local anchor = node._anchor
+  if anchor and anchor:isEnabled() and anchor._area then
+    return { area = { unpack(anchor._area) }, box = { unpack(anchor._box) } }
+  end
+end
+
 -- A node's bounds as the editor gets them: in its own space, with its place in the world and its own fields (DESIGN 12.3); as parts,
 -- those of each component with a size of its own, which the Shape tool's handles are on (13.3), when another component has bounds too;
--- as sized, whether all that has bounds has such a size; and as holds, whether a node without bounds draws something all the same, so the
--- node view shows no icon over it (13.3).
+-- as sized, whether all that has bounds has such a size; as holds, whether a node without bounds draws something all the same, so the
+-- node view shows no icon over it (13.3); and as anchor, what its onlr.anchor counts from.
 local function boundsOf(node, active, idOf)
   local parts = {}
   local x1, y1, x2, y2, count, sized = rectOf(node, parts)
@@ -189,6 +200,7 @@ local function boundsOf(node, active, idOf)
     parts = count > 1 and sized > 0 and parts or nil,
     sized = sized > 0 and sized == count or nil,
     errors = node._errors,
+    anchor = treeview.anchored(node),
     posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY,
   }
 end
@@ -444,6 +456,7 @@ function treeview.draw(view, root, hidden, chosen)
   local left, top, right, bottom = viewRect(view)
   local overlays = view.overlays or {}
   local marked = {} -- the nodes whose marks draw above every node, in the order of drawing
+  local arranged ---@type table<onlr.Node, boolean>? the nodes of which a drawEditor moved others
   local ghosting = false -- while the ghost draws, whose nodes show no marks
   local grouped = 0 -- how many groups' drawTreeEditor draw the nodes now, which then draw whether they are in the view or not
   local drawList
@@ -525,6 +538,10 @@ function treeview.draw(view, root, hidden, chosen)
         end
         if not ok and treeview.mark(node, tostring(err)) then
           failed = true
+        elseif ok and err == true then
+          -- it moved nodes under its own, as a layout does (DESIGN 6.5)
+          arranged = arranged or {}
+          arranged[node] = true
         end
       end
     end
@@ -600,6 +617,7 @@ function treeview.draw(view, root, hidden, chosen)
     end
   end
 
+  view.arranged = arranged
   love.graphics.reset()
   love.graphics.setCanvas(view.swapped)
   love.graphics.clear(0, 0, 0, 0)

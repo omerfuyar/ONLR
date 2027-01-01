@@ -46,8 +46,24 @@ function ParticleLight:DrawLight(z)
     love.graphics.clear(0, 0, 0, 1)
     love.graphics.setBlendMode("add", "alphamultiply")
     love.graphics.setColor(self.R, self.G, self.B, self.A)
+    -- ONLR: allow a custom draw callback so world-space and scaled local-space emitters draw at exact world coordinates
+    if self._drawTransform then
+        if self.ParticleSystem then
+            self._drawTransform(self, self.ParticleSystem)
+        end
+        return
+    end
     love.graphics.draw(self.ParticleSystem, self.Radius, self.Radius,
         math.rad(self:GetAngle()))
+end
+
+---ONLR: sets an optional draw callback `fn(light, particleSystem)` run inside DrawLight after clearing and setting light color.
+---@param fn? fun(light: ParticleLight, particleSystem: love.ParticleSystem)
+---@return ParticleLight light This light, for chaining.
+function ParticleLight:SetDrawTransform(fn)
+    self._drawTransform = fn
+    self.AppearanceChanged = true
+    return self
 end
 
 ---@description Replaces the emitter without rebuilding shadow geometry.

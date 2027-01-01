@@ -361,6 +361,14 @@ local function draw(view)
   view.inFlight = view.inFlight + 1
   link.sendFrame(view, { type = "frame", view = view.id, path = view.path, width = view.canvas:getWidth(), height = view.canvas:getHeight(),
     x = view.x, y = view.y, zoom = view.zoom, background = view.background }, data)
+  -- a drawEditor moved nodes under its own, as a layout does: their bounds go too, and the view is drawn again, as it may have drawn some
+  -- of them before, or passed over them where they were (DESIGN 6.5)
+  for node in pairs(view.arranged or {}) do
+    dropExtents(view, node)
+    touch(view)
+    view.boundsChanged = view.boundsChanged or {}
+    view.boundsChanged[node] = true
+  end
   -- after the frame, so the editor shows it before it reads them
   if failed then
     view.boundsDue = true

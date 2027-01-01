@@ -12,9 +12,15 @@ Label.font = onlr.property.font({ size = 12, description = "Font file and size (
 Label.align = onlr.property.choice("left", { choices = { "left", "center", "right" }, description = "Horizontal text alignment" })
 Label.valign = onlr.property.choice("middle", { choices = { "top", "middle", "bottom" }, description = "Vertical text alignment" })
 widget.declare(Label)
+Label._skipped = true
 
-Label.rich = widget.rich
 Label.updateEditor = widget.step
+
+---The text with its marks read, whose field plain is the text without them.
+---@return onlr.RichText
+function Label:rich()
+  return widget.rich(self)
+end
 
 function Label:_size(w, h)
   local font = self.font or love.graphics.getFont()
@@ -34,10 +40,14 @@ function Label:_answer(result)
   end
 end
 
-function Label:_draw(_, opt, x, y, w, h)
-  local theme = widget.core.theme
-  love.graphics.setColor((opt.color and opt.color.normal or {}).fg or theme.color.normal.fg)
+widget.look("Label", function(self, _, opt, x, y, w, h)
+  local own = opt.color and opt.color.normal
+  love.graphics.setColor(own and own.fg or widget.core.theme.color.normal.fg)
   widget.drawText(self, opt, x + 2, y, w - 4, h, "center")
+end)
+
+function Label:_draw(...)
+  widget.core.theme.Label(...)
 end
 
 return Label

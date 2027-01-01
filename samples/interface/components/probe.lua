@@ -18,4 +18,8 @@ function Probe:submitted(text)
   self.told[#self.told + 1] = "submitted " .. text
 end
 
+function Probe:focused(node)
+  self.told[#self.told + 1] = node.name
+end
+
 return Probe

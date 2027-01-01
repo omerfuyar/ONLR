@@ -95,12 +95,12 @@ function Normal:_invalidate(bounds, anyLayer)
     return
   end
   local lit = self.world:_world()
-  for _, light in pairs(lit.Lights) do
+  for _, light in pairs(lit:GetLights()) do
     local lx, ly = light:GetPosition()
     local reach = light:GetRadius() + bounds.radius
     local dx, dy = bounds.cx - lx, bounds.cy - ly
-    if dx * dx + dy * dy <= reach * reach and (anyLayer or Mask.matches(light.ShadowMask, bounds.mask)) then
-      light.AppearanceChanged = true
+    if dx * dx + dy * dy <= reach * reach and (anyLayer or Mask.matches(light:GetShadowMask(), bounds.mask)) then
+      light:InvalidateAppearance()
     end
   end
 end
@@ -230,7 +230,7 @@ function Normal:_drawForLight(light, lx, ly, lRadius, lHeight, dpi)
   if not b or not img or self.strength <= 0 then
     return
   end
-  if not Mask.matches(light.ShadowMask, b.mask) then
+  if not Mask.matches(light:GetShadowMask(), b.mask) then
     return
   end
   local dx, dy = b.cx - lx, b.cy - ly
