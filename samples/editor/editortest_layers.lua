@@ -227,6 +227,44 @@ return {
     check(shows("layer:16") and shows("collisions:1:16") and not shows("layer:new"), "with 16 layers the + is dimmed")
     test.match(tostring(select(2, test.call("onlr.addLayer", "more"))), "A project has at most 16 layers.", "and a script is told")
 
+    -- Partial instance group override must not count omitted layer fields' defaults as phantom uses of that layer.
+    help.write("components/spotter.lua", [[
+local onlr = require("onlr")
+local Spotter = {}
+Spotter.watch = onlr.property.group({
+  layer = onlr.property.string("l1", { pick = "layer" }),
+  range = onlr.property.number(5),
+})
+return Spotter
+]])
+    help.write("nodes/spotter_base.lua", [[
+return {
+  format = 1,
+  id = "sp0tb0",
+  name = "SpotterBase",
+  components = { spotter = { watch = { layer = "default" } } },
+}
+]])
+    help.write("nodes/spotter_inst.lua", [[
+return {
+  format = 1,
+  id = "sp0ti0",
+  name = "SpotterHost",
+  children = {
+    { id = "sp0ti1", instance = { base = "nodes/spotter_base.lua", changes = { ["sp0tb0"] = { components = { spotter = { watch = { range = 20 } } } } } } },
+  },
+}
+]])
+    help.waitTypes(test, { "spotter" })
+    check(waitUntil(test, function()
+      return test.call("onlr.file", "nodes/spotter_inst.lua") ~= nil
+    end, 4), "spotter_inst loads")
+    test.match(test.call("onlr.whyLayerStays", "l1"), nil, "partial instance group override omits default layer l1 and does not block deletion")
+    help.remove(test, "nodes/spotter_inst.lua")
+    help.remove(test, "nodes/spotter_base.lua")
+    help.remove(test, "components/spotter.lua")
+    help.settle(test)
+
     -- the preview has the manifest as the editor holds it, which is not saved here: a light may be on a layer that was just added, and images
     -- are scaled as Project settings says. A light on a layer that is not there fails, and its world with it. The light is a small one, as a
     -- computer that draws in software takes long for soft edges

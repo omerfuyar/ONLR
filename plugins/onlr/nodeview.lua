@@ -902,6 +902,14 @@ ecs.event.subscribe("onlr.settings", function(_, setting)
   end
 end)
 
+-- Component type changes (such as an updated editorIcon) invalidate cached markers and redraw open views (DESIGN 13.3).
+ecs.event.subscribe("onlr.types", function()
+  for _, view in pairs(views) do
+    view.markers = nil
+    view.panel:redraw()
+  end
+end)
+
 ecs.event.subscribe("onlr.disk", function(_, value)
   if value.kind == "code" then
     -- A script or the manifest changed: the preview starts again, so nothing of the old code stays in it (DESIGN 12.5).

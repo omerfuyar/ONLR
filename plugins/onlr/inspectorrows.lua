@@ -249,19 +249,27 @@ local function round(n)
 end
 
 -- An angle's field: the inspector shows and takes degrees, and the file and scripts keep LÖVE's radians (DESIGN 6.2). Gives the
--- declaration, the value and the setter in degrees.
+-- declaration, the value and the setter in degrees, clamping converted radians back into the original bounds.
 local function inDegrees(decl, value, set)
+  local origOpts = decl.options or {}
+  local origMin, origMax = origOpts.min, origOpts.max
   local options = {}
-  for k, v in pairs(decl.options or {}) do
+  for k, v in pairs(origOpts) do
     options[k] = v
   end
   options.angle, options.degrees = nil, true
-  options.min, options.max = round(options.min and math.deg(options.min)), round(options.max and math.deg(options.max))
+  options.min, options.max = round(origMin and math.deg(origMin)), round(origMax and math.deg(origMax))
   if type(value) == "number" then
     value = round(math.deg(value))
   end
   return { kind = decl.kind, name = decl.name, default = decl.default, options = options }, value, function(degrees, live)
-    set(math.rad(degrees), live)
+    local rad = math.rad(degrees)
+    if type(origMin) == "number" and rad < origMin then
+      rad = origMin
+    elseif type(origMax) == "number" and rad > origMax then
+      rad = origMax
+    end
+    set(rad, live)
   end
 end
 rows.inDegrees = inDegrees
