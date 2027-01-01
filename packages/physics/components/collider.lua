@@ -202,8 +202,15 @@ function Collider:_apply()
     local value = self[name]
     if self.applied[name] ~= value then
       self.applied[name] = value
-      for _, f in pairs(self.gridFixtures) do
-        SETTERS[name](f, value, self)
+      if name == "density" then
+        for _, f in pairs(self.gridFixtures) do
+          f:setDensity(value)
+        end
+        self.owner.b:resetMassData()
+      else
+        for _, f in pairs(self.gridFixtures) do
+          SETTERS[name](f, value, self)
+        end
       end
     end
   end

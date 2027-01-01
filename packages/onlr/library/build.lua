@@ -155,6 +155,14 @@ local function maker(ctx)
     end,
     -- In the node view, an instance whose base does not load, such as a deleted node file, is an empty node with the error, as the
     -- editor's tree shows it, and the rest of the file is made; in a game, the error goes on (DESIGN 9)
+    mark = ctx.lenient and function()
+      return #ctx.todo
+    end or nil,
+    rollback = ctx.lenient and function(n)
+      for i = #ctx.todo, n + 1, -1 do
+        ctx.todo[i] = nil
+      end
+    end or nil,
     failed = ctx.lenient and function(entry, scope, message)
       local node = nodes.new(type(entry.name) == "string" and entry.name or entry.id)
       node._id = entry.id
@@ -536,6 +544,7 @@ function build.step(job, deadline)
   if job.phase == "walk" then
     job.deadline = deadline
     local ok, first, scope = coroutine.resume(assert(job.co))
+    life.building = nil
     if not ok then
       job.failed = true
       build.discard(job, data)

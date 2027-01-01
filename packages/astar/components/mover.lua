@@ -23,9 +23,16 @@ Mover.width = onlr.property.integer(1, { min = 1, description = "Unit width in t
 Mover.height = onlr.property.integer(1, { min = 1, description = "Unit height in tiles for path clearance" })
 Mover.repath = onlr.property.bool(true, { description = "Recalculate the path automatically when any tile changes on the finder's grids" })
 
--- The finder: the property's, else the game's first.
+-- The finder: the property's, else the active path's live finder, else the game's first.
 function Mover:_finder()
-  local finder = self.finder or onlr.tree.findComponent("astar.finder")
+  if self.finder then
+    return self.finder
+  end
+  local active = self.activeFinder
+  if active and active.node and not active.node:isDestroyed() and active.node:isActive() and active:isEnabled() then
+    return active
+  end
+  local finder = onlr.tree.findComponent("astar.finder")
   if not finder then
     error(("astar.mover of the node %s finds no astar.finder"):format(self.node.name), 0)
   end

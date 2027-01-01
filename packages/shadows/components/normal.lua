@@ -17,7 +17,10 @@ local find = require("shadows.find")
 ---@field private _xf love.Transform?
 ---@field private _quad love.Quad?
 ---@field private _bounds {cx: number, cy: number, radius: number, mask: integer}?
+---@field private _boundsBuf {cx: number, cy: number, radius: number, mask: integer}?
+---@field private _oldBoundsBuf {cx: number, cy: number, radius: number, mask: integer}?
 ---@field private _state any[]?
+---@field private _effStrength number?
 ---@field private _txX number?
 ---@field private _txY number?
 ---@field private _tyX number?
@@ -71,6 +74,9 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 pixelCoord) {
 ]]
 
 local shader ---@type love.Shader?
+local LIGHT_POS = { 0, 0, 0 }
+local TANGENT_X = { 0, 0 }
+local TANGENT_Y = { 0, 0 }
 local function getShader()
   if not shader then
     shader = love.graphics.newShader(SHADER_CODE)
@@ -130,10 +136,13 @@ function Normal:_sync()
   local layerVersion = onlr.layers.version("shadows")
   self._mask = mask
 
-  if not sprite or not sprite:isEnabled() or not sprite.image or not img or self.strength <= 0 then
+  local alpha = (sprite and type(sprite.color) == "table" and sprite.color[4] ~= nil) and sprite.color[4] or 1
+  local effStrength = self.strength * math.max(0, math.min(1, alpha))
+
+  if not sprite or not sprite:isEnabled() or not sprite.image or not img or effStrength <= 0 then
     if self._bounds then
       self:_invalidate(self._bounds, true)
-      self._bounds, self._state = nil, nil
+      self._bounds, self._state, self._effStrength = nil, nil, 0
     end
     return
   end
@@ -149,7 +158,7 @@ function Normal:_sync()
   if lenX == 0 or lenY == 0 then
     if self._bounds then
       self:_invalidate(self._bounds, true)
-      self._bounds, self._state = nil, nil
+      self._bounds, self._state, self._effStrength = nil, nil, 0
     end
     return
   end
@@ -163,7 +172,7 @@ function Normal:_sync()
   local prev = self._state
   local changed = not prev
     or prev[1] ~= ox or prev[2] ~= oy or prev[3] ~= ax or prev[4] ~= ay or prev[5] ~= bx or prev[6] ~= by
-    or prev[7] ~= img or prev[8] ~= self.strength or prev[9] ~= self.flipY or prev[10] ~= mask
+    or prev[7] ~= img or prev[8] ~= effStrength or prev[9] ~= self.flipY or prev[10] ~= mask
     or prev[11] ~= layerVersion or prev[12] ~= useQuad or prev[13] ~= q.x or prev[14] ~= q.y
     or prev[15] ~= rw or prev[16] ~= rh or prev[17] ~= origX or prev[18] ~= origY
 
@@ -171,15 +180,22 @@ function Normal:_sync()
     return
   end
 
-  local oldBounds = self._bounds
+  local hadOld = self._bounds ~= nil
+  local oldBounds
+  if hadOld then
+    oldBounds = self._oldBoundsBuf or {}
+    self._oldBoundsBuf = oldBounds
+    oldBounds.cx, oldBounds.cy, oldBounds.radius, oldBounds.mask = self._bounds.cx, self._bounds.cy, self._bounds.radius, self._bounds.mask
+  end
   local layersChanged = prev and prev[11] ~= layerVersion
 
   self._state = prev or {}
   local st = self._state
   st[1], st[2], st[3], st[4], st[5], st[6] = ox, oy, ax, ay, bx, by
-  st[7], st[8], st[9], st[10], st[11], st[12] = img, self.strength, self.flipY, mask, layerVersion, useQuad
+  st[7], st[8], st[9], st[10], st[11], st[12] = img, effStrength, self.flipY, mask, layerVersion, useQuad
   st[13], st[14], st[15], st[16], st[17], st[18] = q.x, q.y, rw, rh, origX, origY
 
+  self._effStrength = effStrength
   self._txX, self._txY = ax / lenX, ay / lenX
   self._tyX, self._tyY = bx / lenY, by / lenY
   self._sw, self._sh, self._useQuad = rw, rh, useQuad
@@ -211,7 +227,9 @@ function Normal:_sync()
   local ry = math.abs(ay * hw) + math.abs(by * hh)
   local radius = math.sqrt(rx * rx + ry * ry)
 
-  local newBounds = { cx = cx, cy = cy, radius = radius, mask = mask }
+  local newBounds = self._boundsBuf or {}
+  self._boundsBuf = newBounds
+  newBounds.cx, newBounds.cy, newBounds.radius, newBounds.mask = cx, cy, radius, mask
   self._bounds = newBounds
   self:_invalidate(oldBounds, layersChanged)
   self:_invalidate(newBounds, layersChanged)
@@ -227,7 +245,8 @@ end
 function Normal:_drawForLight(light, lx, ly, lRadius, lHeight, dpi)
   local b = self._bounds
   local img = self.image
-  if not b or not img or self.strength <= 0 then
+  local strength = self._effStrength or 0
+  if not b or not img or strength <= 0 then
     return
   end
   if not Mask.matches(light:GetShadowMask(), b.mask) then
@@ -240,11 +259,14 @@ function Normal:_drawForLight(light, lx, ly, lRadius, lHeight, dpi)
   end
 
   local sh = getShader()
+  LIGHT_POS[1], LIGHT_POS[2], LIGHT_POS[3] = lRadius, lRadius, lHeight
+  TANGENT_X[1], TANGENT_X[2] = self._txX, self._txY
+  TANGENT_Y[1], TANGENT_Y[2] = self._tyX, self._tyY
   sh:send("DpiScale", dpi)
-  sh:send("LightPos", { lRadius, lRadius, lHeight })
-  sh:send("TangentX", { self._txX, self._txY })
-  sh:send("TangentY", { self._tyX, self._tyY })
-  sh:send("Strength", self.strength)
+  sh:send("LightPos", LIGHT_POS)
+  sh:send("TangentX", TANGENT_X)
+  sh:send("TangentY", TANGENT_Y)
+  sh:send("Strength", strength)
   sh:send("FlipY", self.flipY and 1 or 0)
 
   love.graphics.push()

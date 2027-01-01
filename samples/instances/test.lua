@@ -66,4 +66,46 @@ check.run(function()
   check.fails(function() tree.spawn("nodes/adder.lua") end, "cannot hold itself", "one that a change of its own adds")
   check.fails(function() tree.spawn("nodes/lost.lua") end, "changes n0such, which names no node", "a change that names no node")
   check.fails(function() tree.spawn("nodes/none.lua") end, "no such file", "a missing node file")
+
+  -- Lenient/preview build of an instance whose base fails mid-walk discards partially walked nodes without leaking records.
+  local build = require("onlr.library.build")
+  local data = require("onlr.library.data")
+  local life = require("onlr.library.life")
+  local function recordCount()
+    local n = 0
+    for _ in pairs(life.records) do
+      n = n + 1
+    end
+    return n
+  end
+  data.texts["nodes/_partial_base.lua"] = [[
+return {
+  format = 1,
+  id = "pb0000",
+  name = "PartialBase",
+  children = {
+    { id = "pb0001", name = "OkChild", components = { spin = { speed = 3 } } },
+    { name = "MissingIdChild" },
+  },
+}
+]]
+  data.texts["nodes/_partial_host.lua"] = [[
+return {
+  format = 1,
+  id = "ph0000",
+  name = "Host",
+  children = {
+    { id = "ph0001", instance = { base = "nodes/_partial_base.lua" } },
+  },
+}
+]]
+  local beforeRecords = recordCount()
+  local built = build.file("nodes/_partial_host.lua", true)
+  local afterRecords = recordCount()
+  build.discardNode(built, data)
+  data.texts["nodes/_partial_base.lua"] = nil
+  data.texts["nodes/_partial_host.lua"] = nil
+  data.forget("nodes/_partial_base.lua")
+  data.forget("nodes/_partial_host.lua")
+  check.equal(afterRecords, beforeRecords, "failed lenient instance leaves no leaked component records for half-walked nodes")
 end)
