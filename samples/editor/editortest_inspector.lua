@@ -877,6 +877,91 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 px) { return Texel(tex, uv) * T
       help.remove(test, "components/angles.lua")
       help.remove(test, "tint.glsl")
       help.settle(test)
+
+      -- Unified list drag-to-reorder and right-click Move up/Move down (DESIGN 13.4):
+      -- works on both plain lists (grip handle, moving per-item locks along with the item) and lists of groups (heading drag).
+      check(help.act(test, "setProperty", START, "aaaaaa", "thing", "tags", { "alpha", "beta", "gamma" }), "seed thing.tags list")
+      check(help.act(test, "setProperty", START, "aaaaaa", "thing", "waves", {
+        { name = "first", count = 1 },
+        { name = "second", count = 2 },
+      }), "seed thing.waves list")
+      test.call("onlr.choose", START, { "aaaaaa" })
+      -- Open tags and waves sections (if not already open)
+      local function ensureOpen(sectionId, childId)
+        local r = test.panel(panelOf(test, "onlr.inspector")).test.rects
+        if not r or not r[childId] then
+          test.click(inspected(sectionId .. ":heading", 0.2))
+          check(waitUntil(test, function()
+            local cur = test.panel(panelOf(test, "onlr.inspector")).test.rects
+            return cur and cur[childId] ~= nil
+          end, 4), "section opens to show " .. childId)
+        end
+      end
+      ensureOpen("aaaaaa:thing:tags", "aaaaaa:thing:tags#1:drag")
+      ensureOpen("aaaaaa:thing:waves", "aaaaaa:thing:waves#1:heading")
+      test.screenshot("inspector-list-reorder.png")
+      -- Lock item #1 ("alpha"), then drag its grip onto the lower half of item #3 ("gamma") -> order becomes beta, gamma, alpha and lock moves to #3!
+      test.click(inspected("aaaaaa:thing:tags#1:lock"))
+      check(waitUntil(test, function()
+        local lv = test.call("onlr.setting", "lockedValues")
+        return lv and lv[START] and lv[START]["aaaaaa"] and lv[START]["aaaaaa"]["thing.tags#1"] == true
+      end, 4), "tags#1 lock set before reorder")
+      do
+        local fx, fy = inspected("aaaaaa:thing:tags#1:drag")
+        local tx, ty = inspected("aaaaaa:thing:tags#3:row", 0.5, 0.85)
+        test.drag(fx, fy, tx, ty)
+      end
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find('"beta",%s*"gamma",%s*"alpha"') ~= nil
+      end, 4), "dragging tags#1 grip after tags#3 reorders plain list:\n" .. test.call("onlr.text", START))
+      do
+        local lv = test.call("onlr.setting", "lockedValues")
+        check(lv and lv[START] and lv[START]["aaaaaa"] and lv[START]["aaaaaa"]["thing.tags#3"] == true
+          and lv[START]["aaaaaa"]["thing.tags#1"] == nil, "reordering plain list moves item lock from #1 to #3")
+      end
+      -- Right-click Move up on item #3 ("alpha") moves it before #2 ("gamma") -> beta, alpha, gamma
+      do
+        local rx3, ry3 = inspected("aaaaaa:thing:tags#3:row", 0.15, 0.5)
+        test.click(rx3, ry3, 3)
+        check(waitUntil(test, function() return test.menu() ~= nil end, 4), "right-click on plain list item opens reorder menu")
+        test.choose("Move up")
+      end
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find('"beta",%s*"alpha",%s*"gamma"') ~= nil
+      end, 4), "right-click Move up reorders plain list item:\n" .. test.call("onlr.text", START))
+      -- Unlock item #2 so cleanup stays clean
+      test.click(inspected("aaaaaa:thing:tags#2:lock"))
+      test.wait(0.1)
+      -- Drag waves#1 ("first") heading onto lower half of waves#2 ("second") -> order becomes second, first
+      do
+        -- Bring waves#2 into view first so waves#1's coordinates do not shift between the two lookups
+        local tx, ty = inspected("aaaaaa:thing:waves#2", 0.5, 0.85)
+        local fx, fy = inspected("aaaaaa:thing:waves#1:heading", 0.25)
+        tx, ty = inspected("aaaaaa:thing:waves#2", 0.5, 0.85)
+        test.screenshot("inspector-waves-reorder.png")
+        test.drag(fx, fy, tx, ty)
+      end
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local pSec = txt:find('name = "second"', 1, true)
+        local pFirst = txt:find('name = "first"', 1, true)
+        return pSec and pFirst and pSec < pFirst
+      end, 4), "dragging group list item heading reorders waves:\n" .. test.call("onlr.text", START))
+      -- Right-click Move up on waves#2 ("first") puts it back before "second"
+      do
+        local rx2, ry2 = inspected("aaaaaa:thing:waves#2:heading", 0.25)
+        test.click(rx2, ry2, 3)
+        check(waitUntil(test, function() return test.menu() ~= nil end, 4), "right-click on group list item heading opens reorder menu")
+        test.choose("Move up")
+      end
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local pSec = txt:find('name = "second"', 1, true)
+        local pFirst = txt:find('name = "first"', 1, true)
+        return pSec and pFirst and pFirst < pSec
+      end, 4), "right-click Move up restores group list item order:\n" .. test.call("onlr.text", START))
+      check(help.act(test, "setProperty", START, "aaaaaa", "thing", "tags", {}), "clear test tags")
+      check(help.act(test, "setProperty", START, "aaaaaa", "thing", "waves", {}), "clear test waves")
     end
 
     help.noFault(test)

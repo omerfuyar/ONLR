@@ -554,6 +554,40 @@ local function paintTest(test)
     test.wait(0.2)
     save()
     check(read("tilesets/tiles.lua") == tilesBefore, "one Undo restores tile collision")
+    -- Resizing tileWidth scales per-tile collision shapes proportionally so presets stay aligned, and Undo restores originals (DESIGN 13.10)
+    test.click(palette.x + first.x, palette.y + first.y)
+    test.wait(0.2)
+    coll = assert(test.panel(tileInspector).test.rects["tile:collision"])
+    test.click(inspRect.x + coll.x + coll.width / 2, inspRect.y + coll.y + coll.height / 2)
+    test.wait(0.15)
+    -- Tile 1 starts at Full box (choice 2); press Down 5 times to reach Slope right (/) (choice 7)
+    for _ = 1, 5 do
+      test.key("Down")
+    end
+    test.key("Return")
+    test.wait(0.2)
+    save()
+    local slopedBefore = read("tilesets/tiles.lua")
+    check(slopedBefore:find('kind = "polygon"', 1, true) and slopedBefore:find("x = 16", 1, true),
+      "choosing Slope right (/) writes 16px slope polygon:\n" .. slopedBefore)
+    local tw = assert(test.panel(tileInspector).test.rects["tile:tileWidth"])
+    test.click(inspRect.x + tw.x + tw.width * 0.3, inspRect.y + tw.y + tw.height / 2)
+    test.key("Ctrl+A")
+    test.text("32")
+    test.key("Return")
+    test.wait(0.3)
+    save()
+    local slopedResized = read("tilesets/tiles.lua")
+    check(slopedResized:find("tileWidth = 32", 1, true) and slopedResized:find("x = 32", 1, true) and not slopedResized:find("x = 16", 1, true),
+      "resizing tileWidth 16 -> 32 scales slope polygon X coordinates 16 -> 32:\n" .. slopedResized)
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == slopedBefore, "one Undo restores unscaled slope coordinates")
+    test.key("Ctrl+Z")
+    test.wait(0.2)
+    save()
+    check(read("tilesets/tiles.lua") == tilesBefore, "second Undo restores original tile collision")
   end
   -- Tileset Inspector Animation editor: + Add frame, reorder, duration edit, Clear, Pick frames from Palette, and multi-select Animate (DESIGN 11.7, 13.10)
   do
@@ -576,13 +610,36 @@ local function paintTest(test)
     check(afterAdd:find("animation = {", 1, true) and afterAdd:find("tile = 1,", 1, true)
       and afterAdd:find("tile = 2,", 1, true) and afterAdd:find("duration = 0.15", 1, true),
       "+ Add frame writes sequential frames to tilesets/tiles.lua:\n" .. afterAdd)
-    -- Reorder frame 1 down so tile 2 becomes frame 1 and tile 1 becomes frame 2
-    clickInsp("tile:anim:down:1", "Move frame 1 down")
+    -- Reorder frame 1 after frame 2 by dragging its grip handle (replacing ↑/↓ buttons, matching Inspector lists)
+    do
+      local r = test.panel(tileInspector).test.rects or {}
+      check(r["tile:anim:up:1"] == nil and r["tile:anim:down:1"] == nil and r["tile:anim:drag:1"] ~= nil,
+        "animation frames use drag grip handle instead of up/down buttons")
+      test.screenshot("tileset-inspector.png")
+      local drag1 = assert(r["tile:anim:drag:1"])
+      local row2 = assert(r["tile:anim:row:2"])
+      test.drag(inspRect.x + drag1.x + drag1.width / 2, inspRect.y + drag1.y + drag1.height / 2,
+        inspRect.x + row2.x + row2.width / 2, inspRect.y + row2.y + row2.height * 0.85)
+      test.wait(0.2)
+    end
     save()
     local afterSwap = read("tilesets/tiles.lua")
     local p2 = afterSwap:find("duration = 0.15,\n%s+tile = 2") or afterSwap:find("tile = 2,\n%s+duration = 0.15")
     local p1 = afterSwap:find("duration = 0.15,\n%s+tile = 1") or afterSwap:find("tile = 1,\n%s+duration = 0.15")
-    check(p2 and p1 and p2 < p1, "moving frame 1 down swaps frame order:\n" .. afterSwap)
+    check(p2 and p1 and p2 < p1, "dragging frame 1 after frame 2 swaps frame order:\n" .. afterSwap)
+    -- Right-click Move up on frame 2 swaps back, then Move down puts tile 2 first again
+    do
+      local row2 = assert(test.panel(tileInspector).test.rects["tile:anim:row:2"])
+      test.click(inspRect.x + row2.x + 8, inspRect.y + row2.y + row2.height / 2, 3)
+      check(test.waitUntil(function() return test.menu() ~= nil end, 4), "right-click on animation frame opens reorder menu")
+      test.choose("Move up")
+      test.wait(0.15)
+      local row1 = assert(test.panel(tileInspector).test.rects["tile:anim:row:1"])
+      test.click(inspRect.x + row1.x + 8, inspRect.y + row1.y + row1.height / 2, 3)
+      check(test.waitUntil(function() return test.menu() ~= nil end, 4), "right-click on frame 1 opens reorder menu")
+      test.choose("Move down")
+      test.wait(0.15)
+    end
     -- Edit duration of frame 1 to 0.25
     local dur1 = assert(test.panel(tileInspector).test.rects["tile:anim:dur:1"])
     test.click(inspRect.x + dur1.x + dur1.width * 0.3, inspRect.y + dur1.y + dur1.height / 2)
@@ -670,7 +727,31 @@ local function paintTest(test)
       test.wait()
       return test.pixel(inspAt(id, 0.5, 0.25)) == accent, test.pixel(inspAt(id, 0.5, 0.5)) == accent
     end
-    -- Select tile 2 (no properties) then Shift+Click tile 1 (collidable = true, cost = 3): both properties appear mixed
+    -- Collision card alone holds tile collision: collidable is not duplicated in Properties (DESIGN 13.10).
+    -- Add a custom boolean property to tile 1, then Shift+Click tile 2 to verify mixed boolean & number controls.
+    test.click(palette.x + first.x, palette.y + first.y)
+    test.wait(0.15)
+    check(test.waitUntil(function()
+      local r = test.panel(tileInspector).test.rects
+      return r and r["tile:tiles:v:cost"] ~= nil and r["tile:tiles:add"] ~= nil
+    end, 5), "tile 1 shows cost property and Add property dropdown")
+    check((test.panel(tileInspector).test.rects or {})["tile:tiles:v:collidable"] == nil,
+      "collidable is not duplicated in Properties (Collision card alone holds it)")
+    -- Add a custom boolean property ("On or off") on tile 1 (choices: 1=cost (hidden since set), 2=A text, 3=A number, 4=On or off)
+    test.click(inspAt("tile:tiles:add"))
+    test.wait(0.15)
+    test.choose("On or off")
+    check(test.waitUntil(function()
+      local r = test.panel(tileInspector).test.rects
+      return r and r["tile:tiles:v:property"] ~= nil
+    end, 5), "Add property adds custom boolean property on tile 1")
+    -- Toggle tile 1's custom boolean on so tile 1 has property = true while tile 2 lacks it
+    test.click(inspAt("tile:tiles:v:property"))
+    test.wait(0.15)
+    save()
+    local withCustomBool = read("tilesets/tiles.lua")
+    check(withCustomBool:find("property = true", 1, true) ~= nil, "tile 1 holds custom boolean property = true")
+    -- Select tile 2 (no properties) then Shift+Click tile 1 (property = true, cost = 3): both appear mixed
     test.click(palette.x + second.x, palette.y + second.y)
     test.wait(0.1)
     test.click(palette.x + first.x, palette.y + first.y, 1, "Shift")
@@ -678,16 +759,16 @@ local function paintTest(test)
     check(chosenTiles() == "1 2", "Shift+Click selects tiles 1 and 2 for mixed property test: " .. chosenTiles())
     check(test.waitUntil(function()
       local r = test.panel(tileInspector).test.rects
-      return r and r["tile:tiles:v:collidable"] ~= nil and r["tile:tiles:v:cost"] ~= nil
-    end, 5), "both differing properties show in the tile inspector")
-    test.match({ box("tile:tiles:v:collidable") }, { true, false }, "differing boolean property shows a mixed dash")
-    -- Clicking the mixed toggle sets collidable = true on both tiles
-    test.click(inspAt("tile:tiles:v:collidable"))
+      return r and r["tile:tiles:v:property"] ~= nil and r["tile:tiles:v:cost"] ~= nil and r["tile:tiles:v:collidable"] == nil
+    end, 5), "both differing properties show in the tile inspector without duplicating collidable")
+    test.match({ box("tile:tiles:v:property") }, { true, false }, "differing boolean property shows a mixed dash")
+    -- Clicking the mixed toggle sets property = true on both tiles
+    test.click(inspAt("tile:tiles:v:property"))
     test.wait(0.2)
     save()
     local afterToggle = read("tilesets/tiles.lua")
-    local _, collCount = afterToggle:gsub("collidable = true", "")
-    check(collCount == 2, "clicking a mixed toggle sets collidable = true on both chosen tiles:\n" .. afterToggle)
+    local _, propCount = afterToggle:gsub("property = true", "")
+    check(propCount == 2, "clicking a mixed toggle sets property = true on both chosen tiles:\n" .. afterToggle)
     -- Submitting a number in the mixed cost field sets cost = 5 on both tiles
     test.click(inspAt("tile:tiles:v:cost", 0.3))
     test.key("Ctrl+A")
@@ -698,11 +779,12 @@ local function paintTest(test)
     local afterCost = read("tilesets/tiles.lua")
     local _, costCount = afterCost:gsub("cost = 5", "")
     check(costCount == 2, "typing into a mixed number field sets cost on both chosen tiles:\n" .. afterCost)
-    test.key("Ctrl+Z")
-    test.key("Ctrl+Z")
+    for _ = 1, 4 do
+      test.key("Ctrl+Z")
+    end
     test.wait(0.2)
     save()
-    check(read("tilesets/tiles.lua") == tilesBefore, "two Undos restore both mixed property edits:\n" .. read("tilesets/tiles.lua"))
+    check(read("tilesets/tiles.lua") == tilesBefore, "four Undos restore custom boolean and mixed property edits:\n" .. read("tilesets/tiles.lua"))
   end
 end
 
