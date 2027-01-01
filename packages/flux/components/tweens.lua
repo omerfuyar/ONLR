@@ -286,7 +286,7 @@ function Tweens:resetEditor()
   if not base then
     self._previewTime = 0
     self._previewActive = false
-    return false
+    return
   end
   local node = self.node
   node.posX, node.posY = base.posX, base.posY
@@ -302,9 +302,7 @@ function Tweens:resetEditor()
   self._base = nil
   self._previewTime = 0
   self._previewActive = false
-  return true
 end
-Tweens._resetEditor = Tweens.resetEditor
 
 function Tweens:loadEditor()
   self:resetEditor()
