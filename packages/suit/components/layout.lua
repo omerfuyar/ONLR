@@ -31,8 +31,8 @@ Layout.editorHolds = true -- what is dropped on its node in the editor goes unde
 Layout.direction = onlr.property.choice("column", { choices = { "column", "row" }, description = "Direction to arrange child nodes" })
 Layout.gap = onlr.property.number(8, { min = 0, description = "Space between child nodes in pixels" })
 Layout.padding = onlr.property.vector(0, 0, { description = "Horizontal and vertical inner padding in pixels" })
-Layout.align = onlr.property.choice("stretch", { choices = { "stretch", "start", "center", "end" }, description = "Cross-axis alignment of child nodes" })
-Layout.justify = onlr.property.choice("start", { choices = { "start", "center", "end" }, description = "Main-axis alignment within this node's shape" })
+Layout.align = onlr.property.choice("stretch", { choices = { "stretch", "start", "center", "end" }, description = "Where child nodes stand across the row or column; stretch fills it" })
+Layout.justify = onlr.property.choice("start", { choices = { "start", "center", "end" }, description = "Where child nodes stand along the row or column, when this node's shape has room left" })
 
 -- This layout's container rectangle in local space: from onlr.shape, overridden on any axis stretched by a parent layout.
 local function containerRect(self)

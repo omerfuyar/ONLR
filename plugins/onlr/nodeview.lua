@@ -653,7 +653,7 @@ function View.create(panel, saved, version)
     self.file = project.manifest() and project.manifest().startNode
   end
   views[panel] = self
-  panel:acceptDrops({ "file-list", "onlr.part" })
+  panel:acceptDrops({ "file-list", "onlr.part", "onlr.picture" })
   self:title()
   return self
 end

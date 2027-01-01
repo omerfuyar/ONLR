@@ -342,8 +342,8 @@ local function lands(file, id, where, dataType, value)
 end
 
 -- A drop on the tree (DESIGN 13.4), before, into or after the node that it lands on. Dragged nodes move there: the chosen nodes when the dragged
--- one is chosen, or else the dragged one. A node file, an image or a part becomes a node there, as in the node view, and a script or an
--- ira-script becomes a component of the node, as Add component makes it.
+-- one is chosen, or else the dragged one. A node file, an image, a picture of the Sheet panel or a part becomes a node there, as in the node
+-- view, and a script or an ira-script becomes a component of the node, as Add component makes it.
 local function dropped(file, id, where, dataType, value)
   local tree = project.tree(file)
   local target = id and tree.index[id] or tree.first
@@ -356,6 +356,14 @@ local function dropped(file, id, where, dataType, value)
       local parent, index = placeOf(target, where)
       local _, message = parts.add(file, part, parent, index)
       say(nil, message)
+    end
+    return
+  end
+  if dataType == "onlr.picture" then
+    local parent, index = placeOf(target, where)
+    local made = project.dropPicture(file, value, { parent = parent.path, index = index, x = 0, y = 0 })
+    if #made > 0 then
+      project.choose(file, made)
     end
     return
   end
@@ -696,7 +704,7 @@ function Hierarchy.create(panel, saved, version)
       self.open[path] = OpenNodes.new(own)
     end
   end
-  panel:acceptDrops({ "onlr.node", "file-list", "onlr.part" })
+  panel:acceptDrops({ "onlr.node", "file-list", "onlr.part", "onlr.picture" })
   return self
 end
 
