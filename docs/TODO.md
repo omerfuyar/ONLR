@@ -101,10 +101,7 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Packages and tiles in the editor**
 
-- **P2 · Design · Resizing a tileset's `tileWidth`/`tileHeight` leaves per-tile collision `shapes` unscaled, breaking presets and collision geometry.** `plugins/onlr/tile.lua:356-383, 485-558` Ways: (A, recommended) scale shape coordinates proportionally by `(newW / oldW, newH / oldH)`; (B) keep raw pixel coordinates and warn in Console; or (C) clear shapes and warn. Size: S.
 - **P3 · Hovers, tooltips, and messages show words that are not for users (remaining files held by UI workspace).** `plugins/onlr/tools.lua:68` says "Edit shape, bounds, or curve points" (Shape tool doesn't edit curve points), and `packages/suit/components/layout.lua:33` says "Cross-axis alignment of child nodes". Say what each does in plain English. Size: S.
-- **P3 · Design · A tile's box stands twice in the inspector.** Collision's "Full box" and the property `collidable` are one value: a click on one changes the other. Either Collision alone holds it, and `collidable` is no longer offered as a property but read from old files, which is simpler to understand; or both stay, and the property's row says that Collision sets it. Size: S.
-- **P3 · Design · A tile's frames move with ↑ and ↓, and no other list of the inspector can be put in another order.** Either every list gets a way to do it, by a drag of its item's name as a component's heading drags, and the tile's frames the same one; or the frames keep their arrows, as only they need an order. Size: M or none.
 
 **Documents**
 
