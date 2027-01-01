@@ -104,6 +104,29 @@ local function recoveryTest(test)
   help.ready(test)
   os.remove("stuck.txt")
   write("nodes/start.lua", start)
+
+  -- without main.lua, LÖVE has nothing to run and never connects: the node view and the console say so once, Play does not start LÖVE's own
+  -- screen of no game, and the console's link makes the file
+  local NO_MAIN = "The project has no main.lua, which starts the game."
+  test.call("console.clear")
+  os.remove("main.lua")
+  check(waitUntil(function()
+    return said(NO_MAIN) == 1 and not ready()
+  end, 20), "the console says that main.lua is missing:\n" .. table.concat(lines(), "\n"))
+  test.wait(0.5)
+  check(said(NO_MAIN) == 1, "and says it once:\n" .. table.concat(lines(), "\n"))
+  test.screenshot("no-main.png")
+  check(test.call("onlr.play") ~= true and test.call("onlr.running").playing == false, "no game plays without main.lua")
+  -- a double click on the newest line does what its first link does
+  local box = help.showTab(test, "console.log", "files.tree", 120)
+  test.wait(0.3)
+  local clear = test.panel(help.panelOf(test, "console.log")).test.rects.clear
+  local x, y = box.x + 300, box.y + clear.y + clear.height + 60
+  test.click(x, y)
+  test.click(x, y)
+  help.ready(test)
+  check(read("main.lua"):find('require("packages.onlr").start()', 1, true) ~= nil, "the link makes main.lua:\n" .. read("main.lua"))
+  write("main.lua", main)
 end
 
 return {

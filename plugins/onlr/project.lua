@@ -237,6 +237,34 @@ local function defaultExclude()
   return found
 end
 
+-- What starts the game in every project (DESIGN 3.1), and LÖVE runs: without them it shows nothing of the project.
+local STARTS = {
+  ["main.lua"] = '-- Code outside functions runs in the editor too, when it draws the node view.\n'
+    .. '-- The game\'s own start goes in love.load.\nrequire("packages.onlr").start()\n',
+  ["conf.lua"] = 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n',
+}
+
+local starts = {}
+
+---The files that start the game and that the project lacks, such as after someone deleted main.lua (DESIGN 12.1).
+---@return string[]
+function starts.missing()
+  local folder, missing = cache.P and cache.P.folder, {}
+  for _, name in ipairs({ "main.lua", "conf.lua" }) do
+    if folder and not fs.info(folder .. name) then
+      missing[#missing + 1] = name
+    end
+  end
+  return missing
+end
+
+---Writes the files that start the game and that the project lacks, as a new project has them.
+function starts.make()
+  for _, name in ipairs(starts.missing()) do
+    format.writeFile(cache.P.folder .. name, STARTS[name])
+  end
+end
+
 -- settings, from the Start panel (DESIGN 13.2): the game's name, the window's width and height and the names of ONLR's packages to copy
 -- in; nil for the folder's name, 1280 by 720 and no package. A new project's filter is nearest, which keeps pixel art sharp (DESIGN 3.2)
 ---@return boolean made
@@ -264,9 +292,9 @@ local function new(folder, settings)
   local function write(path, text)
     format.writeFile(folder .. path, text)
   end
-  write("main.lua", '-- Code outside functions runs in the editor too, when it draws the node view.\n'
-    .. '-- The game\'s own start goes in love.load.\nrequire("packages.onlr").start()\n')
-  write("conf.lua", 'function love.conf(t)\n  require("packages.onlr").conf(t)\nend\n')
+  for path, text in pairs(STARTS) do
+    write(path, text)
+  end
   write("manifest.lua", format.write({
     format = format.FORMAT, name = name, id = name:lower():gsub("[^%w]", ""), gameVersion = "0.1.0", loveVersion = "11.5",
     startNode = "nodes/start.lua", window = { width = settings.width or 1280, height = settings.height or 720 },
@@ -893,6 +921,7 @@ part.edit = edit
 function part.refusal()
   return refused
 end
+part.starts = starts
 part.componentNeeds = componentNeeds
 part.ordered = cache.ordered
 part.moveRefusal = edits.moveRefusal

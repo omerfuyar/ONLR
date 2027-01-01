@@ -115,7 +115,6 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 
 **Runner and link**
 
-- **P2 · A project without `main.lua` leaves the node view empty for good, without a word.** `plugins/onlr/runners.lua`, `start`: LÖVE runs without it, so it shows its own "no game" screen and never connects, and `previewTimeout` counts only from the first draw. The same goes for a `main.lua` that does not start the engine. Say in the node view and the console that `main.lua` is missing, with a click that writes it, and that the preview does not connect after some seconds. Size: S.
 - **P3 · A change of any image or of the manifest builds every open view again.** `plugins/onlr/runner/preview.lua`, `handlers.file` and `handlers.reload`. A top node of 3000 nodes made no difference that could be measured, so do it only when a project shows it. Size: S.
 
 **Documents**
