@@ -86,20 +86,11 @@ return {
   run = function(test)
     local function said(text)
       return waitUntil(test, function()
-        for _, entry in ipairs(test.call("console.entries")) do
-          if entry.text:find(text, 1, true) then
-            return true
-          end
-        end
-        return false
+        return help.said(test, text)[1]
       end, 10)
     end
     local function lines()
-      local out = {}
-      for _, entry in ipairs(test.call("console.entries")) do
-        out[#out + 1] = entry.text
-      end
-      return "\n" .. table.concat(out, "\n")
+      return "\n" .. table.concat(help.said(test, ""), "\n")
     end
     local function change(text, from, to)
       local at, last = text:find(from, 1, true)

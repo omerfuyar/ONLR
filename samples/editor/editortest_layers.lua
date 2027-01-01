@@ -113,14 +113,9 @@ return {
     local function lacks(path, text, message)
       check(held(path):find(text, 1, true) == nil, message .. ": " .. held(path))
     end
-    -- the console's lines that hold a text
+    -- the console's lines that hold a text, in the order of the letters
     local function said(text)
-      local found = {}
-      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-        if type(line) == "string" and line:find(text, 1, true) then
-          found[#found + 1] = line
-        end
-      end
+      local found = help.said(test, text)
       table.sort(found)
       return table.concat(found, "\n")
     end

@@ -227,12 +227,7 @@ return {
       check(ok, ("%s is renamed to %s: %s"):format(from, to, tostring(why)))
     end
     local function console(text)
-      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-        if line:find(text, 1, true) then
-          return true
-        end
-      end
-      return false
+      return help.said(test, text)[1] ~= nil
     end
     -- the editor's own marks of a node file's nodes too: the eye, and a value's lock, by its component (DESIGN 13.3)
     test.call("onlr.setSetting", "hidden", { [LEVEL] = { b4t000 = true }, ["nodes/start.lua"] = { aaaaaa = true } })
@@ -316,11 +311,7 @@ return {
     -- and the editor keeps its changes, and the names, unsaved. OpenECS answers with Keep the file here, as a test's call waits for no one
     local written, plain = read(LEVEL), test.call("onlr.text", LEVEL)
     local function asked()
-      local times = 0
-      for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-        times = times + (line:find("'Save nodes/", 1, true) and 1 or 0)
-      end
-      return times
+      return #help.said(test, "'Save nodes/")
     end
     move(LEVEL, 48)
     local position = test.call("onlr.historyState").position

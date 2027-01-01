@@ -95,22 +95,10 @@ return {
   preset = "../../../../preset.lua",
   files = { "manifest.lua" },
   run = function(test)
-    local function lines()
-      local out = {}
-      for _, entry in ipairs(test.call("console.entries")) do
-        out[#out + 1] = entry.text
-      end
-      return "\n" .. table.concat(out, "\n")
-    end
     local function said(text)
       check(waitUntil(test, function()
-        for _, entry in ipairs(test.call("console.entries")) do
-          if entry.text:find(text, 1, true) then
-            return true
-          end
-        end
-        return false
-      end, 10), "the console says: " .. text .. lines())
+        return help.said(test, text)[1]
+      end, 10), "the console says: " .. text .. "\n" .. table.concat(help.said(test, ""), "\n"))
     end
 
     for _, folder in ipairs({ "images", "sounds", "shared", "tilesets" }) do
@@ -157,11 +145,11 @@ return {
     -- a node file: what is made of it from now on is as it is saved, and the console says nothing of it
     write("nodes/dot.lua", dot("Speck"))
     said("node Speck")
-    check(not lines():find("nodes/dot.lua", 1, true), "no line for a node file:" .. lines())
+    check(not help.said(test, "nodes/dot.lua")[1], "no line for a node file:\n" .. table.concat(help.said(test, ""), "\n"))
     write("nodes/dot.lua", "return {")
     said("nodes/dot.lua")
     test.wait(0.5)
-    check(not test.call("onlr.running").halted, "one with a mistake stops nothing:" .. lines())
+    check(not test.call("onlr.running").halted, "one with a mistake stops nothing:\n" .. table.concat(help.said(test, ""), "\n"))
 
     help.noFault(test)
   end,

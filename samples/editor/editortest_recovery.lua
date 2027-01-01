@@ -1,6 +1,6 @@
 -- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
 local help = dofile("editorhelp.lua")
-local read, check, panelOf = help.read, help.check, help.panelOf
+local read, check = help.read, help.check
 
 local TWICE = "It stopped twice in a row"
 local HUNG = "The preview did not answer in 2 seconds"
@@ -18,15 +18,11 @@ local function recoveryTest(test)
     return help.waitUntil(test, condition, seconds)
   end
   local function lines()
-    return test.panel(panelOf(test, "console.log")).test.order or {}
+    return help.said(test, "")
   end
-  -- how many of the console's newest entries say a text; the console joins an entry that repeats the one before it
+  -- how many of the console's entries say a text; the console joins an entry that repeats the one before it
   local function said(text)
-    local count = 0
-    for _, line in ipairs(lines()) do
-      count = count + (line:find(text, 1, true) and 1 or 0)
-    end
-    return count
+    return #help.said(test, text)
   end
   local function ready()
     return test.call("onlr.previewReady")

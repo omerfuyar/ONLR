@@ -114,14 +114,6 @@ local function changesTest(test)
     test.wait(0.2)
     check(test.dialog() == nil, what .. " asks nothing")
   end
-  local function consoleHas(needle)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      if type(line) == "string" and line:find(needle, 1, true) then
-        return true
-      end
-    end
-    return false
-  end
   -- the files as they were, for the next part
   local function putBack()
     if list() then
@@ -238,7 +230,7 @@ local function changesTest(test)
   check(part.active == nil and part.name == "BigPart" and part.posX == nil and part.z == nil and part.rot == nil, "and nothing of the instance's own")
   check(mine.active == false and mine.name == "LocalPart" and mine.posX == 200 and mine.posY == 40 and mine.z == 5 and mine.rot ~= nil, "which it keeps")
   waitRows("what stays", { "Active: on -> off", "Name: BigPart -> LocalPart", "Position: 0, 0, 0 -> 200, 40, 5", "Rotation: 0\u{00B0} -> 90\u{00B0}" })
-  check(consoleHas("Applied 2 changes of LocalPart to nodes/part.lua (1 other instance in 1 file). This instance keeps Active, Name, Position and Rotation."),
+  check(help.said(test, "Applied 2 changes of LocalPart to nodes/part.lua (1 other instance in 1 file). This instance keeps Active, Name, Position and Rotation.")[1],
     "the console says what was applied and what stays")
   pressInList("applyAll")
   asksNothing("Apply all with nothing to apply")

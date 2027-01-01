@@ -65,12 +65,7 @@ local function scriptTest(test)
     return made
   end
   local function consoleSays(text)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log", 2)).test.order or {}) do
-      if line:find(text, 1, true) then
-        return true
-      end
-    end
-    return false
+    return help.said(test, text)[1] ~= nil
   end
   local key = addBlock("Key Pressed", 270, 40, "flow:out")
   check(key, "the list adds Key Pressed")

@@ -234,9 +234,7 @@ return {
     test.click(at(300, 300))
     test.call("ecs.layout.close")
     test.wait(2.5)
-    for _, line in ipairs(test.panel(panelOf(test, "console.log")).test.order or {}) do
-      check(not line:find("did not answer", 1, true), "a view closed while it waits for a frame does not end the preview: " .. line)
-    end
+    check(not help.said(test, "did not answer")[1], "a view closed while it waits for a frame does not end the preview")
     -- Ctrl+Z gives the file its name back, and the change before the rename is undone after it (DESIGN 13.6)
     local function undoUntil(what, done)
       for _ = 1, 10 do
@@ -347,7 +345,7 @@ return {
       test.match(help.act(test, "setField", path, "n0ted" .. i, "posX", 10), { ok = true }, "a change of " .. path)
     end
     local function said(text)
-      return table.concat(test.panel(help.panelOf(test, "console.log")).test.order or {}, "\n"):find(text, 1, true) ~= nil
+      return help.said(test, text)[1] ~= nil
     end
     local function asks(key, title, keys)
       test.key(key)

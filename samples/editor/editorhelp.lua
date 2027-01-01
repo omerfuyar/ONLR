@@ -207,6 +207,19 @@ function help.waitUntil(test, condition, seconds)
   return (pcall(test.waitUntil, condition, seconds))
 end
 
+-- The console's lines that hold a text, the oldest first. All of them are looked through: a console panel tells a test only the first ten that it
+-- shows, out of which a line goes when others come.
+---@return string[]
+function help.said(test, text)
+  local found = {}
+  for _, entry in ipairs(test.call("console.entries")) do
+    if entry.text:find(text, 1, true) then
+      found[#found + 1] = entry.text
+    end
+  end
+  return found
+end
+
 -- Calls one of the functions that are offered outside (DESIGN 13.15) and answer once the component types are known, such as addNode, setProperty
 -- or renameFile. Gives whether it did, what it gave, which for addNode is the new node's id and for addComponent what was added, and why it did not.
 ---@return { ok: boolean, result: any, id: any, added: any, error: string? }
