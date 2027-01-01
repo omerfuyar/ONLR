@@ -92,12 +92,10 @@ function window.resize(width, height)
       growPicture(width, height)
     end
     sdl.onlrSetWindowSize(shown, width, height)
-    if egl then
-      -- SDL tells LÖVE only of a size that the user gave the window, so this says so; on Windows the system does
-      local event = ffi.new("onlrWindowEvent")
-      event.type, event.windowID, event.event, event.data1, event.data2 = 0x200, sdl.onlrWindowID(shown), 5, width, height
-      sdl.onlrPushEvent(event)
-    end
+    -- SDL tells LÖVE only of a size that the user gave the window, so this says so
+    local event = ffi.new("onlrWindowEvent")
+    event.type, event.windowID, event.event, event.data1, event.data2 = 0x200, sdl.onlrWindowID(shown), 5, width, height
+    sdl.onlrPushEvent(event)
   end)
   if not done then
     love.window.updateMode(width, height, {})
