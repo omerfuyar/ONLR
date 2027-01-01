@@ -51,7 +51,13 @@ check.run(function()
   check.frames(1)
   near(camera.posX, 200, "a view larger than the limits is centred")
   near(camera.posY, 100, "on both axes")
+  -- A zoom of 0, as a tween may pass through, counts as the least in the limits too, as in the drawing (DESIGN 10).
+  camera.zoom = 0
+  check.frames(1)
+  near(camera.posX, 200, "a zoom of 0 keeps the camera on the world")
   camera.zoom = 1
+  check.frames(1)
+  near(camera.posX, 320, "and it is back with the zoom")
 
   -- A shake moves the drawing, and fades; the camera's own point stays where the follow put it.
   check.frames(1)

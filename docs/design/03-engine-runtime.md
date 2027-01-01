@@ -481,8 +481,8 @@ Their properties use LÖVE's names wherever LÖVE has one:
   - `onlr.camera.limits` moves the camera's point so that all it shows, at its zoom and its angle, is inside its rectangle; a view larger than the rectangle is centred on it. It does so in `lateUpdate`, and `clamp()` does it at once: the follow calls it after each move, so the two agree whichever updates first. In the node view it draws its rectangle, orange.
   - `onlr.camera.shake` shakes when a script calls `shake(amount)`: 0.3 is a bump, and 1, the most, an explosion. Shakes add up and fade. The shake grows as the square of the amount, and moves by LÖVE's noise, smooth from frame to frame. It sets the camera's `shakeX`, `shakeY` and `shakeRot`, which are not properties: the camera adds them to its point and its angle when it draws, and nowhere else, so a shake does not move the camera's point that the follow and the limits set.
   - A script reaches them by the folder: `self.node.components.onlr.camera.follow`, and the view as `components.onlr.camera.view`.
-  - `camera:getSize()` gives the size of its screen, which the limits use; divided by its zoom, it is the size of what it shows.
-  - A zoom below its least, 0.01, which a script may set, is taken as 0.01, so the camera's functions and its drawing always give numbers. A camera whose node has a scale of 0, or one above it, draws nothing, as all that it shows is then drawn at no size (7).
+  - `camera:getSize()` gives the size of its screen; divided by its zoom, it is the size of what it shows, which the limits use.
+  - A zoom below its least, 0.01, which a script may set, is taken as 0.01, so the camera's functions, its limits and its drawing always give numbers. A camera whose node has a scale of 0, or one above it, draws nothing, as all that it shows is then drawn at no size (7).
 - The limits of the camera's helpers, as they are now:
   - A target is a node of the same node file, as every node property is (6.2). A target of another file, such as a player that the level spawns, is set by a script.
   - A shake can show past the limits by its amplitude.
