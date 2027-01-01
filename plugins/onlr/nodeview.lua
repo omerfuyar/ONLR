@@ -5,6 +5,7 @@
 -- shapetool.lua, pointer input and drops in nodeviewinput.lua.
 
 local ecs = require("ecs")
+local fs = require("fs")
 local project = require("project")
 local services = require("services")
 local format = require("format")
@@ -1122,7 +1123,26 @@ local function setOverlay(id, on)
 end
 
 functions = {
-  openFile = { sig = "void(string file)", doc = "Open a node file in a node view", fn = function(file)
+  openFile = { sig = "void(string file)", doc = "Open a project file where it is edited (node files in a node view, other files in their editor)", fn = function(file)
+    if type(file) ~= "string" or file == "" then
+      return
+    end
+    if not project.isNodeFile(file) then
+      if shared.isGone(file) then
+        return
+      end
+      if not project.file(file) and not fs.info(project.folder() .. file) then
+        console.add(file .. ": no such file", "warn", nil, "onlr")
+        return
+      end
+      local kind = fs.kindOf(file)
+      if kind and kind.name == "onlr.node" then
+        shared.openOther(file)
+      else
+        shared.openFile(file)
+      end
+      return
+    end
     openFile(file)
   end },
   showNodes = { sig = "void(string file, value paths)", doc = "Open a node file in a node view, and choose nodes of it", fn = openFile },

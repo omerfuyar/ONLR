@@ -113,7 +113,7 @@ end
 ecs.setting.declare({
   name = "appimageRuntime",
   type = "path",
-  description = "AppImage Type-2 runtime file used for Linux AppImage exports",
+  description = "AppImage runtime file used for Linux AppImage exports",
   default = defaultAppImageRuntime(),
 })
 

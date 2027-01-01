@@ -1174,7 +1174,7 @@ local function needs(target)
     local appPath, aiMessage, aiDownload = runtimes.findAppImage()
     need(rows, appPath ~= nil, "AppImage runtime", appPath, aiDownload and ui.button(runtimes.downloading("appimage-x86_64") and "Downloading…" or
       ("Download" .. (aiDownload.size and " " .. megabytes(aiDownload.size) or "")),
-      { id = "download:appimage", tooltip = "Download the AppImage Type-2 runtime from " .. aiDownload.url,
+      { id = "download:appimage", tooltip = "Download the AppImage runtime from " .. aiDownload.url,
         onClick = downloadAppImage }) or nil)
     if not appPath then
       if not missingText then
@@ -1364,7 +1364,7 @@ local functions = {
   downloadLinuxRuntime = { sig = "void()", doc = "Download the Linux LÖVE runtime", fn = function()
     downloadRuntime("linux-x86_64")
   end },
-  downloadAppImageRuntime = { sig = "void()", doc = "Download the AppImage Type-2 runtime for Linux AppImage exports", fn = downloadAppImage },
+  downloadAppImageRuntime = { sig = "void()", doc = "Download the AppImage runtime for Linux AppImage exports", fn = downloadAppImage },
   downloadWindowsRuntime = { sig = "void()", doc = "Download the Windows LÖVE runtime", fn = function()
     downloadRuntime("windows-x86_64")
   end },

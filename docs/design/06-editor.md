@@ -384,7 +384,7 @@ Tiles are painted where every other node is placed: in the node view, on the gri
   - Orthogonal grids only (11.7).
   - A tileset's own properties (outside per-tile properties, collision shapes, and animations) are edited in its file.
   - A tileset's image is read once, and again when it changes on disk. Removing a tileset that grids name leaves them drawing nothing, and the editor does not warn.
-  - Each change sends the whole node file to the preview, which draws every view again (12.2), and the grid makes its batch again; a drag of the Brush on a large grid sends it at each cell.
+  - Each change sends the whole node file to the preview, which reloads the open views of that file (12.3); a drag of the Brush on a large grid sends the file at each painted cell (at run time, `grid:set` updates only the changed cell in its `SpriteBatch`, 11.7).
   - The palette's choice is a rectangle of one tileset; a stamp painted on a grid of another tileset paints its numbers in that one.
 
 ### 13.11 Packages

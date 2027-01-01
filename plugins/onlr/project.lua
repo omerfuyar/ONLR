@@ -638,7 +638,7 @@ local functions = {
       end
     end)
   end },
-  layerNames = { sig = "value<string[]>()", doc = "The names of the project's layers, in the order that the manifest declares them (DESIGN 7.2)", fn = layers.list },
+  layerNames = { sig = "value<string[]>()", doc = "The names of the project's layers, in the order that the manifest declares them", fn = layers.list },
   layerUses = { sig = "value(string name)", doc = "Which nodes use a layer: count, and files, the node files that say so", fn = layers.uses },
   whyLayerStays = { sig = "value(string name)", doc = "Why a layer cannot be removed, such as the nodes that use it, or nil when it can be", fn = layers.whyStays },
   addLayer = { sig = "bool(string name, out string error)", doc = "Add a layer after the others", fn = layers.add },
@@ -682,7 +682,7 @@ local functions = {
   typeOfFile = { sig = "value(string path)", doc = "The component type of a script or an ira-script, by its path in the project or anywhere; nil for another file",
     fn = typeOfFile },
   addScripts = { sig = "value(string file, value paths, value dropped)",
-    doc = "Add the component types of dropped scripts and ira-scripts to nodes as one atomic change; gives how many types (DESIGN 13.4)",
+    doc = "Add the component types of dropped scripts and ira-scripts to nodes as one atomic change; returns how many types were added",
     fn = function(file, paths, dropped)
       local names, seen = {}, {}
       for _, path in ipairs(dropped) do
@@ -768,11 +768,11 @@ local functions = {
     fn = revert },
   moveComponent = { sig = "bool(string file, value paths, string type, string where, string other)",
     doc = "Move the nodes' component of a type to \"before\" or \"after\" another in their order", fn = moveComponent },
-  neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it (DESIGN 6.6)", fn = neededBy },
-  conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type (DESIGN 6.6)", fn = conflictsOf },
-  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node (DESIGN 6.6)", fn = inTree },
+  neededBy = { sig = "value(value node, string type, string file)", doc = "The node's components whose types need a type on this node or above it", fn = neededBy },
+  conflictsOf = { sig = "value(value node, string type)", doc = "The node's components that conflict with a type", fn = conflictsOf },
+  inTree = { sig = "bool(string file, value types)", doc = "Whether a node file, or the top node file, has a component of a type (or any of a list) on any node", fn = inTree },
   above = { sig = "bool(string file, string path, value types)",
-    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list) (DESIGN 6.6)", fn = above },
+    doc = "Whether a node, a node above it in its node file, or the top node, has a component of a type (or any of a list)", fn = above },
   giveValues = { sig = "bool(string file, value paths, string type, string toType, string property, string toProperty)",
     doc = "Give a component's values to another type, or one value to another property", fn = giveValues },
   dropChange = { sig = "bool(string file, string instance, string key)", doc = "Drop a change of an instance", fn = dropChange },
