@@ -30,14 +30,16 @@ return {
     local function view()
       return test.panel(viewId).test
     end
-    local function shownWhole()
+    -- whether the view came to rest with the whole of a screen in it, the manifest's when no size is given
+    local function shownWhole(width, height)
       local s, box = view(), test.rect(viewId)
-      if not s.drawn or not s.zoom then
+      if not s.drawn or not s.zoom or s.gliding then
         return false
       end
+      width, height = width or 320, height or 240
       local left, top = -s.x * s.zoom, -s.y * s.zoom
-      return left > 0 and top > 0 and left + 320 * s.zoom < box.width and top + 240 * s.zoom < box.height
-        and math.max(320 * s.zoom / box.width, 240 * s.zoom / box.height) > 0.7
+      return left > 0 and top > 0 and left + width * s.zoom < box.width and top + height * s.zoom < box.height
+        and math.max(width * s.zoom / box.width, height * s.zoom / box.height) > 0.7
     end
     check(view().kind == "ui" and view().follow, "the view follows the Node workspace's")
     check(waitUntil(test, shownWhole, 20), ("the view shows the whole screen: %g, %g at %g"):format(view().x or 0, view().y or 0, view().zoom or 0))
@@ -231,7 +233,7 @@ return {
 
     -- a phone hides a part of its screen, which a part does not count from
     test.click(help.placeIn(test, "onlr.screens", "picture:390x844", 0.5, 0.5, UI))
-    test.wait(0.5)
+    check(waitUntil(test, function() return shownWhole(390, 844) end, 10), "the view shows the whole phone")
     _, drop = drag("Label", inView(100, 69))
     drop()
     waitNames("", "Panel, Row, Picture button, Label", "the label at the phone's top")
@@ -240,7 +242,7 @@ return {
       ("it counts from under the notch: %s %s"):format(tostring(label.posX), tostring(label.posY)))
     test.key("Ctrl+Z")
     test.click(help.placeIn(test, "onlr.screens", "picture:manifest", 0.5, 0.5, UI))
-    test.wait(0.5)
+    check(waitUntil(test, shownWhole, 10), "the view shows the manifest's screen again")
 
     -- The node hierarchy takes a part before, into or after the node of a row
     local function row(name, above)

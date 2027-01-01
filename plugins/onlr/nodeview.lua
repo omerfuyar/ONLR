@@ -764,6 +764,7 @@ function View:testState()
   state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
+  state.gliding = self.glide ~= nil or nil
   local landing = self.landing
   state.landing = landing and { parent = landing.parent.path, index = landing.index, holds = landing.holder ~= nil, line = landing.line, box = landing.box } or nil
   local x, y, width, height = viewdraw.pictureRect(self)
