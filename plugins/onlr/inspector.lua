@@ -5,6 +5,7 @@
 local ecs = require("ecs")
 local ui = require("ui")
 local fs = require("fs")
+local paths = require("paths")
 local project = require("project")
 local nodeview = require("nodeview")
 local console = require("console")
@@ -154,25 +155,45 @@ end
 -- A file dropped on a file's row: its path in the project, or nil and why the row does not take it (DESIGN 13.4). A file from the
 -- files panel is one of the project's; one from another application, which a drag over names not yet, is copied in at its drop.
 local function droppedFile(row, value, dropping)
-  local path = type(value) == "table" and tostring(value[1] or ""):gsub("\\", "/") or ""
-  if path == "" then
+  local raw = type(value) == "table" and tostring(value[1] or "") or ""
+  local kind = row.kind or (row.nodeFile and "nodeFile" or nil)
+  if raw == "" then
     -- from another application, whose paths come with the drop alone (OpenECS DESIGN 7.9)
-    return nil, not row.nodeFile and "" or nil
+    return nil, (kind ~= "nodeFile" and kind ~= "tileset") and "" or nil
   end
+  local path = paths.normal(raw)
   local ending = (path:match("%.(%w+)$") or ""):lower()
-  local fits = not row.extensions
-  for _, extension in ipairs(row.extensions or {}) do
+  local allowed = row.extensions
+  if not allowed and kind and fields.PATTERNS[kind] then
+    allowed = {}
+    for ext in fields.PATTERNS[kind]:gmatch("[^;]+") do
+      allowed[#allowed + 1] = ext
+    end
+  end
+  local fits = not allowed
+  for _, extension in ipairs(allowed or {}) do
     fits = fits or extension:lower() == ending
   end
   if not fits then
     return nil, ("%s is not a file that this row takes."):format(path)
   end
-  if row.nodeFile then
+  local folder = project.folder()
+  local normFolder = folder ~= "" and (paths.normal(folder) .. "/") or ""
+  local inside = normFolder ~= "" and fs.isInside(path, normFolder) and path:sub(#normFolder + 1) or nil
+  if kind == "nodeFile" then
     -- a node file must be one of the project's already
-    local folder = project.folder()
-    local inside = path:sub(1, #folder) == folder and path:sub(#folder + 1) or nil
     if not (inside and project.isNodeFile(inside)) then
       return nil, ("%s is no node file of the project's nodes/ folder, or a package's."):format(path)
+    end
+    return inside
+  elseif kind == "tileset" then
+    if not (inside and (inside:match("^packages/[%w_]+/(.*)$") or inside):match("^tilesets/")) then
+      return nil, ("%s is no tileset of the project's tilesets/ folder, or a package's."):format(path)
+    end
+    return inside
+  elseif kind == "shader" and ending == "lua" then
+    if not (inside and project.graphKind(inside) == "shader") then
+      return nil, ("%s is not an ira-shader of the project."):format(path)
     end
     return inside
   end

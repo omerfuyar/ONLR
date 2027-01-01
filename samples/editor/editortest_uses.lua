@@ -434,6 +434,30 @@ return {
       rename(move[1], move[2])
     end
 
+    -- Moving a dirty handwritten node file out of editor management aborts cleanly if Save is declined, preserving unsaved edits.
+    local DRAFT = "nodes/draft.lua"
+    help.write(DRAFT, '-- handwritten note\nreturn {\n  format = 1,\n  id = "dr4ft0",\n  name = "Draft",\n}\n')
+    help.settle(test)
+    test.match(help.act(test, "setField", DRAFT, "dr4ft0", "name", "EditedDraft"), { ok = true }, "dirty handwritten node file")
+    choose(DRAFT)
+    test.key("F2")
+    test.wait()
+    test.key("Ctrl+A")
+    test.text("draft.txt")
+    test.key("Return")
+    check(waitUntil(test, function() return test.dialog() ~= nil end, 4), "moving dirty handwritten node file asks to save")
+    test.match(test.dialog(), { title = "Save " .. DRAFT }, "dialog names the leaving file")
+    test.key("Escape")
+    check(waitUntil(test, function() return test.dialog() == nil end, 4), "declining save closes the dialog")
+    test.wait(0.2)
+    check(help.exists(DRAFT) and not help.exists("nodes/draft.txt"), "declining save aborts the move")
+    check(test.call("onlr.text", DRAFT):find('name = "EditedDraft"', 1, true) ~= nil, "and preserves the unsaved edit in memory")
+    test.key("Escape")
+    test.key("Ctrl+Z")
+    test.wait(0.1)
+    help.remove(test, DRAFT)
+    help.settle(test)
+
     -- LÖVE and the editor find these by their names, so nothing needs to name them
     choose("main.lua")
     check(not rows().showUses, "main.lua has no uses to show")

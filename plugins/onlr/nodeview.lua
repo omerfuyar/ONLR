@@ -660,6 +660,7 @@ function View:event(event)
   elseif kind == "pointerLeave" then
     -- nothing is under the pointer any more: neither an icon, whose name shows, nor the dropdown, nor a tile stamp preview
     viewicons.follow(self, nil)
+    self.pickerPress = nil
     if self.pickerHover or self.hoverPos then
       self.pickerHover, self.hoverPos = nil, nil
       self.panel:redraw()
@@ -670,7 +671,8 @@ function View:event(event)
     self:ghostAt(nil)
   elseif kind == "drop" then
     self:drop(event)
-  elseif self.picker and not self.drag and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")
+  elseif self.picker and not self.drag and not self.tileDrag and not self.press
+    and (kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp")
     and (event.y or 0) / self.scale < HEADER then
     viewicons.follow(self, nil)
     -- the bar at the top holds the dropdown, which a press opens (DESIGN 13.9)
@@ -682,11 +684,17 @@ function View:event(event)
     -- at the release, as the core's menus open, so the press and its release both reach the view
     if kind == "pointerDown" and event.button == 1 and over then
       self.pickerPress = true
-    elseif kind == "pointerUp" and event.button == 1 and over and self.pickerPress then
+    elseif kind == "pointerUp" and event.button == 1 then
+      local open = self.pickerPress and over
       self.pickerPress = nil
-      self:openPicker()
+      if open then
+        self:openPicker()
+      end
     end
   elseif kind == "pointerDown" or kind == "pointerMove" or kind == "pointerUp" or kind == "wheel" then
+    if kind == "pointerUp" and event.button == 1 then
+      self.pickerPress = nil
+    end
     if self.pickerHover and kind == "pointerMove" then
       self.pickerHover = nil
       self.panel:redraw()
@@ -1117,9 +1125,13 @@ functions = {
       view:fit()
     end
   end },
-  cancelPick = { sig = "void()", doc = "End a drag in the node view and put its nodes back, or stop picking a node or painting tiles", fn = function()
+  cancelPick = { sig = "void()", doc = "End a drag in the node view and put its nodes back, or stop picking a node, tile animation frames, or painting tiles", fn = function()
     local diagram = focusedDiagram()
     if focused and views[focused.panel] and focused:cancelDrag() or diagram and diagram.cancelDrag and diagram.cancelDrag() then
+      return
+    end
+    if tile.pickingAnimation() then
+      tile.setPickingAnimation(nil)
       return
     end
     if tile.tool() then

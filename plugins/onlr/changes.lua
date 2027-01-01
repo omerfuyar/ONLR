@@ -209,9 +209,10 @@ local function propertyRows(list, tree, node, typeName)
     local decl, other = declared[i], declared[i + 1]
     local pair = rows.matchPair(decl, other, holds)
     if pair then
+      local d1, d2 = rows.settleAngles(decl, holds), rows.settleAngles(other, holds)
       add(pair.label, { decl.name, other.name }, function()
-        return numberText(before[decl.name]) .. ", " .. numberText(before[other.name]),
-          numberText(after[decl.name]) .. ", " .. numberText(after[other.name])
+        return textOf(d1, before[decl.name], tree) .. ", " .. textOf(d2, before[other.name], tree),
+          textOf(d1, after[decl.name], tree) .. ", " .. textOf(d2, after[other.name], tree)
       end)
     else
       add(format.words(decl.name), { decl.name }, function()
@@ -385,13 +386,35 @@ function changes.mark(file, paths, change, id, reach, slot)
   return buttons
 end
 
--- Why a row's value stays when it is locked in the inspector (DESIGN 13.4), which rests its buttons there and in the list; nil when it is not.
+-- Why a row's value stays when it (or any field, item, component property, or child inside it) is locked in the inspector (DESIGN 13.4);
+-- nil when nothing inside it is locked.
 local function lockedRow(file, row)
-  local keys = {}
-  for _, name in ipairs(row.fields or row.names or {}) do
-    keys[#keys + 1] = row.type and row.type .. "." .. name or name
+  if row.added then
+    local tree = project.tree(file)
+    local stack = { tree.index[row.added] }
+    while #stack > 0 do
+      local node = table.remove(stack)
+      if node then
+        if rows.hasAnyLock(file, node.path) then
+          return "Locked in Inspector"
+        end
+        for _, child in ipairs(node.children or {}) do
+          stack[#stack + 1] = child
+        end
+      end
+    end
+    return nil
   end
-  return rows.isLocked(file, { row.path }, keys) and "Locked in Inspector" or nil
+  if row.type and not row.names then
+    return rows.hasLockedAtOrInside(file, { row.path }, row.type) and "Locked in Inspector" or nil
+  end
+  for _, name in ipairs(row.fields or row.names or {}) do
+    local key = row.type and row.type .. "." .. name or name
+    if rows.hasLockedAtOrInside(file, { row.path }, key) then
+      return "Locked in Inspector"
+    end
+  end
+  return nil
 end
 
 -- Whether a row is of what an instance keeps as its own.
@@ -572,7 +595,7 @@ function List:revertButton(row, locked)
     local node = project.tree(self.file).index[row.path]
     local neededBy = node and project.neededBy(node, row.type, self.file) or {}
     tooltip = "Remove the component"
-    why = #neededBy > 0 and rows.needsIt(neededBy) or nil
+    why = locked or (#neededBy > 0 and rows.needsIt(neededBy) or nil)
   end
   return ui.button({ { icon = "reset" } }, { id = row.id .. ":reset", disabled = why ~= nil, tooltip = why or tooltip, onClick = function()
     project.revert(self.file, { row }, row.label)

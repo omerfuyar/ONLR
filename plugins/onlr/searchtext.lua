@@ -19,6 +19,8 @@ local LONGEST = 2000 -- the most characters of a line that a result has, as a fi
 ---@field text string
 ---@field lower string? the same in small letters, once they are searched
 ---@field items onlr.editor.Found[]? the results that the lines are, in a node file and a graph; those of a script are made as they are found
+---@field lowerLabels string[]? each item's label in small letters, once searched
+---@field lowerPlaces string[]? each item's detail and "text" in small letters, once searched
 
 -- What is kept of the files: the scripts' texts by their paths, until a file may have changed on disk; the graphs', until anything changed;
 -- and a node file's by its tree, which every change of a component's value makes anew.
@@ -215,7 +217,38 @@ function searchtext.find(query, paths, limit, known)
   local groups = { {}, {}, {} } ---@type onlr.editor.Found[][]
   for _, path in ipairs(paths) do
     local texts = #groups[1] < limit and searchtext.of(path) or nil
-    if texts then
+    if texts and texts.items then
+      local labels, places = texts.lowerLabels, texts.lowerPlaces
+      if not labels or not places then
+        labels, places = {}, {}
+        for i, item in ipairs(texts.items) do
+          labels[i] = item.label:lower()
+          places[i] = item.detail:lower() .. "\ntext"
+        end
+        texts.lowerLabels, texts.lowerPlaces = labels, places
+      end
+      for i, item in ipairs(texts.items) do
+        local label, place = labels[i], places[i]
+        local group
+        if label:find(query, 1, true) then
+          group = groups[1]
+        elseif holds(label, all) then
+          group = groups[2]
+        else
+          local words = {}
+          for _, word in ipairs(all) do
+            words[#words + 1] = not place:find(word, 1, true) and word or nil
+          end
+          words = words[1] and words or all
+          if holds(label, words) then
+            group = groups[3]
+          end
+        end
+        if group and #group < limit then
+          group[#group + 1] = not known[item.detail] and item or nil
+        end
+      end
+    elseif texts then
       -- the words that a line must hold: those that its place does not, or all when the place holds each
       local place, words = path:lower() .. "\ntext", {}
       for _, word in ipairs(all) do
