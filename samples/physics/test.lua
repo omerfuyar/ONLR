@@ -464,18 +464,20 @@ check.run(function()
     onlr.layers.register("lazyDir", { symmetric = true })
   end, "already loaded as directed", "registering symmetric after directed load fails")
   -- Runtime errors report the caller's file and line instead of stripping location (error level 2/3).
-  local okIdx, errIdx = pcall(function()
-    onlr.layers.index("missingLayer")
-  end)
-  check.ok(not okIdx and tostring(errIdx):find("test.lua:", 1, true) ~= nil,
-    "layers.index error reports caller file and line: " .. tostring(errIdx))
-  local okSet, errSet = pcall(function()
+  local function checkCallerLine(fn, label)
+    local ok, err = pcall(fn)
+    check.ok(not ok and tostring(err):find("test.lua:", 1, true) ~= nil, label .. ": " .. tostring(err))
+  end
+  checkCallerLine(function() onlr.layers.index("missingLayer") end, "layers.index reports caller file/line")
+  checkCallerLine(function() onlr.layers.bit("missingLayer") end, "layers.bit reports caller file/line")
+  checkCallerLine(function() onlr.layers.mask("", "player") end, "layers.mask reports caller file/line")
+  checkCallerLine(function() onlr.layers.get("collisions", "missingLayer", "player") end, "layers.get reports caller file/line")
+  checkCallerLine(function()
     local bad ---@type any
     bad = "yes"
     onlr.layers.set("collisions", "player", "enemy", bad)
-  end)
-  check.ok(not okSet and tostring(errSet):find("test.lua:", 1, true) ~= nil,
-    "layers.set error reports caller file and line: " .. tostring(errSet))
+  end, "layers.set reports caller file/line")
+  checkCallerLine(function() onlr.layers.version("") end, "layers.version reports caller file/line")
 
   -- Gear joint syncs via physics.world even when held1's body is paused, and drawMarks handles joint1 == nil cleanly.
   local gAnc = tree.newNode("GearAnchorP2")

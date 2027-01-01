@@ -240,7 +240,8 @@ end
 ---@param name string
 ---@return integer
 function layers.index(name)
-  return requireIndex(name)
+  -- Parentheses prevent tail-call elimination so requireIndex's error level 3 points at the caller.
+  return (requireIndex(name))
 end
 
 ---Single-bit mask (1, 2, 4, ..., 32768) for a declared layer.
