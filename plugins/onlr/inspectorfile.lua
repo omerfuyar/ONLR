@@ -17,6 +17,7 @@ local applybase = require("applybase")
 local instanceChanges = require("changes")
 local rows = require("inspectorrows")
 local anchors = require("anchors")
+local setby = require("setby")
 local scripttemplates = require("scripttemplates")
 
 local STYLES = ui.styles()
@@ -634,9 +635,9 @@ function inspectorfile.build(self, out)
           end
         end
         local function sized(name, value, of)
-          local why = anchors.setsIt(nodes, typeName, name)
+          local why = setby.why(nodes, typeName, name)
           if why then
-            -- as large as the anchor makes it, where the node view shows it
+            -- as large as the component that sets it makes it, where the node view shows it
             local placed = #paths == 1 and nodeview.placed(file, paths[1])
             value = placed and anchors.boxOf(placed)[name == "width" and 3 or 4] or value
           end

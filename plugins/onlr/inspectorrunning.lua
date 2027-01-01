@@ -12,6 +12,7 @@ local tags = require("tags")
 local changes = require("runningchanges")
 local rows = require("inspectorrows")
 local anchors = require("anchors")
+local setby = require("setby")
 
 local STYLES = ui.styles()
 local FIELDS = rows.FIELDS
@@ -214,7 +215,7 @@ function inspectorrunning.build(self, out)
       if spec then
         local parts = {}
         for _, one in ipairs({ decl, other }) do
-          local why = anchors.setsIt({ node }, typeName, one.name, true)
+          local why = setby.why({ node }, typeName, one.name, true)
           local settled = rows.settleAngles(one, holds)
           local control = pairNumber(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), settled)
           parts[#parts + 1] = labelled(shortLabel(one.name), why or (one.options or {}).description or format.words(one.name),

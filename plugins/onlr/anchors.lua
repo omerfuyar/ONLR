@@ -154,15 +154,16 @@ end
 -- its height; nil for one of other sides, or without a shape that has a height.
 ---@param node onlr.editor.Node?
 ---@param sides string[]
+---@param heightOf fun(node: onlr.editor.Node): number? how high its shape shows, nil for one that no view shows
 ---@return number? top
 ---@return number? height
-local function spanOf(node, sides)
+local function spanOf(node, sides, heightOf)
   local own, shape = anchors.sidesOf(node), node and node.components[SHAPE]
   local values = shape and shape.values
   if not node or not own or own[1] ~= sides[1] or own[2] ~= sides[2] or not values or (values.kind or "rectangle") ~= "rectangle" then
     return nil
   end
-  local height = (tonumber(values.height) or 32) * math.abs(node.sclY)
+  local height = (heightOf(node) or tonumber(values.height) or 32) * math.abs(node.sclY)
   return node.posY - height * (ALONG[sides[2]] or 0), height
 end
 
@@ -173,14 +174,15 @@ end
 ---@param gap number the room between two
 ---@param others onlr.editor.Node[] the nodes beside it, of its node file's tree
 ---@param node onlr.editor.Node? of them, the one that it goes beside
-function anchors.placeFree(entry, height, gap, others, node)
+---@param heightOf fun(node: onlr.editor.Node): number? how high a node's shape shows, as a suit.layout with Fit makes it, where that is known
+function anchors.placeFree(entry, height, gap, others, node, heightOf)
   local values = resolve.component(entry, ANCHOR)
   if not values or values.enabled == false then
     return
   end
   local sides = { values.align or "left", values.valign or "top" }
   local beside = node and anchors.sidesOf(node)
-  local top, tall = spanOf(node, beside or {})
+  local top, tall = spanOf(node, beside or {}, heightOf)
   if top and beside and beside[2] ~= "stretch" then
     sides[2] = beside[2]
     if beside[1] ~= "stretch" then
@@ -195,7 +197,7 @@ function anchors.placeFree(entry, height, gap, others, node)
   while moved do
     moved = false
     for _, other in ipairs(others) do
-      local theirs, size = spanOf(other, sides)
+      local theirs, size = spanOf(other, sides, heightOf)
       if theirs and at < theirs + size and at + height > theirs then
         at, moved = up and theirs - gap - height or theirs + size + gap, true
       end
@@ -256,17 +258,6 @@ function anchors.describe(nodes, field, live)
       return side == "stretch" and MARGINS[i] or POSITIONS[side]
     end
   end
-end
-
----What the inspector says of a property that the nodes' anchors set, the width or the height of a shape that they stretch; nil for any other.
----@param nodes table[]
----@param typeName string
----@param name string
----@param live boolean?
----@return string?
-function anchors.setsIt(nodes, typeName, name, live)
-  local i = typeName == SHAPE and (name == "width" and 1 or name == "height" and 2) or nil
-  return i and common(nodes, i, live) == "stretch" and ("onlr.anchor stretches it: %s is stretch"):format(format.words(AXES[i].name)) or nil
 end
 
 return anchors

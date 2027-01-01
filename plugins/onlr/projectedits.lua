@@ -922,13 +922,14 @@ end
 ---Whether a node takes what is put on it (DESIGN 6.5): true for one with a component that arranges the nodes under it, such as suit.layout,
 ---false for one that is whole by itself, such as a button, and nil for any other, so far as the preview answered of its types.
 ---@param node onlr.editor.Node
----@return boolean?
+---@return boolean? holds
+---@return string? way "row" or "column", for a type that says which
 local function holds(node)
   local says
   for name, component in pairs(node.components) do
     local info = cache.P and cache.P.types[name]
     if info and info.holds and component.values.enabled ~= false then
-      return true
+      return true, type(info.holds) == "string" and resolve.withDefaults(component.values, info)[info.holds] or nil
     elseif info and info.holds == false then
       says = false
     end

@@ -29,4 +29,7 @@ same changes:
 5. In `theme.lua`, `theme.Input` draws the box around a candidate text, which an input method offers while one types, only while
    there is one, `if ctw > 0 then`. Without one its box had no width, and was a line after the text of every field, like a cursor.
 
+6. In `core.lua`, `suit:setActive(id)` sets the widget that the pointer holds, `self.active = id`. It returned whether there was one,
+   and set nothing. A `suit.layout` that scrolls takes the pointer from a button or a slider with it, once a press becomes a drag.
+
 Then run the `interface` sample's test.

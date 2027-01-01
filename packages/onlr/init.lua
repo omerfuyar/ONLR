@@ -37,7 +37,8 @@ onlr.save = require("onlr.library.save")
 -- layers reads manifest.lua's named layers and interaction matrices, such as collisions and shadows (DESIGN 3.2, 7.2)
 onlr.layers = require("onlr.library.layers")
 
--- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name.
+-- The fields of the manifest that are ONLR's own. Every other field is one of LÖVE's settings, under LÖVE's name, or a matrix of layers that a
+-- script reads by its name (onlr.layers), which LÖVE does not know.
 local OWN = {
   format = true, name = true, id = true, gameVersion = true, loveVersion = true, startNode = true, topNode = true,
   window = true, defaultFilter = true, fixedRate = true, exclude = true, orientation = true, android = true,
@@ -76,7 +77,7 @@ function onlr.conf(t)
     t.window[key] = value
   end
   for key, value in pairs(manifest) do
-    if not OWN[key] then
+    if not OWN[key] and t[key] ~= nil then
       if type(value) == "table" and type(t[key]) == "table" then
         for k, v in pairs(value) do
           t[key][k] = v

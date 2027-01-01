@@ -1,6 +1,8 @@
 -- The component type suit.layout: places direct child nodes in a column or row so menus and panels need no
--- coordinates typed by hand, and stretches SUIT widgets and nested layouts across the cross axis (DESIGN 11.13).
+-- coordinates typed by hand, and stretches SUIT widgets and nested layouts across the cross axis. With Fit it makes its node's shape as large as
+-- what it holds, and it scrolls what does not fit (DESIGN 11.13).
 local onlr = require("onlr")
+local scroll = require("suit.scroll")
 local widget = require("suit.widget")
 
 ---@class suit.layout : onlr.Component
@@ -9,10 +11,23 @@ local widget = require("suit.widget")
 ---@field padding {x: number, y: number}
 ---@field align "stretch"|"start"|"center"|"end"
 ---@field justify "start"|"center"|"end"
+---@field fit boolean
+---@field largest {x: number, y: number}
+---@field scroll boolean
+---@field space number[]? the drawing's space as it was last drawn while it scrolled (suit.widget)
+---@field _most number? how many pixels of what it holds do not fit, 0 for none; nil until it arranged them
+---@field _at number? how far it is scrolled, and how far it goes
+---@field _goal number?
+---@field _rate number? how fast it goes there
+---@field _wanted onlr.Node? the node to show, once it arranged what it holds
+---@field _beneath suit.widget? the widget under the pointer that was drawn before it
+---@field _transform love.Transform?
 ---@field _layoutW number? width override from an enclosing suit.layout when stretching
 ---@field _layoutH number? height override from an enclosing suit.layout when stretching
 ---@field _bounds number[]? computed { x, y, w, h } in local space
 ---@field _size number[]? the same, of the last time that it was measured, which may be for another size than it gets
+---@field _own number[]? the same, as large as it is by itself, and the pass that measured it so
+---@field _ownPass number?
 ---@field _items suit.LayoutItem[]? the children that it arranges, kept so a frame makes no table for each
 ---@field _managed table<onlr.Node, number>? the children that have stretch overrides from this layout, each with its size across
 local Layout = {}
@@ -26,23 +41,46 @@ local Layout = {}
 ---@field h number
 
 Layout.description = "Arranges direct child nodes in a column or row, sizing them to this node's onlr.shape when stretched."
-Layout.editorHolds = true -- what is dropped on its node in the editor goes under it, at its place in the row (DESIGN 6.5)
+Layout.needs = { { "onlr.shape", when = { fit = true } } }
+Layout.editorSets = {
+  { "onlr.shape", "width", when = { fit = true } },
+  { "onlr.shape", "height", when = { fit = true } },
+}
+Layout.editorHolds = "direction" -- what is dropped on its node in the editor goes under it, at its place in the row or column (DESIGN 6.5)
 
 Layout.direction = onlr.property.choice("column", { choices = { "column", "row" }, description = "Direction to arrange child nodes" })
 Layout.gap = onlr.property.number(8, { min = 0, description = "Space between child nodes in pixels" })
 Layout.padding = onlr.property.vector(0, 0, { description = "Horizontal and vertical inner padding in pixels" })
 Layout.align = onlr.property.choice("stretch", { choices = { "stretch", "start", "center", "end" }, description = "Where child nodes stand across the row or column; stretch fills it" })
 Layout.justify = onlr.property.choice("start", { choices = { "start", "center", "end" }, description = "Where child nodes stand along the row or column, when this node's shape has room left" })
+Layout.fit = onlr.property.bool(false, { description = "Make the node's shape as large as what it holds. An empty one keeps its own size" })
+Layout.largest = onlr.property.vector(0, 0, {
+  when = { fit = true },
+  description = "The largest width and height in pixels. What does not fit scrolls. 0 has no limit",
+})
+Layout.scroll = onlr.property.bool(false, { when = { fit = false }, description = "Scroll what does not fit into the node's shape" })
 
--- This layout's container rectangle in local space: from onlr.shape, overridden on any axis stretched by a parent layout.
-local function containerRect(self)
+-- Which sides of its node's shape Fit sets: none of a shape that is no rectangle, and none that the node's onlr.anchor stretches.
+---@return boolean wide, boolean high
+local function fitted(self, shape)
+  if not self.fit or not shape or shape.kind ~= "rectangle" or not shape:isEnabled() then
+    return false, false
+  end
+  local anchor = self.node.components.onlr.anchor
+  local on = anchor ~= nil and anchor:isEnabled()
+  return not (on and anchor.align == "stretch"), not (on and anchor.valign == "stretch")
+end
+
+-- This layout's container rectangle in local space: from onlr.shape, but for the sides that Fit sets by what it holds, and overridden on any axis
+-- stretched by a parent layout.
+local function containerRect(self, wide, high)
   local x, y, w, h = 0, 0, nil, nil
   local shape = self.node.components.onlr.shape
   if shape then
     local sx, sy, sw, sh = shape:bounds()
     x, y = sx or 0, sy or 0
-    w = sw and sw > 0 and sw or nil
-    h = sh and sh > 0 and sh or nil
+    w = not wide and sw and sw > 0 and sw or nil
+    h = not high and sh and sh > 0 and sh or nil
   end
   if self._layoutW and self._layoutW > 0 then
     w = self._layoutW
@@ -51,15 +89,6 @@ local function containerRect(self)
     h = self._layoutH
   end
   return x, y, w, h
-end
-
--- The suit.layout of a node that runs, or nil.
----@param node onlr.Node
----@return suit.layout?
-local function layoutOn(node)
-  local own = rawget(node.components, "suit")
-  local layout = own and rawget(own, "layout")
-  return layout and layout:isEnabled() and layout or nil
 end
 
 -- Whether a layout arranges a child: one that is there, and has no onlr.anchor of its own, by which a button to close the menu stands in
@@ -135,9 +164,9 @@ end
 local function measure(item, shown, sizing)
   local child = item.node
   local changed = false
-  local sub = layoutOn(child)
+  local sub = widget.layoutOn(child)
   if sub then
-    changed = sub:_place(shown, sizing)
+    changed = sub:_arrange(shown, sizing)
     local size = sub._size or {}
     x1, y1, x2, y2 = nil, nil, nil, nil
     add(size[1], size[2], size[3], size[4])
@@ -180,15 +209,33 @@ function Layout:arrange()
   self:_place()
 end
 
--- Arranges the children. Returns whether one of them, or of those that they arrange, has another place or another size than before.
+-- How often a layout that no other arranges was arranged. In one pass, a layout is as large by itself each time that it is asked, and one in
+-- many others is asked often.
+local pass = 0
+
+-- Arranges the children, and all that they arrange. Returns whether one of them has another place or another size than before.
+---@param shown boolean? for the node view, where a child that a component moves now is left where it is
+---@return boolean
+function Layout:_place(shown)
+  pass = pass + 1
+  return self:_arrange(shown)
+end
+
+-- The part of a pass that is this layout's.
 ---@param shown boolean? for the node view, where a child that a component moves now is left where it is
 ---@param sizing boolean? only work out how large the layout is, as it is before the layout above it gives it a size
 ---@return boolean
-function Layout:_place(shown, sizing)
+function Layout:_arrange(shown, sizing)
+  local byItself = sizing and not self._layoutW and not self._layoutH
+  if byItself and self._ownPass == pass then
+    for i = 1, 4 do
+      self._size[i] = self._own[i]
+    end
+    return false
+  end
   local isRow = self.direction == "row"
   local gap = math.max(0, self.gap or 0)
   local padX, padY = self.padding.x, self.padding.y
-  local cx, cy, cw, ch = containerRect(self)
   local changed = false
 
   local items, managed = self._items or {}, self._managed or {}
@@ -213,6 +260,14 @@ function Layout:_place(shown, sizing)
     end
   end
 
+  local shape = self.node.components.onlr.shape
+  local wide, high = fitted(self, shape)
+  if count == 0 and shape then
+    shape:holdSize(self, "width", wide and self._layoutW or nil)
+    shape:holdSize(self, "height", high and self._layoutH or nil)
+    wide, high = false, false
+  end
+  local cx, cy, cw, ch = containerRect(self, wide, high)
   local containerCross, containerMain
   if isRow then
     containerCross, containerMain = ch, cw
@@ -221,6 +276,11 @@ function Layout:_place(shown, sizing)
   end
   local crossPad = isRow and padY or padX
   local crossInner = containerCross and math.max(0, containerCross - 2 * crossPad)
+  -- the largest that Fit lets it become, across and along
+  local largestCross, largestMain = 0, 0
+  if self.fit then
+    largestCross, largestMain = isRow and self.largest.y or self.largest.x, isRow and self.largest.x or self.largest.y
+  end
 
   local stretched = self.align == "stretch"
   if not stretched or not crossInner then
@@ -230,6 +290,9 @@ function Layout:_place(shown, sizing)
       stretch(item.node, nil, nil)
       changed = measure(item, shown, sizing or stretched) or changed
       widest = math.max(widest, isRow and item.h or item.w)
+    end
+    if largestCross > 0 then
+      widest = math.min(widest, math.max(0, largestCross - 2 * crossPad))
     end
     crossInner = crossInner or widest
   end
@@ -254,10 +317,26 @@ function Layout:_place(shown, sizing)
   end
 
   local mainPad = isRow and padX or padY
+  if not containerMain and largestMain > 0 and totalMain + 2 * mainPad > largestMain then
+    containerMain = largestMain
+  end
   local mainInner = containerMain and math.max(0, containerMain - 2 * mainPad) or totalMain
 
   local mainOffset = 0
-  if self.justify == "center" then
+  local most = (self.fit or self.scroll) and totalMain - mainInner or 0
+  -- less than half a pixel is a sum of fractions
+  most = most >= 0.5 and most or 0
+  if not sizing then
+    local scrolls = most > 0
+    if scrolls ~= ((self._most or 0) > 0) then
+      self.node:setGroup(self, scrolls)
+      changed = true
+    end
+    mainOffset = -scroll.place(self, items, gap, mainInner, most, shown)
+  end
+  if most > 0 then
+    -- it starts at its start, whatever it does with room that is left
+  elseif self.justify == "center" then
     mainOffset = (mainInner - totalMain) / 2
   elseif self.justify == "end" then
     mainOffset = mainInner - totalMain
@@ -290,13 +369,24 @@ function Layout:_place(shown, sizing)
     cursor = cursor + itemMain + gap
   end
 
-  local finalW = cw or (isRow and (totalMain + 2 * padX) or (crossInner + 2 * padX))
-  local finalH = ch or (isRow and (crossInner + 2 * padY) or (totalMain + 2 * padY))
+  local finalW = isRow and (containerMain or totalMain + 2 * padX) or cw or crossInner + 2 * padX
+  local finalH = isRow and (ch or crossInner + 2 * padY) or containerMain or totalMain + 2 * padY
   local size = self._size or {}
   self._size = size
   size[1], size[2], size[3], size[4] = cx, cy, finalW, finalH
+  if byItself then
+    local own = self._own or {}
+    self._own, self._ownPass = own, pass
+    for i = 1, 4 do
+      own[i] = size[i]
+    end
+  end
   if sizing then
     return false
+  end
+  if shape and count > 0 then
+    shape:holdSize(self, "width", wide and finalW or nil)
+    shape:holdSize(self, "height", high and finalH or nil)
   end
   local b = self._bounds or {}
   self._bounds = b
@@ -310,27 +400,96 @@ end
 -- Whether the layout above this one arranges it, with its own children, in the same frame.
 local function isNested(self)
   local parent = self.node:getParent()
-  return parent ~= nil and layoutOn(parent) ~= nil and isArranged(self.node)
+  return parent ~= nil and widget.layoutOn(parent) ~= nil and isArranged(self.node)
+end
+
+-- It draws as a group only while it scrolls, which it finds out as it arranges what it holds (DESIGN 5).
+function Layout:load()
+  self.node:setGroup(self, false)
 end
 
 function Layout:start()
   self:_place()
 end
 
-function Layout:update()
+function Layout:update(dt)
+  scroll.update(self, dt)
   if not isNested(self) then
     self:_place()
   end
 end
 
+Layout.lateUpdate = scroll.endFrame
+Layout.wheelmoved = scroll.wheel
+Layout.drawTree = scroll.draw
+
+-- The node view shows a list as the game does, and scrolls it to the node that is chosen, such as in the node hierarchy (DESIGN 6.5, 11.13).
+Layout.drawTreeEditor = scroll.drawCut
+
+function Layout:cutsTree()
+  return (self._most or 0) > 0
+end
+
+function Layout:revealEditor(node)
+  self._wanted = node
+end
+
+-- Gives the shape back the size that Fit took.
+local function release(self)
+  local shape = self.node.components.onlr.shape
+  if shape then
+    shape:holdSize(self, "width", nil)
+    shape:holdSize(self, "height", nil)
+  end
+end
+
+-- Turned off by a script, it gives the shape its own size. A node that is turned off keeps what it has until it shows again.
 function Layout:disable()
   for child in pairs(self._managed or {}) do
     stretch(child, nil, nil)
   end
   self._managed, self._bounds = nil, nil
+  if not self:isEnabled() then
+    release(self)
+  end
+end
+
+Layout.destroy = release
+
+---How far it is scrolled, in pixels, and how far it can be: 0 when all fits.
+---@return number at, number most
+function Layout:getScroll()
+  return self._at or 0, self._most or 0
+end
+
+---Scrolls to a place at once, such as the top, 0.
+---@param pixels number how far from the start
+function Layout:setScroll(pixels)
+  if type(pixels) ~= "number" then
+    error("suit.layout:setScroll takes a number of pixels, not " .. type(pixels), 2)
+  end
+  self._goal = math.max(0, math.min(self._most or pixels, pixels))
+  self._at = self._goal
+end
+
+---Scrolls to a node under it, as to the last line of a chat. A layout around it goes to the node too.
+---@param node onlr.Node
+function Layout:scrollTo(node)
+  local above = type(node) == "table" and node.getParent and node:getParent()
+  while above and above ~= self.node do
+    above = above:getParent()
+  end
+  if not above then
+    error(("suit.layout on %s: scrollTo takes a node that is under it"):format(tostring(self.node.name)), 2)
+  end
+  scroll.reveal(node)
 end
 
 function Layout:loadEditor()
+  if not self:isEnabled() then
+    release(self)
+  end
+  self.node:setGroup(self, (self._most or 0) > 0)
   self:_place()
 end
 

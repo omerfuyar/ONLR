@@ -68,6 +68,10 @@ function Core:setHovered(id) end
 ---@return boolean
 function Core:anyHovered() end
 
+---Gives a widget the pointer until its button is let go, and takes it from the one that had it. ONLR's copy mends it (library/ONLR.md).
+---@param id any
+function Core:setActive(id) end
+
 ---Makes the next ask of a widget a click of it.
 ---@param id any
 function Core:setHit(id) end

@@ -28,7 +28,8 @@ end
 ---their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, resetEditor(), which it calls when they stop
 ---moving, to put back what updateEditor changed on the node, bounds(), drawBounds(), which gives the area that drawEditor or draw
 ---covers when it reaches past bounds (or nil when unbounded), drawEditor(chosen), which draws how it looks, and drawMarks(chosen),
----which draws what only the editor shows, such as a camera's frame.
+---which draws what only the editor shows, such as a camera's frame. One that scrolls its nodes has cutsTree(), true while it cuts them at its
+---node's bounds, and revealEditor(node), which scrolls to a node under it that was chosen.
 ---A type names the types that it needs on its node: Type.needs = { "bump.body" }.
 ---Its properties are plain fields, which other components read and set too: other.components.coin.worth.
 ---A type does not inherit another: the colon in a type's annotation only tells a code editor
@@ -39,7 +40,8 @@ end
 ---@field editorIcon? string the icon that the node view shows for its node when the node has nothing to see, such as "onlr.sound" (DESIGN 6.5)
 ---@field editorStates? boolean true for a state machine, whose states and events the editor's States workspace draws and edits (DESIGN 6.5)
 ---@field editorAnimations? boolean true for animations of a sheet's frames, which the editor's Animation workspace draws and edits (DESIGN 6.5)
----@field editorHolds? boolean true for a type that arranges the nodes under its own, such as a row of buttons, so what is dropped on its node in the editor goes under it; false for one that is whole by itself, such as a button, so what is added to it goes beside it (DESIGN 6.5)
+---@field editorHolds? boolean|string true for a type that arranges the nodes under its own, such as a row of buttons, so what is dropped on its node in the editor goes under it, or the name of its choice property that says "row" or "column", so the editor knows which; false for one that is whole by itself, such as a button, so what is added to it goes beside it (DESIGN 6.5)
+---@field editorSets? {[1]: string, [2]: string, when?: table<string, any>}[] the properties of other types on its node that its components set while they run, such as a shape's width, which the editor shows as they set them and does not let change (DESIGN 6.5)
 ---@field needs? (string|string[]|{[1]: string|string[], where?: "node"|"above"|"tree", when?: table<string, any>})[] the types that its components need on their node, on their node or above it, or somewhere in the tree (DESIGN 6.6)
 ---@field conflicts? string[] the types that conflict with its type on a node (DESIGN 6.6)
 ---@field isEnabled fun(self: onlr.Component): boolean whether the component is on. It runs when it is on and its node is active.
@@ -68,7 +70,8 @@ end
 ---@field icon string? the icon that its editorIcon names for the node view (DESIGN 6.5)
 ---@field states true? whether its editorStates says that it is a state machine (DESIGN 6.5)
 ---@field animations true? whether its editorAnimations says that it plays the frames of a sheet (DESIGN 6.5)
----@field holds boolean? what its editorHolds says: whether its node takes what is put on it in the editor; nil for a type that says nothing
+---@field holds boolean|string? what its editorHolds says: whether its node takes what is put on it in the editor; nil for a type that says nothing
+---@field sets {type: string, property: string, when: table<string, any>?}[]? what its editorSets says that its components set of others (DESIGN 6.5)
 ---@field properties {name: string, decl: onlr.Declaration}[] in the order its file declares them
 ---@field needs onlr.Need[] the normalized needs of its components: { types, where, when? } (DESIGN 6.6)
 ---@field conflicts string[] the types that conflict with it on a node (DESIGN 6.6)
@@ -77,13 +80,13 @@ end
 ---@field walkedVersion integer?
 
 -- Names that a property cannot have, since a component or its type has them (DESIGN 6.2).
-local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorHolds = true, needs = true, conflicts = true,
-  isEnabled = true, setEnabled = true }
+local RESERVED = { enabled = true, node = true, description = true, editorIcon = true, editorStates = true, editorAnimations = true, editorHolds = true, editorSets = true,
+  needs = true, conflicts = true, isEnabled = true, setEnabled = true }
 
 -- Names that the engine calls: a property's default would stand where the engine looks for a function (DESIGN 6.2, 6.3).
 local CALLED = {}
 for name in ([[load enable start fixedUpdate update lateUpdate draw drawTree disable destroy nodePaused nodeResumed bounds drawBounds drawEditor drawMarks
-  drawTreeEditor loadEditor updateEditor resetEditor quit]]):gmatch("%a+") do
+  drawTreeEditor cutsTree loadEditor updateEditor resetEditor revealEditor quit]]):gmatch("%a+") do
   CALLED[name] = true
 end
 
@@ -159,6 +162,35 @@ local function refusesAnimations(t, properties)
   elseif not hasFields(kinds, { first = "string" }) then
     return "the property first, a string"
   end
+end
+
+-- What a type's editorSets says, as the editor gets it (DESIGN 6.5); nil for a type without it.
+---@param t table
+---@param file string
+---@return {type: string, property: string, when: table<string, any>?}[]?
+local function setsOf(t, file)
+  local says = rawget(t, "editorSets")
+  if says == nil then
+    return nil
+  end
+  local out = {}
+  for i, entry in ipairs(type(says) == "table" and says or {}) do
+    if type(entry) ~= "table" or type(entry[1]) ~= "string" or type(entry[2]) ~= "string" then
+      out = {}
+      break
+    end
+    local why = entry.when ~= nil and property.validateWhen(entry.when, ("editorSets %s %s when"):format(entry[1], entry[2]), function(name)
+      return property.isDeclaration(rawget(t, name))
+    end)
+    if why then
+      error(("%s: %s"):format(file, why), 0)
+    end
+    out[i] = { type = entry[1], property = entry[2], when = entry.when }
+  end
+  if not out[1] then
+    error(('%s: editorSets is a list of a type\'s name and its property\'s, such as { { "onlr.shape", "width", when = { fit = true } } }'):format(file), 0)
+  end
+  return out
 end
 
 -- What a type says for a workspace of the editor's that draws its values (DESIGN 6.5): the name that says it, what it is true for, the
@@ -523,12 +555,14 @@ function component.read(name, file, t)
     error(('%s: editorIcon is an icon\'s name, such as "onlr.sound"'):format(file), 0)
   end
   local holds = rawget(t, "editorHolds")
-  if holds ~= nil and type(holds) ~= "boolean" then
-    error(("%s: editorHolds is true for a type that arranges the nodes under its own, false for one that holds none, or left out"):format(file), 0)
+  local says = type(holds) == "string" and rawget(t, holds) or nil
+  local isChoice = property.isDeclaration(says) and says.kind == "choice"
+  if holds ~= nil and type(holds) ~= "boolean" and not isChoice then
+    error(('%s: editorHolds is true for a type that arranges the nodes under its own, or the name of its choice property that says "row" or "column"; false for one that holds none; or left out'):format(file), 0)
   end
   local info = {
     name = name, table = t, file = file, description = (desc ~= "" and desc or nil), icon = (icon ~= "" and icon or nil), holds = holds,
-    properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
+    sets = setsOf(t, file), properties = {}, needs = {}, conflicts = {}, meta = { __index = t },
   }
   for _, editor in ipairs(EDITORS) do
     local says = rawget(t, editor.name)

@@ -54,7 +54,7 @@ function suit:wasHovered(id)
 end
 
 function suit:setActive(id)
-	return self.active ~= nil
+	self.active = id -- ONLR: was return self.active ~= nil, which set nothing
 end
 
 function suit:anyActive()

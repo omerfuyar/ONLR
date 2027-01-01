@@ -26,6 +26,7 @@ local life = {}
 ---@field removing boolean node:removeComponent was called on it
 ---@field removed boolean it was taken out, or is being taken out, of the tree
 ---@field holds string[] the keys of the files that it holds
+---@field ungrouped boolean? its drawTree draws no group now (node:setGroup)
 ---@field entry table? its entry in its group's order of drawing
 ---@field listed integer? the build of the lists that holds it, which is listsBuild while it is in them
 ---@field shown integer? the build of the draw groups that holds its entry, which is drawBuild while it is in them
@@ -101,6 +102,23 @@ function life.zChanged()
   drawDirty = true
 end
 
+-- Whether a component draws its node and all under it as a group: its type has drawTree, and it did not turn that off (node:setGroup).
+---@param r onlr.Record
+---@return boolean
+local function isGroup(r)
+  return r.type.table.drawTree ~= nil and not r.ungrouped
+end
+
+---Turns the group that a component's drawTree draws on or off (node:setGroup).
+---@param r onlr.Record
+---@param on boolean
+function life.setGroup(r, on)
+  if r.ungrouped ~= not on then
+    r.ungrouped = not on
+    drawDirty = drawDirty or r.drawn
+  end
+end
+
 -- The records of a node and all under it, in the tree's order.
 local function collect(node, out)
   for _, r in ipairs(node._records) do
@@ -168,7 +186,7 @@ local function refresh(r)
     if r.drawn then
       r.drawn = false
       -- a draw is passed over where it stands, but a group's drawTree draws the group whole
-      if r.type.table.drawTree then
+      if isGroup(r) then
         drawDirty = true
       elseif r.shown == drawBuild then
         drawStale = drawStale + 1
@@ -740,7 +758,7 @@ local function rebuildDraw()
     local trees
     for i = 1, #records do
       local r = records[i]
-      if r.drawn and r.type.table.drawTree then
+      if r.drawn and isGroup(r) then
         trees = trees or {}
         trees[#trees + 1] = r
       end
@@ -787,7 +805,7 @@ end
 -- Else the groups are built again, as they are after many stopped.
 local function drawsAsGroup(node)
   for _, other in ipairs(node._records) do
-    if other.drawn and other.type.table.drawTree then
+    if other.drawn and isGroup(other) then
       return true
     end
   end
@@ -802,7 +820,7 @@ function show(r)
     return
   end
   local functions = r.type.table
-  if functions.drawTree or drawStale > 64 + shown / 4 then
+  if isGroup(r) or drawStale > 64 + shown / 4 then
     drawDirty = true
     return
   elseif not functions.draw then

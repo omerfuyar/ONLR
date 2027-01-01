@@ -18,6 +18,7 @@ local onlr = require("onlr")
 ---@field private _flat number[]? the points as one list, x, y, x, y, which drawShape fills again at each draw
 ---@field private _mesh love.Mesh? the filled shape, whose UV goes from 0 to 1 across its bounds, made again when the shape changes
 ---@field private _drawn number[]? the values that the mesh was made of, to tell when the shape changed
+---@field private _held table<string, { by: table?, own: number, set: number }>? the sides whose size another component says now
 local Shape = {}
 
 Shape.description = "2D shape outline used for drawing, collision, and shadows."
@@ -37,6 +38,32 @@ Shape.origin = onlr.property.vector(0, 0, {
   when = { kind = { "rectangle", "circle" } },
   description = "Local origin offset of the shape",
 })
+
+---Gives a rectangle the width or the height that another component of its node says, as an onlr.anchor that stretches it does, and for nil its own
+---again. The size that the shape has of its own is kept meanwhile: one that a script sets now is its own from then on (DESIGN 10).
+---@param by onlr.Component the component that says it, whose nil gives back what it said and nothing else
+---@param side "width"|"height"
+---@param size number?
+function Shape:holdSize(by, side, size)
+  local all = self._held
+  local held = all and all[side]
+  if size then
+    if not held then
+      self._held = all or {}
+      held = { own = self[side], set = self[side] }
+      self._held[side] = held
+    end
+    if not held.by or self[side] ~= held.set then
+      held.own = self[side]
+    end
+    held.by, held.set, self[side] = by, size, size
+  elseif held and held.by == by then
+    if self[side] == held.set then
+      self[side] = held.own
+    end
+    held.by = nil
+  end
+end
 
 ---Get the shape geometry in local node space.
 ---@return onlr.Outline

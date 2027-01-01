@@ -42,8 +42,8 @@ local function rectIn(place, placed)
 end
 
 -- The place among the nodes that a node arranges for a point in its space, before the first of them whose middle is past the point, and the line
--- that marks it. Whether they stand side by side or below each other shows in where they are; for one alone, in the side of the node that it
--- fills less. Nothing for a node that holds none yet.
+-- that marks it. Whether they stand side by side or below each other is what the arranging component says, or else shows in where they are; for one
+-- alone, in the side of the node that it fills less. Nothing for a node that holds none yet.
 ---@param self onlr.editor.View
 ---@param node onlr.editor.Node
 ---@param x number
@@ -70,7 +70,8 @@ local function among(self, node, x, y)
   local function fills(axis)
     return own and own[axis + 2] > 0 and (first.to[axis] - first.from[axis]) / own[axis + 2] or 1
   end
-  local sideBySide = #items > 1 and apart(1) > apart(2) or #items == 1 and fills(1) < fills(2)
+  local _, way = edits.holds(node)
+  local sideBySide = way == "row" or way ~= "column" and (#items > 1 and apart(1) > apart(2) or #items == 1 and fills(1) < fills(2))
   local along, across = sideBySide and 1 or 2, sideBySide and 2 or 1
   local point, at = sideBySide and x or y, #items + 1
   for i = #items, 1, -1 do

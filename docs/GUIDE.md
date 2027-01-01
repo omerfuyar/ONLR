@@ -821,7 +821,8 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 
 - Where you drop a part says the side that it keeps to: a button that you drop near the top right corner stays there on every screen.
 - A thin blue line shows when the part is in line with another or with the middle of the screen (section 2.1).
-- **Row**, **Column** and **Panel** line up what is in them. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
+- **Row**, **Column** and **Panel** line up what is in them, and are as large as what they hold. Choose one and click the parts that you want in it, or drag them in: a line shows where each goes. Drag nodes in **Node hierarchy** to change their order.
+- **List** is a panel of one size, for a long menu such as a list of levels: what does not fit scrolls.
 - **Add part** is also in the menu of a right click in **Node hierarchy** and **Node view**, in every workspace.
 
 **A side of the screen.** A part keeps to a side by its `onlr.anchor`. Any node can have one: put the node of a score or a picture where you want it, and add `onlr.anchor`. Then choose the side that it keeps to in **Align** and **Valign**: the node stays where it is, and its **Position** counts from that side. A score 10 pixels from the right is 10 pixels from the right on every screen. Under a node with a size, such as a dialog's box, it counts from that box.
@@ -833,7 +834,7 @@ Menus, and what shows over your game such as a score, are nodes like all others.
 **A menu:**
 
 1. Make a node file, such as `nodes/menu.lua`, open it in the **UI** workspace, and click **Panel** in **Parts**.
-2. Click **Button** for each button that your menu needs, and **Checkbox**, **Slider** or **Text field** for its settings. Each goes into the panel, below the last. Set their texts in **Inspector**. To make the panel larger, choose it and drag its edge with the **Shape** tool (`T`).
+2. Click **Button** for each button that your menu needs, and **Checkbox**, **Slider** or **Text field** for its settings. Each goes into the panel, below the last. Set their texts in **Inspector**. The panel grows with each.
 3. Give a button's node a script with `clicked`:
 
    ``` lua
@@ -849,6 +850,14 @@ Menus, and what shows over your game such as a score, are nodes like all others.
    ```
 
 4. Add `suit.focus` to the menu's node for players without a mouse. The arrow keys or a gamepad go from button to button, and `Enter`, `Space` or **A** presses the chosen one. Buttons outside a `suit.focus`, such as a pause button beside your running game, take no keys. A script on the menu's node can play a sound in `focused(node)`, which is called when another button is chosen.
+
+**The size of a panel.** It is set in the panel's `suit.layout`:
+
+- **Fit** makes the panel as large as what it holds, with **Padding** around it. Turn it off to give the panel a size of its own, in **Inspector** or with the **Shape** tool (`T`).
+- **Largest** is how wide and how high a panel with **Fit** may get. A longer text goes on to the next line, and what is too much scrolls.
+- **Scroll** is the same for a panel without **Fit**, as **List** is. Without it, what does not fit stands over the edge.
+
+The player scrolls with the wheel, by dragging the list or its bar, or with a finger, and the keys scroll to the button that they choose. **Node view** shows a list as the player sees it, and scrolls to the row that you choose in **Node hierarchy**. In a script, `scrollTo(node)` of the `suit.layout` goes to a row, such as the last level played.
 
 **Your own look:** `suit.theme` on the menu's node gives every widget under it your colors, or your pictures: an **Image** for **Normal**, **Hovered** and **Active**, where one that you leave out uses the one before. **Edge** is how many pixels at a picture's sides keep their size, so its corners stay sharp on a button of any size. `onlr.paint` has an **Image** and an **Edge** too, for the box of a menu or a dialog.
 

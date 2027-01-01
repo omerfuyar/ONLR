@@ -384,6 +384,18 @@ function Node:setZ(z)
   life.zChanged()
 end
 
+---Turns the group that the drawTree of one of the node's components draws on or off: while it is off, the node and all under it draw as if the
+---component had no drawTree, so a group costs nothing while it has nothing to do, as a list that fits whole (DESIGN 5). It is on at first.
+---@param component onlr.Component one of the node's, with a drawTree
+---@param on boolean
+function Node:setGroup(component, on)
+  local r = life.records[component]
+  if not r or r.node ~= self or not r.type.table.drawTree then
+    error("node:setGroup takes a component of the node that has drawTree", 2)
+  end
+  life.setGroup(r, on and true or false)
+end
+
 local function tagName(tag, what)
   if _G.type(tag) ~= "string" or tag == "" then
     error(what .. " takes a tag, a text such as \"enemy\"", 3)

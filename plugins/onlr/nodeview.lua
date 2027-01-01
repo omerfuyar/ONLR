@@ -142,6 +142,35 @@ local function marks(kind, file)
   return type(all) == "table" and type(all[file]) == "table" and all[file] or NO_MARKS
 end
 
+-- Whether a node above one cuts it away at a point of the world, as a list does with what the player has to scroll to (DESIGN 6.5).
+---@param node table the view's
+---@param wx number
+---@param wy number
+---@return boolean
+function View:isCut(node, wx, wy)
+  local above = self.byPath[node.parent]
+  while above do
+    local r = above.cuts and above.rect
+    if r then
+      local x, y = tools.worldToNode(above.place, wx, wy)
+      if x < r[1] or y < r[2] or x > r[1] + r[3] or y > r[2] + r[4] then
+        return true
+      end
+    end
+    above = self.byPath[above.parent]
+  end
+  return false
+end
+
+-- Whether the middle of a node shows, or its place for one without bounds: the user did not hide it, and no node above cuts it away.
+---@param node table the view's
+---@return boolean
+function View:isSeen(node)
+  local r = node.rect
+  return not self:isMarked("hidden", node.path)
+    and not self:isCut(node, tools.nodeToWorld(node, r and r[1] + r[3] / 2 or 0, r and r[2] + r[4] / 2 or 0))
+end
+
 -- Whether a node of a view, or a node above it, has the mark. The answers for the view's nodes are kept, and made again
 -- when the marks or the nodes change, so a draw and a click ask each node once, not each node's parents (DESIGN 13.3).
 function View:isMarked(kind, path)
@@ -764,6 +793,7 @@ function View:testState()
   local state = self:saveState()
   state.icons, state.names = viewicons.testState(self)
   state.handles = project.tool() == "shape" and shapetool.places(self) or nil
+  state.noHandles = project.tool() == "shape" and shapetool.whyNone(self) or nil
   state.error, state.drawn, state.externalDrop = self.error, self.frame ~= nil, self.externalDrop or nil
   state.gliding = self.glide ~= nil or nil
   local landing = self.landing
@@ -1412,6 +1442,7 @@ function part.placed(file, path)
   local view = viewOf(file)
   return view and not view.live and view.byPath[path] or nil
 end
+parts.setPlaced(part.placed)
 
 ---Goes to the node that holds a graph being edited (DESIGN 13.9), or a grid (13.10): the node views with a dropdown of the kind, the
 ---Script workspace's or the Tile workspace's, show the node's
