@@ -234,14 +234,20 @@ local function ensureTop()
   end
 end
 
--- Restores any temporary preview-only transform/visual overrides on a node (such as flux.tweens preview) back to its saved state.
+-- Puts a node back as its file has it, after its components' updateEditor moved it, such as flux.tweens' preview: each component whose
+-- updateEditor ran since the last time gets its resetEditor called (DESIGN 6.5).
 local function resetPreview(view, node)
   local any = false
   for _, r in ipairs(node and node._records or {}) do
-    local fn = r.component._resetEditor
-    if fn then
-      local ok, restored = pcall(fn, r.component)
-      if ok and restored then
+    local c = r.component
+    if r.moved then
+      r.moved = nil
+      if c.resetEditor then
+        local ok, err = pcall(c.resetEditor, c)
+        if not ok then
+          mark(node, tostring(err))
+          view.boundsDue = true
+        end
         any = true
       end
     end
@@ -766,6 +772,7 @@ local function move(view, now)
     for _, r in ipairs(node and node._active and node._records or {}) do
       local c = r.component
       if r.enabled and c.updateEditor and not c._stopped then
+        r.moved = true
         local ok, res = pcall(c.updateEditor, c, math.min(dt, 0.1))
         if not ok then
           c._stopped = true

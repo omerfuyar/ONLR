@@ -25,9 +25,10 @@ end
 ---A type that has drawTree(draw) draws its node and all under it as a group: the engine calls it
 ---in place of drawing them, and draw draws them, so it sets up before and ends after.
 ---For the editor: loadEditor(), which the node view calls once a node's components are made and after each change of
----their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, bounds(), drawBounds(), which gives
----the area that drawEditor or draw covers when it reaches past bounds (or nil when unbounded), drawEditor(chosen), which draws
----how it looks, and drawMarks(chosen), which draws what only the editor shows, such as a camera's frame.
+---their values, updateEditor(dt), which it calls on the chosen nodes, so they move there, resetEditor(), which it calls when they stop
+---moving, to put back what updateEditor changed on the node, bounds(), drawBounds(), which gives the area that drawEditor or draw
+---covers when it reaches past bounds (or nil when unbounded), drawEditor(chosen), which draws how it looks, and drawMarks(chosen),
+---which draws what only the editor shows, such as a camera's frame.
 ---A type names the types that it needs on its node: Type.needs = { "bump.body" }.
 ---Its properties are plain fields, which other components read and set too: other.components.coin.worth.
 ---A type does not inherit another: the colon in a type's annotation only tells a code editor
@@ -316,7 +317,15 @@ end
 ---@return string
 function component.unknown(name)
   local text = "no component type " .. name
-  local hint = checks.meant(meant(name))
+  local found = meant(name)
+  for _, full in ipairs(found) do
+    if full == name then
+      -- written as one key, such as components["onlr.shape"]
+      return ("the component %s is written by the parts of its name: components.%s, or in a node file %s { } %s"):format(name, name,
+        (name:gsub("%.", " = { ")) .. " =", ("}"):rep(select(2, name:gsub("%.", ""))))
+    end
+  end
+  local hint = checks.meant(found)
   if hint ~= "" then
     return text .. hint
   end
