@@ -1051,9 +1051,9 @@ local function isDirty()
   return false
 end
 
--- The editor's own settings for the project, kept in .onlr/ (DESIGN 13.3): the pivot, Own middle at first, snapping, the grid's size
--- and its multiplier on each axis, the turn's step in degrees and the scale's step.
-local SETTINGS = { grid = 32, gridX = 1, gridY = 1, pivot = "bounds", snap = false, turnStep = 15, scaleStep = 0.1 }
+-- The editor's own settings for the project, kept in .onlr/ (DESIGN 13.3): the pivot, Own middle at first, snapping, whether a drag goes onto
+-- lines with what is near, the grid's size and its multiplier on each axis, the turn's step in degrees and the scale's step.
+local SETTINGS = { grid = 32, gridX = 1, gridY = 1, lines = true, pivot = "bounds", snap = false, turnStep = 15, scaleStep = 0.1 }
 
 local function readSettings()
   local p = assert(cache.P)

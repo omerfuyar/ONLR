@@ -21,6 +21,8 @@ return {
   files = { "manifest.lua" },
   run = function(test)
     help.ready(test)
+    -- a drag goes where the pointer does, and not onto a line with another node, which editortest_lines.lua tests
+    test.call("onlr.setSetting", "lines", false)
 
     -- The workspace: its view follows the Node workspace's, and shows the whole screen
     test.call("ecs.workspace.switch" .. UI)
@@ -243,6 +245,22 @@ return {
     test.key("Ctrl+Z")
     test.click(help.placeIn(test, "onlr.screens", "picture:manifest", 0.5, 0.5, UI))
     check(waitUntil(test, shownWhole, 10), "the view shows the manifest's screen again")
+
+    -- a part that is dragged goes onto a line too, here with its middle on the screen's
+    test.call("onlr.setSetting", "lines", true)
+    _, drop = drag("Label", inView(161, 250))
+    local lines = view().lines or {}
+    drop()
+    waitNames("", "Panel, Row, Picture button, Label", "the label under the panel")
+    local middle
+    for _, line in ipairs(lines) do
+      middle = middle or line[1] == 160 and line[3] == 160 and line[2] <= 0
+    end
+    check(middle, "the line down the screen's middle, not " .. table.concat(lines[1] or {}, " "))
+    label = child(file(), "Label")
+    check(anchor(label).align == "center" and label.posX == nil, "it stands in the middle")
+    test.key("Ctrl+Z")
+    test.call("onlr.setSetting", "lines", false)
 
     -- The node hierarchy takes a part before, into or after the node of a row
     local function row(name, above)

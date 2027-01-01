@@ -80,6 +80,8 @@ return {
   run = function(test)
     local inspector = panelOf(test, "onlr.inspector")
     help.ready(test)
+    -- a drag goes where the pointer does, and not onto a line with another node, which editortest_lines.lua tests
+    test.call("onlr.setSetting", "lines", false)
     help.closeViewer(test)
     -- the number of a node file's view, once it shows it
     local function open(file)

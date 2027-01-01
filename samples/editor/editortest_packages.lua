@@ -277,8 +277,13 @@ return {
 
       -- Wait for the disk watch to see the user packages, and verify NO network request happened automatically
       check(waitUntil(test, function()
-        return state().rects["tick:coolpkg"] ~= nil and state().rects["tick:tarpkg"] ~= nil and state().rects["tick:pagepkg"] ~= nil
-      end), "Packages panel lists all three installed user packages")
+        for _, name in ipairs({ "coolpkg", "tarpkg", "pagepkg", "httppkg" }) do
+          if state().rects["tick:" .. name] == nil then
+            return false
+          end
+        end
+        return true
+      end), "Packages panel lists all four installed user packages")
       check(read(server .. "log.txt") == "", "no network check runs before Check updates is clicked")
 
       -- Click Check updates

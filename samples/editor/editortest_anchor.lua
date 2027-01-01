@@ -73,6 +73,8 @@ return {
   files = { "manifest.lua" },
   run = function(test)
     help.ready(test)
+    -- a drag goes where the pointer does, and not onto a line with another node, which editortest_lines.lua tests
+    test.call("onlr.setSetting", "lines", false)
     test.call("onlr.openFile", FILE)
     local viewId
     check(waitUntil(test, function()
