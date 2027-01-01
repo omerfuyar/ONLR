@@ -274,6 +274,8 @@ check.run(function()
       local pLight = assert(sparks.components.shadows.particles)
       check.ok(stone.components.shadows.normal.image ~= nil, "Stone has a shadows.normal map")
       check.ok(pLight:get() ~= nil, "Sparks creates a Shädows ParticleLight")
+      check.equal(rawget(pLight:get(), "_onlrHeight"), nil, "shadows.particles writes no undocumented field on ParticleLight")
+      check.equal(rawget(pLight:get(), "DrawLight"), nil, "shadows.particles does not monkey-patch ParticleLight.DrawLight")
       check.ok(sparks.components.particles.emitter:getCount() > 0, "Sparks emits glowing particles")
       -- Verify Sparks (world space) illuminates the dark left area around (140, 155), well above ambient (0.08).
       local shot

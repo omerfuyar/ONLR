@@ -56,29 +56,23 @@ end
 ---@param light table
 local function bindDrawLight(self, light)
   local xf
-  light.DrawLight = function(pl)
-    love.graphics.clear(0, 0, 0, 1)
-    local ps = pl.ParticleSystem
-    if not ps then
-      return
-    end
-    love.graphics.setBlendMode("add", "alphamultiply")
-    love.graphics.setColor(pl.R, pl.G, pl.B, pl.A)
+  light:SetDrawTransform(function(pl, ps)
     local parts = rawget(self.node.components, "particles")
     local emitter = parts and rawget(parts, "emitter")
+    local radius = pl:GetRadius()
     -- In preview (emitter:get() == nil), particles.emitter simulates its preview system in local space even when space == "world".
     local isWorld = emitter and emitter.space == "world" and emitter:get() ~= nil
     if isWorld then
       local lx, ly = pl:GetPosition()
-      love.graphics.draw(ps, pl.Radius - lx, pl.Radius - ly)
+      love.graphics.draw(ps, radius - lx, radius - ly)
     else
       local ox, oy = self.node:toWorld(0, 0)
       local xx, xy = self.node:toWorld(1, 0)
       local yx, yy = self.node:toWorld(0, 1)
       xf = xf or love.math.newTransform()
       xf:setMatrix(
-        xx - ox, yx - ox, 0, pl.Radius,
-        xy - oy, yy - oy, 0, pl.Radius,
+        xx - ox, yx - ox, 0, radius,
+        xy - oy, yy - oy, 0, radius,
         0, 0, 1, 0,
         0, 0, 0, 1
       )
@@ -87,7 +81,7 @@ local function bindDrawLight(self, light)
       love.graphics.draw(ps)
       love.graphics.pop()
     end
-  end
+  end)
 end
 
 function ParticlesLight:enable()
@@ -142,10 +136,7 @@ function ParticlesLight:_sync()
   end
   light:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
   local height = math.max(1, self.height * scale)
-  if light._onlrHeight ~= height then
-    light._onlrHeight = height
-    light.AppearanceChanged = true
-  end
+  self.world:_setHeight(light, height)
   light.Blur, light.SizeRadius = self.blur, self.sizeRadius * scale
   local given = self.given or {}
   self.given = given

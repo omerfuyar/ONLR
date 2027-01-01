@@ -416,6 +416,9 @@ check.run(function()
   check.frames(2)
   bright(46, 55, "disabling shadows.normal restores flat lighting")
 
+  -- Shädows library objects carry no undocumented ONLR fields (DESIGN 11.2).
+  check.equal(rawget(light:get(), "_onlrHeight"), nil, "shadows.light writes no undocumented field on Shädows Light")
+
   plaque:destroy()
   wall:setActive(true)
   lamp.posX, lamp.posY = 30, 30

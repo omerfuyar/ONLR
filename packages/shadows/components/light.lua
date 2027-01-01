@@ -86,10 +86,7 @@ function Lamp:_sync()
   end
   light:SetColor(self.color[1], self.color[2], self.color[3], self.color[4] or 1)
   local height = math.max(1, self.height * scale)
-  if light._onlrHeight ~= height then
-    light._onlrHeight = height
-    light.AppearanceChanged = true
-  end
+  self.world:_setHeight(light, height)
   -- Shädows takes the arc in degrees, and lights all around from 360
   light.Arc, light.Blur, light.SizeRadius = math.min(360, math.deg(self.arc)), self.blur, self.sizeRadius * scale
   local given = self.given or {}

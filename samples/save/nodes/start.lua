@@ -15,7 +15,9 @@ return {
       posX = 20,
       posY = 60,
       components = {
-        player = {},
+        player = {
+          nextNode = "nodes/other.lua",
+        },
         onlr = {
           saved = {
             properties = { "player.coins" },

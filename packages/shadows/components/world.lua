@@ -12,6 +12,7 @@ local LightWorld = require("shadows.LightWorld")
 ---@field private lit table? Shädows' LightWorld
 ---@field private members table[] its lights, casters, normals and particle lights, synced before draw
 ---@field private normals shadows.normal[] normal-mapped sprites shaded onto each light's canvas
+---@field private lightHeights table<table, number>? per-light elevation for normal-map shading (weak keys)
 ---@field private side number? the side of the square whose light Shädows draws, in what the world draws into
 ---@field private shown table[]? in the node view, the lights and casters that it enabled at its last draw
 local World = {}
@@ -67,6 +68,18 @@ function World:_removeNormal(normal)
   end
 end
 
+function World:_setHeight(light, height)
+  local heights = self.lightHeights
+  if not heights then
+    heights = setmetatable({}, { __mode = "k" })
+    self.lightHeights = heights
+  end
+  if heights[light] ~= height then
+    heights[light] = height
+    light:InvalidateAppearance()
+  end
+end
+
 function World:_drawNormals(light)
   local normals = self.normals
   if not normals or #normals == 0 then
@@ -74,7 +87,7 @@ function World:_drawNormals(light)
   end
   local lx, ly = light:GetPosition()
   local radius = light:GetRadius()
-  local height = light._onlrHeight or 40
+  local height = (self.lightHeights and self.lightHeights[light]) or 40
   local dpi = light.Canvas and light.Canvas:getDPIScale() or 1
   for _, normal in ipairs(normals) do
     normal:_drawForLight(light, lx, ly, radius, height, dpi)
