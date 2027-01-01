@@ -22,7 +22,7 @@ local STYLES = ui.styles()
 local FIELDS, differs = rows.FIELDS, rows.differs
 local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
 local common, property, disable, inSlot = rows.common, rows.property, rows.disable, rows.inSlot
-local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
+local number, pairNumber, labelled, inDegrees, matchesWhen = rows.number, rows.pairNumber, rows.labelled, rows.inDegrees, rows.matchesWhen
 local settleAngles, text, lockOf = rows.settleAngles, rows.text, rows.lockOf
 local shortLabel, matchPair = rows.shortLabel, rows.matchPair
 
@@ -605,11 +605,12 @@ function inspectorfile.build(self, out)
             end
           end
         end
+        local aDecl, bDecl = settleAngles(decl, holds), settleAngles(nextDecl, holds)
         local parts = {
           labelled(shortLabel(aName), opts.description or format.words(aName),
-            number(subject, cid .. ":" .. aName, aVal, setPair(aName), decl)),
+            pairNumber(subject, cid .. ":" .. aName, aVal, setPair(aName), aDecl)),
           labelled(shortLabel(bName), nextOpts.description or format.words(bName),
-            number(subject, cid .. ":" .. bName, bVal, setPair(bName), nextDecl)),
+            pairNumber(subject, cid .. ":" .. bName, bVal, setPair(bName), bDecl)),
         }
         if spec.link then
           parts[#parts + 1] = fields.linkButton(cid .. ":" .. spec.label:lower() .. "Link", linked, function()
@@ -691,8 +692,9 @@ function inspectorfile.build(self, out)
     local headingControls = {}
     local added = instance ~= nil and first.components[typeName].base == nil
     if added then
+      local compLocked = rows.hasLockedAtOrInside(file, { first.path }, typeName) and "Locked in Inspector" or nil
       headingControls[1] = instanceChanges.applyButton(file, { path = first.path, label = typeName, type = typeName }, cid .. ":applyComp", reach(),
-        { slot = "heading", color = "accent" })
+        { slot = "heading", color = "accent", locked = compLocked })
     end
     if #neededBy > 0 then
       headingControls[#headingControls + 1] = headerIcon(cid .. ":neededBy", "onlr.neededBy", "textDim", "Needed by: " .. table.concat(neededBy, ", "), neededBy)

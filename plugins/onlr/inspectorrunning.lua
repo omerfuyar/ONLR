@@ -14,7 +14,7 @@ local rows = require("inspectorrows")
 
 local STYLES = ui.styles()
 local FIELDS = rows.FIELDS
-local property, number, labelled, inDegrees, text = rows.property, rows.number, rows.labelled, rows.inDegrees, rows.text
+local property, number, pairNumber, labelled, inDegrees, text = rows.property, rows.number, rows.pairNumber, rows.labelled, rows.inDegrees, rows.text
 local shortLabel, matchPair, needsIt = rows.shortLabel, rows.matchPair, rows.needsIt
 
 ---What the rows of a running component have in place of a node file's locks, marks, resets and lists (inspectorrows.lua).
@@ -210,8 +210,9 @@ function inspectorrunning.build(self, out)
       if spec then
         local parts = {}
         for _, one in ipairs({ decl, other }) do
+          local settled = rows.settleAngles(one, holds)
           parts[#parts + 1] = labelled(shortLabel(one.name), (one.options or {}).description or format.words(one.name),
-            number(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), one))
+            pairNumber(subject, cid .. ":" .. one.name, values[one.name], setProperty(one.name), settled))
         end
         local title, kept = keepValues(typeName, id, spec.label, { decl.name, other.name })
         body[#body + 1] = property(title, nil, { ui.row({ gap = 4, grow = 1, align = "center" }, parts), kept })

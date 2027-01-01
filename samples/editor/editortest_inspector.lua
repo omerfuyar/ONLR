@@ -746,6 +746,91 @@ return {
       waitHeld("onlr.shape", "origin", "x 30, y 0 | x 30, y 20", "the dragged x")
     end
 
+    -- Paired angle properties (top-level conditional angle pairs and group min/max angle pairs) show and accept degrees,
+    -- saving radians, and Inspector file drag-and-drop rejects wrong file kinds and accepts shader Image uniforms (DESIGN 6.2, 13.4).
+    do
+      local START = "nodes/start.lua"
+      local function typed(id, valueText)
+        test.click(inspected(id, 0.4))
+        test.key("Ctrl+A")
+        test.text(valueText)
+        test.key("Return")
+      end
+      help.write("components/angles.lua", [[
+local onlr = require("onlr")
+local Angles = {}
+Angles.mode = onlr.property.choice("hinge", { choices = { "hinge", "slide" } })
+Angles.lower = onlr.property.number(-math.pi / 4, { angle = { mode = "hinge" } })
+Angles.upper = onlr.property.number(math.pi / 4, { angle = { mode = "hinge" } })
+Angles.spin = onlr.property.group({
+  min = onlr.property.number(0, { angle = true }),
+  max = onlr.property.number(math.pi / 2, { angle = true }),
+})
+return Angles
+]])
+      help.write("tint.glsl", [[
+extern Image extra;
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 px) { return Texel(tex, uv) * Texel(extra, uv) * color; }
+]])
+      help.settle(test)
+      help.waitTypes(test, { "angles" })
+      test.call("onlr.choose", START, { "aaaaaa" })
+      check(help.act(test, "addComponent", START, { "aaaaaa" }, "angles"), "add angles component")
+      test.wait(0.2)
+      -- Type 45 degrees into paired hinge lower -> stored as pi/4 (~0.7854 rad)
+      typed("aaaaaa:angles:lower", "45")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local n = tonumber(txt:match("lower = ([%d%.%-e]+)"))
+        return n and math.abs(n - math.pi / 4) < 1e-3
+      end, 4), "paired top-level angle field converts degrees to radians:\n" .. test.call("onlr.text", START))
+      -- Open spin group and type 90 degrees into paired spin.min -> stored as pi/2 (~1.5708 rad)
+      test.click(inspected("aaaaaa:angles:spin"))
+      typed("aaaaaa:angles:spin.min", "90")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local n = tonumber(txt:match("min = ([%d%.%-e]+)"))
+        return n and math.abs(n - math.pi / 2) < 1e-3
+      end, 4), "paired group angle field converts degrees to radians:\n" .. test.call("onlr.text", START))
+      -- Switch mode to slide -> lower is now plain number, typing 10 stores 10
+      check(help.act(test, "setProperty", START, "aaaaaa", "angles", "mode", "slide"), "switch angles mode to slide")
+      test.wait(0.1)
+      typed("aaaaaa:angles:lower", "10")
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find("lower = 10,", 1, true) ~= nil
+      end, 4), "paired non-angle field stores raw number when angle condition is false:\n" .. test.call("onlr.text", START))
+
+      -- File drag-and-drop kind validation: dropping a .lua node file onto an image row is rejected; dropping an image onto a shader Image uniform works.
+      local beforeDrop = test.call("onlr.text", START)
+      local picX, picY = inspected("aaaaaa:thing:picture:path", 0.3)
+      test.dropFiles(picX, picY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeDrop, "dropping a .lua file onto an image row is rejected")
+      check(help.act(test, "addComponent", START, { "aaaaaa" }, "onlr.shader"), "add onlr.shader")
+      check(help.act(test, "setProperty", START, "aaaaaa", "onlr.shader", "passes", { { shader = "tint.glsl", values = {} } }), "set shader pass")
+      test.wait(0.3)
+      test.click(inspected("aaaaaa:onlr.shader:passes"))
+      test.click(inspected("aaaaaa:onlr.shader:passes#1"))
+      local shX, shY = inspected("aaaaaa:onlr.shader:passes#1.shader:path", 0.3)
+      local beforeShaderDrop = test.call("onlr.text", START)
+      test.dropFiles(shX, shY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeShaderDrop, "dropping a non-shader .lua file onto a shader row is rejected")
+      local uX, uY = inspected("aaaaaa:onlr.shader:passes#1.values.extra:path", 0.3)
+      test.dropFiles(uX, uY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeShaderDrop, "dropping a .lua file onto a shader Image uniform is rejected")
+      test.dropFiles(uX, uY, { help.here(test) .. "images/coin.png" })
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find('extra = "images/coin.png"', 1, true) ~= nil
+      end, 4), "dropping an image onto a shader Image uniform sets the uniform:\n" .. test.call("onlr.text", START))
+      help.act(test, "removeComponent", START, { "aaaaaa" }, "onlr.shader")
+      help.act(test, "removeComponent", START, { "aaaaaa" }, "angles")
+      help.remove(test, "components/angles.lua")
+      help.remove(test, "tint.glsl")
+      help.settle(test)
+    end
+
     help.noFault(test)
   end,
 }

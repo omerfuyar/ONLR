@@ -434,6 +434,42 @@ local function changesTest(test)
   closeList()
   test.call("onlr.setSetting", "lockedValues", {})
 
+  -- Inner field locks, added-component property locks, and added-node locks block Revert and Apply to base (DESIGN 13.4, 13.5).
+  putBack()
+  setProperty(TIP, "thing", "skin", { image = "images/coin.png", frame = 2 })
+  help.act(test, "addComponent", START, { "p4rt01" }, "marker")
+  local lockedFlag = help.act(test, "addNode", START, "p4rt01", { name = "LockedFlag" }).id
+  test.call("onlr.setSetting", "lockedValues", {
+    [START] = {
+      [TIP] = { ["thing.skin.frame"] = true },
+      ["p4rt01"] = { ["marker.label"] = true },
+      [lockedFlag] = { ["posX"] = true },
+    },
+  })
+  choose("p4rt01")
+  openList()
+  waitSays(TIP .. ":thing:skin:apply", "Locked in Inspector")
+  waitSays(TIP .. ":thing:skin:reset", "Locked in Inspector")
+  waitSays("p4rt01:marker:apply", "Locked in Inspector")
+  waitSays("p4rt01:marker:reset", "Locked in Inspector")
+  waitSays(lockedFlag .. ":apply", "Locked in Inspector")
+  waitSays(lockedFlag .. ":reset", "Locked in Inspector")
+  pressInList("revertAll")
+  waitRows("Revert keeps group with inner lock, added component with lock, and added node with lock", {
+    "Position: 0, 0 -> 200, 40",
+    "marker: added",
+    "LockedFlag: added node",
+    "thing Skin: Image none, Frame 1 -> Image coin.png, Frame 2",
+  })
+  closeList()
+  -- The Inspector heading mark buttons for thing.skin are also disabled when thing.skin.frame is locked.
+  choose(TIP)
+  press(TIP .. ":thing:skin:reset")
+  test.wait(0.15)
+  check(test.call("onlr.text", START):find("frame = 2", 1, true) ~= nil, "Inspector heading Revert is disabled when an inner field is locked")
+  test.call("onlr.setSetting", "lockedValues", {})
+  putBack()
+
   -- 8. The node hierarchy marks what an instance changes of what it is, and its menu applies all
   putBack()
   local function marked()
