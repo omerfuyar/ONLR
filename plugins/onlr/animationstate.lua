@@ -454,9 +454,17 @@ animation.actions = {
 
 local function follow()
   local file, path = drawn.chosen(drawn.ANIMATIONS)
-  if file then
-    animation.show(file, path)
+  if not file then
+    return
   end
+  if not drawn.componentOf(drawn.nodeAt(file, path), drawn.ANIMATIONS) then
+    -- of chosen nodes without animations, the last with a sprite, whose part Sheet picks
+    for _, other in ipairs(project.chosen().paths) do
+      local node = drawn.nodeAt(file, other)
+      path = node and node.components["onlr.sprite"] and other or path
+    end
+  end
+  animation.show(file, path)
 end
 ecs.event.subscribe("onlr.chosen", follow)
 animation.follow = follow

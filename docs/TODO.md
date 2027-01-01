@@ -33,12 +33,12 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
 
 ## Editor
 
-- **What a state does (DESIGN 11.17, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. On 2026-12-31 the owner thought of a file type for state machines, with blocks inside each state as the graphs have, and asked which way is better. The recommendation, not yet the owner's choice, is to keep the machine a component's values: node files share it already, and with a file its logic would have two places. Blocks inside a state can still be added to the diagram later, when games show that `stateChanged` is not enough.
+- **Blocks inside a state, for later (DESIGN 11.17, 13.13):** a state is a name, and scripts and ira-scripts do what it means by `stateChanged`. Blocks inside each state, as the graphs have, can be added to the diagram when games show that `stateChanged` is not enough; the machine stays a component's values.
 - **The diagram's arrows, for later (DESIGN 13.13):** an arrow that bends around a box in its way; and an arrow that is taken after a time, which a script or `tick.timers` does now.
 - **Inspector curves and gradients (open limits, DESIGN 6.2, 11.6):** broken tangents (two independent handles per curve point); marking the eight LÖVE sample stops on `ui.gradient` (needs grid support in OpenECS-std).
 - **Look, feel and platform reports (open):**
   - External drag-in from another app shows no ghost (the OS provides files only at drop); folder icons in Files tree (set aside).
-  - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland (not seen on sway on 2026-12-30, where a list of 41 opens above when there is more room, and scrolls).
+  - Unconfirmed Windows/Wayland reports to re-check with the owner: Shader workspace Preview staying empty until resized on Windows; whether the hidden window of the preview shows a button in the task bar at each start on Windows (DESIGN 12.1); opening an ira-script from Files not selecting its holder node on Windows; long dropdown clipping on Wayland (not seen on sway on 2026-12-30, where a list of 41 opens above when there is more room, and scrolls).
 - **Graphs, left for later (DESIGN 6.8, 13.9):**
   - Private graph variables hidden from Inspector; a restarting `delay`.
   - `component.forget(name)` so changing an ira-script rebuilds one type instead of restarting the preview (~0.1 s).
@@ -47,7 +47,6 @@ What the owner chose on 2026-12-31 is built. What comes next is the owner's choi
   - Investigate flaky turn-snap check in `samples/editor/editortest_nodeview.lua` (`"the turn snaps to 40 degrees"`) if it recurs.
 - **Candidate editor ideas (from Unity, undecided):**
   - Files: favorite folders.
-  - A panel that cuts a sprite's quad from its sheet.
 - **Hot parts of the editor in C (undecided):** measured on 2026-12-26 with a node file of 5050 nodes in Release: a step of a drag takes 9 ms, a click 5 ms, an undo and the end of a drag 60 ms, of which a third is the preview's bounds of every node, which come as text after the whole file went to it (12.3), and a fifth the file's reading (candidates: `format.write` and tree building vs OpenECS-std `ui` in C; keep single source of truth with the Lua engine).
 - **Workspaces for later (DESIGN 13.1):** Sound, and an optional Running game workspace.
 - **Parts, for later (DESIGN 13.16):** a panel or a column that grows with what is put into it.
@@ -97,15 +96,9 @@ Recommendations from reviews of what was merged since 2026-12-27, `af8af70` to `
 - **P1 · Design · `flux.tweens`: empty or duplicate declarative tween names preview live in Node view but silently skip or drop entries at runtime.** `packages/flux/components/tweens.lua:53, 181-201, 290-378` `start()` skips unnamed entries and `findEntry()` returns only the first duplicate. Ways: (A, recommended) reject empty and duplicate tween names with an explicit error matching `anim8.animation`/`audio.mixer`, and match in `updateEditor`; or (B) allow duplicate names to play a multi-property group under one `play(name)` call (complicates single `flux.Tween` return / `:oncomplete`). Size: S.
 - **P2 · Design · `onlr.layers` silently ignores conflicting `symmetric` flags on cached custom matrices, leaks custom matrix keys into `love.conf(t)`, and strips caller file/line.** `packages/onlr/library/layers.lua:152-174, 243`, `packages/onlr/init.lua:38-42` Ways: (A, recommended) remove per-call `symmetric` and add `onlr.layers.define(matrix, { symmetric = true })` (or error on mismatch), use error level 2/3, and only copy existing LÖVE keys in `init.lua`; or (B) keep only `collisions`/`shadows` built-in and document custom matrices as directed. Size: S.
 - **P2 · Design · `loadAhead:cancel()` does not evict cancelled assets from `data.lua`'s cache (or `:release()` cloned `Source`s).** `packages/onlr/library/ahead.lua:282-284`, `packages/onlr/library/build.lua:419-430` Staying in the same root after cancelling keeps VRAM/RAM pinned indefinitely, contradicting DESIGN 7.5. Ways: (A, recommended) track keys newly loaded by the job and `data.drop()` them in `cancel()`, plus `:release()` cloned `Source`s in `discardNodes`; or (B) update DESIGN 7.5 to say cancelled assets wait until the next `loadRoot`. Size: S.
-- **P2 · Design · A component cannot ask whether it runs in the node view.** The engine's own `onlr.camera.view` and `onlr.anchor` read `life.mode` of its library for it (`packages/onlr/components/camera/view.lua`, `anchor.lua`), which a package or a game may not, while `bounds` and a component's other functions run in both places. Ways: (A, recommended) leave it, as `loadEditor`, `updateEditor` and `drawEditor` say what is done there alone, and no package needed it yet; or (B) a public function, such as `onlr.isEditor()`. Size: S.
 
 **Packages and tiles in the editor**
 
 - **P2 · Design · Resizing a tileset's `tileWidth`/`tileHeight` leaves per-tile collision `shapes` unscaled, breaking presets and collision geometry.** `plugins/onlr/tile.lua:356-383, 485-558` Ways: (A, recommended) scale shape coordinates proportionally by `(newW / oldW, newH / oldH)`; (B) keep raw pixel coordinates and warn in Console; or (C) clear shapes and warn. Size: S.
-- **P3 · Hovers, tooltips, and messages show words that are not for users (remaining files held by UI workspace).** `plugins/onlr/tools.lua:68` says "Edit shape, bounds, or curve points" (Shape tool doesn't edit curve points), and `packages/suit/components/layout.lua:33` says "Cross-axis alignment of child nodes". Say what each does in plain English. Size: S.
 - **P3 · Design · A tile's box stands twice in the inspector.** Collision's "Full box" and the property `collidable` are one value: a click on one changes the other. Either Collision alone holds it, and `collidable` is no longer offered as a property but read from old files, which is simpler to understand; or both stay, and the property's row says that Collision sets it. Size: S.
 - **P3 · Design · A tile's frames move with ↑ and ↓, and no other list of the inspector can be put in another order.** Either every list gets a way to do it, by a drag of its item's name as a component's heading drags, and the tile's frames the same one; or the frames keep their arrows, as only they need an order. Size: M or none.
-
-**Documents**
-
-- **P3 · Doc/code drift in sections held by UI workspace.** `docs/design/06-editor.md:36, 40` omits `squashfs.lua`, `shapetool.lua`, and `nodeviewicons.lua`; `docs/design/05-runner.md:20` has an untracked Windows taskbar `(TODO)`. Size: S.

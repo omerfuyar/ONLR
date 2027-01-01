@@ -124,7 +124,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Search**                       | Top right (`Ctrl+K`)       | Search nodes (by name or `#tag`), files, components, graph blocks, functions, and commands, then the words inside your scripts, nodes and graphs (**Panel › onlr › Node › Search** pins it as a panel).                                                                                                                                      |
 | **Frame times**                  | Click "60 fps" in **Game** | How long each of the running game's last frames took, in `update` and in `draw`, and the memory it uses (8).                                                                                                                                                                                                                                 |
 | **States**                       | **States** workspace       | The chosen node's state machine as a diagram, which you build there (4.6).                                                                                                                                                                                                                                                                   |
-| **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, and the frames and times of its animations (4.7).                                                                                                                                                                                                                                                            |
+| **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, where you pick the picture that it shows or the frames of its animations, and their times (4.7).                                                                                                                                                                                                             |
 | **Screens**                      | **UI** workspace           | The node file on phones, a tablet and larger windows, in small live pictures (6.2).                                                                                                                                                                                                                                                          |
 | **Parts**                        | **UI** workspace           | Ready buttons, labels, sliders, rows and panels for a menu: click one to add it, or drag it to a place (6.6).                                                                                                                                                                                                                                |
 
@@ -597,11 +597,24 @@ A state machine keeps what a thing is doing now, such as a guard that is `idle`,
 - To show an animation for each state, name the animations as the states and turn on **Follow states** (4.7).
 - To see one working, open the **State machines** room of `samples/gallery`.
 
-### 4.7 Animations
+### 4.7 Sprite sheets and animations
 
-A sprite sheet is one image with the frames of a character's movements in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
+A sprite sheet is one image with many pictures: the things of a level, or the frames of a character's movements.
 
-1. Choose the character's node, open the **Animation** workspace (`Alt+W`, `6`) and click **Add animations**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
+**Show one picture of a sheet:**
+
+1. Choose a node with a sprite whose **Image** is the sheet, and open the **Animation** workspace (`Alt+W`, `6`), or click the button at the end of the sprite's **Quad**.
+2. In **Sheet**, click a picture. The sprite shows only that one.
+3. To add more of them to the level, drag pictures from **Sheet** onto the **Node view**. Each becomes a node of its own, and the chosen node keeps its picture.
+
+- To take another part, drag from an empty place to draw a box. Hold `Shift` to start the box on a picture. Then drag the box's edges.
+- Turn on **Grid** for a sheet whose pictures stand in cells of one size, or that has no empty pixels between them, and set the size of a cell.
+- **Space** keeps a few empty pixels around a picture. **Origin in middle** also sets the sprite's origin, so it turns around its middle.
+- Right-click the sheet and choose **Show whole image** to go back.
+
+**Make animations:** the frames stand in a grid. You click the frames of each animation on the sheet, and set how long each one shows.
+
+1. Choose the character's node, open the **Animation** workspace and click **Add animations** in **Frames**. This adds the `anim8` package if your project does not have it, and a sprite to the node. In the **Inspector**, set the sprite's **Image** to your sheet.
 2. In the **Inspector**, open **Grid** and set **Frame width** and **Frame height**, such as 16 and 16. **Sheet** shows the frames that the grid cuts.
 3. **Add frames:** click the frames on **Sheet** in the order that they show, or drag over several in a row. They go into the animation chosen at the left of **Frames**, after the frame chosen there.
 4. **Set the times:** in **Frames**, a frame is as wide as the time it shows. Drag its right edge, or choose it and type the seconds in **Time**. Choose several with `Shift` or `Ctrl` to change them together, and drag them to put them elsewhere.

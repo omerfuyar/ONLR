@@ -1,5 +1,5 @@
--- What is dropped on the node view, and where it goes (DESIGN 13.3): an image makes a node with a sprite of it, a node file an instance, a part its
--- nodes (13.16), and a script a component of the node under the pointer. Over a node that arranges what is under it, such as a row, they go into
+-- What is dropped on the node view, and where it goes (DESIGN 13.3): an image makes a node with a sprite of it, and a picture of the Sheet panel one
+-- with a sprite of that part (13.14), a node file an instance, a part its nodes (13.16), and a script a component of the node under the pointer. Over a node that arranges what is under it, such as a row, they go into
 -- it, at their place among its nodes; elsewhere they go under the file's first node, at the pointer.
 
 local project = require("project")
@@ -203,6 +203,11 @@ function viewdrop.over(self, event)
       children[1] = not part.lacking and children[1] or nil
       landing.box = part.lacking and landing.box or nil
     end
+  elseif landing and event.dataType == "onlr.picture" then
+    local value = event.value
+    local x, y = placeIn(landing)
+    children[1] = not landing.holder and { id = "g1", name = "Ghost", posX = x, posY = y,
+      components = { onlr = { sprite = { image = value.image, quad = value.quad, origin = value.origin } } } } or nil
   elseif landing then
     local x, y = placeIn(landing)
     local folder, scripts = project.folder(), 0
@@ -277,8 +282,8 @@ function viewdrop.drop(self, event)
   end
   -- a script goes to the node under the pointer, and the other files to the place; a row places what is put into it, so its nodes need none
   local x, y = placeIn(landing)
-  local made = project.dropFiles(self.file, event.value, { node = self:hits(sx, sy)[1], parent = landing.parent.path, index = landing.index,
-    x = landing.holder and 0 or x, y = landing.holder and 0 or y })
+  local to = { node = self:hits(sx, sy)[1], parent = landing.parent.path, index = landing.index, x = landing.holder and 0 or x, y = landing.holder and 0 or y }
+  local made = event.dataType == "onlr.picture" and project.dropPicture(self.file, event.value, to) or project.dropFiles(self.file, event.value, to)
   if #made > 0 then
     self:choose(made)
   end

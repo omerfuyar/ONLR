@@ -66,7 +66,7 @@ function Transform:view()
         "Move",
         "Rotate",
         "Scale",
-        "Edit shape, bounds, or curve points",
+        "Change the size of a shape, a text box or a camera's limits",
       },
       onChange = function(choice)
         project.setTool(TOOLS[choice])

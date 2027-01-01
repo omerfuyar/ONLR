@@ -1124,7 +1124,12 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           local tip = field.options and field.options.description or format.words(field.name)
           parts[#parts + 1] = labelled(shortLabel(field.name), tip, number(subject, id .. "." .. field.name, fieldValue, setField, field))
         end
-        local control = ui.row({ gap = 4, grow = 1, align = "center" }, parts)
+        local four = #parts == 4
+        if four then
+          -- where four do not fit, they stand as two pairs, such as a part's place over its size
+          parts = { ui.row({ gap = 4, grow = 1, align = "center" }, { parts[1], parts[2] }), ui.row({ gap = 4, grow = 1, align = "center" }, { parts[3], parts[4] }) }
+        end
+        local control = ui.row({ gap = 4, grow = 1, align = "center", wrap = four or nil }, parts)
         if running then
           local shown, keep = running.keep(id, name, keys)
           out[#out + 1] = property(shown, description, { control, keep })
@@ -1143,7 +1148,12 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
         self.locked = wasLocked
         local highlight = mark ~= nil or (not self.inBase and reset ~= false)
         local label = highlight and { { text = name, color = "accent" } } or name
-        out[#out + 1] = property(label, description, { lock and lock.element or false, control, inSlot(mark, "end", lock), reset })
+        -- a sprite's part is picked on its sheet (DESIGN 13.14)
+        local sheet = key == "onlr.sprite.quad" and ui.button({ ui.icon("onlr.cut") }, { id = id .. ":sheet", slot = "end", tooltip = "Pick the part on the image, in the Animation workspace",
+          onClick = function()
+            require("animationpanels").openSheet(subject.file, subject.paths)
+          end })
+        out[#out + 1] = property(label, description, { lock and lock.element or false, control, sheet, inSlot(mark, "end", lock), reset })
         return
       end
       local fi = 1

@@ -1,6 +1,6 @@
 -- The panels of the Animation workspace (DESIGN 13.14). Sheet shows the image that the chosen node's sprite shows, cut by the grid of its
 -- animations' component, a type that declares editorAnimations (DESIGN 6.5): a click or a drag over its frames adds them to the chosen
--- animation. Frames holds the component's animations, and the chosen one's frames in time, as wide as each shows, with a picture that plays.
+-- animation. Over a sprite without animations it picks the part that the sprite shows, as sheetpick.lua does. Frames holds the component's animations, and the chosen one's frames in time, as wide as each shows, with a picture that plays.
 -- animationstate.lua holds what both show, and the edits.
 
 local ecs = require("ecs")
@@ -15,6 +15,7 @@ local picture = require("picture")
 local nodeview = require("nodeview")
 local animation = require("animationstate")
 local model = require("animationmodel")
+local pick = require("sheetpick")
 
 local STYLES = ui.styles()
 local state = animation.state
@@ -32,7 +33,8 @@ local RULER_STEPS = { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 30, 60 }
 
 local focused ---@type onlr.editor.SheetPanel|onlr.editor.FramesPanel?
 nodeview.useDiagram(function()
-  return focused and animation.actions or nil
+  -- while Sheet picks a sprite's part, the keys act on the nodes, but for Escape, which ends its drag
+  return focused and (not focused.sprite or focused.drag) and animation.actions or nil
 end)
 
 -- Escape ends a drag in the focused panel, and changes nothing.
@@ -103,12 +105,19 @@ end
 ---@field scrollX number
 ---@field scrollY number
 ---@field drag table?
----@field over { column: integer, row: integer }? the frame under the pointer
+---@field over { column: integer, row: integer }|onlr.editor.Cut|nil the frame under the pointer, or the picture
+---@field image any the image that it shows, with its texture, and its path
+---@field path string?
+---@field sprite table? the sprite's component while it picks its part, as its node has no animations
+---@field options onlr.editor.PickOptions
+---@field picks boolean? whether the last show was of a sprite's part
+---@field edges table? the edges of the part that the pointer is at
 local Sheet = {}
 Sheet.__index = Sheet
 
 function Sheet.create(panel, saved)
   local self = setmetatable({ panel = panel, zoom = 1, scrollX = 0, scrollY = 0, scale = 1 }, Sheet)
+  self.options = pick.restore(type(saved) == "table" and saved.pick)
   if type(saved) == "table" and type(saved.zoom) == "number" then
     self.zoom, self.zoomed = saved.zoom, true
   end
@@ -116,16 +125,29 @@ function Sheet.create(panel, saved)
 end
 
 function Sheet:view(surface)
-  self.surface, self.scale, self.cells = surface, surface.scale, nil
+  self.surface, self.scale, self.cells, self.image, self.sprite = surface, surface.scale, nil, nil, nil
   local sheet, node = animation.sheet()
   local image, path = animation.image(node)
+  local sprite = node and node.components["onlr.sprite"]
   self.panel.title = path and ("Sheet: " .. path:match("[^/]*$")) or "Sheet"
-  if not sheet then
+  if not node then
     return nothing(self.panel)
+  elseif not sprite then
+    return ui.column({ id = "root", grow = 1, padding = 8 }, { pick.nothing(node) })
   elseif not image or not image.texture then
     return ui.column({ id = "root", grow = 1, padding = 8 }, {
-      fields.empty(image and ("%s cannot be read: %s"):format(path, tostring(image.error)) or "Give the node's sprite an image in the inspector: the sheet of its frames."),
+      fields.empty(image and ("%s cannot be read: %s"):format(path, tostring(image.error)) or "Give the node's sprite an image in the inspector, such as a sheet of pictures."),
     })
+  end
+  if path ~= self.path or self.picks ~= (sheet == nil) then
+    -- what was under the pointer is not there any more, and another image shows whole again
+    self.zoomed = (self.path == nil or self.path == path) and self.zoomed or nil
+    self.path, self.picks, self.over, self.edges, self.drag = path, sheet == nil, nil, nil, nil
+    self.panel.cursor = "default"
+  end
+  if not sheet then
+    self.image, self.sprite = image, sprite
+    return ui.column({ id = "root", grow = 1 }, { ui.space({ id = "sheet", grow = 1, stretch = true }), ui.separator(), pick.row(self) })
   end
   local columns, rows = model.cells(sheet.grid, image.width, image.height)
   self.image, self.grid, self.cells = image, sheet.grid, { columns = columns, rows = rows }
@@ -166,7 +188,7 @@ end
 function Sheet:afterShow()
   local surface, r = self.surface, ui.rect(self.panel, "sheet")
   self.surface, self.rect = nil, r
-  if not (self.cells and r) or r.width < 1 or r.height < 1 then
+  if not (self.image and r) or r.width < 1 or r.height < 1 then
     return
   end
   local image, grid, cells = self.image, self.grid, self.cells
@@ -184,6 +206,10 @@ function Sheet:afterShow()
   gpu.clip(surface, r.x, r.y, r.width, r.height, function()
     gpu.fill(surface, left, top, image.width * z, image.height * z, "field")
     gpu.image(surface, image.texture, left, top, image.width * z, image.height * z)
+    if not cells then
+      pick.draw(self, surface, left, top)
+      return
+    end
     for row = 1, cells.rows do
       for column = 1, cells.columns do
         local x, y, w, h = rect(column, row)
@@ -227,23 +253,25 @@ function Sheet:event(event)
       self.panel:redraw()
       return true
     end
-    return keyDown(event)
-  elseif not self.cells or not self.rect then
+    return not self.sprite and keyDown(event)
+  elseif not self.image or not self.rect then
     return
   elseif kind == "pointerDown" and picture.isPan(event) then
     self.drag = picture.pan(self, x, y)
+  elseif self.sprite and kind ~= "wheel" and not (self.drag and self.drag.kind == "pan") then
+    return pick.event(self, event, x, y)
   elseif kind == "pointerDown" and event.button == 1 then
     local column, row = self:cellAt(x, y)
     if not column then
       return
     end
     self.drag = { from = { column, row }, to = { column, row } }
+  elseif kind == "pointerMove" and self.drag and self.drag.kind == "pan" then
+    self.zoomed = true
+    picture.moved(self, self.drag, x, y)
   elseif kind == "pointerMove" then
     local column, row = self:cellAt(x, y)
-    if self.drag and self.drag.kind == "pan" then
-      self.zoomed = true
-      picture.moved(self, self.drag, x, y)
-    elseif self.drag and column then
+    if self.drag and column then
       self.drag.to = { column, row }
     end
     local over = column and y < self.rect.y + self.rect.height and { column = column, row = row } or nil
@@ -269,11 +297,15 @@ function Sheet:event(event)
 end
 
 function Sheet:saveState()
-  return { zoom = self.zoomed and self.zoom or nil }
+  return { zoom = self.zoomed and self.zoom or nil, pick = self.options }
 end
 
--- what a test reads of the panel: the middles of the sheet's frames, by their column and row, such as "2,1", in layout units
+-- what a test reads of the panel: the middles of the sheet's frames, by their column and row, such as "2,1", in layout units; or what
+-- sheetpick.lua shows
 function Sheet:testState()
+  if self.sprite and self.rect then
+    return pick.testState(self)
+  end
   local cells = {}
   for row = 1, math.min(16, self.cells and self.cells.rows or 0) do
     for column = 1, math.min(16, self.cells.columns) do
@@ -825,6 +857,15 @@ function part.open(file, path)
   shared.switchWorkspace("Animation")
   shared.show("onlr.frames")
   project.choose(file, { path })
+end
+
+---Opens the Animation workspace on the sheet of nodes' sprites, to pick their part (DESIGN 13.14).
+---@param file string
+---@param paths string[]
+function part.openSheet(file, paths)
+  shared.switchWorkspace("Animation")
+  shared.show("onlr.sheet")
+  project.choose(file, paths)
 end
 
 return part
