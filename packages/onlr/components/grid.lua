@@ -5,6 +5,7 @@
 -- A cell is its tile's number in the tileset, from 1, 0 for none, with h, v and d after it for a tile flipped across, flipped down,
 -- or flipped along its diagonal, as Tiled keeps them: "12h", "7vd".
 local onlr = require("onlr")
+local bit = require("bit")
 
 ---Tilemap layer drawn from a tileset.
 ---@class onlr.grid : onlr.Component
@@ -770,7 +771,7 @@ local function entryValue(entry)
   return entry.text or ""
 end
 
----Get custom properties of the whole grid as a table of name to value (DESIGN 11.7).
+---Get custom properties of the whole grid as a table of name to value.
 ---@return table<string, string|number|boolean>
 function Grid:getProperties()
   local out = {}
@@ -782,7 +783,7 @@ function Grid:getProperties()
   return out
 end
 
----Get one custom property of the whole grid by name, or nil when absent (DESIGN 11.7).
+---Get one custom property of the whole grid by name, or nil when absent.
 ---@param name string
 ---@return string|number|boolean|nil
 function Grid:getProperty(name)
@@ -799,7 +800,7 @@ function Grid:getProperty(name)
   return found
 end
 
----Set or remove a custom property on the whole grid (string, number, boolean, or nil to remove) (DESIGN 11.7).
+---Set or remove a custom property on the whole grid (string, number, boolean, or nil to remove).
 ---@param name string
 ---@param value string|number|boolean|nil
 function Grid:setProperty(name, value)
@@ -824,6 +825,9 @@ function Grid:setProperty(name, value)
   if vt == "string" then
     entry = { name = name, kind = "string", text = value, number = 0, flag = false }
   elseif vt == "number" then
+    if value ~= value or value == math.huge or value == -math.huge then
+      error(("onlr.grid of the node %s: property %q must be a finite number"):format(self.node.name, name), 2)
+    end
     entry = { name = name, kind = "number", text = "", number = value, flag = false }
   elseif vt == "boolean" then
     entry = { name = name, kind = "bool", text = "", number = 0, flag = value }
@@ -847,7 +851,7 @@ function Grid:setProperty(name, value)
   end
 end
 
----Get the tileset custom properties for a 1-based cell (DESIGN 11.7).
+---Get the tileset custom properties for a 1-based cell.
 ---@param column integer
 ---@param row integer
 ---@return table<string, any>
@@ -961,9 +965,12 @@ function Grid:set(column, row, tile, flips)
     error(("onlr.grid of the node %s: a tile is a whole number, 0 or more, not %s"):format(self.node.name, tostring(tile)), 2)
   end
   local f = 0
+  if flips ~= nil and type(flips) ~= "string" then
+    error(("onlr.grid of the node %s: flips must be a string of h, v, and d, not %s"):format(self.node.name, type(flips)), 2)
+  end
   for letter in (flips or ""):gmatch(".") do
-    f = f + ((letter == "h" and FLIP_H) or (letter == "v" and FLIP_V) or (letter == "d" and FLIP_D) or
-      error(("onlr.grid: flips are h, v and d, not %s"):format(letter), 2))
+    f = bit.bor(f, ((letter == "h" and FLIP_H) or (letter == "v" and FLIP_V) or (letter == "d" and FLIP_D) or
+      error(("onlr.grid: flips are h, v and d, not %s"):format(letter), 2)))
   end
   self:_fresh()
   if self._values[row][column] == tile and self._flips[row][column] == f then
@@ -986,7 +993,7 @@ function Grid:set(column, row, tile, flips)
   self.node:send("tileChanged", column, row)
 end
 
----Monotonic revision counter incremented whenever cells or grid dimensions change.
+---Revision number that grows whenever cells or grid dimensions change.
 ---@return integer
 ---@pure
 function Grid:getVersion()

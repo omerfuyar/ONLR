@@ -47,6 +47,8 @@ local PREVIEW_HOLD = 0.4
 ---@field private _base table?
 ---@field private _previewTime number?
 ---@field private _previewActive boolean?
+---@field private _markTransform love.Transform?
+---@field private _markZoom number?
 local Tweens = {}
 
 Tweens.description = "Smoothly animates numeric properties over time."
@@ -279,7 +281,7 @@ function Tweens:_captureBase()
   }
 end
 
-function Tweens:_resetEditor()
+function Tweens:resetEditor()
   local base = self._base
   if not base then
     self._previewTime = 0
@@ -302,9 +304,10 @@ function Tweens:_resetEditor()
   self._previewActive = false
   return true
 end
+Tweens._resetEditor = Tweens.resetEditor
 
 function Tweens:loadEditor()
-  self:_resetEditor()
+  self:resetEditor()
 end
 
 -- Whether it moves its node in the node view now, so what places the node, such as a suit.layout above it, leaves it there (DESIGN 6.5).
@@ -317,7 +320,7 @@ function Tweens:updateEditor(dt)
   local list = self.tweens
   if not list or #list == 0 then
     if self._previewActive then
-      self:_resetEditor()
+      self:resetEditor()
     end
     return false
   end
@@ -344,6 +347,24 @@ function Tweens:updateEditor(dt)
   end
 
   local function activeIn(entries)
+    -- At runtime, a single pingpong tween waits its delay once before alternating forward and back forever.
+    if #entries == 1 and (entries[1].loop or "none") == "pingpong" then
+      local entry = entries[1]
+      local del = math.max(0, entry.delay or 0)
+      local dur = math.max(0, entry.duration or 0.5)
+      local now = self._previewTime or 0
+      if now < del then
+        return entry, 0
+      end
+      if dur <= 0 then
+        return entry, 1
+      end
+      local t = (now - del) % math.max(0.05, dur * 2)
+      if t <= dur then
+        return entry, evalEase(entry, t / dur)
+      end
+      return entry, 1 - evalEase(entry, (t - dur) / dur)
+    end
     local total = 0
     for _, entry in ipairs(entries) do
       total = total + previewPeriod(entry)
@@ -430,25 +451,79 @@ function Tweens:drawMarks(chosen)
     return
   end
   local node = self.node
-  if math.abs(node.sclX) < 1e-6 or math.abs(node.sclY) < 1e-6 then
-    return
-  end
   local base = self._base or { posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY }
-  -- Undo the node's current local transform so marks draw in parent space at the node's true saved pose. Its place there is not its position
-  -- when an onlr.anchor says from which side that counts (DESIGN 10).
   local parent = node:getParent()
-  local placeX, placeY = node:toWorld(0, 0)
-  if parent then
-    placeX, placeY = parent:toLocal(placeX, placeY)
+  -- Move from node space to parent space anchored at the node's saved pose without per-frame Transform allocation.
+  -- When an onlr.anchor places the node away from posX/posY, translate(-posX, -posY) still cancels node.posX/posY
+  -- while keeping the anchor offset (placeX - node.posX, placeY - node.posY) intact (DESIGN 10).
+  if math.abs(node.sclX) >= 1e-6 and math.abs(node.sclY) >= 1e-6 then
+    love.graphics.scale(1 / node.sclX, 1 / node.sclY)
+    love.graphics.rotate(-node.rot)
+    love.graphics.translate(-node.posX, -node.posY)
+  else
+    -- Recover the view's uniform pan/zoom transform when a node axis is scaled to 0.
+    local sx0, sy0 = love.graphics.transformPoint(0, 0)
+    local wx0, wy0 = node:toWorld(0, 0)
+    local zoom = nil
+    if math.abs(node.sclX) >= 1e-6 then
+      local sx1, sy1 = love.graphics.transformPoint(1, 0)
+      local wx1, wy1 = node:toWorld(1, 0)
+      local wl = math.sqrt((wx1 - wx0) ^ 2 + (wy1 - wy0) ^ 2)
+      if wl > 1e-9 then
+        zoom = math.sqrt((sx1 - sx0) ^ 2 + (sy1 - sy0) ^ 2) / wl
+      end
+    elseif math.abs(node.sclY) >= 1e-6 then
+      local sx1, sy1 = love.graphics.transformPoint(0, 1)
+      local wx1, wy1 = node:toWorld(0, 1)
+      local wl = math.sqrt((wx1 - wx0) ^ 2 + (wy1 - wy0) ^ 2)
+      if wl > 1e-9 then
+        zoom = math.sqrt((sx1 - sx0) ^ 2 + (sy1 - sy0) ^ 2) / wl
+      end
+    else
+      zoom = self._markZoom
+    end
+    if not zoom or zoom <= 0 then
+      return
+    end
+    local placeX, placeY = wx0, wy0
+    love.graphics.origin()
+    love.graphics.scale(zoom)
+    love.graphics.translate(sx0 / zoom - wx0, sy0 / zoom - wy0)
+    if parent then
+      placeX, placeY = parent:toLocal(wx0, wy0)
+      local p0x, p0y = parent:toWorld(0, 0)
+      local p1x, p1y = parent:toWorld(1, 0)
+      local p2x, p2y = parent:toWorld(0, 1)
+      local xf = self._markTransform
+      if not xf then
+        xf = love.math.newTransform()
+        self._markTransform = xf
+      end
+      xf:setMatrix(
+        p1x - p0x, p2x - p0x, 0, p0x,
+        p1y - p0y, p2y - p0y, 0, p0y,
+        0, 0, 1, 0,
+        0, 0, 0, 1
+      )
+      love.graphics.applyTransform(xf)
+    end
+    love.graphics.translate(placeX - node.posX, placeY - node.posY)
   end
-  local cur = love.math.newTransform(placeX, placeY, node.rot, node.sclX, node.sclY)
-  love.graphics.applyTransform(cur:inverse())
-  love.graphics.translate(placeX - node.posX, placeY - node.posY)
   local x0, y0 = love.graphics.transformPoint(0, 0)
   local x1, y1 = love.graphics.transformPoint(1, 0)
   local scale = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
   if scale <= 0 then
     return
+  end
+  if parent then
+    local p0x, p0y = parent:toWorld(0, 0)
+    local p1x, p1y = parent:toWorld(1, 0)
+    local ps = math.sqrt((p1x - p0x) ^ 2 + (p1y - p0y) ^ 2)
+    if ps > 1e-9 then
+      self._markZoom = scale / ps
+    end
+  else
+    self._markZoom = scale
   end
   local inv = 1 / scale
   love.graphics.setLineWidth(1.5 * inv)
@@ -554,7 +629,7 @@ local function stopActiveAlphaTweens(self, exceptName)
   end
 end
 
----Starts a named declarative tween from this component's tweens list and returns its flux.Tween (DESIGN 11.8).
+---Starts a named tween from this component's tweens list and returns its flux.Tween.
 ---@param name string
 ---@return flux.Tween
 function Tweens:play(name)
@@ -632,7 +707,7 @@ function Tweens:play(name)
 end
 
 -- It is safe in a tween's own function, as ONLR's flux takes out what stops while it updates after its walk.
----Stops a named declarative tween, the tweens of a table, or every tween of the node without one. They stay where they are,
+---Stops a named tween, the tweens of a table, or every tween of the node without one. They stay where they are,
 ---and call no oncomplete.
 ---@param obj? table|string
 function Tweens:stop(obj)

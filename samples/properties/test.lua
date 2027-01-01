@@ -145,6 +145,8 @@ check.run(function()
   check.fails(function() badNodeObj:addComponent("every", { enabled = "no" }) end, "true or false", "addComponent rejects non-boolean enabled")
   check.fails(function() badNodeObj:addComponent("every", { box = { widht = 10 } }) end, "no field widht: did you mean width?", "addComponent group field typo hint")
   check.fails(function() badNodeObj:addComponent("every", { other = badNodeObj }) end, "it takes a every component", "addComponent rejects wrong component value")
+  check.fails(function() badNodeObj:addComponent("every", { sounds = { { path = "" } } }) end, "names nothing", "list(sound) rejects empty path table")
+  check.fails(function() badNodeObj:addComponent("every", { sounds = { { stream = true } } }) end, "names nothing", "list(sound) rejects table with nil path")
 
   -- addComponent takes values as the component gets them; paths inside groups and lists convert too.
   local node = onlr.tree.newNode("Made")
