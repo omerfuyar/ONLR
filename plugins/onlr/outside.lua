@@ -52,7 +52,7 @@ local function whyDown()
   for _, line in ipairs(outside.lines(0)) do
     said = line.from == "preview" and line.level == "error" and line.text ~= runners.down and line.text or said
   end
-  return (tostring(runners.down):gsub(" See the Console.*$", "")) .. (said ~= "" and "\n" .. said or "")
+  return (tostring(runners.down):gsub(" See the Console.*$", ""):gsub(" Click Make it in the Console%.$", "")) .. (said ~= "" and "\n" .. said or "")
 end
 
 ---What is wrong with the options that a call names, such as { width = 320 }: a name that is none of them, which would else do nothing, or a value of

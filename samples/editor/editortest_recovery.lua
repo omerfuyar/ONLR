@@ -104,6 +104,69 @@ local function recoveryTest(test)
   help.ready(test)
   os.remove("stuck.txt")
   write("nodes/start.lua", start)
+
+  -- without main.lua, LÖVE has nothing to run and never connects: the node view and the console say so once, Play does not start LÖVE's own
+  -- screen of no game, and the console's link makes the file
+  local NO_MAIN = "The project has no main.lua, which starts the game."
+  test.call("console.clear")
+  os.remove("main.lua")
+  check(waitUntil(function()
+    return said(NO_MAIN) == 1 and not ready()
+  end, 20), "the console says that main.lua is missing:\n" .. table.concat(lines(), "\n"))
+  test.wait(0.5)
+  check(said(NO_MAIN) == 1, "and says it once:\n" .. table.concat(lines(), "\n"))
+  test.screenshot("no-main.png")
+  check(test.call("onlr.play") ~= true and test.call("onlr.running").playing == false, "no game plays without main.lua")
+  -- a double click on the newest line does what its first link does
+  local box = help.showTab(test, "console.log", "files.tree", 120)
+  test.wait(0.3)
+  local clear = test.panel(help.panelOf(test, "console.log")).test.rects.clear
+  local x, y = box.x + 300, box.y + clear.y + clear.height + 60
+  test.click(x, y)
+  test.click(x, y)
+  help.ready(test)
+  check(read("main.lua"):find('require("packages.onlr").start()', 1, true) ~= nil, "the link makes main.lua:\n" .. read("main.lua"))
+  write("main.lua", main)
+end
+
+-- Many files that change at once, as after git's pull, make each view again once or a few times, and not once for each file, which kept the node
+-- view still for as long as all of them took (DESIGN 12.3).
+local function manyTest(test)
+  local marker, image = read("components/marker.lua"), read("images/coin.png")
+  -- each time that the view is made again takes a while, and leaves a line
+  write("components/marker.lua", (marker:gsub("\nreturn (%w+)%s*$", [[
+
+function %1:loadEditor()
+  local file = io.open(love.filesystem.getSource() .. "/.onlr/made.txt", "a")
+  file:write("made\n")
+  file:close()
+  love.timer.sleep(0.1)
+end
+
+return %1
+]])))
+  help.ready(test)
+  check(help.waitUntil(test, function()
+    return read(".onlr/made.txt") ~= ""
+  end, 20), "the marker component tells when it is made")
+  test.wait(1)
+  os.remove(".onlr/made.txt")
+  for i = 1, 60 do
+    write(("images/many%d.png"):format(i), image)
+  end
+  check(help.waitUntil(test, function()
+    return read(".onlr/made.txt") ~= ""
+  end, 20), "a new image makes the view again")
+  test.wait(2)
+  local _, markers = read("nodes/start.lua"):gsub("marker", "")
+  local _, made = read(".onlr/made.txt"):gsub("made", "")
+  check(made <= 15 * math.max(markers, 1), ("60 images make the view again %d times"):format(made))
+  write("components/marker.lua", marker)
+  for i = 1, 60 do
+    os.remove(("images/many%d.png"):format(i))
+  end
+  os.remove(".onlr/made.txt")
+  help.ready(test)
 end
 
 return {
@@ -112,6 +175,7 @@ return {
   run = function(test)
     help.ready(test)
     recoveryTest(test)
+    manyTest(test)
     help.noFault(test)
   end,
 }

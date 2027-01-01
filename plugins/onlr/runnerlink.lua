@@ -28,6 +28,7 @@ local runnerlink = {}
 ---@field link onlr.editor.Connection? the runner's link, once it gave the token
 ---@field connection any? the link's connection, once the runner gave the token
 ---@field ready boolean it sent hello
+---@field since number? when the preview was started, by the clock below
 ---@field output string[] the preview's last lines, which it shows when it ends; the game's go to the console at once
 ---@field told boolean? the link told the error that ends the preview, so what it printed is no error (DESIGN 12.1)
 ---@field partial string the start of a line that it has not ended yet
@@ -102,10 +103,16 @@ end
 ---@param held { size: string?, turned: boolean?, touch: boolean? }? for a game that nobody sees and that runs only when it is told to (DESIGN
 ---12.8): the size of its window, "360x800", and the Game bar's Turn and Touch, in place of those that the user chose there
 ---@return onlr.editor.Runner?
+---@return string? why what the project lacks, for the node views
 function runnerlink.start(mode, startPath, held)
   local folder = project.folder()
   if folder == "" then
     return nil
+  end
+  -- Without them LÖVE shows its own screen of no game, or a window that knows nothing of the engine, and never connects.
+  local missing = project.starts.missing()
+  if #missing > 0 then
+    return nil, ("The project has no %s, which %s the game."):format(table.concat(missing, " and no "), #missing == 1 and "starts" or "start")
   end
   -- With no LÖVE, nothing plays and the node views show nothing until the Game bar's button downloads it (DESIGN 15.2); the
   -- console says so once, not at each view's ask.
