@@ -170,6 +170,17 @@ function onlr.readData(path)
   return data.read(path, true)
 end
 
+---The file of the project that an image, a sound or a font was loaded from, such as "sounds/step.wav".
+---@param asset any
+---@return string? path nil for one that a script made itself, and for LÖVE's own font
+function onlr.getFile(asset)
+  local from = data.paths[asset]
+  if type(from) == "table" then
+    from = from.path
+  end
+  return from ~= "" and from or nil
+end
+
 -- The warnings said, by the component that said each, or by the game, so each is said once (DESIGN 7.2).
 local warned = setmetatable({}, { __mode = "k" })
 local GAME = {}

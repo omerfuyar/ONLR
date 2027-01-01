@@ -108,6 +108,12 @@ check.run(function()
       check.ok(tree.find("Declarative").posX > 240, "a declarative flux.tweens node slides on autoplay")
     elseif root.name == "Sound" then
       check.ok(tree.find("Music").components.audio.source:isPlaying(), "the music plays")
+      tree.find("Play the boss song"):send("clicked")
+      check.ok(tree.find("Boss song").components.audio.source:isPlaying() and not tree.find("Music").components.audio.source:isPlaying(),
+        "one song stops the other")
+      tree.find("Play the calm song"):send("clicked")
+      check.ok(tree.find("Music").components.audio.source:isPlaying(), "and back")
+      tree.find("Steps"):send("clicked")
       tree.find("Music on"):send("changed", false)
       check.equal(tree.find("Music").components.audio.source:isPlaying(), false, "the checkbox pauses it")
       tree.find("Music volume"):send("changed", 0.25)
