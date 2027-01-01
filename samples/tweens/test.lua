@@ -229,4 +229,70 @@ check.run(function()
   check.ok(drawnLines > 0, "drawMarks still draws path when sclX and sclY are both 0 using cached zoom")
   love.graphics.line = origLine
   previewNode:destroy()
+
+  -- Empty and duplicate tween names fail cleanly on load and play, and are skipped by editor preview/marks (DESIGN 11.8).
+  local emptyNode = onlr.tree.newNode("EmptyTweenName", onlr.tree.root)
+  check.fails(function()
+    emptyNode:addComponent("flux.tweens", {
+      tweens = {
+        { name = "", property = "position", to = { x = 40, y = 0 }, duration = 0.5 },
+      },
+    })
+  end, "must have a name", "empty tween name fails on addComponent/load")
+  emptyNode:destroy()
+
+  local dupNode = onlr.tree.newNode("DupTweenName", onlr.tree.root)
+  check.fails(function()
+    dupNode:addComponent("flux.tweens", {
+      tweens = {
+        { name = "pop", property = "position", to = { x = 40, y = 0 }, duration = 0.5 },
+        { name = "pop", property = "scale", to = { x = 1, y = 1 }, duration = 0.5 },
+      },
+    })
+  end, 'two tweens are named "pop"', "duplicate tween name fails on addComponent/load")
+  dupNode:destroy()
+
+  local mutNode = onlr.tree.newNode("MutTweenName", onlr.tree.root)
+  mutNode.posX, mutNode.posY = 5, 6
+  local mtw = mutNode:addComponent("flux.tweens", {
+    tweens = {
+      { name = "ok", property = "position", to = { x = 20, y = 0 }, duration = 1, ease = "linear" },
+    },
+  })
+  -- Runtime mutation adding a duplicate or blank name fails on play(), and editor preview skips both invalid entries.
+  mtw.tweens = {
+    { name = "", property = "position", to = { x = 50, y = 0 }, duration = 1, ease = "linear" },
+    { name = "dup", property = "position", to = { x = 50, y = 0 }, duration = 1, ease = "linear" },
+    { name = "dup", property = "scale", to = { x = 2, y = 2 }, duration = 1, ease = "linear" },
+  } --[[@as any]]
+  check.fails(function()
+    mtw:play("dup")
+  end, "must have a name", "play() catches runtime-added empty tween name")
+  mtw.tweens = {
+    { name = "dup", property = "position", to = { x = 50, y = 0 }, duration = 1, ease = "linear" },
+    { name = "dup", property = "scale", to = { x = 2, y = 2 }, duration = 1, ease = "linear" },
+  } --[[@as any]]
+  check.fails(function()
+    mtw:play("dup")
+  end, 'two tweens are named "dup"', "play() catches runtime-added duplicate tween names")
+  -- Node view preview/marks skip empty and duplicate entries without moving the node or drawing marks for them.
+  mtw.tweens = {
+    { name = "", property = "position", to = { x = 50, y = 0 }, duration = 1, ease = "linear" },
+    { name = "dup", property = "position", to = { x = 50, y = 0 }, duration = 1, ease = "linear" },
+    { name = "dup", property = "scale", to = { x = 2, y = 2 }, duration = 1, ease = "linear" },
+  } --[[@as any]]
+  check.equal(mtw:updateEditor(0.5), false, "updateEditor skips empty and duplicate tween entries")
+  check.equal({ mutNode.posX, mutNode.posY }, { 5, 6 }, "node stays unmoved when only invalid tween entries exist")
+  local invalidLines = 0
+  love.graphics.line = function(...)
+    invalidLines = invalidLines + 1
+  end
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.translate(mutNode.posX, mutNode.posY)
+  mtw:drawMarks(true)
+  love.graphics.pop()
+  love.graphics.line = origLine
+  check.equal(invalidLines, 0, "drawMarks draws nothing for empty or duplicate tween entries")
+  mutNode:destroy()
 end)

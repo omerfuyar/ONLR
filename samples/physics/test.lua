@@ -433,6 +433,52 @@ check.run(function()
   checkBadManifest('return { format = 1, layers = { "a" }, collisions = { a = { a = 1 } } }',
     "must be true or false", "non-boolean matrix entry fails")
 
+  -- Custom layer matrix registration (DESIGN 7.2): register sets symmetry once, errors on conflict, and errors name caller file/line.
+  onlr.layers.register("customSym", { symmetric = true })
+  onlr.layers.register("customSym", { symmetric = true }) -- idempotent re-register
+  onlr.layers.set("customSym", "player", "enemy", false)
+  check.equal({
+    onlr.layers.get("customSym", "player", "enemy"),
+    onlr.layers.get("customSym", "enemy", "player"),
+  }, { false, false }, "registered symmetric custom matrix updates both directions")
+  onlr.layers.set("customSym", "player", "enemy", true)
+  onlr.layers.register("customDir", { symmetric = false })
+  onlr.layers.set("customDir", "player", "enemy", false)
+  check.equal({
+    onlr.layers.get("customDir", "player", "enemy"),
+    onlr.layers.get("customDir", "enemy", "player"),
+  }, { false, true }, "registered directed custom matrix updates one direction")
+  onlr.layers.set("customDir", "player", "enemy", true)
+  check.fails(function()
+    onlr.layers.register("customSym", { symmetric = false })
+  end, "already registered as symmetric", "conflicting register symmetry fails")
+  check.fails(function()
+    onlr.layers.register("collisions", { symmetric = false })
+  end, "already registered as symmetric", "conflicting register on built-in collisions fails")
+  check.fails(function()
+    onlr.layers.register("badOpts", { nope = true } --[[@as any]])
+  end, 'unknown option "nope"', "unknown option in register fails")
+  -- Accessing an unregistered matrix caches it as directed; later registering it as symmetric errors instead of silently ignoring.
+  check.equal(onlr.layers.get("lazyDir", "player", "enemy"), true, "unregistered custom matrix defaults to directed")
+  check.fails(function()
+    onlr.layers.register("lazyDir", { symmetric = true })
+  end, "already loaded as directed", "registering symmetric after directed load fails")
+  -- Runtime errors report the caller's file and line instead of stripping location (error level 2/3).
+  local function checkCallerLine(fn, label)
+    local ok, err = pcall(fn)
+    check.ok(not ok and tostring(err):find("test.lua:", 1, true) ~= nil, label .. ": " .. tostring(err))
+  end
+  checkCallerLine(function() onlr.layers.index("missingLayer") end, "layers.index reports caller file/line")
+  checkCallerLine(function() onlr.layers.bit("missingLayer") end, "layers.bit reports caller file/line")
+  checkCallerLine(function() onlr.layers.mask("", "player") end, "layers.mask reports caller file/line")
+  checkCallerLine(function() onlr.layers.get("collisions", "missingLayer", "player") end, "layers.get reports caller file/line")
+  checkCallerLine(function()
+    local bad ---@type any
+    bad = "yes"
+    onlr.layers.set("collisions", "player", "enemy", bad)
+  end, "layers.set reports caller file/line")
+  checkCallerLine(function() onlr.layers.version("") end, "layers.version reports caller file/line")
+
   -- Gear joint syncs via physics.world even when held1's body is paused, and drawMarks handles joint1 == nil cleanly.
   local gAnc = tree.newNode("GearAnchorP2")
   gAnc:addComponent("physics.body", { type = "static" })
