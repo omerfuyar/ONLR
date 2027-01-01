@@ -147,4 +147,24 @@ check.run(function()
   check.fails(function()
     dtw:play("missing")
   end, "no tween named", "unknown declarative tween name fails clearly")
+
+  -- Declarative alpha tweens share one proxy (so takeover works), mutate color[4] in place without per-frame allocation,
+  -- and stop cleanly via tweens:stop(node) (DESIGN 11.8).
+  dpaint.color = { 1, 0, 0, 1 }
+  dtw:play("fade")
+  check.frames(1)
+  local colorTable = dpaint.color
+  check.frames(10)
+  check.equal(dpaint.color, colorTable, "alpha tween updates color[4] in place without allocating tables each frame")
+  dtw:play("fadeIn")
+  check.equal(dtw:count(), 1, "starting fadeIn while fade runs takes over the alpha tween instead of fighting")
+  check.frames(20)
+  check.ok(math.abs(dpaint.color[4] - 1) < 1e-4, "taken-over fadeIn reaches alpha 1: " .. tostring(dpaint.color[4]))
+  dtw:play("fade")
+  check.frames(10)
+  dtw:stop(declared)
+  local frozenAlpha = dpaint.color[4]
+  check.equal(dtw:count(), 0, "stop(node) stops a running declarative alpha tween")
+  check.frames(15)
+  check.equal(dpaint.color[4], frozenAlpha, "stopped alpha tween stays frozen")
 end)

@@ -76,6 +76,13 @@ return {
                 duration = 0.5,
                 ease = "linear",
               },
+              {
+                name = "fadeIn",
+                property = "alpha",
+                alpha = 1,
+                duration = 0.25,
+                ease = "linear",
+              },
             },
           },
         },

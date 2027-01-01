@@ -5,6 +5,7 @@ return {
   id = "bu11et",
   name = "Bullet",
   components = {
+    trace = { tag = "bullet" },
     onlr = {
       saved = {},
       shape = { kind = "circle", radius = 2 },
