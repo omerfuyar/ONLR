@@ -239,11 +239,13 @@ local function scriptTest(test)
   check(door() == ranged and consoleSays("The range of value1 is not changed: 9 is not below 8"), "a range upside down is refused:\n" .. door())
   typeIn("default", "20")
   has("default = 8", "a default is kept inside the range")
+  -- the two changes of Max in a row are one record, for which a slow computer needs more than history.mergeTime's second
+  test.setSetting("history.mergeTime", 10)
   typeIn("max", "7")
   has("default = 7", "and follows it")
   typeIn("max", "")
   has('{ description = "Door speed.", min = 5, }', "an emptied side is no limit")
-  -- the two changes of Max in a row are one record
+  test.setSetting("history.mergeTime", nil)
   for _ = 1, 4 do
     test.key("Ctrl+Z")
   end
