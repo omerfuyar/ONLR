@@ -220,23 +220,4 @@ ecs.panel.registerType({
   saveState = Palette.saveState, testState = Palette.testState,
 })
 
--- Escape in Palette stops animation frame picking first, else delegates to onlr.cancelPick (DESIGN 13.10).
-ecs.service.register({
-  cancelTilePick = {
-    sig = "void()",
-    doc = "Stop picking animation frames in Palette, else cancel the active pick",
-    fn = function()
-      if tile.pickingAnimation() then
-        tile.setPickingAnimation(nil)
-        return
-      end
-      local cancel = ecs.service.get("onlr.cancelPick")
-      if cancel then
-        cancel()
-      end
-    end,
-  },
-})
-ecs.key.bind("onlr.palette", "Escape", "onlr.cancelTilePick")
-
 return {}

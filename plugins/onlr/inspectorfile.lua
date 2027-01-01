@@ -23,7 +23,7 @@ local STYLES = ui.styles()
 local FIELDS, differs = rows.FIELDS, rows.differs
 local typeHeading, typeTooltip, needsIt, openType = rows.typeHeading, rows.typeTooltip, rows.needsIt, rows.openType
 local common, property, disable, inSlot = rows.common, rows.property, rows.disable, rows.inSlot
-local number, labelled, inDegrees, matchesWhen = rows.number, rows.labelled, rows.inDegrees, rows.matchesWhen
+local number, pairNumber, labelled, inDegrees, matchesWhen = rows.number, rows.pairNumber, rows.labelled, rows.inDegrees, rows.matchesWhen
 local settleAngles, text, lockOf = rows.settleAngles, rows.text, rows.lockOf
 local shortLabel, matchPair = rows.shortLabel, rows.matchPair
 
@@ -218,7 +218,10 @@ function inspectorfile.build(self, out)
           runners.change(file, path, { [field] = value })
         end
       else
-        services.setField(file, paths, field, value)
+        local _, why = services.setField(file, paths, field, value)
+        if why then
+          console.add(why, "warn", nil, "onlr")
+        end
       end
     end
   end
@@ -397,7 +400,10 @@ function inspectorfile.build(self, out)
           elseif type(value) == "function" then
             edits.setProperty(file, paths, typeName, name, value)
           else
-            services.setProperty(file, paths, typeName, name, value)
+            local _, why = services.setProperty(file, paths, typeName, name, value)
+            if why then
+              console.add(why, "warn", nil, "onlr")
+            end
           end
         end
       end
@@ -429,7 +435,16 @@ function inspectorfile.build(self, out)
 
     -- A component is a section on a card, which the user folds, and whose menu removes it; Enabled, Needs, Needed by, and Open sit in
     -- the heading row at its right, matching running-game mode (DESIGN 6.6, 13.4).
-    local neededBy = project.neededBy(first, typeName, file)
+    local neededBy, seenNeeded = {}, {}
+    for _, node in ipairs(nodes) do
+      for _, other in ipairs(project.neededBy(node, typeName, file)) do
+        if not seenNeeded[other] then
+          seenNeeded[other] = true
+          neededBy[#neededBy + 1] = other
+        end
+      end
+    end
+    table.sort(neededBy)
     local enabled = valueOf("enabled", true)
     local body = {}
     local needLines, needTargets, needSeverity = {}, {}, nil
@@ -625,7 +640,8 @@ function inspectorfile.build(self, out)
             local placed = #paths == 1 and nodeview.placed(file, paths[1])
             value = placed and anchors.boxOf(placed)[name == "width" and 3 or 4] or value
           end
-          local control = number(subject, cid .. ":" .. name, value, setPair(name), of)
+          local settled = settleAngles(of, holds)
+          local control = pairNumber(subject, cid .. ":" .. name, value, setPair(name), settled)
           return labelled(shortLabel(name), why or (of.options or {}).description or format.words(name), why and rows.setElsewhere(control, why) or control)
         end
         local parts = { sized(aName, aVal, decl), sized(bName, bVal, nextDecl) }
@@ -709,8 +725,9 @@ function inspectorfile.build(self, out)
     local headingControls = {}
     local added = instance ~= nil and first.components[typeName].base == nil
     if added then
+      local compLocked = rows.hasLockedAtOrInside(file, { first.path }, typeName) and "Locked in Inspector" or nil
       headingControls[1] = instanceChanges.applyButton(file, { path = first.path, label = typeName, type = typeName }, cid .. ":applyComp", reach(),
-        { slot = "heading", color = "accent" })
+        { slot = "heading", color = "accent", locked = compLocked })
     end
     if #neededBy > 0 then
       headingControls[#headingControls + 1] = headerIcon(cid .. ":neededBy", "onlr.neededBy", "textDim", "Needed by: " .. table.concat(neededBy, ", "), neededBy)
@@ -822,10 +839,17 @@ function inspectorfile.build(self, out)
       end }, body)
   end
 
-  -- Adding a component offers the project's types that the nodes lack (DESIGN 13.4).
+  -- Adding a component offers the project's types that at least one selected node lacks (DESIGN 13.4).
   local offered, conflictsMap = {}, {}
   for _, name in ipairs(project.typeNames()) do
-    if not first.components[name] then
+    local anyLacks = false
+    for _, node in ipairs(nodes) do
+      if not node.components[name] then
+        anyLacks = true
+        break
+      end
+    end
+    if anyLacks then
       offered[#offered + 1] = name
       local clashes, seen = {}, {}
       for _, node in ipairs(nodes) do

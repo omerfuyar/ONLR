@@ -462,4 +462,89 @@ check.run(function()
   local flag = assert(onlr.tree.find("Goal"), "the flag is a node")
   check.equal(flag:getParent():getParent(), node, "under the ground's Objects")
   check.equal({ flag.posX, flag.posY }, { 40, 24 }, "at its place")
+
+  -- Regression checks (grid._fresh pending tileChanged, getVersion freshness, and _animate tileset swap):
+  -- 1. Mutating grid.cells and calling get()/getVersion() before Grid:update() must increment getVersion immediately
+  --    AND still deliver tileChanged to bump.body and physics.collider on the next frame (tile 1 is collidable).
+  local vBefore = grid:getVersion()
+  local curBody = node.components.physics.body:get()
+  local boxesBefore = count(body:getBoxes())
+  local fixBefore = #curBody:getFixtures()
+  grid.cells[2] = "0 2 0 1"
+  check.ok(grid:getVersion() > vBefore, "getVersion refreshes and increments immediately after a grid.cells edit")
+  check.equal(grid:get(4, 2), 1, "get reads the edited cell before Grid:update()")
+  check.frames(1)
+  check.ok(count(body:getBoxes()) ~= boxesBefore and boxAt(body, 4, 2) ~= nil,
+    "bump.body receives tileChanged even when get()/getVersion() ran before Grid:update()")
+  check.ok(#curBody:getFixtures() ~= fixBefore and node.components.physics.collider:get(4, 2) ~= nil,
+    "physics.collider receives tileChanged even when get()/getVersion() ran before Grid:update()")
+  grid.cells[2] = "0 2 0 0"
+  check.frames(1)
+
+  -- 2. Swapping grid.tileset (with or without dirtying a cell) must not animate against the stale SpriteBatch/tileset.
+  local swapNode = onlr.tree.newNode("SwapTileset", onlr.tree.root)
+  local smallImg = love.graphics.newImage(love.image.newImageData(16, 16))
+  local animTsA = tilesetMod.new({
+    format = 1, image = grid.tileset.path, tileWidth = 16, tileHeight = 16,
+    tiles = { { tile = 1, animation = { { tile = 1, duration = 0.01 }, { tile = 2, duration = 0.01 } } } },
+  }, "tilesets/swap_a.lua", grid.tileset.image)
+  local animTsB = tilesetMod.new({
+    format = 1, image = "images/swap_b.png", tileWidth = 16, tileHeight = 16,
+    tiles = { { tile = 1, animation = { { tile = 1, duration = 0.01 } } } },
+  }, "tilesets/swap_b.lua", smallImg)
+  local swapGrid = swapNode:addComponent("onlr.grid", { columns = 2, rows = 1, cells = { "1 0" } })
+  swapGrid.tileset = animTsA
+  check.frames(2)
+  -- Swap with no dirty cell first (exercises _animate's tileset mismatch guard), then swap back with a dirty cell.
+  swapGrid.tileset = animTsB
+  check.frames(2)
+  check.equal(rawget(swapGrid, "_batchOf"), animTsB, "grid swaps tileset without dirty cells and animates cleanly")
+  swapGrid.tileset = animTsA
+  swapGrid:set(2, 1, 1)
+  check.frames(2)
+  check.equal(rawget(swapGrid, "_batchOf"), animTsA, "grid swaps tileset with dirty cell in the same frame and animates cleanly")
+  swapNode:destroy()
+  check.frames(1)
+
+  -- 3. onlr.parallax finds onlr.camera.view on its own node (where = "above") and multiplies an ancestor parallax sharing
+  --    a node with camera.view before breaking.
+  local pHost = onlr.tree.newNode("ParallaxCamHost", onlr.tree.root)
+  local pCam = pHost:addComponent("onlr.camera.view", { posX = 100, posY = 40 })
+  local pOwn = pHost:addComponent("onlr.parallax", { factor = { x = 0.5, y = 0.5 } })
+  local pChild = onlr.tree.newNode("ParallaxChild", pHost)
+  local pChildPar = pChild:addComponent("onlr.parallax", { factor = { x = 0.5, y = 0.5 } })
+  check.frames(1)
+  local function captureDxDy(comp)
+    local tx, ty
+    love.graphics.push()
+    love.graphics.origin()
+    comp:drawTree(function()
+      tx, ty = love.graphics.transformPoint(0, 0)
+    end)
+    love.graphics.pop()
+    return tx, ty
+  end
+  local ownDx, ownDy = captureDxDy(pOwn)
+  check.equal({ ownDx, ownDy }, { 50, 20 }, "parallax finds camera.view on its own node")
+  local childDx, childDy = captureDxDy(pChildPar)
+  check.equal({ childDx, childDy }, { 25, 10 }, "child parallax multiplies ancestor parallax sharing node with camera.view")
+  pHost:destroy()
+  check.frames(1)
+
+  -- 4. bump.body on a rotated grid warns once via onlr.warn (matching rotated shapes).
+  local warnings = {}
+  local oldWarn = onlr.warn
+  onlr.warn = function(msg)
+    warnings[#warnings + 1] = msg
+  end
+  local rotGridNode = onlr.tree.newNode("RotBumpGrid", onlr.tree.root)
+  rotGridNode.rot = 0.5
+  rotGridNode:addComponent("onlr.grid", { tileset = "tilesets/tiles.lua", columns = 2, rows = 1, cells = { "1 0" } })
+  rotGridNode:addComponent("bump.body")
+  check.frames(1)
+  onlr.warn = oldWarn
+  check.ok(#warnings > 0 and warnings[1]:find("rotated", 1, true) ~= nil,
+    "bump.body warns on a rotated grid: " .. tostring(warnings[1]))
+  rotGridNode:destroy()
+  check.frames(1)
 end)

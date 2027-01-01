@@ -746,6 +746,139 @@ return {
       waitHeld("onlr.shape", "origin", "x 30, y 0 | x 30, y 20", "the dragged x")
     end
 
+    -- Paired angle properties (top-level conditional angle pairs and group min/max angle pairs) show and accept degrees,
+    -- saving radians, and Inspector file drag-and-drop rejects wrong file kinds and accepts shader Image uniforms (DESIGN 6.2, 13.4).
+    do
+      local START = "nodes/start.lua"
+      local function typed(id, valueText)
+        test.click(inspected(id, 0.4))
+        test.key("Ctrl+A")
+        test.text(valueText)
+        test.key("Return")
+      end
+      help.write("components/angles.lua", [[
+local onlr = require("onlr")
+local Angles = {}
+Angles.mode = onlr.property.choice("hinge", { choices = { "hinge", "slide" } })
+Angles.lower = onlr.property.number(-math.pi / 4, { angle = { mode = "hinge" } })
+Angles.upper = onlr.property.number(math.pi / 4, { angle = { mode = "hinge" } })
+Angles.spin = onlr.property.group({
+  min = onlr.property.number(0, { angle = true }),
+  max = onlr.property.number(math.pi / 2, { angle = true }),
+})
+Angles.arc = onlr.property.number(math.pi / 2, { min = 0.01, max = 2 * math.pi, angle = true })
+return Angles
+]])
+      help.write("tint.glsl", [[
+extern Image extra;
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 px) { return Texel(tex, uv) * Texel(extra, uv) * color; }
+]])
+      help.settle(test)
+      help.waitTypes(test, { "angles" })
+      test.call("onlr.choose", START, { "aaaaaa" })
+      check(help.act(test, "addComponent", START, { "aaaaaa" }, "angles"), "add angles component")
+      test.wait(0.2)
+      -- Type 45 degrees into paired hinge lower -> stored as pi/4 (~0.7854 rad)
+      typed("aaaaaa:angles:lower", "45")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local n = tonumber(txt:match("lower = ([%d%.%-e]+)"))
+        return n and math.abs(n - math.pi / 4) < 1e-3
+      end, 4), "paired top-level angle field converts degrees to radians:\n" .. test.call("onlr.text", START))
+      -- Open spin group and type 90 degrees into paired spin.min -> stored as pi/2 (~1.5708 rad)
+      test.click(inspected("aaaaaa:angles:spin"))
+      typed("aaaaaa:angles:spin.min", "90")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local n = tonumber(txt:match("min = ([%d%.%-e]+)"))
+        return n and math.abs(n - math.pi / 2) < 1e-3
+      end, 4), "paired group angle field converts degrees to radians:\n" .. test.call("onlr.text", START))
+      -- Switch mode to slide -> lower is now plain number, typing 10 stores 10
+      check(help.act(test, "setProperty", START, "aaaaaa", "angles", "mode", "slide"), "switch angles mode to slide")
+      test.wait(0.1)
+      typed("aaaaaa:angles:lower", "10")
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find("lower = 10,", 1, true) ~= nil
+      end, 4), "paired non-angle field stores raw number when angle condition is false:\n" .. test.call("onlr.text", START))
+      -- Bounded angle boundary clamp: typing 360° clamps math.rad(360) to 2*pi without failing validation.
+      typed("aaaaaa:angles:arc", "360")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local n = tonumber(txt:match("arc = ([%d%.%-e]+)"))
+        return n and math.abs(n - 2 * math.pi) < 1e-4
+      end, 4), "bounded angle max in degrees clamps cleanly to radian bound:\n" .. test.call("onlr.text", START))
+
+      -- Multi-select Inspector: neededBy unions across all selected nodes, and Add component offers types lacking on any node.
+      check(help.act(test, "removeComponent", START, { "aaaaaa" }, "onlr.paint"), "remove paint from A alone")
+      test.call("onlr.choose", START, { "aaaaaa", "bbbbbb" })
+      local multiKey = "aaaaaa,bbbbbb"
+      check(waitUntil(test, function()
+        local r = test.panel(panelOf(test, "onlr.inspector")).test.rects
+        return r and r[multiKey .. ":onlr.shape:neededBy"] ~= nil
+      end, 4), "multi-select Inspector shows Needed by from second selected node even when first lacks paint")
+      -- Clicking onlr.shape:enabled must stay disabled (no change to shape enabled) because B needs it.
+      local beforeNeededClick = test.call("onlr.text", START)
+      test.click(inspected(multiKey .. ":onlr.shape:enabled"))
+      test.wait(0.15)
+      check(test.call("onlr.text", START) == beforeNeededClick, "multi-select shape Enabled toggle is disabled when any selected node needs it")
+      -- Select B first, then A: Add component must still offer onlr.paint because A lacks it.
+      test.call("onlr.choose", START, { "bbbbbb", "aaaaaa" })
+      local revKey = "bbbbbb,aaaaaa"
+      test.click(inspected(revKey .. ":addComponent"))
+      check(waitUntil(test, function()
+        return test.menu() ~= nil
+      end, 4), "Add component menu opens for multi-select")
+      test.text("onlr.paint")
+      test.wait(0.1)
+      test.key("Return")
+      check(waitUntil(test, function()
+        local txt = test.call("onlr.text", START)
+        local _, countPaint = txt:gsub("paint = {", "")
+        return countPaint >= 2
+      end, 4), "Add component offers and adds a component missing from a non-first selected node")
+      test.call("onlr.choose", START, { "aaaaaa" })
+
+      -- Running-node neededBy supports flat component value tables (without .values wrapper).
+      local flatNeeded = test.call("onlr.neededBy", {
+        n = 2,
+        components = {
+          ["onlr.shape"] = { enabled = true },
+          ["onlr.paint"] = { enabled = true },
+        },
+      }, "onlr.shape", "")
+      test.match(flatNeeded, { "onlr.paint" }, "neededBy reads flat running-game component tables")
+
+      -- File drag-and-drop kind validation: dropping a .lua node file onto an image row is rejected; dropping an image onto a shader Image uniform works.
+      local beforeDrop = test.call("onlr.text", START)
+      local picX, picY = inspected("aaaaaa:thing:picture:path", 0.3)
+      test.dropFiles(picX, picY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeDrop, "dropping a .lua file onto an image row is rejected")
+      check(help.act(test, "addComponent", START, { "aaaaaa" }, "onlr.shader"), "add onlr.shader")
+      check(help.act(test, "setProperty", START, "aaaaaa", "onlr.shader", "passes", { { shader = "tint.glsl", values = {} } }), "set shader pass")
+      test.wait(0.3)
+      test.click(inspected("aaaaaa:onlr.shader:passes"))
+      test.click(inspected("aaaaaa:onlr.shader:passes#1"))
+      local shX, shY = inspected("aaaaaa:onlr.shader:passes#1.shader:path", 0.3)
+      local beforeShaderDrop = test.call("onlr.text", START)
+      test.dropFiles(shX, shY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeShaderDrop, "dropping a non-shader .lua file onto a shader row is rejected")
+      local uX, uY = inspected("aaaaaa:onlr.shader:passes#1.values.extra:path", 0.3)
+      test.dropFiles(uX, uY, { help.here(test) .. "nodes/start.lua" })
+      test.wait(0.2)
+      check(test.call("onlr.text", START) == beforeShaderDrop, "dropping a .lua file onto a shader Image uniform is rejected")
+      test.dropFiles(uX, uY, { help.here(test) .. "images/coin.png" })
+      check(waitUntil(test, function()
+        return test.call("onlr.text", START):find('extra = "images/coin.png"', 1, true) ~= nil
+      end, 4), "dropping an image onto a shader Image uniform sets the uniform:\n" .. test.call("onlr.text", START))
+      help.act(test, "removeComponent", START, { "aaaaaa" }, "onlr.shader")
+      help.act(test, "removeComponent", START, { "aaaaaa" }, "angles")
+      help.remove(test, "components/angles.lua")
+      help.remove(test, "tint.glsl")
+      help.settle(test)
+    end
+
     help.noFault(test)
   end,
 }

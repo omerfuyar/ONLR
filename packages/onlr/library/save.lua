@@ -151,6 +151,9 @@ local function encodeValue(decl, value, nodeToRef, where, allowAssets)
     return { ref = addr }
   end
   if value == nil then
+    if kind == "file" or kind == "nodeFile" then
+      return ""
+    end
     return nil
   end
   if kind == "curve" then
@@ -169,7 +172,12 @@ local function encodeValue(decl, value, nodeToRef, where, allowAssets)
   elseif kind == "list" then
     local out = {}
     for i = 1, #value do
-      out[i] = encodeValue(decl.item, value[i], nodeToRef, where .. "[" .. i .. "]", allowAssets)
+      if value[i] ~= nil then
+        local encoded = encodeValue(decl.item, value[i], nodeToRef, where .. "[" .. i .. "]", allowAssets)
+        if encoded ~= nil then
+          out[#out + 1] = encoded
+        end
+      end
     end
     return out
   elseif allowAssets and ASSET[kind] then
@@ -259,7 +267,10 @@ local function decodeRefValue(decl, raw, refToNode, ctx, prop, where)
   elseif kind == "list" then
     local out = {}
     for i = 1, type(raw) == "table" and #raw or 0 do
-      out[i] = decodeRefValue(decl.item, raw[i], refToNode, ctx, prop .. "[" .. i .. "]", where .. "[" .. i .. "]")
+      local item = decodeRefValue(decl.item, raw[i], refToNode, ctx, prop .. "[" .. i .. "]", where .. "[" .. i .. "]")
+      if item ~= nil then
+        out[#out + 1] = item
+      end
     end
     return out
   end
@@ -527,10 +538,11 @@ local function apply(node, state, file, pendingRefs)
   end
 end
 
--- Builds one runtime newNode detached (components assigned without calling life.enter yet), attaches it to parent,
--- queues its references for Pass 2 and its component records for Pass 3, then recurses into its saved children.
+-- Builds one runtime newNode detached (components assigned without calling life.enter yet). If its parent is
+-- already in the live tree, attaching is deferred to Pass 3 so nested spawned/newNode children stay detached until
+-- Pass 2 resolves references and enter together in one life.enter call (DESIGN 6.3, 7.3).
 local restoreScope
-local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pendingEnter)
+local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pendingSubtrees)
   local node = nodes.new(entry.name or "")
   if entry.place then
     local p = entry.place
@@ -583,36 +595,44 @@ local function restoreCreated(parent, entry, prefix, refToNode, pendingRefs, pen
       end
     end
   end
-  nodes.attach(node, parent)
-  refToNode[prefix .. "|"] = node
-  if #made > 0 then
-    pendingEnter[#pendingEnter + 1] = { records = made, node = node }
+  if nodes.inTree(parent) then
+    pendingSubtrees[#pendingSubtrees + 1] = { node = node, parent = parent }
+  else
+    nodes.attach(node, parent)
   end
-  restoreScope(node, entry, "a save", prefix, refToNode, pendingRefs, pendingEnter)
+  refToNode[prefix .. "|"] = node
+  restoreScope(node, entry, "a save", prefix, refToNode, pendingRefs, pendingSubtrees)
 end
 
 -- Pass 1 of restore: applies static states, removes destroyed nodes, recreates saved spawned and newNode children,
 -- and registers every surviving node in refToNode.
-function restoreScope(scope, part, file, prefix, refToNode, pendingRefs, pendingEnter)
+function restoreScope(scope, part, file, prefix, refToNode, pendingRefs, pendingSubtrees)
   local tree = require("onlr.library.tree")
   local order = {}
   local nodesMap = index(scope, {}, order)
   for key, node in pairs(nodesMap) do
     refToNode[prefix .. "|" .. key] = node
   end
-  -- what is saved of this scope replaces what the scope dynamically created and saves, so nothing is there twice
+  -- what is saved of this scope replaces what the scope dynamically created and saves, so nothing is there twice;
+  -- take out doomed dynamic children immediately so their disable/destroy finishes before replacements enter (DESIGN 7.3)
   local oldSpawned, oldCreated = dynamicIn(scope)
+  local destroyedOld = false
   for _, child in ipairs(oldSpawned) do
     local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
     if saved and saved.exists then
       child:destroy()
+      destroyedOld = true
     end
   end
   for _, child in ipairs(oldCreated) do
     local saved = child._byType["onlr.saved"] --[[@as onlr.saved?]]
     if saved and saved.exists then
       child:destroy()
+      destroyedOld = true
     end
+  end
+  if destroyedOld and nodes.inTree(scope) then
+    life.takeOut(data)
   end
   -- in the tree's order, a parent before its children, so each restore calls enable and disable in the same order (DESIGN 7.3)
   if not isCreated(scope) then
@@ -636,14 +656,26 @@ function restoreScope(scope, part, file, prefix, refToNode, pendingRefs, pending
     local parent = nodesMap[parentKey]
     if parent and not parent._destroyed then
       local node = tree.spawn(inner.file, nil, nil, parent)
-      restoreScope(node, inner, inner.file, prefix .. "|s" .. i, refToNode, pendingRefs, pendingEnter)
+      restoreScope(node, inner, inner.file, prefix .. "|s" .. i, refToNode, pendingRefs, pendingSubtrees)
     end
   end
   for i, inner in ipairs(part.created or {}) do
     local parentKey = inner.parent ~= nil and inner.parent or ""
     local parent = nodesMap[parentKey]
     if parent and not parent._destroyed then
-      restoreCreated(parent, inner, prefix .. "|n" .. i, refToNode, pendingRefs, pendingEnter)
+      restoreCreated(parent, inner, prefix .. "|n" .. i, refToNode, pendingRefs, pendingSubtrees)
+    end
+  end
+end
+
+-- Removes detached nodes marked destroyed during Pass 1 (such as part.gone inside a spawned child of a recreated newNode).
+local function pruneDestroyed(node)
+  for i = #node._children, 1, -1 do
+    local child = node._children[i]
+    if child._destroyed then
+      life.finish(child, data)
+    else
+      pruneDestroyed(child)
     end
   end
 end
@@ -672,9 +704,9 @@ function save._rootLoaded()
   end
   waiting = nil
   local tree = require("onlr.library.tree")
-  local refToNode, pendingRefs, pendingEnter = {}, {}, {}
-  restoreScope(tree.top, snapshot.top or {}, tree.top._file or "the top node", "top", refToNode, pendingRefs, pendingEnter)
-  restoreScope(tree.root, snapshot.main or {}, snapshot.root, "main", refToNode, pendingRefs, pendingEnter)
+  local refToNode, pendingRefs, pendingSubtrees = {}, {}, {}
+  restoreScope(tree.top, snapshot.top or {}, tree.top._file or "the top node", "top", refToNode, pendingRefs, pendingSubtrees)
+  restoreScope(tree.root, snapshot.main or {}, snapshot.root, "main", refToNode, pendingRefs, pendingSubtrees)
   -- Pass 2: resolve every node/component reference now that all file, spawned, and newNode nodes exist
   for _, item in ipairs(pendingRefs) do
     item.component[item.prop] = decodeRefValue(item.decl, item.raw, refToNode, item.ctx, item.prop, item.where)
@@ -682,12 +714,19 @@ function save._rootLoaded()
       translate.give(item.component, item.prop, item.decl)
     end
   end
-  -- Pass 3: load and enable recreated newNode components now that all their values and references are in place
-  for _, item in ipairs(pendingEnter) do
-    if not item.node._destroyed then
-      life.inherit(item.node)
-      life.enter(item.records, item.node)
+  -- Pass 3: attach recreated newNode subtrees and enter all their components together so all load() run before any enable() (DESIGN 6.3)
+  local entered = {}
+  for _, sub in ipairs(pendingSubtrees) do
+    if not sub.node._destroyed and not sub.parent._destroyed then
+      pruneDestroyed(sub.node)
+      nodes.attach(sub.node, sub.parent)
+      life.collect(sub.node, entered)
+    elseif not sub.node._gone then
+      life.finish(sub.node, data)
     end
+  end
+  if #entered > 0 then
+    life.enter(entered)
   end
 end
 

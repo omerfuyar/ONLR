@@ -179,11 +179,11 @@ function rows.setElsewhere(element, why)
 end
 
 -- An element in a slot of its row, at its end or in its heading, such as an instance's two buttons, which rest with the control while the
--- value is locked, as one of them changes it; false for none.
+-- value (or a field/item inside it) is locked, as one of them changes it; false for none.
 local function inSlot(element, slot, lock)
   if element then
     element.slot = slot
-    if lock and lock.on then
+    if lock and (lock.on or (lock.inside or 0) > 0) then
       disable(element)
     end
   end
@@ -249,22 +249,39 @@ local function round(n)
 end
 
 -- An angle's field: the inspector shows and takes degrees, and the file and scripts keep LÖVE's radians (DESIGN 6.2). Gives the
--- declaration, the value and the setter in degrees.
+-- declaration, the value and the setter in degrees, clamping converted radians back into the original bounds.
 local function inDegrees(decl, value, set)
+  local origOpts = decl.options or {}
+  local origMin, origMax = origOpts.min, origOpts.max
   local options = {}
-  for k, v in pairs(decl.options or {}) do
+  for k, v in pairs(origOpts) do
     options[k] = v
   end
   options.angle, options.degrees = nil, true
-  options.min, options.max = round(options.min and math.deg(options.min)), round(options.max and math.deg(options.max))
+  options.min, options.max = round(origMin and math.deg(origMin)), round(origMax and math.deg(origMax))
   if type(value) == "number" then
     value = round(math.deg(value))
   end
   return { kind = decl.kind, name = decl.name, default = decl.default, options = options }, value, function(degrees, live)
-    set(math.rad(degrees), live)
+    local rad = math.rad(degrees)
+    if type(origMin) == "number" and rad < origMin then
+      rad = origMin
+    elseif type(origMax) == "number" and rad > origMax then
+      rad = origMax
+    end
+    set(rad, live)
   end
 end
 rows.inDegrees = inDegrees
+
+-- A number field inside a paired row: wraps angle declarations with inDegrees so pairs show degrees like single rows (DESIGN 6.2, 13.4).
+local function pairNumber(subject, id, value, set, decl)
+  if decl and decl.kind == "number" and decl.options and decl.options.angle == true then
+    decl, value, set = inDegrees(decl, value, set)
+  end
+  return number(subject, id, value, set, decl)
+end
+rows.pairNumber = pairNumber
 
 local ANY = {}
 
@@ -445,6 +462,19 @@ local function hasLockedAtOrInside(file, paths, key)
 end
 rows.hasLockedAtOrInside = hasLockedAtOrInside
 
+-- Whether any value on a node is locked in the inspector.
+local function hasAnyLock(file, path)
+  local byNode = lockedValues()[file]
+  local keys = type(byNode) == "table" and type(byNode[path]) == "table" and byNode[path] or nil
+  for _, on in pairs(keys or {}) do
+    if on then
+      return true
+    end
+  end
+  return false
+end
+rows.hasAnyLock = hasAnyLock
+
 -- Shifts list-item lock keys down when an item is deleted from each node's list (DESIGN 13.4).
 ---@param listKey onlr.editor.Key
 ---@param places integer[] where the item stood in the list of each of paths
@@ -515,6 +545,7 @@ end
 ---A value's lock, the small lock at its row's start: shut, in the accent colour, while locked, and open and dimmed otherwise.
 ---@class onlr.editor.Lock
 ---@field on boolean
+---@field inside integer
 ---@field element ui.Element
 
 ---@param key onlr.editor.Key|onlr.editor.Key[]
@@ -526,7 +557,7 @@ local function lockOf(id, file, paths, key, container)
   local tip = on and "Locked in Inspector (click to unlock)"
     or inside > 0 and ("Lock value in Inspector (%d locked inside)"):format(inside)
     or "Lock value in Inspector"
-  return { on = on, element = ui.row({ id = id .. ":lock", slot = "start", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
+  return { on = on, inside = inside, element = ui.row({ id = id .. ":lock", slot = "start", padding = 2, stretch = false, hoverBackground = "buttonHover", onClick = function()
     toggleLock(file, paths, key)
   end, tooltip = tip },
     { ui.icon(on and "lock" or "lockOpen", { color = on and "accent" or "textDim" }) }) }
@@ -709,7 +740,7 @@ function rows.control(self, subject, id, decl, value, set)
     end
     local path = derive(value, pathOf)
     local known = path == nil or differs(path) or path == "" or fs.info(project.folder() .. tostring(path)) ~= nil
-    self.rowDrop = { id = id, type = "file-list", set = write }
+    self.rowDrop = { id = id, type = "file-list", kind = "sound", set = write }
     return ui.row({ gap = 4, grow = 1, align = "center" }, {
       fileRow(self, id, path, "sound", nil, write, known),
       toggle(derive(value, streamOf), { id = id .. ":stream", look = "switch", label = "Stream",
@@ -721,7 +752,7 @@ function rows.control(self, subject, id, decl, value, set)
   elseif kind == "image" or kind == "shader" or kind == "tileset" or kind == "file" or kind == "nodeFile" then
     -- A file is set by dragging it from the files panel onto the row, by the system's dialog, or by typing its path.
     local known = value == nil or differs(value) or value == "" or fs.info(project.folder() .. tostring(value)) ~= nil
-    self.rowDrop = { id = id, type = "file-list", set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
+    self.rowDrop = { id = id, type = "file-list", kind = kind, set = set, extensions = options.extensions, nodeFile = kind == "nodeFile" }
     return fileRow(self, id, value, kind, options.extensions, set, known)
   elseif kind == "font" then
     local function pathOf(font)
@@ -737,7 +768,7 @@ function rows.control(self, subject, id, decl, value, set)
     end
     local path = derive(value, pathOf)
     local known = path == nil or differs(path) or fs.info(project.folder() .. tostring(path)) ~= nil
-    self.rowDrop = { id = id, type = "file-list", set = setPath }
+    self.rowDrop = { id = id, type = "file-list", kind = "font", set = setPath }
     return ui.row({ gap = 4, grow = 1 }, {
       fileRow(self, id, path, "font", nil, setPath, known),
       number(subject, id .. ":size", derive(value, sizeOf), function(n, live)
@@ -1000,11 +1031,15 @@ local function shaderValues(self, subject, out, id, path, values, set, key)
     local decl = valueDecl(v)
     local value, setValue = part(values, set, v.name, v.start, decl)
     local name = format.words(v.name)
+    local fieldId = id .. "." .. v.name
+    local fieldKey = keyInside(key, "." .. v.name)
+    local lock = lockInside(subject, fieldId, fieldKey, decl)
+    self.rowDrop = nil
     local control
     if decl.kind == "numbers" then
       local parts = {}
       for i = 1, decl.size do
-        parts[i] = number(subject, id .. "." .. v.name .. ":" .. i, derive(value, function(list)
+        parts[i] = number(subject, fieldId .. ":" .. i, derive(value, function(list)
           return type(list) == "table" and list[i] or 0
         end), function(n, live)
           change(setValue, value, function(list)
@@ -1022,17 +1057,25 @@ local function shaderValues(self, subject, out, id, path, values, set, key)
       local four = derive(value, function(color)
         return type(color) == "table" and { color[1], color[2], color[3], 1 } or color
       end)
-      control = rows.control(self, subject, id .. "." .. v.name, decl, four, function(new, live)
+      control = rows.control(self, subject, fieldId, decl, four, function(new, live)
         setValue({ new[1], new[2], new[3] }, live)
       end)
     else
-      control = rows.control(self, subject, id .. "." .. v.name, decl, value, setValue)
+      control = rows.control(self, subject, fieldId, decl, value, setValue)
+    end
+    local drop = self.rowDrop
+    self.rowDrop = nil
+    if (lock and lock.on) or self.locked then
+      if lock and lock.on then
+        disable(control)
+      end
+      drop = nil
     end
     local title, keep = name, false
     if subject.running then
-      title, keep = subject.running.keep(id .. "." .. v.name, name, { key .. "." .. v.name })
+      title, keep = subject.running.keep(fieldId, name, { key .. "." .. v.name })
     end
-    out[#out + 1] = property(title, v.description, { control, keep })
+    out[#out + 1] = property(title, v.description, { lock and lock.element or false, control, keep }, drop and self:dropProps(drop))
   end
 end
 
@@ -1091,7 +1134,7 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           disable(control)
         end
         local reset = false ---@type ui.Element|false
-        if not mark and not (lock and lock.on) and changed and decl.default ~= nil then
+        if not mark and not (lock and (lock.on or (lock.inside or 0) > 0)) and changed and decl.default ~= nil then
           local default = decl.default
           reset = fields.reset(id, "Reset: back to the type's default", function()
             set(format.copy(default))
@@ -1133,9 +1176,9 @@ function rows.rows(self, subject, out, id, decl, value, set, title, mark, remove
           end
           local parts = {
             labelled(shortLabel(field.name), field.options and field.options.description or format.words(field.name),
-              number(subject, id .. "." .. field.name, v1, setPairField(field, nextField), field)),
+              pairNumber(subject, id .. "." .. field.name, v1, setPairField(field, nextField), field)),
             labelled(shortLabel(nextField.name), nextField.options and nextField.options.description or format.words(nextField.name),
-              number(subject, id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
+              pairNumber(subject, id .. "." .. nextField.name, v2, setPairField(nextField, field), nextField)),
           }
           if links then
             parts[#parts + 1] = fields.linkButton(id .. ":" .. spec.label .. "Link", linked, function()

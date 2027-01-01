@@ -30,6 +30,10 @@ and make the same changes:
 6. `LightWorld.lua` adds an empty `LightWorld:DrawNormals(Light)` callback (beside `DrawShadows` and `DrawSprites`),
    and `Light.lua` invokes it on `self.Canvas` right after compositing `ShadowCanvas`, so `shadows.normal` shades
    sprites with crisp surface detail unaffected by penumbra blur.
+7. `Light.lua` adds `Light:InvalidateAppearance()`, which marks `AppearanceChanged = true` without rebuilding shadow
+   geometry or penumbras, so ONLR components never write protected library fields directly.
+8. `ParticleLight.lua` adds `ParticleLight:SetDrawTransform(fn)`, which lets `shadows.particles` position world-space
+   and scaled local-space particle systems inside `DrawLight` without overriding library methods or reading internal fields.
 
 Until `ccb3597`, `LightWorld.lua` got a `GetCanvas()` too, so the package could draw the light turned with a camera.
 Since `2e08991`, upstream gives it: a world's `GetCamera()` is its `LightCamera`, whose `Canvas` is documented.

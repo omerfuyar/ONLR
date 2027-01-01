@@ -12,6 +12,8 @@ Player.ramp = onlr.property.gradient({ { position = 0, color = { 0, 0, 0, 1 } },
 Player.target = onlr.property.node()
 Player.targetSwitch = onlr.property.component("switch")
 Player.allies = onlr.property.list(onlr.property.node())
+Player.nextNode = onlr.property.nodeFile()
+Player.pictures = onlr.property.list(onlr.property.image())
 
 function Player:start()
   self.startCoins = self.coins

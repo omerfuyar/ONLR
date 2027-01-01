@@ -17,6 +17,7 @@ local Sign = {}
 Sign.text = onlr.property.string("")
 Sign.lines = onlr.property.list(onlr.property.string(""))
 Sign.paint = onlr.property.group({ ink = onlr.property.string("black"), size = onlr.property.number(12) })
+Sign.layer = onlr.property.string("default")
 Sign.beside = onlr.property.node()
 
 return Sign
@@ -28,7 +29,7 @@ return {
   name = "Hud",
   children = {
     { id = "t1tl30", name = "Title", components = { sign = { text = "Take every coin", beside = "c0unt0" } } },
-    { id = "c0unt0", name = "Count", components = { sign = { lines = { "No coin yet", "One coin,\nand more", "No coin yet" }, paint = { ink = "coin yellow" } } } },
+    { id = "c0unt0", name = "Count", components = { sign = { lines = { "No coin yet", "One coin,\nand more", "No coin yet" }, paint = { ink = "coin yellow" }, layer = "ghost" } } },
     { id = "gr1d00", name = "Floor", components = { onlr = { grid = { columns = 2, rows = 2, cells = { "8887 0", "0 8887" } } } } },
   },
 }
@@ -64,6 +65,12 @@ return {
     { id = "st4rt0", type = "event.load", x = 0, y = 0, flow = { out = "pr1nt0" } },
     { id = "pr1nt0", type = "debug.print", x = 240, y = 0, values = { value = "A coin for a sword" } },
     { id = "r34d00", type = "property.get", x = 0, y = 200, values = { name = "coinsLeft" } },
+  },
+  functions = {
+    { id = "fn0000", name = "onHit", flow = true, blocks = {
+      { id = "fi0000", type = "function.in", x = 0, y = 0, flow = { out = "fp0000" } },
+      { id = "fp0000", type = "debug.print", x = 240, y = 0, values = { value = "Hit the boss" } },
+    } },
   },
 }
 ]])
@@ -131,6 +138,9 @@ return {
       "Text Title: \"Take every coin\" nodes/hud.lua  Text",
     }, "each of its words")
     test.match(find("hud text take"), { "Text Title: \"Take every coin\" nodes/hud.lua  Text" }, "a file, a property and a word")
+    test.match(find("layer ghost"), { "Text Count: \"ghost\" nodes/hud.lua  Layer" }, "property name and value (layer ghost)")
+    test.match(find("paint yellow"), { "Text Count: \"coin yellow\" nodes/hud.lua  Paint" }, "group property name and value")
+    test.match(find("onhit boss"), { "Text Print: \"Hit the boss\" ira-scripts/shop.lua  onHit" }, "graph function name and block text")
     -- a node's id and a grid's cells are no words of the author's, and the engine's files are not looked into
     test.match(find("c0unt0"), {}, "a node's id")
     test.match(find("8887"), {}, "a grid's cells")

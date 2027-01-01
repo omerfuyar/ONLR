@@ -745,6 +745,13 @@ function Light:GetColor()
 	return self.R, self.G, self.B, self.A
 end
 
+--- ONLR: marks illumination for recomposition without rebuilding shadow geometry or penumbras.
+--- @return Light light This light, for chaining.
+function Light:InvalidateAppearance()
+	self.AppearanceChanged = true
+	return self
+end
+
 --- @description Sets a custom texture and derives the light radius from its dimensions.
 --- @param Image love.Texture Texture used to draw the light.
 --- @return nil

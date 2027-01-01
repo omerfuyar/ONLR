@@ -41,6 +41,9 @@ local PREVIEW_HOLD = 0.4
 ---@field tweens flux.TweenDef[]
 ---@field private group flux.Group
 ---@field private _named table<string, flux.Tween>
+---@field private _namedTarget table<string, table>
+---@field private _alphaDelayed table<string, boolean>
+---@field private _alphaProxy { a: number }?
 ---@field private _base table?
 ---@field private _previewTime number?
 ---@field private _previewActive boolean?
@@ -109,11 +112,17 @@ local function visualComponents(node)
   return out
 end
 
--- Writes a cloned color table with alpha so shared component type defaults are never mutated.
-local function setVisualAlpha(visuals, a)
+-- Clones each visual's color table once so mutating alpha in place never touches shared component type defaults.
+local function cloneVisualColors(visuals)
   for _, comp in ipairs(visuals) do
     local c = comp.color
-    comp.color = { c[1] or 1, c[2] or 1, c[3] or 1, a }
+    comp.color = { c[1] or 1, c[2] or 1, c[3] or 1, c[4] == nil and 1 or c[4] }
+  end
+end
+
+local function setVisualAlpha(visuals, a)
+  for _, comp in ipairs(visuals) do
+    comp.color[4] = a
   end
 end
 
@@ -146,7 +155,8 @@ local function copyVars(vars)
 end
 
 -- Builds the target table, start values, end values, and optional update applicator for one declarative tween entry.
-local function specOf(node, entry)
+local function specOf(self, entry)
+  local node = self.node
   local prop = entry.property or "position"
   local rel = entry.relative ~= false
   if prop == "position" then
@@ -168,8 +178,16 @@ local function specOf(node, entry)
     return node, { sclX = sx, sclY = sy }, { sclX = tx, sclY = ty }, nil
   elseif prop == "alpha" then
     local visuals = visualComponents(node)
+    cloneVisualColors(visuals)
     local sa = visuals[1] and visuals[1].color[4] or 1
-    local proxy = { a = sa }
+    -- Reuse one proxy table per component so flux's property takeover cancels any running alpha tween (DESIGN 11.8).
+    local proxy = self._alphaProxy
+    if not proxy then
+      proxy = { a = sa }
+      self._alphaProxy = proxy
+    else
+      proxy.a = sa
+    end
     local function apply()
       setVisualAlpha(visuals, proxy.a)
     end
@@ -190,6 +208,8 @@ end
 function Tweens:load()
   self.group = flux.group()
   self._named = {}
+  self._namedTarget = {}
+  self._alphaDelayed = {}
 end
 
 function Tweens:start()
@@ -518,6 +538,22 @@ function Tweens:to(obj, time, vars)
   return self.group:to(obj, time, vars)
 end
 
+local function stopActiveAlphaTweens(self, exceptName)
+  if not self._alphaProxy or not self._namedTarget then
+    return
+  end
+  for k, t in pairs(self._namedTarget) do
+    if t == self._alphaProxy and k ~= exceptName and not self._alphaDelayed[k] then
+      local old = self._named[k]
+      self._named[k] = nil
+      self._namedTarget[k] = nil
+      if old then
+        old:stop()
+      end
+    end
+  end
+end
+
 ---Starts a named declarative tween from this component's tweens list and returns its flux.Tween (DESIGN 11.8).
 ---@param name string
 ---@return flux.Tween
@@ -527,21 +563,39 @@ function Tweens:play(name)
     error(("flux.tweens on %s has no tween named %q"):format(self.node.name, tostring(name)), 2)
   end
   self:stop(name)
-  local target, startVars, endVars, apply = specOf(self.node, entry)
+  local target, startVars, endVars, apply = specOf(self, entry)
   local duration = math.max(0, entry.duration or 0.5)
   local delay = math.max(0, entry.delay or 0)
   local ease = easeOf(entry)
   local loop = entry.loop or "none"
+  local isAlpha = target == self._alphaProxy
 
   local function launch(fromVars, toVars, useDelay)
+    local hasDelay = useDelay and delay > 0
+    if isAlpha and not hasDelay then
+      stopActiveAlphaTweens(self, name)
+    end
     local tw = self.group:to(target, duration, copyVars(toVars)):ease(ease)
-    if useDelay and delay > 0 then
+    if hasDelay then
       tw:delay(delay)
+    end
+    if isAlpha then
+      self._alphaDelayed[name] = hasDelay or nil
+      if hasDelay then
+        tw:onstart(function()
+          if self._named[name] ~= tw then
+            return
+          end
+          self._alphaDelayed[name] = nil
+          stopActiveAlphaTweens(self, name)
+        end)
+      end
     end
     if apply then
       tw:onupdate(apply):oncomplete(apply)
     end
     self._named[name] = tw
+    self._namedTarget[name] = target
     if loop == "repeat" then
       tw:oncomplete(function()
         if self._named[name] ~= tw then
@@ -566,6 +620,8 @@ function Tweens:play(name)
       tw:oncomplete(function()
         if self._named[name] == tw then
           self._named[name] = nil
+          self._namedTarget[name] = nil
+          self._alphaDelayed[name] = nil
         end
       end)
     end
@@ -584,16 +640,33 @@ function Tweens:stop(obj)
     local tw = self._named and self._named[obj]
     if tw then
       self._named[obj] = nil
+      self._namedTarget[obj] = nil
+      self._alphaDelayed[obj] = nil
       tw:stop()
     end
     return
   end
-  if obj == nil and self._named then
-    for k in pairs(self._named) do
-      self._named[k] = nil
+  if self._named then
+    if obj == nil then
+      for k in pairs(self._named) do
+        self._named[k] = nil
+        self._namedTarget[k] = nil
+        self._alphaDelayed[k] = nil
+      end
+    else
+      for k, target in pairs(self._namedTarget) do
+        if target == obj or (obj == self.node and target == self._alphaProxy) then
+          self._named[k] = nil
+          self._namedTarget[k] = nil
+          self._alphaDelayed[k] = nil
+        end
+      end
     end
   end
   self.group:stop(obj)
+  if obj == self.node and self._alphaProxy then
+    self.group:stop(self._alphaProxy)
+  end
 end
 
 ---How many tweens move or wait for their delay.

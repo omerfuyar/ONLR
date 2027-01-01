@@ -109,6 +109,9 @@ function Body:_putGrid(grid)
     end
   end }
   self.cells = pixelFrame(self.node, self.cells or {})
+  if math.abs(self.cells[4]) > 1e-6 or math.abs(self.cells[5]) > 1e-6 then
+    onlr.warn("The node is rotated, but bump's boxes do not rotate, so its grid collides as straight boxes around its tile shapes")
+  end
   self.follow = grid:followCollision()
   self:_followGrid()
 end

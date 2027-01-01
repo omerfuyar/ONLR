@@ -32,6 +32,8 @@ local instances = {}
 ---@field first fun(node: any, path: string) gives the first node of an instance's base the instance's path of ids
 ---@field instance fun(node: any, entry: table, scope: onlr.Scope, unused: any[]) tells that an instance's nodes are made: node is its first one, and unused holds the keys of its own changes that name no node
 ---@field failed? fun(entry: table, scope: onlr.Scope, message: string): any makes the node of an instance whose base does not load, so the rest of the file still loads; without it, the error goes on
+---@field mark? fun(): any optional checkpoint before walking a lenient instance's base, passed to rollback if walking fails
+---@field rollback? fun(mark: any) discards nodes created during a failed lenient walkFile before maker.failed runs
 
 -- The key, in an overlay, of a change to the first node of the file being walked.
 local FIRST = {}
@@ -85,8 +87,12 @@ local function walkEntry(entry, scope, overlays, maker)
     if maker.failed then
       -- A base that does not load, such as a deleted node file, makes this instance a node of the maker's, and the rest of the
       -- file still loads.
+      local mark = maker.mark and maker.mark()
       local ok, first, made = pcall(walkFile, instance.base, inner, maker, scope, scope.prefix .. id)
       if not ok then
+        if maker.rollback then
+          maker.rollback(mark)
+        end
         -- a change that reaches into it from outside names a node of that file, as far as can be told
         for _, o in ipairs(inner) do
           for key in pairs(o.changes) do

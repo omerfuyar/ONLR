@@ -207,6 +207,16 @@ return {
     test.drag(view.x + 60, view.y + 60, view.x + 300, view.y + 110)
     test.match(chosen(), { "sp4wn0", "sp4wn1", "al4rm0", "0dd000" }, "a rectangle chooses the nodes whose icons it holds")
 
+    -- Changing a script's editorIcon invalidates cached markers on onlr.types and redraws the open view.
+    help.write("components/alarm.lua", 'return { editorIcon = "onlr.camera" }\n')
+    check(waitUntil(test, function()
+      return icons().al4rm0 and icons().al4rm0.icon == "onlr.camera"
+    end, 6), "editing editorIcon updates node view marker on onlr.types")
+    help.write("components/alarm.lua", 'return { editorIcon = "onlr.timer" }\n')
+    check(waitUntil(test, function()
+      return icons().al4rm0 and icons().al4rm0.icon == "onlr.timer"
+    end, 6), "restoring editorIcon updates marker back")
+
     -- the running game's nodes show the same, by the components that the game says they have
     test.click(view.x + 400, view.y + 400)
     test.call("onlr.playFile")

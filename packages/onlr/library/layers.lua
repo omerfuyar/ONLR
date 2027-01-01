@@ -27,20 +27,27 @@ local matrices = {}
 local nextVersion = 1
 local layersVersion = 1
 
-local function declaredList()
-  return table.concat(names or DEFAULT, ", ")
+local function declaredList(list)
+  return table.concat(list or names or DEFAULT, ", ")
 end
 
 ---@param matrixName string
 ---@param symmetric boolean
+---@param list? string[]
+---@param indices? table<string, integer>
+---@param bits? integer[]
+---@param maskAll? integer
+---@param outMatrices? table<string, { masks: integer[], symmetric: boolean, version: integer }>
 ---@return { masks: integer[], symmetric: boolean, version: integer }
-local function loadMatrix(matrixName, symmetric)
-  local list = assert(names)
-  local indices = assert(indexByName)
-  local bits = assert(bitByIndex)
+local function loadMatrix(matrixName, symmetric, list, indices, bits, maskAll, outMatrices)
+  list = list or assert(names)
+  indices = indices or assert(indexByName)
+  bits = bits or assert(bitByIndex)
+  maskAll = maskAll or allBits
+  outMatrices = outMatrices or matrices
   local masks = {}
   for i = 1, #list do
-    masks[i] = allBits
+    masks[i] = maskAll
   end
   local raw = data.manifest()[matrixName]
   if raw ~= nil then
@@ -52,7 +59,7 @@ local function loadMatrix(matrixName, symmetric)
       local i = type(rowName) == "string" and indices[rowName] or nil
       if not i then
         error(("manifest.lua: %s names unknown layer %q (declared layers: %s)"):format(
-          matrixName, tostring(rowName), declaredList()), 0)
+          matrixName, tostring(rowName), declaredList(list)), 0)
       end
       if type(row) ~= "table" then
         error(("manifest.lua: %s.%s must be a table"):format(matrixName, rowName), 0)
@@ -61,7 +68,7 @@ local function loadMatrix(matrixName, symmetric)
         local j = type(colName) == "string" and indices[colName] or nil
         if not j then
           error(("manifest.lua: %s.%s names unknown layer %q (declared layers: %s)"):format(
-            matrixName, rowName, tostring(colName), declaredList()), 0)
+            matrixName, rowName, tostring(colName), declaredList(list)), 0)
         end
         if type(enabled) ~= "boolean" then
           error(("manifest.lua: %s.%s.%s must be true or false, not %s"):format(
@@ -85,7 +92,7 @@ local function loadMatrix(matrixName, symmetric)
     end
   end
   local entry = { masks = masks, symmetric = symmetric, version = layersVersion }
-  matrices[matrixName] = entry
+  outMatrices[matrixName] = entry
   return entry
 end
 
@@ -130,16 +137,18 @@ local function ensure()
       bits[i] = bit.lshift(1, i - 1)
     end
   end
-  names, indexByName, bitByIndex = list, indices, bits
-  allBits = bit.lshift(1, #list) - 1
-  matrices = {}
-  -- Validate the standard manifest matrices immediately so typos fail early.
+  -- Validate the standard manifest matrices into local tables before committing module state atomically.
+  local maskAll = bit.lshift(1, #list) - 1
+  local loadedMatrices = {}
   if manifest.collisions ~= nil then
-    loadMatrix("collisions", true)
+    loadMatrix("collisions", true, list, indices, bits, maskAll, loadedMatrices)
   end
   if manifest.shadows ~= nil then
-    loadMatrix("shadows", false)
+    loadMatrix("shadows", false, list, indices, bits, maskAll, loadedMatrices)
   end
+  names, indexByName, bitByIndex = list, indices, bits
+  allBits = maskAll
+  matrices = loadedMatrices
   return list, indices, bits
 end
 
