@@ -8,6 +8,7 @@ local link = part("link")
 local treeview = part("treeview")
 local shaderview = part("shaderview")
 local gamescreen = part("gamescreen")
+local sounds = part("sounds")
 local ordered, mark, loadEditor = treeview.ordered, treeview.mark, treeview.loadEditor
 
 local onlr = require("onlr")
@@ -379,6 +380,8 @@ local function answer(name)
     icon = info.icon,
     states = info.states,
     animations = info.animations,
+    sounds = info.sounds,
+    mixer = info.mixer,
     holds = info.holds,
     sets = info.sets,
     properties = properties,
@@ -740,10 +743,17 @@ function handlers.question(message, block)
     answerBuild(message.build, message.kind, block, message.whole)
   elseif message.shader then
     answerShader(message.shader)
+  elseif message.wave then
+    sounds.readWave(message.wave)
   else
     answer(message.name)
   end
 end
+
+-- The Sound workspace's sounds, which the user hears without a game (DESIGN 12.9).
+handlers.hear = sounds.hear
+handlers.hearMixer = sounds.setMixer
+handlers.hearChange = sounds.change
 
 -- A file of the project that is not Lua changed, such as an image.
 function handlers.reload(message)
@@ -863,7 +873,8 @@ local function run()
       end
     end
     local drew, timed = shaderview.step(love.timer.getTime())
-    busy, moving = busy or drew, moving or timed
+    local reads, sounding = sounds.step(love.timer.getTime())
+    busy, moving = busy or drew or reads, moving or timed or sounding
     if not busy then
       link.wait((moving or waiting) and 1 / MOVES / 2 or 0.05)
     end

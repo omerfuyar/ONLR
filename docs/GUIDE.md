@@ -87,7 +87,7 @@ mygame/
 
 Assets (`images/`, sounds, fonts) can go in any folder you organize. Avoid editing `packages/onlr/`, as the editor replaces it when updating the engine.
 
-Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`7`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), **Animation** (sprite sheets, 4.7), and **UI** (menus, 6.6). Opening a file switches to its matching workspace.
+Switch workspaces from the top-right workspace menu or `Alt+W`, `1`–`8`: **Node** (node editing), **Script** (ira-scripts), **Shader** (ira-shaders), **Tile** (tile painting and palette), **States** (state machines, 4.6), **Animation** (sprite sheets, 4.7), **UI** (menus, 6.6), and **Sound** (6.7). Opening a file switches to its matching workspace.
 
 ### 1.4 Project settings
 
@@ -127,6 +127,7 @@ Panels can be dragged, docked, split, or tabbed together. Top menus (**File**, *
 | **Sheet**, **Frames**            | **Animation** workspace    | The chosen node's sprite sheet, where you pick the picture that it shows or the frames of its animations, and their times (4.7).                                                                                                                                                                                                             |
 | **Screens**                      | **UI** workspace           | The node file on phones, a tablet and larger windows, in small live pictures (6.2).                                                                                                                                                                                                                                                          |
 | **Parts**                        | **UI** workspace           | Ready buttons, labels, sliders, rows and panels for a menu: click one to add it, or drag it to a place (6.6).                                                                                                                                                                                                                                |
+| **Sounds**, **Wave**, **Mixer**  | **Sound** workspace        | Every sound of your project by its kind, its wave with the part that plays, and a fader for each kind (6.7). |
 
 Tooltips show bound shortcuts dimmed at the end.
 
@@ -875,13 +876,20 @@ self.node.components.audio.source:play()
 
 **Volumes.** Put an `audio.mixer` on the top node, and name your kinds of sound in its **Kinds**, such as `music` and `effects`. Write one of them in the **Kind** of each `audio.source`. An options menu sets a whole kind at once: `onlr.tree.findComponent("audio.mixer"):setVolume("music", 0.5)`.
 
+**Balance them by ear.** Open the **Sound** workspace (`Alt+W`, `8`):
+
+1. **Sounds** lists every sound of your project under its kind. Click one and press `Space` to play it, as loud as in the game. Drag it onto another kind to change its kind. **Not used** holds the files that nothing in your project uses.
+2. Without a mixer yet, click **Add a mixer** in **Mixer**, and add your kinds with **+**.
+3. Start the music, then play the coin over it, and drag the faders until both sound right. The bar beside a fader shows how loud that kind is now.
+4. Or press **Play** and drag the faders while you play: you hear each change in the game at once. **Keep** writes the volumes into your project; without it, they are gone at **Stop**.
+
 **Songs that change.** Give each song its own node with an `audio.source`, put them on the top node so they play on from level to level, and give both the kind `music`. In the mixer, turn on **Single** for that kind: it then plays one sound at a time. With a **Fade** of 1.5 seconds on both songs, `boss:play()` fades the calm song out and the boss song in.
 
-**An intro that plays once.** In **Part**, **From** and **To** say which seconds of the file play, and **Loop From** where the loop goes back to. With an intro of 8 seconds, set **Loop From** to 8 and turn on **Looping**.
+**An intro that plays once.** In **Part**, **From** and **To** say which seconds of the file play, and **Loop From** where the loop goes back to. With an intro of 8 seconds, set **Loop From** to 8 and turn on **Looping**. Or drag the marks on the sound's **Wave** in the **Sound** workspace: the white ones at its ends, and the blue **loop**. Click the wave to hear it from there, and zoom with `Ctrl` and the wheel.
 
 **Sounds that do not repeat.** Footsteps that sound all the same tire the ear. In **Variation**:
 
-- **More** holds other files that may play instead, each with its **Chance**. Two more with 0.45 and 0.1 leave 0.45 for the first one. To hear them one after another, set **Order** to **in turn**.
+- **More** holds other files that may play instead, each with its **Chance**. Two more with 0.45 and 0.1 leave 0.45 for the first one. To hear them one after another, set **Order** to **in turn**. The bar under the **Wave** does the same: **+** adds a file, and you drag the border between two to say how often each plays.
 - **Pitch** of 0.05 plays each up to 5% higher or lower, and **Volume** of 0.1 up to 10% quieter.
 
 **Sounds with a place.** Turn on **Positional** in **Place**, and add `audio.listener` to the player or the camera: the sound gets louder as they come near, and comes from its side. The file must be mono.
@@ -979,7 +987,7 @@ If your `main.lua` sets its own `love.errorhandler`, call `onlr.errors.explain(m
 | `Ctrl+Y`, `Ctrl+Shift+Z`                  | Everywhere                                     | Redo                                                            |
 | `Ctrl+S`                                  | Everywhere                                     | Save all modified files                                         |
 | `Ctrl+K`                                  | Everywhere                                     | Open global search                                              |
-| `Alt+W`, `1`–`7`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, Animation, or UI  |
+| `Alt+W`, `1`–`8`                          | Everywhere                                     | Switch to Node, Script, Shader, Tile, States, Animation, UI, or Sound  |
 | `F5`, `F6`                                | Everywhere                                     | Play / Play this node                                           |
 | `F7`, `F8`, `Shift+F5`                    | Everywhere                                     | Pause / Step / Stop                                             |
 | `W`, `E`, `R`, `T`                        | Node view, Transform                           | Move, Rotate, Scale, Shape tools                                |

@@ -51,6 +51,7 @@ end)
 ---@field values table? of the nodes that the editor watches
 ---@field stats table?
 ---@field machine onlr.editor.RunningMachine? the state machine that the States workspace shows
+---@field sounds onlr.editor.RunningSounds? what sounds in the game, while the Sound workspace asks for it
 ---@field changed table<string, onlr.editor.RunningChange>?
 ---@field drag onlr.editor.RunningDrag?
 runners.running = { playing = false, paused = false }
@@ -114,6 +115,7 @@ ecs.event.declare("runningStats", "The game sent its frames a second")
 ecs.event.declare("runningFrames", "The game sent the times of its last frames, or a new game has none yet")
 ecs.event.declare("runningValues", "The game sent the watched nodes' values")
 ecs.event.declare("runningMachine", "The game sent the state of the machine that the States workspace shows")
+ecs.event.declare("runningSounds", "The game sent what sounds in it, and its mixer's volumes")
 ecs.event.declare("graphError", "An error named a graph and maybe its block: the graph panel marks it, and with open, shows the graph at it (DESIGN 13.9)")
 
 ecs.setting.declare({
@@ -445,6 +447,61 @@ function runners.askBuild(path, done)
   end
 end
 
+-- What the Sound workspace asks of the preview (DESIGN 12.9): the files whose waves it has not answered yet, which each preview is asked for
+-- as it starts, the sounds to play once it has started, and the mixer's node file that they play through.
+local waves, hearing = {}, {} ---@type table<string, true>, table<string, { text: string, at: number? }>
+local hearMixer ---@type string?
+
+---Called with what the preview says of sounds: "wave", with the message and its bars in the block, "heard", what sounds, "heardError", and
+---"gone", once the preview ended, and with it what sounded. soundstate.lua sets it.
+---@type fun(type: string, message: table?, block: ffi.cdata*?, size: integer?)
+runners.onSound = function() end
+
+---Asks the preview for the wave of a sound file.
+---@param path string
+function runners.askWave(path)
+  runners.wantPreview()
+  if not waves[path] then
+    waves[path] = true
+    if preview and preview.ready then
+      send(preview, { type = "question", wave = path })
+    end
+  end
+end
+
+---Plays a sound in the preview, from its start, or ends it without a text.
+---@param key string the editor's name for it
+---@param text string? a node file whose first node has the sound's component
+---@param at number? where in the file it starts, in seconds
+function runners.hear(key, text, at)
+  runners.wantPreview()
+  if preview and preview.ready then
+    send(preview, { type = "hear", key = key, text = text, at = at })
+  else
+    hearing[key] = text and { text = text, at = at }
+  end
+end
+
+---The mixer that the preview plays sounds through: a node file whose first node has it, or none.
+---@param text string?
+function runners.setHearMixer(text)
+  if hearMixer ~= text then
+    hearMixer = text
+    if preview and preview.ready then
+      send(preview, { type = "hearMixer", text = text })
+    end
+  end
+end
+
+---Changes values of a sound that the preview plays, or of its mixer without a key, such as while a drag changes them.
+---@param key string?
+---@param values table<string, any> whole properties
+function runners.hearChange(key, values)
+  if preview and preview.ready then
+    send(preview, { type = "hearChange", key = key, values = values })
+  end
+end
+
 local downloading = false
 
 ---Downloads LÖVE for the editor's own system, from the Game bar's button (DESIGN 15.2), then starts the preview with it.
@@ -528,6 +585,7 @@ function runners.restartPreview()
   if preview then
     stop(preview)
     preview = nil
+    runners.onSound("gone")
   end
   runners.ensurePreview()
 end
@@ -536,6 +594,7 @@ end
 function runners.stopPreview()
   stop(preview)
   preview = nil
+  runners.onSound("gone")
   failChecks("The preview stopped.")
 end
 
@@ -674,6 +733,7 @@ local function previewEnded(what)
     return
   end
   preview = nil
+  runners.onSound("gone")
   cleanup(runner)
   strikes = strikes + 1
   blocked = strikes >= 2
@@ -718,6 +778,14 @@ function fromPreview.hello(message)
   for _, name in ipairs(project.typeNames()) do
     ask(name)
   end
+  send(runner, { type = "hearMixer", text = hearMixer })
+  for path in pairs(waves) do
+    send(runner, { type = "question", wave = path })
+  end
+  for key, one in pairs(hearing) do
+    send(runner, { type = "hear", key = key, text = one.text, at = one.at })
+  end
+  hearing = {}
   -- queued checks run after file sync and type answers, so the preview checks what the editor holds
   for id, item in pairs(checks) do
     send(runner, { type = "question", check = item.files, id = id })
@@ -817,6 +885,19 @@ function fromPreview.buildAnswer(message)
   end
 end
 
+function fromPreview.wave(message, block, size)
+  waves[message.path] = nil
+  runners.onSound("wave", message, block, size)
+end
+
+function fromPreview.heard(message)
+  runners.onSound("heard", message)
+end
+
+function fromPreview.heardError(message)
+  runners.onSound("heardError", message)
+end
+
 -- A check's errors, which the editor asked for (DESIGN 12.5).
 function fromPreview.checkAnswer(message)
   if preview then
@@ -872,6 +953,8 @@ local fromGame = {}
 
 -- What the States workspace asked of the game, which each game gets as it starts (DESIGN 13.13).
 local askedMachine ---@type table?
+-- Whether the Sound workspace watches what sounds in the game (DESIGN 13.17).
+local watchedSounds = false
 
 function fromGame.hello()
   local runner = assert(game)
@@ -882,6 +965,9 @@ function fromGame.hello()
   end
   if askedMachine then
     send(runner, askedMachine)
+  end
+  if watchedSounds then
+    send(runner, { type = "sounds", on = true })
   end
   for id, view in pairs(runners.gameViews) do
     runners.setGameView(id, view)
@@ -976,13 +1062,29 @@ local function lay(nodes, change)
 end
 
 -- What the game sent before it made the last changes lacks them, so a control would show its old value again for a moment.
-function fromGame.values(message)
-  while unmade[1] and unmade[1].number <= message.made do
+local function layUnmade(nodes, lastMade)
+  while unmade[1] and unmade[1].number <= lastMade do
     table.remove(unmade, 1)
   end
   for _, change in ipairs(unmade) do
-    lay(message.nodes, change)
+    lay(nodes, change)
   end
+end
+
+---What sounds in the game, and its mixer (DESIGN 12.9).
+---@class onlr.editor.RunningSounds
+---@field playing { kind: string, file: string?, at: number, volume: number }[]
+---@field master number the volume of every sound
+---@field node table? the running node with the mixer, as running.values holds one
+
+function fromGame.sounds(message)
+  layUnmade({ message.node }, message.made)
+  runners.running.sounds = { playing = message.playing, master = message.master, node = message.node }
+  ecs.event.emit("onlr.runningSounds")
+end
+
+function fromGame.values(message)
+  layUnmade(message.nodes, message.made)
   runners.running.values = message.nodes
   ecs.event.emit("onlr.runningValues")
 end
@@ -1179,6 +1281,16 @@ function runners.askMachine(asked)
   end
 end
 
+---Asks the game for what sounds in it, and its mixer's volumes, as long as the Sound workspace shows them (DESIGN 13.17).
+---@param on boolean
+function runners.watchSounds(on)
+  if watchedSounds ~= on then
+    watchedSounds = on
+    runners.running.sounds = nil
+    send(game, { type = "sounds", on = on })
+  end
+end
+
 ---Fires an event of a running node's state machine (DESIGN 13.13).
 ---@param node integer
 ---@param event string
@@ -1204,6 +1316,7 @@ function runners.set(node, target, value, edit)
   send(game, change)
   unmade[#unmade + 1] = change
   lay(runners.running.values, change)
+  lay({ (runners.running.sounds or {}).node }, change)
   ecs.event.emit("onlr.runningValues")
 end
 

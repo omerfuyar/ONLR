@@ -50,6 +50,43 @@ local function shownAs(decl, value)
   return tostring(value)
 end
 
+---What Keep writes of a running component's values that the user changed, by their keys (resolve.keyOf), as project.setNodes takes it, and why it
+---cannot, if it cannot; nil when none of them changed.
+---@param node table what the game sent of the node
+---@param held onlr.editor.Node? changes.heldBy's
+---@param unkept { values: table<string, table<string, onlr.editor.RunningNote>> } changes.unkept's
+---@param typeName string
+---@param keys string[]
+---@param why string? why nothing of the node can be kept
+---@return table<string, any>? kept
+---@return string? refusal
+function inspectorrunning.kept(node, held, unkept, typeName, keys, why)
+  local component, kept = held and held.components[typeName], {}
+  local values = component and component.values or {}
+  local function lockedIn(key)
+    return rows.isLocked(node.file, { node.path }, key) and ("Locked in %s"):format(node.file) or nil
+  end
+  if held and not component then
+    why = ("Added while playing, so %s has no %s on this node"):format(node.file, typeName)
+  end
+  for _, key in ipairs(keys) do
+    local note = (unkept.values[typeName] or {})[key]
+    if note then
+      why = why or changes.refusal(node, typeName, values, note)
+      local path = {} -- to the groups and the lists that hold the value, and to itself
+      for i, step in ipairs(note.path) do
+        path[i] = step
+        why = why or lockedIn(typeName .. "." .. resolve.keyOf(path))
+      end
+      if note.from and rows.hasLockedAtOrInside(node.file, { node.path }, typeName .. "." .. key) then
+        why = why or ("A value in it is locked in %s"):format(node.file)
+      end
+      resolve.put(kept, values, note.path, note.value)
+    end
+  end
+  return next(kept) and kept or nil, why
+end
+
 ---The running game's chosen node: a change is sent to the game (DESIGN 12.6).
 ---@param self onlr.editor.Inspector
 ---@param out ui.Element[]
@@ -102,27 +139,8 @@ function inspectorrunning.build(self, out)
   end
   -- the same of a component's values, by their keys (resolve.keyOf)
   local function keepValues(typeName, id, title, keys, slot)
-    local component, kept, why = held and held.components[typeName], {}, noFile
-    local values = component and component.values or {}
-    if held and not component then
-      why = ("Added while playing, so %s has no %s on this node"):format(node.file, typeName)
-    end
-    for _, key in ipairs(keys) do
-      local note = (unkept.values[typeName] or {})[key]
-      if note then
-        why = why or changes.refusal(node, typeName, values, note)
-        local path = {} -- to the groups and the lists that hold the value, and to itself
-        for i, step in ipairs(note.path) do
-          path[i] = step
-          why = why or lockedIn(typeName .. "." .. resolve.keyOf(path))
-        end
-        if note.from and rows.hasLockedAtOrInside(node.file, { node.path }, typeName .. "." .. key) then
-          why = why or ("A value in it is locked in %s"):format(node.file)
-        end
-        resolve.put(kept, values, note.path, note.value)
-      end
-    end
-    return keep(id, title, next(kept) and { values = { [typeName] = kept } } or nil, why, slot)
+    local kept, why = inspectorrunning.kept(node, held, unkept, typeName, keys, noFile)
+    return keep(id, title, kept and { values = { [typeName] = kept } } or nil, why, slot)
   end
 
   -- the game follows a drag, as the preview does in a node file (DESIGN 13.4)

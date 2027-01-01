@@ -728,9 +728,10 @@ end
 -- Adds one or more components (and their node-level needs) to nodes as one atomic history record (DESIGN 6.6, 13.4).
 ---@param typeNames string[]
 ---@param before (fun(make: onlr.editor.Make): boolean)?
+---@param values table<string, any>? what the first one's properties have in place of their defaults
 ---@return boolean changed
 ---@return string[] added
-local function addComponents(file, paths, typeNames, before)
+local function addComponents(file, paths, typeNames, before, values)
   if #typeNames == 0 then
     return false, {}
   end
@@ -740,7 +741,14 @@ local function addComponents(file, paths, typeNames, before)
     if before and not before(make) then
       return
     end
-    added = addTypes(changeable(file, paths), typeNames)
+    local nodes = changeable(file, paths)
+    added = addTypes(nodes, typeNames)
+    for name, value in pairs(values or {}) do
+      local decl = declOf(typeNames[1], name)
+      for _, node in ipairs(nodes) do
+        resolve.component(target(node, true), typeNames[1], true)[name] = resolve.beyond(decl, defaultOf(decl, name), value)
+      end
+    end
   end)
   if changed then
     sayNeeded(typeNames, added)
@@ -751,10 +759,11 @@ end
 -- Adds a component to nodes, and those that its type needs and the nodes lack, each with its defaults, as the engine does at
 -- node:addComponent (DESIGN 6.6), so far as the preview answered the types' needs.
 ---@param before (fun(make: onlr.editor.Make): boolean)? makes the type's own file first, in the same change, and tells whether it did
+---@param values table<string, any>? what its properties have in place of their defaults
 ---@return boolean changed
 ---@return string[] added
-local function addComponent(file, paths, typeName, before)
-  return addComponents(file, paths, { typeName }, before)
+local function addComponent(file, paths, typeName, before, values)
+  return addComponents(file, paths, { typeName }, before, values)
 end
 
 -- Takes a component out of a node, inside an edit, and clears the properties of the file that name it (DESIGN 13.6).

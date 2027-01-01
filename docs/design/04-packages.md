@@ -529,7 +529,7 @@ The engine's `onlr.screen` wraps Ulydev's push, which draws a game at a fixed si
   - A game has one mixer, on its top node, so the volumes outlive the levels (5); a second that runs is an error, and so are two kinds of one name, and a source or a script that names a kind that the mixer lacks.
   - A kind with `single` on plays one sound at a time, as the owner chose on 2027-01-01, over a component for music: a sound of the kind that plays stops the one before, each with its own `fade`. So the boss's song plays over the calm one, and a new line of speech stops the last. `playNew` is such a sound too, and stops what its own source played.
   - Without a mixer, every sound plays at its own volume, and LÖVE's master volume is whole: a mixer turned off sets it back to 1.
-- In the node view a source's node shows the icon of a speaker, and a listener's one of headphones, unless something else of the node is seen there, such as a sprite (6.5, 13.3). A chosen sound with a place shows its `reference` and `max` as circles. The preview plays nothing (12.1).
+- In the node view a source's node shows the icon of a speaker, and a listener's one of headphones, unless something else of the node is seen there, such as a sprite (6.5, 13.3). A chosen sound with a place shows its `reference` and `max` as circles. The node view plays nothing (12.1); the Sound workspace plays a sound as loud as the game would, and its faders set the mixer's volumes (13.17).
 - The limits, as they are now:
   - A sound with a place must be mono, as OpenAL, under LÖVE, places only mono sounds. A stereo file with `positional` is an error that names its node.
   - `playNew`'s copies take a later `volume`, `pitch` and place as the sound does, and not `looping`, as each plays once.
