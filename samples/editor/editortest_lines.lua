@@ -4,6 +4,7 @@
 
 local help = dofile("editorhelp.lua")
 local check, waitUntil = help.check, help.waitUntil
+help.playInWindow()
 
 local FILE = "nodes/lines.lua"
 

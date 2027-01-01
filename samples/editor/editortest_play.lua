@@ -1,6 +1,7 @@
 -- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
 local help = dofile("editorhelp.lua")
 local read, check, panelOf, showTab = help.read, help.check, help.panelOf, help.showTab
+help.playInWindow()
 
 -- Play from the editor (DESIGN 12.1, 12.2, 12.6): the window's size, the game's prints and warnings, the running game in the node view and the
 -- inspector, a LÖVE that does not start, Scale to the window, and what a preview that ends leaves in the console.

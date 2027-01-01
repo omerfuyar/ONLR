@@ -10,7 +10,7 @@ require("icons")
 -- The plugin's functions, onlr.*, are those of its parts, which each part returns. What is offered outside the tool (DESIGN 13.15) comes last, and
 -- stands in for a part's function of the same name, with the project looked at before and saved after.
 local functions = {}
-for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "hierarchy", "tilepanels", "tileimport", "startpanel", "frametimes", "states", "animationpanels", "soundpanels" }) do
+for _, part in ipairs({ "project", "nodeview", "export", "search", "settings", "shared", "graph", "hierarchy", "tilepanels", "tileimport", "startpanel", "frametimes", "states", "animationpanels", "soundpanels", "gamepanel" }) do
   for name, entry in pairs(require(part).functions) do
     assert(functions[name] == nil, "two parts have the function " .. name)
     functions[name] = entry

@@ -1,6 +1,7 @@
 -- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
 local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
+help.playInWindow()
 
 -- a component whose properties take a tag or a layer, which this part alone has
 do

@@ -102,9 +102,10 @@ end
 ---@param startPath string?
 ---@param held { size: string?, turned: boolean?, touch: boolean? }? for a game that nobody sees and that runs only when it is told to (DESIGN
 ---12.8): the size of its window, "360x800", and the Game bar's Turn and Touch, in place of those that the user chose there
+---@param panel string? the size of the Game panel that shows the game, "1043x612"; nil for a window of its own (DESIGN 12.10)
 ---@return onlr.editor.Runner?
 ---@return string? why what the project lacks, for the node views
-function runnerlink.start(mode, startPath, held)
+function runnerlink.start(mode, startPath, held, panel)
   local folder = project.folder()
   if folder == "" then
     return nil
@@ -134,12 +135,16 @@ function runnerlink.start(mode, startPath, held)
   local command, environment = {}, { "ONLR_LINK_TOKEN=" .. token }
   local love = runtimes.love()
   -- The preview opens no window: on Linux, SDL's offscreen driver draws with the graphics card all the same.
-  if (mode == "preview" or held) and not isWindows then
+  if (mode == "preview" or held or panel) and not isWindows then
     environment[#environment + 1] = "SDL_VIDEODRIVER=offscreen"
   end
   if held then
     -- nobody plays it, so nobody hears it
     environment[#environment + 1] = "ALSOFT_DRIVERS=null"
+  end
+  if panel then
+    -- SDL gives a gamepad's presses only to a program whose window has the keyboard, which the editor's has
+    environment[#environment + 1] = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1"
   end
   command[#command + 1] = love
   command[#command + 1] = folder:gsub("/$", "")
@@ -171,6 +176,8 @@ function runnerlink.start(mode, startPath, held)
   end
   if held then
     command[#command + 1] = "--onlr-held=1"
+  elseif panel then
+    command[#command + 1] = "--onlr-panel=" .. panel
   end
   local started
   started, err = process.start(command, folder, environment)

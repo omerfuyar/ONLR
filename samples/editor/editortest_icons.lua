@@ -4,6 +4,7 @@
 
 local help = dofile("editorhelp.lua")
 local check, panelOf, waitUntil = help.check, help.panelOf, help.waitUntil
+help.playInWindow()
 
 local FILE = "nodes/places.lua"
 

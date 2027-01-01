@@ -11,6 +11,8 @@ local ICONS = {
   turnPhone = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="1" width="7" height="14" rx="1"/><path d="M11 3a4 4 0 0 1 3 5"/><path d="M12 7l2 1.5 1.5-2" stroke-width="1.5"/></svg>]],
   -- a fingertip and its ring, for Touch in Game
   touch = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="6.5" y="6" width="3" height="10" rx="1.5" fill="currentColor" stroke="none"/><path d="M4 7.5a4 4 0 1 1 8 0" stroke-width="1.5"/></svg>]],
+  -- a window with its title bar, for Window in Game
+  window = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="2" width="14" height="12" rx="1"/><path d="M1 5h14" stroke-width="3"/></svg>]],
   -- the tile tools (DESIGN 13.10): a brush, an eraser, a bucket and a pipette
   brush = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2L7 9"/><path d="M6 9.5c-2 0-3 1.5-3 3S2 15 1 15h4c2 0 3-1.5 3-3z" fill="currentColor" stroke="none"/></svg>]],
   erase = [[<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2l5 5-7 7H4l-3-3z"/><path d="M5 6l5 5" /><path d="M7 15h8"/></svg>]],

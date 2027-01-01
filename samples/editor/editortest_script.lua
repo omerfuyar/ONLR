@@ -1,6 +1,7 @@
 -- A part of the editor's test (DESIGN 16), which runs beside the others on a copy of this sample of its own: see editortest.lua.
 local help = dofile("editorhelp.lua")
 local read, check, panelOf = help.read, help.check, help.panelOf
+help.playInWindow()
 
 -- An ira-script (DESIGN 6.8, 13.9): the list adds an event and a flow block, a drag joins their flow, a second block of the event
 -- and a wire of kinds that cannot meet are refused with why, by the pointer and in the console, a property dragged with Alt makes a block that sets it, Copy as Lua
