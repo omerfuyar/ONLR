@@ -31,6 +31,7 @@ Every.box = onlr.property.group({
 })
 Every.frames = onlr.property.list(onlr.property.image())
 Every.points = onlr.property.list(onlr.property.vector())
+Every.sounds = onlr.property.list(onlr.property.sound())
 -- Kinds without a default given: each has its own.
 Every.plainBool = onlr.property.bool()
 Every.plainNumber = onlr.property.number()
