@@ -4,6 +4,7 @@
 local onlr = require("onlr")
 local push = require("onlr.library.push.push")
 local marks = require("onlr.library.marks")
+local window = require("onlr.library.window")
 
 ---Scales the game canvas or virtual resolution to fit the window.
 ---@class onlr.screen : onlr.Component
@@ -64,6 +65,27 @@ function Screen.sizeFor(mode, width, height, divide, windowWidth, windowHeight)
   return math.max(1, math.floor(w + 0.5)), math.max(1, math.floor(h + 0.5))
 end
 
+---Where the window shows a game of a size, as push places it: the game's top left corner in the window, and how large it shows each of the
+---game's pixels.
+---@param width number the game's
+---@param height number
+---@param pixelPerfect boolean
+---@param stretched boolean
+---@param windowWidth number
+---@param windowHeight number
+---@return number x, number y, number scaleX, number scaleY
+function Screen.placeFor(width, height, pixelPerfect, stretched, windowWidth, windowHeight)
+  local sx, sy = windowWidth / width, windowHeight / height
+  if not stretched then
+    local scale = math.min(sx, sy)
+    if pixelPerfect then
+      scale = math.floor(scale)
+    end
+    sx, sy = scale, scale
+  end
+  return (windowWidth - width * sx) / 2, (windowHeight - height * sy) / 2, sx, sy
+end
+
 -- The settings that push is set up with, so a property that a script changes, or a window that changes its size, sets it up again
 -- before the next draw. Each is compared by itself, so a frame makes no garbage.
 local SETTINGS = { "mode", "width", "height", "divide", "pixelPerfect", "stretched", "scaling" }
@@ -97,7 +119,7 @@ function Screen:_setup()
   -- keepwindow, ONLR's setting of push (library/push/ONLR.md), leaves the window's mode as the manifest made it.
   local w, h, flags = love.window.getMode()
   local gameWidth, gameHeight = Screen.sizeFor(self.mode, self.width, self.height, self.divide, w, h)
-  onlr.setScreenSize(gameWidth, gameHeight)
+  onlr.setScreenSize(gameWidth, gameHeight, self)
   push:setupScreen(gameWidth, gameHeight, w, h, {
     fullscreen = flags.fullscreen,
     resizable = flags.resizable,
@@ -130,10 +152,26 @@ end
 function Screen:getGameSize()
   if running ~= self then
     -- one that does not run, as in the node view, by its own values
-    return Screen.sizeFor(self.mode, self.width, self.height, self.divide, love.graphics.getDimensions())
+    return Screen.sizeFor(self.mode, self.width, self.height, self.divide, window.size())
   end
   self:_fresh()
   return push:getDimensions()
+end
+
+---The part of the game's screen that a phone leaves free, in the game's pixels, as onlr.getSafeArea gives it: a bar beside the game may take
+---all that the phone hides.
+---@return number x, number y, number width, number height
+function Screen:getSafeArea()
+  local width, height = self:getGameSize()
+  local windowWidth, windowHeight = window.size()
+  local x, y, sx, sy = Screen.placeFor(width, height, self.pixelPerfect, self.stretched, windowWidth, windowHeight)
+  if sx <= 0 or sy <= 0 then
+    return 0, 0, width, height
+  end
+  local left, top, w, h = window.safe()
+  local x1, y1 = math.max(0, math.min(width, (left - x) / sx)), math.max(0, math.min(height, (top - y) / sy))
+  local x2, y2 = math.max(x1, math.min(width, (left + w - x) / sx)), math.max(y1, math.min(height, (top + h - y) / sy))
+  return x1, y1, x2 - x1, y2 - y1
 end
 
 -- The engine calls it in place of drawing the group, and gives it draw, which draws the group into push's canvas.

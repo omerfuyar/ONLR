@@ -13,6 +13,44 @@ local function now(_, f, ...)
   f(...)
 end
 
+-- How large one pixel of a widget is in what it draws now, which show scales.
+local unit = 1
+
+-- SUIT draws every widget's box by its theme's drawBox: the one here draws the picture of a suit.theme where it gives one (DESIGN 11.13).
+local plainBox = suit.theme.drawBox
+function suit.theme.drawBox(x, y, w, h, colors, cornerRadius)
+  if colors and colors.image then
+    love.graphics.setColor(1, 1, 1, 1)
+    onlr.slice.draw(colors.image, x, y, w, h, colors.edge, unit)
+  else
+    plainBox(x, y, w, h, colors, cornerRadius)
+  end
+end
+
+-- What draws the widgets of each of SUIT's kinds whose texts have marks.
+local looks = {}
+
+---Makes one of SUIT's theme's functions draw the widgets here, whose texts have marks (DESIGN 10.1); SUIT's own goes on drawing what a
+---script asks of SUIT itself. A script that gives suit.theme a function of its own, as SUIT's users do, draws every widget by that one.
+---@param name "Button"|"Label"|"Checkbox"
+---@param draws fun(self: suit.widget, what: any, opt: table, x: number, y: number, w: number, h: number)
+function widget.look(name, draws)
+  local known = looks[name] ~= nil
+  looks[name] = draws
+  if known then
+    return -- the type's file was read again, as its code changed while the game runs (DESIGN 12.7)
+  end
+  local plain = suit.theme[name]
+  suit.theme[name] = function(what, opt, ...)
+    local self = opt.id
+    if type(self) == "table" and self._isSuitWidget then
+      looks[name](self, what, opt, ...)
+    else
+      plain(what, opt, ...)
+    end
+  end
+end
+
 -- The game's one SUIT. Its theme is the library's, so suit.theme changes it.
 local core = suit.new(suit.theme)
 core.registerDraw = now
@@ -25,6 +63,16 @@ local screen
 -- The widget drawn last under the pointer, in the frame before, which alone takes the pointer, as it shows on top; and the
 -- one that this frame's drawing found so far (DESIGN 11.13).
 local top, drawnTop
+
+-- The widget that the keys or a gamepad chose, by a suit.focus, or nil while the player uses the pointer. SUIT takes it as hovered, and
+-- no widget takes the pointer, which rests somewhere. And the one that they press, whose next update is a click of it.
+---@type suit.widget?
+widget.chosen = nil
+---@type suit.widget?
+widget.pressed = nil
+-- The text field that has the keyboard, or nil.
+---@type suit.input?
+widget.typing = nil
 
 ---@class suit.widget : onlr.Component
 ---@field font love.Font?
@@ -41,6 +89,8 @@ local top, drawnTop
 ---@field _parsed onlr.RichText?
 ---@field _parsedVersion integer?
 ---@field _size (fun(self: suit.widget, w: number?, h: number?): number?, number?)? pure size measurement with no SUIT side effects
+---@field _skipped boolean? the keys go past it, as past a label
+---@field _move (fun(self: suit.widget, direction: "left"|"right"|"up"|"down"): boolean)? takes an arrow key itself, as a slider does, or says no
 ---@field _ask fun(self: suit.widget, core: suit.Core, opt: table, x: number, y: number, width: number?, height: number?): table asks SUIT for
 ---the widget in a rectangle of its node's space, whose size SUIT fits to what the widget holds where it is nil
 ---@field _answer fun(self: suit.widget, result: table) acts on what SUIT answered
@@ -171,6 +221,30 @@ local function ask(self, on, x, y, down)
   return result
 end
 
+---Whether a widget can be clicked now: it runs, with all above it.
+---@param w suit.widget
+---@return boolean
+function widget.runs(w)
+  local node = w.node
+  return not node:isDestroyed() and w:isEnabled() and node:isActive() and not node:isPaused()
+end
+
+-- Whether the keys clicked a widget in this frame.
+local clicked = false
+
+-- Gives SUIT what the keys chose and pressed, before the frame's first widget asks it.
+local function takeKeys()
+  local pressed, chosen = widget.pressed, widget.chosen
+  widget.pressed, clicked = nil, pressed ~= nil
+  if pressed and widget.runs(pressed) then
+    -- the key that pressed it is not one typed into it
+    core:keypressed(nil)
+    core:setHit(pressed)
+  elseif chosen and widget.runs(chosen) and not core:anyHovered() then
+    core:setHovered(chosen)
+  end
+end
+
 -- The pointer in the drawing's space that the node draws into: the window's, or the game's under an onlr.screen.
 local function pointer(self)
   local x, y = love.mouse.getPosition()
@@ -195,14 +269,16 @@ function Widget:update(dt)
   if ended then
     -- the first widget of the frame: the one on top is what the last frame's drawing found
     top, drawnTop = drawnTop, nil
+    takeKeys()
   end
   ended = false
   local x, y = math.huge, math.huge
   local s = self.space
   local px, py = pointer(self)
-  -- a widget under another that shows on top takes no pointer
+  -- a widget under another that shows on top takes no pointer, and none does while the keys choose, but for one that the pointer holds
   local covered = top ~= nil and top ~= self and not top.node:isDestroyed()
-  if s and px and py and not covered then
+  local resting = widget.chosen ~= nil and (clicked or not core:anyActive())
+  if s and px and py and not covered and not resting then
     x, y = s[1] + s[3] * px + s[5] * py, s[2] + s[4] * px + s[6] * py
   end
   self.result = ask(self, core, x, y)
@@ -239,10 +315,12 @@ end
 local function show(self, d)
   local opt = d[2]
   if type(opt) ~= "table" or not opt.font or d.n < 6 then
+    unit = 1
     return self:_draw(unpack(d, 1, d.n))
   end
   love.graphics.push()
   local sharp, scale = onlr.font.apply(opt.font)
+  unit = 1 / scale
   local args = { unpack(d, 1, d.n) }
   local o = {}
   for k, v in pairs(opt) do
@@ -317,24 +395,6 @@ function widget.measure(self)
   end
 end
 
--- If this widget sits under one or more suit.layout ancestors in the node view, re-arrange from the topmost one when its
--- properties change so sibling widgets stay aligned in preview.
-function Widget:loadEditor()
-  local top
-  local n = self.node:getParent()
-  while n do
-    local own = rawget(n.components, "suit")
-    local layout = own and rawget(own, "layout")
-    if layout and layout:isEnabled() then
-      top = layout
-    end
-    n = n:getParent()
-  end
-  if top then
-    top:arrange()
-  end
-end
-
 -- The widget's rectangle, from what SUIT would draw. One as large as its node's shape (and not stretched by a suit.layout)
 -- has none of its own, as the shape's is the same, so the node view sizes the node by its shape (DESIGN 13.3).
 function Widget:bounds()
@@ -379,7 +439,7 @@ function Widget:getState()
   return r.hovered and "hovered" or "normal"
 end
 
--- Whether the pointer is over it.
+-- Whether the pointer is over it, or the keys chose it (suit.focus).
 ---@return boolean
 function Widget:isHovered()
   return self.result ~= nil and self.result.hovered

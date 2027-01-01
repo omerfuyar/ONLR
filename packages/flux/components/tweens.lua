@@ -287,6 +287,12 @@ function Tweens:loadEditor()
   self:_resetEditor()
 end
 
+-- Whether it moves its node in the node view now, so what places the node, such as a suit.layout above it, leaves it there (DESIGN 6.5).
+---@return boolean
+function Tweens:movesNode()
+  return self._previewActive == true
+end
+
 function Tweens:updateEditor(dt)
   local list = self.tweens
   if not list or #list == 0 then
@@ -408,9 +414,16 @@ function Tweens:drawMarks(chosen)
     return
   end
   local base = self._base or { posX = node.posX, posY = node.posY, rot = node.rot, sclX = node.sclX, sclY = node.sclY }
-  -- Undo the node's current local transform so marks draw in parent space at the node's true saved pose.
-  local cur = love.math.newTransform(node.posX, node.posY, node.rot, node.sclX, node.sclY)
+  -- Undo the node's current local transform so marks draw in parent space at the node's true saved pose. Its place there is not its position
+  -- when an onlr.anchor says from which side that counts (DESIGN 10).
+  local parent = node:getParent()
+  local placeX, placeY = node:toWorld(0, 0)
+  if parent then
+    placeX, placeY = parent:toLocal(placeX, placeY)
+  end
+  local cur = love.math.newTransform(placeX, placeY, node.rot, node.sclX, node.sclY)
   love.graphics.applyTransform(cur:inverse())
+  love.graphics.translate(placeX - node.posX, placeY - node.posY)
   local x0, y0 = love.graphics.transformPoint(0, 0)
   local x1, y1 = love.graphics.transformPoint(1, 0)
   local scale = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)

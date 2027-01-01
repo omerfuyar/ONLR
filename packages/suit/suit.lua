@@ -4,10 +4,12 @@
 -- They are written with the package, since SUIT ships none: what a script reaches through a widget's get(), and the
 -- theme that every widget draws with.
 
----The colours of a widget in one state: its box, and its text or mark.
+---The look of a widget in one state: its box, its text or mark, and a picture in place of the box.
 ---@class suit.Colors
 ---@field bg number[]
 ---@field fg number[]
+---@field image love.Texture?
+---@field edge number? how many of the picture's pixels at each side keep their size
 
 ---How the widgets look. A script changes it for all of them: suit.theme.color.hovered.bg = { 1, 0, 0 }.
 ---@class suit.Theme
@@ -56,11 +58,29 @@ function Core:getStateName(id) end
 ---@return boolean
 function Core:hasKeyboardFocus(id) end
 
+---Takes the keyboard from the text field that has it. New in ONLR's copy (library/ONLR.md).
+function Core:releaseKeyboardFocus() end
+
+---Makes a widget the hovered one, which takes the pointer from the others. ONLR's copy mends it (library/ONLR.md).
+---@param id any
+function Core:setHovered(id) end
+
+---@return boolean
+function Core:anyHovered() end
+
+---Makes the next ask of a widget a click of it.
+---@param id any
+function Core:setHit(id) end
+
+---Whether the pointer holds a widget, or is held where there is none.
+---@return boolean
+function Core:anyActive() end
+
 ---@param id any
 ---@return boolean
 function Core:isActive(id) end
 
----@param key string
+---@param key string? nil for none
 function Core:keypressed(key) end
 
 ---@param text string

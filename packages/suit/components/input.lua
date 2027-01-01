@@ -38,10 +38,19 @@ function Input:_answer(result)
   if result.submitted then
     self.node:send("submitted", self.text)
   end
+  if self:hasFocus() then
+    widget.typing = self
+  elseif widget.typing == self then
+    widget.typing = nil
+  end
 end
 
-function Input:_draw(...)
-  widget.core.theme.Input(...)
+-- SUIT draws a field alike in each state. One that the keys chose shows so until it has the keyboard, and then its cursor does.
+function Input:_draw(input, opt, ...)
+  if widget.chosen == self and not self:hasFocus() then
+    opt.color = { normal = widget.core.theme.getColorForState(opt) }
+  end
+  widget.core.theme.Input(input, opt, ...)
 end
 
 --- Gives this input field keyboard focus.

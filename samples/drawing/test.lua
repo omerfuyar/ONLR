@@ -20,6 +20,63 @@ local function draw()
   end
 end
 
+-- A picture of 6 by 6 whose corners of 2 by 2 are red, whose sides are green and whose middle is blue.
+local function frame()
+  local data = love.image.newImageData(6, 6)
+  data:mapPixel(function(x, y)
+    local across, down = x >= 2 and x < 4, y >= 2 and y < 4
+    if across and down then
+      return 0, 0, 1, 1
+    elseif across or down then
+      return 0, 1, 0, 1
+    end
+    return 1, 0, 0, 1
+  end)
+  local image = love.graphics.newImage(data)
+  image:setFilter("nearest", "nearest")
+  return image
+end
+
+-- A picture that fills a shape: its corners keep their size while its middle grows (onlr.paint and onlr.slice).
+local function pictures()
+  local node = onlr.tree.newNode("Framed", onlr.tree.top)
+  node:setZ(50)
+  node.posX, node.posY = 20, 20
+  local shape = node:addComponent("onlr.shape", { width = 40, height = 20 })
+  local paint = node:addComponent("onlr.paint", { image = frame(), edge = 2 })
+  check.frames(1)
+  local at = draw()
+  check.equal({ at(20, 20), at(21, 21), at(58, 20), at(21, 38), at(59, 39) }, { "1 0 0", "1 0 0", "1 0 0", "1 0 0", "1 0 0" }, "its corners")
+  check.equal({ at(22, 20), at(57, 21), at(20, 30), at(40, 39) }, { "0 1 0", "0 1 0", "0 1 0", "0 1 0" }, "its sides, as long as the shape's")
+  check.equal({ at(22, 22), at(57, 37), at(40, 30) }, { "0 0 1", "0 0 1", "0 0 1" }, "and its middle")
+  check.equal({ at(19, 20), at(60, 30) }, { "0 0 0", "0 0 0" }, "nothing beside the shape")
+  paint.edge = 0
+  at = draw()
+  check.equal({ at(32, 25), at(34, 30), at(46, 32) }, { "1 0 0", "0 0 1", "0 0 1" }, "without an edge, all of it stretches")
+  paint.edge = 50
+  at = draw()
+  check.equal({ at(21, 21), at(40, 21), at(50, 30) }, { "1 0 0", "0 1 0", "0 0 1" }, "an edge of more than half the picture leaves a pixel of its middle")
+  paint.edge, shape.width, shape.height = 2, 2, 20
+  at = draw()
+  check.equal({ at(20, 20), at(21, 20), at(20, 30) }, { "1 0 0", "1 0 0", "0 1 0" }, "a shape smaller than two corners shrinks them")
+  shape.width, paint.color = 40, { 0, 1, 1, 1 }
+  at = draw()
+  check.equal({ at(20, 20), at(40, 30) }, { "0 0 0", "0 0 1" }, "the colour tints it")
+  paint.color = { 1, 1, 1, 1 }
+  -- a circle shows what of the stretched picture is inside it, and an outline and a line draw as without a picture
+  shape.kind, shape.radius, shape.origin.x, shape.origin.y = "circle", 12, -12, -12
+  at = draw()
+  check.equal({ at(21, 21), at(32, 32), at(32, 22), at(25, 27) }, { "0 0 0", "0 0 1", "0 1 0", "1 0 0" }, "a circle of it")
+  paint.mode = "line"
+  at = draw()
+  check.equal({ at(32, 32), at(32, 20) }, { "0 0 0", "1 1 1" }, "an outline")
+  paint.mode, shape.kind, shape.points = "fill", "line", { { x = 0, y = 5.5 }, { x = 30, y = 5.5 } }
+  at = draw()
+  check.equal({ at(30, 25), at(30, 30) }, { "1 1 1", "0 0 0" }, "a line")
+  node:destroy()
+  check.frames(1)
+end
+
 check.run(function()
   local tree = onlr.tree
   local function find(name)
@@ -141,4 +198,6 @@ check.run(function()
   check.equal({ camera:bounds() }, { 10 - 25, -12.5, 50, 25 }, "a camera's bounds: what it shows")
   at = draw()
   check.equal(at(160 - 0, 121) ~= nil, true, "a quad draws")
+
+  pictures()
 end)

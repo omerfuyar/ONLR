@@ -38,7 +38,7 @@ end
 
 -- gui state
 function suit:setHovered(id)
-	return self.hovered ~= id
+	self.hovered = id -- ONLR: was return self.hovered ~= id, which set nothing
 end
 
 function suit:anyHovered()
@@ -169,6 +169,14 @@ end
 
 function suit:hasKeyboardFocus(id)
 	return self.keyboardFocus == id
+end
+
+-- ONLR: new. Takes the keyboard from the field that has it, as a press of the mouse beside it does.
+function suit:releaseKeyboardFocus()
+	if self.keyboardFocus ~= nil and (love.system.getOS() == "Android" or love.system.getOS() == "iOS") then
+		love.keyboard.setTextInput( false )
+	end
+	self.keyboardFocus = nil
 end
 
 function suit:keyPressedOn(id, key)

@@ -172,6 +172,12 @@ local function disable(element)
 end
 rows.disable = disable
 
+-- Dims the control of a value that something else sets, such as an anchor the width of a shape, whose tooltip then says what.
+function rows.setElsewhere(element, why)
+  element.tooltip = why
+  return disable(element)
+end
+
 -- An element in a slot of its row, at its end or in its heading, such as an instance's two buttons, which rest with the control while the
 -- value is locked, as one of them changes it; false for none.
 local function inSlot(element, slot, lock)

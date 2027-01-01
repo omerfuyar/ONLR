@@ -133,7 +133,9 @@ function theme.Input(input, opt, x,y,w,h)
 	love.graphics.print(input.candidate_text.text, x + tw, y+(h-th)/2)
 	
 	-- candidate text rectangle box
-	love.graphics.rectangle("line", x + tw, y+(h-th)/2, ctw, th)
+	if ctw > 0 then -- ONLR: without a candidate it was a line after the text, as a cursor in each field
+		love.graphics.rectangle("line", x + tw, y+(h-th)/2, ctw, th)
+	end
 
 	-- cursor
 	if opt.hasKeyboardFocus and (love.timer.getTime() % 1) > .5 then
